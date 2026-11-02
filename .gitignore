@@ -1,0 +1,14 @@
+# Build output. Never commit binaries; releases are built by CI.
+static/
+x64/
+**/x64/
+*.pdb
+*.dll
+*.so
+*.obj
+*.ilk
+
+# IDE
+.vs/
+*.user
+.vscode/
