@@ -1,0 +1,81 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows (${{ matrix.flavour }})
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The cs-demo-ui plugin.
+          - flavour: hud
+            hud_minimal: 'true'
+          # Upstream CSDM behaviour, to prove the fork still builds with the flag off.
+          - flavour: upstream
+            hud_minimal: 'false'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: recursive
+          persist-credentials: false
+
+      # Runner images can't be pinned; record which one built this, for reproducibility notes.
+      - name: Runner image
+        run: Write-Output "$env:ImageOS $env:ImageVersion"
+
+      - name: Find MSBuild
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\amd64\MSBuild.exe' | Select-Object -First 1
+          $vs = & $vswhere -latest -property installationPath
+          & $vswhere -latest -property catalog_productDisplayVersion
+          if (-not $msbuild) { throw 'MSBuild not found' }
+          "MSBUILD=$msbuild" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "VS_INSTALL=$vs" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Build plugin
+        run: |
+          & $env:MSBUILD plugin\cs2-server-plugin.sln -p:Configuration=Release -p:Platform=x64 -p:HudMinimal=${{ matrix.hud_minimal }} -m -v:minimal -nologo
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      # Safety invariant: the shipped plugin opens no sockets, so it must not link any networking library.
+      - name: Check plugin imports
+        if: matrix.flavour == 'hud'
+        run: |
+          $dumpbin = Get-ChildItem "$env:VS_INSTALL\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          $deps = & $dumpbin.FullName /nologo /dependents out\plugin-hud-Release\server.dll
+          $deps
+          if ($deps -match '(?i)ws2_32|wsock32|winhttp|wininet|urlmon') { throw 'server.dll links a networking library' }
+
+      - name: Build and run unit tests
+        if: matrix.flavour == 'hud'
+        run: |
+          & $env:MSBUILD tests\tests.vcxproj -p:Configuration=Release -p:Platform=x64 -m -v:minimal -nologo
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & out\tests-Release\hud_tests.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Upload plugin and symbols
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: server-${{ matrix.flavour }}
+          path: |
+            out/plugin-${{ matrix.flavour }}-Release/server.dll
+            out/plugin-${{ matrix.flavour }}-Release/server.pdb
+          if-no-files-found: error
+          retention-days: 14

@@ -334,6 +334,7 @@ del *.pdb</Command>
     <None Include="..\README.md" />
     <None Include=".gitignore" />
   </ItemGroup>
+  <Import Project="hud.props" Condition="Exists('hud.props')" />
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>

@@ -19,9 +19,20 @@ Then update `.gitmodules` if upstream added or moved submodules, since the split
 
 ## Rules that keep rebases cheap
 
-- New code goes in new `hud_*` files.
+- New code goes in new `hud_*` files; build settings go in `hud.props`.
 - Upstream files get only small hook points, guarded by the `HUD_MINIMAL` build flag.
 - Fixes useful to CSDM, such as #1458, go upstream as PRs from a separate plain fork, `kauffinger/cs-demo-manager`.
+
+## Where this fork touches upstream files
+
+Keep this list current. These are the places a `git subtree pull` can conflict.
+
+| File | Change |
+|---|---|
+| `cs2-server-plugin.vcxproj` | One line: `<Import Project="hud.props" …/>` before `Microsoft.Cpp.targets` |
+| `main.cpp` | `#ifndef HUD_MINIMAL` around the forced `demo_ui_mode 0` and `sv_cheats 1` |
+
+The Linux `Makefile` doesn't know `HUD_MINIMAL` yet (v1.1).
 
 ## Release age
 

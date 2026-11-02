@@ -1,0 +1,10 @@
+version: 2
+updates:
+  # Actions only: submodules (s2sdk, ImGui, ...) are updated by hand after checking the CS2 build.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Minimum release age: don't propose versions published less than 3 days ago.
+    cooldown:
+      default-days: 3

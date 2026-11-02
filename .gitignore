@@ -1,4 +1,5 @@
 # Build output. Never commit binaries; releases are built by CI.
+out/
 static/
 x64/
 **/x64/

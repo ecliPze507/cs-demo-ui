@@ -385,10 +385,12 @@ void NewClientFullyConnect(void* thisptr, int playerSlot) {
     HookNetMessageUnserialize();
     HookFindOrCreateNetMessage();
 
+#ifndef HUD_MINIMAL
     // Since the 23/05/2024 CS2 update, the demo playback UI is displayed by default.
     // We have to set the demo_ui_mode convar to 0 before starting the playback prevent the UI from being displayed.
     QueueEngineCommand("demo_ui_mode 0");
     QueueEngineCommand("sv_cheats 1");  // required to unlock commands such as getposcopy
+#endif
 
     originalClientFullyConnect(thisptr, playerSlot);
 }

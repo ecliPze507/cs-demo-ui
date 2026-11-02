@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  cs-demo-ui build settings, imported at the end of cs2-server-plugin.vcxproj.
+
+  HudMinimal (default true) builds the cs-demo-ui plugin: it defines HUD_MINIMAL and compiles out
+  CSDM-only features, starting with the WebSocket client, so the DLL opens no sockets.
+  Build with -p:HudMinimal=false to get upstream CSDM behaviour, for comparison.
+
+  Output goes to out/plugin-<hud|upstream>-<Configuration>/ at the repository root.
+  Keep upstream files untouched where possible: settings belong here, code in hud_* files.
+-->
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <PropertyGroup>
+    <HudMinimal Condition="'$(HudMinimal)' == ''">true</HudMinimal>
+    <HudFlavour Condition="'$(HudMinimal)' == 'true'">hud</HudFlavour>
+    <HudFlavour Condition="'$(HudMinimal)' != 'true'">upstream</HudFlavour>
+    <OutDir>$(MSBuildThisFileDirectory)..\..\out\plugin-$(HudFlavour)-$(Configuration)\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)..\..\out\obj\plugin-$(HudFlavour)-$(Configuration)\</IntDir>
+  </PropertyGroup>
+
+  <ItemDefinitionGroup>
+    <!-- Reproducible builds: no timestamps in the objects or the DLL. -->
+    <ClCompile>
+      <AdditionalOptions>/Brepro %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <Link>
+      <AdditionalOptions>/Brepro %(AdditionalOptions)</AdditionalOptions>
+    </Link>
+    <!-- Upstream deletes server.pdb after a Release build; keep it so CI can archive symbols. -->
+    <PostBuildEvent>
+      <Command>cd /d "$(TargetDir)"
+if exist *.exp del *.exp
+if exist *.lib del *.lib</Command>
+    </PostBuildEvent>
+  </ItemDefinitionGroup>
+
+  <ItemDefinitionGroup Condition="'$(HudMinimal)' == 'true'">
+    <ClCompile>
+      <PreprocessorDefinitions>HUD_MINIMAL=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+  </ItemDefinitionGroup>
+
+  <ItemGroup Condition="'$(HudMinimal)' == 'true'">
+    <!-- No sockets: the WebSocket client and its library are replaced by no-op stubs. -->
+    <ClCompile Remove="websocket.cpp" />
+    <ClCompile Remove="deps\easywsclient\easywsclient.cpp" />
+    <ClCompile Include="hud_websocket_stub.cpp" />
+  </ItemGroup>
+</Project>
