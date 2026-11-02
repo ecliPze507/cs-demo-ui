@@ -40,6 +40,11 @@ if exist *.lib del *.lib</Command>
     </ClCompile>
   </ItemDefinitionGroup>
 
+  <ItemGroup>
+    <!-- Frame hook installed from Connect with polling (#1458); built into both flavours. -->
+    <ClCompile Include="hud_hook_bootstrap.cpp" />
+  </ItemGroup>
+
   <ItemGroup Condition="'$(HudMinimal)' == 'true'">
     <!-- No sockets: the WebSocket client and its library are replaced by no-op stubs. -->
     <ClCompile Remove="websocket.cpp" />

@@ -1,0 +1,131 @@
+<#
+.SYNOPSIS
+  Dev-only test bench: installs a locally built plugin into a SEPARATE copy of CS2, plays a demo with -insecure,
+  reads the plugin log, then removes everything and checks gameinfo.gi is byte-identical to before.
+
+  Stand-in until the real launcher (M5). It refuses to run against Steam's own install folder.
+
+.EXAMPLE
+  powershell -NoProfile -File tools\testbench.ps1 -Flavour upstream -Demo C:\demos\match.dem -KeepRunning
+  powershell -NoProfile -File tools\testbench.ps1 -Flavour hud -Demo C:\demos\match.dem -Runs 20
+#>
+param(
+    [ValidateSet('hud', 'upstream')] [string]$Flavour = 'hud',
+    [Parameter(Mandatory)] [string]$Demo,
+    [string]$GameRoot = (Join-Path $PSScriptRoot '..\..\cs2-test'),
+    [int]$Runs = 1,
+    [int]$TimeoutSeconds = 120,
+    # Leave the game running after the first run so a person can check the overlay; clean up with -CleanupOnly.
+    [switch]$KeepRunning,
+    [switch]$CleanupOnly,
+    # Turn the buttons overlay on through the plugin's settings file in the copy, since the developer console may be
+    # off (con_enable lives in Steam's per-account config, shared with the main install, so don't change it).
+    [switch]$ButtonsOverlay
+)
+
+$ErrorActionPreference = 'Stop'
+$GameRoot = (Resolve-Path $GameRoot).Path
+if ($GameRoot -match '\\steamapps\\common\\') { throw "Refusing to touch Steam's own install: $GameRoot" }
+
+$exe = Join-Path $GameRoot 'game\bin\win64\cs2.exe'
+$csgo = Join-Path $GameRoot 'game\csgo'
+$gameinfo = Join-Path $csgo 'gameinfo.gi'
+$pluginFolder = Join-Path $csgo 'csdm'
+$log = Join-Path $GameRoot 'game\bin\win64\csdm.log'
+$dll = Join-Path $PSScriptRoot "..\out\plugin-$Flavour-Release\server.dll"
+$stateFile = Join-Path $GameRoot 'testbench-state.txt'
+
+function Get-TestCs2 { Get-CimInstance Win32_Process -Filter "Name='cs2.exe'" | Where-Object { $_.ExecutablePath -like "$GameRoot\*" } }
+
+function Remove-Plugin([string]$expectedHash) {
+    foreach ($p in Get-TestCs2) { Stop-Process -Id $p.ProcessId -Confirm:$false }
+    $deadline = (Get-Date).AddSeconds(60)
+    while ((Get-TestCs2) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 500 }
+    # The DLL can stay locked briefly after exit (#1458), so retry the delete.
+    while ((Test-Path $pluginFolder) -and (Get-Date) -lt $deadline) {
+        try { Remove-Item $pluginFolder -Recurse -Force -Confirm:$false } catch { Start-Sleep -Milliseconds 500 }
+    }
+    if (Test-Path "$gameinfo.backup") {
+        Copy-Item "$gameinfo.backup" $gameinfo -Force
+        Remove-Item "$gameinfo.backup" -Force -Confirm:$false
+    }
+    $clean = -not (Test-Path $pluginFolder) -and -not (Select-String -Path $gameinfo -Pattern 'csgo/csdm' -Quiet)
+    if ($expectedHash) { $clean = $clean -and ((Get-FileHash $gameinfo).Hash -eq $expectedHash) }
+    return $clean
+}
+
+if ($CleanupOnly) {
+    $expected = if (Test-Path $stateFile) { Get-Content $stateFile } else { $null }
+    $ok = Remove-Plugin $expected
+    if (Test-Path $stateFile) { Remove-Item $stateFile -Confirm:$false }
+    "clean: $ok"
+    exit ([int](-not $ok))
+}
+
+if (-not (Test-Path $exe)) { throw "cs2.exe not found under $GameRoot" }
+if (-not (Test-Path $dll)) { throw "Build $dll first" }
+if (Get-Process cs2 -ErrorAction SilentlyContinue) { throw 'CS2 is already running; close it first' }
+if (Get-Process faceitservice, faceit -ErrorAction SilentlyContinue) { throw 'FACEIT AC is running' }
+if (-not (Get-Process steam -ErrorAction SilentlyContinue)) { throw 'Steam must be running' }
+$Demo = (Resolve-Path $Demo).Path
+
+if ($ButtonsOverlay) {
+    $settingsPath = Join-Path $csgo 'cfg\csdm_settings.json'
+    $settings = if (Test-Path $settingsPath) { Get-Content $settingsPath -Raw | ConvertFrom-Json } else { New-Object psobject }
+    $settings | Add-Member -NotePropertyName csdm_buttons_overlay -NotePropertyValue $true -Force
+    [IO.File]::WriteAllText($settingsPath, ($settings | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
+}
+
+$results = @()
+for ($run = 1; $run -le $Runs; $run++) {
+    if ((Test-Path $pluginFolder) -or (Select-String -Path $gameinfo -Pattern 'csgo/csdm' -Quiet)) { throw 'Leftovers from a previous run; use -CleanupOnly' }
+    $originalHash = (Get-FileHash $gameinfo).Hash
+    Set-Content -Path $stateFile -Value $originalHash
+
+    # Install like CSDM does: plugin folder plus one search-path line, with a backup the plugin restores in Connect.
+    New-Item -ItemType Directory -Force (Join-Path $pluginFolder 'bin') | Out-Null
+    Copy-Item $dll (Join-Path $pluginFolder 'bin\server.dll')
+    Copy-Item $gameinfo "$gameinfo.backup"
+    $raw = [IO.File]::ReadAllText($gameinfo)
+    $m = [regex]::Match($raw, '(?m)^([ \t]*)Game\tcsgo\r?$')
+    if (-not $m.Success) { throw 'Game csgo line not found in gameinfo.gi' }
+    [IO.File]::WriteAllText($gameinfo, $raw.Insert($m.Index, "$($m.Groups[1].Value)Game`tcsgo/csdm`r`n"), (New-Object Text.UTF8Encoding($false)))
+    Remove-Item $log -ErrorAction SilentlyContinue
+
+    $start = Get-Date
+    Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList @('-insecure', '-novid', '-sw', '-width', '1280', '-height', '720', '+playdemo', "`"$Demo`"")
+    Start-Sleep 3
+    $proc = Get-TestCs2 | Select-Object -First 1
+    if (-not $proc -or $proc.CommandLine -notmatch '(^|\s)-insecure(\s|$)') {
+        Remove-Plugin $originalHash | Out-Null
+        throw 'CS2 did not start from the copy with -insecure'
+    }
+
+    $hooked = $null; $started = $null; $site = ''
+    while (((Get-Date) - $start).TotalSeconds -lt $TimeoutSeconds -and (Get-TestCs2)) {
+        if (Test-Path $log) {
+            $text = Get-Content $log -Raw
+            if (-not $hooked -and $text -match 'Hooking FrameStageNotify via (\w+)') { $site = $Matches[1] }
+            if (-not $hooked -and $text -match 'Hooked FrameStageNotify') { $hooked = [int]((Get-Date) - $start).TotalSeconds }
+            if (-not $started -and $text -match 'Demo playback started') { $started = [int]((Get-Date) - $start).TotalSeconds }
+            if ($hooked -and $started) { break }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    $alive = [bool](Get-TestCs2)
+    Copy-Item $log (Join-Path $GameRoot "testbench-run$run.log") -ErrorAction SilentlyContinue
+
+    if ($KeepRunning -and $run -eq 1) {
+        "run $run`: hooked=$([bool]$hooked) via=$site after=${hooked}s playback=$([bool]$started) alive=$alive (left running; clean up with -CleanupOnly)"
+        exit 0
+    }
+
+    $clean = Remove-Plugin $originalHash
+    Remove-Item $stateFile -Confirm:$false
+    $line = "run $run`: hooked=$([bool]$hooked) via=$site after=${hooked}s playback=$([bool]$started) alive=$alive clean=$clean"
+    $line
+    $results += [pscustomobject]@{ Hooked = [bool]$hooked; Clean = $clean }
+    if (-not $clean) { throw 'Cleanup failed; stopping' }
+}
+
+"summary: $(($results | Where-Object Hooked).Count) of $Runs hooked, all clean: $(-not ($results | Where-Object { -not $_.Clean }))"

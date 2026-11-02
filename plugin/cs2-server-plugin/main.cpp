@@ -10,6 +10,7 @@
 #include "buttons_overlay_target.h"
 #include "cdll_interfaces.h"
 #include "gameinfo.h"
+#include "hud_hook_bootstrap.h"
 #include "icvar.h"
 #include "library.h"
 #include "log.h"
@@ -320,11 +321,15 @@ bool Connect(IAppSystem* appSystem, CreateInterfaceFn factoryFn) {
 
     RestoreGameinfoFile();
 
+    // cs-demo-ui (#1458): don't rely on ClientFullyConnect alone to install the frame hook.
+    StartFrameHookPolling(frameStageNotifyVtableIndex);
+
     return result;
 }
 
 void Shutdown(IAppSystem* appSystem) {
     isQuitting = true;
+    StopFrameHookPolling();
 
     SaveSettings();
     RemoveOverlay();
@@ -362,26 +367,18 @@ void AssertInsecureParameterIsPresent() {
 
 void NewClientFullyConnect(void* thisptr, int playerSlot) {
     Log("ClientFullyConnect: playerSlot=%d", playerSlot);
-    if (client != NULL) {
-        originalClientFullyConnect(thisptr, playerSlot);
-        return;
-    }
 
     // Hook FrameStageNotify to call engine commands from the engine thread since it's not thread safe to call engine
-    // commands from another thread.
-    client = (ISource2Client*)factory("Source2Client002", NULL);
-    if (client == NULL) {
-        PluginError("Source2Client002 interface not found.");
-    }
+    // commands from another thread. cs-demo-ui (#1458): ClientFullyConnect doesn't always fire at demo start, so a
+    // poll started from Connect installs the hook too (hud_hook_bootstrap.cpp); whichever comes first wins.
+    TryInstallFrameHook("ClientFullyConnect", frameStageNotifyVtableIndex);
 
-    Log("Hooking FrameStageNotify");
-    auto vtable = *(void***)client;
-    originalFrameStageNotify = (FrameStageNotifyFn)vtable[frameStageNotifyVtableIndex];
-    if (!PatchVTableEntry(vtable, frameStageNotifyVtableIndex, (void*)&NewFrameStageNotify)) {
-        PluginError("Hooking FrameStageNotify failed.");
-    }
-    Log("Hooked FrameStageNotify");
+    originalClientFullyConnect(thisptr, playerSlot);
+}
 
+// The setup that followed the hook in ClientFullyConnect, now run by hud_hook_bootstrap.cpp on the game thread at the
+// first hooked FRAME_START, so it happens whichever site installed the hook.
+void OnFrameHookFirstFrame() {
     HookNetMessageUnserialize();
     HookFindOrCreateNetMessage();
 
@@ -391,8 +388,6 @@ void NewClientFullyConnect(void* thisptr, int playerSlot) {
     QueueEngineCommand("demo_ui_mode 0");
     QueueEngineCommand("sv_cheats 1");  // required to unlock commands such as getposcopy
 #endif
-
-    originalClientFullyConnect(thisptr, playerSlot);
 }
 
 // Dev builds only: when CSDM_WAIT_FOR_DEBUGGER is set, the first CreateInterface call waits for a debugger to attach.

@@ -31,8 +31,12 @@ Keep this list current. These are the places a `git subtree pull` can conflict.
 |---|---|
 | `cs2-server-plugin.vcxproj` | One line: `<Import Project="hud.props" …/>` before `Microsoft.Cpp.targets` |
 | `main.cpp` | `#ifndef HUD_MINIMAL` around the forced `demo_ui_mode 0` and `sv_cheats 1` |
+| `main.cpp` | #1458: `Connect` starts `StartFrameHookPolling`, `Shutdown` stops it. `NewClientFullyConnect` only calls `TryInstallFrameHook`; its old setup moved to `OnFrameHookFirstFrame` |
+| `Makefile` | `hud_hook_bootstrap.cpp` added to `SRC_FILES` (Linux build untested) |
 
 The Linux `Makefile` doesn't know `HUD_MINIMAL` yet (v1.1).
+
+The #1458 fix (`hud_hook_bootstrap.cpp`, `hud_frame_stage.h` and the `main.cpp` change) is meant to go upstream as a PR (M7).
 
 ## Release age
 
