@@ -56,4 +56,8 @@ struct HudSnapshot {
 // Game thread, after the frame hook's FRAME_START work (hud_frame_hook.cpp).
 void HudOnFrameStart();
 
+// Game thread, after FRAME_NET_UPDATE_POSTDATAUPDATE_END: notes the spectated player's weapon as the demo sent it,
+// before TrueView's prediction can change it (see hud_state.cpp).
+void HudOnNetworkUpdate();
+
 const HudSnapshot& GetHudSnapshot();

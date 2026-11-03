@@ -224,15 +224,27 @@ struct PawnReading {
     float accuracyPenalty = 0.f;
 };
 
-static void ReadWeapon(uint8_t* entitySystem, PawnReading* reading) {
+static bool ReadActiveWeaponHandle(const uint8_t* pawn, CEntityHandle* handle) {
     void* weaponServices = NULL;
-    if (!ReadField(reading->pawn, FIELD_HUD_WEAPON_SERVICES, &weaponServices) || !IsPlausiblePointer(weaponServices)) {
+    return ReadField(pawn, FIELD_HUD_WEAPON_SERVICES, &weaponServices) && IsPlausiblePointer(weaponServices) &&
+           ReadField(weaponServices, FIELD_HUD_ACTIVE_WEAPON, handle) && handle->IsValid();
+}
+
+// TrueView re-simulates the spectated pawn from its user commands at the start of each frame, and a weapon switch can
+// show there several ticks before the demo has it (up to 8 on some FACEIT demos). The frame's network update then puts
+// the demo's weapon back. Read at frame start, the panel would flick to the next weapon for a frame, so the active
+// weapon comes from the end of the latest network update instead (HudOnNetworkUpdate), kept for frames without one.
+// There it matched the reference on every tick (docs/validation.md, finding 8).
+static int networkWeaponPawnIndex = 0;
+static CEntityHandle networkWeaponHandle;
+
+static void ReadWeapon(uint8_t* entitySystem, PawnReading* reading) {
+    CEntityHandle weaponHandle;
+    if (!ReadActiveWeaponHandle(reading->pawn, &weaponHandle)) {
         return;
     }
-
-    CEntityHandle weaponHandle;
-    if (!ReadField(weaponServices, FIELD_HUD_ACTIVE_WEAPON, &weaponHandle) || !weaponHandle.IsValid()) {
-        return;
+    if (reading->pawnIndex != 0 && reading->pawnIndex == networkWeaponPawnIndex) {
+        weaponHandle = networkWeaponHandle;
     }
 
     CEntityIdentity* weaponIdentity = GetEntityIdentity(entitySystem, weaponHandle.GetEntryIndex());
@@ -599,11 +611,31 @@ struct SectionTimer {
     }
 };
 
+void HudOnNetworkUpdate() {
+    if (!isPlayingDemo || snapshot.pawnIndex <= 0) {
+        return;
+    }
+    uint8_t* entitySystem = GetEntitySystem();
+    if (entitySystem == NULL || !ResolveSchemaFields()) {
+        return;
+    }
+    CEntityIdentity* pawnIdentity = GetEntityIdentity(entitySystem, snapshot.pawnIndex);
+    CEntityHandle handle;
+    if (pawnIdentity != NULL && IsPlausiblePointer(pawnIdentity->m_pInstance) &&
+        ReadActiveWeaponHandle((const uint8_t*)pawnIdentity->m_pInstance, &handle)) {
+        networkWeaponPawnIndex = snapshot.pawnIndex;
+        networkWeaponHandle = handle;
+    } else {
+        networkWeaponPawnIndex = 0;
+    }
+}
+
 static void UpdateHud() {
     HudCsvOnFrameStart();
     ShowPanelUnlessHidden();
 
     if (!isPlayingDemo) {
+        networkWeaponPawnIndex = 0;
         if (wasPlayingDemo) {
             velocityTracker.Reset();
             hasLoggedRawVelocity = false;
