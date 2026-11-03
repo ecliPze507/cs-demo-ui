@@ -10,7 +10,7 @@ Work in progress; nothing here is released yet.
 
 ## Watching a demo
 
-Keep `hud-launcher.exe` and `server.dll` together, start Steam, and drag a `.dem` file onto `hud-launcher.exe`. Leave its window open: when CS2 closes, it removes the plugin again. Recordings made with `startmovie` are moved to `Videos\cs-demo-ui` first (`recordings = <folder>` in `hud-launcher.ini` picks another).
+Keep `hud-launcher.exe` and `server.dll` together, start Steam, and drag a `.dem` file onto `hud-launcher.exe`. Leave its window open: when CS2 closes, it removes the plugin again. Recordings made with `startmovie` are moved to `Videos\cs-demo-ui` first (`recordings = <folder>` in `hud-launcher.ini` picks another). `startmovie` leaves the HUD panel out, so to record the panel, use OBS with a Game Capture source.
 
 ## The panel
 

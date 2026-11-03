@@ -4,7 +4,7 @@ The HUD's numbers are checked against an independent demo parser, tick by tick. 
 
 **Status, 3 Nov 2026:** **All 15 demos that play on today's CS2 pass every criterion:** 5 HLTV, 5 matchmaking and 5 FACEIT. That's 64 segments and 217,102 eligible ticks, after three fixes this work found (see Findings). The three newest ran on CS2 1.41.9.5, the others on 1.41.9.4.
 - **Corpus:** complete. The HLTV, matchmaking and FACEIT quotas are met; POV and pre-14089 demos were dropped (see Corpus).
-- **Tests:** T3, T5 and T6 are done. T8 and T10 are partly done.
+- **Tests:** T3, T5, T6 and T8 are done. T10 is partly done.
 - **Shot feedback:** checked on one segment of each demo: all 274 of the reference's gun shots found, no extra shots, and every verdict (accurate, moving or in the air) agrees. That run found and fixed crouch-walking being judged "moving" (finding 10).
 
 ## How it works
@@ -153,7 +153,15 @@ Keys came from the same tick as the speed, and no tick went above 400 u/s.
 
 **T5, keys after seeks:** all 14 NaVi vs Falcons segments with the fixed build, the 12 FURIA vs NaVi ones, and all 40 matchmaking and FACEIT segments had keys from the first tick after the seek, on at least 99.9% of ticks.
 
-**T8, capture:** `startmovie` frames show the game's own interface but not the panel. A capture of the presented window does show it, so OBS Game Capture should too, but OBS hasn't been tested. The launcher now keeps `startmovie` recordings (finding 7).
+**T8, capture: passes.** Use OBS to record the panel; `startmovie` leaves it out.
+- **`startmovie`:** frames show the game's own interface but not the panel. The launcher keeps these recordings (finding 7).
+- **OBS Game Capture, 3 Nov 2026:** shows the panel. Run with OBS 33.0.0 on CS2 1.41.9.5, windowed at 1280x720, on MM_1 from tick 65487, watching player 7, at 1x. The script is [`tools/obs_capture.ps1`](../tools/obs_capture.ps1); the data is in `m4\obs`.
+  - **Panel in every frame:** all 20 capture screenshots (one a second) and all 4 screenshots of OBS's output have it. The panel area's mean brightness is 43–67, against 116–210 in a strip of game next to it. It's sharp at native size, with nothing torn or missing.
+  - **Recording:** 32 s of x264 video, 1,927 of 1,953 frames written, and the file finalised normally.
+  - **Frame rate:** 35.1 fps while capturing and recording (rows per 64 ticks in `hud-ticks.csv`). An earlier run without OBS got 36.2 fps on the same ticks, so OBS costs about 1 fps. With OBS open and no capture: 36.1 fps against 36.6.
+  - **Hook:** OBS logged "d3d11 shared texture capture successful". The game didn't crash and the plugin logged no errors. HUD update averaged 61 us, against 46 us before with the CSV on. One frame took 16.5 ms against the usual ~1.5 ms maximum; the cause isn't known.
+  - **NVENC:** OBS 33 refuses NVENC on NVIDIA driver 560.94 ("outdated_driver"), so the run used x264 on the CPU. Users with an old driver need to update it for hardware encoding; it doesn't affect the panel.
+  - **Not covered:** Window Capture, Display Capture, fullscreen, and other OBS versions.
 
 **Slow motion, 3 Nov 2026:** the same build at `demo_timescale 0.1` and `0.01`, the slowest tried (CS2 accepts it). One launch per demo: `validate.ps1 -AfterSeek 'demo_timescale 0.1'`, and for 0.01 a sequence file (`<demo>.dem.json`) that switches speed just before a burst. The logs were split by their `timescale` column and each speed was compared on its own.
 
@@ -167,7 +175,7 @@ Keys came from the same tick as the speed, and no tick went above 400 u/s.
 - **The panel steps once per tick** while the scene is interpolated: about 6 updates a second at 0.1x, one every 1.6 s at 0.01x. Shot timings are in demo time, so they read the same at any speed.
 - **Not covered:** 0.25x (checked by eye only), an HLTV demo, and speeds below 0.01x.
 
-**Still to do:** T10, which none of the corpus demos covers (finding 9), and OBS for T8.
+**Still to do:** T10, which none of the corpus demos covers (finding 9).
 
 ## Findings
 
