@@ -11,6 +11,15 @@
 constexpr float kHudAccuracyThresholdFraction = 0.34f;
 // Movement inaccuracy reaches its maximum at this fraction (end of the amber gradient).
 constexpr float kHudFullInaccuracyFraction = 0.95f;
+// Crouch-walking moves at exactly the threshold (34% of the max speed, for all five weapons seen in the M4 logs). The
+// networked speed lands a few thousandths either side of it, and the game's movement inaccuracy only starts growing
+// there, so speeds up to this fraction of the max speed above the threshold still count as accurate (0.45 u/s at 225).
+constexpr float kHudThresholdSlackFraction = 0.002f;
+
+// At or below the accuracy threshold (GetHudAccuracyThreshold), give or take the slack above.
+inline bool HudIsAccurateSpeed(float speed, float threshold) {
+    return speed <= threshold * (1.f + kHudThresholdSlackFraction / kHudAccuracyThresholdFraction);
+}
 
 // The weapon with this item definition index, NULL when the table doesn't have it.
 const HudWeaponSpeed* FindHudWeapon(uint16_t itemDefinitionIndex);

@@ -9,6 +9,12 @@
 // Buttons come from the CSVCMsg_UserCommands decoder: the player's state when the row is written. GOTV demos carry
 // each user command in the tick it was executed on (-usercmds writes them with server_tick_executed, which runs a
 // constant number of ticks ahead of "tick"), so the column is the input the server applied on that tick.
+//
+// "airborne" is Player.IsAirborne(): the pawn's m_hGroundEntity is empty.
+//
+// -shots writes every gun shot, from two sources the HUD doesn't use (it watches the magazine, m_iClip1):
+// "last_shot_time", demoinfocs' WeaponFire event, raised when the weapon's m_fLastShotTime changes; and "game_event",
+// the server's own weapon_fire game event, when the demo carries it. Knives, grenades and the Zeus are left out.
 package main
 
 import (
@@ -34,7 +40,7 @@ var header = []string{
 	"tick", "frame", "steamid", "name", "team", "alive",
 	"x", "y", "z", "vx", "vy", "vz", "speed", "velocity_prop",
 	"weapon_def", "weapon_class", "weapon_mode", "is_scoped", "accuracy_penalty",
-	"buttons", "ducking", "walking", "freezetime",
+	"buttons", "ducking", "walking", "freezetime", "airborne",
 }
 
 func main() {
@@ -42,13 +48,14 @@ func main() {
 	outPath := flag.String("out", "", "CSV file to write")
 	commandsPath := flag.String("usercmds", "", "also write every decoded user command, with the server tick it "+
 		"was executed on, to this CSV (full user command parsing, about twice as slow)")
+	shotsPath := flag.String("shots", "", "also write every gun shot to this CSV")
 	flag.Parse()
 	if *demoPath == "" || *outPath == "" {
 		flag.Usage()
 		os.Exit(2)
 	}
 
-	if err := run(*demoPath, *outPath, *commandsPath); err != nil {
+	if err := run(*demoPath, *outPath, *commandsPath, *shotsPath); err != nil {
 		fmt.Fprintln(os.Stderr, "reference:", err)
 		os.Exit(1)
 	}
@@ -80,7 +87,65 @@ func (f *csvFile) Close() error {
 	return errors.Join(f.Error(), f.buffered.Flush(), f.file.Close())
 }
 
-func run(demoPath, outPath, commandsPath string) (err error) {
+// isGun says whether a shot with this equipment counts: guns only, since the HUD has no accuracy threshold for knives,
+// grenades or the Zeus.
+func isGun(equipment common.EquipmentType) bool {
+	switch equipment.Class() {
+	case common.EqClassPistols, common.EqClassSMG, common.EqClassHeavy, common.EqClassRifle:
+		return true
+	default:
+		return false
+	}
+}
+
+// registerShots writes each gun shot to shots and returns the counts per source.
+func registerShots(parser *demoinfocs.Parser, shots *csvFile, writeErr *error) map[string]int {
+	counts := map[string]int{}
+	write := func(player *common.Player, source, weapon string) {
+		if player == nil || player.SteamID64 == 0 || *writeErr != nil {
+			return
+		}
+		*writeErr = shots.Write([]string{
+			strconv.Itoa(parser.GameState().IngameTick()),
+			strconv.FormatUint(player.SteamID64, 10),
+			source,
+			weapon,
+		})
+		counts[source]++
+	}
+
+	parser.RegisterEventHandler(func(e events.WeaponFire) {
+		if e.Weapon != nil && isGun(e.Weapon.Type) {
+			write(e.Shooter, "last_shot_time", e.Weapon.Type.String())
+		}
+	})
+
+	parser.RegisterEventHandler(func(e events.GenericGameEvent) {
+		if e.Name != "weapon_fire" {
+			return
+		}
+		weapon := e.Data["weapon"].GetValString()
+		if !isGun(common.MapEquipment(weapon)) {
+			return
+		}
+		// As demoinfocs reads userid (playerByUserID32): the low byte, unless it's a full 32-bit id.
+		var player *common.Player
+		if key := e.Data["userid"]; key != nil {
+			userID := key.GetValShort()
+			if userID <= math.MaxUint16 {
+				userID &= 0xff
+			}
+			player = parser.GameState().Participants().AllByUserID()[int(userID)]
+		}
+		if player == nil && e.Data["userid_pawn"] != nil {
+			player = parser.GameState().Participants().FindByPawnHandle(uint64(e.Data["userid_pawn"].GetValLong()))
+		}
+		write(player, "game_event", weapon)
+	})
+	return counts
+}
+
+func run(demoPath, outPath, commandsPath, shotsPath string) (err error) {
 	in, err := os.Open(demoPath)
 	if err != nil {
 		return err
@@ -103,10 +168,11 @@ func run(demoPath, outPath, commandsPath string) (err error) {
 	var writeErr error
 	commandRows := 0
 	if commandsPath != "" {
-		commands, err := createCSV(commandsPath,
+		// Not "commands, err :=": a new err in this block would keep the deferred close's error from the result.
+		commands, createErr := createCSV(commandsPath,
 			[]string{"tick", "steamid", "server_tick_executed", "cmd_number", "client_tick", "buttons"})
-		if err != nil {
-			return err
+		if createErr != nil {
+			return createErr
 		}
 		defer func() { err = errors.Join(err, commands.Close()) }()
 
@@ -124,6 +190,16 @@ func run(demoPath, outPath, commandsPath string) (err error) {
 			})
 			commandRows++
 		})
+	}
+
+	var shotCounts map[string]int
+	if shotsPath != "" {
+		shots, createErr := createCSV(shotsPath, []string{"tick", "steamid", "source", "weapon"})
+		if createErr != nil {
+			return createErr
+		}
+		defer func() { err = errors.Join(err, shots.Close()) }()
+		shotCounts = registerShots(parser, shots, &writeErr)
 	}
 
 	var fileHeader *msg.CDemoFileHeader
@@ -172,6 +248,10 @@ func run(demoPath, outPath, commandsPath string) (err error) {
 		parser.TickRate(), rows, lastTick)
 	if commandsPath != "" {
 		fmt.Printf(", %d user commands", commandRows)
+	}
+	if shotsPath != "" {
+		fmt.Printf(", %d gun shots from m_fLastShotTime, %d weapon_fire game events", shotCounts["last_shot_time"],
+			shotCounts["game_event"])
 	}
 	if parseErr != nil {
 		fmt.Print(" (demo ends abruptly)")
@@ -241,6 +321,7 @@ func playerRow(player *common.Player, tick, frame int, freezetime bool) ([]strin
 		boolText(player.IsDucking()),
 		boolText(player.IsWalking()),
 		boolText(freezetime),
+		boolText(player.IsAirborne()),
 	}, true
 }
 

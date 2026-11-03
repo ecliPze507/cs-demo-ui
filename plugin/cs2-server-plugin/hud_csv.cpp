@@ -5,6 +5,7 @@
 #include <cstring>
 
 #include "convars.h"
+#include "hud_shots.h"
 #include "hud_state.h"
 #include "hud_weapon.h"
 #include "icvar.h"
@@ -19,6 +20,7 @@ static bool hasCheckedEnvironment = false;
 static FILE* file = NULL;
 static FILE* probeFile = NULL;
 static int lastWrittenTick = -1;
+static int unwrittenShots = 0;
 static int lastProbedTick = -1;
 static int rowsSinceFlush = 0;
 static int probeRowsSinceFlush = 0;
@@ -67,7 +69,7 @@ static bool OpenFile() {
         "speed_networked,speed_delta,speed,speed_source,networked_trusted,"
         "weapon_def,weapon_class,weapon_known,weapon_category,weapon_mode,is_scoped,mode_index,max_speed,threshold,"
         "shows_threshold,above_threshold,accuracy_penalty,velocity_modifier,buttons,network_position,buttons_valid,"
-        "demo_predict,keys_tick\n",
+        "demo_predict,keys_tick,on_ground,shots,shot_verdict\n",
         file);
     Log("HUD CSV: writing %s", kCsvFileName);
     return true;
@@ -105,10 +107,17 @@ static void WriteOptionalFloat(bool has, float value) {
 }
 
 void HudCsvWriteRow(const HudSnapshot& s) {
-    if (!isEnabled || !s.isValid || s.tick == lastWrittenTick || !OpenFile()) {
+    if (!isEnabled || !s.isValid) {
+        return;
+    }
+    // One row per tick: shots seen on a frame that repeats the tick go into the next row.
+    if (s.tick == lastWrittenTick || !OpenFile()) {
+        unwrittenShots += s.shots;
         return;
     }
     lastWrittenTick = s.tick;
+    int shots = s.shots + unwrittenShots;
+    unwrittenShots = 0;
 
     fprintf(file, "%d,%d,%.3f,%d,%llu,%d,%d,%d,%.3f,%.3f,%.3f", s.tick, s.isPaused, s.timeScale, s.isSkipping,
             (unsigned long long)s.steamId, s.controllerIndex, s.pawnIndex, s.isAlive, s.position[0], s.position[1],
@@ -125,7 +134,7 @@ void HudCsvWriteRow(const HudSnapshot& s) {
             s.isWeaponKnown, HudWeaponCategoryName(s.weaponCategory), s.weaponMode, s.isScoped, s.modeIndex);
     WriteOptionalFloat(s.isWeaponKnown, s.maxSpeed);
     WriteOptionalFloat(s.isWeaponKnown, s.threshold);
-    fprintf(file, ",%d,%d", s.showsThreshold, s.isWeaponKnown && s.velocity.speed > s.threshold);
+    fprintf(file, ",%d,%d", s.showsThreshold, s.isWeaponKnown && !HudIsAccurateSpeed(s.velocity.speed, s.threshold));
     WriteOptionalFloat(s.hasAccuracyPenalty, s.accuracyPenalty);
     WriteOptionalFloat(s.hasVelocityModifier, s.velocityModifier);
     fprintf(file, ",%llu,%d,%d", (unsigned long long)s.buttons, s.isNetworkPosition, s.hasButtons);
@@ -136,7 +145,12 @@ void HudCsvWriteRow(const HudSnapshot& s) {
     } else {
         fputs(",", file);
     }
-    fprintf(file, ",%d\n", s.keysTick);
+    fprintf(file, ",%d,%d,%d", s.keysTick, s.isOnGround, shots);
+    // The panel's verdict for those shots, for guns only (the others have no threshold).
+    const char* verdict = shots > 0 && s.isWeaponKnown && s.showsThreshold
+                              ? HudShotVerdictName(HudShotVerdictFor(s.velocity.speed, s.threshold, s.isOnGround != 0))
+                              : "";
+    fprintf(file, ",%s\n", verdict);
 
     if (++rowsSinceFlush >= kFlushEveryRows) {
         rowsSinceFlush = 0;
@@ -194,6 +208,7 @@ void HudCsvWriteProbeRow(const HudProbeRow& row) {
 
 void HudCsvOnDemoStopped() {
     lastWrittenTick = -1;
+    unwrittenShots = 0;
     lastProbedTick = -1;
     if (file != NULL) {
         fflush(file);

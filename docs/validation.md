@@ -5,13 +5,17 @@ The HUD's numbers are checked against an independent demo parser, tick by tick. 
 **Status, 3 Nov 2026:** **All 15 demos that play on today's CS2 pass every criterion:** 5 HLTV, 5 matchmaking and 5 FACEIT. That's 64 segments and 217,102 eligible ticks, after three fixes this work found (see Findings). The three newest ran on CS2 1.41.9.5, the others on 1.41.9.4.
 - **Corpus:** complete. The HLTV, matchmaking and FACEIT quotas are met; POV and pre-14089 demos were dropped (see Corpus).
 - **Tests:** T3, T5 and T6 are done. T8 and T10 are partly done.
+- **Shot feedback:** checked on one segment of each demo: all 274 of the reference's gun shots found, no extra shots, and every verdict (accurate, moving or in the air) agrees. That run found and fixed crouch-walking being judged "moving" (finding 10).
 
 ## How it works
 
 1. **Reference.** [`tools/reference`](../tools/reference/main.go) reads the demo with [demoinfocs-golang](https://github.com/markus-wa/demoinfocs-golang) `v6.0.0-rc.1` (pinned in `go.sum`). It writes one row per server tick and player:
    - position, and velocity: the networked `m_vecVelocity`, or position deltas on demos older than protocol 14089;
    - weapon, weapon mode, scope state and accuracy penalty;
-   - the keys of the user command the server ran on that tick.
+   - the keys of the user command the server ran on that tick;
+   - whether the player is in the air (`m_hGroundEntity` empty).
+
+   With `-shots` it also writes every gun shot, from two sources the HUD doesn't use: the server's `weapon_fire` game events, and the weapon's `m_fLastShotTime` changes (demoinfocs' `WeaponFire`). The HUD counts its magazine (`m_iClip1`) going down instead. On matchmaking Dust2 the two sources agree on 2,778 shots, all on the same tick; each has 3–5 the other lacks, 3 of them at tick 1 when the weapons first appear. The comparison uses the game events when a demo has them.
 2. **In-game log.** [`tools/testbench.ps1`](../tools/testbench.ps1) `-Csv` plays the demo in the separate CS2 copy with `HUD_CSV=1`. The plugin writes `hud-ticks.csv`: one row per demo tick shown, for the watched player, with exactly what the panel shows.
 3. **Comparison.** [`tools/compare_reference.py`](../tools/compare_reference.py) joins the two on player and server tick and applies the plan's pass criteria:
 
@@ -23,8 +27,12 @@ The HUD's numbers are checked against an independent demo parser, tick by tick. 
    | Keys | At least 99% per key for W, A, S, D, crouch, walk and jump; fire at least 95% |
    | Key timing | The keys shown belong to the same tick as the speed shown, within 1 tick |
    | Spikes | No tick above 400 u/s |
+   | On the ground | At least 99.5% agreement, ignoring 1 tick either side of a jump or landing |
+   | Shots found | At least 99% of the reference's gun shots have a HUD shot within 2 ticks, paired one to one |
+   | Shots real | At least 99% of the HUD's shots have a reference shot within 2 ticks |
+   | Shot verdict | Accurate, moving or in the air agrees on at least 99% of paired shots, ignoring shots 1 tick from a change |
 
-   Eligible ticks: the playback isn't paused or fast-forwarding; the player has been alive for 16 ticks; and the tick is 32 ticks clear of a seek.
+   Eligible ticks: the playback isn't paused or fast-forwarding; the player has been alive for 16 ticks; and the tick is 32 ticks clear of a seek. The shot checks count only shots with a gun out, inside a stretch the log covers: the log has a row per frame, and the test copy draws about 37 frames a second, so roughly every other tick has a row.
 
 [`tools/validate.ps1`](../tools/validate.ps1) runs all three for one demo. Each segment seeks to a demo tick, optionally spectates a player, logs for a set time, and the comparison runs over all segments.
 
@@ -123,6 +131,19 @@ Keys came from the same tick as the speed, and no tick went above 400 u/s.
 - **Replaced segments:** one seek per map landed on the freeze time after the last round, or on a timeout, so nobody moved (finding 6). Those were replaced with other rounds.
 - **A seek that went back to the start:** one seek to Nuke tick 240386 reached it, then playback jumped back to tick 0. That segment passed, but covered the start of the map, so it isn't counted above.
 
+**Shots and ground state, CS2 1.41.9.5:** one segment per corpus demo, 15 in all, at round starts mid-match, on the build with the shot feedback and the threshold slack (finding 10). Every segment passes every check, old and new: speed 99.98% of 59,516 ticks, threshold 100% of 32,092, weapon 100% of 57,035, keys at least 99.91%.
+
+| Demos | Shots found | Shots real | Shot verdict | On the ground (ticks) |
+| --- | --- | --- | --- | --- |
+| Matchmaking (5) | 95 of 95 | 95 of 95 | 84 of 84 | 100.00% of 21,317 |
+| FACEIT (5) | 129 of 129 | 130 of 130 | 126 of 126 | 100.00% of 19,229 |
+| HLTV (5) | 50 of 50 | 50 of 50 | 48 of 48 | 100.00% of 18,430 |
+
+- **Timing:** 67.5% of the shots pair on the same tick, the rest 1–2 ticks apart. The log has a row about every other tick (37 frames a second), and a shot on a tick without a row goes into the next one.
+- **Fewer verdicts than shots:** a shot within a tick of the speed crossing the threshold, or of a jump or landing, isn't judged.
+- **First run:** on the build without the threshold slack, 6 of the 15 segments fail the threshold or verdict check, every time at exactly the threshold speed: crouch-walking (finding 10). Detection was the same: every shot found, none extra.
+- **Cost:** the panel still takes 26.6 µs a frame on average, as before the shot row. Its slowest single frame was at most 0.36 ms after the first 30 s, and up to 0.7 ms in the first 30 s after loading, the same pattern as in the earlier runs.
+
 **T3, TrueView:** the same round (Ancient 56243) with `cl_demo_predict 0` and then `2`. Both pass every check: speed 100% on 3,073 and 2,912 ticks, keys from the same tick. The default (1) is the runs above. The HUD matches the reference in every TrueView mode.
 
 **T6, accuracy penalty:** the HUD reads `m_fAccuracyPenalty` on every tick with a gun (18,638 ticks).
@@ -157,3 +178,7 @@ Keys came from the same tick as the speed, and no tick went above 400 u/s.
    - **Scale:** on the HLTV demos the early switches came 2–3 ticks ahead, inside the comparison's tolerance. On faceit2 and faceit5 they came 5–8 ticks ahead, and 0.1–0.3% of ticks failed the weapon check. With `cl_demo_predict 0`, faceit2 passed.
    - **Fix:** [`hud_state.cpp`](../plugin/cs2-server-plugin/hud_state.cpp) notes the spectated player's active weapon right after each network update (`FRAME_NET_UPDATE_POSTDATAUPDATE_END`) and shows that one. A test build logged the weapon at every frame stage on a faceit2 segment with TrueView on: read there, it matched the reference on every tick.
 9. **Every demo in the corpus has an entity update (`CSVCMsg_PacketEntities`) on every tick:** HLTV, matchmaking and FACEIT alike, all at 64 ticks. So none of them tests T10. That needs a 128-tick demo, or one recorded with a lower `tv_snapshotrate`.
+10. **Crouch-walking moves at exactly the accuracy threshold, and the panel called it moving. Fixed.**
+    - **Cause:** CS2's crouch-walking speed is 34% of the weapon's max speed, the same fraction as the threshold. The logs show it for the AK-47, M4A4, M4A1-S, Desert Eagle and scoped AWP: 76.5 u/s with a 225 u/s rifle. The networked speed rounds to 76.495–76.508 there, so the speed read above and below the threshold from one tick to the next, the bar flicked between green and amber, and a crouch-walking burst on matchmaking Mirage was judged "moving".
+    - **Fix:** speeds up to 0.2% of the max speed above the threshold (0.45 u/s at 225) count as accurate, in the zones, the shot verdict and the comparison alike (`kHudThresholdSlackFraction` in [`hud_weapon.h`](../plugin/cs2-server-plugin/hud_weapon.h)). The game's movement inaccuracy only starts growing at the threshold, so this adds well under 1% of it.
+11. **The reference parser sometimes reads two ticks in one frame** and has no row for the first. The shot checks don't require a reference row on the HUD's tick, since its partner shot is a tick away.

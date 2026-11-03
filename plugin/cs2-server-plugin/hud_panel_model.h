@@ -9,7 +9,7 @@ struct HudRgba {
 };
 
 enum class HudSpeedZone : uint8_t {
-    Accurate,  // at or below 34% of the weapon's max speed: movement adds no inaccuracy
+    Accurate,  // at or below 34% of the weapon's max speed (plus a hair, see hud_weapon.h): no movement inaccuracy
     Penalty,   // between 34% and 95%: inaccuracy grows (amber gradient)
     Full,      // above 95%: full movement inaccuracy
 };

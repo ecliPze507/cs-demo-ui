@@ -1,6 +1,7 @@
 cs-demo-ui {VERSION}
 An in-game HUD for CS2 demos: the watched player's speed against their weapon's
-accuracy threshold, their weapon, and their keys.
+accuracy threshold, whether each shot was fired at accurate speed, their
+weapon, and their keys.
 
 WATCHING A DEMO
 

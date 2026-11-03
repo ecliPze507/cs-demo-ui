@@ -60,6 +60,8 @@ if exist *.lib del *.lib</Command>
     <!-- HUD panel (M3), drawn in the buttons overlay's window. -->
     <ClCompile Include="hud_panel_model.cpp" />
     <ClCompile Include="hud_panel.cpp" />
+    <!-- Shot feedback: shots from the magazine, their verdict and timing. -->
+    <ClCompile Include="hud_shots.cpp" />
     <ClCompile Include="hud_memory_probe.cpp" />
     <!-- Launcher session (M5): the plugin removes only the launcher's gameinfo.gi line. -->
     <ClCompile Include="hud_gameinfo.cpp" />

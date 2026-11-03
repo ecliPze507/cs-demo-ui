@@ -63,7 +63,9 @@
     <ClCompile Include="test_launcher_core.cpp" />
     <ClCompile Include="test_session.cpp" />
     <ClCompile Include="test_hud_keys.cpp" />
+    <ClCompile Include="test_shots.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_shots.cpp" />
     <!-- Plugin units with no SDK dependency. -->
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_velocity.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_weapon.cpp" />

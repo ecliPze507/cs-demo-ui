@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "hud_panel_model.h"
+#include "hud_shots.h"
 #include "imgui.h"
 
 // The cs-demo-ui panel, drawn in the buttons overlay's window (ui/buttons_panel.cpp's slot): same position convar,
@@ -21,6 +22,8 @@ struct HudPanelFrame {
     bool hasInputData = false;  // the decoder has a baseline for this player's buttons
     uint64_t buttons = 0;
     HudSpeedHistory history;
+    HudShotTracker shots;  // markers on the graph, and the shot row
+    float tickInterval = 1.f / 64.f;
 };
 
 // Game thread: publishes the frame the render thread draws next.

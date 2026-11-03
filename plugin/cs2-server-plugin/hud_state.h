@@ -51,13 +51,16 @@ struct HudSnapshot {
     uint64_t buttons = 0;
     bool hasButtons = false;  // buttons is real input, not a default 0 (see hud_keys.h)
     int keysTick = -1;        // the server tick whose keys buttons holds, -1 when the tick on screen isn't known
+
+    int isOnGround = -1;  // m_hGroundEntity set; -1 unknown
+    int shots = 0;        // shots seen since the previous frame (hud_shots.h)
 };
 
 // Game thread, after the frame hook's FRAME_START work (hud_frame_hook.cpp).
 void HudOnFrameStart();
 
-// Game thread, after FRAME_NET_UPDATE_POSTDATAUPDATE_END: notes the spectated player's weapon as the demo sent it,
-// before TrueView's prediction can change it (see hud_state.cpp).
+// Game thread, after FRAME_NET_UPDATE_POSTDATAUPDATE_END: notes the spectated player's weapon, ground state and shots
+// as the demo sent them, before TrueView's prediction can change them (see hud_state.cpp).
 void HudOnNetworkUpdate();
 
 const HudSnapshot& GetHudSnapshot();

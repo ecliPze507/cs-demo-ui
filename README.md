@@ -1,6 +1,6 @@
 # cs-demo-ui
 
-An in-game HUD for CS2 demo playback. It shows the spectated player's speed against their weapon's accuracy threshold, the active weapon, and their keys.
+An in-game HUD for CS2 demo playback. It shows the spectated player's speed against their weapon's accuracy threshold, whether each shot was fired at accurate speed, the active weapon, and their keys.
 
 Work in progress; nothing here is released yet.
 
@@ -16,9 +16,14 @@ Keep `hud-launcher.exe` and `server.dll` together, start Steam, and drag a `.dem
 
 It appears at the right edge of the screen during demo playback, and can be dragged.
 
-- **Speed:** the spectated player's horizontal speed in u/s. It turns green at or below the weapon's accuracy threshold (34% of its current max speed), amber to orange above it, and red near full speed.
+- **Speed:** the spectated player's horizontal speed in u/s. It turns green at or below the weapon's accuracy threshold (34% of its current max speed), amber to orange above it, and red near full speed. Crouch-walking moves at exactly the threshold, and counts as accurate.
 - **Bar:** speed as a fraction of the max speed, with a tick at the threshold.
 - **Graph:** the last 128 demo ticks, with the threshold as a dashed line. It freezes on pause and stretches in slow motion.
+- **Shots:** each gun shot is marked on the graph: a green dot when it was fired on the ground at or below the threshold, a cross when not (amber to red by speed, red in the air). The row under the graph describes the first shot of the latest burst (shots less than 250 ms apart):
+  - **ACCURATE**, **MOVING** or **IN AIR**, with the speed and how many shots the burst had;
+  - the timing: how long the player had been accurate when they fired ("stopped 47 ms before"), or for a missed stop, how much later they would have been accurate ("31 ms too early", or "kept moving" after half a second).
+
+  Times are counted in demo ticks (15.6 ms each at 64 ticks). A shot is the weapon's magazine going down, so knives, grenades and the Zeus have none.
 - **Keys:** walk, W/A/S/D, jump, duck, fire and right-click as the demo recorded them, for the tick on screen. They read "no input data" until the demo has sent a full user command for the player; after a seek that's usually straight away.
 - **Non-guns:** knives, grenades, C4 and the Zeus show speed only, against 250 u/s, with no threshold.
 

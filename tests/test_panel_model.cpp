@@ -16,6 +16,10 @@ TEST_CASE("Zones: accurate up to 34%, penalty up to 95%, then full") {
     CHECK(HudZoneFor(0.f) == HudSpeedZone::Accurate);
     CHECK(HudZoneFor(0.34f) == HudSpeedZone::Accurate);
     CHECK(HudZoneFor(0.35f) == HudSpeedZone::Penalty);
+    // Crouch-walking sits exactly on the threshold, give or take rounding: the slack keeps it accurate.
+    CHECK(HudZoneFor(76.508f / 225.f) == HudSpeedZone::Accurate);
+    CHECK(HudZoneFor(0.3419f) == HudSpeedZone::Accurate);
+    CHECK(HudZoneFor(0.3421f) == HudSpeedZone::Penalty);
     CHECK(HudZoneFor(0.95f) == HudSpeedZone::Penalty);
     CHECK(HudZoneFor(0.96f) == HudSpeedZone::Full);
 }
@@ -23,7 +27,7 @@ TEST_CASE("Zones: accurate up to 34%, penalty up to 95%, then full") {
 TEST_CASE("Zone colors: green, amber to orange, red") {
     HudRgba green = HudZoneColor(0.2f);
     CHECK(green.g > green.r);
-    HudRgba amber = HudZoneColor(0.3401f);
+    HudRgba amber = HudZoneColor(0.343f);
     CHECK(amber.r == 255);
     CHECK(amber.g == doctest::Approx(193).epsilon(0.01));
     HudRgba orange = HudZoneColor(0.95f);

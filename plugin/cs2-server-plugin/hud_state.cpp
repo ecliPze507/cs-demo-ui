@@ -18,6 +18,7 @@
 #include "hud_memory_probe.h"
 #include "hud_panel.h"
 #include "hud_panel_model.h"
+#include "hud_shots.h"
 #include "hud_weapon.h"
 #include "log.h"
 #include "memory.h"
@@ -57,6 +58,10 @@ static int shownTick = -1;
 static HudPanelFrame panelFrame;
 static uint64_t historySteamId = 0;
 static int historyPawnIndex = 0;
+static HudShotDetector shotDetector;
+static HudShotTracker shotTracker;
+// Shots counted at network updates since the last frame start (HudOnNetworkUpdate).
+static int pendingShots = 0;
 
 template <typename T>
 static bool ReadAt(const void* base, int offset, T* out) {
@@ -215,6 +220,7 @@ struct PawnReading {
     int isScoped = -1;
     bool hasVelocityModifier = false;
     float velocityModifier = 0.f;
+    int isOnGround = -1;
 
     int weaponDefinitionIndex = -1;
     const char* designerName = NULL;
@@ -234,9 +240,20 @@ static bool ReadActiveWeaponHandle(const uint8_t* pawn, CEntityHandle* handle) {
 // show there several ticks before the demo has it (up to 8 on some FACEIT demos). The frame's network update then puts
 // the demo's weapon back. Read at frame start, the panel would flick to the next weapon for a frame, so the active
 // weapon comes from the end of the latest network update instead (HudOnNetworkUpdate), kept for frames without one.
-// There it matched the reference on every tick (docs/validation.md, finding 8).
+// There it matched the reference on every tick (docs/validation.md, finding 8). The ground state and the magazine
+// (shots) are read there too, for the same reason.
 static int networkWeaponPawnIndex = 0;
 static CEntityHandle networkWeaponHandle;
+static int networkGroundPawnIndex = 0;
+static bool networkIsOnGround = false;
+
+static int ReadIsOnGround(const uint8_t* pawn) {
+    CEntityHandle groundEntity;
+    if (!ReadField(pawn, FIELD_HUD_GROUND_ENTITY, &groundEntity)) {
+        return -1;
+    }
+    return groundEntity.IsValid() ? 1 : 0;
+}
 
 static void ReadWeapon(uint8_t* entitySystem, PawnReading* reading) {
     CEntityHandle weaponHandle;
@@ -323,6 +340,10 @@ static bool ReadPawn(uint8_t* entitySystem, const CEntityIdentity* controller, P
     reading->isScoped = ReadField(reading->pawn, FIELD_HUD_IS_SCOPED, &isScoped) ? (isScoped ? 1 : 0) : -1;
     reading->hasVelocityModifier =
         ReadField(reading->pawn, FIELD_HUD_VELOCITY_MODIFIER, &reading->velocityModifier);
+    reading->isOnGround = ReadIsOnGround(reading->pawn);
+    if (reading->pawnIndex != 0 && reading->pawnIndex == networkGroundPawnIndex) {
+        reading->isOnGround = networkIsOnGround ? 1 : 0;
+    }
 
     ReadWeapon(entitySystem, reading);
     return true;
@@ -423,6 +444,7 @@ static bool UpdateSpectated(uint8_t* entitySystem, int tick) {
     snapshot.isScoped = reading.isScoped;
     snapshot.hasVelocityModifier = reading.hasVelocityModifier;
     snapshot.velocityModifier = reading.velocityModifier;
+    snapshot.isOnGround = reading.isOnGround;
 
     HudVelocityInput input;
     input.tick = tick;
@@ -563,6 +585,10 @@ static void HandleSeek(int tick) {
     }
 
     panelFrame.history.Clear();
+    // The magazine jumps with the rest of the state: the detector starts over on the tick jump, and anything counted
+    // during the seek isn't a shot.
+    shotTracker.Clear();
+    pendingShots = 0;
     Log("HUD: seek to tick %d", tick);
 }
 
@@ -570,6 +596,8 @@ static void PublishPanel(int tick) {
     panelFrame.hasPlayer = snapshot.isValid;
     if (!snapshot.isValid) {
         panelFrame.history.Clear();
+        shotTracker.Clear();
+        panelFrame.shots.Clear();
         historySteamId = 0;
         HudPublishPanelFrame(panelFrame);
         return;
@@ -577,6 +605,7 @@ static void PublishPanel(int tick) {
 
     if (snapshot.steamId != historySteamId || snapshot.pawnIndex != historyPawnIndex) {
         panelFrame.history.Clear();
+        shotTracker.Clear();
         historySteamId = snapshot.steamId;
         historyPawnIndex = snapshot.pawnIndex;
     }
@@ -595,6 +624,11 @@ static void PublishPanel(int tick) {
 
     float fraction = HudBarFraction(snapshot.velocity.speed, snapshot.maxSpeed);
     panelFrame.history.Push(tick, snapshot.velocity.speed, fraction, panelFrame.showsThreshold);
+    // An unknown ground state counts as on the ground, so a field a CS2 update renames doesn't mark every shot in air.
+    shotTracker.Update(tick, snapshot.velocity.speed, snapshot.threshold, panelFrame.showsThreshold,
+                       snapshot.isOnGround != 0, snapshot.shots);
+    panelFrame.shots = shotTracker;
+    panelFrame.tickInterval = tickInterval;
     HudPublishPanelFrame(panelFrame);
 }
 
@@ -611,6 +645,19 @@ struct SectionTimer {
     }
 };
 
+// The active weapon's magazine at this network update, turned into shots (hud_shots.h).
+static void CountShots(uint8_t* entitySystem, CEntityHandle weaponHandle) {
+    auto engine = GetEngine();
+    auto demo = engine != NULL ? engine->GetDemoPlayer() : NULL;
+    CEntityIdentity* weaponIdentity = GetEntityIdentity(entitySystem, weaponHandle.GetEntryIndex());
+    int32_t clip = -1;
+    if (demo == NULL || weaponIdentity == NULL || !ReadField(weaponIdentity->m_pInstance, FIELD_HUD_CLIP, &clip)) {
+        shotDetector.Reset();
+        return;
+    }
+    pendingShots += shotDetector.Update(demo->GetDemoTick(), snapshot.pawnIndex, weaponHandle.ToInt(), clip);
+}
+
 void HudOnNetworkUpdate() {
     if (!isPlayingDemo || snapshot.pawnIndex <= 0) {
         return;
@@ -620,14 +667,22 @@ void HudOnNetworkUpdate() {
         return;
     }
     CEntityIdentity* pawnIdentity = GetEntityIdentity(entitySystem, snapshot.pawnIndex);
+    const uint8_t* pawn = pawnIdentity != NULL && IsPlausiblePointer(pawnIdentity->m_pInstance)
+                              ? (const uint8_t*)pawnIdentity->m_pInstance
+                              : NULL;
     CEntityHandle handle;
-    if (pawnIdentity != NULL && IsPlausiblePointer(pawnIdentity->m_pInstance) &&
-        ReadActiveWeaponHandle((const uint8_t*)pawnIdentity->m_pInstance, &handle)) {
+    if (pawn != NULL && ReadActiveWeaponHandle(pawn, &handle)) {
         networkWeaponPawnIndex = snapshot.pawnIndex;
         networkWeaponHandle = handle;
+        CountShots(entitySystem, handle);
     } else {
         networkWeaponPawnIndex = 0;
+        shotDetector.Reset();
     }
+
+    int isOnGround = pawn != NULL ? ReadIsOnGround(pawn) : -1;
+    networkGroundPawnIndex = isOnGround != -1 ? snapshot.pawnIndex : 0;
+    networkIsOnGround = isOnGround == 1;
 }
 
 static void UpdateHud() {
@@ -636,6 +691,9 @@ static void UpdateHud() {
 
     if (!isPlayingDemo) {
         networkWeaponPawnIndex = 0;
+        networkGroundPawnIndex = 0;
+        shotDetector.Reset();
+        pendingShots = 0;
         if (wasPlayingDemo) {
             velocityTracker.Reset();
             hasLoggedRawVelocity = false;
@@ -697,6 +755,10 @@ static void UpdateHud() {
     if (!snapshot.isValid) {
         velocityTracker.Reset();
     }
+    // Shots go with the frame after the network update that showed them, the one whose speed came from that update.
+    // Fast-forwarding isn't watched, so its shots are dropped.
+    snapshot.shots = snapshot.isValid && !snapshot.isSkipping ? pendingShots : 0;
+    pendingShots = 0;
 
     {
         SectionTimer timer{SectionLogs};

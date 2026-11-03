@@ -30,4 +30,6 @@
     X(HUD_ORIGIN_CELL_Z, "CNetworkOriginCellCoordQuantizedVector", "m_cellZ", true)               \
     X(HUD_ORIGIN_VEC_X, "CNetworkOriginCellCoordQuantizedVector", "m_vecX", true)                 \
     X(HUD_ORIGIN_VEC_Y, "CNetworkOriginCellCoordQuantizedVector", "m_vecY", true)                 \
-    X(HUD_ORIGIN_VEC_Z, "CNetworkOriginCellCoordQuantizedVector", "m_vecZ", true)
+    X(HUD_ORIGIN_VEC_Z, "CNetworkOriginCellCoordQuantizedVector", "m_vecZ", true)                 \
+    X(HUD_CLIP, "CBasePlayerWeapon", "m_iClip1", true)                                            \
+    X(HUD_GROUND_ENTITY, "CBaseEntity", "m_hGroundEntity", true)

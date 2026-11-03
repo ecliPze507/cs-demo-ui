@@ -15,7 +15,8 @@ float HudBarFraction(float speed, float maxSpeed) {
 }
 
 HudSpeedZone HudZoneFor(float fraction) {
-    if (fraction <= kHudAccuracyThresholdFraction) {
+    // With the slack for crouch-walking (hud_weapon.h), so it agrees with HudIsAccurateSpeed.
+    if (fraction <= kHudAccuracyThresholdFraction + kHudThresholdSlackFraction) {
         return HudSpeedZone::Accurate;
     }
 

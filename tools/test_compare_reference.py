@@ -12,16 +12,22 @@ import compare_reference
 STEAMID = "76561198000000001"
 REFERENCE_HEADER = ["tick", "frame", "steamid", "name", "team", "alive", "x", "y", "z", "vx", "vy", "vz", "speed",
                     "velocity_prop", "weapon_def", "weapon_class", "weapon_mode", "is_scoped", "accuracy_penalty",
-                    "buttons", "ducking", "walking", "freezetime"]
+                    "buttons", "ducking", "walking", "freezetime", "airborne"]
 GAME_HEADER = ["demo_tick", "paused", "timescale", "skipping", "steamid", "alive", "speed", "speed_source",
                "weapon_def", "is_scoped", "threshold", "shows_threshold", "above_threshold", "buttons",
-               "buttons_valid"]
+               "buttons_valid", "on_ground", "shots", "shot_verdict"]
 W, D = 1 << 3, 1 << 10
 THRESHOLD = 73.1
 
 
 def speed_at(tick):
-    """Speeds that don't repeat within the offsets searched, so only the true offset matches."""
+    """Speeds that don't repeat within the offsets searched, so only the true offset matches. From 1100 to 1149 the
+    player stands nearly still (accurate shots), from 1160 to 1179 crouch-walks; elsewhere the speed jumps by 37 u/s a
+    tick."""
+    if 1100 <= tick < 1150:
+        return 10.0 + tick % 5
+    if 1160 <= tick < 1180:  # crouch-walking: a hair over the threshold, which still counts as below it
+        return THRESHOLD + 0.3
     return float(tick * 37 % 251)
 
 
@@ -33,16 +39,44 @@ def weapon_at(tick):
     return "7" if tick < 1300 else "9"
 
 
+def airborne_at(tick):
+    return 1200 <= tick < 1210
+
+
+def verdict_at(tick):
+    if airborne_at(tick):
+        return "in_air"
+    return "accurate" if not is_above(speed_at(tick)) else "moving"
+
+
+def is_above(speed):
+    return speed > THRESHOLD * compare_reference.THRESHOLD_SLACK
+
+
+# Shots where the verdict doesn't change within a tick, so the verdict check counts them; some in the jump.
+SHOT_TICKS = [t for t in range(1010, 1390, 5) if len({verdict_at(t + d) for d in (-1, 0, 1)}) == 1]
+
+
+def write_shots(path, ticks=SHOT_TICKS):
+    with open(path, "w", newline="", encoding="utf-8") as handle:
+        w = csv.writer(handle)
+        w.writerow(["tick", "steamid", "source", "weapon"])
+        for tick in ticks:
+            w.writerow([tick, STEAMID, "game_event", "weapon_ak47"])
+            w.writerow([tick, STEAMID, "last_shot_time", "AK-47"])
+
+
 def write_reference(path, first=900, last=1500):
     with open(path, "w", newline="", encoding="utf-8") as handle:
         w = csv.writer(handle)
         w.writerow(REFERENCE_HEADER)
         for tick in range(first, last):
             w.writerow([tick, tick + 30, STEAMID, "p", 2, 1, 0, 0, 0, speed_at(tick), 0, 0, f"{speed_at(tick):.3f}", 1,
-                        weapon_at(tick), "CAK47", 0, 0, 0, buttons_at(tick), 0, 0, 0])
+                        weapon_at(tick), "CAK47", 0, 0, 0, buttons_at(tick), 0, 0, 0, int(airborne_at(tick))])
 
 
-def write_game(path, offset=-2, key_lead=0, speed_error=None, spike_tick=None, weapon_error_tick=None):
+def write_game(path, offset=-2, key_lead=0, speed_error=None, spike_tick=None, weapon_error_tick=None,
+               shot_ticks=SHOT_TICKS, verdict_errors=(), ground_error_ticks=()):
     """Game rows for demo ticks 1000..1399: server tick = demo tick + offset; keys key_lead ticks ahead of it."""
     with open(path, "w", newline="", encoding="utf-8") as handle:
         w = csv.writer(handle)
@@ -57,14 +91,22 @@ def write_game(path, offset=-2, key_lead=0, speed_error=None, spike_tick=None, w
             weapon = weapon_at(server_tick)
             if demo_tick == weapon_error_tick:
                 weapon = "1"
+            shots = shot_ticks.count(server_tick)
+            verdict = verdict_at(server_tick) if shots else ""
+            if server_tick in verdict_errors:
+                verdict = "moving" if verdict == "accurate" else "accurate"
+            on_ground = not airborne_at(server_tick)
+            if server_tick in ground_error_ticks:
+                on_ground = not on_ground
             w.writerow([demo_tick, 0, "1.000", 0, STEAMID, 1, f"{speed:.3f}", "networked", weapon, 0, THRESHOLD, 1,
-                        int(speed > THRESHOLD), buttons_at(server_tick + key_lead), 1])
+                        int(is_above(speed)), buttons_at(server_tick + key_lead), 1, int(on_ground), shots, verdict])
 
 
-def run(reference, game):
+def run(reference, game, shots=None):
     output = io.StringIO()
+    arguments = [str(reference), str(game)] + (["--shots", str(shots)] if shots else [])
     with redirect_stdout(output):
-        code = compare_reference.main([str(reference), str(game)])
+        code = compare_reference.main(arguments)
     return code, output.getvalue()
 
 
@@ -161,6 +203,87 @@ class CompareReferenceTest(unittest.TestCase):
             csv.writer(handle).writerows(rows)
         code, output = run(self.reference, self.game)
         self.assertEqual(self.check(output, "weapon"), "PASS", output)
+
+
+    def test_shots_and_ground_pass_when_they_match(self):
+        write_game(self.game, offset=-2)
+        write_shots(self.folder / "shots.csv")
+        code, output = run(self.reference, self.game, self.folder / "shots.csv")
+        self.assertEqual(code, 0, output)
+        self.assertIn("from weapon_fire game events", output)
+        for name in ("ground", "shots found", "shots real", "shot verdict"):
+            self.assertEqual(self.check(output, name), "PASS", f"{name}\n{output}")
+        # All but the shots in the first ticks of the log, before it counts (a seek settling).
+        counted = int(next(l for l in output.splitlines() if "shots found" in l).split(" of ")[1].split()[0])
+        self.assertGreaterEqual(counted, 20)
+        self.assertGreater(len(SHOT_TICKS), counted)
+        self.assertTrue(any(verdict_at(t) == "accurate" for t in SHOT_TICKS))
+        self.assertTrue(any(verdict_at(t) == "in_air" for t in SHOT_TICKS))
+
+    def test_a_shot_two_ticks_late_still_matches(self):
+        late = SHOT_TICKS[10:15]
+        write_game(self.game, offset=-2, shot_ticks=[t + 2 if t in late else t for t in SHOT_TICKS])
+        write_shots(self.folder / "shots.csv")
+        code, output = run(self.reference, self.game, self.folder / "shots.csv")
+        self.assertEqual(self.check(output, "shots found"), "PASS", output)
+        self.assertEqual(self.check(output, "shots real"), "PASS", output)
+
+    def test_shots_are_checked_on_a_log_that_skips_ticks(self):
+        # The game logs one row per frame: at ~35 fps, every other tick. A skipped tick's shots go into the next row.
+        write_game(self.game, offset=-2)
+        rows = list(csv.reader(open(self.game, newline="", encoding="utf-8")))
+        header, kept, carried = rows[0], [], (0, "")
+        shots_column, verdict_column = header.index("shots"), header.index("shot_verdict")
+        for row in rows[1:]:
+            shots = int(row[shots_column]) + carried[0]
+            verdict = row[verdict_column] or carried[1]
+            if int(row[0]) % 2:
+                carried = (shots, verdict)
+                continue
+            row[shots_column], row[verdict_column] = str(shots), verdict if shots else ""
+            carried = (0, "")
+            kept.append(row)
+        with open(self.game, "w", newline="", encoding="utf-8") as handle:
+            csv.writer(handle).writerows([header] + kept)
+        write_shots(self.folder / "shots.csv")
+        code, output = run(self.reference, self.game, self.folder / "shots.csv")
+        for name in ("shots found", "shots real"):
+            self.assertEqual(self.check(output, name), "PASS", f"{name}\n{output}")
+        counted = int(next(l for l in output.splitlines() if "shots found" in l).split(" of ")[1].split()[0])
+        self.assertGreaterEqual(counted, 20)
+
+    def test_missed_and_extra_shots_fail(self):
+        missed = SHOT_TICKS[12]
+        extra = next(t for t in range(1100, 1300) if all(abs(t - s) > 4 for s in SHOT_TICKS))
+        write_game(self.game, offset=-2, shot_ticks=[t for t in SHOT_TICKS if t != missed] + [extra])
+        write_shots(self.folder / "shots.csv")
+        code, output = run(self.reference, self.game, self.folder / "shots.csv")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.check(output, "shots found"), "FAIL", output)
+        self.assertEqual(self.check(output, "shots real"), "FAIL", output)
+
+    def test_a_wrong_verdict_fails(self):
+        accurate = next(t for t in SHOT_TICKS if verdict_at(t) == "accurate")
+        write_game(self.game, offset=-2, verdict_errors=(accurate,))
+        write_shots(self.folder / "shots.csv")
+        code, output = run(self.reference, self.game, self.folder / "shots.csv")
+        self.assertEqual(code, 1)
+        self.assertEqual(self.check(output, "shot verdict"), "FAIL", output)
+
+    def test_a_wrong_ground_state_fails_but_not_next_to_a_landing(self):
+        write_game(self.game, offset=-2, ground_error_ticks=(1209, 1210))
+        code, output = run(self.reference, self.game)
+        self.assertEqual(self.check(output, "ground"), "PASS", output)
+        write_game(self.game, offset=-2, ground_error_ticks=range(1100, 1110))
+        code, output = run(self.reference, self.game)
+        self.assertEqual(self.check(output, "ground"), "FAIL", output)
+
+    def test_without_a_shots_file_the_shot_checks_are_no_data(self):
+        write_game(self.game, offset=-2)
+        code, output = run(self.reference, self.game)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.check(output, "shots found"), "no")
+        self.assertEqual(self.check(output, "ground"), "PASS")
 
 
 if __name__ == "__main__":

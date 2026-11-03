@@ -19,7 +19,8 @@ param(
     [int]$PlaySeconds = 120,
     # Extra launch options for every segment, e.g. '+cl_demo_predict','0' (test T3).
     [string[]]$GameArgs = @(),
-    # The reference CSV; written by out\reference\reference.exe when it doesn't exist yet.
+    # The reference CSV; written by out\reference\reference.exe when it doesn't exist yet, with the shots next to it
+    # (<name>.shots.csv).
     [string]$Reference = ''
 )
 
@@ -32,10 +33,12 @@ $gameRoot = (Resolve-Path (Join-Path $root '..\cs2-test')).Path
 $name = [IO.Path]::GetFileNameWithoutExtension($Demo)
 
 if (-not $Reference) { $Reference = Join-Path $OutDir "$name.reference.csv" }
-if (-not (Test-Path $Reference)) {
+$shots = [IO.Path]::ChangeExtension($Reference, $null).TrimEnd('.') -replace '\.reference$', ''
+$shots = "$shots.shots.csv"
+if (-not (Test-Path $Reference) -or -not (Test-Path $shots)) {
     $tool = Join-Path $root 'out\reference\reference.exe'
     if (-not (Test-Path $tool)) { throw "Build the reference tool first: go build -o out\reference\reference.exe .\tools\reference" }
-    & $tool -demo $Demo -out $Reference
+    & $tool -demo $Demo -out $Reference -shots $shots
     if ($LASTEXITCODE) { throw "reference.exe failed for $Demo" }
 }
 
@@ -59,6 +62,7 @@ foreach ($segment in $Segments) {
 }
 
 $report = Join-Path $OutDir 'report.txt'
-& python -I (Join-Path $PSScriptRoot 'compare_reference.py') $Reference @logs --json (Join-Path $OutDir 'summary.json') |
+$compare = @($Reference) + $logs + @('--shots', $shots, '--json', (Join-Path $OutDir 'summary.json'))
+& python -I (Join-Path $PSScriptRoot 'compare_reference.py') @compare |
     Tee-Object -FilePath $report
 exit $LASTEXITCODE

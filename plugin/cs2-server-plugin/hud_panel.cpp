@@ -108,6 +108,24 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, ImVec2
     DrawLabel(drawList, smallFont, ImVec2(thresholdLeft, secondLineTop), IM_COL32(215, 215, 215, 255), thresholdText);
 }
 
+// The first fraction past the accurate zone and its slack: where the amber gradient starts.
+constexpr float kHudPenaltyStartFraction = kHudAccuracyThresholdFraction + kHudThresholdSlackFraction + 0.001f;
+
+// Green when accurate, the speed's zone color when moving (amber to red), red in the air.
+static HudRgba ShotColor(HudShotVerdict verdict, float speed, float maxSpeed) {
+    switch (verdict) {
+        case HudShotVerdict::Accurate:
+            return HudZoneColor(0.f);
+        case HudShotVerdict::Moving: {
+            // Never green, even if the weapon (and its max speed) changed since the shot.
+            float fraction = HudBarFraction(speed, maxSpeed);
+            return HudZoneColor(fraction > kHudPenaltyStartFraction ? fraction : kHudPenaltyStartFraction);
+        }
+        default:
+            return HudZoneColor(1.f);
+    }
+}
+
 // Fill = speed / max speed. Faint zones behind it, a tick at the accuracy threshold.
 static void DrawBar(ImDrawList* drawList, const HudPanelFrame& frame, ImVec2 position, ImVec2 size, float scale) {
     ImVec2 end = ImVec2(position.x + size.x, position.y + size.y);
@@ -120,10 +138,10 @@ static void DrawBar(ImDrawList* drawList, const HudPanelFrame& frame, ImVec2 pos
         drawList->AddRectFilled(position, ImVec2(accurateEnd, end.y), ToU32(HudZoneColor(0.f), 0.18f), rounding,
                                 ImDrawFlags_RoundCornersLeft);
         drawList->AddRectFilledMultiColor(ImVec2(accurateEnd, position.y), ImVec2(penaltyEnd, end.y),
-                                          ToU32(HudZoneColor(kHudAccuracyThresholdFraction + 0.001f), 0.18f),
+                                          ToU32(HudZoneColor(kHudPenaltyStartFraction), 0.18f),
                                           ToU32(HudZoneColor(kHudFullInaccuracyFraction), 0.18f),
                                           ToU32(HudZoneColor(kHudFullInaccuracyFraction), 0.18f),
-                                          ToU32(HudZoneColor(kHudAccuracyThresholdFraction + 0.001f), 0.18f));
+                                          ToU32(HudZoneColor(kHudPenaltyStartFraction), 0.18f));
         drawList->AddRectFilled(ImVec2(penaltyEnd, position.y), end, ToU32(HudZoneColor(1.f), 0.18f), rounding,
                                 ImDrawFlags_RoundCornersRight);
     }
@@ -184,6 +202,80 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, ImVec2 p
             previous = sample;
             previousX = x;
         }
+    }
+
+    // Shots on the curve: a dot when accurate, a cross when not, so the shape tells them apart without the color.
+    float radius = 4.f * scale;
+    for (int i = 0; i < frame.shots.MarkerCount(); i++) {
+        const HudShotMarker& marker = frame.shots.Marker(i);
+        int age = newest - marker.tick;
+        if (age < 0 || age >= kHudHistoryTicks) {
+            continue;
+        }
+
+        ImVec2 center = ImVec2(end.x - age * step, yFor(marker.speed));
+        ImU32 color = ToU32(ShotColor(marker.verdict, marker.speed, frame.maxSpeed));
+        if (marker.verdict == HudShotVerdict::Accurate) {
+            drawList->AddCircleFilled(center, radius + 1.5f * scale, IM_COL32(0, 0, 0, 220));
+            drawList->AddCircleFilled(center, radius, color);
+            continue;
+        }
+        ImVec2 topLeft = ImVec2(center.x - radius, center.y - radius);
+        ImVec2 bottomRight = ImVec2(center.x + radius, center.y + radius);
+        ImVec2 bottomLeft = ImVec2(center.x - radius, center.y + radius);
+        ImVec2 topRight = ImVec2(center.x + radius, center.y - radius);
+        for (int pass = 0; pass < 2; pass++) {
+            ImU32 lineColor = pass == 0 ? IM_COL32(0, 0, 0, 220) : color;
+            float thickness = (pass == 0 ? 4.5f : 2.5f) * scale;
+            drawList->AddLine(topLeft, bottomRight, lineColor, thickness);
+            drawList->AddLine(bottomLeft, topRight, lineColor, thickness);
+        }
+    }
+}
+
+// The first shot of the latest burst: verdict, speed, burst size, and timing ("stopped 47 ms before").
+static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, ImVec2 position, ImVec2 size, float scale) {
+    float fontSize = ImGui::GetFontSize() * scale * 0.85f;
+    float textTop = position.y + (size.y - TextSize(fontSize, "Ag").y) * 0.5f;
+    const HudShotSummary& shot = frame.shots.Summary();
+    if (!frame.hasPlayer || !shot.hasShot) {
+        if (frame.hasPlayer) {
+            DrawLabel(drawList, fontSize, ImVec2(position.x, textTop), overlayMutedTextColor.ToU32(), "no shot yet");
+        }
+        return;
+    }
+
+    // Dimmed once its marker has left the graph.
+    bool isOld = frame.history.IsEmpty() || frame.history.NewestTick() - shot.tick >= kHudHistoryTicks;
+    float alpha = isOld ? 0.55f : 1.f;
+
+    const char* label = shot.verdict == HudShotVerdict::Accurate ? "ACCURATE"
+                        : shot.verdict == HudShotVerdict::Moving ? "MOVING"
+                                                                  : "IN AIR";
+    HudRgba color = ShotColor(shot.verdict, shot.speed, frame.maxSpeed);
+    ImVec2 labelSize = TextSize(fontSize, label);
+    float tagPadding = 4.f * scale;
+    ImVec2 tagStart = ImVec2(position.x, textTop);
+    ImVec2 tagEnd = ImVec2(position.x + labelSize.x + tagPadding * 2.f, textTop + labelSize.y);
+    drawList->AddRectFilled(tagStart, tagEnd, ToU32(color, 0.25f * alpha), 3.f * scale);
+    drawList->AddRect(tagStart, tagEnd, ToU32(color, 0.8f * alpha), 3.f * scale, 0, 1.f * scale);
+    DrawLabel(drawList, fontSize, ImVec2(tagStart.x + tagPadding, textTop), ToU32(color, alpha), label);
+
+    char speedText[48];
+    if (shot.burstShots > 1) {
+        snprintf(speedText, sizeof(speedText), "%d u/s, 1st of %d", (int)(shot.speed + 0.5f), shot.burstShots);
+    } else {
+        snprintf(speedText, sizeof(speedText), "%d u/s", (int)(shot.speed + 0.5f));
+    }
+    DrawLabel(drawList, fontSize, ImVec2(tagEnd.x + 6.f * scale, textTop), ToU32(HudRgba{235, 235, 235, 255}, alpha),
+              speedText);
+
+    char timing[48];
+    HudFormatShotTiming(shot, frame.tickInterval, timing, sizeof(timing));
+    if (timing[0] != '\0') {
+        ImVec2 timingSize = TextSize(fontSize, timing);
+        DrawLabel(drawList, fontSize, ImVec2(position.x + size.x - timingSize.x, textTop),
+                  ToU32(HudRgba{190, 190, 190, 255}, alpha), timing);
     }
 }
 
@@ -284,10 +376,10 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     float readoutHeight = 52.f * scale;
     float barHeight = 16.f * scale;
     float graphHeight = 64.f * scale;
+    float shotRowHeight = 20.f * scale;
     float keysHeight = 96.f * scale;
-    ImVec2 panelSize =
-        ImVec2(contentWidth + padding * 2.f,
-               readoutHeight + barHeight + graphHeight + keysHeight + spacing * 3.f + padding * 2.f + 6.f * scale);
+    float contentHeight = readoutHeight + barHeight + graphHeight + shotRowHeight + keysHeight + spacing * 4.f;
+    ImVec2 panelSize = ImVec2(contentWidth + padding * 2.f, contentHeight + padding * 2.f + 6.f * scale);
 
     ImVec2 panelPosition =
         ImVec2(style.fractionX * displaySize.x - panelSize.x, style.fractionY * displaySize.y - panelSize.y * 0.5f);
@@ -317,6 +409,8 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     top += barHeight + spacing + 3.f * scale;
     DrawGraph(drawList, frame, ImVec2(left, top), ImVec2(contentWidth, graphHeight), scale);
     top += graphHeight + spacing;
+    DrawShotRow(drawList, frame, ImVec2(left, top), ImVec2(contentWidth, shotRowHeight), scale);
+    top += shotRowHeight + spacing;
     DrawKeys(drawList, frame, ImVec2(left, top), ImVec2(contentWidth, keysHeight), scale);
 
     layout.position = panelPosition;
