@@ -2,9 +2,9 @@
 
 The HUD's numbers are checked against an independent demo parser, tick by tick. This page covers how that works, how to run it, and the results so far.
 
-**Status, 3 Nov 2026:** **Both HLTV demos pass every criterion.** That's 12 segments and 40,168 eligible ticks, after two key fixes this work found (see Findings).
-- **Corpus:** 2 of the 12 demos. Still needed: matchmaking/Premier, FACEIT, POV, and an older-build demo.
-- **Tests:** T3 and T6 are done. T5, T8 and T10 are partly done.
+**Status, 3 Nov 2026:** **All 12 demos that play on today's CS2 pass every criterion:** 2 HLTV, 5 matchmaking and 5 FACEIT. That's 52 segments and 177,094 eligible ticks, after three fixes this work found (see Findings).
+- **Corpus:** the matchmaking and FACEIT quotas are met. Still needed: one more recent HLTV demo, a POV demo, and an older CS2 build for the G2 vs NaVi demos.
+- **Tests:** T3 and T6 are done, T5 except for POV. T8 and T10 are partly done.
 
 ## How it works
 
@@ -56,11 +56,13 @@ powershell -NoProfile -File tools/validate.ps1 -Demo ../demos/match.dem -OutDir 
 
 | Category | Needed | Have |
 | --- | --- | --- |
-| Premier or matchmaking | 4 | 0 |
-| FACEIT | 3 | 0 |
+| Premier or matchmaking | 4 | 5 (Dust2, Ancient, three on Mirage; August to October 2026; Premier or Competitive not checked) |
+| FACEIT | 3 | 5 (Nuke, Inferno, three on Cache) |
 | HLTV, last 60 days | 3 | 2 (NaVi vs Falcons, Ancient and Mirage; same match, date not checked) |
 | POV | 1 | 0 |
 | Before protocol 14089 | 1 | 2 (G2 vs NaVi), but they need an older CS2 build to play |
+
+All of them run at 64 ticks. Valve's matchmaking demos encrypt some net messages, chat among them; the reference parser skips those without a key, and none feed the checks.
 
 ## Results
 
@@ -90,6 +92,23 @@ Plugin build of 3 Nov 2026 (`server.dll` `0d83ee99…`) on the CS2 test copy. Ea
 
 The camera followed seven different players across the segments. Scope state agreed on 100% of ticks (T4 already passed in M2).
 
+**Matchmaking and FACEIT:** 4 segments per demo, at round starts spread over the match, each following another player. faceit2 and faceit5 failed the weapon check by 0.1–0.3% (finding 8). The table shows them re-run with the fix; the other eight ran on the build before it, from the same sources as the HLTV runs above. Two segments each of MM_2 and NaVi vs Falcons, Ancient, re-run with the fix, still pass every check.
+
+| Demo | Build | Speed | Threshold | Weapon | Keys (lowest) | Ticks |
+| --- | --- | --- | --- | --- | --- | --- |
+| Matchmaking, Dust2 | 10847 | 100.00% | 100.00% | 100.00% | 100.00% | 14,170 |
+| Matchmaking, Ancient | 10955 | 100.00% | 100.00% | 100.00% | 100.00% | 14,065 |
+| Matchmaking, Mirage | 10847 | 100.00% | 100.00% | 100.00% | 100.00% | 13,528 |
+| Matchmaking, Mirage | 10847 | 99.99% | 99.98% | 100.00% | 100.00% | 12,909 |
+| Matchmaking, Mirage | 10847 | 100.00% | 100.00% | 100.00% | 99.99% | 13,765 |
+| FACEIT, Nuke | 10955 | 100.00% | 100.00% | 100.00% | 100.00% | 13,737 |
+| FACEIT, Inferno | 10955 | 99.95% | 100.00% | 100.00% | 99.97% | 13,300 |
+| FACEIT, Cache | 10924 | 99.99% | 100.00% | 100.00% | 99.99% | 14,110 |
+| FACEIT, Cache | 10924 | 99.99% | 100.00% | 100.00% | 99.99% | 13,642 |
+| FACEIT, Cache | 10955 | 99.99% | 100.00% | 100.00% | 100.00% | 13,700 |
+
+On all 40 segments, the keys came from the same tick as the speed, and no tick went above 400 u/s.
+
 **T3, TrueView:** the same round (Ancient 56243) with `cl_demo_predict 0` and then `2`. Both pass every check: speed 100% on 3,073 and 2,912 ticks, keys from the same tick. The default (1) is the runs above. The HUD matches the reference in every TrueView mode.
 
 **T6, accuracy penalty:** the HUD reads `m_fAccuracyPenalty` on every tick with a gun (18,638 ticks).
@@ -97,11 +116,11 @@ The camera followed seven different players across the segments. Scope state agr
 - It rises while firing: median 0.014–0.016, against 0.0064 otherwise.
 - It's usable as a secondary gauge.
 
-**T5, keys after seeks:** all 14 segments with the fixed build had keys from the first tick after the seek, on 100% of ticks. Still needed: matchmaking, Premier, FACEIT and POV demos.
+**T5, keys after seeks:** all 14 HLTV segments with the fixed build, and all 40 matchmaking and FACEIT segments, had keys from the first tick after the seek, on at least 99.9% of ticks. Still needed: a POV demo.
 
 **T8, capture:** `startmovie` frames show the game's own interface but not the panel. A capture of the presented window does show it, so OBS Game Capture should too, but OBS hasn't been tested. The launcher now keeps `startmovie` recordings (finding 7).
 
-**Still to do:** T10 (128-tick demos, or 3 ticks per snapshot) and the rest of the corpus.
+**Still to do:** T10, which none of the demos so far covers (finding 9), and the rest of the corpus.
 
 ## Findings
 
@@ -112,10 +131,15 @@ The camera followed seven different players across the segments. Scope state agr
    - **Cause:** the HUD cleared the key decoder on every jump of the demo tick. During one seek the tick jumps several times, the last after the game has already decoded the full commands of the snapshot it landed on. The clear then threw those away, and only deltas followed. This happened on 2 of 11 segments.
    - **Fix:** command numbers run without gaps (99.999% step by 1 here). A delta that doesn't follow its predecessor now marks the keys unknown until a full command arrives. Seeks need no special handling.
 3. **The demo tick runs 2 ticks ahead of the server tick on these demos.** On 5–8% of frames, the values shown belong to the tick before or after. Every such case matched the neighbouring tick, so the values are right and only the label is off.
-4. **TrueView re-simulates only the spectated player, up to 3 ticks ahead.** That shows in its simulation time, which is why the HUD takes the displayed tick from the other players. The networked speed isn't affected.
+4. **TrueView re-simulates only the spectated player, up to 3 ticks ahead on the HLTV demos.** That shows in its simulation time, which is why the HUD takes the displayed tick from the other players. The networked speed isn't affected. The weapon was, see finding 8.
 5. **`spec_player` takes a number, not a name.** A player who is dead at the seek isn't switched to.
 6. **A paused match gives no movement to line up**, so such a log counts as "no data". Two segments of the first run landed in a pause and at the end of the map.
 7. **`startmovie` wrote its frames into the plugin folder, which the launcher deletes. Fixed.**
    - **Cause:** under the launcher the folder is `game/csgo/cs_demo_ui/movie/`, first in CS2's search path, and the launcher removes it when CS2 closes.
    - **Fix:** the launcher now moves the recordings to `Videos\cs-demo-ui`, or `recordings` in `hud-launcher.ini`, before removing the folder.
    - **If the move fails,** the folder stays, without `server.dll` and without the `gameinfo.gi` line, and the next start tries again.
+8. **On two FACEIT demos, the panel showed the next weapon for one frame, up to 8 ticks early. Fixed.**
+   - **Cause:** TrueView re-simulates the spectated player from their commands at the start of each frame, and a weapon switch can show there before the demo has it. The frame's network update then puts the demo's weapon back before anything is drawn. The HUD read the weapon at frame start, in between, so the panel flicked to the next weapon for one frame and back, and sometimes showed a switch the demo never has.
+   - **Scale:** on the HLTV demos the early switches came 2–3 ticks ahead, inside the comparison's tolerance. On faceit2 and faceit5 they came 5–8 ticks ahead, and 0.1–0.3% of ticks failed the weapon check. With `cl_demo_predict 0`, faceit2 passed.
+   - **Fix:** [`hud_state.cpp`](../plugin/cs2-server-plugin/hud_state.cpp) notes the spectated player's active weapon right after each network update (`FRAME_NET_UPDATE_POSTDATAUPDATE_END`) and shows that one. A test build logged the weapon at every frame stage on a faceit2 segment with TrueView on: read there, it matched the reference on every tick.
+9. **Every demo in the corpus has an entity update (`CSVCMsg_PacketEntities`) on every tick:** HLTV, matchmaking and FACEIT alike, all at 64 ticks. So none of them tests T10. That needs a 128-tick demo, or one recorded with a lower `tv_snapshotrate`.

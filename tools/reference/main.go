@@ -197,6 +197,8 @@ func warningName(kind events.WarnType) string {
 		return "entity update skipped"
 	case events.WarnTypeMissingItemDefinitionIndex:
 		return "weapon without an item definition index"
+	case events.WarnTypeMissingNetMessageDecryptionKey:
+		return "encrypted net message skipped, no key (Valve servers encrypt some messages such as chat; not compared)"
 	default:
 		return fmt.Sprintf("type %d", kind)
 	}
