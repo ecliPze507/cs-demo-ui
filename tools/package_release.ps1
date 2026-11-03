@@ -17,7 +17,8 @@ param(
     [Parameter(Mandatory)] [string]$Version,
     [string]$Out = '',
     [string]$NotesPath = '',
-    # The release workflow attests the files (public repository only); the notes then say how to verify them.
+    # The release workflow attests the files (public repository only); the notes and README.txt then say how to verify
+    # them. Without it, both leave the gh attestation check out.
     [switch]$Attested
 )
 
@@ -76,7 +77,13 @@ New-Item -ItemType Directory $stage | Out-Null
 
 # README.txt with the version filled in, Windows line endings for Notepad.
 $readme = (Get-Content (Join-Path $root 'docs\release-readme.txt') -Raw).Replace('{VERSION}', $Version)
-$readme = $readme.Replace("`r`n", "`n").Replace("`n", "`r`n")
+$readme = $readme.Replace("`r`n", "`n")
+if (-not $Attested) {
+    $check = "- With the GitHub CLI:`n  gh attestation verify server.dll -R kauffinger/cs-demo-ui`n"
+    if (-not $readme.Contains($check)) { throw 'release-readme.txt no longer has the attestation check to leave out' }
+    $readme = $readme.Replace($check, '')
+}
+$readme = $readme.Replace("`n", "`r`n")
 [IO.File]::WriteAllText((Join-Path $stage 'README.txt'), $readme, (New-Object Text.UTF8Encoding($false)))
 
 $name = "cs-demo-ui-$Version"

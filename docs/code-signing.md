@@ -1,6 +1,6 @@
 # Code signing and release integrity
 
-**Releases aren't code-signed yet,** so Windows SmartScreen may warn the first time `hud-launcher.exe` runs. Until they are, every release can be checked against its checksums and its GitHub build attestations.
+**Releases aren't code-signed yet,** so Windows SmartScreen may warn the first time `hud-launcher.exe` runs. Until they are, every release can be checked against its checksums, and releases built while the repository is public also against GitHub build attestations.
 
 ## How releases are built
 
@@ -14,7 +14,7 @@
 
 - **Checksums:** `SHA256SUMS.txt` lists every file on the release page.
 - **The launcher's own check:** `hud-launcher --version` prints the SHA-256 of the one `server.dll` it accepts. It refuses to install any other.
-- **Attestations,** for every release built since the repository went public on 3 Nov 2026:
+- **Attestations,** for releases built while the repository is public:
 
   ```bash
   gh attestation verify server.dll -R kauffinger/cs-demo-ui
@@ -24,11 +24,13 @@
 
   The SBOM, listing the third-party code inside, is attested to the binaries too: add `--predicate-type https://cyclonedx.org/bom`.
 
+  On this GitHub plan only public repositories get attestations, and the repository went private again on 3 Nov 2026. Releases built while it's private have none, so their notes and `README.txt` leave this check out.
+
 - **Rebuilding it yourself:** check out the release's commit with its submodules and build it from clean (see the README) with the MSVC and Windows SDK versions in its notes. Pass `-p:HudVersion=<version>` to the launcher build. You get the same `server.dll` and `hud-launcher.exe`, byte for byte. This was checked on 3 Nov 2026: a local Build Tools install matched the CI build exactly. Incremental builds can differ in the build-hash fields, so start from a clean `out\` folder.
 
 ## Code signing plan
 
-After v1.0 the project will apply to the [SignPath Foundation](https://signpath.org) for free code signing.
+After v1.0 the project will apply to the [SignPath Foundation](https://signpath.org) for free code signing. That's for open-source projects, so it needs the repository to be public again.
 
 - **Disclosure:** `server.dll` is built against Valve's Source 2 SDK headers, which are not open source (see [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)). The application will say so up front.
 - **If the DLL can't be signed,** only `hud-launcher.exe` will be.
