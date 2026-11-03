@@ -2,7 +2,7 @@
 
 What each thing on the panel means, where the HUD gets it, what checks it, and how close it has to be. [validation.md](validation.md) has how the checks run and their results; this page says what they should prove.
 
-**Status, 3 Nov 2026:** first version, written from the code at `64e49fb`. 15 things on the panel. 9 are checked against an independent source and 6 aren't checked at all. The limit, state word and shot verdict share one assumption with the HUD, the 0.34 (G2). The gaps are listed at the end, each with how to close it. G1 is closed.
+**Status, 3 Nov 2026:** first version, written from the code at `64e49fb`. 15 things on the panel. 11 are checked against an independent source, 1 for consistency only, and 3 aren't checked at all. The limit, state word, shot verdict and shot timing share one assumption with the HUD, the 0.34 (G2). The gaps are listed at the end, each with how to close it. G1, G3, G4, G10 and G14 are closed.
 
 ## Rules
 
@@ -22,16 +22,16 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 | 3 | Limit ("limit 77", the bar's mark) | 0.34 of the max speed measured from demos | Independent max speed; 0.34 shared (G2) |
 | 4 | Speed (the large number) | Reference `m_vecVelocity` | Independent code, same demo field |
 | 5 | State word, its colour, the bar colour | Reference speed against its own limit, reference ground flag | Independent; 0.34 shared (G2) |
-| 6 | Distance ("12 under limit", "at the limit") | Nothing | **Not checked** (G14) |
+| 6 | Distance ("12 under limit", "at the limit") | Follows from the speed, limit and ground state shown ("panel text") | Consistency only: the inputs are checked by 3 to 5 |
 | 7 | Bar fill | Nothing (drawing) | **Not checked** (G11) |
 | 8 | Speed graph | As 4, per tick | Independent, drawing not checked |
 | 9 | Key lanes (W, A, S, D, WALK, DUCK) and the keyboard row | Reference user commands | Independent |
 | 10 | Shot markers | Reference `weapon_fire` events | Independent |
 | 11 | Shot verdict (ACCURATE, MOVING, IN AIR) | Reference speed against its own limit | Independent; 0.34 shared (G2, G6) |
-| 12 | Shot timing ("stopped 47 ms before", "31 ms too early") | Nothing | **Not checked** (G3) |
+| 12 | Shot timing ("stopped 47 ms before", "31 ms too early") | Worked out from the reference's own speed, limit and ground flag | Independent; 0.34 shared (G2) |
 | 13 | Shot details (speed at the shot, "1st of 4", "1.2 s ago") | Nothing | **Not checked** |
 | 14 | First shots ("7/10", 70%, the 12 squares) | Nothing | **Not checked** (G12) |
-| 15 | Slow-motion glide (speed between two ticks) | Nothing, not logged | **Not checked** (G4) |
+| 15 | Slow-motion glide (speed between two ticks) | Reference speeds of the two ticks, per frame | Independent |
 
 ## Each value
 
@@ -74,8 +74,8 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 ### 6. Distance to the limit
 
 - **Means:** how far the speed is from the limit, in whole units.
-- **Source:** speed minus limit, cut to whole units, so "1 over" means at least 1 over. Under 1 unit either way: "at the limit".
-- **Open:** from 0.45 to 1 u/s over the limit (for a 225 u/s rifle), the word says MOVING and the distance says "at the limit" (G14).
+- **Source:** `HudFormatLimitDistance` in [`hud_panel_model.cpp`](../plugin/cs2-server-plugin/hud_panel_model.cpp), from the word. Accurate: "N under limit", or "at the limit" within 1 unit (including the slack above it). Moving: "N over limit", or "just over limit" within 1 unit. Whole units cut towards the limit, so "N" means at least N. An accurate speed never reads "over", a moving one never "at the limit" (G14, fixed).
+- **Checked:** "panel text": the logged word and line follow from the logged speed, limit and ground state, through a separate Python version of both rules.
 
 ### 7 and 8. Bar and graph
 
@@ -109,8 +109,8 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 - **Means:** for an accurate shot, how long the player had been accurate when they fired; for a moving shot, how long until they became accurate. Whole ticks times the tick length (15.6 ms at 64 ticks).
 - **Source:** `HudShotTracker` ([`hud_shots.cpp`](../plugin/cs2-server-plugin/hud_shots.cpp)).
 - **Tolerance:** exact, in ticks.
-- **Checked:** not logged, not compared (G3).
-- **Open:** written by two pieces of code. The graph's label says "31 ms early" and "stopped 1500 ms before"; the shot row says "31 ms too early" and "stopped 1.5 s before" (G10).
+- **Checked:** "shot timing" and "timing text". The log carries the shot row's ticks and text (`burst_tick`, `timing_ticks`, `timing_text`). The comparison works the ticks out from the reference alone, from the reference's own shot tick, and the text from the ticks with a separate Python version of the formatter. 15 of 15 bursts on the exact tick (validation.md), after finding 13.
+- **One formatter:** the graph's label and the shot row both use `HudFormatShotTiming` (G10, fixed; the label used to say "31 ms early" and "stopped 1500 ms before").
 
 ### 13. Shot details
 
@@ -126,7 +126,7 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 ### 15. Slow-motion glide
 
 - **Means:** below 0.5x, the number, word and bar glide from the previous tick's speed to this one's, like the game's own view (`598f195`).
-- **Open:** the log records each tick's speed, not the blended value drawn. The slow-motion checks (`a67e7a6`) ran before the glide existed. Between two ticks, the word can say MOVING while both ticks were accurate, or the other way round (G4).
+- **Checked:** "glide": `hud-frames.csv` has a row per frame in slow motion with the drawn speed, word and line. Every frame's speed lies between the reference's speeds of the tick before and the tick shown, and the word and line follow from it: 9,978 of 9,978 frames at 0.1x. The word and the line under it follow the blended speed. A blend of two speeds under the limit is under it too, so the word only changes between two ticks that are on different sides of the limit.
 
 ## Gaps
 
@@ -136,17 +136,17 @@ Ordered by how much they could hide. "Offline" means it doesn't need CS2.
 | --- | --- | --- | --- |
 | G1 | ~~The limit isn't checked, and the threshold and verdict checks use the HUD's own limit~~ | **Closed 3 Nov 2026.** Max speeds measured from the corpus match the table on all 52 measured combinations; the comparison judges the reference with them and checks the HUD's limit. Left: 12 weapons and the scoped SCAR-20 with too little running in the corpus | Done |
 | G2 | 0.34, 0.95 and "horizontal speed" are CS:GO values, never checked in CS2. Same for the sub-tick question: is spread judged at the tick or at the shot's moment within it? | Ground-truth session: a dedicated server logging the game's spread at each shot, while recording a demo | Dedicated server |
-| G3 | Shot timing isn't logged or checked | Log the shot row's ticks; the reference computes the same from its own speed, limit and ground flag | Offline, then one short in-game run |
-| G4 | The slow-motion glide isn't logged, and its check predates it | Log the drawn speed and fraction; re-run one 0.1x segment | Short in-game run |
+| G3 | ~~Shot timing isn't logged or checked~~ | **Closed 3 Nov 2026.** Logged and checked; found and fixed every burst being a tick off (finding 13). Left: frame rates well under 64 fps | Done |
+| G4 | ~~The slow-motion glide isn't logged, and its check predates it~~ | **Closed 3 Nov 2026.** Per-frame log and the "glide" check, 100% at 0.1x | Done |
 | G5 | An unknown ground flag counts as on the ground, so a field broken by a CS2 update silently judges airborne shots on speed | Show the verdict as unknown, and say so on the panel | Decision, then offline |
 | G6 | The verdict judges speed only | Decide: rename it ("speed OK"), or also use `m_fAccuracyPenalty` and recoil recovery, checked against G2's spread | Decision |
 | G7 | Ladders read as IN AIR | Find ladder ticks in the corpus (move type in the reference); decide what to show | Offline |
 | G8 | Shots and verdicts are covered for few weapons and situations | A coverage table from the reference: ticks and shots per weapon, mode and situation, flagging thin ones | Offline |
 | G9 | Ticks and shots next to a crossing are left out of the checks | Score them separately, at the same-tick standard | Offline |
-| G10 | The accuracy rule and the timing text each have two implementations | One function each, used by both the panel and the log | Offline |
+| G10 | ~~The accuracy rule and the timing text each have two implementations~~ | **Closed 3 Nov 2026.** The word, its colour and the graph's colour use `HudIsAccurateSpeed` like the shot verdicts (`HudLiveStateFor`); the graph's label uses the shot row's formatter | Done |
 | G11 | What's drawn isn't checked | Reference images of [`tools/hud_preview`](../tools/hud_preview) for fixed frames, compared in CI | Offline |
 | G12 | First shots resets on every seek and player change | Decide what it should count, then say it on the panel | Decision |
 | G13 | Key lanes fill ticks without a frame with the previous tick's keys | Show such ticks as a gap, or log that they were filled | Decision |
-| G14 | "at the limit" can show next to MOVING | Make the distance agree with the slack | Offline |
+| G14 | ~~"at the limit" can show next to MOVING~~ | **Closed 3 Nov 2026.** The line follows the word: "just over limit" when moving under a unit over | Done |
 
 Also: about half the ticks have no log row at 37 fps, so the checks see every other tick. A run at lower settings or 0.5x would cover all of them.

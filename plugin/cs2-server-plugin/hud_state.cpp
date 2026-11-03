@@ -64,6 +64,9 @@ static HudShotDetector shotDetector;
 static HudShotTracker shotTracker;
 // Shots counted at network updates since the last frame start (HudOnNetworkUpdate).
 static int pendingShots = 0;
+// Shots that arrived on a frame repeating its tick, held for the next tick (PublishPanel), and that tick.
+static int heldShots = 0;
+static int heldShotsTick = -1;
 
 template <typename T>
 static bool ReadAt(const void* base, int offset, T* out) {
@@ -594,12 +597,31 @@ static void HandleSeek(int tick) {
     Log("HUD: seek to tick %d", tick);
 }
 
+// The logs' copy of what the panel shows (HudSnapshot's last block), from the frame about to be published and with the
+// same functions the panel draws it with.
+static void NoteShownForLogs() {
+    const HudShotSummary& shot = shotTracker.Summary();
+    snapshot.burstTick = shot.hasShot ? shot.tick : -1;
+    snapshot.burstVerdict = shot.verdict;
+    snapshot.timingTicks =
+        shot.verdict == HudShotVerdict::Accurate ? shot.ticksAccurateBefore : shot.ticksUntilAccurate;
+    HudFormatShotTiming(shot, panelFrame.tickInterval, snapshot.timingText, sizeof(snapshot.timingText));
+    snapshot.previousSpeed = panelFrame.previousSpeed;
+    snapshot.tickFraction = panelFrame.tickFraction;
+    snapshot.drawnSpeed = HudDrawnSpeed(panelFrame.previousSpeed, panelFrame.speed, panelFrame.tickFraction);
+    snapshot.liveState = HudLiveStateFor(panelFrame.hasPlayer, panelFrame.showsThreshold, panelFrame.isOnGround,
+                                         snapshot.drawnSpeed, panelFrame.threshold);
+    HudFormatLimitDistance(snapshot.liveState, snapshot.drawnSpeed, panelFrame.threshold, snapshot.distanceText,
+                           sizeof(snapshot.distanceText));
+}
+
 static void PublishPanel(int tick) {
     panelFrame.hasPlayer = snapshot.isValid;
     if (!snapshot.isValid) {
         panelFrame.history.Clear();
         shotTracker.Clear();
         panelFrame.shots.Clear();
+        heldShots = 0;
         historySteamId = 0;
         HudPublishPanelFrame(panelFrame);
         return;
@@ -608,9 +630,24 @@ static void PublishPanel(int tick) {
     if (snapshot.steamId != historySteamId || snapshot.pawnIndex != historyPawnIndex) {
         panelFrame.history.Clear();
         shotTracker.Clear();
+        heldShots = 0;
         historySteamId = snapshot.steamId;
         historyPawnIndex = snapshot.pawnIndex;
         panelTick = -1;
+    }
+
+    // Shots seen on a frame that repeats its tick belong to the next tick: the network update that showed them also
+    // brought that tick's speed, and the reference has them there. The CSV log does the same (hud_csv.cpp). Taken on
+    // the repeat frame, every burst's timing was a tick off the reference (18 of 18, 3 Nov 2026).
+    int shots = snapshot.shots;
+    if (heldShots > 0 && tick > heldShotsTick && tick - heldShotsTick <= kHudMaxShotUpdateTicks) {
+        shots += heldShots;
+    }
+    heldShots = 0;
+    if (shots > 0 && tick == panelTick) {
+        heldShots = shots;
+        heldShotsTick = tick;
+        shots = 0;
     }
 
     // The speed of the tick before, for the slow-motion blend: from the next tick only, else nothing to blend from.
@@ -635,13 +672,15 @@ static void PublishPanel(int tick) {
     panelFrame.isOnGround = snapshot.isOnGround != 0;
     float fraction = HudBarFraction(snapshot.velocity.speed, snapshot.maxSpeed);
     panelFrame.history.Push(tick, snapshot.velocity.speed, fraction, panelFrame.showsThreshold, snapshot.buttons,
-                            snapshot.hasButtons, panelFrame.isOnGround);
+                            snapshot.hasButtons, panelFrame.isOnGround,
+                            HudIsAccurateSpeed(snapshot.velocity.speed, snapshot.threshold));
     // An unknown ground state counts as on the ground, so a field a CS2 update renames doesn't mark every shot in air.
     shotTracker.Update(tick, snapshot.velocity.speed, snapshot.threshold, panelFrame.showsThreshold,
-                       snapshot.isOnGround != 0, snapshot.shots);
+                       snapshot.isOnGround != 0, shots);
     panelFrame.shots = shotTracker;
     panelFrame.tickInterval = tickInterval;
     panelFrame.tickFraction = tickClock.Fraction();
+    NoteShownForLogs();
     HudPublishPanelFrame(panelFrame);
 }
 
@@ -777,12 +816,14 @@ static void UpdateHud() {
     pendingShots = 0;
 
     {
-        SectionTimer timer{SectionLogs};
-        HudCsvWriteRow(snapshot);
-        ProbeAllPlayers(entitySystem, tick);
+        SectionTimer timer{SectionPublish};
+        PublishPanel(tick);
     }
-    SectionTimer timer{SectionPublish};
-    PublishPanel(tick);
+    // After the panel update, so the logs carry what the panel shows for this frame.
+    SectionTimer timer{SectionLogs};
+    HudCsvWriteRow(snapshot);
+    HudCsvWriteFrameRow(snapshot);
+    ProbeAllPlayers(entitySystem, tick);
 }
 
 const HudSnapshot& GetHudSnapshot() {

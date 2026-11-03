@@ -61,6 +61,8 @@ foreach ($segment in $Segments) {
     if (-not (Test-Path $csv)) { throw "No HUD log for segment $segment" }
     Move-Item $csv (Join-Path $OutDir "$label.csv") -Force
     Move-Item (Join-Path $gameRoot 'testbench-run1-players.csv') (Join-Path $OutDir "$label.players.csv") -Force -ErrorAction SilentlyContinue
+    # Read by compare_reference.py next to the log (the glide check).
+    Move-Item (Join-Path $gameRoot 'testbench-run1-frames.csv') (Join-Path $OutDir "$label.frames.csv") -Force -ErrorAction SilentlyContinue
     Move-Item (Join-Path $gameRoot 'testbench-run1.log') (Join-Path $OutDir "$label.log") -Force -ErrorAction SilentlyContinue
     $logs += Join-Path $OutDir "$label.csv"
 }

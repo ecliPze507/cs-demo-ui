@@ -27,6 +27,7 @@
 #include "hud_panel_model.h"
 #include "hud_shots.h"
 #include "hud_velocity.h"
+#include "hud_weapon.h"
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
 #include "ui/overlay_font.h"
@@ -197,7 +198,7 @@ struct Publisher {
         frame.isOnGround = row.isOnGround;
         float fraction = HudBarFraction(row.speed, row.maxSpeed);
         frame.history.Push(row.tick, row.speed, fraction, frame.showsThreshold, row.buttons, row.hasButtons,
-                           row.isOnGround);
+                           row.isOnGround, HudIsAccurateSpeed(row.speed, row.threshold));
         tracker.Update(row.tick, row.speed, row.threshold, frame.showsThreshold, row.isOnGround, row.shots);
         frame.shots = tracker;
         frame.tickInterval = 1.f / 64.f;

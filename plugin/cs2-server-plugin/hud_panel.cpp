@@ -43,9 +43,12 @@ constexpr float kPanelHeight = 284.f;
 constexpr float kKeyboardHeight = 30.f;
 
 static std::mutex frameMutex;
-static HudPanelFrame publishedFrame;
+// On the heap, not static objects: with link-time code generation, MSVC 14.51 put a static HudPanelFrame (4.9 KB,
+// constant-initialized, written only by whole-object copies) in read-only memory, and the first publish crashed the
+// game (access violation in memcpy, 3 Nov 2026). The 3.9 KB frame before it was placed in .data.
+static HudPanelFrame& publishedFrame = *new HudPanelFrame();
 // Only touched by the render thread.
-static HudPanelFrame drawnFrame;
+static HudPanelFrame& drawnFrame = *new HudPanelFrame();
 static std::atomic<bool> isKeyboardVisible{true};
 
 static double costTotalMicroseconds = 0.0;
@@ -224,20 +227,10 @@ static void DrawShotMark(ImDrawList* drawList, HudShotVerdict verdict, ImVec2 ce
 
 // --- What the panel says ----------------------------------------------------------------------------------------
 
-enum class LiveState { NoPlayer, NoLimit, Accurate, Moving, InAir };
+using LiveState = HudLiveState;
 
 static LiveState LiveStateOf(const HudPanelFrame& frame) {
-    if (!frame.hasPlayer) {
-        return LiveState::NoPlayer;
-    }
-    if (!frame.showsThreshold) {
-        return LiveState::NoLimit;
-    }
-    if (!frame.isOnGround) {
-        return LiveState::InAir;
-    }
-    return HudZoneFor(HudBarFraction(frame.speed, frame.maxSpeed)) == HudSpeedZone::Accurate ? LiveState::Accurate
-                                                                                               : LiveState::Moving;
+    return HudLiveStateFor(frame.hasPlayer, frame.showsThreshold, frame.isOnGround, frame.speed, frame.threshold);
 }
 
 static HudRgba LiveColor(const HudPanelFrame& frame) {
@@ -245,7 +238,7 @@ static HudRgba LiveColor(const HudPanelFrame& frame) {
         case LiveState::Accurate:
             return HudZoneColor(0.f);
         case LiveState::Moving:
-            return HudZoneColor(HudBarFraction(frame.speed, frame.maxSpeed));
+            return HudInaccurateColor(HudBarFraction(frame.speed, frame.maxSpeed));
         case LiveState::InAir:
             return HudZoneColor(1.f);
         default:
@@ -312,7 +305,7 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
         snprintf(header, sizeof(header), "%s", frame.weaponName);
     } else {
         snprintf(header, sizeof(header), "%s  \xC2\xB7  %slimit %d", frame.weaponName,
-                 frame.isScoped ? "scoped  \xC2\xB7  " : "", (int)(frame.threshold + 0.5f));
+                 frame.isScoped ? "scoped  \xC2\xB7  " : "", HudShownUnits(frame.threshold));
     }
     DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 0.5f * s, true}, g.X(kRight), g.Y(14.f), Col(kInk, kMuted), header,
              Align::Right, s);
@@ -321,7 +314,7 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
     }
 
     char speed[16];
-    snprintf(speed, sizeof(speed), "%d", (int)(frame.speed + 0.5f));
+    snprintf(speed, sizeof(speed), "%d", HudShownUnits(frame.speed));
     float numberRight = g.X(kRight - 30.f);
     float numberWidth =
         DrawLabel(drawList, {HudBoldFont(), 60.f * s, 0.f, true}, numberRight, g.Y(62.f), Col(color), speed, Align::Right, s);
@@ -344,19 +337,7 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
     }
 
     char distance[48];
-    if (state == LiveState::NoLimit) {
-        snprintf(distance, sizeof(distance), "no accuracy limit");
-    } else if (state == LiveState::InAir) {
-        snprintf(distance, sizeof(distance), "no accuracy in the air");
-    } else {
-        // Whole units, rounded away from the limit, so "1 over" is never really at it; within one unit, "at the limit".
-        float delta = frame.speed - frame.threshold;
-        if (fabsf(delta) < 1.f) {
-            snprintf(distance, sizeof(distance), "at the limit");
-        } else {
-            snprintf(distance, sizeof(distance), delta < 0.f ? "%d under limit" : "%d over limit", (int)fabsf(delta));
-        }
-    }
+    HudFormatLimitDistance(state, frame.speed, frame.threshold, distance, sizeof(distance));
     DrawLabel(drawList, {HudSemiBoldFont(), 14.f * s, 0.5f * s, true}, wordRight, g.Y(61.f), Col(kInk), distance,
              Align::Right, s);
 }
@@ -378,7 +359,7 @@ static void DrawBar(ImDrawList* drawList, const HudPanelFrame& frame, const Geom
     float limitX = x0 + (x1 - x0) * HudBarFraction(frame.threshold, frame.maxSpeed);
     drawList->AddRectFilled(ImVec2(limitX - 1.f * s, y - 4.f * s), ImVec2(limitX + 1.f * s, y + 9.f * s), Col(kInk));
     char limit[16];
-    snprintf(limit, sizeof(limit), "%d", (int)(frame.threshold + 0.5f));
+    snprintf(limit, sizeof(limit), "%d", HudShownUnits(frame.threshold));
     DrawLabel(drawList, {HudSemiBoldFont(), 11.f * s, 0.5f * s, true}, limitX, y + 19.f * s, Col(kInk, kMuted), limit,
              Align::Center, s);
 }
@@ -467,14 +448,9 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         }
         HudRgba color = VerdictColor(shot.verdict);
         drawList->AddRectFilled(ImVec2(a, top), ImVec2(b, lanesBottom), Col(color, b - a > 6.f * s ? 0.22f : 0.4f));
-        int milliseconds = (int)lroundf(fabsf((float)(shot.tick - accurateTick)) * interval * 1000.f);
+        // The same text as the shot row (one formatter, measurement spec G10).
         char label[48];
-        if (shot.verdict == HudShotVerdict::Accurate) {
-            snprintf(label, sizeof(label), milliseconds == 0 ? "stopped just before" : "stopped %d ms before",
-                     milliseconds);
-        } else {
-            snprintf(label, sizeof(label), "%d ms early", milliseconds);
-        }
+        HudFormatShotTiming(shot, frame.tickInterval, label, sizeof(label));
         TextStyle style = {HudSemiBoldFont(), 12.f * s, 0.3f * s, true};
         float width = TextWidth(style.font, style.size, label, style.tracking);
         bool isOnLeft = b + 8.f * s + width > x1;
@@ -560,8 +536,8 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         ImU32 color = Col(kInk);
         if (sample->hasZone && !sample->isOnGround) {
             color = Col(HudZoneColor(1.f));
-        } else if (sample->hasZone && HudZoneFor(sample->fraction) != HudSpeedZone::Accurate) {
-            color = Col(HudZoneColor(sample->fraction));
+        } else if (sample->hasZone && !sample->isAccurate) {
+            color = Col(HudInaccurateColor(sample->fraction));
         }
         ImVec2 point = ImVec2(x1 + shift - age * step, yFor(sample->speed));
         if (pointCount > 0 && color != runColor) {
@@ -643,7 +619,7 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
             snprintf(burst, sizeof(burst), "single shot");
         }
         char details[96];
-        snprintf(details, sizeof(details), "%d u/s  \xC2\xB7  %s  \xC2\xB7  %s", (int)(shot.speed + 0.5f), burst, ago);
+        snprintf(details, sizeof(details), "%d u/s  \xC2\xB7  %s  \xC2\xB7  %s", HudShownUnits(shot.speed), burst, ago);
         DrawLabel(drawList, {HudSemiBoldFont(), 12.5f * s, 0.3f * s, true}, right, top + 33.f * s,
                  Col(kInk, kMuted * alpha), details, Align::Right, s);
     } else if (frame.showsThreshold) {
@@ -754,7 +730,7 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
         drawnFrame = publishedFrame;
     }
     // Slow motion: the speed between the tick before and this one (HudTickClock); 1 at normal speed.
-    drawnFrame.speed = HudLerp(drawnFrame.previousSpeed, drawnFrame.speed, ClampToRange(drawnFrame.tickFraction, 0.f, 1.f));
+    drawnFrame.speed = HudDrawnSpeed(drawnFrame.previousSpeed, drawnFrame.speed, drawnFrame.tickFraction);
     const HudPanelFrame& frame = drawnFrame;
     bool withKeyboard = isKeyboardVisible;
 

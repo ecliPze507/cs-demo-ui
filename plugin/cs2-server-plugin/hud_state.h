@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "hud_panel_model.h"
+#include "hud_shots.h"
 #include "hud_velocity.h"
 #include "hud_weapon_types.h"
 
@@ -54,6 +56,19 @@ struct HudSnapshot {
 
     int isOnGround = -1;  // m_hGroundEntity set; -1 unknown
     int shots = 0;        // shots seen since the previous frame (hud_shots.h)
+
+    // What the panel shows after this frame, for the logs (filled by the panel update, measurement spec G3, G4).
+    int burstTick = -1;  // the shot row's shot, the latest burst's first; -1 none
+    HudShotVerdict burstVerdict = HudShotVerdict::Accurate;
+    // Accurate: ticks it had been accurate (-1 since before tracking). Else: ticks until accurate, kHudTimingPending
+    // or kHudKeptMoving.
+    int timingTicks = -1;
+    char timingText[48] = {};  // HudFormatShotTiming, as drawn
+    float previousSpeed = 0.f;  // slow motion: the speed of the tick before
+    float tickFraction = 1.f;   // and how far playback is from it to this tick (HudTickClock)
+    float drawnSpeed = 0.f;     // HudDrawnSpeed: the number, word, distance and bar
+    HudLiveState liveState = HudLiveState::NoPlayer;
+    char distanceText[48] = {};
 };
 
 // Game thread, after the frame hook's FRAME_START work (hud_frame_hook.cpp).

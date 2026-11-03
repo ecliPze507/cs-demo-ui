@@ -107,7 +107,8 @@ for ($run = 1; $run -le $Runs; $run++) {
 
     $csvPath = Join-Path (Split-Path $exe) 'hud-ticks.csv'
     $probePath = Join-Path (Split-Path $exe) 'hud-players.csv'
-    Remove-Item $csvPath, $probePath -ErrorAction SilentlyContinue
+    $framesPath = Join-Path (Split-Path $exe) 'hud-frames.csv'
+    Remove-Item $csvPath, $probePath, $framesPath -ErrorAction SilentlyContinue
     # Inherited by the game process only for this launch.
     $env:HUD_CSV = if ($Csv) { '1' } else { '' }
     $env:HUD_DEV_EXEC = $Exec
@@ -151,6 +152,8 @@ for ($run = 1; $run -le $Runs; $run++) {
     # The CSV is complete only once the game is closed (it flushes every 32 rows).
     if (Test-Path $csvPath) { Move-Item $csvPath (Join-Path $GameRoot "testbench-run$run.csv") -Force }
     if (Test-Path $probePath) { Move-Item $probePath (Join-Path $GameRoot "testbench-run$run-players.csv") -Force }
+    # Slow motion only (measurement spec G4).
+    if (Test-Path $framesPath) { Move-Item $framesPath (Join-Path $GameRoot "testbench-run$run-frames.csv") -Force }
     $line = "run $run`: hooked=$([bool]$hooked) firstFrame=$firstFrame after=${hooked}s playback=$([bool]$started) alive=$alive clean=$clean"
     $line
     $results += [pscustomobject]@{ Hooked = [bool]$hooked; Played = [bool]$started; Alive = $alive; Clean = $clean }

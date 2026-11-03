@@ -9,6 +9,7 @@ struct HudSnapshot;
 // console may be off). Next to cs2.exe:
 //   hud-ticks.csv    the spectated player, one row per new demo tick
 //   hud-players.csv  every alive player, one row per player per new demo tick (tests T1, T4)
+//   hud-frames.csv   in slow motion only, the spectated player, one row per frame (measurement spec G4)
 
 struct HudProbeRow {
     int tick = 0;
@@ -31,6 +32,9 @@ struct HudProbeRow {
 void HudCsvOnFrameStart();
 bool HudCsvIsEnabled();
 void HudCsvWriteRow(const HudSnapshot& snapshot);
+// Every frame in slow motion (timescale up to kHudSmoothMaxTimeScale), to hud-frames.csv: what the panel draws
+// between two ticks.
+void HudCsvWriteFrameRow(const HudSnapshot& snapshot);
 // True once per new tick while logging: the caller then writes that tick's probe rows.
 bool HudCsvIsProbing(int tick);
 void HudCsvWriteProbeRow(const HudProbeRow& row);

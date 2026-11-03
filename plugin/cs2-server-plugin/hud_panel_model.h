@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 // What the HUD panel draws, as plain data: no ImGui, no SDK, so it is unit-tested without CS2.
@@ -22,8 +23,35 @@ HudSpeedZone HudZoneFor(float fraction);
 // Green in the accurate zone, amber across the penalty zone, red at full inaccuracy.
 HudRgba HudZoneColor(float fraction);
 
+// Amber up to kHudFullInaccuracyFraction, red above: the color of a speed above the accuracy threshold. Callers decide
+// accurate or not with HudIsAccurateSpeed, the one accuracy rule (hud_weapon.h).
+HudRgba HudInaccurateColor(float fraction);
+
 // Neutral color for weapons without a threshold (knife, grenades, C4, Zeus).
 constexpr HudRgba kHudNeutralColor = {148, 163, 184, 255};
+
+// What the panel's large word says. The panel and the logs both take it from here.
+enum class HudLiveState : uint8_t {
+    NoPlayer,
+    NoLimit,   // a weapon without a threshold: "SPEED"
+    InAir,
+    Accurate,  // on the ground, HudIsAccurateSpeed
+    Moving,
+};
+
+HudLiveState HudLiveStateFor(bool hasPlayer, bool showsThreshold, bool isOnGround, float speed, float threshold);
+// "no_player", "no_limit", "in_air", "accurate", "moving", for the logs.
+const char* HudLiveStateName(HudLiveState state);
+
+// A speed or limit as the panel prints it: whole units, rounded to the nearest.
+inline int HudShownUnits(float value) {
+    return (int)(value + 0.5f);
+}
+
+// The line under the word: "12 under limit", "at the limit", "just over limit", "3 over limit", or why there's no
+// limit. N is the difference of the two numbers on screen (HudShownUnits), so the line adds up with them. It agrees with
+// the word: an accurate speed is never "over", a moving one never "at the limit".
+void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, char* out, size_t size);
 
 // "AK-47" for "weapon_ak47". Unknown classes get the class name without the "weapon_" prefix.
 const char* HudWeaponDisplayName(const char* className);
@@ -40,12 +68,13 @@ struct HudHistorySample {
     bool hasButtons;  // the key decoder had this player's buttons at that tick
     bool isOnGround;
     uint64_t buttons;  // InputBitMask_t, for the panel's key lanes
+    bool isAccurate;   // HudIsAccurateSpeed at that tick, for the curve's color
 };
 
 class HudSpeedHistory {
 public:
     void Push(int tick, float speed, float fraction, bool hasZone, uint64_t buttons = 0, bool hasButtons = false,
-              bool isOnGround = true);
+              bool isOnGround = true, bool isAccurate = false);
     void Clear();
 
     bool IsEmpty() const { return newestTick_ < 0; }
@@ -86,4 +115,10 @@ private:
 
 inline float HudLerp(float from, float to, float fraction) {
     return from + (to - from) * fraction;
+}
+
+// The speed the panel draws: the blend of the tick before and this one, fraction clamped to [0, 1] (HudTickClock).
+// The number, word, distance and bar use it; the shot verdicts and timings stay on the tick.
+inline float HudDrawnSpeed(float previousSpeed, float speed, float fraction) {
+    return HudLerp(previousSpeed, speed, fraction < 0.f ? 0.f : fraction > 1.f ? 1.f : fraction);
 }

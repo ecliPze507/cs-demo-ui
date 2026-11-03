@@ -20,6 +20,12 @@ tick and checked against the pass criteria:
   shots found    >= 99% of the reference's gun shots have a HUD shot within 2 ticks (one to one)
   shots real     >= 99% of the HUD's shots have a reference shot within 2 ticks
   shot verdict   accurate / moving / in air agrees on >= 99% of matched shots, ignoring shots 1 tick from a change
+  shot timing    the shot row's ticks (how long the player had been accurate, or until they were) are within 1 tick
+                 of the reference's, for >= 99% of bursts whose verdict agrees
+  timing text    the shot row's text is what its ticks should read, on 100% of bursts
+  panel text     the word and the line under it follow from the speed, limit and ground state shown, on 100% of ticks
+  glide          in slow motion, every frame's speed lies between the reference's speeds of the tick before and the
+                 tick shown, and the word agrees with it (hud-frames.csv, found next to each log as <log>.frames.csv)
 
 The reference is judged with its own threshold: 0.34 of the max speed measured from demos for its weapon, mode and
 scope state (validation/weapon_speeds.json, written by tools/measure_weapon_speeds.py), never the HUD's. Ticks with a
@@ -47,6 +53,7 @@ import argparse
 import bisect
 import csv
 import json
+import math
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -75,6 +82,10 @@ CHECKS = {
     "shots found": 0.99,
     "shots real": 0.99,
     "shot verdict": 0.99,
+    "shot timing": 0.99,
+    "timing text": 1.0,
+    "panel text": 1.0,
+    "glide": 1.0,
 }
 SPIKE_SPEED = 400.0
 # Speeds up to this factor of the threshold count as at or below it, as in the HUD (kHudThresholdSlackFraction in
@@ -85,6 +96,13 @@ ACCURACY_FRACTION = 0.34
 LIMIT_TOLERANCE = 0.01  # u/s between the HUD's threshold and the reference's
 DEFAULT_LIMITS = Path(__file__).resolve().parent.parent / "validation" / "weapon_speeds.json"
 SHOT_TOLERANCE = 2  # ticks between a HUD shot and the reference's
+# Shot timing, as in hud_shots.h: a burst is shots up to BURST_GAP_TICKS apart; a moving shot waits LATE_STOP_TICKS for
+# the player to become accurate.
+BURST_GAP_TICKS = 16
+LATE_STOP_TICKS = 32
+TIMING_PENDING, KEPT_MOVING = -1, -2
+TICK_INTERVAL = 1 / 64
+MAX_ACCURATE_WALK = 4096  # ticks walked back to find when an accurate stretch began
 MAX_ROW_GAP = 8  # ticks between two rows of the game log within one covered stretch (it logs frames, not ticks)
 
 MAX_OFFSET = 80  # ticks searched either way for the demo tick -> server tick offset
@@ -205,6 +223,12 @@ def load_game(path):
     return rows
 
 
+def load_frames(path):
+    """hud-frames.csv: one row per frame in slow motion."""
+    with open(path, newline="", encoding="utf-8") as handle:
+        return [r for r in csv.DictReader(handle) if None not in r.values() and None not in r]
+
+
 def mark_settled(rows):
     """Marks rows within SETTLE_TICKS of a seek (the log jumping back, or ahead by more than SEEK_TICKS)."""
     last_seek = None
@@ -287,6 +311,193 @@ def reference_verdict(ref, threshold):
     if ref.airborne:
         return "in_air"
     return "accurate" if ref.speed <= threshold * THRESHOLD_SLACK else "moving"
+
+
+def is_reference_accurate(ref, limits):
+    """On the ground at or below its own limit; None when that can't be told (no row, or no measured limit)."""
+    if ref is None or ref.airborne is None:
+        return None
+    limit = reference_limit(ref, limits)
+    if limit is None:
+        return None
+    return not ref.airborne and ref.speed <= limit * THRESHOLD_SLACK
+
+
+def reference_timing(reference, steamid, tick, verdict, limits):
+    """The shot row's ticks for a burst whose first shot the reference has on this tick, worked out from the
+    reference alone (hud_shots.cpp's rules): for an accurate shot, how long the player had been accurate; else ticks
+    until accurate, or KEPT_MOVING. None when the reference can't tell."""
+    if verdict == "accurate":
+        t = tick
+        while tick - t < MAX_ACCURATE_WALK:
+            state = is_reference_accurate(reference.get(steamid, t - 1), limits)
+            if state is None:
+                return None
+            if not state:
+                return tick - t
+            t -= 1
+        return None
+    for u in range(tick + 1, tick + LATE_STOP_TICKS + 1):
+        state = is_reference_accurate(reference.get(steamid, u), limits)
+        if state is None:
+            return None
+        if state:
+            return u - tick
+    return KEPT_MOVING
+
+
+def timing_text(verdict, ticks, interval=TICK_INTERVAL):
+    """What the shot row should say for its ticks: a port of HudFormatShotTiming (hud_shots.cpp)."""
+    def milliseconds(t):
+        return math.floor(t * interval * 1000 + 0.5)
+
+    if verdict == "accurate":
+        if ticks < 0:
+            return ""
+        if ticks == 0:
+            return "stopped just before"
+        if milliseconds(ticks) >= 1000:
+            return f"stopped {ticks * interval:.1f} s before"
+        return f"stopped {milliseconds(ticks)} ms before"
+    if ticks == KEPT_MOVING:
+        return "no stop within 0.5 s"
+    return f"{milliseconds(ticks)} ms too early" if ticks > 0 else ""
+
+
+def shown_units(value):
+    """A speed or limit as the panel prints it (HudShownUnits)."""
+    return math.floor(value + 0.5)
+
+
+def near_rounding(value, logged_step=0.0005):
+    """True when a value logged to 3 decimals is too close to x.5 to tell which way the HUD rounded it."""
+    return abs((value + 0.5) - round(value + 0.5)) <= logged_step
+
+
+def expected_panel_text(shows_threshold, on_ground, speed, threshold):
+    """(word, line under it) for what the panel shows: ports of HudLiveStateFor and HudFormatLimitDistance. The line
+    is the difference of the two numbers on screen."""
+    if not shows_threshold:
+        return "no_limit", "no accuracy limit"
+    if not on_ground:
+        return "in_air", "no accuracy in the air"
+    if speed <= threshold * THRESHOLD_SLACK:
+        under = shown_units(threshold) - shown_units(speed)
+        return "accurate", f"{under} under limit" if under >= 1 else "at the limit"
+    over = shown_units(speed) - shown_units(threshold)
+    return "moving", f"{over} over limit" if over >= 1 else "just over limit"
+
+
+def panel_text_matches(word, line, shows_threshold, on_ground, speed, threshold):
+    """(ok, expected word, expected line). A speed logged right at a rounding boundary, or at the slack's edge,
+    matches either way."""
+    expected = expected_panel_text(shows_threshold, on_ground, speed, threshold)
+    if (word, line) == expected:
+        return True, *expected
+    if near_rounding(speed) or abs(speed - threshold * THRESHOLD_SLACK) <= 0.0005:
+        for nudge in (-0.001, 0.001):
+            if (word, line) == expected_panel_text(shows_threshold, on_ground, speed + nudge, threshold):
+                return True, *expected
+    return False, *expected
+
+
+def compare_timing(rows, reference, offset, shots, limits, tallies, mismatches):
+    """The shot row's timing (hud-ticks.csv's burst_* and timing_* columns) against the reference's, per burst."""
+    bursts = {}
+    for r in rows:
+        if r["burst_tick"] in ("", "-1"):
+            continue
+        key = (r["steamid"], int(r["burst_tick"]))
+        if key not in bursts:
+            # The burst counts only if its first shot was on a tick the log checks.
+            bursts[key] = {"counted": r["paused"] == "0" and r["skipping"] == "0" and r["settled"]}
+        bursts[key].update(verdict=r["burst_verdict"], ticks=int(r["timing_ticks"]), text=r["timing_text"])
+
+    for (steamid, demo_tick), b in sorted(bursts.items()):
+        if not b["counted"]:
+            continue
+        verdict, ticks = b["verdict"], b["ticks"]
+        pending = verdict != "accurate" and ticks == TIMING_PENDING
+        if not pending:
+            expected = timing_text(verdict, ticks)
+            ok = b["text"] == expected
+            tallies["timing text"].add(ok, ok)
+            if not ok and len(mismatches["timing text"]) < 10:
+                mismatches["timing text"].append(f"demo tick {demo_tick}: '{b['text']}' for {verdict} {ticks} ticks, "
+                                                 f"expected '{expected}'")
+        if pending or (verdict == "accurate" and ticks < 0) or shots is None:
+            continue
+
+        tick = demo_tick + offset
+        candidates = [t for t in shots.get(steamid, []) if abs(t - tick) <= SHOT_TOLERANCE]
+        if not candidates:
+            continue  # "shots real" counts it
+        ref_tick = min(candidates, key=lambda t: (abs(t - tick), t))
+        ref = reference.get(steamid, ref_tick)
+        ref_accurate = is_reference_accurate(ref, limits)
+        if ref_accurate is None:
+            continue
+        ref_verdict = "in_air" if ref.airborne else "accurate" if ref_accurate else "moving"
+        if ref_verdict != verdict:
+            continue  # "shot verdict" counts it
+        expected = reference_timing(reference, steamid, ref_tick, verdict, limits)
+        if expected is None:
+            continue
+        if KEPT_MOVING in (ticks, expected):
+            other = expected if ticks == KEPT_MOVING else ticks
+            strict = ticks == expected
+            ok = strict or other >= LATE_STOP_TICKS - JITTER + 1
+        else:
+            strict = ticks == expected
+            ok = abs(ticks - expected) <= JITTER
+        tallies["shot timing"].add(ok, strict)
+        if not ok and len(mismatches["shot timing"]) < 10:
+            mismatches["shot timing"].append(f"server tick {tick}: HUD {verdict} {ticks} ticks ('{b['text']}'), "
+                                             f"reference {expected} (its shot on {ref_tick})")
+
+
+def compare_glide(frames, settled_ticks, reference, offset, limits, tallies, mismatches):
+    """Slow motion: each frame's drawn speed against the reference's speeds of the tick before and the tick shown."""
+    last = {}
+    for f in frames:
+        if f["paused"] != "0" or int(f["demo_tick"]) not in settled_ticks:
+            continue
+        steamid, demo_tick = f["steamid"], int(f["demo_tick"])
+        tick = demo_tick + offset
+        fraction = float(f["tick_fraction"])
+        drawn = float(f["drawn_speed"])
+        previous = reference.get(steamid, tick - 1)
+        current = reference.get(steamid, tick)
+        if previous is None or current is None or not current.alive or not previous.alive:
+            continue
+        low, high = sorted((previous.speed, current.speed))
+        tolerance = speed_tolerance(high, "networked")
+        problems = []
+        if not 0 <= fraction <= 1:
+            problems.append(f"fraction {fraction}")
+        if (steamid, demo_tick) in last and fraction < last[(steamid, demo_tick)]:
+            problems.append(f"fraction went back to {fraction} from {last[(steamid, demo_tick)]}")
+        last[(steamid, demo_tick)] = fraction
+        blend = float(f["previous_speed"]) + (float(f["speed"]) - float(f["previous_speed"])) * min(max(fraction, 0), 1)
+        if abs(drawn - blend) > 0.01:
+            problems.append(f"drawn {drawn:.3f} isn't the blend {blend:.3f}")
+        if not low - tolerance <= drawn <= high + tolerance:
+            problems.append(f"drawn {drawn:.1f} outside the reference's {low:.1f}-{high:.1f}")
+        limit = reference_limit(current, limits)
+        if f["shows_threshold"] == "1" and limit is not None and current.airborne is not None:
+            word = "in_air" if current.airborne else "accurate" if drawn <= limit * THRESHOLD_SLACK else "moving"
+            # A speed within the tolerance of the limit may read either way.
+            near = abs(drawn - limit * THRESHOLD_SLACK) <= tolerance
+            if word != f["live_state"] and not (near and f["live_state"] in ("accurate", "moving")):
+                problems.append(f"word {f['live_state']} at {drawn:.1f}, reference {word} against {limit:.1f}")
+        if "distance_text" in f and f["threshold"]:
+            ok, word, line = panel_text_matches(f["live_state"], f["distance_text"], f["shows_threshold"] == "1",
+                                                f["on_ground"] != "0", drawn, float(f["threshold"]))
+            if not ok:
+                problems.append(f"text {f['live_state']} '{f['distance_text']}', expected {word} '{line}'")
+        tallies["glide"].add(not problems, not problems)
+        if problems and len(mismatches["glide"]) < 10:
+            mismatches["glide"].append(f"demo tick {demo_tick} at {fraction:.2f}: " + "; ".join(problems))
 
 
 def match_shots(game_ticks, reference_ticks):
@@ -408,6 +619,16 @@ def compare(rows, reference, offset, key_offset, shots=None, limits=None):
             for _ in range(int(r["shots"] or 0)):
                 shot_rows[steamid].append((tick, r["shot_verdict"], limit))
 
+        if "live_state" in r and r["live_state"] and limit is not None:
+            # At full speed the panel draws the tick's own speed; the per-frame blend is the glide check's.
+            if float(r["timescale"] or 1) > 0.5:
+                ok, word, line = panel_text_matches(r["live_state"], r["distance_text"], r["shows_threshold"] == "1",
+                                                    r["on_ground"] != "0", float(r["speed"]), limit)
+                tallies["panel text"].add(ok, ok)
+                if not ok and len(mismatches["panel text"]) < 10:
+                    mismatches["panel text"].append(f"tick {r['tick']}: HUD {r['live_state']} '{r['distance_text']}', "
+                                                    f"expected {word} '{line}' at {float(r['speed']):.2f}")
+
         ref = reference.get(steamid, tick)
         if ref is None or not all(
             x is not None and x.alive for x in (reference.get(steamid, tick - d) for d in (0, 8, ALIVE_TICKS))
@@ -500,6 +721,8 @@ def compare(rows, reference, offset, key_offset, shots=None, limits=None):
 
     if has_shots:
         compare_shots(shot_rows, eligible_ticks, reference, shots, tallies, mismatches, limits, unmeasured)
+    if rows and "burst_tick" in rows[0] and limits is not None:
+        compare_timing(rows, reference, offset, shots, limits, tallies, mismatches)
     return {"eligible": eligible, "tallies": tallies, "scope": scope, "spikes": spikes, "mismatches": mismatches,
             "unmeasured": unmeasured}
 
@@ -599,6 +822,11 @@ def main(argv=None):
         key_offset = find_key_offset(rows, reference, offset)
         lead = None if key_offset is None else key_offset - offset
         result = compare(rows, reference, offset, key_offset, shots, limits)
+        frames_path = path.with_name(path.stem + ".frames.csv")
+        if frames_path.exists():
+            settled = {r["tick"] for r in rows if r["settled"]}
+            compare_glide(load_frames(frames_path), settled, reference, offset, limits, result["tallies"],
+                          result["mismatches"])
         verdict, lines = check_lines(result["tallies"], [lead], result["spikes"], result["scope"],
                                      result["unmeasured"])
         print(f"{path}: {len(rows)} rows, {result['eligible']} eligible, server tick = demo tick {offset:+d} "

@@ -1,5 +1,6 @@
 #include "hud_panel_model.h"
 
+#include <cstdio>
 #include <cstring>
 
 #include "hud_velocity.h"
@@ -23,20 +24,82 @@ HudSpeedZone HudZoneFor(float fraction) {
     return fraction <= kHudFullInaccuracyFraction ? HudSpeedZone::Penalty : HudSpeedZone::Full;
 }
 
-HudRgba HudZoneColor(float fraction) {
-    // CS2's own HUD hues: the health green, an amber and the damage red. Amber is "moving, inaccurate" whatever the
-    // speed; red is full speed (and, from the panel, the air).
-    constexpr HudRgba green = {163, 227, 91, 255};
-    constexpr HudRgba amber = {242, 179, 61, 255};
-    constexpr HudRgba red = {239, 75, 63, 255};
+// CS2's own HUD hues: the health green, an amber and the damage red. Amber is "moving, inaccurate" whatever the speed;
+// red is full speed (and, from the panel, the air).
+constexpr HudRgba kGreen = {163, 227, 91, 255};
+constexpr HudRgba kAmber = {242, 179, 61, 255};
+constexpr HudRgba kRed = {239, 75, 63, 255};
 
-    switch (HudZoneFor(fraction)) {
-        case HudSpeedZone::Accurate:
-            return green;
-        case HudSpeedZone::Full:
-            return red;
+HudRgba HudZoneColor(float fraction) {
+    return HudZoneFor(fraction) == HudSpeedZone::Accurate ? kGreen : HudInaccurateColor(fraction);
+}
+
+HudRgba HudInaccurateColor(float fraction) {
+    return fraction > kHudFullInaccuracyFraction ? kRed : kAmber;
+}
+
+HudLiveState HudLiveStateFor(bool hasPlayer, bool showsThreshold, bool isOnGround, float speed, float threshold) {
+    if (!hasPlayer) {
+        return HudLiveState::NoPlayer;
+    }
+    if (!showsThreshold) {
+        return HudLiveState::NoLimit;
+    }
+    if (!isOnGround) {
+        return HudLiveState::InAir;
+    }
+    return HudIsAccurateSpeed(speed, threshold) ? HudLiveState::Accurate : HudLiveState::Moving;
+}
+
+const char* HudLiveStateName(HudLiveState state) {
+    switch (state) {
+        case HudLiveState::NoPlayer:
+            return "no_player";
+        case HudLiveState::NoLimit:
+            return "no_limit";
+        case HudLiveState::InAir:
+            return "in_air";
+        case HudLiveState::Accurate:
+            return "accurate";
+        case HudLiveState::Moving:
+            return "moving";
+    }
+    return "";
+}
+
+void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, char* out, size_t size) {
+    if (size == 0) {
+        return;
+    }
+    switch (state) {
+        case HudLiveState::NoLimit:
+            snprintf(out, size, "no accuracy limit");
+            return;
+        case HudLiveState::InAir:
+            snprintf(out, size, "no accuracy in the air");
+            return;
+        case HudLiveState::Accurate: {
+            // Up to the slack above the limit still counts as accurate: that's "at the limit" too.
+            int under = HudShownUnits(threshold) - HudShownUnits(speed);
+            if (under >= 1) {
+                snprintf(out, size, "%d under limit", under);
+            } else {
+                snprintf(out, size, "at the limit");
+            }
+            return;
+        }
+        case HudLiveState::Moving: {
+            int over = HudShownUnits(speed) - HudShownUnits(threshold);
+            if (over >= 1) {
+                snprintf(out, size, "%d over limit", over);
+            } else {
+                snprintf(out, size, "just over limit");
+            }
+            return;
+        }
         default:
-            return amber;
+            out[0] = '\0';
+            return;
     }
 }
 
@@ -116,7 +179,7 @@ void HudSpeedHistory::Clear() {
 }
 
 void HudSpeedHistory::Push(int tick, float speed, float fraction, bool hasZone, uint64_t buttons, bool hasButtons,
-                           bool isOnGround) {
+                           bool isOnGround, bool isAccurate) {
     if (tick < 0) {
         return;
     }
@@ -133,7 +196,7 @@ void HudSpeedHistory::Push(int tick, float speed, float fraction, bool hasZone, 
     }
 
     int slot = tick % kHudHistoryTicks;
-    samples_[slot] = {tick, speed, fraction, hasZone, hasButtons, isOnGround, buttons};
+    samples_[slot] = {tick, speed, fraction, hasZone, hasButtons, isOnGround, buttons, isAccurate};
     isFilled_[slot] = true;
     if (tick > newestTick_) {
         newestTick_ = tick;

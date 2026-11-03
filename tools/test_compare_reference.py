@@ -5,6 +5,7 @@ import io
 import json
 import tempfile
 import unittest
+from collections import defaultdict
 from contextlib import redirect_stdout
 from pathlib import Path
 
@@ -325,6 +326,124 @@ class CompareReferenceTest(unittest.TestCase):
         self.assertEqual(code, 0, output)
         self.assertEqual(self.check(output, "shots found"), "no")
         self.assertEqual(self.check(output, "ground"), "PASS")
+
+
+
+class TimingAndGlideTest(unittest.TestCase):
+    """The shot timing, timing text, panel text and glide checks, on hand-made rows."""
+
+    LIMITS = {("7", "0", False): 73.1}
+
+    def reference(self, speeds, steamid=STEAMID, airborne=()):
+        from types import SimpleNamespace
+        rows = {(steamid, t): SimpleNamespace(alive=True, speed=v, weapon_def="7", weapon_mode="0", scoped=False,
+                                              airborne=t in airborne, buttons=0)
+                for t, v in speeds.items()}
+        return compare_reference.Reference(rows)
+
+    def burst_rows(self, burst_tick, verdict, ticks, text=None):
+        text = compare_reference.timing_text(verdict, ticks) if text is None else text
+        return [{"steamid": STEAMID, "burst_tick": str(burst_tick), "burst_verdict": verdict,
+                 "timing_ticks": str(ticks), "timing_text": text, "paused": "0", "skipping": "0", "settled": True}]
+
+    def run_timing(self, reference, rows, shots, offset=0):
+        tallies = {name: compare_reference.Tally() for name in compare_reference.CHECKS}
+        mismatches = defaultdict(list)
+        compare_reference.compare_timing(rows, reference, offset, {STEAMID: shots}, self.LIMITS, tallies, mismatches)
+        return tallies, mismatches
+
+    def test_the_timing_text_port_matches_the_huds(self):
+        # The cases of test_shots.cpp's "Timing text".
+        text = compare_reference.timing_text
+        self.assertEqual(text("accurate", 3), "stopped 47 ms before")
+        self.assertEqual(text("accurate", 0), "stopped just before")
+        self.assertEqual(text("accurate", 96), "stopped 1.5 s before")
+        self.assertEqual(text("accurate", -1), "")
+        self.assertEqual(text("moving", -1), "")
+        self.assertEqual(text("moving", 2), "31 ms too early")
+        self.assertEqual(text("in_air", -2), "no stop within 0.5 s")
+
+    def test_the_panel_text_port_matches_the_huds(self):
+        # The cases of test_panel_model.cpp's "Distance to the limit agrees with the word".
+        text = compare_reference.expected_panel_text
+        self.assertEqual(text(True, True, 10.0, 76.5), ("accurate", "67 under limit"))
+        self.assertEqual(text(True, True, 75.4, 76.5), ("accurate", "2 under limit"))
+        self.assertEqual(text(True, True, 76.9, 76.5), ("accurate", "at the limit"))
+        self.assertEqual(text(True, True, 77.0, 76.5), ("moving", "just over limit"))
+        self.assertEqual(text(True, True, 77.6, 76.5), ("moving", "1 over limit"))
+        self.assertEqual(text(True, True, 156.1, 73.1), ("moving", "83 over limit"))
+        # Logged at a rounding boundary: either reading passes.
+        self.assertTrue(compare_reference.panel_text_matches("moving", "82 over limit", True, True, 155.5, 73.1)[0])
+        self.assertFalse(compare_reference.panel_text_matches("moving", "81 over limit", True, True, 155.5, 73.1)[0])
+        self.assertEqual(text(True, False, 225.0, 76.5), ("in_air", "no accuracy in the air"))
+        self.assertEqual(text(False, True, 225.0, 76.5), ("no_limit", "no accuracy limit"))
+
+    def test_accurate_and_moving_timings_are_checked_to_a_tick(self):
+        # Running until tick 150, stopped from 150 on: a shot at 160 was 10 ticks after stopping, one at 140 came 10
+        # ticks too early.
+        reference = self.reference({t: (200.0 if t < 150 else 10.0) for t in range(0, 300)})
+        tallies, _ = self.run_timing(reference, self.burst_rows(160, "accurate", 10) +
+                                     self.burst_rows(140, "moving", 10), [140, 160])
+        self.assertEqual((tallies["shot timing"].total, tallies["shot timing"].ok, tallies["shot timing"].strict),
+                         (2, 2, 2))
+        self.assertEqual(tallies["timing text"].ok, 2)
+
+        # A tick off passes but isn't strict; three ticks off fails.
+        tallies, _ = self.run_timing(reference, self.burst_rows(160, "accurate", 11), [160])
+        self.assertEqual((tallies["shot timing"].ok, tallies["shot timing"].strict), (1, 0))
+        tallies, mismatches = self.run_timing(reference, self.burst_rows(160, "accurate", 13), [160])
+        self.assertEqual(tallies["shot timing"].ok, 0)
+        self.assertIn("reference 10", mismatches["shot timing"][0])
+
+    def test_the_timing_follows_the_reference_shot_not_the_huds_tick(self):
+        # The HUD logged the shot a tick late (no frame on 160): its 11 ticks are one off the reference's 10.
+        reference = self.reference({t: (200.0 if t < 150 else 10.0) for t in range(0, 300)})
+        tallies, _ = self.run_timing(reference, self.burst_rows(161, "accurate", 11), [160])
+        self.assertEqual((tallies["shot timing"].ok, tallies["shot timing"].strict), (1, 0))
+
+    def test_kept_moving_and_wrong_text(self):
+        reference = self.reference({t: 200.0 for t in range(0, 300)})
+        rows = self.burst_rows(100, "moving", -2) + self.burst_rows(200, "moving", -2, text="31 ms too early")
+        tallies, mismatches = self.run_timing(reference, rows, [100, 200])
+        self.assertEqual((tallies["shot timing"].total, tallies["shot timing"].ok), (2, 2))
+        self.assertEqual((tallies["timing text"].total, tallies["timing text"].ok), (2, 1))
+        self.assertIn("expected 'no stop within 0.5 s'", mismatches["timing text"][0])
+
+    def test_a_shot_whose_verdict_differs_or_still_pending_isnt_timed(self):
+        reference = self.reference({t: (200.0 if t < 150 else 10.0) for t in range(0, 300)})
+        rows = self.burst_rows(160, "moving", 3) + self.burst_rows(140, "moving", -1)
+        tallies, _ = self.run_timing(reference, rows, [140, 160])
+        self.assertEqual(tallies["shot timing"].total, 0)
+        self.assertEqual(tallies["timing text"].total, 1)  # the pending one has no text yet
+
+    def glide(self, frames, speeds):
+        reference = self.reference(speeds)
+        tallies = {name: compare_reference.Tally() for name in compare_reference.CHECKS}
+        mismatches = defaultdict(list)
+        compare_reference.compare_glide(frames, {int(f["demo_tick"]) for f in frames}, reference, 0, self.LIMITS,
+                                        tallies, mismatches)
+        return tallies["glide"], mismatches["glide"]
+
+    def frame(self, tick, fraction, previous, speed, drawn=None, word=None):
+        drawn = previous + (speed - previous) * fraction if drawn is None else drawn
+        word = word or ("accurate" if drawn <= 73.1 * compare_reference.THRESHOLD_SLACK else "moving")
+        return {"demo_tick": str(tick), "paused": "0", "steamid": STEAMID, "tick_fraction": str(fraction),
+                "previous_speed": str(previous), "speed": str(speed), "drawn_speed": f"{drawn:.3f}",
+                "shows_threshold": "1", "live_state": word}
+
+    def test_a_glide_between_the_two_ticks_passes(self):
+        frames = [self.frame(101, f, 60.0, 90.0) for f in (0.0, 0.3, 0.6, 1.0)]
+        tally, problems = self.glide(frames, {100: 60.0, 101: 90.0})
+        self.assertEqual((tally.total, tally.ok), (4, 4), problems)
+
+    def test_a_glide_outside_the_ticks_or_backwards_fails(self):
+        frames = [self.frame(101, 0.5, 60.0, 90.0, drawn=120.0), self.frame(101, 0.2, 60.0, 90.0),
+                  self.frame(101, 0.9, 60.0, 90.0, word="accurate")]
+        tally, problems = self.glide(frames, {100: 60.0, 101: 90.0})
+        self.assertEqual((tally.total, tally.ok), (3, 0), problems)
+        self.assertIn("outside the reference", problems[0])
+        self.assertIn("went back", problems[1])
+        self.assertIn("word accurate", problems[2])
 
 
 if __name__ == "__main__":

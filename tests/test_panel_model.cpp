@@ -3,6 +3,7 @@
 #include <string>
 
 #include "hud_panel_model.h"
+#include "hud_weapon.h"
 
 TEST_CASE("Bar fraction is speed over max speed, clamped") {
     CHECK(HudBarFraction(0.f, 215.f) == 0.f);
@@ -187,4 +188,67 @@ TEST_CASE("Tick clock: turns blending on and off with the timescale") {
     // The clock was past the tick, but carries at most this frame's 1 ms.
     CHECK(clock.Update(102, false, 0.1f, 0.04, interval) == doctest::Approx(0.064f).epsilon(0.01));
     CHECK(clock.Update(102, false, 2.f, 0.05, interval) == 1.f);
+}
+
+static std::string Distance(HudLiveState state, float speed, float threshold) {
+    char text[48];
+    HudFormatLimitDistance(state, speed, threshold, text, sizeof(text));
+    return text;
+}
+
+TEST_CASE("Live state: one accuracy rule, the same as the shot verdicts") {
+    const float threshold = 76.5f;  // M4A4
+    CHECK(HudLiveStateFor(false, true, true, 10.f, threshold) == HudLiveState::NoPlayer);
+    CHECK(HudLiveStateFor(true, false, true, 10.f, threshold) == HudLiveState::NoLimit);
+    CHECK(HudLiveStateFor(true, true, false, 10.f, threshold) == HudLiveState::InAir);
+    CHECK(HudLiveStateFor(true, true, true, 76.5f, threshold) == HudLiveState::Accurate);
+    // Crouch-walking a hair over the threshold is inside the slack, as for HudIsAccurateSpeed.
+    CHECK(HudLiveStateFor(true, true, true, 76.9f, threshold) == HudLiveState::Accurate);
+    CHECK(HudLiveStateFor(true, true, true, 77.f, threshold) == HudLiveState::Moving);
+    for (float speed = 76.f; speed < 77.5f; speed += 0.01f) {
+        CHECK((HudLiveStateFor(true, true, true, speed, threshold) == HudLiveState::Accurate) ==
+              HudIsAccurateSpeed(speed, threshold));
+    }
+}
+
+TEST_CASE("Distance to the limit agrees with the word") {
+    const float threshold = 76.5f;
+    // The numbers on screen: the limit shows as 77.
+    CHECK(Distance(HudLiveState::Accurate, 10.f, threshold) == "67 under limit");
+    CHECK(Distance(HudLiveState::Accurate, 75.4f, threshold) == "2 under limit");
+    CHECK(Distance(HudLiveState::Accurate, 76.4f, threshold) == "1 under limit");
+    CHECK(Distance(HudLiveState::Accurate, 76.6f, threshold) == "at the limit");
+    CHECK(Distance(HudLiveState::Accurate, 76.9f, threshold) == "at the limit");
+    // Past the slack, shown as 77 too: moving, so never "at the limit".
+    CHECK(Distance(HudLiveState::Moving, 77.f, threshold) == "just over limit");
+    CHECK(Distance(HudLiveState::Moving, 77.6f, threshold) == "1 over limit");
+    CHECK(Distance(HudLiveState::Moving, 225.f, threshold) == "148 over limit");
+    // 156.1 against 73.1 shows as 156 and 73: 83 over, even where the float difference is a hair under 83.
+    CHECK(Distance(HudLiveState::Moving, 156.0999f, 73.1f) == "83 over limit");
+    CHECK(Distance(HudLiveState::InAir, 225.f, threshold) == "no accuracy in the air");
+    CHECK(Distance(HudLiveState::NoLimit, 225.f, threshold) == "no accuracy limit");
+    CHECK(Distance(HudLiveState::NoPlayer, 0.f, threshold).empty());
+    for (float speed = 70.f; speed < 83.f; speed += 0.01f) {
+        HudLiveState state = HudLiveStateFor(true, true, true, speed, threshold);
+        std::string text = Distance(state, speed, threshold);
+        if (state == HudLiveState::Accurate) {
+            CHECK(text.find("over") == std::string::npos);
+        } else {
+            CHECK(text != "at the limit");
+        }
+    }
+}
+
+TEST_CASE("Inaccurate color: amber, red past full inaccuracy") {
+    CHECK(HudInaccurateColor(0.3f).g == HudZoneColor(0.5f).g);
+    CHECK(HudInaccurateColor(0.95f).g == HudZoneColor(0.5f).g);
+    CHECK(HudInaccurateColor(0.96f).g == HudZoneColor(1.f).g);
+}
+
+TEST_CASE("Drawn speed: blends the two ticks, never beyond them") {
+    CHECK(HudDrawnSpeed(100.f, 200.f, 0.f) == 100.f);
+    CHECK(HudDrawnSpeed(100.f, 200.f, 0.25f) == doctest::Approx(125.f));
+    CHECK(HudDrawnSpeed(100.f, 200.f, 1.f) == 200.f);
+    CHECK(HudDrawnSpeed(100.f, 200.f, 1.5f) == 200.f);
+    CHECK(HudDrawnSpeed(100.f, 200.f, -1.f) == 100.f);
 }

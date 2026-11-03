@@ -32,6 +32,10 @@ The HUD's numbers are checked against an independent demo parser, tick by tick. 
    | Shots found | At least 99% of the reference's gun shots have a HUD shot within 2 ticks, paired one to one |
    | Shots real | At least 99% of the HUD's shots have a reference shot within 2 ticks |
    | Shot verdict | Accurate, moving or in the air agrees on at least 99% of paired shots, ignoring shots 1 tick from a change |
+   | Shot timing | The shot row's ticks (how long the player had been accurate when they fired, or how long until they were) are within 1 tick of the reference's, worked out from its own speed, limit and ground state from its own shot's tick, on at least 99% of bursts whose verdict agrees. The exact figure is reported beside it |
+   | Timing text | The shot row says what its ticks should read ("stopped 47 ms before", "31 ms too early"), on 100% of bursts |
+   | Panel text | The word and the line under it ("12 under limit", "just over limit") follow from the speed, limit and ground state shown, on 100% of ticks |
+   | Glide | In slow motion, every frame's drawn speed lies between the reference's speeds of the tick before and the tick shown, and the word agrees with it, on 100% of frames (`hud-frames.csv`) |
 
    **The reference's own limit.** The HUD takes each weapon's max speed from the game's weapon data. The comparison doesn't use that table. It uses [`validation/weapon_speeds.json`](../validation/weapon_speeds.json), measured from the corpus by [`tools/measure_weapon_speeds.py`](../tools/measure_weapon_speeds.py): a player running on the ground settles at the max speed, so that's the most common speed for each weapon, mode and scope state. A weapon without at least 200 ticks at its max isn't measured, and its ticks are counted on an "unmeasured" line instead of being checked. The 0.34 itself is still shared with the HUD ([measurement-spec.md](measurement-spec.md), G2).
 
@@ -183,6 +187,19 @@ Keys came from the same tick as the speed, and no tick went above 400 u/s.
 - **The Zeus's** table speed is 1.0, from the weapon data; it runs at 230 u/s in the demos. The HUD shows no limit for it, so nothing on the panel uses that number.
 - **Re-run with the reference's own limit:** the 15 shot-feedback segments (the current build) pass: limit 100% of 34,548 ticks, threshold 100% of 32,070, shot verdict 258 of 258. 57 ticks had a weapon without a measured speed. The older logs fail the threshold check on 0.6–4% of ticks. All 223 misses the reports list are within 0.6 u/s of the limit, crouch-walking at it: they were recorded before the fix for finding 10. They passed at the time only because the comparison had no slack yet either. The faceit2 and faceit5 logs from before finding 8's fix fail the limit check together with the weapon check, as expected. Output in `m4/g1`.
 
+**Shot timing, panel text and slow-motion glide, 3 Nov 2026** (measurement spec G3, G4, G10, G14): matchmaking MM_1, round start 65487 at 1x and 67721 at 0.1x, player 7, on the build with findings 12 to 14 fixed. Output in `m4/batch1/x1b` and `slowb`.
+
+| Check | 1x | 0.1x |
+| --- | --- | --- |
+| Shot timing | 15 of 15 bursts, all on the exact tick | no shots in the stretch |
+| Timing text | 15 of 15 | |
+| Panel text | 100% of 5,446 ticks | |
+| Glide (and the text drawn with it) | | 100% of 9,978 frames |
+| Every other check | pass | pass |
+
+- **Frames:** the log had a row for 91% of the ticks at 1x, so some ticks went undrawn, and the timings were still exact. Not covered: a frame rate well under 64 fps, where more ticks go undrawn.
+- **Before the fixes:** the first run (`m4/batch1/x1`, two segments) had every burst's timing exactly a tick off (finding 13) and 2 ticks of text that didn't add up (finding 14). The run before it crashed the game (finding 12).
+
 **Still to do:** T10, which none of the corpus demos covers (finding 9).
 
 ## Findings
@@ -210,3 +227,10 @@ Keys came from the same tick as the speed, and no tick went above 400 u/s.
     - **Cause:** CS2's crouch-walking speed is 34% of the weapon's max speed, the same fraction as the threshold. The logs show it for the AK-47, M4A4, M4A1-S, Desert Eagle and scoped AWP: 76.5 u/s with a 225 u/s rifle. The networked speed rounds to 76.495–76.508 there, so the speed read above and below the threshold from one tick to the next, the bar flicked between green and amber, and a crouch-walking burst on matchmaking Mirage was judged "moving".
     - **Fix:** speeds up to 0.2% of the max speed above the threshold (0.45 u/s at 225) count as accurate, in the zones, the shot verdict and the comparison alike (`kHudThresholdSlackFraction` in [`hud_weapon.h`](../plugin/cs2-server-plugin/hud_weapon.h)). The game's movement inaccuracy only starts growing at the threshold, so this adds well under 1% of it.
 11. **The reference parser sometimes reads two ticks in one frame** and has no row for the first. The shot checks don't require a reference row on the HUD's tick, since its partner shot is a tick away.
+12. **A bigger panel frame crashed the game. Fixed.**
+    - **Cause:** adding a flag to each of the graph's 128 samples grew `HudPanelFrame` from 3.9 to 4.9 KB. With link-time code generation, MSVC 14.51 then put the static `publishedFrame` in read-only memory (`.rdata`, holding its default values), although the game thread copies every frame into it. The first copy was an access violation in `memcpy`, on both runs. The 3.9 KB frame had been in `.data`.
+    - **Fix:** the two frames the panel hands between threads are on the heap ([`hud_panel.cpp`](../plugin/cs2-server-plugin/hud_panel.cpp)). A scan of the DLL's disassembly finds no other copy into a read-only section.
+13. **The shot row's timing was a tick off on every burst. Fixed.**
+    - **Cause:** above 64 frames a second, the game draws some ticks twice. A shot that shows up on the second frame of a tick belongs to the next tick: the network update that showed it also brought that tick's speed, and the reference has it there. The CSV log already moved such shots to the next row, which is why "shots found" was exact. The shot tracker took them on the tick still on screen, so "stopped N ms before" read a tick short and "too early" a tick long (18 of 18 bursts).
+    - **Fix:** [`hud_state.cpp`](../plugin/cs2-server-plugin/hud_state.cpp) holds such shots for the next tick, as the log does. Now 15 of 15 on the exact tick.
+14. **The line under the word didn't always add up with the numbers on screen. Fixed.** It subtracted the exact speeds and cut the result, so 156.1 against a limit of 73.1 could read "82 over limit" next to 156 and "limit 73". It now subtracts the two numbers as shown.
