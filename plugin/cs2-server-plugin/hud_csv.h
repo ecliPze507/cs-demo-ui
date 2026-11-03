@@ -24,6 +24,7 @@ struct HudProbeRow {
 };
 
 void HudCsvOnFrameStart();
+bool HudCsvIsEnabled();
 void HudCsvWriteRow(const HudSnapshot& snapshot);
 // True once per new tick while logging: the caller then writes that tick's probe rows.
 bool HudCsvIsProbing(int tick);

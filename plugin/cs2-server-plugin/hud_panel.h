@@ -1,0 +1,43 @@
+#pragma once
+
+#include <cstdint>
+
+#include "hud_panel_model.h"
+#include "imgui.h"
+
+// The cs-demo-ui panel, drawn in the buttons overlay's window (ui/buttons_panel.cpp's slot): same position convar,
+// dragging, scale and background opacity.
+
+// Everything the panel draws for one frame. Built on the game thread, copied whole to the render thread.
+struct HudPanelFrame {
+    bool hasPlayer = false;
+    float speed = 0.f;
+    bool isSpeedNetworked = false;
+    bool showsThreshold = false;
+    float maxSpeed = 0.f;
+    float threshold = 0.f;
+    bool isScoped = false;  // the pawn is scoped in (m_bIsScoped)
+    char weaponName[40] = {};
+    bool hasInputData = false;  // the decoder has a baseline for this player's buttons
+    uint64_t buttons = 0;
+    HudSpeedHistory history;
+};
+
+// Game thread: publishes the frame the render thread draws next.
+void HudPublishPanelFrame(const HudPanelFrame& frame);
+
+struct HudPanelStyle {
+    float fractionX;  // the panel's right middle point, as fractions of the display size
+    float fractionY;
+    bool isHighlighted;
+    float backgroundOpacity;
+    float scale;  // on top of the 1080p-relative scale
+};
+
+struct HudPanelLayout {
+    ImVec2 position;
+    ImVec2 size;
+};
+
+// Render thread: draws the last published frame.
+HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize);

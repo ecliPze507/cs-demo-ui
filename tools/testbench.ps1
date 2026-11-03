@@ -25,7 +25,9 @@ param(
     # and run these console commands once the demo starts (e.g. "demo_gototick 20000;demo_timescale 2").
     [switch]$Csv,
     [int]$PlaySeconds = 0,
-    [string]$Exec = ''
+    [string]$Exec = '',
+    [int]$Width = 1280,
+    [int]$Height = 720
 )
 
 $ErrorActionPreference = 'Stop'
@@ -105,7 +107,7 @@ for ($run = 1; $run -le $Runs; $run++) {
     $env:HUD_DEV_EXEC = $Exec
 
     $start = Get-Date
-    Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList @('-insecure', '-novid', '-sw', '-width', '1280', '-height', '720', '+playdemo', "`"$Demo`"")
+    Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList @('-insecure', '-novid', '-sw', '-width', "$Width", '-height', "$Height", '+playdemo', "`"$Demo`"")
     Start-Sleep 3
     $proc = Get-TestCs2 | Select-Object -First 1
     if (-not $proc -or $proc.CommandLine -notmatch '(^|\s)-insecure(\s|$)') {

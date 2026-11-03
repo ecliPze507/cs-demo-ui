@@ -7,6 +7,18 @@ Work in progress; nothing here is released yet.
 - `plugin/`: fork of CS Demo Manager's CS2 server plugin (MIT, © AkiVer), imported with its history. See [UPSTREAM.md](UPSTREAM.md).
 - `launcher/` (planned): installs the plugin for one `-insecure` session only and cleans up afterwards.
 
+## The panel
+
+It appears at the right edge of the screen during demo playback, and can be dragged.
+
+- **Speed:** the spectated player's horizontal speed in u/s. It turns green at or below the weapon's accuracy threshold (34% of its current max speed), amber to orange above it, and red near full speed.
+- **Bar:** speed as a fraction of the max speed, with a tick at the threshold.
+- **Graph:** the last 128 demo ticks, with the threshold as a dashed line. It freezes on pause and stretches in slow motion.
+- **Keys:** walk, W/A/S/D, jump, duck, fire and right-click as the demo recorded them. After a seek they read "no input data" until the demo sends a full user command again.
+- **Non-guns:** knives, grenades, C4 and the Zeus show speed only, against 250 u/s, with no threshold.
+
+The panel is on by default. To turn it off, set `"csdm_buttons_overlay": false` in `game/csgo/cfg/csdm_settings.json`, or run `csdm_buttons_overlay 0` in the console.
+
 ## Building (Windows)
 
 Needs Visual Studio 2026 (or its Build Tools) with the C++ desktop workload, which provides toolset v145.

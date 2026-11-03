@@ -1,13 +1,22 @@
 #include "hud_state.h"
 
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <nlohmann/json.hpp>
 #include <string>
 
+#include "buttons_overlay.h"
+#include "convars.h"
 #include "entity2/entityidentity.h"
 #include "entity_system.h"
 #include "hud_csv.h"
+#include "hud_memory_probe.h"
+#include "hud_panel.h"
+#include "hud_panel_model.h"
 #include "hud_weapon.h"
 #include "log.h"
 #include "memory.h"
@@ -26,6 +35,11 @@ static HudVelocityTracker velocityTracker;
 static bool wasPlayingDemo = false;
 static bool hasLoggedFields = false;
 static bool hasLoggedRawVelocity = false;
+static bool hasCheckedDefaultVisibility = false;
+static int lastFrameTick = -1;
+static HudPanelFrame panelFrame;
+static uint64_t historySteamId = 0;
+static int historyPawnIndex = 0;
 
 template <typename T>
 static bool ReadAt(const void* base, int offset, T* out) {
@@ -372,8 +386,100 @@ static void RunDevCommands() {
     }
 }
 
-void HudOnFrameStart() {
+// The developer console may be off, so the panel is on unless csdm_settings.json says csdm_buttons_overlay false.
+// Set through the convar so its value matches and the console command still toggles it.
+static void ShowPanelUnlessHidden() {
+    if (hasCheckedDefaultVisibility) {
+        return;
+    }
+    hasCheckedDefaultVisibility = true;
+
+    bool isHidden = false;
+    std::ifstream file(gameDirectory + "/csgo/cfg/csdm_settings.json");
+    if (file.good()) {
+        try {
+            nlohmann::json settings = nlohmann::json::parse(file);
+            auto it = settings.find("csdm_buttons_overlay");
+            isHidden = it != settings.end() && it->is_boolean() && !it->get<bool>();
+        } catch (const std::exception&) {
+            // An unreadable file is reported by LoadSettings; keep the default.
+        }
+    }
+
+    if (isHidden || IsButtonsOverlayVisible()) {
+        return;
+    }
+
+    CachedConVar convar = {"csdm_buttons_overlay"};
+    if (!WriteConVarBool(convar, true)) {
+        SetButtonsOverlayVisible(true);
+    }
+    Log("HUD: panel shown by default");
+}
+
+// A seek leaves the button decoder with baselines from before it, which the deltas after it don't apply to: forget
+// them, so the keys read "no input data" until a full user command arrives (demoinfocs #751), and clear the graph.
+static void HandleSeek(int tick) {
+    bool isSeek = lastFrameTick >= 0 && (tick < lastFrameTick || tick - lastFrameTick > kHudMaxTickJump);
+    lastFrameTick = tick;
+    if (!isSeek) {
+        return;
+    }
+
+    ResetUserCommandsState();
+    panelFrame.history.Clear();
+    Log("HUD: seek to tick %d, button baselines cleared", tick);
+}
+
+static void PublishPanel(int tick) {
+    panelFrame.hasPlayer = snapshot.isValid;
+    if (!snapshot.isValid) {
+        panelFrame.history.Clear();
+        historySteamId = 0;
+        HudPublishPanelFrame(panelFrame);
+        return;
+    }
+
+    if (snapshot.steamId != historySteamId || snapshot.pawnIndex != historyPawnIndex) {
+        panelFrame.history.Clear();
+        historySteamId = snapshot.steamId;
+        historyPawnIndex = snapshot.pawnIndex;
+    }
+
+    panelFrame.speed = snapshot.velocity.speed;
+    panelFrame.isSpeedNetworked = snapshot.velocity.source == HudSpeedSource::Networked;
+    panelFrame.showsThreshold = snapshot.isWeaponKnown && snapshot.showsThreshold;
+    panelFrame.maxSpeed = snapshot.maxSpeed;
+    panelFrame.threshold = snapshot.threshold;
+    // The pawn's own scope flag: m_weaponMode also flips for the M4A1-S silencer and the R8's alternate fire.
+    panelFrame.isScoped = snapshot.isScoped == 1;
+    snprintf(panelFrame.weaponName, sizeof(panelFrame.weaponName), "%s",
+             HudWeaponDisplayName(snapshot.weaponClassName));
+    int playerSlot = snapshot.controllerIndex - 1;
+    panelFrame.hasInputData = HasPlayerButtons(playerSlot);
+    panelFrame.buttons = snapshot.buttons;
+
+    float fraction = HudBarFraction(snapshot.velocity.speed, snapshot.maxSpeed);
+    panelFrame.history.Push(tick, snapshot.velocity.speed, fraction, panelFrame.showsThreshold);
+    HudPublishPanelFrame(panelFrame);
+}
+
+// Where the update time goes, reported with the cost log.
+enum HudSection { SectionEntitySystem, SectionSpectated, SectionLogs, SectionPublish, SectionCount };
+static double sectionMicroseconds[SectionCount] = {};
+
+struct SectionTimer {
+    HudSection section;
+    std::chrono::steady_clock::time_point start = std::chrono::steady_clock::now();
+    ~SectionTimer() {
+        sectionMicroseconds[section] +=
+            std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
+    }
+};
+
+static void UpdateHud() {
     HudCsvOnFrameStart();
+    ShowPanelUnlessHidden();
 
     if (!isPlayingDemo) {
         if (wasPlayingDemo) {
@@ -382,7 +488,9 @@ void HudOnFrameStart() {
             HudCsvOnDemoStopped();
         }
         wasPlayingDemo = false;
+        lastFrameTick = -1;
         snapshot = HudSnapshot();
+        PublishPanel(-1);
         return;
     }
 
@@ -390,6 +498,7 @@ void HudOnFrameStart() {
     auto demo = engine != NULL ? engine->GetDemoPlayer() : NULL;
     if (demo == NULL) {
         snapshot.isValid = false;
+        PublishPanel(-1);
         return;
     }
 
@@ -404,28 +513,79 @@ void HudOnFrameStart() {
     }
 
     int tick = demo->GetDemoTick();
+    HandleSeek(tick);
     snapshot.tick = tick;
     snapshot.isPaused = demo->IsPlaybackPaused();
     snapshot.timeScale = demo->GetPlaybackTimeScale();
     snapshot.isSkipping = demo->IsSkipping();
 
-    uint8_t* entitySystem = GetEntitySystem();
-    if (entitySystem == NULL || !ResolveSchemaFields()) {
+    uint8_t* entitySystem = NULL;
+    bool hasSchema = false;
+    {
+        SectionTimer timer{SectionEntitySystem};
+        entitySystem = GetEntitySystem();
+        hasSchema = entitySystem != NULL && ResolveSchemaFields();
+    }
+    if (!hasSchema) {
         snapshot.isValid = false;
         velocityTracker.Reset();
+        PublishPanel(tick);
         return;
     }
     LogHudFields();
 
-    snapshot.isValid = UpdateSpectated(entitySystem, tick);
+    {
+        SectionTimer timer{SectionSpectated};
+        snapshot.isValid = UpdateSpectated(entitySystem, tick);
+    }
     if (!snapshot.isValid) {
         velocityTracker.Reset();
     }
 
-    HudCsvWriteRow(snapshot);
-    ProbeAllPlayers(entitySystem, tick);
+    {
+        SectionTimer timer{SectionLogs};
+        HudCsvWriteRow(snapshot);
+        ProbeAllPlayers(entitySystem, tick);
+    }
+    SectionTimer timer{SectionPublish};
+    PublishPanel(tick);
 }
 
 const HudSnapshot& GetHudSnapshot() {
     return snapshot;
+}
+
+// The HUD's game-thread cost, reported with the panel's render-thread cost (target: under 0.3 ms per frame together).
+static double updateTotalMicroseconds = 0.0;
+static double updateMaxMicroseconds = 0.0;
+static int updateFrames = 0;
+static std::chrono::steady_clock::time_point updateWindowStart = std::chrono::steady_clock::now();
+
+void HudOnFrameStart() {
+    auto start = std::chrono::steady_clock::now();
+    UpdateHud();
+    auto end = std::chrono::steady_clock::now();
+
+    if (!isPlayingDemo) {
+        return;
+    }
+    double microseconds = std::chrono::duration<double, std::micro>(end - start).count();
+    updateTotalMicroseconds += microseconds;
+    updateMaxMicroseconds = microseconds > updateMaxMicroseconds ? microseconds : updateMaxMicroseconds;
+    updateFrames++;
+    if (std::chrono::duration<double>(end - updateWindowStart).count() >= 30.0) {
+        Log("HUD update: %.1f us average, %.1f us max over %d frames, %d unreadable probes%s",
+            updateTotalMicroseconds / updateFrames, updateMaxMicroseconds, updateFrames, HudTakeProbeFaultCount(),
+            HudCsvIsEnabled() ? " (CSV logging on)" : "");
+        Log("HUD update breakdown per frame: entity system %.1f us, spectated %.1f us, logs %.1f us, publish %.1f us",
+            sectionMicroseconds[SectionEntitySystem] / updateFrames, sectionMicroseconds[SectionSpectated] / updateFrames,
+            sectionMicroseconds[SectionLogs] / updateFrames, sectionMicroseconds[SectionPublish] / updateFrames);
+        for (double& section : sectionMicroseconds) {
+            section = 0.0;
+        }
+        updateTotalMicroseconds = 0.0;
+        updateMaxMicroseconds = 0.0;
+        updateFrames = 0;
+        updateWindowStart = end;
+    }
 }

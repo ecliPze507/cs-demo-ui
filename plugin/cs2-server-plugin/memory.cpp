@@ -4,6 +4,9 @@
 
 #ifdef _WIN32
 #include <windows.h>
+#ifdef HUD_MINIMAL
+#include "hud_memory_probe.h"
+#endif
 #else
 #include <unistd.h>
 #endif
@@ -23,6 +26,10 @@ bool IsReadableMemory(const void* address, size_t size) {
     }
 
 #ifdef _WIN32
+#ifdef HUD_MINIMAL
+    // cs-demo-ui: VirtualQuery costs ~1 ms per call in CS2's address space; probe under SEH (hud_memory_probe.h).
+    return HudProbeReadable(address, size);
+#endif
     MEMORY_BASIC_INFORMATION info;
     if (VirtualQuery(address, &info, sizeof(info)) == 0 || info.State != MEM_COMMIT) {
         return false;

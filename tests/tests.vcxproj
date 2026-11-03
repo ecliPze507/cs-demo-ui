@@ -57,6 +57,8 @@
     <ClCompile Include="test_frame_stage.cpp" />
     <ClCompile Include="test_velocity.cpp" />
     <ClCompile Include="test_weapon.cpp" />
+    <ClCompile Include="test_panel_model.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
     <!-- Plugin units with no SDK dependency. -->
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_velocity.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_weapon.cpp" />

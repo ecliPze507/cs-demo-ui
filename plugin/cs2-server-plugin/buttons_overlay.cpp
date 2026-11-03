@@ -13,6 +13,9 @@
 #include "imgui.h"
 #include "overlay.h"
 #include "ui/buttons_panel.h"
+#ifdef HUD_MINIMAL
+#include "hud_panel.h"
+#endif
 
 static std::atomic<bool> isOverlayVisible{false};
 static std::atomic<uint64_t> pressedButtons{0};
@@ -134,6 +137,14 @@ static void PublishPanelLayout(ButtonsPanelLayout layout, ImVec2 displaySize) {
 void ButtonsOverlayDrawFrame(float width, float height) {
     ImVec2 displaySize = ImVec2(width, height);
     if (isOverlayVisible && isPlaybackActive) {
+#ifdef HUD_MINIMAL
+        // cs-demo-ui: the HUD panel takes this panel's window, position, dragging and settings.
+        HudPanelStyle style = {panelFractionX, panelFractionY, IsPanelHighlighted(), GetOverlayBackgroundOpacity(),
+                               GetOverlayScale()};
+        HudPanelLayout hudLayout = DrawHudPanel(style, displaySize);
+        PublishPanelLayout(ButtonsPanelLayout{hudLayout.position, hudLayout.size}, displaySize);
+        return;
+#endif
         ButtonsPanelState state = {};
         state.buttons = pressedButtons;
         state.speed = spectatedPlayerSpeed;

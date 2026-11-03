@@ -230,6 +230,10 @@ uint64_t GetPlayerButtons(int playerSlot) {
     return it != buttonsByPlayerSlot.end() ? it->second : 0;
 }
 
+bool HasPlayerButtons(int playerSlot) {
+    return buttonsByPlayerSlot.find(playerSlot) != buttonsByPlayerSlot.end();
+}
+
 void ResetUserCommandsState() {
     // Player slots are reused across demos, so nothing known about the previous one can be kept.
     buttonsByPlayerSlot.clear();

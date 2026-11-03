@@ -1,0 +1,154 @@
+#include "hud_panel_model.h"
+
+#include <cstring>
+
+#include "hud_velocity.h"
+#include "hud_weapon.h"
+
+float HudBarFraction(float speed, float maxSpeed) {
+    if (!(maxSpeed > 0.f) || !(speed > 0.f)) {
+        return 0.f;
+    }
+
+    float fraction = speed / maxSpeed;
+    return fraction > 1.f ? 1.f : fraction;
+}
+
+HudSpeedZone HudZoneFor(float fraction) {
+    if (fraction <= kHudAccuracyThresholdFraction) {
+        return HudSpeedZone::Accurate;
+    }
+
+    return fraction <= kHudFullInaccuracyFraction ? HudSpeedZone::Penalty : HudSpeedZone::Full;
+}
+
+static uint8_t Mix(uint8_t from, uint8_t to, float t) {
+    return (uint8_t)(from + (to - from) * t + 0.5f);
+}
+
+HudRgba HudZoneColor(float fraction) {
+    constexpr HudRgba green = {76, 175, 80, 255};
+    constexpr HudRgba amber = {255, 193, 7, 255};
+    constexpr HudRgba orange = {244, 81, 30, 255};
+    constexpr HudRgba red = {229, 57, 53, 255};
+
+    switch (HudZoneFor(fraction)) {
+        case HudSpeedZone::Accurate:
+            return green;
+        case HudSpeedZone::Full:
+            return red;
+        default: {
+            float t = (fraction - kHudAccuracyThresholdFraction) /
+                      (kHudFullInaccuracyFraction - kHudAccuracyThresholdFraction);
+            return {Mix(amber.r, orange.r, t), Mix(amber.g, orange.g, t), Mix(amber.b, orange.b, t), 255};
+        }
+    }
+}
+
+struct DisplayName {
+    const char* className;
+    const char* name;
+};
+
+static const DisplayName displayNames[] = {
+    {"weapon_ak47", "AK-47"},
+    {"weapon_m4a1", "M4A4"},
+    {"weapon_m4a1_silencer", "M4A1-S"},
+    {"weapon_awp", "AWP"},
+    {"weapon_ssg08", "SSG 08"},
+    {"weapon_aug", "AUG"},
+    {"weapon_sg556", "SG 553"},
+    {"weapon_famas", "FAMAS"},
+    {"weapon_galilar", "Galil AR"},
+    {"weapon_scar20", "SCAR-20"},
+    {"weapon_g3sg1", "G3SG1"},
+    {"weapon_glock", "Glock-18"},
+    {"weapon_usp_silencer", "USP-S"},
+    {"weapon_hkp2000", "P2000"},
+    {"weapon_p250", "P250"},
+    {"weapon_fiveseven", "Five-SeveN"},
+    {"weapon_tec9", "Tec-9"},
+    {"weapon_cz75a", "CZ75-Auto"},
+    {"weapon_elite", "Dual Berettas"},
+    {"weapon_deagle", "Desert Eagle"},
+    {"weapon_revolver", "R8 Revolver"},
+    {"weapon_mac10", "MAC-10"},
+    {"weapon_mp9", "MP9"},
+    {"weapon_mp7", "MP7"},
+    {"weapon_mp5sd", "MP5-SD"},
+    {"weapon_ump45", "UMP-45"},
+    {"weapon_p90", "P90"},
+    {"weapon_bizon", "PP-Bizon"},
+    {"weapon_nova", "Nova"},
+    {"weapon_xm1014", "XM1014"},
+    {"weapon_sawedoff", "Sawed-Off"},
+    {"weapon_mag7", "MAG-7"},
+    {"weapon_m249", "M249"},
+    {"weapon_negev", "Negev"},
+    {"weapon_taser", "Zeus x27"},
+    {"weapon_hegrenade", "HE Grenade"},
+    {"weapon_flashbang", "Flashbang"},
+    {"weapon_smokegrenade", "Smoke"},
+    {"weapon_molotov", "Molotov"},
+    {"weapon_incgrenade", "Incendiary"},
+    {"weapon_decoy", "Decoy"},
+    {"weapon_c4", "C4"},
+    {"weapon_healthshot", "Medi-Shot"},
+};
+
+const char* HudWeaponDisplayName(const char* className) {
+    if (className == nullptr || className[0] == '\0') {
+        return "";
+    }
+
+    for (const DisplayName& entry : displayNames) {
+        if (strcmp(entry.className, className) == 0) {
+            return entry.name;
+        }
+    }
+
+    // Every knife skin has its own class (weapon_knife_karambit, weapon_bayonet...).
+    if (strstr(className, "knife") != nullptr || strcmp(className, "weapon_bayonet") == 0) {
+        return "Knife";
+    }
+
+    return strncmp(className, "weapon_", 7) == 0 ? className + 7 : className;
+}
+
+void HudSpeedHistory::Clear() {
+    memset(isFilled_, 0, sizeof(isFilled_));
+    newestTick_ = -1;
+}
+
+void HudSpeedHistory::Push(int tick, float speed, float fraction, bool hasZone) {
+    if (tick < 0) {
+        return;
+    }
+
+    if (newestTick_ >= 0 && (tick < newestTick_ || tick - newestTick_ > kHudMaxTickJump)) {
+        Clear();
+    }
+
+    // Slots the ticks skipped since the newest sample would otherwise still hold samples from 128 ticks ago.
+    if (newestTick_ >= 0) {
+        for (int skipped = newestTick_ + 1; skipped < tick; skipped++) {
+            isFilled_[skipped % kHudHistoryTicks] = false;
+        }
+    }
+
+    int slot = tick % kHudHistoryTicks;
+    samples_[slot] = {tick, speed, fraction, hasZone};
+    isFilled_[slot] = true;
+    if (tick > newestTick_) {
+        newestTick_ = tick;
+    }
+}
+
+const HudHistorySample* HudSpeedHistory::At(int tick) const {
+    if (tick < 0 || newestTick_ < 0 || tick > newestTick_ || newestTick_ - tick >= kHudHistoryTicks) {
+        return nullptr;
+    }
+
+    int slot = tick % kHudHistoryTicks;
+    return isFilled_[slot] && samples_[slot].tick == tick ? &samples_[slot] : nullptr;
+}

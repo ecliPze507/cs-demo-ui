@@ -55,5 +55,9 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_weapon.cpp" />
     <ClCompile Include="hud_state.cpp" />
     <ClCompile Include="hud_csv.cpp" />
+    <!-- HUD panel (M3), drawn in the buttons overlay's window. -->
+    <ClCompile Include="hud_panel_model.cpp" />
+    <ClCompile Include="hud_panel.cpp" />
+    <ClCompile Include="hud_memory_probe.cpp" />
   </ItemGroup>
 </Project>

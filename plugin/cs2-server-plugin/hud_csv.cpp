@@ -70,6 +70,10 @@ static bool OpenFile() {
     return true;
 }
 
+bool HudCsvIsEnabled() {
+    return isEnabled;
+}
+
 void HudCsvOnFrameStart() {
     if (!hasCheckedEnvironment) {
         hasCheckedEnvironment = true;
