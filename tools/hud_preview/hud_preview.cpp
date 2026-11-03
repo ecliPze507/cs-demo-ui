@@ -45,6 +45,8 @@ namespace {
 struct Row {
     int tick = 0;
     double time = 0.0;  // seconds since the first row
+    float timescale = 1.f;
+    bool isPaused = false;
     bool hasPlayer = false;
     unsigned long long steamId = 0;
     int pawn = 0;
@@ -115,6 +117,8 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
         }
         previousTick = row.tick;
         row.time = time;
+        row.timescale = timescale;
+        row.isPaused = isPaused;
         row.hasPlayer = get("alive") == "1" && !get("steamid").empty();
         row.steamId = strtoull(get("steamid").c_str(), nullptr, 10);
         row.pawn = atoi(get("pawn").c_str());
@@ -141,6 +145,9 @@ struct Publisher {
     int lastTick = -1;
     unsigned long long steamId = 0;
     int pawn = 0;
+    HudTickClock tickClock;
+    float timescale = 1.f;
+    bool isPaused = false;
 
     void Apply(const Row& logged) {
         Row row = logged;
@@ -149,7 +156,13 @@ struct Publisher {
             row.buttons = 0;
         }
         bool isSeek = lastTick >= 0 && (row.tick < lastTick || row.tick - lastTick > kHudMaxTickJump);
+        bool isNextTick = lastTick >= 0 && row.tick == lastTick + 1;
+        if (row.tick != lastTick) {
+            frame.previousSpeed = isNextTick ? frame.speed : row.speed;
+        }
         lastTick = row.tick;
+        timescale = row.timescale;
+        isPaused = row.isPaused;
         if (isSeek) {
             frame.history.Clear();
             tracker.Clear();
@@ -169,6 +182,7 @@ struct Publisher {
             tracker.Clear();
             steamId = row.steamId;
             pawn = row.pawn;
+            frame.previousSpeed = row.speed;
         }
 
         frame.speed = row.speed;
@@ -187,6 +201,15 @@ struct Publisher {
         tracker.Update(row.tick, row.speed, row.threshold, frame.showsThreshold, row.isOnGround, row.shots);
         frame.shots = tracker;
         frame.tickInterval = 1.f / 64.f;
+        HudPublishPanelFrame(frame);
+    }
+
+    // hud_state.cpp's tick clock, once per drawn frame; now: seconds of wall time, as the rows' time.
+    void Frame(double now) {
+        if (lastTick < 0) {
+            return;
+        }
+        frame.tickFraction = tickClock.Update(lastTick, isPaused, timescale, now, 1.f / 64.f);
         HudPublishPanelFrame(frame);
     }
 };
@@ -506,6 +529,7 @@ int main(int argc, char** argv) {
             lastTick = rows[next].tick;
             next++;
         }
+        publisher.Frame(clock);
         renderFrame((float)step);
 
         if (framesFrom >= 0 && lastTick >= framesFrom && lastTick <= framesTo) {

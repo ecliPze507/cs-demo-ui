@@ -25,6 +25,10 @@ struct HudPanelFrame {
     HudSpeedHistory history;
     HudShotTracker shots;  // markers on the graph, and the shot row
     float tickInterval = 1.f / 64.f;
+    // Slow motion (HudTickClock): the speed of the tick before, and how far playback is from it to this one. The
+    // render thread draws speed, bar and graph at that point; keys, shots and verdicts stay on the tick.
+    float previousSpeed = 0.f;
+    float tickFraction = 1.f;
 };
 
 // Game thread: publishes the frame the render thread draws next.

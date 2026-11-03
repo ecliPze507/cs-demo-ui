@@ -56,6 +56,8 @@ static float tickInterval = kHudDefaultTickInterval;
 // The server tick of the snapshot on screen this frame, -1 when unknown (see ReadShownTick).
 static int shownTick = -1;
 static HudPanelFrame panelFrame;
+static HudTickClock tickClock;
+static int panelTick = -1;
 static uint64_t historySteamId = 0;
 static int historyPawnIndex = 0;
 static HudShotDetector shotDetector;
@@ -608,8 +610,15 @@ static void PublishPanel(int tick) {
         shotTracker.Clear();
         historySteamId = snapshot.steamId;
         historyPawnIndex = snapshot.pawnIndex;
+        panelTick = -1;
     }
 
+    // The speed of the tick before, for the slow-motion blend: from the next tick only, else nothing to blend from.
+    bool isNextTick = panelTick >= 0 && tick == panelTick + 1;
+    if (tick != panelTick) {
+        panelFrame.previousSpeed = isNextTick ? panelFrame.speed : snapshot.velocity.speed;
+        panelTick = tick;
+    }
     panelFrame.speed = snapshot.velocity.speed;
     panelFrame.isSpeedNetworked = snapshot.velocity.source == HudSpeedSource::Networked;
     panelFrame.showsThreshold = snapshot.isWeaponKnown && snapshot.showsThreshold;
@@ -632,6 +641,7 @@ static void PublishPanel(int tick) {
                        snapshot.isOnGround != 0, snapshot.shots);
     panelFrame.shots = shotTracker;
     panelFrame.tickInterval = tickInterval;
+    panelFrame.tickFraction = tickClock.Fraction();
     HudPublishPanelFrame(panelFrame);
 }
 
@@ -735,6 +745,9 @@ static void UpdateHud() {
     snapshot.isPaused = demo->IsPlaybackPaused();
     snapshot.timeScale = demo->GetPlaybackTimeScale();
     snapshot.isSkipping = demo->IsSkipping();
+    double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    // Fast-forwarding isn't watched: no blending.
+    tickClock.Update(tick, snapshot.isPaused, snapshot.isSkipping ? 1.f : snapshot.timeScale, now, tickInterval);
 
     uint8_t* entitySystem = NULL;
     bool hasSchema = false;

@@ -441,7 +441,16 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         return;
     }
     int newest = frame.history.NewestTick();
-    auto xForTick = [&](int tick) { return x1 - (newest - tick) * step; };
+    // Slow motion: the axis ends between the tick before and the newest one (HudTickClock), so the graph glides a
+    // fraction of a step each frame. What lies past "now" is clipped: the curve ends at the blended speed, and a key or
+    // shot on the newest tick slides in.
+    float fraction = ClampToRange(frame.tickFraction, 0.f, 1.f);
+    float shift = (1.f - fraction) * step;
+    bool isClipped = fraction < 1.f;
+    if (isClipped) {
+        drawList->PushClipRect(ImVec2(x0, top - 30.f * s), ImVec2(x1, lanesBottom + 1.f * s), true);
+    }
+    auto xForTick = [&](int tick) { return x1 + shift - (newest - tick) * step; };
 
     // The last shot's gap to accuracy: a band from the shot to the tick they became accurate, through the graph and
     // the lanes, labelled on a leader at the top. Readable even when the gap is a single tick.
@@ -500,8 +509,8 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
                     runStart = age;
                 }
                 if (!isHeld && runStart >= 0) {
-                    float from = x1 - runStart * step;
-                    float to = x1 - (age + 1) * step;
+                    float from = x1 + shift - runStart * step;
+                    float to = x1 + shift - (age + 1) * step;
                     if (to - from < 2.f * s) {
                         to = from + 2.f * s;
                     }
@@ -531,7 +540,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
             if (sample == nullptr) {
                 continue;
             }
-            float x = x1 - age * step;
+            float x = x1 + shift - age * step;
             if (previous != nullptr) {
                 AreaQuad(drawList, ImVec2(previousX, yFor(previous->speed)), ImVec2(x, yFor(sample->speed)), bottom,
                          Col(kInk, 0.10f));
@@ -554,7 +563,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         } else if (sample->hasZone && HudZoneFor(sample->fraction) != HudSpeedZone::Accurate) {
             color = Col(HudZoneColor(sample->fraction));
         }
-        ImVec2 point = ImVec2(x1 - age * step, yFor(sample->speed));
+        ImVec2 point = ImVec2(x1 + shift - age * step, yFor(sample->speed));
         if (pointCount > 0 && color != runColor) {
             if (pointCount > 1) {
                 drawList->AddPolyline(points, pointCount, runColor, 0, 1.8f * s);
@@ -577,7 +586,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
             if (age < 0 || age >= kHudHistoryTicks) {
                 continue;
             }
-            ImVec2 center = ImVec2(x1 - age * step, yFor(marker.speed));
+            ImVec2 center = ImVec2(x1 + shift - age * step, yFor(marker.speed));
             if (pass == 0) {
                 drawList->AddRectFilled(ImVec2(center.x - 0.5f * s, center.y), ImVec2(center.x + 0.5f * s, lanesBottom),
                                         Col(kInk, 0.16f));
@@ -585,6 +594,9 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
                 DrawShotMark(drawList, marker.verdict, center, s);
             }
         }
+    }
+    if (isClipped) {
+        drawList->PopClipRect();
     }
 }
 
@@ -741,6 +753,8 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
         std::lock_guard<std::mutex> lock(frameMutex);
         drawnFrame = publishedFrame;
     }
+    // Slow motion: the speed between the tick before and this one (HudTickClock); 1 at normal speed.
+    drawnFrame.speed = HudLerp(drawnFrame.previousSpeed, drawnFrame.speed, ClampToRange(drawnFrame.tickFraction, 0.f, 1.f));
     const HudPanelFrame& frame = drawnFrame;
     bool withKeyboard = isKeyboardVisible;
 
