@@ -1,0 +1,271 @@
+// Command reference writes what an independent parser reads from a CS2 demo, one row per server tick and player, for
+// tools/compare_reference.py to check the HUD's in-game log (hud-ticks.csv) against. M4 in the Implementation scope.
+//
+//	go run . -demo match.dem -out match.reference.csv
+//
+// The parser is demoinfocs-golang v6. Velocity comes from Player.Velocity(): the networked m_vecVelocity on demos
+// since protocol 14089, otherwise derived from position deltas (eager tracking, so it's there from the first tick).
+//
+// Buttons come from the CSVCMsg_UserCommands decoder: the player's state when the row is written. GOTV demos carry
+// each user command in the tick it was executed on (-usercmds writes them with server_tick_executed, which runs a
+// constant number of ticks ahead of "tick"), so the column is the input the server applied on that tick.
+package main
+
+import (
+	"bufio"
+	"context"
+	"encoding/csv"
+	"errors"
+	"flag"
+	"fmt"
+	"math"
+	"os"
+	"strconv"
+
+	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
+	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
+	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
+	option "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
+	sendtables "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
+)
+
+var header = []string{
+	"tick", "frame", "steamid", "name", "team", "alive",
+	"x", "y", "z", "vx", "vy", "vz", "speed", "velocity_prop",
+	"weapon_def", "weapon_class", "weapon_mode", "is_scoped", "accuracy_penalty",
+	"buttons", "ducking", "walking", "freezetime",
+}
+
+func main() {
+	demoPath := flag.String("demo", "", "CS2 demo (.dem) to read")
+	outPath := flag.String("out", "", "CSV file to write")
+	commandsPath := flag.String("usercmds", "", "also write every decoded user command, with the server tick it "+
+		"was executed on, to this CSV (full user command parsing, about twice as slow)")
+	flag.Parse()
+	if *demoPath == "" || *outPath == "" {
+		flag.Usage()
+		os.Exit(2)
+	}
+
+	if err := run(*demoPath, *outPath, *commandsPath); err != nil {
+		fmt.Fprintln(os.Stderr, "reference:", err)
+		os.Exit(1)
+	}
+}
+
+// csvFile is a buffered CSV writer on a file.
+type csvFile struct {
+	file     *os.File
+	buffered *bufio.Writer
+	*csv.Writer
+}
+
+func createCSV(path string, header []string) (*csvFile, error) {
+	file, err := os.Create(path)
+	if err != nil {
+		return nil, err
+	}
+	buffered := bufio.NewWriterSize(file, 1<<20)
+	out := &csvFile{file: file, buffered: buffered, Writer: csv.NewWriter(buffered)}
+	if err := out.Write(header); err != nil {
+		file.Close()
+		return nil, err
+	}
+	return out, nil
+}
+
+func (f *csvFile) Close() error {
+	f.Flush()
+	return errors.Join(f.Error(), f.buffered.Flush(), f.file.Close())
+}
+
+func run(demoPath, outPath, commandsPath string) (err error) {
+	in, err := os.Open(demoPath)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+
+	out, err := createCSV(outPath, header)
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, out.Close()) }()
+
+	options := []option.Option{option.EagerVelocityTracking(true)}
+	if commandsPath != "" {
+		options = append(options, option.UserCmdParsing(option.UserCmdParsingFull))
+	}
+	parser := demoinfocs.NewParser(in, options...)
+	defer parser.Close()
+
+	var writeErr error
+	commandRows := 0
+	if commandsPath != "" {
+		commands, err := createCSV(commandsPath,
+			[]string{"tick", "steamid", "server_tick_executed", "cmd_number", "client_tick", "buttons"})
+		if err != nil {
+			return err
+		}
+		defer func() { err = errors.Join(err, commands.Close()) }()
+
+		parser.RegisterEventHandler(func(e events.UserCmd) {
+			if e.Player == nil || e.Player.SteamID64 == 0 || e.Command == nil || writeErr != nil {
+				return
+			}
+			writeErr = commands.Write([]string{
+				strconv.Itoa(parser.GameState().IngameTick()),
+				strconv.FormatUint(e.Player.SteamID64, 10),
+				strconv.Itoa(int(e.ServerTickExecuted)),
+				strconv.Itoa(int(e.CommandNumber)),
+				strconv.Itoa(int(e.ClientTick)),
+				strconv.FormatUint(e.Command.GetBase().GetButtonsPb().GetButtonstate1(), 10),
+			})
+			commandRows++
+		})
+	}
+
+	var fileHeader *msg.CDemoFileHeader
+	parser.RegisterNetMessageHandler(func(m *msg.CDemoFileHeader) {
+		fileHeader = m
+	})
+
+	warnings := map[events.WarnType]int{}
+	parser.RegisterEventHandler(func(e events.ParserWarn) {
+		warnings[e.Type]++
+	})
+
+	lastTick := -1
+	rows := 0
+	parser.RegisterEventHandler(func(events.FrameDone) {
+		state := parser.GameState()
+		tick := state.IngameTick()
+		if tick == lastTick || tick <= 0 || writeErr != nil {
+			return
+		}
+		lastTick = tick
+
+		for _, player := range state.Participants().Playing() {
+			row, ok := playerRow(player, tick, parser.CurrentFrame(), state.IsFreezetimePeriod())
+			if !ok {
+				continue
+			}
+			if writeErr = out.Write(row); writeErr != nil {
+				return
+			}
+			rows++
+		}
+	})
+
+	parseErr := parser.ParseToEnd(context.Background())
+	if writeErr != nil {
+		return writeErr
+	}
+	if parseErr != nil && !errors.Is(parseErr, demoinfocs.ErrUnexpectedEndOfDemo) {
+		return fmt.Errorf("parsing %s: %w", demoPath, parseErr)
+	}
+
+	// For the corpus manifest (validation/corpus.json).
+	fmt.Printf("%s: map %s, protocol %d, build %d, server %q, tick rate %.0f, %d rows up to tick %d", demoPath,
+		fileHeader.GetMapName(), fileHeader.GetPatchVersion(), fileHeader.GetBuildNum(), fileHeader.GetServerName(),
+		parser.TickRate(), rows, lastTick)
+	if commandsPath != "" {
+		fmt.Printf(", %d user commands", commandRows)
+	}
+	if parseErr != nil {
+		fmt.Print(" (demo ends abruptly)")
+	}
+	fmt.Println()
+	for kind, count := range warnings {
+		fmt.Printf("  parser warning %s: %d\n", warningName(kind), count)
+	}
+
+	return nil
+}
+
+// warningName names the warnings that matter for the comparison; the rest are printed by number (see events.WarnType).
+func warningName(kind events.WarnType) string {
+	switch kind {
+	case events.WarnTypeUserCommandDeltaDecodeFailed:
+		return "user command delta can't be decoded (buttons unknown until the next full command)"
+	case events.WarnTypeUserCommandBaselineMissing:
+		return "user command delta without a baseline (buttons unknown until the next full command)"
+	case events.WarnTypeUserCommandBaselineMismatch:
+		return "user command baseline mismatch"
+	case events.WarnTypePacketEntitiesPanic:
+		return "entity update skipped"
+	case events.WarnTypeMissingItemDefinitionIndex:
+		return "weapon without an item definition index"
+	default:
+		return fmt.Sprintf("type %d", kind)
+	}
+}
+
+func playerRow(player *common.Player, tick, frame int, freezetime bool) ([]string, bool) {
+	pawn := player.PlayerPawnEntity()
+	if pawn == nil || player.SteamID64 == 0 {
+		return nil, false
+	}
+
+	position := player.Position()
+	velocity := player.Velocity()
+	_, hasVelocityProp := pawn.PropertyValue("m_vecVelocity.m_vecX")
+
+	weaponDef, weaponClass, weaponMode, accuracyPenalty := "", "", "", ""
+	if weapon := player.ActiveWeapon(); weapon != nil && weapon.Entity != nil {
+		entity := weapon.Entity
+		weaponClass = entity.ServerClass().Name()
+		weaponDef = propertyText(entity, "m_iItemDefinitionIndex")
+		weaponMode = propertyText(entity, "m_weaponMode")
+		accuracyPenalty = propertyText(entity, "m_fAccuracyPenalty")
+	}
+
+	return []string{
+		strconv.Itoa(tick),
+		strconv.Itoa(frame),
+		strconv.FormatUint(player.SteamID64, 10),
+		player.Name,
+		strconv.Itoa(int(player.Team)),
+		boolText(player.IsAlive()),
+		float(position.X), float(position.Y), float(position.Z),
+		float(velocity.X), float(velocity.Y), float(velocity.Z),
+		float(math.Hypot(velocity.X, velocity.Y)),
+		boolText(hasVelocityProp),
+		weaponDef, weaponClass, weaponMode,
+		boolText(player.IsScoped()),
+		accuracyPenalty,
+		strconv.FormatUint(player.ButtonsPressedState, 10),
+		boolText(player.IsDucking()),
+		boolText(player.IsWalking()),
+		boolText(freezetime),
+	}, true
+}
+
+// propertyText formats an entity property for the CSV, empty when the entity doesn't have it.
+func propertyText(entity *sendtables.Entity, name string) string {
+	value, ok := entity.PropertyValue(name)
+	if !ok || value.Any == nil {
+		return ""
+	}
+
+	switch v := value.Any.(type) {
+	case float32:
+		return float(float64(v))
+	case float64:
+		return float(v)
+	default:
+		return fmt.Sprint(v)
+	}
+}
+
+func float(v float64) string {
+	return strconv.FormatFloat(v, 'f', 3, 64)
+}
+
+func boolText(b bool) string {
+	if b {
+		return "1"
+	}
+	return "0"
+}

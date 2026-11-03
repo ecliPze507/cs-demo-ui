@@ -87,6 +87,26 @@ jobs:
           & out\tests-Release\hud_tests.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+      # M4 validation tools: the comparison script's own tests, and the reference parser still builds against its
+      # pinned demoinfocs-golang (go.sum). Neither ships in a release.
+      - name: Test the comparison script
+        if: matrix.flavour == 'hud'
+        run: |
+          python -I -m unittest discover -s tools -p "test_*.py"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Build the reference parser
+        if: matrix.flavour == 'hud'
+        working-directory: tools/reference
+        env:
+          GOFLAGS: -mod=readonly
+        run: |
+          go version
+          go vet .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go build -o ..\..\out\reference\reference.exe .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       - name: Upload plugin and symbols
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

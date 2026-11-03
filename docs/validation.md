@@ -1,0 +1,118 @@
+# Validation (M4)
+
+The HUD's numbers are checked against an independent demo parser, tick by tick. This page covers how that works, how to run it, and the results so far.
+
+**Status, 3 Nov 2026:** **Both HLTV demos pass every criterion.** That's 12 segments and 40,168 eligible ticks, after two key fixes this work found (see Findings).
+- **Corpus:** 2 of the 12 demos. Still needed: matchmaking/Premier, FACEIT, POV, and an older-build demo.
+- **Tests:** T3 and T6 are done. T5, T8 and T10 are partly done.
+
+## How it works
+
+1. **Reference.** [`tools/reference`](../tools/reference/main.go) reads the demo with [demoinfocs-golang](https://github.com/markus-wa/demoinfocs-golang) `v6.0.0-rc.1` (pinned in `go.sum`). It writes one row per server tick and player:
+   - position, and velocity: the networked `m_vecVelocity`, or position deltas on demos older than protocol 14089;
+   - weapon, weapon mode, scope state and accuracy penalty;
+   - the keys of the user command the server ran on that tick.
+2. **In-game log.** [`tools/testbench.ps1`](../tools/testbench.ps1) `-Csv` plays the demo in the separate CS2 copy with `HUD_CSV=1`. The plugin writes `hud-ticks.csv`: one row per demo tick shown, for the watched player, with exactly what the panel shows.
+3. **Comparison.** [`tools/compare_reference.py`](../tools/compare_reference.py) joins the two on player and server tick and applies the plan's pass criteria:
+
+   | Check | Pass |
+   | --- | --- |
+   | Speed | Within 1 u/s or 1% (networked) / 3% (position deltas) on at least 99% of eligible ticks |
+   | Above or below the accuracy threshold | At least 99.5% agreement, ignoring 1 tick either side of a crossing |
+   | Weapon | 100%, ignoring 2 ticks either side of a switch |
+   | Keys | At least 99% per key for W, A, S, D, crouch, walk and jump; fire at least 95% |
+   | Key timing | The keys shown belong to the same tick as the speed shown, within 1 tick |
+   | Spikes | No tick above 400 u/s |
+
+   Eligible ticks: the playback isn't paused or fast-forwarding; the player has been alive for 16 ticks; and the tick is 32 ticks clear of a seek.
+
+[`tools/validate.ps1`](../tools/validate.ps1) runs all three for one demo. Each segment seeks to a demo tick, optionally spectates a player, logs for a set time, and the comparison runs over all segments.
+
+### Timing
+
+- **The game's demo tick runs a fixed number of ticks ahead of the server tick:** 2 on these demos. The comparison finds the offset per log, from ticks where the player moves. A player standing still matches every offset.
+- **On about 5% of frames, the values shown are one tick earlier or later than the demo tick says.** They're the right values, labelled one tick off. Matches within one tick count, and the strict same-tick figure is reported beside them.
+- **The keys are compared at their own offset.** That way, a timing shift between keys and speed shows up once, as "key timing", instead of as wrong keys.
+- **The reference's keys are placed on the tick the server ran them.** GOTV demos carry each user command in the tick it was executed (`server_tick_executed` runs a constant offset from the parser's tick), so the reference's keys line up with its velocity. In the reference, speed rises one tick after a key press, as expected.
+
+## Running it
+
+```bash
+cd tools/reference
+go build -o ../../out/reference/reference.exe .
+```
+
+```bash
+powershell -NoProfile -File tools/validate.ps1 -Demo ../demos/match.dem -OutDir ../m4/match -Segments 7919:1,34098:4
+```
+
+- **Segments:** a segment is `tick:player`, where the player is a number for `spec_player`, 1 to 10. Names don't work: the game reads them as 0. A player who is dead at that tick isn't switched to, so seek to a round start; the reference's `freezetime` column shows where rounds begin.
+- **Output:** the logs, `report.txt` and `summary.json` go to `-OutDir`.
+- **TrueView (T3):** pass `-GameArgs '+cl_demo_predict','0'`.
+
+## Corpus
+
+[`validation/corpus.json`](../validation/corpus.json) lists the demos by SHA-256, with each one's map, protocol and build. The demos themselves aren't in the repository.
+
+| Category | Needed | Have |
+| --- | --- | --- |
+| Premier or matchmaking | 4 | 0 |
+| FACEIT | 3 | 0 |
+| HLTV, last 60 days | 3 | 2 (NaVi vs Falcons, Ancient and Mirage; same match, date not checked) |
+| POV | 1 | 0 |
+| Before protocol 14089 | 1 | 2 (G2 vs NaVi), but they need an older CS2 build to play |
+
+## Results
+
+Plugin build of 3 Nov 2026 (`server.dll` `0d83ee99…`) on the CS2 test copy. Each segment ran 100 s from a seek, at timescale 1.
+
+**NaVi vs Falcons, Ancient:** seeks to 130000 (no player switch), then round starts 7919, 34098, 56243, 83503 and 120359.
+
+| Check | Result | Same tick only | Ticks |
+| --- | --- | --- | --- |
+| Speed | 100.00% | 92.16% | 20,140 |
+| Threshold | 100.00% | 100.00% | 13,630 |
+| Weapon | 100.00% | 100.00% | 19,724 |
+| Keys (each of W, A, S, D, crouch, walk, jump, fire) | 100.00% | 99.27–100% | 20,140 |
+| Key timing | Same tick | | |
+| Spikes | None | | |
+
+**NaVi vs Falcons, Mirage:** seeks to 150000, then round starts 14918, 45906, 81479, 131878 and 174162.
+
+| Check | Result | Same tick only | Ticks |
+| --- | --- | --- | --- |
+| Speed | 99.99% | 91.72% | 20,028 |
+| Threshold | 100.00% | 100.00% | 12,283 |
+| Weapon | 100.00% | 100.00% | 19,349 |
+| Keys | 99.96% (A) to 100.00% | 99.18–100% | 20,028 |
+| Key timing | Same tick | | |
+| Spikes | None | | |
+
+The camera followed seven different players across the segments. Scope state agreed on 100% of ticks (T4 already passed in M2).
+
+**T3, TrueView:** the same round (Ancient 56243) with `cl_demo_predict 0` and then `2`. Both pass every check: speed 100% on 3,073 and 2,912 ticks, keys from the same tick. The default (1) is the runs above. The HUD matches the reference in every TrueView mode.
+
+**T6, accuracy penalty:** the HUD reads `m_fAccuracyPenalty` on every tick with a gun (18,638 ticks).
+- It matches the reference within 0.001 on 99% of ticks, with a median difference of 0.0003.
+- It rises while firing: median 0.014–0.016, against 0.0064 otherwise.
+- It's usable as a secondary gauge.
+
+**T5, keys after seeks:** all 14 segments with the fixed build had keys from the first tick after the seek, on 100% of ticks. Still needed: matchmaking, Premier, FACEIT and POV demos.
+
+**T8, capture:** `startmovie` frames show the game's own interface but not the panel. A capture of the presented window does show it, so OBS Game Capture should too, but OBS hasn't been tested. Also see the `startmovie` folder finding below.
+
+**Still to do:** T10 (128-tick demos, or 3 ticks per snapshot) and the rest of the corpus.
+
+## Findings
+
+1. **The keys ran 4 ticks ahead of the speed. Fixed.**
+   - **Cause:** the game decodes user commands a few ticks before it shows the snapshot they produced, and the HUD showed the latest decoded keys. On a counter-strafe, the panel showed the new key about 60 ms before the speed reacted.
+   - **Fix:** [`hud_keys.cpp`](../plugin/cs2-server-plugin/hud_keys.cpp) now keeps each command by its `server_tick_executed`. The HUD shows the keys of the tick on screen, which it reads from the latest simulation time among the players TrueView doesn't re-simulate.
+2. **After some seeks, the keys stayed unknown for minutes. Fixed.**
+   - **Cause:** the HUD cleared the key decoder on every jump of the demo tick. During one seek the tick jumps several times, the last after the game has already decoded the full commands of the snapshot it landed on. The clear then threw those away, and only deltas followed. This happened on 2 of 11 segments.
+   - **Fix:** command numbers run without gaps (99.999% step by 1 here). A delta that doesn't follow its predecessor now marks the keys unknown until a full command arrives. Seeks need no special handling.
+3. **The demo tick runs 2 ticks ahead of the server tick on these demos.** On 5–8% of frames, the values shown belong to the tick before or after. Every such case matched the neighbouring tick, so the values are right and only the label is off.
+4. **TrueView re-simulates only the spectated player, up to 3 ticks ahead.** That shows in its simulation time, which is why the HUD takes the displayed tick from the other players. The networked speed isn't affected.
+5. **`spec_player` takes a number, not a name.** A player who is dead at the seek isn't switched to.
+6. **A paused match gives no movement to line up**, so such a log counts as "no data". Two segments of the first run landed in a pause and at the end of the map.
+7. **Open: `startmovie` writes its frames into the plugin folder.** That's `game/csgo/cs_demo_ui/movie/` under the launcher, because it's first in the search path, and the launcher deletes that folder when CS2 closes. A user recording with `startmovie` would lose the recording. The launcher should move a `movie` folder somewhere safe before cleaning up.

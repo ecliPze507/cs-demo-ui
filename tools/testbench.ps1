@@ -30,7 +30,9 @@ param(
     # Hide the networked velocity from the speed tracker (test T2 on current demos); the CSV still logs it.
     [switch]$ForceDelta,
     [int]$Width = 1280,
-    [int]$Height = 720
+    [int]$Height = 720,
+    # Extra launch options, before +playdemo, e.g. '+cl_demo_predict','0' for test T3.
+    [string[]]$GameArgs = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -112,7 +114,7 @@ for ($run = 1; $run -le $Runs; $run++) {
     $env:HUD_DEV_FORCE_DELTA = if ($ForceDelta) { '1' } else { '' }
 
     $start = Get-Date
-    Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList @('-insecure', '-novid', '-sw', '-width', "$Width", '-height', "$Height", '+playdemo', "`"$Demo`"")
+    Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList (@('-insecure', '-novid', '-sw', '-width', "$Width", '-height', "$Height") + $GameArgs + @('+playdemo', "`"$Demo`""))
     Start-Sleep 3
     $proc = Get-TestCs2 | Select-Object -First 1
     if (-not $proc -or $proc.CommandLine -notmatch '(^|\s)-insecure(\s|$)') {

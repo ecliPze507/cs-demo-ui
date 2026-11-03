@@ -1,0 +1,64 @@
+<#
+.SYNOPSIS
+  M4 validation of one demo: plays segments of it in the SEPARATE CS2 copy with the HUD logging every tick
+  (tools/testbench.ps1 -Csv), then checks the logs against the offline reference (tools/compare_reference.py).
+
+  Each segment is "tick:player": seek to that demo tick and spectate that player number (spec_player 1-10; names don't
+  work, and a player who is dead at that tick isn't switched to, so seek to a round start). The logs,
+  the reference and the results (summary.json, report.txt) go to -OutDir. Steam must be running; CS2 starts once per
+  segment, windowed. Never touches Steam's own install (testbench.ps1 refuses).
+
+.EXAMPLE
+  powershell -NoProfile -File tools\validate.ps1 -Demo ..\demos\match.dem -OutDir ..\m4\match -Segments 20000:1,60000:4
+  powershell -NoProfile -File tools\validate.ps1 -Demo ..\demos\match.dem -OutDir ..\m4\t3-off -Segments 20000:1 -GameArgs '+cl_demo_predict','0'
+#>
+param(
+    [Parameter(Mandatory)] [string]$Demo,
+    [Parameter(Mandatory)] [string]$OutDir,
+    [Parameter(Mandatory)] [string[]]$Segments,
+    [int]$PlaySeconds = 120,
+    # Extra launch options for every segment, e.g. '+cl_demo_predict','0' (test T3).
+    [string[]]$GameArgs = @(),
+    # The reference CSV; written by out\reference\reference.exe when it doesn't exist yet.
+    [string]$Reference = ''
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path $PSScriptRoot
+$Demo = (Resolve-Path $Demo).Path
+New-Item -ItemType Directory -Force $OutDir | Out-Null
+$OutDir = (Resolve-Path $OutDir).Path
+$gameRoot = (Resolve-Path (Join-Path $root '..\cs2-test')).Path
+$name = [IO.Path]::GetFileNameWithoutExtension($Demo)
+
+if (-not $Reference) { $Reference = Join-Path $OutDir "$name.reference.csv" }
+if (-not (Test-Path $Reference)) {
+    $tool = Join-Path $root 'out\reference\reference.exe'
+    if (-not (Test-Path $tool)) { throw "Build the reference tool first: go build -o out\reference\reference.exe .\tools\reference" }
+    & $tool -demo $Demo -out $Reference
+    if ($LASTEXITCODE) { throw "reference.exe failed for $Demo" }
+}
+
+$logs = @()
+foreach ($segment in $Segments) {
+    $tick, $player = $segment -split ':'
+    $exec = "demo_gototick $tick"
+    if ($player) { $exec += ";spec_player $player" }
+    $label = "$name-$tick" + $(if ($player) { "-p$player" } else { '' })
+
+    # In-process, so -GameArgs stays an array; testbench.ps1 throws on failure.
+    & (Join-Path $PSScriptRoot 'testbench.ps1') -Flavour hud -Runs 1 -Csv -PlaySeconds $PlaySeconds -Exec $exec `
+        -GameArgs $GameArgs -Demo $Demo
+
+    $csv = Join-Path $gameRoot 'testbench-run1.csv'
+    if (-not (Test-Path $csv)) { throw "No HUD log for segment $segment" }
+    Move-Item $csv (Join-Path $OutDir "$label.csv") -Force
+    Move-Item (Join-Path $gameRoot 'testbench-run1-players.csv') (Join-Path $OutDir "$label.players.csv") -Force -ErrorAction SilentlyContinue
+    Move-Item (Join-Path $gameRoot 'testbench-run1.log') (Join-Path $OutDir "$label.log") -Force -ErrorAction SilentlyContinue
+    $logs += Join-Path $OutDir "$label.csv"
+}
+
+$report = Join-Path $OutDir 'report.txt'
+& python -I (Join-Path $PSScriptRoot 'compare_reference.py') $Reference @logs --json (Join-Path $OutDir 'summary.json') |
+    Tee-Object -FilePath $report
+exit $LASTEXITCODE

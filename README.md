@@ -55,6 +55,7 @@ out/tests-Release/hud_tests.exe
 - **Replaying a run offline:** `out/tests-Release/hud_tests.exe --replay [--spikes] hud-ticks.csv` feeds a logged run's inputs through the speed tracker with the networked velocity hidden, and scores it against that velocity. This tunes the position fallback without starting CS2.
 - **[`tools/testbench.ps1`](tools/testbench.ps1)** installs a local build into a *separate copy* of CS2, plays a demo with `-insecure`, collects the logs and removes everything afterwards. It refuses to touch Steam's own install.
 - **[`tools/launcher_safety.ps1`](tools/launcher_safety.ps1)** runs the launcher's safety tests S1–S3 against that copy.
+- **Validation (M4):** [`docs/validation.md`](docs/validation.md) checks the HUD's per-tick log against an independent parser (`tools/reference`, demoinfocs-golang) on the demos listed in [`validation/corpus.json`](validation/corpus.json).
 
 ## Releasing
 

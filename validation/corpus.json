@@ -1,0 +1,72 @@
+{
+  "about": "M4 demo corpus (Implementation scope, Test harness). The demos aren't in the repository; the SHA-256 identifies each file. Map, protocol, build and server come from the demo header, as printed by tools/reference. See docs/validation.md.",
+  "required": {
+    "premier_or_matchmaking": 4,
+    "faceit": 3,
+    "hltv_recent": 3,
+    "pov": 1,
+    "before_animgraph2": 1
+  },
+  "demos": [
+    {
+      "id": "hltv-navi-falcons-m1",
+      "file": "natus-vincere-vs-falcons-m1-ancient.dem",
+      "sha256": "2258177559d184e148e0e637f90668fa637c9b0144fa8d193ac1ed8f609fb9c8",
+      "bytes": 292955504,
+      "category": "hltv_recent",
+      "match": "Natus Vincere vs Falcons, map 1",
+      "map": "de_ancient",
+      "protocol": 14194,
+      "build": 10955,
+      "server": "ESL Match Server #1",
+      "tick_rate": 64,
+      "plays_on_test_copy": true,
+      "notes": "Recording date not checked against the 60-day window. Velocity networked every tick."
+    },
+    {
+      "id": "hltv-navi-falcons-m2",
+      "file": "natus-vincere-vs-falcons-m2-mirage.dem",
+      "sha256": "c1470a95f0203eb33c275fa19f6dd34eb7f639bd5bfb470f51ae116edca70852",
+      "bytes": 399301649,
+      "category": "hltv_recent",
+      "match": "Natus Vincere vs Falcons, map 2",
+      "map": "de_mirage",
+      "protocol": 14194,
+      "build": 10955,
+      "server": "ESL Match Server #1",
+      "tick_rate": 64,
+      "plays_on_test_copy": true,
+      "notes": "Same match as hltv-navi-falcons-m1."
+    },
+    {
+      "id": "old-g2-navi-m1",
+      "file": "g2-vs-natus-vincere-m1-mirage.dem",
+      "sha256": "b4e30748cdf6b565855a1a2a09061af171253f2fd68eddefc3ac3b4b48be907d",
+      "bytes": 621472303,
+      "category": "before_animgraph2",
+      "match": "G2 vs Natus Vincere, map 1",
+      "map": "de_mirage",
+      "protocol": 14069,
+      "build": 10329,
+      "server": "ESL Match Server #1",
+      "tick_rate": 64,
+      "plays_on_test_copy": false,
+      "notes": "Protocol below 14089: no networked velocity, the HUD uses position deltas (T2). Today's CS2 won't load it; needs a CS2 build from before 28 Jul 2025 and a matching plugin build."
+    },
+    {
+      "id": "old-g2-navi-m2",
+      "file": "g2-vs-natus-vincere-m2-ancient.dem",
+      "sha256": "9d3e6bb1f57c979e02b78eeb9807b331afb611277f7805a0a79b7d20d3ea1ff7",
+      "bytes": 459986373,
+      "category": "before_animgraph2",
+      "match": "G2 vs Natus Vincere, map 2",
+      "map": "de_ancient",
+      "protocol": 14069,
+      "build": 10329,
+      "server": "ESL Match Server #1",
+      "tick_rate": 64,
+      "plays_on_test_copy": false,
+      "notes": "As old-g2-navi-m1."
+    }
+  ]
+}
