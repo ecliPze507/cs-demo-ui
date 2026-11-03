@@ -48,6 +48,7 @@ It writes only these local files:
 
 - `%LOCALAPPDATA%\cs-demo-ui\sessions\`: a journal while a session runs, deleted afterwards.
 - `game\csgo\cs_demo_ui\`: the plugin, removed when CS2 closes.
+- `Videos\cs-demo-ui\`, or the `recordings` folder set in `hud-launcher.ini`: recordings made with CS2's `startmovie` command. CS2 writes them into the plugin folder, and the launcher moves them here before removing that folder.
 - `game\bin\win64\csdm.log`: the plugin's log.
 - `game\csgo\cfg\csdm_settings.json`: the panel's position and visibility.
 - `hud-ticks.csv` and `hud-players.csv` next to `cs2.exe`, only when per-tick logging is switched on.

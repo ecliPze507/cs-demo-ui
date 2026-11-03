@@ -1,11 +1,15 @@
 #include "win.h"
 
 #include <bcrypt.h>
+#include <knownfolders.h>
+#include <shlobj.h>
 #include <tlhelp32.h>
 
 #include <algorithm>
 
 #pragma comment(lib, "bcrypt.lib")
+#pragma comment(lib, "ole32.lib")    // CoTaskMemFree
+#pragma comment(lib, "shell32.lib")  // SHGetKnownFolderPath
 
 std::wstring Widen(const std::string& utf8) {
     if (utf8.empty()) {
@@ -129,6 +133,79 @@ std::vector<std::wstring> ListFolder(const std::wstring& path) {
     } while (FindNextFileW(find, &data));
     FindClose(find);
     return names;
+}
+
+bool CreateFolderTree(const std::wstring& path, std::string* error) {
+    std::wstring full = FullPath(path);
+    // Every prefix ending before a backslash, then the whole path. Creating the drive or an existing folder fails
+    // harmlessly; what counts is whether the folder is there at the end.
+    for (size_t i = 0; i <= full.size(); i++) {
+        if (i == full.size() || full[i] == L'\\' || full[i] == L'/') {
+            CreateDirectoryW(full.substr(0, i).c_str(), nullptr);
+        }
+    }
+    if (!DirectoryExists(full)) {
+        *error = "can't create " + Narrow(full) + ": " + ErrorText(GetLastError());
+        return false;
+    }
+    return true;
+}
+
+bool MoveTree(const std::wstring& from, const std::wstring& to, std::string* error) {
+    if (MoveFileExW(from.c_str(), to.c_str(), MOVEFILE_COPY_ALLOWED | MOVEFILE_WRITE_THROUGH)) {
+        return true;
+    }
+    DWORD failure = GetLastError();
+    DWORD attributes = GetFileAttributesW(from.c_str());
+    bool isFolder = attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) &&
+                    !(attributes & FILE_ATTRIBUTE_REPARSE_POINT);
+    if (failure != ERROR_NOT_SAME_DEVICE || !isFolder) {
+        *error = "can't move " + Narrow(from) + " to " + Narrow(to) + ": " + ErrorText(failure);
+        return false;
+    }
+    return MoveFolderContents(from, to, error);
+}
+
+bool MoveFolderContents(const std::wstring& from, const std::wstring& to, std::string* error) {
+    if (!CreateDirectoryW(to.c_str(), nullptr)) {
+        *error = "can't create " + Narrow(to) + ": " + ErrorText(GetLastError());
+        return false;
+    }
+    for (const std::wstring& name : ListFolder(from)) {
+        std::wstring child = from + L"\\" + name;
+        DWORD childAttributes = GetFileAttributesW(child.c_str());
+        if (childAttributes == INVALID_FILE_ATTRIBUTES || (childAttributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+            continue;
+        }
+        if (!MoveTree(child, to + L"\\" + name, error)) {
+            return false;
+        }
+    }
+    RemoveDirectoryW(from.c_str());  // fails while skipped links remain; DeleteTree removes them later
+    return true;
+}
+
+std::wstring UnusedPath(const std::wstring& path) {
+    if (!PathExists(path)) {
+        return path;
+    }
+    for (int n = 2;; n++) {
+        std::wstring candidate = path + L" (" + std::to_wstring(n) + L")";
+        if (!PathExists(candidate)) {
+            return candidate;
+        }
+    }
+}
+
+std::wstring VideosFolder() {
+    PWSTR known = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Videos, KF_FLAG_DEFAULT, nullptr, &known)) && known != nullptr) {
+        std::wstring path = known;
+        CoTaskMemFree(known);
+        return path;
+    }
+    CoTaskMemFree(known);
+    return GetEnv(L"USERPROFILE") + L"\\Videos";
 }
 
 bool DeleteTree(const std::wstring& path) {

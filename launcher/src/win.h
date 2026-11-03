@@ -31,6 +31,18 @@ bool PathExists(const std::wstring& path);
 bool DeleteTree(const std::wstring& path);
 // Names of the entries directly inside a folder.
 std::vector<std::wstring> ListFolder(const std::wstring& path);
+// Creates a folder and any missing parents. True when it exists as a folder afterwards.
+bool CreateFolderTree(const std::wstring& path, std::string* error);
+// Moves a file or folder, also to another drive (copied, then deleted). Links inside a folder are skipped: they stay
+// behind for DeleteTree, so nothing outside is copied. The target must not exist.
+bool MoveTree(const std::wstring& from, const std::wstring& to, std::string* error);
+// MoveTree's way for a folder going to another drive, where it can't be renamed: creates `to`, moves what's inside
+// one entry at a time (skipping links), then removes `from` if nothing was left behind. Declared for the tests.
+bool MoveFolderContents(const std::wstring& from, const std::wstring& to, std::string* error);
+// path itself when nothing is there yet, otherwise path with " (2)", " (3)"... appended.
+std::wstring UnusedPath(const std::wstring& path);
+// The user's Videos folder (wherever they moved it), %USERPROFILE%\Videos if Windows can't say.
+std::wstring VideosFolder();
 std::wstring FullPath(const std::wstring& path);
 // Same file system path, ignoring case and a trailing backslash.
 bool SamePath(const std::wstring& a, const std::wstring& b);

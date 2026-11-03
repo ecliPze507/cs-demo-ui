@@ -86,6 +86,7 @@ GamePaths MakeGamePaths(const std::wstring& root) {
     paths.pluginFolder = csgo + L"\\" + Widen(kSessionFolder);
     paths.pluginBin = paths.pluginFolder + L"\\bin";
     paths.pluginDll = paths.pluginBin + L"\\server.dll";
+    paths.pluginMovie = paths.pluginFolder + L"\\movie";
     paths.csdmFolder = csgo + L"\\csdm";
     return paths;
 }
@@ -183,6 +184,48 @@ bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, co
     return true;
 }
 
+// Moves what startmovie wrote (pluginMovie: a folder per recording, or loose files) to env.recordingsFolder. Links
+// are left behind for DeleteTree. True when nothing is left to save.
+static bool SaveRecordings(const GamePaths& paths, const SessionEnv& env, int* saved, std::string* error) {
+    DWORD attributes = GetFileAttributesW(paths.pluginMovie.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY) ||
+        (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
+        return true;
+    }
+
+    std::vector<std::wstring> recordings;
+    for (const std::wstring& name : ListFolder(paths.pluginMovie)) {
+        DWORD entry = GetFileAttributesW((paths.pluginMovie + L"\\" + name).c_str());
+        if (entry != INVALID_FILE_ATTRIBUTES && !(entry & FILE_ATTRIBUTE_REPARSE_POINT)) {
+            recordings.push_back(name);
+        }
+    }
+    if (recordings.empty()) {
+        return true;
+    }
+    if (env.recordingsFolder.empty()) {
+        *error = "no folder to save them to";
+        return false;
+    }
+    if (!CreateFolderTree(env.recordingsFolder, error)) {
+        return false;
+    }
+
+    std::string names;
+    for (const std::wstring& name : recordings) {
+        std::wstring target = UnusedPath(env.recordingsFolder + L"\\" + name);
+        if (!MoveTree(paths.pluginMovie + L"\\" + name, target, error)) {
+            return false;
+        }
+        size_t slash = target.find_last_of(L'\\');
+        names += (names.empty() ? "" : ", ") + Narrow(target.substr(slash + 1));
+        (*saved)++;
+    }
+    env.say("Saved the startmovie recording" + std::string(*saved == 1 ? "" : "s") + " to " +
+            Narrow(env.recordingsFolder) + ": " + names + ".");
+    return true;
+}
+
 CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, int lockWaitSeconds) {
     CleanupResult result;
     std::vector<JournalFile> journals = JournalsFor(paths, env);
@@ -231,20 +274,28 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
             }
             Sleep(500);
         }
-        std::string written;
-        for (const std::wstring& name : ListFolder(paths.pluginFolder)) {
-            if (CompareStringOrdinal(name.c_str(), -1, L"bin", -1, TRUE) != CSTR_EQUAL) {
-                written += (written.empty() ? "" : ", ") + Narrow(name);
-            }
-        }
-        result.folderRemoved = DeleteTree(paths.pluginFolder);
-        if (result.folderRemoved) {
-            env.say("Removed the plugin folder " + Narrow(paths.pluginFolder) +
-                    (written.empty() ? "" : ", with what CS2 wrote there (" + written + ")") + ".");
-        } else if (result.dllLocked) {
+        // startmovie writes there too, and those frames are the user's: they're moved out before the folder goes.
+        // Not while server.dll is locked: CS2 is still running and may still be writing them.
+        if (result.dllLocked) {
             result.problem = Narrow(paths.pluginDll) + " is still in use. Is CS2 still running?";
+        } else if (!SaveRecordings(paths, env, &result.recordingsSaved, &error)) {
+            result.problem = "couldn't save the startmovie recordings in " + Narrow(paths.pluginMovie) + " (" + error +
+                             "). They stay there, and hud-launcher tries again the next time it starts.";
         } else {
-            result.problem = "can't remove " + Narrow(paths.pluginFolder) + ": " + ErrorText(GetLastError());
+            std::string written;
+            for (const std::wstring& name : ListFolder(paths.pluginFolder)) {
+                if (CompareStringOrdinal(name.c_str(), -1, L"bin", -1, TRUE) != CSTR_EQUAL &&
+                    CompareStringOrdinal(name.c_str(), -1, L"movie", -1, TRUE) != CSTR_EQUAL) {
+                    written += (written.empty() ? "" : ", ") + Narrow(name);
+                }
+            }
+            result.folderRemoved = DeleteTree(paths.pluginFolder);
+            if (result.folderRemoved) {
+                env.say("Removed the plugin folder " + Narrow(paths.pluginFolder) +
+                        (written.empty() ? "" : ", with what CS2 wrote there (" + written + ")") + ".");
+            } else {
+                result.problem = "can't remove " + Narrow(paths.pluginFolder) + ": " + ErrorText(GetLastError());
+            }
         }
     }
 

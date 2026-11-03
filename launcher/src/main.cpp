@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -35,6 +36,9 @@ void PrintUsage() {
         "  --restore        Only remove what an earlier session left behind, then exit.\n"
         "  --version        Print the SHA-256 of the server.dll this launcher accepts.\n"
         "  -- ...           More CS2 launch options, e.g. -- -sw -width 1280 -height 720\n"
+        "\n"
+        "Recordings made with startmovie are moved to Videos\\cs-demo-ui when CS2 closes (\"recordings\" in\n"
+        "hud-launcher.ini sets another folder).\n"
         "\n"
         "Exit codes: 0 done and clean; 1 refused or failed before CS2 ran; 2 something is left to clean up.");
 }
@@ -133,20 +137,30 @@ bool FindSteamCs2(std::wstring* root, std::string* error) {
     return false;
 }
 
+// hud-launcher.ini next to the launcher, empty when there is none.
+std::map<std::string, std::string> ReadLauncherConfig() {
+    std::string text, ignored;
+    if (!ReadFileBytes(ExecutableFolder() + L"\\hud-launcher.ini", &text, &ignored)) {
+        return {};
+    }
+    return ParseConfig(text);
+}
+
+// A setting from hud-launcher.ini, as a full path; empty when it isn't set.
+std::wstring ConfigPath(const std::map<std::string, std::string>& config, const char* key) {
+    auto value = config.find(key);
+    return value != config.end() && !value->second.empty() ? FullPath(Widen(value->second)) : L"";
+}
+
 // Where CS2 is: --game, then hud-launcher.ini, then Steam's libraries.
 bool FindGameRoot(const Options& options, std::wstring* root, std::string* source, std::string* error) {
     if (!options.game.empty()) {
         *root = FullPath(options.game);
         *source = "--game";
     } else {
-        std::string text, ignored;
-        if (ReadFileBytes(ExecutableFolder() + L"\\hud-launcher.ini", &text, &ignored)) {
-            auto values = ParseConfig(text);
-            auto game = values.find("game");
-            if (game != values.end() && !game->second.empty()) {
-                *root = FullPath(Widen(game->second));
-                *source = "hud-launcher.ini";
-            }
+        *root = ConfigPath(ReadLauncherConfig(), "game");
+        if (!root->empty()) {
+            *source = "hud-launcher.ini";
         }
         if (root->empty()) {
             if (!FindSteamCs2(root, error)) {
@@ -400,6 +414,10 @@ int Run(int argc, wchar_t** argv) {
     }
     SessionEnv env;
     env.journalFolder = localAppData + L"\\cs-demo-ui\\sessions";
+    env.recordingsFolder = ConfigPath(ReadLauncherConfig(), "recordings");
+    if (env.recordingsFolder.empty()) {
+        env.recordingsFolder = VideosFolder() + L"\\cs-demo-ui";
+    }
     env.say = Say;
 
     std::wstring root;

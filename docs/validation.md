@@ -99,7 +99,7 @@ The camera followed seven different players across the segments. Scope state agr
 
 **T5, keys after seeks:** all 14 segments with the fixed build had keys from the first tick after the seek, on 100% of ticks. Still needed: matchmaking, Premier, FACEIT and POV demos.
 
-**T8, capture:** `startmovie` frames show the game's own interface but not the panel. A capture of the presented window does show it, so OBS Game Capture should too, but OBS hasn't been tested. Also see the `startmovie` folder finding below.
+**T8, capture:** `startmovie` frames show the game's own interface but not the panel. A capture of the presented window does show it, so OBS Game Capture should too, but OBS hasn't been tested. The launcher now keeps `startmovie` recordings (finding 7).
 
 **Still to do:** T10 (128-tick demos, or 3 ticks per snapshot) and the rest of the corpus.
 
@@ -115,4 +115,7 @@ The camera followed seven different players across the segments. Scope state agr
 4. **TrueView re-simulates only the spectated player, up to 3 ticks ahead.** That shows in its simulation time, which is why the HUD takes the displayed tick from the other players. The networked speed isn't affected.
 5. **`spec_player` takes a number, not a name.** A player who is dead at the seek isn't switched to.
 6. **A paused match gives no movement to line up**, so such a log counts as "no data". Two segments of the first run landed in a pause and at the end of the map.
-7. **Open: `startmovie` writes its frames into the plugin folder.** That's `game/csgo/cs_demo_ui/movie/` under the launcher, because it's first in the search path, and the launcher deletes that folder when CS2 closes. A user recording with `startmovie` would lose the recording. The launcher should move a `movie` folder somewhere safe before cleaning up.
+7. **`startmovie` wrote its frames into the plugin folder, which the launcher deletes. Fixed.**
+   - **Cause:** under the launcher the folder is `game/csgo/cs_demo_ui/movie/`, first in CS2's search path, and the launcher removes it when CS2 closes.
+   - **Fix:** the launcher now moves the recordings to `Videos\cs-demo-ui`, or `recordings` in `hud-launcher.ini`, before removing the folder.
+   - **If the move fails,** the folder stays, without `server.dll` and without the `gameinfo.gi` line, and the next start tries again.

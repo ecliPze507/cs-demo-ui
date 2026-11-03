@@ -53,6 +53,7 @@ struct Fixture {
         WriteFile(plugin, std::string("MZ plugin bytes \0\x01\x02", 19));
         pluginHash = Sha256Hex(ReadFile(plugin));
         env.journalFolder = base + L"\\appdata\\cs-demo-ui\\sessions";
+        env.recordingsFolder = base + L"\\Videos\\cs-demo-ui";
         env.say = [this](const std::string& text) { said.push_back(text); };
     }
 
@@ -238,6 +239,136 @@ TEST_CASE("a link inside the plugin folder is removed, not followed") {
     CHECK(CleanUpGameFolder(f.paths, f.env, 0).clean);
     CHECK_FALSE(PathExists(f.paths.pluginFolder));
     CHECK(ReadFile(outside + L"\\keep.txt") == "keep");
+}
+
+// startmovie writes into the first Game search path, the plugin folder: game\csgo\cs_demo_ui\movie\<date_time>\
+// <name>0000.jpg... (seen in-game on 3 Nov 2026).
+static void WriteRecording(const Fixture& f, const std::wstring& folder, const std::wstring& file, const char* bytes) {
+    CreateDirectoryW(f.paths.pluginMovie.c_str(), nullptr);
+    CreateDirectoryW((f.paths.pluginMovie + L"\\" + folder).c_str(), nullptr);
+    WriteFile(f.paths.pluginMovie + L"\\" + folder + L"\\" + file, bytes);
+}
+
+TEST_CASE("startmovie recordings are saved before the plugin folder goes") {
+    Fixture f;
+    f.Install();
+    WriteRecording(f, L"2026_11_03_12_10_36", L"hudtest0000.jpg", "frame 0");
+    WriteRecording(f, L"2026_11_03_12_10_36", L"hudtest0001.jpg", "frame 1");
+    WriteFile(f.paths.pluginMovie + L"\\hudtest.wav", "audio");
+
+    CleanupResult result = CleanUpGameFolder(f.paths, f.env, 0);
+    CHECK(result.clean);
+    CHECK(result.recordingsSaved == 2);
+    CHECK_FALSE(PathExists(f.paths.pluginFolder));
+    std::wstring saved = f.env.recordingsFolder + L"\\2026_11_03_12_10_36";
+    CHECK(ReadFile(saved + L"\\hudtest0000.jpg") == "frame 0");
+    CHECK(ReadFile(saved + L"\\hudtest0001.jpg") == "frame 1");
+    CHECK(ReadFile(f.env.recordingsFolder + L"\\hudtest.wav") == "audio");
+    CHECK(f.Said("Saved the startmovie recordings to"));
+    CHECK(JournaledGameRoots(f.env).empty());
+}
+
+TEST_CASE("a recording named like an earlier one gets a new name") {
+    Fixture f;
+    f.Install();
+    std::string error;
+    REQUIRE(CreateFolderTree(f.env.recordingsFolder + L"\\2026_11_03_12_10_36", &error));
+    WriteFile(f.env.recordingsFolder + L"\\2026_11_03_12_10_36\\earlier.jpg", "earlier");
+    WriteRecording(f, L"2026_11_03_12_10_36", L"later.jpg", "later");
+
+    CHECK(CleanUpGameFolder(f.paths, f.env, 0).clean);
+    CHECK(ReadFile(f.env.recordingsFolder + L"\\2026_11_03_12_10_36\\earlier.jpg") == "earlier");
+    CHECK_FALSE(FileExists(f.env.recordingsFolder + L"\\2026_11_03_12_10_36\\later.jpg"));
+    CHECK(ReadFile(f.env.recordingsFolder + L"\\2026_11_03_12_10_36 (2)\\later.jpg") == "later");
+}
+
+TEST_CASE("recordings that can't be saved keep the folder, but not the DLL or the line") {
+    Fixture f;
+    f.Install();
+    WriteRecording(f, L"2026_11_03_12_10_36", L"hudtest0000.jpg", "frame 0");
+    // A file where the recordings folder should go: it can't be created.
+    WriteFile(f.base + L"\\blocked", "a file");
+    std::wstring wanted = f.env.recordingsFolder;
+    f.env.recordingsFolder = f.base + L"\\blocked\\cs-demo-ui";
+
+    CleanupResult result = CleanUpGameFolder(f.paths, f.env, 0);
+    CHECK_FALSE(result.clean);
+    CHECK(result.problem.find("startmovie") != std::string::npos);
+    CHECK(result.linesRemoved == 1);
+    CHECK(ReadFile(f.paths.gameinfo) == kGameinfo);
+    CHECK_FALSE(FileExists(f.paths.pluginDll));
+    CHECK(ReadFile(f.paths.pluginMovie + L"\\2026_11_03_12_10_36\\hudtest0000.jpg") == "frame 0");
+    CHECK(JournaledGameRoots(f.env).size() == 1);
+
+    // The next start tries again.
+    f.env.recordingsFolder = wanted;
+    CHECK(CleanUpGameFolder(f.paths, f.env, 0).clean);
+    CHECK(ReadFile(wanted + L"\\2026_11_03_12_10_36\\hudtest0000.jpg") == "frame 0");
+    CHECK(JournaledGameRoots(f.env).empty());
+}
+
+TEST_CASE("without recordings, no recordings folder is created") {
+    Fixture f;
+    f.Install();
+    CreateDirectoryW(f.paths.pluginMovie.c_str(), nullptr);  // empty: nothing was recorded
+    CHECK(CleanUpGameFolder(f.paths, f.env, 0).clean);
+    CHECK_FALSE(PathExists(f.env.recordingsFolder));
+}
+
+TEST_CASE("a link inside the recordings is left behind, not followed") {
+    Fixture f;
+    f.Install();
+    WriteRecording(f, L"clip", L"a.jpg", "a");
+    std::wstring outside = f.base + L"\\outside";
+    CreateDirectoryW(outside.c_str(), nullptr);
+    WriteFile(outside + L"\\keep.txt", "keep");
+    std::wstring link = f.paths.pluginMovie + L"\\link";
+    std::wstring command = L"cmd /c mklink /J \"" + link + L"\" \"" + outside + L"\" >nul";
+    REQUIRE(_wsystem(command.c_str()) == 0);
+
+    CHECK(CleanUpGameFolder(f.paths, f.env, 0).clean);
+    CHECK(ReadFile(f.env.recordingsFolder + L"\\clip\\a.jpg") == "a");
+    CHECK_FALSE(PathExists(f.env.recordingsFolder + L"\\link"));
+    CHECK(ReadFile(outside + L"\\keep.txt") == "keep");
+}
+
+// The way MoveTree takes when the recordings folder is on another drive than CS2. Run on one drive here, so the
+// entries inside rename instead of copying, but the walk, the skipped link and the clean-up are the same.
+TEST_CASE("moving a folder entry by entry skips links and removes what it moved") {
+    Fixture f;
+    std::wstring from = f.base + L"\\from";
+    std::wstring to = f.base + L"\\to";
+    std::string error;
+    REQUIRE(CreateFolderTree(from + L"\\clip", &error));
+    WriteFile(from + L"\\clip\\a.jpg", "a");
+    WriteFile(from + L"\\b.wav", "b");
+
+    SUBCASE("without links, the source goes") {
+        REQUIRE_MESSAGE(MoveFolderContents(from, to, &error), error);
+        CHECK_FALSE(PathExists(from));
+    }
+    SUBCASE("a link stays behind with the source folder, its target untouched") {
+        std::wstring outside = f.base + L"\\outside";
+        CreateDirectoryW(outside.c_str(), nullptr);
+        WriteFile(outside + L"\\keep.txt", "keep");
+        std::wstring command = L"cmd /c mklink /J \"" + from + L"\\link\" \"" + outside + L"\" >nul";
+        REQUIRE(_wsystem(command.c_str()) == 0);
+        REQUIRE_MESSAGE(MoveFolderContents(from, to, &error), error);
+        CHECK(PathExists(from + L"\\link"));
+        CHECK_FALSE(PathExists(to + L"\\link"));
+        CHECK(ReadFile(outside + L"\\keep.txt") == "keep");
+    }
+    CHECK(ReadFile(to + L"\\clip\\a.jpg") == "a");
+    CHECK(ReadFile(to + L"\\b.wav") == "b");
+}
+
+TEST_CASE("UnusedPath counts up past what exists") {
+    Fixture f;
+    std::wstring path = f.base + L"\\clip";
+    CHECK(UnusedPath(path) == path);
+    CreateDirectoryW(path.c_str(), nullptr);
+    CreateDirectoryW((path + L" (2)").c_str(), nullptr);
+    CHECK(UnusedPath(path) == path + L" (3)");
 }
 
 TEST_CASE("installing twice without cleaning up is refused") {

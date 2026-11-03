@@ -20,6 +20,7 @@ struct GamePaths {
     std::wstring pluginFolder;  // game\csgo\cs_demo_ui
     std::wstring pluginBin;     // game\csgo\cs_demo_ui\bin
     std::wstring pluginDll;     // game\csgo\cs_demo_ui\bin\server.dll
+    std::wstring pluginMovie;   // game\csgo\cs_demo_ui\movie, where startmovie writes (the first Game search path)
     std::wstring csdmFolder;    // game\csgo\csdm, CS Demo Manager's plugin folder
 };
 
@@ -29,6 +30,9 @@ using SayFn = std::function<void(const std::string&)>;
 
 struct SessionEnv {
     std::wstring journalFolder;  // %LOCALAPPDATA%\cs-demo-ui\sessions
+    // Where startmovie recordings are moved before the plugin folder goes: Videos\cs-demo-ui, or hud-launcher.ini's
+    // "recordings". Empty: recordings stay where they are, and so does the plugin folder.
+    std::wstring recordingsFolder;
     SayFn say;
 };
 
@@ -55,11 +59,15 @@ struct CleanupResult {
     bool folderRemoved = false;
     bool dllLocked = false;       // server.dll couldn't be deleted: something still has it loaded
     bool matchesOriginal = true;  // gameinfo.gi is byte-identical to before the session (when a journal says)
+    int recordingsSaved = 0;      // startmovie recordings moved to SessionEnv::recordingsFolder
     std::string problem;          // why it isn't clean
 };
 
 // Removes the session line(s), the plugin folder and stale temp files from one folder, retrying a locked server.dll
 // for up to lockWaitSeconds. Deletes that folder's journals once it is clean.
+//
+// startmovie recordings in the plugin folder are moved to env.recordingsFolder first. When that fails, the folder
+// stays, without server.dll and without the line CS2 would load it through, so the next start can try again.
 CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, int lockWaitSeconds);
 
 // Game folders named by journals of earlier sessions that didn't finish cleaning up.

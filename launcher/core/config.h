@@ -4,6 +4,8 @@
 //
 //   # The CS2 folder to use instead of the one Steam reports (the folder holding game\bin\win64\cs2.exe).
 //   game = D:\cs2-copy
+//   # Where startmovie recordings are moved when CS2 closes, instead of Videos\cs-demo-ui.
+//   recordings = D:\clips
 
 #include <map>
 #include <string>

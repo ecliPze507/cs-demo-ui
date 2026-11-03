@@ -13,6 +13,10 @@ The HUD needs CS2's -insecure mode, which turns VAC off for that session, and
 the launcher starts CS2 that way. Start CS2 from Steam as usual before you play
 on VAC servers again.
 
+Recordings made with CS2's startmovie command are moved to your Videos
+folder, in Videos\cs-demo-ui, when CS2 closes. To use another folder, put
+"recordings = D:\clips" in hud-launcher.ini next to hud-launcher.exe.
+
 If anything is left behind after a crash, the next start of hud-launcher
 removes it. You can also run:
 

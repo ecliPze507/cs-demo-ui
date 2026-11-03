@@ -8,6 +8,7 @@
   S1b launcher and CS2 both killed while loading: the next launcher start sweeps the leftovers.
   S2  gameinfo.gi changed while the game runs (a Steam update): only cs-demo-ui's line is removed.
   S2b gameinfo.gi changed after S1b, with the session line still in it: the sweep removes only that line.
+  R1  a startmovie recording in the plugin folder is moved to the recordings folder before the folder goes.
 
   S4 (plugin loaded without -insecure) is not here: run it by hand, on a throwaway offline account only.
 
@@ -173,6 +174,35 @@ $pass = $hooked -and $result.Code -eq 0 -and $noted -and -not $state.Line -and -
 Add-Result 'S2' $pass "exit $($result.Code); hooked=$hooked; change noted=$noted; change kept, nothing else left=$(Test-Bytes $state.Bytes ($baseline + $steamUpdate))"
 if (-not $pass) { $result.Output }
 Restore-Baseline
+
+# R1: startmovie writes into the plugin folder; the launcher moves the recording out before removing the folder. The
+# recordings go to a temporary folder, set through hud-launcher.ini next to the launcher (restored afterwards).
+$ini = Join-Path (Split-Path $Launcher) 'hud-launcher.ini'
+$iniBefore = if (Test-Path $ini) { [IO.File]::ReadAllBytes($ini) } else { $null }
+$recordings = Join-Path ([IO.Path]::GetTempPath()) "cs-demo-ui-r1-$PID"
+[IO.File]::WriteAllText($ini, "recordings = $recordings`r`n")
+try {
+    Remove-Item $log -ErrorAction SilentlyContinue
+    $env:HUD_DEV_EXEC = 'startmovie r1test jpg'
+    $run = Start-Launcher $launchArgs
+    $null = Wait-Cs2
+    $recording = Wait-Log 'Executed queued command: startmovie'
+    Start-Sleep -Seconds 5
+    Get-TestCs2 | Stop-Process -Force
+    $result = Wait-Launcher $run
+    Remove-Item Env:HUD_DEV_EXEC
+    $state = Get-State
+    $frames = @(Get-ChildItem $recordings -Recurse -Filter 'r1test*.jpg' -ErrorAction SilentlyContinue).Count
+    $saidSaved = $result.Output -match 'Saved the startmovie recording'
+    $pass = $recording -and $result.Code -eq 0 -and $frames -gt 0 -and $saidSaved -and -not $state.Line -and
+        -not $state.Folder -and $state.Journals -eq 0 -and (Test-Bytes $state.Bytes $baseline)
+    Add-Result 'R1' $pass "exit $($result.Code); recording started=$recording; frames saved=$frames; folder removed=$(-not $state.Folder); byte-identical=$(Test-Bytes $state.Bytes $baseline)"
+    if (-not $pass) { $result.Output }
+} finally {
+    Remove-Item Env:HUD_DEV_EXEC -ErrorAction SilentlyContinue
+    if ($null -eq $iniBefore) { Remove-Item $ini -ErrorAction SilentlyContinue } else { [IO.File]::WriteAllBytes($ini, $iniBefore) }
+    Remove-Item $recordings -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 ''
 $failed = @($results | Where-Object { -not $_.Pass }).Count
