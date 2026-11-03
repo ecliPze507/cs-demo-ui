@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Draws the HUD panel offscreen (Direct3D 11, the plugin's own ImGui code) from a logged run, to PNG files, without
+     CS2. Build: msbuild tools\hud_preview\hud_preview.vcxproj -p:Configuration=Release -p:Platform=x64 -->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <ProjectGuid>{3B8E5D21-7C4A-4F0B-A9D6-2E1F8C7B5A90}</ProjectGuid>
+    <RootNamespace>hud_preview</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Release'">false</UseDebugLibraries>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <TargetName>hud_preview</TargetName>
+    <OutDir>$(MSBuildThisFileDirectory)..\..\out\hud_preview-$(Configuration)\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)..\..\out\obj\hud_preview-$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <ConformanceMode>true</ConformanceMode>
+      <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebug</RuntimeLibrary>
+      <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreaded</RuntimeLibrary>
+      <Optimization Condition="'$(Configuration)' == 'Release'">MaxSpeed</Optimization>
+      <PreprocessorDefinitions>HUD_MINIMAL=1;NOMINMAX;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>..\..\plugin\cs2-server-plugin;..\..\plugin\cs2-server-plugin\deps\imgui;..\..\plugin\cs2-server-plugin\deps\imgui\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+    <ResourceCompile>
+      <AdditionalIncludeDirectories>..\..\plugin\cs2-server-plugin;..\..\fonts\saira-semi-condensed;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Link>
+      <SubSystem>Console</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <AdditionalDependencies>d3d11.lib;dxgi.lib;windowscodecs.lib;ole32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="hud_preview.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_panel.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_shots.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_weapon.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_velocity.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_fonts.cpp" />
+    <ResourceCompile Include="..\..\plugin\cs2-server-plugin\hud_fonts.rc" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\ui\overlay_font.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\imgui.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\imgui_draw.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\imgui_tables.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\imgui_widgets.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\backends\imgui_impl_dx11.cpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

@@ -41,6 +41,10 @@ if exist *.lib del *.lib</Command>
       <!-- Code shared with the launcher. -->
       <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);..\..\shared</AdditionalIncludeDirectories>
     </ClCompile>
+    <!-- hud_fonts.rc names the font files; rc.exe finds them on its include path. -->
+    <ResourceCompile>
+      <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(MSBuildThisFileDirectory)..\..\fonts\saira-semi-condensed</AdditionalIncludeDirectories>
+    </ResourceCompile>
   </ItemDefinitionGroup>
 
   <ItemGroup Condition="'$(HudMinimal)' == 'true'">
@@ -60,6 +64,11 @@ if exist *.lib del *.lib</Command>
     <!-- HUD panel (M3), drawn in the buttons overlay's window. -->
     <ClCompile Include="hud_panel_model.cpp" />
     <ClCompile Include="hud_panel.cpp" />
+    <!-- The panel's fonts: Saira Semi Condensed, embedded as resources (fonts/ at the repository root). -->
+    <ClCompile Include="hud_fonts.cpp" />
+    <ResourceCompile Include="hud_fonts.rc" />
+    <!-- The keyboard row's setting (hud_keyboard). -->
+    <ClCompile Include="hud_keyboard.cpp" />
     <!-- Shot feedback: shots from the magazine, their verdict and timing. -->
     <ClCompile Include="hud_shots.cpp" />
     <ClCompile Include="hud_memory_probe.cpp" />

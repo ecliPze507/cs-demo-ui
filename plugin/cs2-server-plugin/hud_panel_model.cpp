@@ -23,26 +23,20 @@ HudSpeedZone HudZoneFor(float fraction) {
     return fraction <= kHudFullInaccuracyFraction ? HudSpeedZone::Penalty : HudSpeedZone::Full;
 }
 
-static uint8_t Mix(uint8_t from, uint8_t to, float t) {
-    return (uint8_t)(from + (to - from) * t + 0.5f);
-}
-
 HudRgba HudZoneColor(float fraction) {
-    constexpr HudRgba green = {76, 175, 80, 255};
-    constexpr HudRgba amber = {255, 193, 7, 255};
-    constexpr HudRgba orange = {244, 81, 30, 255};
-    constexpr HudRgba red = {229, 57, 53, 255};
+    // CS2's own HUD hues: the health green, an amber and the damage red. Amber is "moving, inaccurate" whatever the
+    // speed; red is full speed (and, from the panel, the air).
+    constexpr HudRgba green = {163, 227, 91, 255};
+    constexpr HudRgba amber = {242, 179, 61, 255};
+    constexpr HudRgba red = {239, 75, 63, 255};
 
     switch (HudZoneFor(fraction)) {
         case HudSpeedZone::Accurate:
             return green;
         case HudSpeedZone::Full:
             return red;
-        default: {
-            float t = (fraction - kHudAccuracyThresholdFraction) /
-                      (kHudFullInaccuracyFraction - kHudAccuracyThresholdFraction);
-            return {Mix(amber.r, orange.r, t), Mix(amber.g, orange.g, t), Mix(amber.b, orange.b, t), 255};
-        }
+        default:
+            return amber;
     }
 }
 
@@ -121,7 +115,8 @@ void HudSpeedHistory::Clear() {
     newestTick_ = -1;
 }
 
-void HudSpeedHistory::Push(int tick, float speed, float fraction, bool hasZone) {
+void HudSpeedHistory::Push(int tick, float speed, float fraction, bool hasZone, uint64_t buttons, bool hasButtons,
+                           bool isOnGround) {
     if (tick < 0) {
         return;
     }
@@ -138,7 +133,7 @@ void HudSpeedHistory::Push(int tick, float speed, float fraction, bool hasZone) 
     }
 
     int slot = tick % kHudHistoryTicks;
-    samples_[slot] = {tick, speed, fraction, hasZone};
+    samples_[slot] = {tick, speed, fraction, hasZone, hasButtons, isOnGround, buttons};
     isFilled_[slot] = true;
     if (tick > newestTick_) {
         newestTick_ = tick;

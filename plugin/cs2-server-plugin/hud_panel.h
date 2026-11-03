@@ -18,6 +18,7 @@ struct HudPanelFrame {
     float maxSpeed = 0.f;
     float threshold = 0.f;
     bool isScoped = false;  // the pawn is scoped in (m_bIsScoped)
+    bool isOnGround = true;  // unknown counts as on the ground, like the shot verdicts
     char weaponName[40] = {};
     bool hasInputData = false;  // the decoder has a baseline for this player's buttons
     uint64_t buttons = 0;

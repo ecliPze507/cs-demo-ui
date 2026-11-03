@@ -19,11 +19,11 @@ float HudBarFraction(float speed, float maxSpeed);
 
 HudSpeedZone HudZoneFor(float fraction);
 
-// Green in the accurate zone, an amber-to-orange gradient across the penalty zone, red at full inaccuracy.
+// Green in the accurate zone, amber across the penalty zone, red at full inaccuracy.
 HudRgba HudZoneColor(float fraction);
 
 // Neutral color for weapons without a threshold (knife, grenades, C4, Zeus).
-constexpr HudRgba kHudNeutralColor = {150, 170, 200, 255};
+constexpr HudRgba kHudNeutralColor = {148, 163, 184, 255};
 
 // "AK-47" for "weapon_ak47". Unknown classes get the class name without the "weapon_" prefix.
 const char* HudWeaponDisplayName(const char* className);
@@ -37,11 +37,15 @@ struct HudHistorySample {
     float speed;
     float fraction;   // of the max speed at that tick, for the color
     bool hasZone;     // false for weapons without a threshold
+    bool hasButtons;  // the key decoder had this player's buttons at that tick
+    bool isOnGround;
+    uint64_t buttons;  // InputBitMask_t, for the panel's key lanes
 };
 
 class HudSpeedHistory {
 public:
-    void Push(int tick, float speed, float fraction, bool hasZone);
+    void Push(int tick, float speed, float fraction, bool hasZone, uint64_t buttons = 0, bool hasButtons = false,
+              bool isOnGround = true);
     void Clear();
 
     bool IsEmpty() const { return newestTick_ < 0; }

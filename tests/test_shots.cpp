@@ -97,7 +97,7 @@ TEST_CASE("Tracker: a moving shot learns later how early it was") {
     CHECK(tracker.Summary().ticksUntilAccurate == 2);
 }
 
-TEST_CASE("Tracker: a player who keeps moving gets 'kept moving'") {
+TEST_CASE("Tracker: a player who keeps moving gets 'no stop within 0.5 s'") {
     HudShotTracker tracker;
     tracker.Update(1, 250.f, 70.f, true, true, 1);
     Run(tracker, 2, 1 + kHudLateStopTicks, 250.f);
@@ -160,6 +160,38 @@ TEST_CASE("Tracker: keeps the newest markers, Clear forgets everything") {
     CHECK_FALSE(tracker.Summary().hasShot);
 }
 
+TEST_CASE("Tracker: counts bursts by their first shot and keeps the latest verdicts") {
+    HudShotTracker tracker;
+    CHECK(tracker.BurstCount() == 0);
+    CHECK(tracker.RecentBurstCount() == 0);
+    // Accurate first shot, then a moving shot in the same burst: still one accurate burst.
+    tracker.Update(10, 0.f, 70.f, true, true, 1);
+    tracker.Update(16, 120.f, 70.f, true, true, 1);
+    CHECK(tracker.BurstCount() == 1);
+    CHECK(tracker.AccurateBurstCount() == 1);
+    // A moving burst and an airborne one.
+    tracker.Update(100, 150.f, 70.f, true, true, 1);
+    tracker.Update(200, 0.f, 70.f, true, false, 1);
+    CHECK(tracker.BurstCount() == 3);
+    CHECK(tracker.AccurateBurstCount() == 1);
+    REQUIRE(tracker.RecentBurstCount() == 3);
+    CHECK(tracker.RecentBurst(0) == HudShotVerdict::Accurate);
+    CHECK(tracker.RecentBurst(1) == HudShotVerdict::Moving);
+    CHECK(tracker.RecentBurst(2) == HudShotVerdict::InAir);
+
+    // Only the last kHudBurstHistory verdicts are kept, oldest first; the counts keep going.
+    for (int i = 0; i < kHudBurstHistory; i++) {
+        tracker.Update(300 + i * 100, 0.f, 70.f, true, true, 1);
+    }
+    CHECK(tracker.BurstCount() == 3 + kHudBurstHistory);
+    CHECK(tracker.AccurateBurstCount() == 1 + kHudBurstHistory);
+    CHECK(tracker.RecentBurstCount() == kHudBurstHistory);
+    CHECK(tracker.RecentBurst(0) == HudShotVerdict::Accurate);
+    tracker.Clear();
+    CHECK(tracker.BurstCount() == 0);
+    CHECK(tracker.RecentBurstCount() == 0);
+}
+
 static std::string Timing(const HudShotSummary& summary) {
     char text[64];
     HudFormatShotTiming(summary, 1.f / 64.f, text, sizeof(text));
@@ -186,5 +218,5 @@ TEST_CASE("Timing text") {
     shot.ticksUntilAccurate = 2;
     CHECK(Timing(shot) == "31 ms too early");
     shot.ticksUntilAccurate = kHudKeptMoving;
-    CHECK(Timing(shot) == "kept moving");
+    CHECK(Timing(shot) == "no stop within 0.5 s");
 }

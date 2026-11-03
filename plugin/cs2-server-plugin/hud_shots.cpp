@@ -88,6 +88,12 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
         return;
     }
 
+    bursts_[burstCount_ % kHudBurstHistory] = verdict;
+    burstCount_++;
+    if (verdict == HudShotVerdict::Accurate) {
+        accurateBurstCount_++;
+    }
+
     summary_ = HudShotSummary();
     summary_.hasShot = true;
     summary_.tick = tick;
@@ -108,6 +114,11 @@ void HudShotTracker::Clear() {
 
 const HudShotMarker& HudShotTracker::Marker(int i) const {
     return markers_[(markerStart_ + i) % kHudShotMarkers];
+}
+
+HudShotVerdict HudShotTracker::RecentBurst(int i) const {
+    int first = burstCount_ - RecentBurstCount();
+    return bursts_[(first + i) % kHudBurstHistory];
 }
 
 void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char* out, size_t size) {
@@ -137,7 +148,7 @@ void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char
     }
 
     if (summary.ticksUntilAccurate == kHudKeptMoving) {
-        snprintf(out, size, "kept moving");
+        snprintf(out, size, "no stop within 0.5 s");
     } else if (summary.ticksUntilAccurate > 0) {
         snprintf(out, size, "%d ms too early", milliseconds(summary.ticksUntilAccurate));
     }

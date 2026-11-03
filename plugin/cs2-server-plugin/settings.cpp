@@ -5,6 +5,9 @@
 #include <string>
 
 #include "buttons_overlay.h"
+#ifdef HUD_MINIMAL
+#include "hud_keyboard.h"
+#endif
 #include "convars.h"
 #include "log.h"
 #include "overlay.h"
@@ -22,7 +25,11 @@ static const char* const booleanConvarNames[] = {"csdm_buttons_overlay",
                                                  "csdm_round_timeline",
                                                  "csdm_round_timeline_spectated_only",
                                                  "csdm_follow_killer",
-                                                 "csdm_overlay_tooltips"};
+                                                 "csdm_overlay_tooltips",
+#ifdef HUD_MINIMAL
+                                                 "hud_keyboard",
+#endif
+};
 static const char* const floatConvarNames[] = {"csdm_overlay_background_opacity", "csdm_overlay_scale",
                                                "csdm_playback_overlay_auto_hide_delay"};
 static const char* const intConvarNames[] = {"csdm_playback_skip_seconds"};
@@ -49,6 +56,9 @@ static json GetSettings() {
     settings["csdm_overlay_background_opacity"] = GetOverlayBackgroundOpacity();
     settings["csdm_overlay_scale"] = GetOverlayScale();
     settings["csdm_overlay_tooltips"] = AreOverlayTooltipsEnabled();
+#ifdef HUD_MINIMAL
+    settings["hud_keyboard"] = HudIsKeyboardVisible();
+#endif
     settings["csdm_playback_overlay_auto_hide_delay"] = GetPlaybackPanelAutoHideDelay();
     settings["csdm_playback_skip_seconds"] = GetPlaybackSkipSeconds();
 

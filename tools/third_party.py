@@ -57,6 +57,17 @@ COMPONENTS = [
         "about": "Reads and writes the panel settings, in server.dll.",
     },
     {
+        "ref": "saira-semi-condensed",
+        "name": "Saira Semi Condensed (font)",
+        "supplier": "The Saira Project Authors",
+        "repo": "google/fonts",
+        "commit": "f2480dad6f8e7b1f42c023d3542e55eb8c3a2822",
+        "licence": "OFL-1.1",
+        "licence_file": "fonts/saira-semi-condensed/OFL.txt",
+        "about": "The HUD panel's typeface, Bold and SemiBold, unmodified (`fonts/saira-semi-condensed/`), embedded in "
+        "server.dll as resources.",
+    },
+    {
         "ref": "protobuf",
         "name": "Protocol Buffers",
         "supplier": "Google",

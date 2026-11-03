@@ -43,10 +43,12 @@ const char* HudShotVerdictName(HudShotVerdict verdict);
 // Shots less than this many ticks apart (250 ms at 64 ticks) form one burst; the panel describes its first shot.
 constexpr int kHudBurstGapTicks = 16;
 // A moving shot's timing waits this long for the player to become accurate (0.5 s at 64 ticks), then says
-// "kept moving".
+// "no stop within 0.5 s".
 constexpr int kHudLateStopTicks = 32;
 // Shots kept for the graph's markers: more than fit in its 128 ticks with the fastest-firing weapon.
 constexpr int kHudShotMarkers = 48;
+// Bursts whose first-shot verdict the panel's streak strip shows, newest last.
+constexpr int kHudBurstHistory = 12;
 
 struct HudShotMarker {
     int tick;
@@ -88,6 +90,13 @@ public:
     // 0 is the oldest kept marker.
     const HudShotMarker& Marker(int i) const;
 
+    // First shots of bursts since the last Clear: how many, and how many of them were accurate.
+    int BurstCount() const { return burstCount_; }
+    int AccurateBurstCount() const { return accurateBurstCount_; }
+    // The verdicts of the last kHudBurstHistory bursts' first shots; 0 is the oldest kept.
+    int RecentBurstCount() const { return burstCount_ < kHudBurstHistory ? burstCount_ : kHudBurstHistory; }
+    HudShotVerdict RecentBurst(int i) const;
+
 private:
     HudShotMarker markers_[kHudShotMarkers] = {};
     int markerStart_ = 0;
@@ -99,8 +108,11 @@ private:
     // stretch began before tracking did.
     int accurateSinceTick_ = -1;
     bool isAccurateSinceKnown_ = false;
+    HudShotVerdict bursts_[kHudBurstHistory] = {};
+    int burstCount_ = 0;
+    int accurateBurstCount_ = 0;
 };
 
-// The shot row's timing text, e.g. "stopped 47 ms before", "31 ms too early", "kept moving". Empty while it isn't
-// known yet, or when it can't be (accurate since before tracking started).
+// The shot row's timing text, e.g. "stopped 47 ms before", "31 ms too early", "no stop within 0.5 s". Empty while it
+// isn't known yet, or when it can't be (accurate since before tracking started).
 void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char* out, size_t size);

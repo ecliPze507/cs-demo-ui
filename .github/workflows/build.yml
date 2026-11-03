@@ -87,6 +87,14 @@ jobs:
           & out\tests-Release\hud_tests.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
+      # Dev tool: draws the panel offscreen from a logged run. Built so it keeps compiling with the panel code; it
+      # needs the game's fonts to run, so CI doesn't.
+      - name: Build the panel preview
+        if: matrix.flavour == 'hud'
+        run: |
+          & $env:MSBUILD tools\hud_preview\hud_preview.vcxproj -p:Configuration=Release -p:Platform=x64 -m -v:minimal -nologo
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       # M4 validation tools: the comparison script's own tests, and the reference parser still builds against its
       # pinned demoinfocs-golang (go.sum). Neither ships in a release.
       - name: Test the comparison script

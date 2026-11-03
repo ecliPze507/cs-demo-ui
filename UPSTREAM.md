@@ -43,6 +43,11 @@ Keep this list current. These are the places a `git subtree pull` can conflict.
 | `buttons_overlay.cpp` | Under `HUD_MINIMAL`, `ButtonsOverlayDrawFrame` draws `DrawHudPanel` (hud_panel.cpp) in the buttons panel's place, with its position, dragging, scale and opacity |
 | `user_commands.cpp` | Under `HUD_MINIMAL`, `HandleUserCommand` passes each decoded command to `HudKeysOnCommand` (hud_keys.cpp), which keeps the keys by the server tick they ran on, so the HUD shows the keys of the tick on screen |
 | `memory.cpp` | Under `HUD_MINIMAL` on Windows, `IsReadableMemory` probes under SEH (`hud_memory_probe.cpp`) instead of calling `VirtualQuery`, which cost ~1 ms per call in CS2 |
+| `overlay_windows.cpp` | Under `HUD_MINIMAL`, `InitializeImGui` calls `HudLoadFonts` (hud_fonts.cpp) after `LoadOverlayFont`, which adds the panel's embedded Saira Semi Condensed faces |
+| `settings.cpp` | Under `HUD_MINIMAL`, `hud_keyboard` is one more boolean setting (`booleanConvarNames`, `GetSettings`) |
+| `ui/playback_settings_menu.cpp` | Under `HUD_MINIMAL`, a **Keyboard** checkbox indented under **Pressed keys** |
+| `ui/playback_panel.h`, `ui/playback_controls.h` | `isHudKeyboardVisible` in `PlaybackPanelState`; `PLAYBACK_ACTION_TOGGLE_HUD_KEYBOARD` appended last to `PlaybackActionType`, so upstream's values don't move |
+| `playback_overlay.cpp`, `playback_overlay_windows.cpp` | Under `HUD_MINIMAL`, the toggle action queues `hud_keyboard 0/1`, and the panel state reads `HudIsKeyboardVisible` |
 
 The Linux `Makefile` doesn't know `HUD_MINIMAL` yet (v1.1).
 

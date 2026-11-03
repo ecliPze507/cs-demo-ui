@@ -622,8 +622,11 @@ static void PublishPanel(int tick) {
     panelFrame.hasInputData = snapshot.hasButtons;
     panelFrame.buttons = snapshot.buttons;
 
+    // An unknown ground state counts as on the ground (see below).
+    panelFrame.isOnGround = snapshot.isOnGround != 0;
     float fraction = HudBarFraction(snapshot.velocity.speed, snapshot.maxSpeed);
-    panelFrame.history.Push(tick, snapshot.velocity.speed, fraction, panelFrame.showsThreshold);
+    panelFrame.history.Push(tick, snapshot.velocity.speed, fraction, panelFrame.showsThreshold, snapshot.buttons,
+                            snapshot.hasButtons, panelFrame.isOnGround);
     // An unknown ground state counts as on the ground, so a field a CS2 update renames doesn't mark every shot in air.
     shotTracker.Update(tick, snapshot.velocity.speed, snapshot.threshold, panelFrame.showsThreshold,
                        snapshot.isOnGround != 0, snapshot.shots);

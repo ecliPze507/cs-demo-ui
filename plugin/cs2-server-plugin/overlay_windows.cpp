@@ -20,6 +20,9 @@
 #include "playback_overlay.h"
 #include "plugin.h"
 #include "ui/overlay_font.h"
+#ifdef HUD_MINIMAL
+#include "hud_fonts.h"
+#endif
 #include "ui/overlay_toasts.h"
 #include "ui/playback_panel.h"
 #include "voice_indicator.h"
@@ -155,6 +158,9 @@ static bool InitializeImGui(IDXGISwapChain* swapChain) {
         Log("Overlay: the font of the game can't be read, names written in another script than Latin will be drawn as "
             "question marks");
     }
+#ifdef HUD_MINIMAL
+    HudLoadFonts(gameDirectory.c_str());
+#endif
     ImGui::StyleColorsDark();
 
     ImGui_ImplWin32_Init(description.OutputWindow);

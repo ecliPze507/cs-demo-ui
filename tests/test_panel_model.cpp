@@ -24,25 +24,22 @@ TEST_CASE("Zones: accurate up to 34%, penalty up to 95%, then full") {
     CHECK(HudZoneFor(0.96f) == HudSpeedZone::Full);
 }
 
-TEST_CASE("Zone colors: green, amber to orange, red") {
+TEST_CASE("Zone colors: green, then one amber across the penalty zone, then red") {
     HudRgba green = HudZoneColor(0.2f);
     CHECK(green.g > green.r);
     HudRgba amber = HudZoneColor(0.343f);
-    CHECK(amber.r == 255);
-    CHECK(amber.g == doctest::Approx(193).epsilon(0.01));
-    HudRgba orange = HudZoneColor(0.95f);
-    CHECK(orange.r == 244);
-    CHECK(orange.g == 81);
+    CHECK(amber.r == 242);
+    CHECK(amber.g == 179);
+    // The same amber up to full inaccuracy: amber means "moving", not how fast.
+    HudRgba lateAmber = HudZoneColor(0.95f);
+    CHECK(lateAmber.r == amber.r);
+    CHECK(lateAmber.g == amber.g);
     HudRgba red = HudZoneColor(1.f);
-    CHECK(red.r == 229);
-    CHECK(red.g == 57);
-    // The gradient only gets redder across the penalty zone.
-    int previousGreen = 256;
-    for (float f = 0.35f; f <= 0.95f; f += 0.05f) {
-        int g = HudZoneColor(f).g;
-        CHECK(g <= previousGreen);
-        previousGreen = g;
-    }
+    CHECK(red.r == 239);
+    CHECK(red.g == 75);
+    // Each zone keeps its color across the crouch-walk slack (see HudZoneFor).
+    CHECK(HudZoneColor(0.3419f).g == green.g);
+    CHECK(HudZoneColor(0.3421f).g == amber.g);
 }
 
 TEST_CASE("Weapon display names") {
@@ -97,4 +94,18 @@ TEST_CASE("History: pause repeats a tick, seeks clear") {
     history.Push(90 + 33, 5.f, 0.f, true);
     CHECK(history.At(90) == nullptr);
     CHECK(history.NewestTick() == 123);
+}
+
+TEST_CASE("History keeps each tick's keys and ground state for the key lanes") {
+    HudSpeedHistory history;
+    history.Push(10, 100.f, 0.4f, true, 0x200, true, true);
+    history.Push(11, 90.f, 0.4f, true, 0x400, true, false);
+    history.Push(12, 80.f, 0.4f, true);
+    REQUIRE(history.At(10) != nullptr);
+    CHECK(history.At(10)->buttons == 0x200);
+    CHECK(history.At(10)->hasButtons);
+    CHECK(history.At(11)->buttons == 0x400);
+    CHECK_FALSE(history.At(11)->isOnGround);
+    CHECK_FALSE(history.At(12)->hasButtons);
+    CHECK(history.At(12)->isOnGround);
 }

@@ -4,6 +4,9 @@
 #include <mutex>
 
 #include "buttons_overlay.h"
+#ifdef HUD_MINIMAL
+#include "hud_keyboard.h"
+#endif
 #include "convars.h"
 #include "imgui.h"
 #include "overlay.h"
@@ -35,6 +38,9 @@ void PlaybackOverlayDrawFrame() {
     state.speed = playbackSpeed;
     state.isXrayEnabled = isXrayEnabled;
     state.isButtonsOverlayVisible = IsButtonsOverlayVisible();
+#ifdef HUD_MINIMAL
+    state.isHudKeyboardVisible = HudIsKeyboardVisible();
+#endif
     state.isVoiceIndicatorVisible = IsVoiceIndicatorVisible();
     state.isMatchTimelineVisible = isMatchTimelineVisible;
     state.isRoundTimelineVisible = isRoundTimelineVisible;

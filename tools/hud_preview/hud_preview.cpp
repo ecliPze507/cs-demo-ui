@@ -1,0 +1,560 @@
+// hud_preview.exe: draws the HUD panel offscreen with the plugin's own drawing code, from a run logged with HUD_CSV=1,
+// and saves PNG files. For working on the panel's looks without starting CS2, and for before/after pictures.
+//
+//   hud_preview --game C:\...\cs2-test\game --csv run.csv [--backdrop shot.png] [--size 1920x1080] [--crop]
+//               [--at TICK out.png]... [--frames FROM TO dir] [--fps 30] [--timescale 1] [--settle 1]
+//               [--hover] [--scale 1] [--pos 0.98,0.5] [--bench N] [--no-player out.png] [--no-input]
+//               [--keyboard on|off]
+//
+// The CSV rows go through the same steps as hud_state.cpp's PublishPanel (history, shot tracker, seeks), at the wall
+// time they were logged (ticks / 64 / timescale), so the panel sees the same sequence of frames it would in game.
+#include <d3d11.h>
+#include <wincodec.h>
+#include <windows.h>
+
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
+#include <map>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "hud_fonts.h"
+#include "hud_keyboard.h"
+#include "hud_panel.h"
+#include "hud_panel_model.h"
+#include "hud_shots.h"
+#include "hud_velocity.h"
+#include "imgui.h"
+#include "imgui_impl_dx11.h"
+#include "ui/overlay_font.h"
+
+// The plugin's log, to the console.
+void Log(const char* message, ...) {
+    va_list args;
+    va_start(args, message);
+    vprintf(message, args);
+    va_end(args);
+    printf("\n");
+}
+
+namespace {
+
+struct Row {
+    int tick = 0;
+    double time = 0.0;  // seconds since the first row
+    bool hasPlayer = false;
+    unsigned long long steamId = 0;
+    int pawn = 0;
+    float speed = 0.f;
+    std::string weaponClass;
+    bool showsThreshold = false;
+    float maxSpeed = 0.f;
+    float threshold = 0.f;
+    bool isScoped = false;
+    uint64_t buttons = 0;
+    bool hasButtons = false;
+    bool isOnGround = true;
+    int shots = 0;
+};
+
+std::vector<std::string> Split(const std::string& line) {
+    std::vector<std::string> fields;
+    std::stringstream stream(line);
+    std::string field;
+    while (std::getline(stream, field, ',')) {
+        fields.push_back(field);
+    }
+    if (!line.empty() && line.back() == ',') {
+        fields.push_back("");
+    }
+    return fields;
+}
+
+bool ReadCsv(const char* path, std::vector<Row>* rows) {
+    std::ifstream file(path);
+    std::string line;
+    if (!std::getline(file, line)) {
+        fprintf(stderr, "%s: empty or missing\n", path);
+        return false;
+    }
+    std::vector<std::string> header = Split(line);
+    std::map<std::string, size_t> column;
+    for (size_t i = 0; i < header.size(); i++) {
+        column[header[i]] = i;
+    }
+    const char* needed[] = {"demo_tick", "paused", "timescale", "steamid", "pawn", "alive", "speed", "weapon_class",
+                            "weapon_known", "shows_threshold", "max_speed", "threshold", "is_scoped", "buttons",
+                            "buttons_valid", "on_ground", "shots"};
+    for (const char* name : needed) {
+        if (column.find(name) == column.end()) {
+            fprintf(stderr, "%s: no %s column\n", path, name);
+            return false;
+        }
+    }
+
+    double time = 0.0;
+    int previousTick = -1;
+    while (std::getline(file, line)) {
+        std::vector<std::string> f = Split(line);
+        if (f.size() < header.size()) {
+            continue;
+        }
+        auto get = [&](const char* name) -> const std::string& { return f[column[name]]; };
+        Row row;
+        row.tick = atoi(get("demo_tick").c_str());
+        float timescale = (float)atof(get("timescale").c_str());
+        timescale = timescale > 0.01f ? timescale : 1.f;
+        bool isPaused = get("paused") == "1";
+        if (previousTick >= 0) {
+            int ticks = row.tick - previousTick;
+            // A frame on the same tick (or a seek): about one frame of the test copy (37 fps).
+            time += (ticks > 0 && ticks <= kHudMaxTickJump && !isPaused) ? ticks / 64.0 / timescale : 1.0 / 37.0;
+        }
+        previousTick = row.tick;
+        row.time = time;
+        row.hasPlayer = get("alive") == "1" && !get("steamid").empty();
+        row.steamId = strtoull(get("steamid").c_str(), nullptr, 10);
+        row.pawn = atoi(get("pawn").c_str());
+        row.speed = (float)atof(get("speed").c_str());
+        row.weaponClass = get("weapon_class");
+        row.showsThreshold = get("weapon_known") == "1" && get("shows_threshold") == "1";
+        row.maxSpeed = (float)atof(get("max_speed").c_str());
+        row.threshold = (float)atof(get("threshold").c_str());
+        row.isScoped = get("is_scoped") == "1";
+        row.buttons = strtoull(get("buttons").c_str(), nullptr, 10);
+        row.hasButtons = get("buttons_valid") == "1";
+        row.isOnGround = get("on_ground") != "0";
+        row.shots = atoi(get("shots").c_str());
+        rows->push_back(row);
+    }
+    return !rows->empty();
+}
+
+// hud_state.cpp's HandleSeek and PublishPanel, on logged values.
+struct Publisher {
+    bool isInputHidden = false;  // --no-input: as if the demo had no key data
+    HudPanelFrame frame;
+    HudShotTracker tracker;
+    int lastTick = -1;
+    unsigned long long steamId = 0;
+    int pawn = 0;
+
+    void Apply(const Row& logged) {
+        Row row = logged;
+        if (isInputHidden) {
+            row.hasButtons = false;
+            row.buttons = 0;
+        }
+        bool isSeek = lastTick >= 0 && (row.tick < lastTick || row.tick - lastTick > kHudMaxTickJump);
+        lastTick = row.tick;
+        if (isSeek) {
+            frame.history.Clear();
+            tracker.Clear();
+        }
+
+        frame.hasPlayer = row.hasPlayer;
+        if (!row.hasPlayer) {
+            frame.history.Clear();
+            tracker.Clear();
+            frame.shots.Clear();
+            steamId = 0;
+            HudPublishPanelFrame(frame);
+            return;
+        }
+        if (row.steamId != steamId || row.pawn != pawn) {
+            frame.history.Clear();
+            tracker.Clear();
+            steamId = row.steamId;
+            pawn = row.pawn;
+        }
+
+        frame.speed = row.speed;
+        frame.isSpeedNetworked = true;
+        frame.showsThreshold = row.showsThreshold;
+        frame.maxSpeed = row.maxSpeed;
+        frame.threshold = row.threshold;
+        frame.isScoped = row.isScoped;
+        snprintf(frame.weaponName, sizeof(frame.weaponName), "%s", HudWeaponDisplayName(row.weaponClass.c_str()));
+        frame.hasInputData = row.hasButtons;
+        frame.buttons = row.buttons;
+        frame.isOnGround = row.isOnGround;
+        float fraction = HudBarFraction(row.speed, row.maxSpeed);
+        frame.history.Push(row.tick, row.speed, fraction, frame.showsThreshold, row.buttons, row.hasButtons,
+                           row.isOnGround);
+        tracker.Update(row.tick, row.speed, row.threshold, frame.showsThreshold, row.isOnGround, row.shots);
+        frame.shots = tracker;
+        frame.tickInterval = 1.f / 64.f;
+        HudPublishPanelFrame(frame);
+    }
+};
+
+struct Renderer {
+    ID3D11Device* device = nullptr;
+    ID3D11DeviceContext* context = nullptr;
+    ID3D11Texture2D* target = nullptr;
+    ID3D11RenderTargetView* targetView = nullptr;
+    ID3D11Texture2D* staging = nullptr;
+    ID3D11ShaderResourceView* backdrop = nullptr;
+    int width = 0;
+    int height = 0;
+
+    bool Create(int w, int h) {
+        width = w;
+        height = h;
+        D3D_FEATURE_LEVEL level;
+        HRESULT result = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_HARDWARE, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION,
+                                           &device, &level, &context);
+        if (FAILED(result)) {
+            result = D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION,
+                                       &device, &level, &context);
+        }
+        if (FAILED(result)) {
+            fprintf(stderr, "No Direct3D 11 device\n");
+            return false;
+        }
+
+        D3D11_TEXTURE2D_DESC description = {};
+        description.Width = w;
+        description.Height = h;
+        description.MipLevels = 1;
+        description.ArraySize = 1;
+        description.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        description.SampleDesc.Count = 1;
+        description.Usage = D3D11_USAGE_DEFAULT;
+        description.BindFlags = D3D11_BIND_RENDER_TARGET;
+        if (FAILED(device->CreateTexture2D(&description, nullptr, &target)) ||
+            FAILED(device->CreateRenderTargetView(target, nullptr, &targetView))) {
+            return false;
+        }
+        description.Usage = D3D11_USAGE_STAGING;
+        description.BindFlags = 0;
+        description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+        return SUCCEEDED(device->CreateTexture2D(&description, nullptr, &staging));
+    }
+
+    bool LoadBackdrop(const wchar_t* path) {
+        IWICImagingFactory* factory = nullptr;
+        if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&factory)))) {
+            return false;
+        }
+        IWICBitmapDecoder* decoder = nullptr;
+        IWICBitmapFrameDecode* source = nullptr;
+        IWICFormatConverter* converter = nullptr;
+        bool ok = SUCCEEDED(factory->CreateDecoderFromFilename(path, nullptr, GENERIC_READ, WICDecodeMetadataCacheOnLoad,
+                                                               &decoder)) &&
+                  SUCCEEDED(decoder->GetFrame(0, &source)) && SUCCEEDED(factory->CreateFormatConverter(&converter)) &&
+                  SUCCEEDED(converter->Initialize(source, GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone,
+                                                  nullptr, 0.0, WICBitmapPaletteTypeCustom));
+        UINT w = 0, h = 0;
+        std::vector<uint8_t> pixels;
+        if (ok) {
+            converter->GetSize(&w, &h);
+            pixels.resize((size_t)w * h * 4);
+            ok = SUCCEEDED(converter->CopyPixels(nullptr, w * 4, (UINT)pixels.size(), pixels.data()));
+        }
+        if (converter) converter->Release();
+        if (source) source->Release();
+        if (decoder) decoder->Release();
+        factory->Release();
+        if (!ok) {
+            return false;
+        }
+
+        D3D11_TEXTURE2D_DESC description = {};
+        description.Width = w;
+        description.Height = h;
+        description.MipLevels = 1;
+        description.ArraySize = 1;
+        description.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        description.SampleDesc.Count = 1;
+        description.Usage = D3D11_USAGE_DEFAULT;
+        description.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        D3D11_SUBRESOURCE_DATA data = {pixels.data(), w * 4, 0};
+        ID3D11Texture2D* texture = nullptr;
+        if (FAILED(device->CreateTexture2D(&description, &data, &texture))) {
+            return false;
+        }
+        bool created = SUCCEEDED(device->CreateShaderResourceView(texture, nullptr, &backdrop));
+        texture->Release();
+        return created;
+    }
+
+    // Saves the region [x0, x1) x [y0, y1) of the last frame.
+    bool Save(const std::wstring& path, int x0, int y0, int x1, int y1) {
+        x0 = x0 < 0 ? 0 : x0;
+        y0 = y0 < 0 ? 0 : y0;
+        x1 = x1 > width ? width : x1;
+        y1 = y1 > height ? height : y1;
+        int w = x1 - x0;
+        int h = y1 - y0;
+        context->CopyResource(staging, target);
+        D3D11_MAPPED_SUBRESOURCE mapped;
+        if (FAILED(context->Map(staging, 0, D3D11_MAP_READ, 0, &mapped))) {
+            return false;
+        }
+        std::vector<uint8_t> pixels((size_t)w * h * 4);
+        for (int y = 0; y < h; y++) {
+            const uint8_t* line = (const uint8_t*)mapped.pData + (size_t)(y0 + y) * mapped.RowPitch + (size_t)x0 * 4;
+            for (int x = 0; x < w; x++) {
+                uint8_t* out = &pixels[((size_t)y * w + x) * 4];
+                // RGBA to BGRA, opaque.
+                out[0] = line[x * 4 + 2];
+                out[1] = line[x * 4 + 1];
+                out[2] = line[x * 4 + 0];
+                out[3] = 255;
+            }
+        }
+        context->Unmap(staging, 0);
+
+        IWICImagingFactory* factory = nullptr;
+        IWICStream* stream = nullptr;
+        IWICBitmapEncoder* encoder = nullptr;
+        IWICBitmapFrameEncode* frame = nullptr;
+        WICPixelFormatGUID format = GUID_WICPixelFormat32bppBGRA;
+        bool ok = SUCCEEDED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
+                                             IID_PPV_ARGS(&factory))) &&
+                  SUCCEEDED(factory->CreateStream(&stream)) &&
+                  SUCCEEDED(stream->InitializeFromFilename(path.c_str(), GENERIC_WRITE)) &&
+                  SUCCEEDED(factory->CreateEncoder(GUID_ContainerFormatPng, nullptr, &encoder)) &&
+                  SUCCEEDED(encoder->Initialize(stream, WICBitmapEncoderNoCache)) &&
+                  SUCCEEDED(encoder->CreateNewFrame(&frame, nullptr)) && SUCCEEDED(frame->Initialize(nullptr)) &&
+                  SUCCEEDED(frame->SetSize(w, h)) && SUCCEEDED(frame->SetPixelFormat(&format)) &&
+                  format == GUID_WICPixelFormat32bppBGRA &&
+                  SUCCEEDED(frame->WritePixels(h, w * 4, (UINT)pixels.size(), pixels.data())) &&
+                  SUCCEEDED(frame->Commit()) && SUCCEEDED(encoder->Commit());
+        if (frame) frame->Release();
+        if (encoder) encoder->Release();
+        if (stream) stream->Release();
+        if (factory) factory->Release();
+        return ok;
+    }
+};
+
+std::wstring Wide(const std::string& text) {
+    int size = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, nullptr, 0);
+    std::wstring wide(size > 0 ? size - 1 : 0, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, text.c_str(), -1, &wide[0], size);
+    return wide;
+}
+
+struct Shot {
+    int tick;
+    std::string path;
+    bool isDone = false;
+};
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    std::string game;
+    std::string csv;
+    std::string backdropPath;
+    int width = 1920;
+    int height = 1080;
+    bool isCropped = false;
+    bool isHovered = false;
+    float scale = 1.f;
+    float fractionX = 0.98f;
+    float fractionY = 0.5f;
+    float fps = 30.f;
+    float playbackScale = 1.f;
+    float settle = 1.f;
+    int bench = 0;
+    std::vector<Shot> shots;
+    int framesFrom = -1, framesTo = -1;
+    std::string framesDir;
+    std::string noPlayerPath;
+    bool isInputHidden = false;
+
+    for (int i = 1; i < argc; i++) {
+        std::string arg = argv[i];
+        auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
+        if (arg == "--game") game = next();
+        else if (arg == "--csv") csv = next();
+        else if (arg == "--backdrop") backdropPath = next();
+        else if (arg == "--size") sscanf_s(next().c_str(), "%dx%d", &width, &height);
+        else if (arg == "--crop") isCropped = true;
+        else if (arg == "--hover") isHovered = true;
+        else if (arg == "--scale") scale = (float)atof(next().c_str());
+        else if (arg == "--pos") sscanf_s(next().c_str(), "%f,%f", &fractionX, &fractionY);
+        else if (arg == "--fps") fps = (float)atof(next().c_str());
+        else if (arg == "--timescale") playbackScale = (float)atof(next().c_str());
+        else if (arg == "--settle") settle = (float)atof(next().c_str());
+        else if (arg == "--bench") bench = atoi(next().c_str());
+        else if (arg == "--no-player") noPlayerPath = next();
+        else if (arg == "--no-input") isInputHidden = true;
+        else if (arg == "--keyboard") HudSetKeyboardVisible(next() != "off");
+        else if (arg == "--at") {
+            Shot shot;
+            shot.tick = atoi(next().c_str());
+            shot.path = next();
+            shots.push_back(shot);
+        } else if (arg == "--frames") {
+            framesFrom = atoi(next().c_str());
+            framesTo = atoi(next().c_str());
+            framesDir = next();
+        } else {
+            fprintf(stderr, "Unknown argument %s\n", arg.c_str());
+            return 2;
+        }
+    }
+    if (game.empty() || (csv.empty() && noPlayerPath.empty())) {
+        fprintf(stderr, "usage: hud_preview --game <cs2>\\game --csv run.csv [--at TICK out.png]... (see source)\n");
+        return 2;
+    }
+
+    CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    std::vector<Row> rows;
+    if (!csv.empty() && !ReadCsv(csv.c_str(), &rows)) {
+        return 1;
+    }
+
+    Renderer renderer;
+    if (!renderer.Create(width, height)) {
+        return 1;
+    }
+    if (!backdropPath.empty() && !renderer.LoadBackdrop(Wide(backdropPath).c_str())) {
+        fprintf(stderr, "Can't read %s\n", backdropPath.c_str());
+        return 1;
+    }
+
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.LogFilename = nullptr;
+    if (!LoadOverlayFont(game.c_str())) {
+        fprintf(stderr, "Game fonts not found under %s\n", game.c_str());
+    }
+    HudLoadFonts(game.c_str());
+    ImGui::StyleColorsDark();
+    ImGui_ImplDX11_Init(renderer.device, renderer.context);
+    io.DisplaySize = ImVec2((float)width, (float)height);
+
+    HudPanelLayout layout = {};
+    auto renderFrame = [&](float dt) {
+        io.DeltaTime = dt > 0.f ? dt : 1.f / 60.f;
+        ImGui_ImplDX11_NewFrame();
+        ImGui::NewFrame();
+        if (renderer.backdrop != nullptr) {
+            ImGui::GetBackgroundDrawList()->AddImage((ImTextureID)(intptr_t)renderer.backdrop, ImVec2(0, 0),
+                                                     io.DisplaySize);
+        }
+        HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
+        layout = DrawHudPanel(style, io.DisplaySize);
+        ImGui::Render();
+        const float clear[4] = {0.09f, 0.10f, 0.12f, 1.f};
+        renderer.context->OMSetRenderTargets(1, &renderer.targetView, nullptr);
+        D3D11_VIEWPORT viewport = {0.f, 0.f, (float)width, (float)height, 0.f, 1.f};
+        renderer.context->RSSetViewports(1, &viewport);
+        renderer.context->ClearRenderTargetView(renderer.targetView, clear);
+        ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+    };
+    auto save = [&](const std::string& path) {
+        int margin = 28;
+        bool ok = isCropped ? renderer.Save(Wide(path), (int)layout.position.x - margin, (int)layout.position.y - margin,
+                                            (int)(layout.position.x + layout.size.x) + margin,
+                                            (int)(layout.position.y + layout.size.y) + margin)
+                            : renderer.Save(Wide(path), 0, 0, width, height);
+        printf("%s %s\n", ok ? "saved" : "FAILED", path.c_str());
+    };
+
+    // The font atlas is built on the first frames.
+    for (int i = 0; i < 3; i++) {
+        renderFrame(1.f / 60.f);
+    }
+
+    if (!noPlayerPath.empty()) {
+        HudPanelFrame empty;
+        HudPublishPanelFrame(empty);
+        for (int i = 0; i < 60; i++) {
+            renderFrame(1.f / 60.f);
+        }
+        save(noPlayerPath);
+    }
+
+    Publisher publisher;
+    publisher.isInputHidden = isInputHidden;
+    size_t next = 0;
+    double clock = 0.0;
+    double step = 1.0 / fps;
+    int frameIndex = 0;
+    int lastTick = -1;
+    if (!framesDir.empty()) {
+        CreateDirectoryA(framesDir.c_str(), nullptr);
+    }
+    // Start shortly before the earliest tick asked for, so the graph has its full history.
+    int firstWanted = framesFrom;
+    for (const Shot& shot : shots) {
+        firstWanted = firstWanted < 0 || shot.tick < firstWanted ? shot.tick : firstWanted;
+    }
+    int warmFrom = firstWanted - kHudHistoryTicks * 2;
+
+    // Fast-forward: no rendering until two graph widths before the first tick wanted.
+    while (next < rows.size() && rows[next].tick < warmFrom) {
+        publisher.Apply(rows[next]);
+        lastTick = rows[next].tick;
+        clock = rows[next].time;
+        next++;
+    }
+    while (next < rows.size()) {
+        clock += step * playbackScale;
+        while (next < rows.size() && rows[next].time <= clock) {
+            publisher.Apply(rows[next]);
+            lastTick = rows[next].tick;
+            next++;
+        }
+        renderFrame((float)step);
+
+        if (framesFrom >= 0 && lastTick >= framesFrom && lastTick <= framesTo) {
+            char name[64];
+            snprintf(name, sizeof(name), "\\frame-%04d.png", frameIndex++);
+            save(framesDir + name);
+        }
+        for (Shot& shot : shots) {
+            if (!shot.isDone && lastTick >= shot.tick) {
+                // Like a paused demo: the same frame for a moment, so the animations settle.
+                for (int i = 0; i < (int)(settle * fps); i++) {
+                    renderFrame((float)step);
+                }
+                save(shot.path);
+                shot.isDone = true;
+            }
+        }
+        bool isFinished = (framesTo < 0 || lastTick > framesTo);
+        for (const Shot& shot : shots) {
+            isFinished = isFinished && shot.isDone;
+        }
+        if (isFinished) {
+            break;
+        }
+    }
+
+    if (bench > 0) {
+        // The panel's CPU cost alone, on the last frame (what the plugin's "HUD panel: N us" log line measures).
+        double total = 0.0, worst = 0.0;
+        for (int i = 0; i < bench; i++) {
+            io.DeltaTime = 1.f / 144.f;
+            ImGui_ImplDX11_NewFrame();
+            ImGui::NewFrame();
+            auto start = std::chrono::steady_clock::now();
+            HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
+            DrawHudPanel(style, io.DisplaySize);
+            double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
+            ImGui::EndFrame();
+            total += us;
+            worst = us > worst ? us : worst;
+        }
+        ImGui::NewFrame();
+        DrawHudPanel(HudPanelStyle{fractionX, fractionY, isHovered, 0.63f, scale}, io.DisplaySize);
+        ImGui::Render();
+        printf("bench: %d frames, %.1f us average, %.1f us max, %d vertices, %d indices\n", bench, total / bench, worst,
+               ImGui::GetDrawData()->TotalVtxCount, ImGui::GetDrawData()->TotalIdxCount);
+    }
+
+    ImGui_ImplDX11_Shutdown();
+    ImGui::DestroyContext();
+    return 0;
+}

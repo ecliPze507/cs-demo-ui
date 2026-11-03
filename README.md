@@ -14,20 +14,19 @@ Keep `hud-launcher.exe` and `server.dll` together, start Steam, and drag a `.dem
 
 ## The panel
 
-It appears at the right edge of the screen during demo playback, and can be dragged.
+It appears at the right edge of the screen during demo playback, drawn like part of CS2's own HUD: no box, a black fade behind the text, everything right-aligned so "now" sits at the screen edge. Drag it to move it; it shows an outline while the mouse is over it. Top to bottom it answers, in order:
 
-- **Speed:** the spectated player's horizontal speed in u/s. It turns green at or below the weapon's accuracy threshold (34% of its current max speed), amber to orange above it, and red near full speed. Crouch-walking moves at exactly the threshold, and counts as accurate.
-- **Bar:** speed as a fraction of the max speed, with a tick at the threshold.
-- **Graph:** the last 128 demo ticks, with the threshold as a dashed line. It freezes on pause and stretches in slow motion.
-- **Shots:** each gun shot is marked on the graph: a green dot when it was fired on the ground at or below the threshold, a cross when not (amber to red by speed, red in the air). The row under the graph describes the first shot of the latest burst (shots less than 250 ms apart):
-  - **ACCURATE**, **MOVING** or **IN AIR**, with the speed and how many shots the burst had;
-  - the timing: how long the player had been accurate when they fired ("stopped 47 ms before"), or for a missed stop, how much later they would have been accurate ("31 ms too early", or "kept moving" after half a second).
+1. **Can the player shoot accurately right now?** **ACCURATE**, **MOVING** or **IN AIR**, with an icon, and the speed in u/s in the same color: green at or below the weapon's accuracy threshold (34% of its current max speed), amber above it, red near full speed or in the air. Crouch-walking moves at exactly the threshold, and counts as accurate. Green, amber and red mean the accuracy state and nothing else on the panel.
+2. **How far off?** "27 under limit", "48 over limit" or "at the limit", and a bar of speed against the max speed with the limit marked. The weapon and its limit are above the number ("AK-47 · limit 73", with "scoped" while scoped in).
+3. **The last shot.** The verdict and the timing first ("MOVING 31 ms too early", "ACCURATE stopped 47 ms before", or "no stop within 0.5 s"), then its speed, how many shots the burst had and how long ago it was. It describes the first shot of the latest burst (shots less than 250 ms apart), and dims once it has left the graph.
+4. **Why.** The last 128 demo ticks (two seconds, labelled), newest on the right: speed over the dashed limit line, neutral while accurate and amber or red above it, with each gun shot marked as a green dot (accurate), an amber cross (moving) or a red chevron (in the air). Under it, on the same time axis, a lane each for W, A, S, D, walk and duck shows when the key was held. Their letters light up while the key is held right now. The gap between the last shot and the moment the player became accurate is shaded through the graph and the lanes and labelled ("31 ms early"). It freezes on pause and stretches in slow motion.
+5. **How consistent.** **FIRST SHOTS** counts the bursts whose first shot was accurate since the last seek or player change ("6/11", 55%), with a strip of the last 12.
 
-  Times are counted in demo ticks (15.6 ms each at 64 ticks). A shot is the weapon's magazine going down, so knives, grenades and the Zeus have none.
-- **Keys:** walk, W/A/S/D, jump, duck, fire and right-click as the demo recorded them, for the tick on screen. They read "no input data" until the demo has sent a full user command for the player; after a seek that's usually straight away.
-- **Non-guns:** knives, grenades, C4 and the Zeus show speed only, against 250 u/s, with no threshold.
+Underneath, a **keyboard row** shows the keys held right now as CS2 key prompts (W, A, S, D, walk, duck, jump, and the mouse buttons). It's on by default; turn it off in the playback toolbar's settings menu (gear icon, **Keyboard** under **Pressed keys**), with `hud_keyboard 0` in the console, or with `"hud_keyboard": false` in `game/csgo/cfg/csdm_settings.json`. The lanes read "no key data in this demo" until the demo has sent a full user command for the player; after a seek that's usually straight away.
 
-The panel is on by default. To turn it off, set `"csdm_buttons_overlay": false` in `game/csgo/cfg/csdm_settings.json`, or run `csdm_buttons_overlay 0` in the console.
+Times are counted in demo ticks (15.6 ms each at 64 ticks). A shot is the weapon's magazine going down, so knives, grenades and the Zeus have none: they show speed only, against 250 u/s, with "no accuracy limit". Nothing on the panel moves on its own: every mark is the demo's value for the tick on screen.
+
+The panel uses Saira Semi Condensed, embedded in the DLL (SIL Open Font License, see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)). It's on by default. To turn it off, set `"csdm_buttons_overlay": false` in `game/csgo/cfg/csdm_settings.json`, or run `csdm_buttons_overlay 0` in the console.
 
 ## Building (Windows)
 
@@ -58,6 +57,7 @@ out/tests-Release/hud_tests.exe
 
 - **Per-tick logs:** start the game with the environment variable `HUD_CSV=1`, or set `hud_csv 1` in the console. The plugin then writes `hud-ticks.csv` (the spectated player) and `hud-players.csv` (every player) next to `cs2.exe`. `tools/analyze_hud_csv.py` summarises them for tests T1 and T4.
 - **Replaying a run offline:** `out/tests-Release/hud_tests.exe --replay [--spikes] hud-ticks.csv` feeds a logged run's inputs through the speed tracker with the networked velocity hidden, and scores it against that velocity. This tunes the position fallback without starting CS2.
+- **Previewing the panel offline:** `msbuild tools\hud_preview\hud_preview.vcxproj -p:Configuration=Release -p:Platform=x64` builds `out/hud_preview-Release/hud_preview.exe`, which draws the panel with the plugin's own code on an offscreen Direct3D 11 target from a run logged with `HUD_CSV=1`, and saves PNGs: `hud_preview --game <CS2>\game --csv hud-ticks.csv --backdrop screenshot.png --crop --at 69672 panel.png`. `--frames FROM TO dir` saves every frame between two ticks (with `--timescale 0.25` for slow motion), `--hover`, `--no-input`, `--no-player out.png` and `--keyboard on|off` show the other states, and `--bench N` times the panel's CPU cost. The game folder is only read for the fallback font (the panel's own fonts are embedded).
 - **[`tools/testbench.ps1`](tools/testbench.ps1)** installs a local build into a *separate copy* of CS2, plays a demo with `-insecure`, collects the logs and removes everything afterwards. It refuses to touch Steam's own install.
 - **[`tools/launcher_safety.ps1`](tools/launcher_safety.ps1)** runs the launcher's safety tests S1–S3 against that copy.
 - **Validation (M4):** [`docs/validation.md`](docs/validation.md) checks the HUD's per-tick log against an independent parser (`tools/reference`, demoinfocs-golang) on the demos listed in [`validation/corpus.json`](validation/corpus.json).
