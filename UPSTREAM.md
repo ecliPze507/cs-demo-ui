@@ -32,6 +32,7 @@ Keep this list current. These are the places a `git subtree pull` can conflict.
 | `cs2-server-plugin.vcxproj` | One line: `<Import Project="hud.props" …/>` before `Microsoft.Cpp.targets` |
 | `main.cpp` | `#ifndef HUD_MINIMAL` around the forced `demo_ui_mode 0` and `sv_cheats 1` |
 | `main.cpp` | #1458: `Connect` starts `StartFrameHookPolling`, `Shutdown` stops it. `NewClientFullyConnect` only calls `TryInstallFrameHook`; its old setup moved to `OnFrameHookFirstFrame` |
+| `main.cpp` | Under `HUD_MINIMAL`, `Connect` calls `HudRemoveSessionLine` (hud_gameinfo.cpp) instead of `RestoreGameinfoFile`, and `AssertInsecureParameterIsPresent` calls it before quitting, so only the launcher's line is removed, and a leftover line can't load the plugin twice |
 | `Makefile` | `hud_hook_bootstrap.cpp` added to `SRC_FILES` (Linux build untested) |
 | `schema.h` | `#include "hud_schema_fields.h"` and `HUD_SCHEMA_FIELDS(X)` appended to `SCHEMA_FIELDS`; all HUD fields are optional |
 | `player_controllers.cpp` | `SPECTATED_PLAYER_REFRESH_FRAMES` is 1 under `HUD_MINIMAL` (8 upstream) |

@@ -12,7 +12,8 @@
 param(
     [ValidateSet('hud', 'upstream')] [string]$Flavour = 'hud',
     [Parameter(Mandatory)] [string]$Demo,
-    [string]$GameRoot = (Join-Path $PSScriptRoot '..\..\cs2-test'),
+    # Default set below: under powershell -File (PS 5.1), $PSScriptRoot is empty in parameter defaults.
+    [string]$GameRoot = '',
     [int]$Runs = 1,
     [int]$TimeoutSeconds = 120,
     # Leave the game running after the first run so a person can check the overlay; clean up with -CleanupOnly.
@@ -33,6 +34,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if (-not $GameRoot) { $GameRoot = Join-Path $PSScriptRoot '..\..\cs2-test' }
 $GameRoot = (Resolve-Path $GameRoot).Path
 if ($GameRoot -match '\\steamapps\\common\\') { throw "Refusing to touch Steam's own install: $GameRoot" }
 

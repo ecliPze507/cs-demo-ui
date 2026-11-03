@@ -1,0 +1,63 @@
+#pragma once
+
+// Thin wrappers over the Win32 calls the launcher needs. Strings crossing into the pure code are UTF-8.
+
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+std::wstring Widen(const std::string& utf8);
+std::string Narrow(const std::wstring& wide);
+std::string ErrorText(DWORD error);
+
+// Files
+bool ReadFileBytes(const std::wstring& path, std::string* bytes, std::string* error);
+// Writes tempPath, flushes it to disk, then renames it over path in one step, so path is never half-written.
+bool WriteFileAtomic(const std::wstring& path, const std::wstring& tempPath, const std::string& bytes,
+                     std::string* error);
+bool FileExists(const std::wstring& path);
+bool DirectoryExists(const std::wstring& path);
+bool PathExists(const std::wstring& path);
+// Deletes a file or a folder with everything in it. Links (junctions, symlinks) are removed themselves, never
+// followed, so nothing outside the folder is touched. True when nothing is left at path.
+bool DeleteTree(const std::wstring& path);
+// Names of the entries directly inside a folder.
+std::vector<std::wstring> ListFolder(const std::wstring& path);
+std::wstring FullPath(const std::wstring& path);
+// Same file system path, ignoring case and a trailing backslash.
+bool SamePath(const std::wstring& a, const std::wstring& b);
+std::wstring ExecutableFolder();
+
+// SHA-256 as lower-case hex.
+std::string Sha256Hex(const std::string& bytes);
+bool Sha256File(const std::wstring& path, std::string* hex, std::string* error);
+
+// Processes
+struct ProcessInfo {
+    DWORD pid;
+    std::wstring name;       // e.g. cs2.exe
+    std::wstring imagePath;  // empty when the process can't be opened
+};
+std::vector<ProcessInfo> ListProcesses();
+// Processes with one of these executable names (case-insensitive).
+std::vector<ProcessInfo> FindProcesses(const std::vector<std::wstring>& names);
+bool GetProcessCommandLine(HANDLE process, std::wstring* commandLine, std::string* error);
+bool GetProcessCommandLineById(DWORD pid, std::wstring* commandLine, std::string* error);
+
+enum class Elevation { No, Yes, Unknown };
+Elevation GetProcessElevation(DWORD pid);
+bool IsCurrentProcessElevated();
+// Ends the process and waits up to 10 s for it to go.
+bool EndProcess(DWORD pid);
+
+// Environment and registry
+std::wstring GetEnv(const wchar_t* name);
+bool ReadRegistryString(HKEY root, const wchar_t* subKey, const wchar_t* valueName, std::wstring* value);

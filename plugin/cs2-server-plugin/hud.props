@@ -37,6 +37,8 @@ if exist *.lib del *.lib</Command>
   <ItemDefinitionGroup Condition="'$(HudMinimal)' == 'true'">
     <ClCompile>
       <PreprocessorDefinitions>HUD_MINIMAL=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <!-- Code shared with the launcher. -->
+      <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);..\..\shared</AdditionalIncludeDirectories>
     </ClCompile>
   </ItemDefinitionGroup>
 
@@ -59,5 +61,8 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_panel_model.cpp" />
     <ClCompile Include="hud_panel.cpp" />
     <ClCompile Include="hud_memory_probe.cpp" />
+    <!-- Launcher session (M5): the plugin removes only the launcher's gameinfo.gi line. -->
+    <ClCompile Include="hud_gameinfo.cpp" />
+    <ClCompile Include="..\..\shared\gameinfo_session.cpp" />
   </ItemGroup>
 </Project>

@@ -11,6 +11,9 @@
 #include "cdll_interfaces.h"
 #include "gameinfo.h"
 #include "hud_hook_bootstrap.h"
+#ifdef HUD_MINIMAL
+#include "hud_gameinfo.h"
+#endif
 #include "icvar.h"
 #include "library.h"
 #include "log.h"
@@ -319,7 +322,12 @@ bool Connect(IAppSystem* appSystem, CreateInterfaceFn factoryFn) {
 
     StartWebSocketConnection(HandleWebSocketMessage);
 
+#ifdef HUD_MINIMAL
+    // cs-demo-ui: remove only the launcher's session line (hud_gameinfo.cpp), not a whole-file restore.
+    HudRemoveSessionLine(gameDirectory);
+#else
     RestoreGameinfoFile();
+#endif
 
     // cs-demo-ui (#1458): don't rely on ClientFullyConnect alone to install the frame hook.
     StartFrameHookPolling(frameStageNotifyVtableIndex);
@@ -361,6 +369,10 @@ void AssertInsecureParameterIsPresent() {
     }
 
     if (!found) {
+#ifdef HUD_MINIMAL
+        // cs-demo-ui: a session line left behind must not load the plugin into the next secure launch too.
+        HudRemoveSessionLine(Plat_GetGameDirectory());
+#endif
         PluginError("Plugin loaded without the -insecure launch option.");
     }
 }

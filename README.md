@@ -5,7 +5,12 @@ An in-game HUD for CS2 demo playback. It shows the spectated player's speed agai
 Work in progress; nothing here is released yet.
 
 - `plugin/`: fork of CS Demo Manager's CS2 server plugin (MIT, © AkiVer), imported with its history. See [UPSTREAM.md](UPSTREAM.md).
-- `launcher/` (planned): installs the plugin for one `-insecure` session only and cleans up afterwards.
+- `launcher/`: `hud-launcher.exe`, which installs the plugin for one `-insecure` session only and removes it afterwards. See [launcher/README.md](launcher/README.md).
+- `shared/`: the `gameinfo.gi` line editing used by both.
+
+## Watching a demo
+
+Keep `hud-launcher.exe` and `server.dll` together, start Steam, and drag a `.dem` file onto `hud-launcher.exe`. Leave its window open: when CS2 closes, it removes the plugin again.
 
 ## The panel
 
@@ -26,11 +31,13 @@ Needs Visual Studio 2026 (or its Build Tools) with the C++ desktop workload, whi
 ```bash
 git submodule update --init --recursive
 msbuild plugin/cs2-server-plugin.sln -p:Configuration=Release -p:Platform=x64
+msbuild launcher/launcher.vcxproj -p:Configuration=Release -p:Platform=x64
 msbuild tests/tests.vcxproj -p:Configuration=Release -p:Platform=x64
 out/tests-Release/hud_tests.exe
 ```
 
 - The plugin builds to `out/plugin-hud-Release/server.dll`.
+- The launcher builds to `out/launcher-Release/hud-launcher.exe`, with a copy of that `server.dll` beside it. It accepts only the `server.dll` it was built with, so rebuild it after the plugin.
 - `-p:HudMinimal=false` builds upstream CSDM's behaviour instead, into `out/plugin-upstream-Release/`, for comparison.
 - Build settings live in [`plugin/cs2-server-plugin/hud.props`](plugin/cs2-server-plugin/hud.props).
 
@@ -45,6 +52,7 @@ out/tests-Release/hud_tests.exe
 - **Per-tick logs:** start the game with the environment variable `HUD_CSV=1`, or set `hud_csv 1` in the console. The plugin then writes `hud-ticks.csv` (the spectated player) and `hud-players.csv` (every player) next to `cs2.exe`. `tools/analyze_hud_csv.py` summarises them for tests T1 and T4.
 - **Replaying a run offline:** `out/tests-Release/hud_tests.exe --replay [--spikes] hud-ticks.csv` feeds a logged run's inputs through the speed tracker with the networked velocity hidden, and scores it against that velocity. This tunes the position fallback without starting CS2.
 - **[`tools/testbench.ps1`](tools/testbench.ps1)** installs a local build into a *separate copy* of CS2, plays a demo with `-insecure`, collects the logs and removes everything afterwards. It refuses to touch Steam's own install.
+- **[`tools/launcher_safety.ps1`](tools/launcher_safety.ps1)** runs the launcher's safety tests S1–S3 against that copy.
 
 ## Never
 
