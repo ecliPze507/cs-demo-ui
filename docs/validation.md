@@ -155,6 +155,18 @@ Keys came from the same tick as the speed, and no tick went above 400 u/s.
 
 **T8, capture:** `startmovie` frames show the game's own interface but not the panel. A capture of the presented window does show it, so OBS Game Capture should too, but OBS hasn't been tested. The launcher now keeps `startmovie` recordings (finding 7).
 
+**Slow motion, 3 Nov 2026:** the same build at `demo_timescale 0.1` and `0.01`, the slowest tried (CS2 accepts it). One launch per demo: `validate.ps1 -AfterSeek 'demo_timescale 0.1'`, and for 0.01 a sequence file (`<demo>.dem.json`) that switches speed just before a burst. The logs were split by their `timescale` column and each speed was compared on its own.
+
+| Demo, speed | Seek | Ticks | Speed, threshold, weapon, keys, ground | Shots found, real, verdict | Spikes |
+| --- | --- | --- | --- | --- | --- |
+| Matchmaking MM_1, 0.1x | 67721, player 7 | 628 | 100% | none in the stretch | 0 |
+| Matchmaking MM_1, 0.01x | from 68380 | 72 | 100% | 5 of 5 | 0 |
+| FACEIT faceit2, 0.1x | 74807, player 7 | 908 | 100% | 29 of 29 | 0 |
+
+- **Same tick only is 100% too,** against about 92% at 1x, where some values match a neighbouring tick (finding 3). In slow motion every tick gets frames and a log row, and none do.
+- **The panel steps once per tick** while the scene is interpolated: about 6 updates a second at 0.1x, one every 1.6 s at 0.01x. Shot timings are in demo time, so they read the same at any speed.
+- **Not covered:** 0.25x (checked by eye only), an HLTV demo, and speeds below 0.01x.
+
 **Still to do:** T10, which none of the corpus demos covers (finding 9), and OBS for T8.
 
 ## Findings

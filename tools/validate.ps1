@@ -11,6 +11,7 @@
 .EXAMPLE
   powershell -NoProfile -File tools\validate.ps1 -Demo ..\demos\match.dem -OutDir ..\m4\match -Segments 20000:1,60000:4
   powershell -NoProfile -File tools\validate.ps1 -Demo ..\demos\match.dem -OutDir ..\m4\t3-off -Segments 20000:1 -GameArgs '+cl_demo_predict','0'
+  powershell -NoProfile -File tools\validate.ps1 -Demo ..\demos\match.dem -OutDir ..\m4\slow-0.1 -Segments 20000:1 -AfterSeek 'demo_timescale 0.1' -PlaySeconds 320
 #>
 param(
     [Parameter(Mandatory)] [string]$Demo,
@@ -19,6 +20,8 @@ param(
     [int]$PlaySeconds = 120,
     # Extra launch options for every segment, e.g. '+cl_demo_predict','0' (test T3).
     [string[]]$GameArgs = @(),
+    # Console commands run after each segment's seek, e.g. 'demo_timescale 0.1' (slow motion).
+    [string]$AfterSeek = '',
     # The reference CSV; written by out\reference\reference.exe when it doesn't exist yet, with the shots next to it
     # (<name>.shots.csv).
     [string]$Reference = ''
@@ -45,12 +48,13 @@ if (-not (Test-Path $Reference) -or -not (Test-Path $shots)) {
 $logs = @()
 foreach ($segment in $Segments) {
     $tick, $player = $segment -split ':'
-    $exec = "demo_gototick $tick"
-    if ($player) { $exec += ";spec_player $player" }
+    $commands = "demo_gototick $tick"
+    if ($player) { $commands += ";spec_player $player" }
+    if ($AfterSeek) { $commands += ";$AfterSeek" }
     $label = "$name-$tick" + $(if ($player) { "-p$player" } else { '' })
 
     # In-process, so -GameArgs stays an array; testbench.ps1 throws on failure.
-    & (Join-Path $PSScriptRoot 'testbench.ps1') -Flavour hud -Runs 1 -Csv -PlaySeconds $PlaySeconds -Exec $exec `
+    & (Join-Path $PSScriptRoot 'testbench.ps1') -Flavour hud -Runs 1 -Csv -PlaySeconds $PlaySeconds -Exec $commands `
         -GameArgs $GameArgs -Demo $Demo
 
     $csv = Join-Path $gameRoot 'testbench-run1.csv'
