@@ -19,12 +19,13 @@
   </PropertyGroup>
 
   <ItemDefinitionGroup>
-    <!-- Reproducible builds: no timestamps in the objects or the DLL. -->
+    <!-- Reproducible builds: no timestamps in the objects or the DLL, and no build folder: the DLL names its PDB
+         without a path, so the same sources build the same bytes wherever they're checked out. -->
     <ClCompile>
       <AdditionalOptions>/Brepro %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <Link>
-      <AdditionalOptions>/Brepro %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/Brepro /PDBALTPATH:%25_PDB%25 %(AdditionalOptions)</AdditionalOptions>
     </Link>
     <!-- Upstream deletes server.pdb after a Release build; keep it so CI can archive symbols. -->
     <PostBuildEvent>

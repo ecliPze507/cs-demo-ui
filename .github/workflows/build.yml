@@ -73,6 +73,12 @@ jobs:
             if ($deps -match '(?i)ws2_32|wsock32|winhttp|wininet|urlmon') { throw "$binary links a networking library" }
           }
 
+      - name: Check THIRD-PARTY-NOTICES.md is current
+        if: matrix.flavour == 'hud'
+        run: |
+          python -I tools\third_party.py notices --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
       - name: Build and run unit tests
         if: matrix.flavour == 'hud'
         run: |

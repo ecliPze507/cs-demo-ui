@@ -1,0 +1,107 @@
+name: weapons
+
+# Nightly: regenerates the weapon speed table from SteamDatabase/GameTracking-CS2 and proposes any change on the
+# weapons/update branch. Only data at least 3 days old is used, and only a change to the table itself counts.
+#
+# The pull request needs "Allow GitHub Actions to create and approve pull requests" (Settings > Actions > General).
+# Without it, an issue links the branch instead.
+
+on:
+  schedule:
+    - cron: '23 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: weapons
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh the weapon speed table
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write       # push the update branch
+      pull-requests: write  # open the pull request
+      issues: write         # or, failing that, an issue
+      actions: write        # start the build on the branch: pull requests opened by Actions don't start CI
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: weapons/update
+      HEADER: plugin/cs2-server-plugin/hud_weapon_speeds.generated.h
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: true  # this job pushes the update branch
+
+      - name: Pick the GameTracking-CS2 commit
+        id: source
+        run: |
+          set -euo pipefail
+          until=$(date -u -d '3 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          newest() {
+            gh api "repos/SteamDatabase/GameTracking-CS2/commits?path=$1&until=$until&per_page=1" \
+              --jq '.[0] | "\(.commit.committer.date) \(.sha)"'
+          }
+          pick=$( { newest game/csgo/pak01_dir/scripts/weapons.vdata; newest game/csgo/pak01_dir/scripts/items/items_game.txt; } | sort | tail -n 1)
+          sha=${pick#* }
+          echo "Newest weapon data at least 3 days old: $pick"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          echo "short=${sha:0:12}" >> "$GITHUB_OUTPUT"
+
+      - name: Regenerate
+        run: python3 -I tools/gen_weapon_speeds.py --commit "${{ steps.source.outputs.sha }}"
+
+      - name: Compare
+        id: compare
+        run: |
+          # The lines naming the source commit change with every new commit; only the table counts.
+          if diff -q <(git show "HEAD:$HEADER" | grep -v 'GameTracking-CS2') <(grep -v 'GameTracking-CS2' "$HEADER") > /dev/null; then
+            echo "The table is unchanged."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git diff -- "$HEADER"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Propose the update
+        if: steps.compare.outputs.changed == 'true'
+        env:
+          SHA: ${{ steps.source.outputs.sha }}
+          SHORT: ${{ steps.source.outputs.short }}
+        run: |
+          set -euo pipefail
+          title="Weapon speed table: update from GameTracking-CS2@$SHORT"
+          git switch -c "$BRANCH"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -am "chore(weapons): regenerate the speed table from GameTracking-CS2@$SHORT"
+          git push -q --force origin "$BRANCH"
+          gh workflow run build.yml --ref "$BRANCH"
+
+          {
+            echo "The nightly check regenerated \`$HEADER\` from [GameTracking-CS2@$SHORT](https://github.com/SteamDatabase/GameTracking-CS2/commit/$SHA), the newest change to the weapon data that's at least 3 days old."
+            echo
+            echo "The build workflow was started on \`$BRANCH\`; merge once it passes."
+            echo
+            echo '```diff'
+            git diff HEAD~1 -- "$HEADER" | head -c 60000
+            echo '```'
+          } > body.md
+
+          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number --jq '.[].number')" ]; then
+            gh pr edit "$BRANCH" --title "$title" --body-file body.md
+          elif gh pr create --head "$BRANCH" --base main --title "$title" --body-file body.md; then
+            :
+          else
+            echo "::warning::Actions may not open pull requests in this repository; opening an issue instead."
+            { echo "Open a pull request from \`$BRANCH\`: https://github.com/$GITHUB_REPOSITORY/compare/main...$BRANCH"; echo; cat body.md; } > issue.md
+            number=$(gh issue list --state open --search 'in:title "Weapon speed table: update"' --json number --jq '.[0].number // empty')
+            if [ -n "$number" ]; then
+              gh issue edit "$number" --title "$title" --body-file issue.md
+            else
+              gh issue create --title "$title" --body-file issue.md
+            fi
+          fi

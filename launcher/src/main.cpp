@@ -383,9 +383,11 @@ int Run(int argc, wchar_t** argv) {
         return options.help ? 0 : 1;
     }
     if (options.version) {
+        Say("cs-demo-ui " HUD_VERSION);
         Say(std::string("hud-launcher accepts server.dll with SHA-256 ") + HUD_PLUGIN_SHA256);
         return 0;
     }
+    Say("cs-demo-ui " HUD_VERSION);
     if (IsCurrentProcessElevated()) {
         Say("Error: don't run hud-launcher as administrator. Start it normally.");
         return 1;

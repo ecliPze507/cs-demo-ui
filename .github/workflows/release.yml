@@ -1,0 +1,178 @@
+name: release
+
+# Builds a release and saves it as a DRAFT on GitHub; a person reviews and publishes it.
+#
+#   git tag v1.0.0 && git push origin v1.0.0          # release from a tag
+#   gh workflow run release.yml -f version=1.0.0-rc.1  # or from the current main; the tag is made on publishing
+#
+# The build runs twice, in two folders, and the binaries must match byte for byte. Attestations need a public
+# repository (GitHub offers them for private ones only on Enterprise Cloud), so they start once this one is public.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version without the v, e.g. 1.0.0 or 1.0.0-rc.1'
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Build and draft the release
+    runs-on: windows-latest
+    permissions:
+      contents: write      # create the draft release
+      id-token: write      # sign attestations
+      attestations: write  # store them
+    steps:
+      - name: Version
+        id: version
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          $tag = if ($env:GITHUB_EVENT_NAME -eq 'push') { $env:GITHUB_REF_NAME } else { "v$env:INPUT_VERSION" }
+          if ($tag -notmatch '^v(\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?)$') { throw "'$tag' isn't v<x.y.z> or v<x.y.z-suffix>" }
+          $version = $Matches[1]
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "prerelease=$(($version -match '-').ToString().ToLower())" >> $env:GITHUB_OUTPUT
+          "Releasing $version ($tag)"
+
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: a
+          submodules: recursive
+          persist-credentials: false
+
+      # A second copy at a different depth: the binaries must not depend on where they're built.
+      - name: Checkout again, elsewhere
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: second/build/copy
+          submodules: recursive
+          persist-credentials: false
+
+      - name: Find MSBuild
+        run: |
+          Write-Output "Runner image: $env:ImageOS $env:ImageVersion"
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\amd64\MSBuild.exe' | Select-Object -First 1
+          $vs = & $vswhere -latest -property installationPath
+          if (-not $msbuild) { throw 'MSBuild not found' }
+          "MSBUILD=$msbuild" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "VS_INSTALL=$vs" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+
+      - name: Build
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          foreach ($tree in 'a', 'second\build\copy') {
+            & $env:MSBUILD "$tree\plugin\cs2-server-plugin.sln" -p:Configuration=Release -p:Platform=x64 -m -v:minimal -nologo
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & $env:MSBUILD "$tree\launcher\launcher.vcxproj" -p:Configuration=Release -p:Platform=x64 "-p:HudVersion=$env:VERSION" -m -v:minimal -nologo
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          }
+
+      - name: Check both builds match
+        run: |
+          $mismatch = $false
+          foreach ($file in 'plugin-hud-Release\server.dll', 'launcher-Release\hud-launcher.exe') {
+            $first = (Get-FileHash "a\out\$file").Hash
+            $second = (Get-FileHash "second\build\copy\out\$file").Hash
+            "$file`n  $first`n  $second"
+            if ($first -ne $second) { $mismatch = $true }
+          }
+          if ($mismatch) { throw 'The two builds differ: something in the binaries depends on the build folder' }
+
+      - name: Run unit tests
+        working-directory: a
+        run: |
+          & $env:MSBUILD tests\tests.vcxproj -p:Configuration=Release -p:Platform=x64 -m -v:minimal -nologo
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & out\tests-Release\hud_tests.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      # Safety invariant: neither binary opens a socket, so neither may link a networking library.
+      - name: Check imports
+        working-directory: a
+        run: |
+          $dumpbin = Get-ChildItem "$env:VS_INSTALL\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          foreach ($binary in 'out\plugin-hud-Release\server.dll', 'out\launcher-Release\hud-launcher.exe') {
+            $deps = & $dumpbin.FullName /nologo /dependents $binary
+            $deps
+            if ($deps -match '(?i)ws2_32|wsock32|winhttp|wininet|urlmon') { throw "$binary links a networking library" }
+          }
+
+      - name: Package
+        working-directory: a
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          ATTESTED: ${{ !github.event.repository.private }}
+        run: |
+          python -I tools\third_party.py notices --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $attested = $env:ATTESTED -eq 'true'
+          & tools\package_release.ps1 -Version $env:VERSION -Out "$env:GITHUB_WORKSPACE\dist" -NotesPath "$env:GITHUB_WORKSPACE\release-notes.md" -Attested:$attested
+
+      - name: Attest build provenance
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            dist/*.zip
+            a/out/plugin-hud-Release/server.dll
+            a/out/launcher-Release/hud-launcher.exe
+
+      - name: Attest SBOM
+        if: ${{ !github.event.repository.private }}
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          sbom-path: dist/cs-demo-ui-${{ steps.version.outputs.version }}.cdx.json
+          subject-path: |
+            dist/cs-demo-ui-${{ steps.version.outputs.version }}-windows-x64.zip
+            a/out/plugin-hud-Release/server.dll
+            a/out/launcher-Release/hud-launcher.exe
+
+      - name: Keep the files with the run
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ steps.version.outputs.version }}
+          path: |
+            dist/
+            release-notes.md
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Draft the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PRERELEASE: ${{ steps.version.outputs.prerelease }}
+        run: |
+          $files = (Get-ChildItem dist -File).FullName
+          $existing = gh release view $env:TAG --json isDraft --jq .isDraft 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            if ($existing -ne 'true') { throw "$env:TAG is already published; make a new version instead" }
+            gh release upload $env:TAG @files --clobber
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            gh release edit $env:TAG --notes-file release-notes.md
+          } else {
+            $flags = @('--draft', '--title', "cs-demo-ui $env:VERSION", '--notes-file', 'release-notes.md')
+            # A pushed tag must exist already; a manual run's tag is created on this commit when the draft is published.
+            $flags += if ($env:GITHUB_EVENT_NAME -eq 'push') { @('--verify-tag') } else { @('--target', $env:GITHUB_SHA) }
+            if ($env:PRERELEASE -eq 'true') { $flags += '--prerelease' }
+            gh release create $env:TAG @files @flags
+          }
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "Draft: $(gh release view $env:TAG --json url --jq .url)"

@@ -1,0 +1,51 @@
+# Code signing and release integrity
+
+**Releases aren't code-signed yet,** so Windows SmartScreen may warn the first time `hud-launcher.exe` runs. Until they are, every release can be checked against its checksums, and once the repository is public, against GitHub build attestations.
+
+## How releases are built
+
+- **Only GitHub Actions builds release files,** from a version tag, in [`release.yml`](../.github/workflows/release.yml). A locally built binary is never published.
+- **Every input is pinned:** each Action by commit, each submodule by commit, and all of them at least 3 days old when adopted.
+- **Every build runs twice,** in two different folders, and must produce byte-identical `server.dll` and `hud-launcher.exe`. Nothing in them depends on the machine or the folder, so the same tag built with the same compiler gives the same bytes.
+- **Each release says what built it:** the commit, the runner image, the MSVC and Windows SDK versions, and the hashes of both binaries.
+- **Releases start as drafts.** A person reviews and publishes each one.
+
+## Checking a download
+
+- **Checksums:** `SHA256SUMS.txt` lists every file on the release page.
+- **The launcher's own check:** `hud-launcher --version` prints the SHA-256 of the one `server.dll` it accepts. It refuses to install any other.
+- **Attestations** (public repository only; GitHub doesn't offer them for private repositories on personal plans):
+
+  ```bash
+  gh attestation verify server.dll -R kauffinger/cs-demo-ui
+  gh attestation verify hud-launcher.exe -R kauffinger/cs-demo-ui
+  gh attestation verify cs-demo-ui-1.0.0-windows-x64.zip -R kauffinger/cs-demo-ui
+  ```
+
+  The SBOM, listing the third-party code inside, is attested to the binaries too: add `--predicate-type https://cyclonedx.org/bom`.
+
+## Code signing plan
+
+After v1.0 the project will apply to the [SignPath Foundation](https://signpath.org) for free code signing.
+
+- **Disclosure:** `server.dll` is built against Valve's Source 2 SDK headers, which are not open source (see [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md)). The application will say so up front.
+- **If the DLL can't be signed,** only `hud-launcher.exe` will be.
+- **If neither can,** releases stay unsigned and attested.
+
+Once signing is in place, this page will carry SignPath's required statement and the signing roles:
+
+- Free code signing provided by SignPath.io, certificate by SignPath Foundation.
+- Committers, reviewers and approvers: Konstantin Auffinger (kauffinger).
+- Every signing request is approved by hand.
+
+## Privacy
+
+This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it. Neither `hud-launcher.exe` nor `server.dll` links a networking library, and CI checks this on every build.
+
+It writes only these local files:
+
+- `%LOCALAPPDATA%\cs-demo-ui\sessions\`: a journal while a session runs, deleted afterwards.
+- `game\csgo\cs_demo_ui\`: the plugin, removed when CS2 closes.
+- `game\bin\win64\csdm.log`: the plugin's log.
+- `game\csgo\cfg\csdm_settings.json`: the panel's position and visibility.
+- `hud-ticks.csv` and `hud-players.csv` next to `cs2.exe`, only when per-tick logging is switched on.

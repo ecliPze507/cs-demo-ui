@@ -43,16 +43,31 @@ out/tests-Release/hud_tests.exe
 
 ## Tools
 
-- **Weapon max speeds** come from CS2's own weapon data. Regenerate the table after a CS2 update, from a GameTracking-CS2 commit at least 3 days old:
+- **Weapon max speeds** come from CS2's own weapon data. [`weapons.yml`](.github/workflows/weapons.yml) checks every night and proposes an update on the `weapons/update` branch when the table changes. By hand, from a GameTracking-CS2 commit at least 3 days old:
 
   ```bash
   python -I tools/gen_weapon_speeds.py --commit <GameTracking-CS2 sha>
   ```
 
+- **Third-party code:** [`tools/third_party.py`](tools/third_party.py) lists what's inside the binaries. It writes `THIRD-PARTY-NOTICES.md`, which CI checks is current, and each release's SBOM.
+
 - **Per-tick logs:** start the game with the environment variable `HUD_CSV=1`, or set `hud_csv 1` in the console. The plugin then writes `hud-ticks.csv` (the spectated player) and `hud-players.csv` (every player) next to `cs2.exe`. `tools/analyze_hud_csv.py` summarises them for tests T1 and T4.
 - **Replaying a run offline:** `out/tests-Release/hud_tests.exe --replay [--spikes] hud-ticks.csv` feeds a logged run's inputs through the speed tracker with the networked velocity hidden, and scores it against that velocity. This tunes the position fallback without starting CS2.
 - **[`tools/testbench.ps1`](tools/testbench.ps1)** installs a local build into a *separate copy* of CS2, plays a demo with `-insecure`, collects the logs and removes everything afterwards. It refuses to touch Steam's own install.
 - **[`tools/launcher_safety.ps1`](tools/launcher_safety.ps1)** runs the launcher's safety tests S1–S3 against that copy.
+
+## Releasing
+
+Only [`release.yml`](.github/workflows/release.yml) builds release files, never a local machine:
+
+```bash
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+Or, for a draft from the current `main` whose tag is made on publishing: `gh workflow run release.yml -f version=1.0.0-rc.1`.
+
+The workflow builds twice in two folders and requires identical binaries. It then runs the tests and packages the zip, symbols, SBOM and `SHA256SUMS.txt`, attests them (public repository only), and saves a **draft** release. Review the draft, then publish it on GitHub. [docs/code-signing.md](docs/code-signing.md) explains how a download can be checked.
 
 ## Never
 

@@ -17,6 +17,8 @@ git subtree pull --prefix=plugin ../upstream/cs-demo-manager split/cs2-server-pl
 
 Then update `.gitmodules` if upstream added or moved submodules, since the split doesn't carry `.gitmodules`.
 
+Finally, set `UPSTREAM_COMMIT` in `tools/third_party.py` to the new upstream commit, and run `python -I tools/third_party.py notices`. CI fails until `THIRD-PARTY-NOTICES.md` is current.
+
 ## Rules that keep rebases cheap
 
 - New code goes in new `hud_*` files; build settings go in `hud.props`.
