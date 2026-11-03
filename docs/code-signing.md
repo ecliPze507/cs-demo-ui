@@ -24,6 +24,8 @@
 
   The SBOM, listing the third-party code inside, is attested to the binaries too: add `--predicate-type https://cyclonedx.org/bom`.
 
+- **Rebuilding it yourself:** check out the release's commit with its submodules and build it from clean (see the README) with the MSVC and Windows SDK versions in its notes. Pass `-p:HudVersion=<version>` to the launcher build. You get the same `server.dll` and `hud-launcher.exe`, byte for byte. This was checked on 3 Nov 2026: a local Build Tools install matched the CI build exactly. Incremental builds can differ in the build-hash fields, so start from a clean `out\` folder.
+
 ## Code signing plan
 
 After v1.0 the project will apply to the [SignPath Foundation](https://signpath.org) for free code signing.
