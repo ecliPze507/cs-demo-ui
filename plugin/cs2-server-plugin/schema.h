@@ -1,5 +1,7 @@
 #pragma once
 
+#include "hud_schema_fields.h"
+
 // Fields of the game's classes, looked up by name in the client schema so the offsets follow game updates. The enum of
 // ids and the lookup table are both generated from this list so they can't get out of order.
 #define SCHEMA_FIELDS(X)                                                                        \
@@ -18,7 +20,8 @@
     X(TEAM_NUM, "CBaseEntity", "m_iTeamNum", true)                                              \
     X(PAWN_IS_ALIVE, "CCSPlayerController", "m_bPawnIsAlive", true)                             \
     X(GAME_SCENE_NODE, "CBaseEntity", "m_pGameSceneNode", true)                                 \
-    X(SCENE_NODE_ABS_ORIGIN, "CGameSceneNode", "m_vecAbsOrigin", true)
+    X(SCENE_NODE_ABS_ORIGIN, "CGameSceneNode", "m_vecAbsOrigin", true)                          \
+    HUD_SCHEMA_FIELDS(X)
 
 enum SchemaFieldId {
 #define SCHEMA_FIELD_ID(id, className, fieldName, isOptional) FIELD_##id,

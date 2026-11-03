@@ -6,6 +6,9 @@
 #include <thread>
 
 #include "hud_frame_stage.h"
+#ifdef HUD_MINIMAL
+#include "hud_state.h"
+#endif
 #include "log.h"
 #include "memory.h"
 #include "plugin.h"
@@ -67,6 +70,13 @@ static void HudFrameStageNotify(void* thisptr, ClientFrameStage_t stage) {
     }
 
     NewFrameStageNotify(thisptr, stage);
+
+#ifdef HUD_MINIMAL
+    // cs-demo-ui data layer; not part of the #1458 fix sent upstream.
+    if (stage == ClientFrameStage_t::FRAME_START) {
+        HudOnFrameStart();
+    }
+#endif
 }
 
 bool TryInstallFrameHook(const char* site, int frameStageNotifyVtableIndex) {

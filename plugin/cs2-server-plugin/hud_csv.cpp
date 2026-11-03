@@ -1,0 +1,183 @@
+#include "hud_csv.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "hud_state.h"
+#include "hud_weapon.h"
+#include "icvar.h"
+#include "log.h"
+
+constexpr const char* kCsvFileName = "hud-ticks.csv";
+constexpr const char* kProbeFileName = "hud-players.csv";
+constexpr int kFlushEveryRows = 32;
+
+static bool isEnabled = false;
+static bool hasCheckedEnvironment = false;
+static FILE* file = NULL;
+static FILE* probeFile = NULL;
+static int lastWrittenTick = -1;
+static int lastProbedTick = -1;
+static int rowsSinceFlush = 0;
+static int probeRowsSinceFlush = 0;
+
+static void SetHudCsvEnabled(bool enabled) {
+    isEnabled = enabled;
+    if (!enabled) {
+        if (file != NULL) {
+            fclose(file);
+            file = NULL;
+        }
+        if (probeFile != NULL) {
+            fclose(probeFile);
+            probeFile = NULL;
+        }
+        Log("HUD CSV: closed");
+    }
+}
+
+static void OnHudCsvChanged(CConVar<bool>* convar, CSplitScreenSlot slot, const bool* newValue, const bool* oldValue) {
+    SetHudCsvEnabled(*newValue);
+    Log("HUD CSV %s", *newValue ? "enabled" : "disabled");
+}
+
+static CConVar<bool> hud_csv("hud_csv", FCVAR_RELEASE,
+                             "Writes what the HUD reads, one row per demo tick, to hud-ticks.csv next to cs2.exe. 1 to "
+                             "enable.",
+                             false, OnHudCsvChanged);
+
+static bool OpenFile() {
+    if (file != NULL) {
+        return true;
+    }
+
+    file = fopen(kCsvFileName, "w");
+    if (file == NULL) {
+        Log("HUD CSV: %s can't be opened", kCsvFileName);
+        isEnabled = false;
+        return false;
+    }
+
+    fputs(
+        "demo_tick,paused,timescale,skipping,steamid,controller,pawn,alive,x,y,z,sim_time,interp_frame,"
+        "server_vx,server_vy,server_vz,client_vx,client_vy,client_vz,abs_vx,abs_vy,abs_vz,"
+        "speed_networked,speed_delta,speed,speed_source,networked_trusted,"
+        "weapon_def,weapon_class,weapon_known,weapon_category,weapon_mode,is_scoped,mode_index,max_speed,threshold,"
+        "shows_threshold,above_threshold,accuracy_penalty,velocity_modifier,buttons\n",
+        file);
+    Log("HUD CSV: writing %s", kCsvFileName);
+    return true;
+}
+
+void HudCsvOnFrameStart() {
+    if (!hasCheckedEnvironment) {
+        hasCheckedEnvironment = true;
+        const char* value = getenv("HUD_CSV");
+        if (value != NULL && strcmp(value, "1") == 0) {
+            SetHudCsvEnabled(true);
+            Log("HUD CSV enabled by HUD_CSV=1");
+        }
+    }
+}
+
+static void WriteVector(bool has, const float* v) {
+    if (has) {
+        fprintf(file, ",%.3f,%.3f,%.3f", v[0], v[1], v[2]);
+    } else {
+        fputs(",,,", file);
+    }
+}
+
+static void WriteOptionalFloat(bool has, float value) {
+    if (has) {
+        fprintf(file, ",%.4f", value);
+    } else {
+        fputs(",", file);
+    }
+}
+
+void HudCsvWriteRow(const HudSnapshot& s) {
+    if (!isEnabled || !s.isValid || s.tick == lastWrittenTick || !OpenFile()) {
+        return;
+    }
+    lastWrittenTick = s.tick;
+
+    fprintf(file, "%d,%d,%.3f,%d,%llu,%d,%d,%d,%.3f,%.3f,%.3f", s.tick, s.isPaused, s.timeScale, s.isSkipping,
+            (unsigned long long)s.steamId, s.controllerIndex, s.pawnIndex, s.isAlive, s.position[0], s.position[1],
+            s.position[2]);
+    WriteOptionalFloat(s.hasSimulationTime, s.simulationTime);
+    fprintf(file, ",%d", s.interpolationFrame);
+    WriteVector(s.hasServerVelocity, s.serverVelocity);
+    WriteVector(s.hasClientVelocity, s.clientVelocity);
+    WriteVector(s.hasAbsVelocity, s.absVelocity);
+    WriteOptionalFloat(s.velocity.networkedSpeed >= 0.f, s.velocity.networkedSpeed);
+    WriteOptionalFloat(s.velocity.deltaSpeed >= 0.f, s.velocity.deltaSpeed);
+    fprintf(file, ",%.3f,%s,%d", s.velocity.speed, HudSpeedSourceName(s.velocity.source), s.velocity.isNetworkedTrusted);
+    fprintf(file, ",%d,%s,%d,%s,%d,%d,%d", s.weaponDefinitionIndex, s.weaponClassName != nullptr ? s.weaponClassName : "",
+            s.isWeaponKnown, HudWeaponCategoryName(s.weaponCategory), s.weaponMode, s.isScoped, s.modeIndex);
+    WriteOptionalFloat(s.isWeaponKnown, s.maxSpeed);
+    WriteOptionalFloat(s.isWeaponKnown, s.threshold);
+    fprintf(file, ",%d,%d", s.showsThreshold, s.isWeaponKnown && s.velocity.speed > s.threshold);
+    WriteOptionalFloat(s.hasAccuracyPenalty, s.accuracyPenalty);
+    WriteOptionalFloat(s.hasVelocityModifier, s.velocityModifier);
+    fprintf(file, ",%llu\n", (unsigned long long)s.buttons);
+
+    if (++rowsSinceFlush >= kFlushEveryRows) {
+        rowsSinceFlush = 0;
+        fflush(file);
+    }
+}
+
+bool HudCsvIsProbing(int tick) {
+    if (!isEnabled || tick == lastProbedTick) {
+        return false;
+    }
+
+    if (probeFile == NULL) {
+        probeFile = fopen(kProbeFileName, "w");
+        if (probeFile == NULL) {
+            Log("HUD CSV: %s can't be opened", kProbeFileName);
+            return false;
+        }
+        fputs("demo_tick,steamid,pawn,x,y,z,server_vx,server_vy,server_vz,interp_frame,weapon_class,weapon_mode,"
+              "is_scoped\n",
+              probeFile);
+        Log("HUD CSV: writing %s", kProbeFileName);
+    }
+
+    lastProbedTick = tick;
+    return true;
+}
+
+void HudCsvWriteProbeRow(const HudProbeRow& row) {
+    if (probeFile == NULL) {
+        return;
+    }
+
+    fprintf(probeFile, "%d,%llu,%d,%.3f,%.3f,%.3f", row.tick, (unsigned long long)row.steamId, row.pawnIndex,
+            row.position[0], row.position[1], row.position[2]);
+    if (row.hasServerVelocity) {
+        fprintf(probeFile, ",%.3f,%.3f,%.3f", row.serverVelocity[0], row.serverVelocity[1], row.serverVelocity[2]);
+    } else {
+        fputs(",,,", probeFile);
+    }
+    fprintf(probeFile, ",%d,%s,%d,%d\n", row.interpolationFrame,
+            row.weaponClassName != nullptr ? row.weaponClassName : "", row.weaponMode, row.isScoped);
+
+    if (++probeRowsSinceFlush >= kFlushEveryRows * 10) {
+        probeRowsSinceFlush = 0;
+        fflush(probeFile);
+    }
+}
+
+void HudCsvOnDemoStopped() {
+    lastWrittenTick = -1;
+    lastProbedTick = -1;
+    if (file != NULL) {
+        fflush(file);
+    }
+    if (probeFile != NULL) {
+        fflush(probeFile);
+    }
+}

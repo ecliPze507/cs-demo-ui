@@ -55,6 +55,11 @@
     <ClCompile Include="test_main.cpp" />
     <ClCompile Include="test_maths.cpp" />
     <ClCompile Include="test_frame_stage.cpp" />
+    <ClCompile Include="test_velocity.cpp" />
+    <ClCompile Include="test_weapon.cpp" />
+    <!-- Plugin units with no SDK dependency. -->
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_velocity.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_weapon.cpp" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>

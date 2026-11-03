@@ -20,7 +20,12 @@ param(
     [switch]$CleanupOnly,
     # Turn the buttons overlay on through the plugin's settings file in the copy, since the developer console may be
     # off (con_enable lives in Steam's per-account config, shared with the main install, so don't change it).
-    [switch]$ButtonsOverlay
+    [switch]$ButtonsOverlay,
+    # HUD build only: write hud-ticks.csv (copied to testbench-runN.csv), keep playing this long after playback starts,
+    # and run these console commands once the demo starts (e.g. "demo_gototick 20000;demo_timescale 2").
+    [switch]$Csv,
+    [int]$PlaySeconds = 0,
+    [string]$Exec = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -92,6 +97,13 @@ for ($run = 1; $run -le $Runs; $run++) {
     [IO.File]::WriteAllText($gameinfo, $raw.Insert($m.Index, "$($m.Groups[1].Value)Game`tcsgo/csdm`r`n"), (New-Object Text.UTF8Encoding($false)))
     Remove-Item $log -ErrorAction SilentlyContinue
 
+    $csvPath = Join-Path (Split-Path $exe) 'hud-ticks.csv'
+    $probePath = Join-Path (Split-Path $exe) 'hud-players.csv'
+    Remove-Item $csvPath, $probePath -ErrorAction SilentlyContinue
+    # Inherited by the game process only for this launch.
+    $env:HUD_CSV = if ($Csv) { '1' } else { '' }
+    $env:HUD_DEV_EXEC = $Exec
+
     $start = Get-Date
     Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList @('-insecure', '-novid', '-sw', '-width', '1280', '-height', '720', '+playdemo', "`"$Demo`"")
     Start-Sleep 3
@@ -112,6 +124,11 @@ for ($run = 1; $run -le $Runs; $run++) {
         }
         Start-Sleep -Milliseconds 500
     }
+    Remove-Item Env:HUD_CSV, Env:HUD_DEV_EXEC -ErrorAction SilentlyContinue
+    if ($PlaySeconds -gt 0 -and $started) {
+        $until = (Get-Date).AddSeconds($PlaySeconds)
+        while ((Get-Date) -lt $until -and (Get-TestCs2)) { Start-Sleep 1 }
+    }
     $alive = [bool](Get-TestCs2)
     Copy-Item $log (Join-Path $GameRoot "testbench-run$run.log") -ErrorAction SilentlyContinue
 
@@ -122,6 +139,9 @@ for ($run = 1; $run -le $Runs; $run++) {
 
     $clean = Remove-Plugin $originalHash
     Remove-Item $stateFile -Confirm:$false
+    # The CSV is complete only once the game is closed (it flushes every 32 rows).
+    if (Test-Path $csvPath) { Move-Item $csvPath (Join-Path $GameRoot "testbench-run$run.csv") -Force }
+    if (Test-Path $probePath) { Move-Item $probePath (Join-Path $GameRoot "testbench-run$run-players.csv") -Force }
     $line = "run $run`: hooked=$([bool]$hooked) via=$site after=${hooked}s playback=$([bool]$started) alive=$alive clean=$clean"
     $line
     $results += [pscustomobject]@{ Hooked = [bool]$hooked; Clean = $clean }

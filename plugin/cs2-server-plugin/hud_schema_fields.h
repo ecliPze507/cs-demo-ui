@@ -1,0 +1,26 @@
+#pragma once
+
+// cs-demo-ui fields, appended to SCHEMA_FIELDS in schema.h. All optional: a field a CS2 update renames turns off the
+// value that needs it (logged), never the upstream overlay.
+//
+// Names checked against cs2-dumper's client_dll.hpp and GameTracking-CS2's network dump (build 14193).
+#define HUD_SCHEMA_FIELDS(X)                                                                      \
+    X(HUD_SERVER_VELOCITY, "CBaseEntity", "m_vecServerVelocity", true)                            \
+    X(HUD_CLIENT_VELOCITY, "CBaseEntity", "m_vecVelocity", true)                                  \
+    X(HUD_ABS_VELOCITY, "CBaseEntity", "m_vecAbsVelocity", true)                                  \
+    X(HUD_SIMULATION_TIME, "CBaseEntity", "m_flSimulationTime", true)                             \
+    X(HUD_INTERPOLATION_FRAME, "CBaseEntity", "m_ubInterpolationFrame", true)                     \
+    X(HUD_LIFE_STATE, "CBaseEntity", "m_lifeState", true)                                         \
+    X(HUD_VELOCITY_VECTOR_X, "CNetworkVelocityVector", "m_vecX", true)                            \
+    X(HUD_VELOCITY_VECTOR_Y, "CNetworkVelocityVector", "m_vecY", true)                            \
+    X(HUD_VELOCITY_VECTOR_Z, "CNetworkVelocityVector", "m_vecZ", true)                            \
+    X(HUD_QUANTIZED_FLOAT_VALUE, "CNetworkedQuantizedFloat", "m_Value", true)                     \
+    X(HUD_WEAPON_SERVICES, "CBasePlayerPawn", "m_pWeaponServices", true)                          \
+    X(HUD_ACTIVE_WEAPON, "CPlayer_WeaponServices", "m_hActiveWeapon", true)                       \
+    X(HUD_ATTRIBUTE_MANAGER, "CEconEntity", "m_AttributeManager", true)                           \
+    X(HUD_ATTRIBUTE_ITEM, "CAttributeContainer", "m_Item", true)                                  \
+    X(HUD_ITEM_DEFINITION_INDEX, "CEconItemView", "m_iItemDefinitionIndex", true)                 \
+    X(HUD_WEAPON_MODE, "CCSWeaponBase", "m_weaponMode", true)                                     \
+    X(HUD_ACCURACY_PENALTY, "CCSWeaponBase", "m_fAccuracyPenalty", true)                          \
+    X(HUD_IS_SCOPED, "CCSPlayerPawn", "m_bIsScoped", true)                                        \
+    X(HUD_VELOCITY_MODIFIER, "CCSPlayerPawn", "m_flVelocityModifier", true)

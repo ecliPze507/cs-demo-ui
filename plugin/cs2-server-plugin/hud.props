@@ -50,5 +50,10 @@ if exist *.lib del *.lib</Command>
     <ClCompile Remove="websocket.cpp" />
     <ClCompile Remove="deps\easywsclient\easywsclient.cpp" />
     <ClCompile Include="hud_websocket_stub.cpp" />
+    <!-- Data layer (M2): spectated player's speed, weapon, scope; per-tick CSV. -->
+    <ClCompile Include="hud_velocity.cpp" />
+    <ClCompile Include="hud_weapon.cpp" />
+    <ClCompile Include="hud_state.cpp" />
+    <ClCompile Include="hud_csv.cpp" />
   </ItemGroup>
 </Project>

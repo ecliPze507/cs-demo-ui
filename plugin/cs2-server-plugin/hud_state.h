@@ -1,0 +1,56 @@
+#pragma once
+
+#include <cstdint>
+
+#include "hud_velocity.h"
+#include "hud_weapon_types.h"
+
+// What the HUD knows about the spectated player this frame. Filled on the game thread by HudOnFrameStart; the HUD
+// panel (M3) and the CSV logger read it.
+struct HudSnapshot {
+    bool isValid = false;  // a demo plays and someone is spectated
+    int tick = -1;
+    bool isPaused = false;
+    float timeScale = 1.f;
+    bool isSkipping = false;
+
+    uint64_t steamId = 0;
+    int controllerIndex = 0;
+    int pawnIndex = 0;
+    bool isAlive = false;
+
+    float position[3] = {};
+    bool hasSimulationTime = false;
+    float simulationTime = 0.f;
+    int interpolationFrame = -1;
+
+    bool hasServerVelocity = false;
+    float serverVelocity[3] = {};
+    bool hasClientVelocity = false;
+    float clientVelocity[3] = {};
+    bool hasAbsVelocity = false;
+    float absVelocity[3] = {};
+    HudVelocityResult velocity;
+
+    int weaponDefinitionIndex = -1;
+    const char* weaponClassName = nullptr;  // from the table, or the entity's designer name
+    bool isWeaponKnown = false;              // found in the generated table
+    HudWeaponCategory weaponCategory = HudWeaponCategory::Other;
+    int weaponMode = -1;
+    int isScoped = -1;  // -1 unknown
+    int modeIndex = 0;
+    float maxSpeed = 0.f;
+    float threshold = 0.f;
+    bool showsThreshold = false;
+    bool hasAccuracyPenalty = false;
+    float accuracyPenalty = 0.f;
+    bool hasVelocityModifier = false;
+    float velocityModifier = 0.f;
+
+    uint64_t buttons = 0;
+};
+
+// Game thread, after the frame hook's FRAME_START work (hud_hook_bootstrap.cpp).
+void HudOnFrameStart();
+
+const HudSnapshot& GetHudSnapshot();

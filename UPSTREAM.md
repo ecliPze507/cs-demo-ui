@@ -33,10 +33,12 @@ Keep this list current. These are the places a `git subtree pull` can conflict.
 | `main.cpp` | `#ifndef HUD_MINIMAL` around the forced `demo_ui_mode 0` and `sv_cheats 1` |
 | `main.cpp` | #1458: `Connect` starts `StartFrameHookPolling`, `Shutdown` stops it. `NewClientFullyConnect` only calls `TryInstallFrameHook`; its old setup moved to `OnFrameHookFirstFrame` |
 | `Makefile` | `hud_hook_bootstrap.cpp` added to `SRC_FILES` (Linux build untested) |
+| `schema.h` | `#include "hud_schema_fields.h"` and `HUD_SCHEMA_FIELDS(X)` appended to `SCHEMA_FIELDS`; all HUD fields are optional |
+| `player_controllers.cpp` | `SPECTATED_PLAYER_REFRESH_FRAMES` is 1 under `HUD_MINIMAL` (8 upstream) |
 
 The Linux `Makefile` doesn't know `HUD_MINIMAL` yet (v1.1).
 
-The #1458 fix (`hud_hook_bootstrap.cpp`, `hud_frame_stage.h` and the `main.cpp` change) is meant to go upstream as a PR (M7).
+The #1458 fix (`hud_hook_bootstrap.cpp`, `hud_frame_stage.h` and the `main.cpp` change) is meant to go upstream as a PR (M7). Leave out the `#ifdef HUD_MINIMAL` call to `HudOnFrameStart` in `hud_hook_bootstrap.cpp`, which belongs to this fork.
 
 ## Release age
 

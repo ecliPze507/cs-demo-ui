@@ -13,7 +13,12 @@
 // Resolving the spectated player walks the controllers with a syscall per step, too costly for every frame. It runs
 // every few frames and the overlays read the cached result, so they keep showing the previous player for up to this
 // many frames after a switch.
+#ifdef HUD_MINIMAL
+// cs-demo-ui: the HUD follows a spectator switch on the next frame, so the speed history never mixes two players.
+constexpr int SPECTATED_PLAYER_REFRESH_FRAMES = 1;
+#else
 constexpr int SPECTATED_PLAYER_REFRESH_FRAMES = 8;
+#endif
 // Starts at the threshold so the first frame resolves the player.
 static int framesSinceSpectatedPlayerRefresh = SPECTATED_PLAYER_REFRESH_FRAMES;
 static bool isSpectatingSomeone = false;

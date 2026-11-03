@@ -1,0 +1,431 @@
+#include "hud_state.h"
+
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <string>
+
+#include "entity2/entityidentity.h"
+#include "entity_system.h"
+#include "hud_csv.h"
+#include "hud_weapon.h"
+#include "log.h"
+#include "memory.h"
+#include "player_controllers.h"
+#include "plugin.h"
+#include "schema.h"
+#include "user_commands.h"
+
+// CNetworkedQuantizedFloat isn't in the client schema. The T1 raw dump (build 14193) shows each one holding its float
+// value at offset 0: m_vecServerVelocity read -144.30 at m_vecX (+0x10) and -5.98 at m_vecY (+0x18) while the pawn
+// moved at about that speed. Used only when the schema doesn't give the offset.
+constexpr int kQuantizedFloatValueFallbackOffset = 0;
+
+static HudSnapshot snapshot;
+static HudVelocityTracker velocityTracker;
+static bool wasPlayingDemo = false;
+static bool hasLoggedFields = false;
+static bool hasLoggedRawVelocity = false;
+
+template <typename T>
+static bool ReadAt(const void* base, int offset, T* out) {
+    if (base == NULL || offset < 0) {
+        return false;
+    }
+
+    const uint8_t* address = (const uint8_t*)base + offset;
+    if (!IsReadableMemory(address, sizeof(T))) {
+        return false;
+    }
+
+    memcpy(out, address, sizeof(T));
+    return true;
+}
+
+template <typename T>
+static bool ReadField(const void* base, SchemaFieldId field, T* out) {
+    return ReadAt(base, GetSchemaOffset(field), out);
+}
+
+static void LogHudFields() {
+    if (hasLoggedFields) {
+        return;
+    }
+    hasLoggedFields = true;
+
+    for (int i = FIELD_HUD_SERVER_VELOCITY; i < FIELD_COUNT; i++) {
+        SchemaFieldId field = (SchemaFieldId)i;
+        int offset = GetSchemaOffset(field);
+        if (offset == -1) {
+            Log("HUD schema: %s::%s not found", GetSchemaClassName(field), GetSchemaFieldName(field));
+        } else {
+            Log("HUD schema: %s::%s at %#x", GetSchemaClassName(field), GetSchemaFieldName(field), offset);
+        }
+    }
+}
+
+// A CNetworkVelocityVector holds three CNetworkedQuantizedFloat, each with its float value.
+static bool ReadNetworkVelocity(const uint8_t* pawn, SchemaFieldId field, float out[3]) {
+    int base = GetSchemaOffset(field);
+    int value = GetSchemaOffset(FIELD_HUD_QUANTIZED_FLOAT_VALUE);
+    if (value == -1) {
+        value = kQuantizedFloatValueFallbackOffset;
+    }
+    int axes[3] = {GetSchemaOffset(FIELD_HUD_VELOCITY_VECTOR_X), GetSchemaOffset(FIELD_HUD_VELOCITY_VECTOR_Y),
+                   GetSchemaOffset(FIELD_HUD_VELOCITY_VECTOR_Z)};
+    if (base == -1 || axes[0] == -1 || axes[1] == -1 || axes[2] == -1) {
+        return false;
+    }
+
+    for (int axis = 0; axis < 3; axis++) {
+        if (!ReadAt(pawn, base + axes[axis] + value, &out[axis])) {
+            return false;
+        }
+    }
+
+    return true;
+}
+
+// For test T1: the raw bytes of both velocity fields, logged once per demo while the target moves.
+static void LogRawVelocityOnce(const uint8_t* pawn, float deltaSpeed) {
+    if (hasLoggedRawVelocity || deltaSpeed < 100.f) {
+        return;
+    }
+    hasLoggedRawVelocity = true;
+
+    const SchemaFieldId fields[] = {FIELD_HUD_SERVER_VELOCITY, FIELD_HUD_CLIENT_VELOCITY};
+    for (SchemaFieldId field : fields) {
+        float raw[11];
+        if (!ReadAt(pawn, GetSchemaOffset(field), &raw)) {
+            continue;
+        }
+        Log("HUD T1 raw %s (delta speed %.1f): %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f",
+            GetSchemaFieldName(field), deltaSpeed, raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7],
+            raw[8], raw[9], raw[10]);
+    }
+}
+
+static CEntityIdentity* FindPawn(uint8_t* entitySystem, const CEntityIdentity* controller) {
+    // m_hPawn moves to the observer pawn while the player is dead, m_hPlayerPawn keeps the player's own pawn.
+    const SchemaFieldId pawnFields[] = {FIELD_CONTROLLER_PLAYER_PAWN, FIELD_CONTROLLER_PAWN};
+    for (SchemaFieldId pawnField : pawnFields) {
+        CEntityHandle handle;
+        if (!ReadField(controller->m_pInstance, pawnField, &handle) || !handle.IsValid()) {
+            continue;
+        }
+
+        CEntityIdentity* pawn = GetEntityIdentity(entitySystem, handle.GetEntryIndex());
+        if (pawn != NULL) {
+            return pawn;
+        }
+    }
+
+    return NULL;
+}
+
+static const char* ReadDesignerName(const CEntityIdentity* identity) {
+    const char* name = identity->GetClassname();
+    return IsReadableMemory(name, 1) ? name : NULL;
+}
+
+// Everything read from one player's pawn and active weapon.
+struct PawnReading {
+    const uint8_t* pawn = NULL;
+    int pawnIndex = 0;
+    bool isAlive = false;
+    float position[3] = {};
+    bool hasSimulationTime = false;
+    float simulationTime = 0.f;
+    int interpolationFrame = -1;
+    bool hasServerVelocity = false;
+    float serverVelocity[3] = {};
+    bool hasClientVelocity = false;
+    float clientVelocity[3] = {};
+    bool hasAbsVelocity = false;
+    float absVelocity[3] = {};
+    int isScoped = -1;
+    bool hasVelocityModifier = false;
+    float velocityModifier = 0.f;
+
+    int weaponDefinitionIndex = -1;
+    const char* designerName = NULL;
+    const HudWeaponSpeed* weapon = NULL;
+    int weaponMode = -1;
+    bool hasAccuracyPenalty = false;
+    float accuracyPenalty = 0.f;
+};
+
+static void ReadWeapon(uint8_t* entitySystem, PawnReading* reading) {
+    void* weaponServices = NULL;
+    if (!ReadField(reading->pawn, FIELD_HUD_WEAPON_SERVICES, &weaponServices) || !IsPlausiblePointer(weaponServices)) {
+        return;
+    }
+
+    CEntityHandle weaponHandle;
+    if (!ReadField(weaponServices, FIELD_HUD_ACTIVE_WEAPON, &weaponHandle) || !weaponHandle.IsValid()) {
+        return;
+    }
+
+    CEntityIdentity* weaponIdentity = GetEntityIdentity(entitySystem, weaponHandle.GetEntryIndex());
+    if (weaponIdentity == NULL) {
+        return;
+    }
+    const uint8_t* weapon = (const uint8_t*)weaponIdentity->m_pInstance;
+
+    int attributeManager = GetSchemaOffset(FIELD_HUD_ATTRIBUTE_MANAGER);
+    int item = GetSchemaOffset(FIELD_HUD_ATTRIBUTE_ITEM);
+    int definitionIndex = GetSchemaOffset(FIELD_HUD_ITEM_DEFINITION_INDEX);
+    uint16_t itemDefinitionIndex = 0;
+    if (attributeManager != -1 && item != -1 && definitionIndex != -1 &&
+        ReadAt(weapon, attributeManager + item + definitionIndex, &itemDefinitionIndex)) {
+        reading->weaponDefinitionIndex = itemDefinitionIndex;
+        reading->weapon = FindHudWeapon(itemDefinitionIndex);
+    }
+
+    reading->designerName = ReadDesignerName(weaponIdentity);
+    if (reading->weapon == NULL) {
+        reading->weapon = FindHudWeaponByClassName(reading->designerName);
+    }
+
+    int32_t weaponMode = 0;
+    if (ReadField(weapon, FIELD_HUD_WEAPON_MODE, &weaponMode) && (weaponMode == 0 || weaponMode == 1)) {
+        reading->weaponMode = weaponMode;
+    }
+    reading->hasAccuracyPenalty = ReadField(weapon, FIELD_HUD_ACCURACY_PENALTY, &reading->accuracyPenalty);
+}
+
+static bool ReadPawn(uint8_t* entitySystem, const CEntityIdentity* controller, PawnReading* reading) {
+    CEntityIdentity* pawnIdentity = FindPawn(entitySystem, controller);
+    if (pawnIdentity == NULL) {
+        return false;
+    }
+    reading->pawn = (const uint8_t*)pawnIdentity->m_pInstance;
+    reading->pawnIndex = pawnIdentity->GetEntityIndex().Get();
+
+    uint8_t lifeState = 0;
+    bool controllerAlive = true;
+    if (ReadField(reading->pawn, FIELD_HUD_LIFE_STATE, &lifeState)) {
+        reading->isAlive = lifeState == 0;
+    } else {
+        reading->isAlive =
+            !ReadField(controller->m_pInstance, FIELD_PAWN_IS_ALIVE, &controllerAlive) || controllerAlive;
+    }
+
+    const uint8_t* sceneNode = NULL;
+    if (!ReadField(reading->pawn, FIELD_GAME_SCENE_NODE, &sceneNode) || !IsPlausiblePointer(sceneNode) ||
+        !ReadField(sceneNode, FIELD_SCENE_NODE_ABS_ORIGIN, &reading->position)) {
+        return false;
+    }
+
+    reading->hasSimulationTime = ReadField(reading->pawn, FIELD_HUD_SIMULATION_TIME, &reading->simulationTime);
+    uint8_t interpolationFrame = 0;
+    reading->interpolationFrame =
+        ReadField(reading->pawn, FIELD_HUD_INTERPOLATION_FRAME, &interpolationFrame) ? interpolationFrame : -1;
+    reading->hasServerVelocity = ReadNetworkVelocity(reading->pawn, FIELD_HUD_SERVER_VELOCITY, reading->serverVelocity);
+    reading->hasClientVelocity = ReadNetworkVelocity(reading->pawn, FIELD_HUD_CLIENT_VELOCITY, reading->clientVelocity);
+    reading->hasAbsVelocity = ReadField(reading->pawn, FIELD_HUD_ABS_VELOCITY, &reading->absVelocity);
+
+    bool isScoped = false;
+    reading->isScoped = ReadField(reading->pawn, FIELD_HUD_IS_SCOPED, &isScoped) ? (isScoped ? 1 : 0) : -1;
+    reading->hasVelocityModifier =
+        ReadField(reading->pawn, FIELD_HUD_VELOCITY_MODIFIER, &reading->velocityModifier);
+
+    ReadWeapon(entitySystem, reading);
+    return true;
+}
+
+static void ApplyWeapon(const PawnReading& reading) {
+    snapshot.weaponDefinitionIndex = reading.weaponDefinitionIndex;
+    snapshot.weaponMode = reading.weaponMode;
+    snapshot.hasAccuracyPenalty = reading.hasAccuracyPenalty;
+    snapshot.accuracyPenalty = reading.accuracyPenalty;
+    snapshot.isWeaponKnown = reading.weapon != NULL;
+    snapshot.weaponClassName = reading.weapon != NULL ? reading.weapon->className : reading.designerName;
+    snapshot.weaponCategory = reading.weapon != NULL ? reading.weapon->category : HudWeaponCategory::Other;
+    snapshot.modeIndex = 0;
+    snapshot.maxSpeed = 0.f;
+    snapshot.threshold = 0.f;
+    snapshot.showsThreshold = false;
+    if (reading.weapon == NULL) {
+        return;
+    }
+
+    HudWeaponModeInput modeInput;
+    modeInput.hasWeaponMode = reading.weaponMode != -1;
+    modeInput.weaponMode = reading.weaponMode;
+    modeInput.hasIsScoped = reading.isScoped != -1;
+    modeInput.isScoped = reading.isScoped == 1;
+    snapshot.modeIndex = SelectHudWeaponModeIndex(*reading.weapon, modeInput);
+    snapshot.maxSpeed = GetHudWeaponMaxSpeed(*reading.weapon, snapshot.modeIndex);
+    snapshot.threshold = GetHudAccuracyThreshold(snapshot.maxSpeed);
+    snapshot.showsThreshold = HudWeaponShowsThreshold(reading.weapon->category);
+}
+
+static bool UpdateSpectated(uint8_t* entitySystem, int tick) {
+    SpectatedPlayer spectated;
+    if (!GetSpectatedPlayer(&spectated)) {
+        return false;
+    }
+
+    CEntityIdentity* controller = FindPlayerController(spectated.controllerEntityIndex, spectated.steamId);
+    PawnReading reading;
+    if (controller == NULL || !ReadPawn(entitySystem, controller, &reading)) {
+        return false;
+    }
+
+    snapshot.steamId = spectated.steamId;
+    snapshot.controllerIndex = spectated.controllerEntityIndex;
+    snapshot.pawnIndex = reading.pawnIndex;
+    snapshot.isAlive = reading.isAlive;
+    memcpy(snapshot.position, reading.position, sizeof(snapshot.position));
+    snapshot.hasSimulationTime = reading.hasSimulationTime;
+    snapshot.simulationTime = reading.simulationTime;
+    snapshot.interpolationFrame = reading.interpolationFrame;
+    snapshot.hasServerVelocity = reading.hasServerVelocity;
+    memcpy(snapshot.serverVelocity, reading.serverVelocity, sizeof(snapshot.serverVelocity));
+    snapshot.hasClientVelocity = reading.hasClientVelocity;
+    memcpy(snapshot.clientVelocity, reading.clientVelocity, sizeof(snapshot.clientVelocity));
+    snapshot.hasAbsVelocity = reading.hasAbsVelocity;
+    memcpy(snapshot.absVelocity, reading.absVelocity, sizeof(snapshot.absVelocity));
+    snapshot.isScoped = reading.isScoped;
+    snapshot.hasVelocityModifier = reading.hasVelocityModifier;
+    snapshot.velocityModifier = reading.velocityModifier;
+
+    HudVelocityInput input;
+    input.tick = tick;
+    input.pawnIndex = reading.pawnIndex;
+    input.isAlive = reading.isAlive;
+    input.x = reading.position[0];
+    input.y = reading.position[1];
+    input.z = reading.position[2];
+    input.hasInterpolationFrame = reading.interpolationFrame != -1;
+    input.interpolationFrame = (uint8_t)(reading.interpolationFrame & 0xff);
+    input.hasNetworkedVelocity = reading.hasServerVelocity;
+    input.networkedX = reading.serverVelocity[0];
+    input.networkedY = reading.serverVelocity[1];
+    input.networkedZ = reading.serverVelocity[2];
+    snapshot.velocity = velocityTracker.Update(input);
+    LogRawVelocityOnce(reading.pawn, snapshot.velocity.deltaSpeed);
+
+    ApplyWeapon(reading);
+    snapshot.buttons = GetPlayerButtons(spectated.controllerEntityIndex - 1);
+
+    return true;
+}
+
+// Tests T1 and T4 need every player, not only the one the camera follows: one row per alive player per tick.
+static void ProbeAllPlayers(uint8_t* entitySystem, int tick) {
+    if (!HudCsvIsProbing(tick)) {
+        return;
+    }
+
+    PlayerController controllers[maxPlayerSlots];
+    int count = ListPlayerControllers(controllers, maxPlayerSlots);
+    for (int i = 0; i < count; i++) {
+        const PlayerController& controller = controllers[i];
+        if (controller.isHltv || !controller.isAlive) {
+            continue;
+        }
+
+        CEntityIdentity* identity = FindPlayerController(controller.entityIndex, controller.steamId);
+        PawnReading reading;
+        if (identity == NULL || !ReadPawn(entitySystem, identity, &reading) || !reading.isAlive) {
+            continue;
+        }
+
+        HudProbeRow row;
+        row.tick = tick;
+        row.steamId = controller.steamId;
+        row.pawnIndex = reading.pawnIndex;
+        memcpy(row.position, reading.position, sizeof(row.position));
+        row.hasServerVelocity = reading.hasServerVelocity;
+        memcpy(row.serverVelocity, reading.serverVelocity, sizeof(row.serverVelocity));
+        row.interpolationFrame = reading.interpolationFrame;
+        row.weaponClassName = reading.weapon != NULL ? reading.weapon->className : reading.designerName;
+        row.weaponMode = reading.weaponMode;
+        row.isScoped = reading.isScoped;
+        HudCsvWriteProbeRow(row);
+    }
+}
+
+// Test runs: HUD_DEV_EXEC="demo_gototick 20000;demo_timescale 2" runs once when a demo starts, since the developer
+// console may be off. Only reads the environment of the game process, which the test bench sets.
+static void RunDevCommands() {
+    const char* commands = getenv("HUD_DEV_EXEC");
+    if (commands == NULL || commands[0] == '\0') {
+        return;
+    }
+
+    std::string all(commands);
+    size_t start = 0;
+    while (start <= all.size()) {
+        size_t end = all.find(';', start);
+        std::string command = all.substr(start, end == std::string::npos ? std::string::npos : end - start);
+        if (!command.empty()) {
+            Log("HUD: dev command %s", command.c_str());
+            QueueEngineCommand(command);
+        }
+        if (end == std::string::npos) {
+            break;
+        }
+        start = end + 1;
+    }
+}
+
+void HudOnFrameStart() {
+    HudCsvOnFrameStart();
+
+    if (!isPlayingDemo) {
+        if (wasPlayingDemo) {
+            velocityTracker.Reset();
+            hasLoggedRawVelocity = false;
+            HudCsvOnDemoStopped();
+        }
+        wasPlayingDemo = false;
+        snapshot = HudSnapshot();
+        return;
+    }
+
+    auto engine = GetEngine();
+    auto demo = engine != NULL ? engine->GetDemoPlayer() : NULL;
+    if (demo == NULL) {
+        snapshot.isValid = false;
+        return;
+    }
+
+    if (!wasPlayingDemo) {
+        wasPlayingDemo = true;
+        float tickInterval = demo->TicksToTime(1);
+        if (tickInterval > 0.f && tickInterval < 0.1f) {
+            velocityTracker.SetTickInterval(tickInterval);
+        }
+        Log("HUD: demo started, tick interval %.5f s, %d ticks", tickInterval, demo->GetTotalDemoTicks());
+        RunDevCommands();
+    }
+
+    int tick = demo->GetDemoTick();
+    snapshot.tick = tick;
+    snapshot.isPaused = demo->IsPlaybackPaused();
+    snapshot.timeScale = demo->GetPlaybackTimeScale();
+    snapshot.isSkipping = demo->IsSkipping();
+
+    uint8_t* entitySystem = GetEntitySystem();
+    if (entitySystem == NULL || !ResolveSchemaFields()) {
+        snapshot.isValid = false;
+        velocityTracker.Reset();
+        return;
+    }
+    LogHudFields();
+
+    snapshot.isValid = UpdateSpectated(entitySystem, tick);
+    if (!snapshot.isValid) {
+        velocityTracker.Reset();
+    }
+
+    HudCsvWriteRow(snapshot);
+    ProbeAllPlayers(entitySystem, tick);
+}
+
+const HudSnapshot& GetHudSnapshot() {
+    return snapshot;
+}
