@@ -41,7 +41,7 @@ Keep this list current. These are the places a `git subtree pull` can conflict.
 | `schema.h` | `#include "hud_schema_fields.h"` and `HUD_SCHEMA_FIELDS(X)` appended to `SCHEMA_FIELDS`; all HUD fields are optional |
 | `player_controllers.cpp` | `SPECTATED_PLAYER_REFRESH_FRAMES` is 1 under `HUD_MINIMAL` (8 upstream) |
 | `buttons_overlay.cpp` | Under `HUD_MINIMAL`, `ButtonsOverlayDrawFrame` draws `DrawHudPanel` (hud_panel.cpp) in the buttons panel's place, with its position, dragging, scale and opacity |
-| `user_commands.h/.cpp` | `HasPlayerButtons(slot)`: whether the decoder has a baseline for that player |
+| `user_commands.cpp` | Under `HUD_MINIMAL`, `HandleUserCommand` passes each decoded command to `HudKeysOnCommand` (hud_keys.cpp), which keeps the keys by the server tick they ran on, so the HUD shows the keys of the tick on screen |
 | `memory.cpp` | Under `HUD_MINIMAL` on Windows, `IsReadableMemory` probes under SEH (`hud_memory_probe.cpp`) instead of calling `VirtualQuery`, which cost ~1 ms per call in CS2 |
 
 The Linux `Makefile` doesn't know `HUD_MINIMAL` yet (v1.1).

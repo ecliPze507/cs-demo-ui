@@ -21,6 +21,11 @@ struct HudProbeRow {
     const char* weaponClassName = nullptr;
     int weaponMode = -1;
     int isScoped = -1;
+    // Key timing (M4): when this tick's snapshot was simulated, and the keys the HUD would show for this player.
+    bool hasSimulationTime = false;
+    float simulationTime = 0.f;
+    uint64_t buttons = 0;
+    bool hasButtons = false;
 };
 
 void HudCsvOnFrameStart();

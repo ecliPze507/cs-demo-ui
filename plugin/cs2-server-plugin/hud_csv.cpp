@@ -4,6 +4,7 @@
 #include <cstdlib>
 #include <cstring>
 
+#include "convars.h"
 #include "hud_state.h"
 #include "hud_weapon.h"
 #include "icvar.h"
@@ -21,6 +22,7 @@ static int lastWrittenTick = -1;
 static int lastProbedTick = -1;
 static int rowsSinceFlush = 0;
 static int probeRowsSinceFlush = 0;
+static CachedConVar demoPredictConVar = {"cl_demo_predict"};
 
 static void SetHudCsvEnabled(bool enabled) {
     isEnabled = enabled;
@@ -64,7 +66,8 @@ static bool OpenFile() {
         "server_vx,server_vy,server_vz,client_vx,client_vy,client_vz,abs_vx,abs_vy,abs_vz,"
         "speed_networked,speed_delta,speed,speed_source,networked_trusted,"
         "weapon_def,weapon_class,weapon_known,weapon_category,weapon_mode,is_scoped,mode_index,max_speed,threshold,"
-        "shows_threshold,above_threshold,accuracy_penalty,velocity_modifier,buttons,network_position\n",
+        "shows_threshold,above_threshold,accuracy_penalty,velocity_modifier,buttons,network_position,buttons_valid,"
+        "demo_predict,keys_tick\n",
         file);
     Log("HUD CSV: writing %s", kCsvFileName);
     return true;
@@ -125,7 +128,15 @@ void HudCsvWriteRow(const HudSnapshot& s) {
     fprintf(file, ",%d,%d", s.showsThreshold, s.isWeaponKnown && s.velocity.speed > s.threshold);
     WriteOptionalFloat(s.hasAccuracyPenalty, s.accuracyPenalty);
     WriteOptionalFloat(s.hasVelocityModifier, s.velocityModifier);
-    fprintf(file, ",%llu,%d\n", (unsigned long long)s.buttons, s.isNetworkPosition);
+    fprintf(file, ",%llu,%d,%d", (unsigned long long)s.buttons, s.isNetworkPosition, s.hasButtons);
+    // TrueView: T3 compares runs with cl_demo_predict 0 and 2.
+    int64_t demoPredict = 0;
+    if (ReadConVarInt64(demoPredictConVar, &demoPredict)) {
+        fprintf(file, ",%lld", (long long)demoPredict);
+    } else {
+        fputs(",", file);
+    }
+    fprintf(file, ",%d\n", s.keysTick);
 
     if (++rowsSinceFlush >= kFlushEveryRows) {
         rowsSinceFlush = 0;
@@ -145,7 +156,7 @@ bool HudCsvIsProbing(int tick) {
             return false;
         }
         fputs("demo_tick,steamid,pawn,x,y,z,server_vx,server_vy,server_vz,interp_frame,weapon_class,weapon_mode,"
-              "is_scoped\n",
+              "is_scoped,sim_time,buttons,buttons_valid\n",
               probeFile);
         Log("HUD CSV: writing %s", kProbeFileName);
     }
@@ -166,8 +177,14 @@ void HudCsvWriteProbeRow(const HudProbeRow& row) {
     } else {
         fputs(",,,", probeFile);
     }
-    fprintf(probeFile, ",%d,%s,%d,%d\n", row.interpolationFrame,
-            row.weaponClassName != nullptr ? row.weaponClassName : "", row.weaponMode, row.isScoped);
+    fprintf(probeFile, ",%d,%s,%d,%d", row.interpolationFrame, row.weaponClassName != nullptr ? row.weaponClassName : "",
+            row.weaponMode, row.isScoped);
+    if (row.hasSimulationTime) {
+        fprintf(probeFile, ",%.4f", row.simulationTime);
+    } else {
+        fputs(",", probeFile);
+    }
+    fprintf(probeFile, ",%llu,%d\n", (unsigned long long)row.buttons, row.hasButtons);
 
     if (++probeRowsSinceFlush >= kFlushEveryRows * 10) {
         probeRowsSinceFlush = 0;

@@ -14,6 +14,7 @@
 #include "entity2/entityidentity.h"
 #include "entity_system.h"
 #include "hud_csv.h"
+#include "hud_keys.h"
 #include "hud_memory_probe.h"
 #include "hud_panel.h"
 #include "hud_panel_model.h"
@@ -23,7 +24,6 @@
 #include "player_controllers.h"
 #include "plugin.h"
 #include "schema.h"
-#include "user_commands.h"
 
 // CNetworkedQuantizedFloat isn't in the client schema. The T1 raw dump (build 14193) shows each one holding its float
 // value at offset 0: m_vecServerVelocity read -144.30 at m_vecX (+0x10) and -5.98 at m_vecY (+0x18) while the pawn
@@ -51,6 +51,9 @@ static bool IsDeltaForced() {
     return forceDelta == 1;
 }
 static int lastFrameTick = -1;
+static float tickInterval = kHudDefaultTickInterval;
+// The server tick of the snapshot on screen this frame, -1 when unknown (see ReadShownTick).
+static int shownTick = -1;
 static HudPanelFrame panelFrame;
 static uint64_t historySteamId = 0;
 static int historyPawnIndex = 0;
@@ -340,6 +343,44 @@ static void ApplyWeapon(const PawnReading& reading) {
     snapshot.showsThreshold = HudWeaponShowsThreshold(reading.weapon->category);
 }
 
+// The server tick of the snapshot on screen: the latest simulation time among the players TrueView doesn't
+// re-simulate. The spectated player's own runs up to 3 ticks ahead when TrueView predicts it (M4), so it's only the
+// fallback, for when nobody else is alive. In the same numbering as CMsgServerUserCmd.server_tick_executed.
+static bool ReadShownTick(uint8_t* entitySystem, uint64_t spectatedSteamId, const PawnReading& spectated, int* tick) {
+    bool found = false;
+    float latest = 0.f;
+    PlayerController controllers[maxPlayerSlots];
+    int count = ListPlayerControllers(controllers, maxPlayerSlots);
+    for (int i = 0; i < count; i++) {
+        const PlayerController& controller = controllers[i];
+        if (controller.isHltv || !controller.isAlive || controller.steamId == spectatedSteamId) {
+            continue;
+        }
+
+        CEntityIdentity* identity = FindPlayerController(controller.entityIndex, controller.steamId);
+        CEntityIdentity* pawn = identity != NULL ? FindPawn(entitySystem, identity) : NULL;
+        float simulationTime = 0.f;
+        if (pawn == NULL || !ReadField(pawn->m_pInstance, FIELD_HUD_SIMULATION_TIME, &simulationTime) ||
+            !std::isfinite(simulationTime) || simulationTime <= 0.f) {
+            continue;
+        }
+        if (!found || simulationTime > latest) {
+            latest = simulationTime;
+            found = true;
+        }
+    }
+
+    if (!found) {
+        if (!spectated.hasSimulationTime || !std::isfinite(spectated.simulationTime) || spectated.simulationTime <= 0.f) {
+            return false;
+        }
+        latest = spectated.simulationTime;
+    }
+
+    *tick = (int)std::lround(latest / tickInterval);
+    return true;
+}
+
 static bool UpdateSpectated(uint8_t* entitySystem, int tick) {
     SpectatedPlayer spectated;
     if (!GetSpectatedPlayer(&spectated)) {
@@ -388,7 +429,18 @@ static bool UpdateSpectated(uint8_t* entitySystem, int tick) {
     LogRawVelocityOnce(reading.pawn, snapshot.velocity.deltaSpeed);
 
     ApplyWeapon(reading);
-    snapshot.buttons = GetPlayerButtons(spectated.controllerEntityIndex - 1);
+
+    // The keys of the tick on screen, not the latest decoded ones, which run ahead of it (hud_keys.h).
+    int playerSlot = spectated.controllerEntityIndex - 1;
+    if (!ReadShownTick(entitySystem, spectated.steamId, reading, &shownTick)) {
+        shownTick = -1;
+    }
+    snapshot.keysTick = shownTick;
+    snapshot.hasButtons = shownTick != -1 ? HudKeysAt(playerSlot, shownTick, &snapshot.buttons)
+                                          : HudKeysLatest(playerSlot, &snapshot.buttons);
+    if (!snapshot.hasButtons) {
+        snapshot.buttons = 0;
+    }
 
     return true;
 }
@@ -424,6 +476,11 @@ static void ProbeAllPlayers(uint8_t* entitySystem, int tick) {
         row.weaponClassName = reading.weapon != NULL ? reading.weapon->className : reading.designerName;
         row.weaponMode = reading.weaponMode;
         row.isScoped = reading.isScoped;
+        row.hasSimulationTime = reading.hasSimulationTime;
+        row.simulationTime = reading.simulationTime;
+        int playerSlot = controller.entityIndex - 1;
+        row.hasButtons = shownTick != -1 ? HudKeysAt(playerSlot, shownTick, &row.buttons)
+                                         : HudKeysLatest(playerSlot, &row.buttons);
         HudCsvWriteProbeRow(row);
     }
 }
@@ -483,8 +540,9 @@ static void ShowPanelUnlessHidden() {
     Log("HUD: panel shown by default");
 }
 
-// A seek leaves the button decoder with baselines from before it, which the deltas after it don't apply to: forget
-// them, so the keys read "no input data" until a full user command arrives (demoinfocs #751), and clear the graph.
+// A seek clears the speed graph. The keys need nothing here: hud_keys.cpp notices the break in the command numbers.
+// Clearing the decoder's baselines here lost the keys for minutes after some seeks (M4): the game reports several tick
+// jumps during one seek, some after it has already decoded the full commands of the snapshot it jumped to.
 static void HandleSeek(int tick) {
     bool isSeek = lastFrameTick >= 0 && (tick < lastFrameTick || tick - lastFrameTick > kHudMaxTickJump);
     lastFrameTick = tick;
@@ -492,9 +550,8 @@ static void HandleSeek(int tick) {
         return;
     }
 
-    ResetUserCommandsState();
     panelFrame.history.Clear();
-    Log("HUD: seek to tick %d, button baselines cleared", tick);
+    Log("HUD: seek to tick %d", tick);
 }
 
 static void PublishPanel(int tick) {
@@ -521,8 +578,7 @@ static void PublishPanel(int tick) {
     panelFrame.isScoped = snapshot.isScoped == 1;
     snprintf(panelFrame.weaponName, sizeof(panelFrame.weaponName), "%s",
              HudWeaponDisplayName(snapshot.weaponClassName));
-    int playerSlot = snapshot.controllerIndex - 1;
-    panelFrame.hasInputData = HasPlayerButtons(playerSlot);
+    panelFrame.hasInputData = snapshot.hasButtons;
     panelFrame.buttons = snapshot.buttons;
 
     float fraction = HudBarFraction(snapshot.velocity.speed, snapshot.maxSpeed);
@@ -551,6 +607,7 @@ static void UpdateHud() {
         if (wasPlayingDemo) {
             velocityTracker.Reset();
             hasLoggedRawVelocity = false;
+            HudKeysReset();
             HudCsvOnDemoStopped();
         }
         wasPlayingDemo = false;
@@ -570,11 +627,12 @@ static void UpdateHud() {
 
     if (!wasPlayingDemo) {
         wasPlayingDemo = true;
-        float tickInterval = demo->TicksToTime(1);
-        if (tickInterval > 0.f && tickInterval < 0.1f) {
+        float demoTickInterval = demo->TicksToTime(1);
+        if (demoTickInterval > 0.f && demoTickInterval < 0.1f) {
+            tickInterval = demoTickInterval;
             velocityTracker.SetTickInterval(tickInterval);
         }
-        Log("HUD: demo started, tick interval %.5f s, %d ticks", tickInterval, demo->GetTotalDemoTicks());
+        Log("HUD: demo started, tick interval %.5f s, %d ticks", demoTickInterval, demo->GetTotalDemoTicks());
         RunDevCommands();
     }
 

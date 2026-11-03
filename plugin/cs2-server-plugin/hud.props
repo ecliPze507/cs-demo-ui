@@ -50,6 +50,8 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_websocket_stub.cpp" />
     <!-- Wraps CSDM's frame hook: slot self-check, and the HUD's per-frame update. -->
     <ClCompile Include="hud_frame_hook.cpp" />
+    <!-- The keys by the tick they ran on, so they match the tick on screen (M4). -->
+    <ClCompile Include="hud_keys.cpp" />
     <!-- Data layer (M2): spectated player's speed, weapon, scope; per-tick CSV. -->
     <ClCompile Include="hud_velocity.cpp" />
     <ClCompile Include="hud_weapon.cpp" />

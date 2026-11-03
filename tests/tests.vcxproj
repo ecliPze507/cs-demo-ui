@@ -62,10 +62,12 @@
     <ClCompile Include="test_gameinfo_session.cpp" />
     <ClCompile Include="test_launcher_core.cpp" />
     <ClCompile Include="test_session.cpp" />
+    <ClCompile Include="test_hud_keys.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
     <!-- Plugin units with no SDK dependency. -->
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_velocity.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_weapon.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_keys.cpp" />
     <!-- Shared with the plugin, and the launcher's code except main.cpp. -->
     <ClCompile Include="..\shared\gameinfo_session.cpp" />
     <ClCompile Include="..\launcher\core\command_line.cpp" />

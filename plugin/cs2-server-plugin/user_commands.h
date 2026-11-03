@@ -14,9 +14,6 @@ void HandleUserCommandsMessage(const CSVCMsg_UserCommands& message);
 // Returns the last known InputBitMask_t value of the player slot, 0 when there is none.
 uint64_t GetPlayerButtons(int playerSlot);
 
-// cs-demo-ui: true once a full user command gave the slot a baseline, so its buttons are known.
-bool HasPlayerButtons(int playerSlot);
-
 // Forgets the button states of the demo that was playing.
 void ResetUserCommandsState();
 

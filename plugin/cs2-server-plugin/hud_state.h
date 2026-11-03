@@ -49,6 +49,8 @@ struct HudSnapshot {
     float velocityModifier = 0.f;
 
     uint64_t buttons = 0;
+    bool hasButtons = false;  // buttons is real input, not a default 0 (see hud_keys.h)
+    int keysTick = -1;        // the server tick whose keys buttons holds, -1 when the tick on screen isn't known
 };
 
 // Game thread, after the frame hook's FRAME_START work (hud_frame_hook.cpp).

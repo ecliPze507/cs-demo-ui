@@ -6,6 +6,9 @@
 
 #include "buttons_overlay_target.h"
 #include "cs_usercmd.pb.h"
+#ifdef HUD_MINIMAL
+#include "hud_keys.h"
+#endif
 #include "in_buttons.h"
 #include "log.h"
 #include "netmessages.pb.h"
@@ -212,6 +215,10 @@ static void HandleUserCommand(const CMsgServerUserCmd& command) {
 
     bool changed = !hasBaseline || it->second != buttons;
     buttonsByPlayerSlot[playerSlot] = buttons;
+#ifdef HUD_MINIMAL
+    // cs-demo-ui: keep the keys by the tick they ran on, for the HUD to match the tick on screen (hud_keys.cpp).
+    HudKeysOnCommand(playerSlot, command.cmd_number(), command.server_tick_executed(), buttons, command.has_data());
+#endif
 
     if (changed) {
         OnPlayerButtonsChanged(playerSlot, buttons);
@@ -228,10 +235,6 @@ uint64_t GetPlayerButtons(int playerSlot) {
     auto it = buttonsByPlayerSlot.find(playerSlot);
 
     return it != buttonsByPlayerSlot.end() ? it->second : 0;
-}
-
-bool HasPlayerButtons(int playerSlot) {
-    return buttonsByPlayerSlot.find(playerSlot) != buttonsByPlayerSlot.end();
 }
 
 void ResetUserCommandsState() {
