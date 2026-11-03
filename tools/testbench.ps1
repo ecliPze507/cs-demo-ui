@@ -26,6 +26,8 @@ param(
     [switch]$Csv,
     [int]$PlaySeconds = 0,
     [string]$Exec = '',
+    # Hide the networked velocity from the speed tracker (test T2 on current demos); the CSV still logs it.
+    [switch]$ForceDelta,
     [int]$Width = 1280,
     [int]$Height = 720
 )
@@ -105,6 +107,7 @@ for ($run = 1; $run -le $Runs; $run++) {
     # Inherited by the game process only for this launch.
     $env:HUD_CSV = if ($Csv) { '1' } else { '' }
     $env:HUD_DEV_EXEC = $Exec
+    $env:HUD_DEV_FORCE_DELTA = if ($ForceDelta) { '1' } else { '' }
 
     $start = Get-Date
     Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList @('-insecure', '-novid', '-sw', '-width', "$Width", '-height', "$Height", '+playdemo', "`"$Demo`"")
@@ -126,7 +129,7 @@ for ($run = 1; $run -le $Runs; $run++) {
         }
         Start-Sleep -Milliseconds 500
     }
-    Remove-Item Env:HUD_CSV, Env:HUD_DEV_EXEC -ErrorAction SilentlyContinue
+    Remove-Item Env:HUD_CSV, Env:HUD_DEV_EXEC, Env:HUD_DEV_FORCE_DELTA -ErrorAction SilentlyContinue
     if ($PlaySeconds -gt 0 -and $started) {
         $until = (Get-Date).AddSeconds($PlaySeconds)
         while ((Get-Date) -lt $until -and (Get-TestCs2)) { Start-Sleep 1 }

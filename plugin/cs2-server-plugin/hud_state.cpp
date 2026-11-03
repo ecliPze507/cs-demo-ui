@@ -36,6 +36,20 @@ static bool wasPlayingDemo = false;
 static bool hasLoggedFields = false;
 static bool hasLoggedRawVelocity = false;
 static bool hasCheckedDefaultVisibility = false;
+// Test T2 on current demos: HUD_DEV_FORCE_DELTA=1 hides the networked velocity from the tracker (the CSV still logs it),
+// so the position fallback older demos need can be scored against it. Set by the test bench only.
+static int forceDelta = -1;
+
+static bool IsDeltaForced() {
+    if (forceDelta == -1) {
+        const char* value = getenv("HUD_DEV_FORCE_DELTA");
+        forceDelta = value != NULL && strcmp(value, "1") == 0 ? 1 : 0;
+        if (forceDelta == 1) {
+            Log("HUD: networked velocity ignored (HUD_DEV_FORCE_DELTA=1), speed from position deltas only");
+        }
+    }
+    return forceDelta == 1;
+}
 static int lastFrameTick = -1;
 static HudPanelFrame panelFrame;
 static uint64_t historySteamId = 0;
@@ -117,6 +131,32 @@ static void LogRawVelocityOnce(const uint8_t* pawn, float deltaSpeed) {
             GetSchemaFieldName(field), deltaSpeed, raw[0], raw[1], raw[2], raw[3], raw[4], raw[5], raw[6], raw[7],
             raw[8], raw[9], raw[10]);
     }
+
+    // The network origin (cell coordinates), beside the rendered one, to work out its layout.
+    const uint8_t* sceneNode = NULL;
+    int originOffset = GetSchemaOffset(FIELD_HUD_NETWORK_ORIGIN);
+    float absOrigin[3];
+    uint8_t raw[72];
+    if (originOffset != -1 && ReadField(pawn, FIELD_GAME_SCENE_NODE, &sceneNode) && IsPlausiblePointer(sceneNode) &&
+        ReadAt(sceneNode, originOffset, &raw) && ReadField(sceneNode, FIELD_SCENE_NODE_ABS_ORIGIN, &absOrigin)) {
+        float floats[18];
+        uint16_t shorts[36];
+        memcpy(floats, raw, sizeof(floats));
+        memcpy(shorts, raw, sizeof(shorts));
+        Log("HUD origin layout: cell offsets x%d y%d z%d, vec offsets x%d y%d z%d; abs origin %.3f %.3f %.3f",
+            GetSchemaOffset(FIELD_HUD_ORIGIN_CELL_X), GetSchemaOffset(FIELD_HUD_ORIGIN_CELL_Y),
+            GetSchemaOffset(FIELD_HUD_ORIGIN_CELL_Z), GetSchemaOffset(FIELD_HUD_ORIGIN_VEC_X),
+            GetSchemaOffset(FIELD_HUD_ORIGIN_VEC_Y), GetSchemaOffset(FIELD_HUD_ORIGIN_VEC_Z), absOrigin[0],
+            absOrigin[1], absOrigin[2]);
+        Log("HUD origin raw floats: %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f %.3f "
+            "%.3f %.3f",
+            floats[0], floats[1], floats[2], floats[3], floats[4], floats[5], floats[6], floats[7], floats[8],
+            floats[9], floats[10], floats[11], floats[12], floats[13], floats[14], floats[15], floats[16],
+            floats[17]);
+        Log("HUD origin raw u16: %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u %u", shorts[0], shorts[1], shorts[2],
+            shorts[3], shorts[4], shorts[5], shorts[6], shorts[7], shorts[8], shorts[9], shorts[10], shorts[11],
+            shorts[12], shorts[13], shorts[14], shorts[15], shorts[16], shorts[17]);
+    }
 }
 
 static CEntityIdentity* FindPawn(uint8_t* entitySystem, const CEntityIdentity* controller) {
@@ -137,6 +177,17 @@ static CEntityIdentity* FindPawn(uint8_t* entitySystem, const CEntityIdentity* c
     return NULL;
 }
 
+constexpr float kMaxOriginDisagreement = 64.f;
+
+static bool IsCloseOrigin(const float* candidate, const float* rendered) {
+    for (int axis = 0; axis < 3; axis++) {
+        if (!std::isfinite(candidate[axis]) || std::fabs(candidate[axis] - rendered[axis]) > kMaxOriginDisagreement) {
+            return false;
+        }
+    }
+    return true;
+}
+
 static const char* ReadDesignerName(const CEntityIdentity* identity) {
     const char* name = identity->GetClassname();
     return IsReadableMemory(name, 1) ? name : NULL;
@@ -148,6 +199,7 @@ struct PawnReading {
     int pawnIndex = 0;
     bool isAlive = false;
     float position[3] = {};
+    bool isNetworkPosition = false;  // position is the network origin, not the rendered one
     bool hasSimulationTime = false;
     float simulationTime = 0.f;
     int interpolationFrame = -1;
@@ -231,6 +283,19 @@ static bool ReadPawn(uint8_t* entitySystem, const CEntityIdentity* controller, P
         return false;
     }
 
+    // m_vecAbsOrigin is where the pawn is drawn: interpolated, and for the spectated player re-simulated by TrueView,
+    // which wobbles it by a few units and made position deltas spike past 400 u/s (T2, Mirage). The network origin is
+    // what the server sent. Its CNetworkOriginCellCoordQuantizedVector starts with the decoded position (cells at
+    // +0x10, quantized parts from +0x18; logged in-game, build 14194), the same pattern as the velocity vector. Used
+    // when it sits within kMaxOriginDisagreement of the rendered origin, as a check that the layout still holds.
+    float networkOrigin[3];
+    int networkOriginOffset = GetSchemaOffset(FIELD_HUD_NETWORK_ORIGIN);
+    if (networkOriginOffset != -1 && ReadAt(sceneNode, networkOriginOffset, &networkOrigin) &&
+        IsCloseOrigin(networkOrigin, reading->position)) {
+        memcpy(reading->position, networkOrigin, sizeof(networkOrigin));
+        reading->isNetworkPosition = true;
+    }
+
     reading->hasSimulationTime = ReadField(reading->pawn, FIELD_HUD_SIMULATION_TIME, &reading->simulationTime);
     uint8_t interpolationFrame = 0;
     reading->interpolationFrame =
@@ -292,6 +357,7 @@ static bool UpdateSpectated(uint8_t* entitySystem, int tick) {
     snapshot.pawnIndex = reading.pawnIndex;
     snapshot.isAlive = reading.isAlive;
     memcpy(snapshot.position, reading.position, sizeof(snapshot.position));
+    snapshot.isNetworkPosition = reading.isNetworkPosition;
     snapshot.hasSimulationTime = reading.hasSimulationTime;
     snapshot.simulationTime = reading.simulationTime;
     snapshot.interpolationFrame = reading.interpolationFrame;
@@ -314,7 +380,7 @@ static bool UpdateSpectated(uint8_t* entitySystem, int tick) {
     input.z = reading.position[2];
     input.hasInterpolationFrame = reading.interpolationFrame != -1;
     input.interpolationFrame = (uint8_t)(reading.interpolationFrame & 0xff);
-    input.hasNetworkedVelocity = reading.hasServerVelocity;
+    input.hasNetworkedVelocity = reading.hasServerVelocity && !IsDeltaForced();
     input.networkedX = reading.serverVelocity[0];
     input.networkedY = reading.serverVelocity[1];
     input.networkedZ = reading.serverVelocity[2];

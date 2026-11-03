@@ -28,6 +28,12 @@ def number(value):
         return None
 
 
+def horizontal(row, prefix):
+    """Horizontal length of a logged vector (server_vx/server_vy...), None when not logged."""
+    x, y = number(row.get(f"{prefix}_vx")), number(row.get(f"{prefix}_vy"))
+    return None if x is None or y is None else math.hypot(x, y)
+
+
 def load(path):
     with open(path, newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
@@ -146,14 +152,87 @@ def summarise_players(path, rows):
     scope_report(rows)
 
 
+def percentile(values, fraction):
+    ordered = sorted(values)
+    return ordered[min(len(ordered) - 1, int(fraction * len(ordered)))] if ordered else float("nan")
+
+
+def t2_report(path, rows):
+    """T2 on a run with HUD_DEV_FORCE_DELTA=1: the shown speed came from position deltas only, the networked velocity
+    logged beside it is the reference. Pass: delta source, nothing above 350 u/s, at most 2% false zeros while moving."""
+    print(f"== T2 (forced position fallback) {path}")
+    alive = [r for r in rows if r["alive"] == "1"]
+    sources = Counter(r["speed_source"] for r in alive)
+    print("  speed source:", dict(sources), "(networked must be absent)")
+    if alive and "network_position" in alive[0]:
+        network = sum(1 for r in alive if r["network_position"] == "1")
+        print(f"  positions from the network origin: {network}/{len(alive)} rows")
+    shown = {(r["steamid"], int(r["demo_tick"])): number(r["speed"]) or 0.0 for r in alive}
+    # The tracker didn't see the networked velocity, but the CSV logs it raw.
+    truth = {(r["steamid"], int(r["demo_tick"])): horizontal(r, "server") for r in alive}
+
+    speeds = list(shown.values())
+    print(f"  max shown {max(speeds, default=0):.1f} u/s, rows above 350: {sum(1 for s in speeds if s > 350)}")
+
+    moving = [key for key, value in truth.items() if value is not None and value > 50]
+    false_zeros = [key for key in moving if shown[key] < 1]
+    print(f"  false zeros while moving (networked > 50): {len(false_zeros)}/{len(moving)} "
+          f"({len(false_zeros) / max(1, len(moving)):.1%}), limit 2%")
+
+    # The fallback measures a past span, so it trails the instantaneous networked value. Find that lag first.
+    best = None
+    for shift in range(0, 13):
+        errors = [abs(shown[key] - truth[(key[0], key[1] - shift)]) for key in shown
+                  if truth.get((key[0], key[1] - shift)) is not None]
+        if errors:
+            mean = sum(errors) / len(errors)
+            if best is None or mean < best[1]:
+                best = (shift, mean)
+    if best:
+        shift = best[0]
+        errors = [abs(shown[key] - truth[(key[0], key[1] - shift)]) for key in shown
+                  if truth.get((key[0], key[1] - shift)) is not None]
+        print(f"  error vs networked: best match {shift} ticks behind; median {statistics.median(errors):.1f} u/s, "
+              f"90th percentile {percentile(errors, 0.9):.1f} u/s")
+        unshifted = [abs(shown[key] - truth[key]) for key in shown if truth.get(key) is not None]
+        print(f"  error without lag correction: median {statistics.median(unshifted):.1f}, "
+              f"90th percentile {percentile(unshifted, 0.9):.1f} u/s")
+
+    # What a viewer reads: above or below the accuracy threshold.
+    gun_rows = [r for r in alive if r["shows_threshold"] == "1" and horizontal(r, "server") is not None]
+    crossings = set()
+    for previous, current in zip(gun_rows, gun_rows[1:]):
+        if previous["steamid"] == current["steamid"]:
+            threshold = float(current["threshold"])
+            if (horizontal(previous, "server") > threshold) != (horizontal(current, "server") > threshold):
+                crossings.add((current["steamid"], int(current["demo_tick"])))
+    agree = agree_away = total_away = 0
+    for r in gun_rows:
+        threshold = float(r["threshold"])
+        same = (float(r["speed"]) > threshold) == (horizontal(r, "server") > threshold)
+        agree += same
+        tick = int(r["demo_tick"])
+        near = any((r["steamid"], tick + offset) in crossings for offset in range(-7, 8))
+        if not near:
+            total_away += 1
+            agree_away += same
+    if gun_rows:
+        print(f"  above/below threshold agrees with networked: {agree / len(gun_rows):.1%} of {len(gun_rows)} rows; "
+              f"{agree_away / max(1, total_away):.1%} away from crossings (more than 7 ticks)")
+
+
 def main():
-    if len(sys.argv) < 2:
+    args = [a for a in sys.argv[1:] if a != "--t2"]
+    if not args:
         print(__doc__)
         return 1
-    for path in sys.argv[1:]:
+    for path in args:
         fields, rows = load(path)
         if "speed_source" in fields:
-            summarise_ticks(path, rows)
+            if "--t2" in sys.argv:
+                t2_report(path, rows)
+            else:
+                summarise_ticks(path, rows)
         else:
             summarise_players(path, rows)
     return 0

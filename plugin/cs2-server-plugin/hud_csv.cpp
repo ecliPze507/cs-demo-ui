@@ -64,7 +64,7 @@ static bool OpenFile() {
         "server_vx,server_vy,server_vz,client_vx,client_vy,client_vz,abs_vx,abs_vy,abs_vz,"
         "speed_networked,speed_delta,speed,speed_source,networked_trusted,"
         "weapon_def,weapon_class,weapon_known,weapon_category,weapon_mode,is_scoped,mode_index,max_speed,threshold,"
-        "shows_threshold,above_threshold,accuracy_penalty,velocity_modifier,buttons\n",
+        "shows_threshold,above_threshold,accuracy_penalty,velocity_modifier,buttons,network_position\n",
         file);
     Log("HUD CSV: writing %s", kCsvFileName);
     return true;
@@ -125,7 +125,7 @@ void HudCsvWriteRow(const HudSnapshot& s) {
     fprintf(file, ",%d,%d", s.showsThreshold, s.isWeaponKnown && s.velocity.speed > s.threshold);
     WriteOptionalFloat(s.hasAccuracyPenalty, s.accuracyPenalty);
     WriteOptionalFloat(s.hasVelocityModifier, s.velocityModifier);
-    fprintf(file, ",%llu\n", (unsigned long long)s.buttons);
+    fprintf(file, ",%llu,%d\n", (unsigned long long)s.buttons, s.isNetworkPosition);
 
     if (++rowsSinceFlush >= kFlushEveryRows) {
         rowsSinceFlush = 0;

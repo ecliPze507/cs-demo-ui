@@ -53,6 +53,7 @@
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="test_main.cpp" />
+    <ClCompile Include="replay.cpp" />
     <ClCompile Include="test_maths.cpp" />
     <ClCompile Include="test_frame_stage.cpp" />
     <ClCompile Include="test_velocity.cpp" />

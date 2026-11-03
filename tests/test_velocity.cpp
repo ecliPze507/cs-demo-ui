@@ -78,6 +78,47 @@ TEST_CASE("GOTV snapshots every 6-7 ticks: one interval, so a stop shows within 
     CHECK(tracker.Last().speed == doctest::Approx(50.f).epsilon(0.001));
 }
 
+TEST_CASE("TrueView prediction rollbacks don't read as 50% or 150% speed") {
+    // Seen in-game (Ancient, tick 45610+): the spectated player's position moves every tick, and every few ticks
+    // snaps back to the exact value of two ticks earlier before moving on.
+    HudVelocityTracker tracker;
+    auto truePosition = [](int tick) { return (tick - 100) * kTick * 250.f; };
+    for (int tick = 100; tick < 160; tick++) {
+        bool isRollback = tick % 4 == 2 && tick >= 102;
+        tracker.Update(At(tick, isRollback ? truePosition(tick - 2) : truePosition(tick)));
+        if (tick >= 110) {
+            CHECK(tracker.Last().speed == doctest::Approx(250.f).epsilon(0.05));
+        }
+    }
+}
+
+TEST_CASE("A rollback to a position between earlier samples is skipped too") {
+    // Seen in-game (Mirage, tick 46073): the correction lands between two earlier positions, not on one of them.
+    HudVelocityTracker tracker;
+    auto truePosition = [](float tick) { return (tick - 100.f) * kTick * 250.f; };
+    for (int tick = 100; tick < 160; tick++) {
+        bool isRollback = tick % 5 == 3 && tick >= 103;
+        tracker.Update(At(tick, isRollback ? truePosition(tick - 1.5f) : truePosition((float)tick)));
+        if (tick >= 110) {
+            CHECK(tracker.Last().speed == doctest::Approx(250.f).epsilon(0.05));
+        }
+    }
+}
+
+TEST_CASE("A slow reversal (A/D strafe) still counts") {
+    HudVelocityTracker tracker;
+    float x = 0.f;
+    for (int tick = 100; tick < 110; tick++) {
+        x += kTick * 60.f;
+        tracker.Update(At(tick, x));
+    }
+    for (int tick = 110; tick < 120; tick++) {
+        x -= kTick * 60.f;
+        tracker.Update(At(tick, x));
+    }
+    CHECK(tracker.Last().speed == doctest::Approx(60.f).epsilon(0.05));
+}
+
 TEST_CASE("Interpolation jitter is averaged over the window") {
     // Seen in-game: positions read per frame wobble around the networked path by about a unit.
     HudVelocityTracker tracker;

@@ -23,4 +23,11 @@
     X(HUD_WEAPON_MODE, "CCSWeaponBase", "m_weaponMode", true)                                     \
     X(HUD_ACCURACY_PENALTY, "CCSWeaponBase", "m_fAccuracyPenalty", true)                          \
     X(HUD_IS_SCOPED, "CCSPlayerPawn", "m_bIsScoped", true)                                        \
-    X(HUD_VELOCITY_MODIFIER, "CCSPlayerPawn", "m_flVelocityModifier", true)
+    X(HUD_VELOCITY_MODIFIER, "CCSPlayerPawn", "m_flVelocityModifier", true)                       \
+    X(HUD_NETWORK_ORIGIN, "CGameSceneNode", "m_vecOrigin", true)                                  \
+    X(HUD_ORIGIN_CELL_X, "CNetworkOriginCellCoordQuantizedVector", "m_cellX", true)               \
+    X(HUD_ORIGIN_CELL_Y, "CNetworkOriginCellCoordQuantizedVector", "m_cellY", true)               \
+    X(HUD_ORIGIN_CELL_Z, "CNetworkOriginCellCoordQuantizedVector", "m_cellZ", true)               \
+    X(HUD_ORIGIN_VEC_X, "CNetworkOriginCellCoordQuantizedVector", "m_vecX", true)                 \
+    X(HUD_ORIGIN_VEC_Y, "CNetworkOriginCellCoordQuantizedVector", "m_vecY", true)                 \
+    X(HUD_ORIGIN_VEC_Z, "CNetworkOriginCellCoordQuantizedVector", "m_vecZ", true)

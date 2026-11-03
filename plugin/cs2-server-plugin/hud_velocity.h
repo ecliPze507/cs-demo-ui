@@ -11,7 +11,10 @@
 //    at least kHudDeltaMinTicks. Positions read in-game are interpolated, and under TrueView the spectated player is
 //    re-simulated, so one-tick deltas jitter by tens of u/s and the simulation time can step backwards: it isn't used.
 //    Pro GOTV demos send a snapshot every 6-7 ticks; there the span is one snapshot interval. Only ticks where the
-//    position changed count, so snapshots every N ticks never under-report.
+//    position changed count, so snapshots every N ticks never under-report. Under TrueView the spectated player's
+//    position is predicted every tick and every few ticks rolls back to the exact value of two ticks earlier; such
+//    a repeat of a position already in the window is skipped, otherwise it reads as 50% or 150% of the real speed
+//    (T2, 3 Nov 2026).
 // 3. Report 0, never a spike, with no history, a dead or different pawn, a tick going backwards or jumping, a changed
 //    interpolation frame (teleport, round restart) or any axis above kHudMaxAxisSpeed.
 // 4. Hold the last value on frames without a new tick (pause, high frame rates).
@@ -22,9 +25,14 @@ constexpr float kHudMaxAxisSpeed = 3500.f;
 constexpr int kHudStationaryTicks = 16;
 // A forward jump larger than this is a seek, not playback.
 constexpr int kHudMaxTickJump = 32;
-// Position changes kept for the delta speed, and the shortest span it is measured over (62 ms at 64 tick).
-constexpr int kHudDeltaWindow = 5;
-constexpr int kHudDeltaMinTicks = 4;
+// Position changes kept for the delta speed, and the shortest span it is measured over: 94 ms at 64 tick, one
+// snapshot interval in pro GOTV demos. Picked by replaying four logged runs (tests/replay.cpp): 4 ticks let
+// TrueView prediction stalls and catch-ups through as 375 u/s spikes, 8 ticks lagged behind counter-strafes.
+constexpr int kHudDeltaWindow = 8;
+constexpr int kHudDeltaMinTicks = 6;
+// Above this speed a step pointing backwards (more than 90 degrees from the previous one) is a prediction correction,
+// not movement: stopping from 250 u/s takes several ticks of friction. Slower reversals (A/D strafing) count.
+constexpr float kHudReversalMinSpeed = 100.f;
 // The networked field counts as empty for this pawn after this many ticks reading 0 while the pawn moves faster than
 // kHudEmptyFieldMinDeltaSpeed (older demos declare the field but never fill it).
 constexpr int kHudEmptyFieldSnapshots = 8;
@@ -79,6 +87,8 @@ private:
 
     void ResetHistory(const HudVelocityInput& input);
     const Sample& SampleAt(int age) const;  // 0 = newest
+    // True when the position is exactly one already in the window, other than the newest.
+    bool IsRollback(const HudVelocityInput& input) const;
 
     float tickInterval_;
     HudVelocityResult result_;
@@ -94,6 +104,10 @@ private:
     int sampleCount_ = 0;
     int newest_ = 0;
     float deltaSpeed_ = -1.f;
+    // Velocity of the last accepted step, to recognize prediction corrections that step backwards.
+    bool hasLastStep_ = false;
+    bool wasLastSkipped_ = false;
+    float lastStepVx_ = 0.f, lastStepVy_ = 0.f;
 
     NetworkedState networkedState_ = NetworkedState::Unknown;
     int emptyFieldSnapshots_ = 0;

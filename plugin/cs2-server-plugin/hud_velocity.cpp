@@ -21,6 +21,7 @@ static bool IsAxisSane(float value) {
 
 void HudVelocityTracker::Reset() {
     result_ = HudVelocityResult();
+    hasLastStep_ = false;
     hasLastTick_ = false;
     pawnIndex_ = -1;
     hasInterpolationFrame_ = false;
@@ -32,6 +33,16 @@ void HudVelocityTracker::Reset() {
 
 const HudVelocityTracker::Sample& HudVelocityTracker::SampleAt(int age) const {
     return samples_[(newest_ - age + kHudDeltaWindow) % kHudDeltaWindow];
+}
+
+bool HudVelocityTracker::IsRollback(const HudVelocityInput& input) const {
+    for (int age = 1; age < sampleCount_; age++) {
+        const Sample& sample = SampleAt(age);
+        if (input.x == sample.x && input.y == sample.y && input.z == sample.z) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void HudVelocityTracker::ResetHistory(const HudVelocityInput& input) {
@@ -47,6 +58,7 @@ void HudVelocityTracker::ResetHistory(const HudVelocityInput& input) {
     samples_[0] = {input.tick, input.x, input.y, input.z};
     sampleCount_ = 1;
     deltaSpeed_ = -1.f;
+    hasLastStep_ = false;
 }
 
 const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& input) {
@@ -83,16 +95,30 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
     if (!wasReset) {
         const Sample& newest = SampleAt(0);
         bool moved = input.x != newest.x || input.y != newest.y || input.z != newest.z;
-        if (moved) {
+        if (moved && IsRollback(input)) {
+            // Prediction rolled back to a position already in the window: hold, as on a frame without a snapshot.
+        } else if (moved) {
             float stepSeconds = (input.tick - newest.tick) * tickInterval_;
             float stepVx = (input.x - newest.x) / stepSeconds;
             float stepVy = (input.y - newest.y) / stepSeconds;
             float stepVz = (input.z - newest.z) / stepSeconds;
+            bool isReversal = hasLastStep_ &&
+                              lastStepVx_ * lastStepVx_ + lastStepVy_ * lastStepVy_ >
+                                  kHudReversalMinSpeed * kHudReversalMinSpeed &&
+                              stepVx * lastStepVx_ + stepVy * lastStepVy_ < 0.f;
             if (!IsAxisSane(stepVx) || !IsAxisSane(stepVy) || !IsAxisSane(stepVz)) {
                 // Rule 3: a teleport the interpolation frame didn't flag.
                 ResetHistory(input);
                 wasReset = true;
+            } else if (isReversal && !wasLastSkipped_) {
+                // Faster than kHudReversalMinSpeed nothing turns back within a tick: a prediction correction. Hold, once:
+                // a correction is one sample, so a second backward step in a row is real movement.
+                wasLastSkipped_ = true;
             } else {
+                wasLastSkipped_ = false;
+                hasLastStep_ = true;
+                lastStepVx_ = stepVx;
+                lastStepVy_ = stepVy;
                 newest_ = (newest_ + 1) % kHudDeltaWindow;
                 samples_[newest_] = {input.tick, input.x, input.y, input.z};
                 if (sampleCount_ < kHudDeltaWindow) {
@@ -117,6 +143,7 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
             samples_[0] = {input.tick, input.x, input.y, input.z};
             newest_ = 0;
             sampleCount_ = 1;
+            hasLastStep_ = false;
         }
     }
 

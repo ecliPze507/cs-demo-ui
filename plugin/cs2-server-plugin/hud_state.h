@@ -20,6 +20,7 @@ struct HudSnapshot {
     bool isAlive = false;
 
     float position[3] = {};
+    bool isNetworkPosition = false;  // position is the network origin (else the rendered origin)
     bool hasSimulationTime = false;
     float simulationTime = 0.f;
     int interpolationFrame = -1;
