@@ -69,6 +69,10 @@ Or, for a draft from the current `main` whose tag is made on publishing: `gh wor
 
 The workflow builds twice in two folders and requires identical binaries. It then runs the tests and packages the zip, symbols, SBOM and `SHA256SUMS.txt`, attests them (public repository only), and saves a **draft** release. Review the draft, then publish it on GitHub. [docs/code-signing.md](docs/code-signing.md) explains how a download can be checked.
 
+## Licence
+
+cs-demo-ui is MIT licensed ([LICENSE](LICENSE)). `plugin/` is CS Demo Manager's plugin, under its own MIT licence ([plugin/LICENSE](plugin/LICENSE), © AkiVer). [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) covers everything in the release binaries, including Valve's SDK headers, which are not open source.
+
 ## Never
 
 The real tool never asks you to disable antivirus, add exclusions, run as admin, open password-protected archives, or log in to Steam.

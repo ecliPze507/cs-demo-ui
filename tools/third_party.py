@@ -167,6 +167,7 @@ def make_sbom(version: str) -> dict:
                 "bom-ref": "cs-demo-ui",
                 "name": "cs-demo-ui",
                 "version": version,
+                "licenses": [{"license": {"id": "MIT"}}],
                 "purl": f"pkg:github/kauffinger/cs-demo-ui@{head}",
                 "externalReferences": [{"type": "vcs", "url": "https://github.com/kauffinger/cs-demo-ui"}],
             },

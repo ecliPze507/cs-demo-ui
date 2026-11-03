@@ -25,7 +25,7 @@ CHECKING YOUR DOWNLOAD
 - SHA256SUMS.txt on the release page lists the SHA-256 of every file there.
 - "hud-launcher --version" prints the SHA-256 of the only server.dll it
   accepts. It refuses any other.
-- With the GitHub CLI, once the repository is public:
+- With the GitHub CLI:
   gh attestation verify server.dll -R kauffinger/cs-demo-ui
 
 This tool never asks you to disable antivirus, add exclusions, run as

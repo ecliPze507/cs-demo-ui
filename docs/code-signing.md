@@ -1,6 +1,6 @@
 # Code signing and release integrity
 
-**Releases aren't code-signed yet,** so Windows SmartScreen may warn the first time `hud-launcher.exe` runs. Until they are, every release can be checked against its checksums, and once the repository is public, against GitHub build attestations.
+**Releases aren't code-signed yet,** so Windows SmartScreen may warn the first time `hud-launcher.exe` runs. Until they are, every release can be checked against its checksums and its GitHub build attestations.
 
 ## How releases are built
 
@@ -14,7 +14,7 @@
 
 - **Checksums:** `SHA256SUMS.txt` lists every file on the release page.
 - **The launcher's own check:** `hud-launcher --version` prints the SHA-256 of the one `server.dll` it accepts. It refuses to install any other.
-- **Attestations** (public repository only; GitHub doesn't offer them for private repositories on personal plans):
+- **Attestations,** for every release built since the repository went public on 3 Nov 2026:
 
   ```bash
   gh attestation verify server.dll -R kauffinger/cs-demo-ui
