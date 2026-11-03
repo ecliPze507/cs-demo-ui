@@ -43,7 +43,6 @@ PROTOBUF_FILES =    ./protobuf/netmessages.pb.cc \
 					./protobuf/valveextensions.pb.cc
 
 SRC_FILES = main.cpp \
-			hud_hook_bootstrap.cpp \
 			log.cpp \
 			library.cpp \
 			vtable.cpp \

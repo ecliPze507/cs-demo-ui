@@ -51,7 +51,7 @@ struct HudSnapshot {
     uint64_t buttons = 0;
 };
 
-// Game thread, after the frame hook's FRAME_START work (hud_hook_bootstrap.cpp).
+// Game thread, after the frame hook's FRAME_START work (hud_frame_hook.cpp).
 void HudOnFrameStart();
 
 const HudSnapshot& GetHudSnapshot();

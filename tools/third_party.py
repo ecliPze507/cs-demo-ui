@@ -21,7 +21,7 @@ NOTICES = ROOT / "THIRD-PARTY-NOTICES.md"
 DEPS = "plugin/cs2-server-plugin/deps"
 
 # CS Demo Manager commit the plugin/ subtree was imported from (see UPSTREAM.md).
-UPSTREAM_COMMIT = "cdb45a820d794abae44e6022c69fc87a06705ac2"
+UPSTREAM_COMMIT = "01f655f20141d366e07a5869f84554df3a61c64a"
 
 # Everything compiled or linked into server.dll or hud-launcher.exe. The MSVC runtime, linked statically, needs no
 # notice.

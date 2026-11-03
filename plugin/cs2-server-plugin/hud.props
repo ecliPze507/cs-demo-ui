@@ -43,16 +43,13 @@ if exist *.lib del *.lib</Command>
     </ClCompile>
   </ItemDefinitionGroup>
 
-  <ItemGroup>
-    <!-- Frame hook installed from Connect with polling (#1458); built into both flavours. -->
-    <ClCompile Include="hud_hook_bootstrap.cpp" />
-  </ItemGroup>
-
   <ItemGroup Condition="'$(HudMinimal)' == 'true'">
     <!-- No sockets: the WebSocket client and its library are replaced by no-op stubs. -->
     <ClCompile Remove="websocket.cpp" />
     <ClCompile Remove="deps\easywsclient\easywsclient.cpp" />
     <ClCompile Include="hud_websocket_stub.cpp" />
+    <!-- Wraps CSDM's frame hook: slot self-check, and the HUD's per-frame update. -->
+    <ClCompile Include="hud_frame_hook.cpp" />
     <!-- Data layer (M2): spectated player's speed, weapon, scope; per-tick CSV. -->
     <ClCompile Include="hud_velocity.cpp" />
     <ClCompile Include="hud_weapon.cpp" />

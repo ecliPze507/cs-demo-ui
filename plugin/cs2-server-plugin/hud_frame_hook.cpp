@@ -1,0 +1,64 @@
+#include "hud_frame_hook.h"
+
+#include <atomic>
+
+#include "cdll_interfaces.h"
+#include "hud_frame_stage.h"
+#include "hud_state.h"
+#include "log.h"
+#include "vtable.h"
+
+// Defined in main.cpp.
+typedef void (*FrameStageNotifyFn)(void* thisptr, ClientFrameStage_t curStage);
+extern FrameStageNotifyFn originalFrameStageNotify;
+void NewFrameStageNotify(void* thisptr, ClientFrameStage_t stage);
+
+static void** hookedVtable = NULL;
+static int hookedIndex = -1;
+static std::atomic<bool> isDisabled{false};
+static bool hasLoggedFirstFrame = false;
+
+// Puts the original back rather than reading garbage through a slot that isn't FrameStageNotify.
+static void DisableFrameHook(int stage) {
+    if (isDisabled.exchange(true)) {
+        return;
+    }
+
+    Log("FrameStageNotify received stage %d, outside %d..%d: vtable slot %d is not FrameStageNotify. Unhooking, the "
+        "plugin is inactive for this session.",
+        stage, kMinFrameStage, kMaxFrameStage, hookedIndex);
+    if (!PatchVTableEntry(hookedVtable, hookedIndex, (void*)originalFrameStageNotify)) {
+        Log("Restoring the original FrameStageNotify failed");
+    }
+}
+
+static void HudFrameStageNotify(void* thisptr, ClientFrameStage_t stage) {
+    if (isDisabled) {
+        originalFrameStageNotify(thisptr, stage);
+        return;
+    }
+
+    if (!IsPlausibleFrameStage((int)stage)) {
+        DisableFrameHook((int)stage);
+        originalFrameStageNotify(thisptr, stage);
+        return;
+    }
+
+    // Game thread only, so no lock. Shows in csdm.log that the game loop runs, not just that the slot was patched.
+    if (stage == ClientFrameStage_t::FRAME_START && !hasLoggedFirstFrame) {
+        hasLoggedFirstFrame = true;
+        Log("First hooked frame");
+    }
+
+    NewFrameStageNotify(thisptr, stage);
+
+    if (stage == ClientFrameStage_t::FRAME_START) {
+        HudOnFrameStart();
+    }
+}
+
+void* HudFrameHook(void** vtable, int index) {
+    hookedVtable = vtable;
+    hookedIndex = index;
+    return (void*)&HudFrameStageNotify;
+}

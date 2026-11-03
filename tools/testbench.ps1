@@ -120,11 +120,11 @@ for ($run = 1; $run -le $Runs; $run++) {
         throw 'CS2 did not start from the copy with -insecure'
     }
 
-    $hooked = $null; $started = $null; $site = ''
+    $hooked = $null; $started = $null; $firstFrame = $false
     while (((Get-Date) - $start).TotalSeconds -lt $TimeoutSeconds -and (Get-TestCs2)) {
         if (Test-Path $log) {
             $text = Get-Content $log -Raw
-            if (-not $hooked -and $text -match 'Hooking FrameStageNotify via (\w+)') { $site = $Matches[1] }
+            if (-not $firstFrame -and $text -match 'First hooked frame') { $firstFrame = $true }
             if (-not $hooked -and $text -match 'Hooked FrameStageNotify') { $hooked = [int]((Get-Date) - $start).TotalSeconds }
             if (-not $started -and $text -match 'Demo playback started') { $started = [int]((Get-Date) - $start).TotalSeconds }
             if ($hooked -and $started) { break }
@@ -140,7 +140,7 @@ for ($run = 1; $run -le $Runs; $run++) {
     Copy-Item $log (Join-Path $GameRoot "testbench-run$run.log") -ErrorAction SilentlyContinue
 
     if ($KeepRunning -and $run -eq 1) {
-        "run $run`: hooked=$([bool]$hooked) via=$site after=${hooked}s playback=$([bool]$started) alive=$alive (left running; clean up with -CleanupOnly)"
+        "run $run`: hooked=$([bool]$hooked) firstFrame=$firstFrame after=${hooked}s playback=$([bool]$started) alive=$alive (left running; clean up with -CleanupOnly)"
         exit 0
     }
 
@@ -149,10 +149,10 @@ for ($run = 1; $run -le $Runs; $run++) {
     # The CSV is complete only once the game is closed (it flushes every 32 rows).
     if (Test-Path $csvPath) { Move-Item $csvPath (Join-Path $GameRoot "testbench-run$run.csv") -Force }
     if (Test-Path $probePath) { Move-Item $probePath (Join-Path $GameRoot "testbench-run$run-players.csv") -Force }
-    $line = "run $run`: hooked=$([bool]$hooked) via=$site after=${hooked}s playback=$([bool]$started) alive=$alive clean=$clean"
+    $line = "run $run`: hooked=$([bool]$hooked) firstFrame=$firstFrame after=${hooked}s playback=$([bool]$started) alive=$alive clean=$clean"
     $line
-    $results += [pscustomobject]@{ Hooked = [bool]$hooked; Clean = $clean }
+    $results += [pscustomobject]@{ Hooked = [bool]$hooked; Played = [bool]$started; Alive = $alive; Clean = $clean }
     if (-not $clean) { throw 'Cleanup failed; stopping' }
 }
 
-"summary: $(($results | Where-Object Hooked).Count) of $Runs hooked, all clean: $(-not ($results | Where-Object { -not $_.Clean }))"
+"summary: $(@($results | Where-Object Hooked).Count) of $Runs hooked, $(@($results | Where-Object Played).Count) played the demo, $(@($results | Where-Object Alive).Count) still running at the end, all clean: $(-not ($results | Where-Object { -not $_.Clean }))"
