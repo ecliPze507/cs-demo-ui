@@ -39,7 +39,7 @@ The HUD's numbers are checked against an independent demo parser, tick by tick. 
 
    **The reference's own limit.** The HUD takes each weapon's max speed from the game's weapon data. The comparison doesn't use that table. It uses [`validation/weapon_speeds.json`](../validation/weapon_speeds.json), measured from the corpus by [`tools/measure_weapon_speeds.py`](../tools/measure_weapon_speeds.py): a player running on the ground settles at the max speed, so that's the most common speed for each weapon, mode and scope state. A weapon without at least 200 ticks at its max isn't measured, and its ticks are counted on an "unmeasured" line instead of being checked. The 0.34 itself is still shared with the HUD ([measurement-spec.md](measurement-spec.md), G2).
 
-   Eligible ticks: the playback isn't paused or fast-forwarding; the player has been alive for 16 ticks; and the tick is 32 ticks clear of a seek. The shot checks count only shots with a gun out, inside a stretch the log covers: the log has a row per frame, and the test copy draws about 37 frames a second, so roughly every other tick has a row.
+   Eligible ticks: the playback isn't paused or fast-forwarding; the player has been alive for 16 ticks; and the tick is 32 ticks clear of a seek. The shot checks count only shots with a gun out, inside a stretch the log covers: the log has a row per frame. Runs before 3 Nov 2026, 21:00 drew about 35 frames a second, so roughly every other tick had a row: CS2 sleeps 20 ms a frame while its window isn't focused (`engine_no_focus_sleep`), and another window often was. [`testbench.ps1`](../tools/testbench.ps1) now turns that off for its runs and puts the account's setting back afterwards, and the test copy draws 135 to 170 frames a second, focused or not, so every tick has a row.
 
 [`tools/validate.ps1`](../tools/validate.ps1) runs all three for one demo. Each segment seeks to a demo tick, optionally spectates a player, logs for a set time, and the comparison runs over all segments.
 
@@ -146,7 +146,7 @@ Keys came from the same tick as the speed, and no tick went above 400 u/s.
 | FACEIT (5) | 129 of 129 | 130 of 130 | 126 of 126 | 100.00% of 19,229 |
 | HLTV (5) | 50 of 50 | 50 of 50 | 48 of 48 | 100.00% of 18,430 |
 
-- **Timing:** 67.5% of the shots pair on the same tick, the rest 1–2 ticks apart. The log has a row about every other tick (37 frames a second), and a shot on a tick without a row goes into the next one.
+- **Timing:** 67.5% of the shots pair on the same tick, the rest 1–2 ticks apart. The log had a row about every other tick (35 frames a second, see Eligible ticks), and a shot on a tick without a row goes into the next one.
 - **Fewer verdicts than shots:** a shot within a tick of the speed crossing the threshold, or of a jump or landing, isn't judged.
 - **First run:** on the build without the threshold slack, 6 of the 15 segments fail the threshold or verdict check, every time at exactly the threshold speed: crouch-walking (finding 10). Detection was the same: every shot found, none extra.
 - **Cost:** the panel still takes 26.6 µs a frame on average, as before the shot row. Its slowest single frame was at most 0.36 ms after the first 30 s, and up to 0.7 ms in the first 30 s after loading, the same pattern as in the earlier runs.

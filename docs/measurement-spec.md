@@ -88,7 +88,7 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 - **Means:** the keys of the user command the server ran on the tick shown.
 - **Source:** each command kept by its `server_tick_executed` ([`hud_keys.cpp`](../plugin/cs2-server-plugin/hud_keys.cpp), finding 1).
 - **Tolerance:** at least 99% per key for W, A, S, D, crouch, walk and jump; fire at least 95%. Keys from the same tick as the speed, within 1 tick.
-- **Open:** a tick the game drew no frame on keeps the previous tick's keys in the lanes, for a few ticks. At 37 fps that's about every other tick (G13).
+- **Open:** a tick the game drew no frame on keeps the previous tick's keys in the lanes, for a few ticks. At 35 fps that was about every other tick; at the test copy's 135 fps and up, it's rare (G13).
 
 ### 10. Shots
 
@@ -149,4 +149,4 @@ Ordered by how much they could hide. "Offline" means it doesn't need CS2.
 | G13 | Key lanes fill ticks without a frame with the previous tick's keys | Show such ticks as a gap, or log that they were filled | Decision |
 | G14 | ~~"at the limit" can show next to MOVING~~ | **Closed 3 Nov 2026.** The line follows the word: "just over limit" when moving under a unit over | Done |
 
-Also: about half the ticks have no log row at 37 fps, so the checks see every other tick. A run at lower settings or 0.5x would cover all of them.
+Also: runs before 3 Nov 2026, 21:00 had a log row for only about half the ticks, because CS2 slept while unfocused (validation.md, Eligible ticks). The test bench now turns that sleep off, and runs log every tick.

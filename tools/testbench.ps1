@@ -5,6 +5,11 @@
 
   Stand-in until the real launcher (M5). It refuses to run against Steam's own install folder.
 
+  Runs turn off CS2's sleep while its window isn't focused (engine_no_focus_sleep, 20 ms a frame by default), which
+  held runs at about 35 fps whenever another window had focus. The setting is saved in the Steam account's
+  cs2_machine_convars.vcfg, which the main install shares, so the original value is noted before each run and put
+  back once the game has closed (also by -CleanupOnly).
+
 .EXAMPLE
   powershell -NoProfile -File tools\testbench.ps1 -Flavour upstream -Demo C:\demos\match.dem -KeepRunning
   powershell -NoProfile -File tools\testbench.ps1 -Flavour hud -Demo C:\demos\match.dem -Runs 20
@@ -47,6 +52,47 @@ $pluginFolder = Join-Path $csgo 'csdm'
 $log = Join-Path $GameRoot 'game\bin\win64\csdm.log'
 $dll = Join-Path $PSScriptRoot "..\out\plugin-$Flavour-Release\server.dll"
 $stateFile = Join-Path $GameRoot 'testbench-state.txt'
+$focusStateFile = Join-Path $GameRoot 'testbench-focus-sleep.txt'
+
+# The Steam account's machine convars, shared with the main install (see .SYNOPSIS).
+function Get-MachineConvarFiles {
+    $steam = (Get-ItemProperty 'HKCU:\Software\Valve\Steam' -ErrorAction SilentlyContinue).SteamPath
+    if (-not $steam) { $steam = Join-Path ${env:ProgramFiles(x86)} 'Steam' }
+    @(Get-ChildItem (Join-Path $steam 'userdata\*\730\local\cfg\cs2_machine_convars.vcfg') -ErrorAction SilentlyContinue)
+}
+
+$focusSleepPattern = '("engine_no_focus_sleep"\s+")([^"]*)(")'
+
+# Notes each file's engine_no_focus_sleep, unless a previous run's note is still there (it never got to restore).
+function Save-FocusSleep {
+    if (Test-Path $focusStateFile) { return }
+    $lines = foreach ($file in Get-MachineConvarFiles) {
+        $m = [regex]::Match([IO.File]::ReadAllText($file.FullName), $focusSleepPattern)
+        if ($m.Success) { "$($file.FullName)`t$($m.Groups[2].Value)" }
+    }
+    Set-Content -Path $focusStateFile -Value @($lines) -Encoding UTF8
+}
+
+# Puts the noted values back; the game must be closed (it writes the file when it exits).
+function Restore-FocusSleep {
+    if (-not (Test-Path $focusStateFile)) { return $true }
+    $ok = $true
+    foreach ($line in Get-Content $focusStateFile -Encoding UTF8) {
+        if (-not $line) { continue }
+        $path, $value = $line -split "`t", 2
+        if (-not (Test-Path $path)) { continue }
+        $bytes = [IO.File]::ReadAllBytes($path)
+        $hasBom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
+        $text = [IO.File]::ReadAllText($path)
+        $m = [regex]::Match($text, $focusSleepPattern)
+        if (-not $m.Success -or $m.Groups[2].Value -eq $value) { continue }
+        $text = $text.Substring(0, $m.Groups[2].Index) + $value + $text.Substring($m.Groups[2].Index + $m.Groups[2].Length)
+        [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding($hasBom)))
+        $ok = $ok -and ([regex]::Match([IO.File]::ReadAllText($path), $focusSleepPattern).Groups[2].Value -eq $value)
+    }
+    if ($ok) { Remove-Item $focusStateFile -Confirm:$false }
+    return $ok
+}
 
 function Get-TestCs2 { Get-CimInstance Win32_Process -Filter "Name='cs2.exe'" | Where-Object { $_.ExecutablePath -like "$GameRoot\*" } }
 
@@ -64,6 +110,7 @@ function Remove-Plugin([string]$expectedHash) {
     }
     $clean = -not (Test-Path $pluginFolder) -and -not (Select-String -Path $gameinfo -Pattern 'csgo/csdm' -Quiet)
     if ($expectedHash) { $clean = $clean -and ((Get-FileHash $gameinfo).Hash -eq $expectedHash) }
+    $clean = (Restore-FocusSleep) -and $clean
     return $clean
 }
 
@@ -94,6 +141,7 @@ for ($run = 1; $run -le $Runs; $run++) {
     if ((Test-Path $pluginFolder) -or (Select-String -Path $gameinfo -Pattern 'csgo/csdm' -Quiet)) { throw 'Leftovers from a previous run; use -CleanupOnly' }
     $originalHash = (Get-FileHash $gameinfo).Hash
     Set-Content -Path $stateFile -Value $originalHash
+    Save-FocusSleep
 
     # Install like CSDM does: plugin folder plus one search-path line, with a backup the plugin restores in Connect.
     New-Item -ItemType Directory -Force (Join-Path $pluginFolder 'bin') | Out-Null
@@ -115,7 +163,7 @@ for ($run = 1; $run -le $Runs; $run++) {
     $env:HUD_DEV_FORCE_DELTA = if ($ForceDelta) { '1' } else { '' }
 
     $start = Get-Date
-    Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList (@('-insecure', '-novid', '-sw', '-width', "$Width", '-height', "$Height") + $GameArgs + @('+playdemo', "`"$Demo`""))
+    Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList (@('-insecure', '-novid', '-sw', '-width', "$Width", '-height', "$Height", '+engine_no_focus_sleep', '0') + $GameArgs + @('+playdemo', "`"$Demo`""))
     Start-Sleep 3
     $proc = Get-TestCs2 | Select-Object -First 1
     if (-not $proc -or $proc.CommandLine -notmatch '(^|\s)-insecure(\s|$)') {
