@@ -21,7 +21,7 @@
       "server": "ESL Match Server #1",
       "tick_rate": 64,
       "plays_on_test_copy": true,
-      "notes": "Recording date not checked against the 60-day window. Velocity networked every tick."
+      "notes": "IEM Beijing 2026, played 2 Nov 2026 (file dates). Velocity networked every tick."
     },
     {
       "id": "hltv-navi-falcons-m2",
@@ -217,6 +217,51 @@
       "tick_rate": 64,
       "plays_on_test_copy": true,
       "notes": "Every tick has an entity update."
+    },
+    {
+      "id": "hltv-furia-navi-m1",
+      "file": "furia-vs-natus-vincere-m1-ancient.dem",
+      "sha256": "06df998c2dd38fd4f98e7cffadccae96efe345e415a63ab052ea07e22979215b",
+      "bytes": 461318231,
+      "category": "hltv_recent",
+      "match": "FURIA vs Natus Vincere, map 1",
+      "map": "de_ancient",
+      "protocol": 14195,
+      "build": 10955,
+      "server": "ESL Match Server #1",
+      "tick_rate": 64,
+      "plays_on_test_copy": true,
+      "notes": "IEM Beijing 2026, played 3 Nov 2026. Recorded on CS2 1.41.9.5; plays on the test copy once it's updated to that version. Every tick has an entity update. Goes to overtime."
+    },
+    {
+      "id": "hltv-furia-navi-m2",
+      "file": "furia-vs-natus-vincere-m2-nuke.dem",
+      "sha256": "859d266ccb56274440f0e470a703bfb5d22e08bd3a61d80d4756ad19132090f7",
+      "bytes": 477681327,
+      "category": "hltv_recent",
+      "match": "FURIA vs Natus Vincere, map 2",
+      "map": "de_nuke",
+      "protocol": 14195,
+      "build": 10955,
+      "server": "ESL Match Server #1",
+      "tick_rate": 64,
+      "plays_on_test_copy": true,
+      "notes": "IEM Beijing 2026, played 3 Nov 2026. Recorded on CS2 1.41.9.5; plays on the test copy once it's updated to that version. Every tick has an entity update. Goes to overtime."
+    },
+    {
+      "id": "hltv-furia-navi-m3",
+      "file": "furia-vs-natus-vincere-m3-cache.dem",
+      "sha256": "e5a7708d063f6be93091c928848c24049cdd9c82609f0b36157df422ea6ce841",
+      "bytes": 352174092,
+      "category": "hltv_recent",
+      "match": "FURIA vs Natus Vincere, map 3",
+      "map": "de_cache",
+      "protocol": 14195,
+      "build": 10955,
+      "server": "ESL Match Server #1",
+      "tick_rate": 64,
+      "plays_on_test_copy": true,
+      "notes": "IEM Beijing 2026, played 3 Nov 2026. Recorded on CS2 1.41.9.5; plays on the test copy once it's updated to that version. Every tick has an entity update."
     }
   ]
 }

@@ -2,8 +2,8 @@
 
 The HUD's numbers are checked against an independent demo parser, tick by tick. This page covers how that works, how to run it, and the results so far.
 
-**Status, 3 Nov 2026:** **All 12 demos that play on today's CS2 pass every criterion:** 2 HLTV, 5 matchmaking and 5 FACEIT. That's 52 segments and 177,094 eligible ticks, after three fixes this work found (see Findings).
-- **Corpus:** the matchmaking and FACEIT quotas are met. Still needed: one more recent HLTV demo, a POV demo, and an older CS2 build for the G2 vs NaVi demos.
+**Status, 3 Nov 2026:** **All 15 demos that play on today's CS2 pass every criterion:** 5 HLTV, 5 matchmaking and 5 FACEIT. That's 64 segments and 217,102 eligible ticks, after three fixes this work found (see Findings). The three newest ran on CS2 1.41.9.5, the others on 1.41.9.4.
+- **Corpus:** the HLTV, matchmaking and FACEIT quotas are met. Still needed: a POV demo, and an older CS2 build for the G2 vs NaVi demos.
 - **Tests:** T3 and T6 are done, T5 except for POV. T8 and T10 are partly done.
 
 ## How it works
@@ -58,9 +58,11 @@ powershell -NoProfile -File tools/validate.ps1 -Demo ../demos/match.dem -OutDir 
 | --- | --- | --- |
 | Premier or matchmaking | 4 | 5 (Dust2, Ancient, three on Mirage; August to October 2026; Premier or Competitive not checked) |
 | FACEIT | 3 | 5 (Nuke, Inferno, three on Cache) |
-| HLTV, last 60 days | 3 | 2 (NaVi vs Falcons, Ancient and Mirage; same match, date not checked) |
+| HLTV, last 60 days | 3 | 5, all IEM Beijing 2026: NaVi vs Falcons (Ancient, Mirage; 2 Nov) and FURIA vs NaVi (Ancient, Nuke, Cache; 3 Nov, two maps to overtime) |
 | POV | 1 | 0 |
 | Before protocol 14089 | 1 | 2 (G2 vs NaVi), but they need an older CS2 build to play |
+
+A demo from a newer CS2 version than the test copy doesn't play. FURIA vs NaVi (protocol 14195) needed the copy updated to 1.41.9.5, which copies the changed game files from Steam's install without changing it.
 
 All of them run at 64 ticks. Valve's matchmaking demos encrypt some net messages, chat among them; the reference parser skips those without a key, and none feed the checks.
 
@@ -109,6 +111,18 @@ The camera followed seven different players across the segments. Scope state agr
 
 On all 40 segments, the keys came from the same tick as the speed, and no tick went above 400 u/s.
 
+**FURIA vs NaVi, CS2 1.41.9.5:** the first run of the plugin on the 2 Nov 2026 update, with the fix for finding 8. 4 segments per map, including an overtime round on Ancient (seek to 231000) and on Nuke (232973).
+
+| Map | Speed | Threshold | Weapon | Keys (lowest) | Ticks |
+| --- | --- | --- | --- | --- | --- |
+| Ancient | 100.00% | 100.00% | 100.00% | 99.95% (A) | 13,473 |
+| Nuke | 100.00% | 99.99% | 100.00% | 100.00% | 13,063 |
+| Cache | 100.00% | 100.00% | 100.00% | 100.00% | 13,472 |
+
+Keys came from the same tick as the speed, and no tick went above 400 u/s.
+- **Replaced segments:** one seek per map landed on the freeze time after the last round, or on a timeout, so nobody moved (finding 6). Those were replaced with other rounds.
+- **A seek that went back to the start:** one seek to Nuke tick 240386 reached it, then playback jumped back to tick 0. That segment passed, but covered the start of the map, so it isn't counted above.
+
 **T3, TrueView:** the same round (Ancient 56243) with `cl_demo_predict 0` and then `2`. Both pass every check: speed 100% on 3,073 and 2,912 ticks, keys from the same tick. The default (1) is the runs above. The HUD matches the reference in every TrueView mode.
 
 **T6, accuracy penalty:** the HUD reads `m_fAccuracyPenalty` on every tick with a gun (18,638 ticks).
@@ -116,7 +130,7 @@ On all 40 segments, the keys came from the same tick as the speed, and no tick w
 - It rises while firing: median 0.014–0.016, against 0.0064 otherwise.
 - It's usable as a secondary gauge.
 
-**T5, keys after seeks:** all 14 HLTV segments with the fixed build, and all 40 matchmaking and FACEIT segments, had keys from the first tick after the seek, on at least 99.9% of ticks. Still needed: a POV demo.
+**T5, keys after seeks:** all 14 NaVi vs Falcons segments with the fixed build, the 12 FURIA vs NaVi ones, and all 40 matchmaking and FACEIT segments had keys from the first tick after the seek, on at least 99.9% of ticks. Still needed: a POV demo.
 
 **T8, capture:** `startmovie` frames show the game's own interface but not the panel. A capture of the presented window does show it, so OBS Game Capture should too, but OBS hasn't been tested. The launcher now keeps `startmovie` recordings (finding 7).
 
@@ -133,7 +147,7 @@ On all 40 segments, the keys came from the same tick as the speed, and no tick w
 3. **The demo tick runs 2 ticks ahead of the server tick on these demos.** On 5–8% of frames, the values shown belong to the tick before or after. Every such case matched the neighbouring tick, so the values are right and only the label is off.
 4. **TrueView re-simulates only the spectated player, up to 3 ticks ahead on the HLTV demos.** That shows in its simulation time, which is why the HUD takes the displayed tick from the other players. The networked speed isn't affected. The weapon was, see finding 8.
 5. **`spec_player` takes a number, not a name.** A player who is dead at the seek isn't switched to.
-6. **A paused match gives no movement to line up**, so such a log counts as "no data". Two segments of the first run landed in a pause and at the end of the map.
+6. **A paused match gives no movement to line up**, so such a log counts as "no data". Two segments of the first run landed in a pause and at the end of the map. The same goes for a seek into a timeout, or into the freeze time after the last round, which lasts until the recording stops (over 12,000 ticks on Nuke).
 7. **`startmovie` wrote its frames into the plugin folder, which the launcher deletes. Fixed.**
    - **Cause:** under the launcher the folder is `game/csgo/cs_demo_ui/movie/`, first in CS2's search path, and the launcher removes it when CS2 closes.
    - **Fix:** the launcher now moves the recordings to `Videos\cs-demo-ui`, or `recordings` in `hud-launcher.ini`, before removing the folder.
