@@ -10,6 +10,7 @@ for the player the camera follows. Each row is joined with the reference row of 
 tick and checked against the pass criteria:
 
   speed      within 1 u/s or 1% (networked) / 3% (position deltas) on >= 99% of eligible ticks
+  limit      the HUD's accuracy threshold is 0.34 of the weapon's measured max speed (within 0.01 u/s) on 100%
   threshold  above/below the weapon's accuracy threshold agrees on >= 99.5%, ignoring 1 tick either side of a crossing
   weapon     100% match, ignoring 2 ticks either side of a switch
   buttons    >= 99% per bit for W/A/S/D, crouch, walk and jump where the HUD has input data; fire >= 95%
@@ -19,6 +20,11 @@ tick and checked against the pass criteria:
   shots found    >= 99% of the reference's gun shots have a HUD shot within 2 ticks (one to one)
   shots real     >= 99% of the HUD's shots have a reference shot within 2 ticks
   shot verdict   accurate / moving / in air agrees on >= 99% of matched shots, ignoring shots 1 tick from a change
+
+The reference is judged with its own threshold: 0.34 of the max speed measured from demos for its weapon, mode and
+scope state (validation/weapon_speeds.json, written by tools/measure_weapon_speeds.py), never the HUD's. Ticks with a
+weapon that has no measured max speed are left out of the limit, threshold and verdict checks and counted on their own
+line ("unmeasured"). 0.34 itself is still an assumption both share (docs/measurement-spec.md, G2).
 
 The shots are checked only with --shots (tools/reference -shots) and on guns, where the HUD shows a threshold. The
 reference's shots are the server's weapon_fire game events when the demo has them, else the weapon's
@@ -60,6 +66,7 @@ MOVEMENT_BITS = BUTTON_BITS["W"] | BUTTON_BITS["S"] | BUTTON_BITS["A"] | BUTTON_
 # Every check and its target share, in report order.
 CHECKS = {
     "speed": 0.99,
+    "limit": 1.0,
     "threshold": 0.995,
     "weapon": 1.0,
     **{f"button {name}": 0.99 for name in BUTTON_BITS},
@@ -73,6 +80,10 @@ SPIKE_SPEED = 400.0
 # Speeds up to this factor of the threshold count as at or below it, as in the HUD (kHudThresholdSlackFraction in
 # hud_weapon.h): crouch-walking moves at exactly the threshold, and the networked speed rounds either side of it.
 THRESHOLD_SLACK = 1 + 0.002 / 0.34
+# Below this fraction of the max speed, movement adds no inaccuracy (kHudAccuracyThresholdFraction): CS:GO's value.
+ACCURACY_FRACTION = 0.34
+LIMIT_TOLERANCE = 0.01  # u/s between the HUD's threshold and the reference's
+DEFAULT_LIMITS = Path(__file__).resolve().parent.parent / "validation" / "weapon_speeds.json"
 SHOT_TOLERANCE = 2  # ticks between a HUD shot and the reference's
 MAX_ROW_GAP = 8  # ticks between two rows of the game log within one covered stretch (it logs frames, not ticks)
 
@@ -113,16 +124,31 @@ class Reference:
 
 
 class ReferenceRow:
-    __slots__ = ("alive", "speed", "weapon_def", "buttons", "scoped", "airborne")
+    __slots__ = ("alive", "speed", "weapon_def", "weapon_mode", "buttons", "scoped", "airborne")
 
     def __init__(self, f, column):
         self.alive = f[column["alive"]] == "1"
         self.speed = float(f[column["speed"]])
         self.weapon_def = f[column["weapon_def"]]
+        self.weapon_mode = f[column["weapon_mode"]]
         self.buttons = int(f[column["buttons"]])
         self.scoped = f[column["is_scoped"]] == "1"
         # None in references written before the column existed.
         self.airborne = f[column["airborne"]] == "1" if "airborne" in column else None
+
+
+def load_limits(path):
+    """{(weapon_def, weapon_mode, scoped): accuracy threshold} for the groups measure_weapon_speeds.py measured."""
+    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    return {
+        (str(g["weapon_def"]), g["weapon_mode"], bool(g["scoped"])): ACCURACY_FRACTION * g["max_speed"]
+        for g in data["weapons"] if g["max_speed"] is not None
+    }
+
+
+def reference_limit(ref, limits):
+    """The reference's own accuracy threshold at one tick, None when its weapon's max speed wasn't measured."""
+    return None if ref is None else limits.get((ref.weapon_def, ref.weapon_mode, ref.scoped))
 
 
 def load_shots(path, wanted):
@@ -284,9 +310,10 @@ def match_shots(game_ticks, reference_ticks):
     return pairs
 
 
-def compare_shots(shot_rows, eligible_ticks, reference, shots, tallies, mismatches):
+def compare_shots(shot_rows, eligible_ticks, reference, shots, tallies, mismatches, limits=None, unmeasured=None):
     """The shot checks for one log. shot_rows: {steamid: [(server tick, verdict, threshold), ...]}, one per shot;
-    eligible_ticks: {steamid: {server tick: threshold}} where the HUD showed a gun and the tick counts."""
+    eligible_ticks: {steamid: {server tick: threshold}} where the HUD showed a gun and the tick counts. limits: the
+    reference's own thresholds (load_limits); None judges the reference with the HUD's threshold, as before G1."""
     for steamid, ticks in eligible_ticks.items():
         # Shots count only when their whole matching window lies in a stretch the log covers: at the edge of a log, a
         # seek or a knife-out stretch, the partner could be just outside. The log has a row per frame, not per tick,
@@ -336,7 +363,14 @@ def compare_shots(shot_rows, eligible_ticks, reference, shots, tallies, mismatch
             if ref is None or ref.airborne is None:
                 continue
             around = [x for x in window(reference, steamid, ref_tick, JITTER) if x is not None]
-            verdicts = {reference_verdict(x, threshold) for x in around}
+            if limits is not None:
+                if any(reference_limit(x, limits) is None for x in around):
+                    unmeasured["shots"] += 1
+                    continue
+                verdicts = {reference_verdict(x, reference_limit(x, limits)) for x in around}
+                threshold = reference_limit(ref, limits)
+            else:
+                verdicts = {reference_verdict(x, threshold) for x in around}
             if len(verdicts) != 1:
                 continue
             tallies["shot verdict"].add(verdict in verdicts, verdict == reference_verdict(ref, threshold))
@@ -347,9 +381,12 @@ def compare_shots(shot_rows, eligible_ticks, reference, shots, tallies, mismatch
                 )
 
 
-def compare(rows, reference, offset, key_offset, shots=None):
-    """Tallies every check for one log. key_offset None skips the keys; shots None skips the shot checks."""
+def compare(rows, reference, offset, key_offset, shots=None, limits=None):
+    """Tallies every check for one log. key_offset None skips the keys; shots None skips the shot checks. limits: the
+    reference's own thresholds (load_limits); None judges the reference with the HUD's threshold and skips the limit
+    check."""
     tallies = {name: Tally() for name in CHECKS}
+    unmeasured = {"ticks": 0, "shots": 0}
     scope = Tally()
     spikes = []
     mismatches = defaultdict(list)
@@ -389,17 +426,37 @@ def compare(rows, reference, offset, key_offset, shots=None):
         if game_speed > SPIKE_SPEED:
             spikes.append(r["tick"])
 
+        if r["shows_threshold"] == "1" and limit is not None and limits is not None:
+            # The HUD's threshold against the reference's, away from weapon and scope switches.
+            ref_limits = {reference_limit(x, limits) for x in window(reference, steamid, tick, JITTER + 2)}
+            if None in ref_limits:
+                unmeasured["ticks"] += 1
+            elif len(ref_limits) == 1:
+                ref_limit = ref_limits.pop()
+                ok = abs(limit - ref_limit) <= LIMIT_TOLERANCE
+                tallies["limit"].add(ok, ok)
+                if not ok and len(mismatches["limit"]) < 10:
+                    mismatches["limit"].append(f"tick {r['tick']}: HUD {limit:.2f}, reference {ref_limit:.2f} "
+                                               f"(weapon {ref.weapon_def}, mode {ref.weapon_mode or '-'}, "
+                                               f"scoped {int(ref.scoped)})")
+
         if r["shows_threshold"] == "1" and limit is not None:
             around = window(reference, steamid, tick, JITTER + 1)
-            if all(x is not None for x in around):
-                states = {x.speed > limit * THRESHOLD_SLACK for x in around}
+            if limits is not None:
+                ref_limits = [reference_limit(x, limits) for x in around]
+            else:
+                ref_limits = [limit] * len(around)
+            if all(x is not None for x in around) and None not in ref_limits:
+                states = {x.speed > x_limit * THRESHOLD_SLACK for x, x_limit in zip(around, ref_limits)}
                 if len(states) == 1:
                     game_above = r["above_threshold"] == "1"
-                    tallies["threshold"].add(game_above in states, game_above == (ref.speed > limit * THRESHOLD_SLACK))
+                    ref_limit = ref_limits[len(around) // 2]
+                    tallies["threshold"].add(game_above in states,
+                                             game_above == (ref.speed > ref_limit * THRESHOLD_SLACK))
                     if game_above not in states and len(mismatches["threshold"]) < 10:
                         mismatches["threshold"].append(
                             f"tick {r['tick']}: HUD {'above' if game_above else 'below'} {limit:.1f} at "
-                            f"{game_speed:.1f}, reference {ref.speed:.1f}"
+                            f"{game_speed:.1f}, reference {ref.speed:.1f} against {ref_limit:.1f}"
                         )
 
         around = window(reference, steamid, tick, JITTER + 2)
@@ -442,8 +499,9 @@ def compare(rows, reference, offset, key_offset, shots=None):
             )
 
     if has_shots:
-        compare_shots(shot_rows, eligible_ticks, reference, shots, tallies, mismatches)
-    return {"eligible": eligible, "tallies": tallies, "scope": scope, "spikes": spikes, "mismatches": mismatches}
+        compare_shots(shot_rows, eligible_ticks, reference, shots, tallies, mismatches, limits, unmeasured)
+    return {"eligible": eligible, "tallies": tallies, "scope": scope, "spikes": spikes, "mismatches": mismatches,
+            "unmeasured": unmeasured}
 
 
 def percent(value):
@@ -462,7 +520,7 @@ def key_timing(lead):
     return ("PASS" if abs(lead) <= JITTER else "FAIL"), text
 
 
-def check_lines(tallies, leads, spikes, scope):
+def check_lines(tallies, leads, spikes, scope, unmeasured=None):
     """The verdict and report lines for a set of tallies: "no data" when nothing could be checked."""
     lines = []
     failed = False
@@ -486,6 +544,9 @@ def check_lines(tallies, leads, spikes, scope):
     failed |= verdict == "FAIL"
     lines.append(f"  {'key timing':<13} {verdict:<7} {text} (target within {JITTER})")
     lines.append(f"  {'scope':<13} {'info':<7} {percent(scope.share())} of {scope.total:>6}")
+    if unmeasured is not None:
+        lines.append(f"  {'unmeasured':<13} {'info':<7} {unmeasured['ticks']} ticks and {unmeasured['shots']} shots "
+                     "not checked: no measured max speed for the weapon")
 
     failed |= bool(spikes)
     lines.append(f"  {'spikes':<13} {'PASS' if not spikes else 'FAIL':<7} {len(spikes)} ticks above "
@@ -500,7 +561,10 @@ def main(argv=None):
     parser.add_argument("--offset", type=int, help="demo tick -> server tick offset, found per file when omitted")
     parser.add_argument("--shots", type=Path, help="the reference's shots (tools/reference -shots)")
     parser.add_argument("--json", type=Path, help="also write the results here")
+    parser.add_argument("--limits", type=Path, default=DEFAULT_LIMITS,
+                        help="measured max speeds (tools/measure_weapon_speeds.py --json)")
     args = parser.parse_args(argv)
+    limits = load_limits(args.limits)
 
     games = [(path, load_game(path)) for path in args.game]
     wanted = {}
@@ -520,6 +584,7 @@ def main(argv=None):
 
     totals = {name: Tally() for name in CHECKS}
     total_scope = Tally()
+    total_unmeasured = {"ticks": 0, "shots": 0}
     leads, spikes, summaries, with_data = [], [], [], 0
     for path, rows in games:
         if args.offset is not None:
@@ -533,8 +598,9 @@ def main(argv=None):
 
         key_offset = find_key_offset(rows, reference, offset)
         lead = None if key_offset is None else key_offset - offset
-        result = compare(rows, reference, offset, key_offset, shots)
-        verdict, lines = check_lines(result["tallies"], [lead], result["spikes"], result["scope"])
+        result = compare(rows, reference, offset, key_offset, shots, limits)
+        verdict, lines = check_lines(result["tallies"], [lead], result["spikes"], result["scope"],
+                                     result["unmeasured"])
         print(f"{path}: {len(rows)} rows, {result['eligible']} eligible, server tick = demo tick {offset:+d} "
               f"({100 * share:.1f}% exact): {verdict}")
         print("\n".join(lines))
@@ -546,21 +612,25 @@ def main(argv=None):
         for name in CHECKS:
             totals[name].merge(result["tallies"][name])
         total_scope.merge(result["scope"])
+        for kind, count in result["unmeasured"].items():
+            total_unmeasured[kind] += count
         leads.append(lead)
         spikes += result["spikes"]
         summaries.append({
             "file": str(path), "rows": len(rows), "eligible": result["eligible"], "offset": offset,
             "key_lead_ticks": lead, "spikes": len(result["spikes"]), "verdict": verdict,
+            "unmeasured": result["unmeasured"],
             "checks": {name: {"share": t.share(), "strict": t.strict_share(), "total": t.total}
                        for name, t in result["tallies"].items()},
         })
 
-    verdict, lines = check_lines(totals, leads, spikes, total_scope)
+    verdict, lines = check_lines(totals, leads, spikes, total_scope, total_unmeasured)
     print(f"All files ({with_data} of {len(games)} with data): {verdict}")
     print("\n".join(lines))
     if args.json:
         args.json.write_text(json.dumps({
-            "reference": str(args.reference), "verdict": verdict, "files": summaries,
+            "reference": str(args.reference), "limits": str(args.limits), "verdict": verdict, "files": summaries,
+            "unmeasured": total_unmeasured,
             "totals": {name: {"share": t.share(), "strict": t.strict_share(), "total": t.total, "target": CHECKS[name]}
                        for name, t in totals.items()},
         }, indent=2) + "\n", encoding="utf-8")

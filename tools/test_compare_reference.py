@@ -2,6 +2,7 @@
 
 import csv
 import io
+import json
 import tempfile
 import unittest
 from contextlib import redirect_stdout
@@ -75,8 +76,16 @@ def write_reference(path, first=900, last=1500):
                         weapon_at(tick), "CAK47", 0, 0, 0, buttons_at(tick), 0, 0, 0, int(airborne_at(tick))])
 
 
+def write_limits(path, speeds=None):
+    """Measured max speeds as measure_weapon_speeds.py writes them. By default both test weapons run at 215 u/s, so
+    the threshold is THRESHOLD for both."""
+    speeds = speeds if speeds is not None else {"7": 215.0, "9": 215.0}
+    weapons = [{"weapon_def": int(d), "weapon_mode": "0", "scoped": False, "max_speed": v} for d, v in speeds.items()]
+    Path(path).write_text(json.dumps({"weapons": weapons}), encoding="utf-8")
+
+
 def write_game(path, offset=-2, key_lead=0, speed_error=None, spike_tick=None, weapon_error_tick=None,
-               shot_ticks=SHOT_TICKS, verdict_errors=(), ground_error_ticks=()):
+               shot_ticks=SHOT_TICKS, verdict_errors=(), ground_error_ticks=(), threshold=THRESHOLD):
     """Game rows for demo ticks 1000..1399: server tick = demo tick + offset; keys key_lead ticks ahead of it."""
     with open(path, "w", newline="", encoding="utf-8") as handle:
         w = csv.writer(handle)
@@ -98,13 +107,14 @@ def write_game(path, offset=-2, key_lead=0, speed_error=None, spike_tick=None, w
             on_ground = not airborne_at(server_tick)
             if server_tick in ground_error_ticks:
                 on_ground = not on_ground
-            w.writerow([demo_tick, 0, "1.000", 0, STEAMID, 1, f"{speed:.3f}", "networked", weapon, 0, THRESHOLD, 1,
+            w.writerow([demo_tick, 0, "1.000", 0, STEAMID, 1, f"{speed:.3f}", "networked", weapon, 0, threshold, 1,
                         int(is_above(speed)), buttons_at(server_tick + key_lead), 1, int(on_ground), shots, verdict])
 
 
-def run(reference, game, shots=None):
+def run(reference, game, shots=None, limits=None):
     output = io.StringIO()
     arguments = [str(reference), str(game)] + (["--shots", str(shots)] if shots else [])
+    arguments += ["--limits", str(limits if limits else Path(reference).parent / "limits.json")]
     with redirect_stdout(output):
         code = compare_reference.main(arguments)
     return code, output.getvalue()
@@ -116,6 +126,7 @@ class CompareReferenceTest(unittest.TestCase):
         self.reference = self.folder / "ref.csv"
         self.game = self.folder / "game.csv"
         write_reference(self.reference)
+        write_limits(self.folder / "limits.json")
 
     def check(self, output, name):
         line = next(line for line in output.splitlines() if line.strip().startswith(name))
@@ -126,7 +137,7 @@ class CompareReferenceTest(unittest.TestCase):
         code, output = run(self.reference, self.game)
         self.assertEqual(code, 0, output)
         self.assertIn("server tick = demo tick -2", output)
-        for name in ("speed", "threshold", "weapon", "button W", "button D", "key timing", "spikes"):
+        for name in ("speed", "limit", "threshold", "weapon", "button W", "button D", "key timing", "spikes"):
             self.assertEqual(self.check(output, name), "PASS", f"{name}\n{output}")
 
     def test_keys_ahead_of_the_speed_fail_key_timing_only(self):
@@ -277,6 +288,36 @@ class CompareReferenceTest(unittest.TestCase):
         write_game(self.game, offset=-2, ground_error_ticks=range(1100, 1110))
         code, output = run(self.reference, self.game)
         self.assertEqual(self.check(output, "ground"), "FAIL", output)
+
+    def test_a_wrong_hud_limit_fails_the_limit_check(self):
+        write_game(self.game, offset=-2, threshold=THRESHOLD + 1)
+        code, output = run(self.reference, self.game)
+        self.assertEqual(code, 1)
+        self.assertEqual(self.check(output, "limit"), "FAIL", output)
+        self.assertIn("HUD 74.10, reference 73.10", output)
+
+    def test_the_reference_is_judged_with_its_own_limit_not_the_huds(self):
+        # The HUD's table says 215 u/s, the demos 200: the HUD's limit (73.1) is too high by 5.1 u/s. Judged with the
+        # HUD's own limit, as before G1, the crouch-walk at 73.4 u/s and the shots would all pass.
+        write_game(self.game, offset=-2)
+        write_shots(self.folder / "shots.csv")
+        write_limits(self.folder / "limits.json", {"7": 200.0, "9": 200.0})
+        code, output = run(self.reference, self.game, self.folder / "shots.csv")
+        self.assertEqual(code, 1)
+        for name in ("limit", "threshold", "shot verdict"):
+            self.assertEqual(self.check(output, name), "FAIL", f"{name}\n{output}")
+        self.assertEqual(self.check(output, "speed"), "PASS", output)
+
+    def test_a_weapon_without_a_measured_speed_is_counted_not_checked(self):
+        write_game(self.game, offset=-2)
+        write_shots(self.folder / "shots.csv")
+        write_limits(self.folder / "limits.json", {"7": 215.0})
+        code, output = run(self.reference, self.game, self.folder / "shots.csv")
+        self.assertEqual(code, 0, output)
+        line = next(l for l in output.splitlines() if l.strip().startswith("unmeasured") and "All" not in l)
+        ticks = int(line.split("info")[1].split()[0])
+        self.assertGreater(ticks, 50, line)
+        self.assertEqual(self.check(output, "limit"), "PASS", output)
 
     def test_without_a_shots_file_the_shot_checks_are_no_data(self):
         write_game(self.game, offset=-2)

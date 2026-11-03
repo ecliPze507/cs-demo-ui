@@ -1,6 +1,6 @@
 # Validation (M4)
 
-The HUD's numbers are checked against an independent demo parser, tick by tick. This page covers how that works, how to run it, and the results so far.
+The HUD's numbers are checked against an independent demo parser, tick by tick. This page covers how that works, how to run it, and the results so far. [measurement-spec.md](measurement-spec.md) says what each number on the panel means, what checks it, and what isn't checked yet.
 
 **Status, 3 Nov 2026:** **All 15 demos that play on today's CS2 pass every criterion:** 5 HLTV, 5 matchmaking and 5 FACEIT. That's 64 segments and 217,102 eligible ticks, after three fixes this work found (see Findings). The three newest ran on CS2 1.41.9.5, the others on 1.41.9.4.
 - **Corpus:** complete. The HLTV, matchmaking and FACEIT quotas are met; POV and pre-14089 demos were dropped (see Corpus).
@@ -22,7 +22,8 @@ The HUD's numbers are checked against an independent demo parser, tick by tick. 
    | Check | Pass |
    | --- | --- |
    | Speed | Within 1 u/s or 1% (networked) / 3% (position deltas) on at least 99% of eligible ticks |
-   | Above or below the accuracy threshold | At least 99.5% agreement, ignoring 1 tick either side of a crossing |
+   | Limit | The HUD's accuracy threshold is 0.34 of the weapon's measured max speed, within 0.01 u/s, on 100% of ticks, ignoring 3 ticks either side of a weapon or scope switch |
+   | Above or below the accuracy threshold | At least 99.5% agreement, ignoring 1 tick either side of a crossing. The reference is judged with its own limit |
    | Weapon | 100%, ignoring 2 ticks either side of a switch |
    | Keys | At least 99% per key for W, A, S, D, crouch, walk and jump; fire at least 95% |
    | Key timing | The keys shown belong to the same tick as the speed shown, within 1 tick |
@@ -31,6 +32,8 @@ The HUD's numbers are checked against an independent demo parser, tick by tick. 
    | Shots found | At least 99% of the reference's gun shots have a HUD shot within 2 ticks, paired one to one |
    | Shots real | At least 99% of the HUD's shots have a reference shot within 2 ticks |
    | Shot verdict | Accurate, moving or in the air agrees on at least 99% of paired shots, ignoring shots 1 tick from a change |
+
+   **The reference's own limit.** The HUD takes each weapon's max speed from the game's weapon data. The comparison doesn't use that table. It uses [`validation/weapon_speeds.json`](../validation/weapon_speeds.json), measured from the corpus by [`tools/measure_weapon_speeds.py`](../tools/measure_weapon_speeds.py): a player running on the ground settles at the max speed, so that's the most common speed for each weapon, mode and scope state. A weapon without at least 200 ticks at its max isn't measured, and its ticks are counted on an "unmeasured" line instead of being checked. The 0.34 itself is still shared with the HUD ([measurement-spec.md](measurement-spec.md), G2).
 
    Eligible ticks: the playback isn't paused or fast-forwarding; the player has been alive for 16 ticks; and the tick is 32 ticks clear of a seek. The shot checks count only shots with a gun out, inside a stretch the log covers: the log has a row per frame, and the test copy draws about 37 frames a second, so roughly every other tick has a row.
 
@@ -174,6 +177,11 @@ Keys came from the same tick as the speed, and no tick went above 400 u/s.
 - **Same tick only is 100% too,** against about 92% at 1x, where some values match a neighbouring tick (finding 3). In slow motion every tick gets frames and a log row, and none do.
 - **The panel steps once per tick** while the scene is interpolated: about 6 updates a second at 0.1x, one every 1.6 s at 0.01x. Shot timings are in demo time, so they read the same at any speed.
 - **Not covered:** 0.25x (checked by eye only), an HLTV demo, and speeds below 0.01x.
+
+**The limit, measured from the demos, 3 Nov 2026:** the measured max speed matches the HUD's table for all 52 weapon, mode and scope combinations with enough running in the 15 demos. That's every pistol except the CZ75 and R8, the AK-47, M4A4, M4A1-S, FAMAS, Galil, AWP scoped and unscoped, SSG 08, unscoped SCAR-20, MAC-10, MP7, MP9, P90, XM1014, MAG-7, the knives, grenades and C4. Crouch-walking is exactly 0.34 of the max speed (26 combinations with enough of it) and walking exactly 0.52 (47). Output in `m4/weapon_speeds.txt`.
+- **Not measured:** too little running for the MP5-SD, Negev, Sawed-Off, Nova, SG 553, scoped SCAR-20 and the R8, and none at all for the AUG, G3SG1, M249, UMP-45, PP-Bizon and CZ75. Their limits are checked against the game's weapon data only.
+- **The Zeus's** table speed is 1.0, from the weapon data; it runs at 230 u/s in the demos. The HUD shows no limit for it, so nothing on the panel uses that number.
+- **Re-run with the reference's own limit:** the 15 shot-feedback segments (the current build) pass: limit 100% of 34,548 ticks, threshold 100% of 32,070, shot verdict 258 of 258. 57 ticks had a weapon without a measured speed. The older logs fail the threshold check on 0.6–4% of ticks. All 223 misses the reports list are within 0.6 u/s of the limit, crouch-walking at it: they were recorded before the fix for finding 10. They passed at the time only because the comparison had no slack yet either. The faceit2 and faceit5 logs from before finding 8's fix fail the limit check together with the weapon check, as expected. Output in `m4/g1`.
 
 **Still to do:** T10, which none of the corpus demos covers (finding 9).
 

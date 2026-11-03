@@ -1,0 +1,152 @@
+# Measurement spec
+
+What each thing on the panel means, where the HUD gets it, what checks it, and how close it has to be. [validation.md](validation.md) has how the checks run and their results; this page says what they should prove.
+
+**Status, 3 Nov 2026:** first version, written from the code at `64e49fb`. 15 things on the panel. 9 are checked against an independent source and 6 aren't checked at all. The limit, state word and shot verdict share one assumption with the HUD, the 0.34 (G2). The gaps are listed at the end, each with how to close it. G1 is closed.
+
+## Rules
+
+1. **Truth is what the game computed for that tick.** Today the stand-in is the demo, read by a second parser ([demoinfocs](../tools/reference/main.go)). Where the demo can't say what the game did (spread, sub-tick timing), truth needs the game's own values: a ground-truth session (gap G2).
+2. **A check is only independent if it shares nothing with the HUD.** Not code, not tables, not constants. A check that takes a number from the HUD's log to judge the reference proves the HUD agrees with itself.
+3. **Everything shown belongs to one tick**, and the panel knows which. The log records that tick next to every value.
+4. **Unknown is shown as unknown,** never as a default that looks like data.
+5. **One rule, one implementation.** Two pieces of code computing the same thing will drift apart.
+6. **Every mismatch gets a cause.** A pass rate below 100% is a list of cases to explain, not a margin.
+
+## What the panel shows
+
+| # | Shown | Checked against | Status |
+| --- | --- | --- | --- |
+| 1 | Weapon name | Reference active weapon | Independent |
+| 2 | "scoped" | Reference scope flag (T4) | Independent |
+| 3 | Limit ("limit 77", the bar's mark) | 0.34 of the max speed measured from demos | Independent max speed; 0.34 shared (G2) |
+| 4 | Speed (the large number) | Reference `m_vecVelocity` | Independent code, same demo field |
+| 5 | State word, its colour, the bar colour | Reference speed against its own limit, reference ground flag | Independent; 0.34 shared (G2) |
+| 6 | Distance ("12 under limit", "at the limit") | Nothing | **Not checked** (G14) |
+| 7 | Bar fill | Nothing (drawing) | **Not checked** (G11) |
+| 8 | Speed graph | As 4, per tick | Independent, drawing not checked |
+| 9 | Key lanes (W, A, S, D, WALK, DUCK) and the keyboard row | Reference user commands | Independent |
+| 10 | Shot markers | Reference `weapon_fire` events | Independent |
+| 11 | Shot verdict (ACCURATE, MOVING, IN AIR) | Reference speed against its own limit | Independent; 0.34 shared (G2, G6) |
+| 12 | Shot timing ("stopped 47 ms before", "31 ms too early") | Nothing | **Not checked** (G3) |
+| 13 | Shot details (speed at the shot, "1st of 4", "1.2 s ago") | Nothing | **Not checked** |
+| 14 | First shots ("7/10", 70%, the 12 squares) | Nothing | **Not checked** (G12) |
+| 15 | Slow-motion glide (speed between two ticks) | Nothing, not logged | **Not checked** (G4) |
+
+## Each value
+
+### 1. Weapon name
+
+- **Means:** the spectated player's active weapon on the tick shown.
+- **Source:** the active weapon handle, read right after the network update (`FRAME_NET_UPDATE_POSTDATAUPDATE_END`, finding 8), class name to display name in [`hud_panel_model.cpp`](../plugin/cs2-server-plugin/hud_panel_model.cpp). Knife skins show "Knife".
+- **Tolerance:** 100%, ignoring 2 ticks either side of a switch.
+
+### 2. Scoped
+
+- **Means:** the player is scoped in on the tick shown.
+- **Source:** the pawn's `m_bIsScoped`.
+- **Tolerance:** 100%.
+
+### 3. Limit
+
+- **Means:** the highest speed at which moving adds no inaccuracy, for this weapon in its current mode.
+- **Source:** `0.34 × m_flMaxSpeed`. The max speed comes from [`hud_weapon_speeds.generated.h`](../plugin/cs2-server-plugin/hud_weapon_speeds.generated.h), generated from the game's `weapons.vdata` (GameTracking-CS2), looked up by item definition index; the mode from `m_weaponMode` or `m_bIsScoped` ([`hud_weapon.h`](../plugin/cs2-server-plugin/hud_weapon.h)). 0.34 is CS:GO's value; Valve never published CS2's.
+- **Shown:** rounded to the nearest unit.
+- **Tolerance:** exact to the game's own value.
+- **Checked:** the comparison's "limit" check, 100% of ticks within 0.01 u/s. Its max speeds come from [`validation/weapon_speeds.json`](../validation/weapon_speeds.json): the speed players settle at running with each weapon, measured from the corpus by [`tools/measure_weapon_speeds.py`](../tools/measure_weapon_speeds.py). They match the table for all 52 weapon, mode and scope combinations with enough running. 12 weapons and the scoped SCAR-20 have too little running or none, and are checked against the game's data only ([validation.md](validation.md)). Whether 0.34 is right for CS2 is untested (G2).
+
+### 4. Speed
+
+- **Means:** the player's horizontal speed on the tick shown, in units per second.
+- **Source:** the horizontal length of the networked `m_vecServerVelocity`; on demos without it, position change over at least 6 ticks ([`hud_velocity.h`](../plugin/cs2-server-plugin/hud_velocity.h)).
+- **Shown:** rounded to the nearest unit. In slow motion, blended between the tick before and this one (15).
+- **Tolerance:** 1 u/s or 1% (networked), 3% (position change), on at least 99% of ticks. No tick above 400 u/s.
+- **Checked:** against the reference's `m_vecVelocity`. That's independent code reading the same demo field, so it proves the HUD reads the field correctly, not that the field is what the game used for spread (G2).
+
+### 5. State word and colours
+
+- **Means:** ACCURATE when on the ground at or below the limit; MOVING when on the ground above it; IN AIR when not on the ground; SPEED for weapons without a limit (knife, grenades, C4, Zeus). Green, amber, red.
+- **Source:** the ground flag is `m_hGroundEntity` being set. The speed rule is `HudZoneFor` in [`hud_panel_model.cpp`](../plugin/cs2-server-plugin/hud_panel_model.cpp), with a 0.2% slack for crouch-walking (finding 10).
+- **Tolerance:** at least 99.5% agreement, ignoring 1 tick either side of a crossing, jump or landing.
+- **Checked:** the reference's speed and ground flag, against the reference's own limit (3).
+- **Open:** a player on a ladder should have no ground entity, so would read IN AIR; not yet seen in a log (G7). An unknown ground flag counts as on the ground (G5).
+
+### 6. Distance to the limit
+
+- **Means:** how far the speed is from the limit, in whole units.
+- **Source:** speed minus limit, cut to whole units, so "1 over" means at least 1 over. Under 1 unit either way: "at the limit".
+- **Open:** from 0.45 to 1 u/s over the limit (for a 225 u/s rifle), the word says MOVING and the distance says "at the limit" (G14).
+
+### 7 and 8. Bar and graph
+
+- **Means:** speed as a share of the weapon's max speed, the limit marked; the last 128 ticks of it, with shots on the curve.
+- **Source:** as 3 and 4. Weapons without a limit use 250 u/s as the scale.
+- **Checked:** the numbers are (4); what's drawn isn't (G11).
+
+### 9. Keys
+
+- **Means:** the keys of the user command the server ran on the tick shown.
+- **Source:** each command kept by its `server_tick_executed` ([`hud_keys.cpp`](../plugin/cs2-server-plugin/hud_keys.cpp), finding 1).
+- **Tolerance:** at least 99% per key for W, A, S, D, crouch, walk and jump; fire at least 95%. Keys from the same tick as the speed, within 1 tick.
+- **Open:** a tick the game drew no frame on keeps the previous tick's keys in the lanes, for a few ticks. At 37 fps that's about every other tick (G13).
+
+### 10. Shots
+
+- **Means:** each gun shot the spectated player fired, on its tick.
+- **Source:** the active weapon's `m_iClip1` going down, read after the network update ([`hud_shots.h`](../plugin/cs2-server-plugin/hud_shots.h)).
+- **Tolerance:** at least 99% found and 99% real, within 2 ticks, paired one to one.
+- **Checked:** against `weapon_fire` game events, which the HUD doesn't use. Coverage is 15 segments, 274 shots (G8 lists weapons not seen).
+
+### 11. Shot verdict
+
+- **Means:** today, "fired on the ground at or below the limit". That's accurate **speed**, not an accurate **shot**: it leaves out recoil not yet recovered, the penalty after landing (`m_fAccuracyPenalty`), and standing against crouching (G6).
+- **Source:** the same rule as 5, at the shot's tick.
+- **Tolerance:** at least 99% of paired shots, ignoring shots 1 tick from a change.
+- **Checked:** against the reference's own limit (3). The ignored shots are the close counter-strafes the HUD is for (G9).
+
+### 12. Shot timing
+
+- **Means:** for an accurate shot, how long the player had been accurate when they fired; for a moving shot, how long until they became accurate. Whole ticks times the tick length (15.6 ms at 64 ticks).
+- **Source:** `HudShotTracker` ([`hud_shots.cpp`](../plugin/cs2-server-plugin/hud_shots.cpp)).
+- **Tolerance:** exact, in ticks.
+- **Checked:** not logged, not compared (G3).
+- **Open:** written by two pieces of code. The graph's label says "31 ms early" and "stopped 1500 ms before"; the shot row says "31 ms too early" and "stopped 1.5 s before" (G10).
+
+### 13. Shot details
+
+- **Means:** the speed when the burst's first shot was fired, how many shots the burst had, and how long ago it was.
+- **Source:** a burst is shots less than 16 ticks (250 ms) apart.
+- **Open:** a rifle takes longer than 250 ms to recover from a spray, so the "first shot" of a burst may not be a fresh first shot (G6).
+
+### 14. First shots
+
+- **Means:** accurate first shots out of all bursts, and the last 12 bursts' verdicts.
+- **Scope:** since the last seek or change of player, not the whole match (G12).
+
+### 15. Slow-motion glide
+
+- **Means:** below 0.5x, the number, word and bar glide from the previous tick's speed to this one's, like the game's own view (`598f195`).
+- **Open:** the log records each tick's speed, not the blended value drawn. The slow-motion checks (`a67e7a6`) ran before the glide existed. Between two ticks, the word can say MOVING while both ticks were accurate, or the other way round (G4).
+
+## Gaps
+
+Ordered by how much they could hide. "Offline" means it doesn't need CS2.
+
+| Gap | What | How to close | Needs |
+| --- | --- | --- | --- |
+| G1 | ~~The limit isn't checked, and the threshold and verdict checks use the HUD's own limit~~ | **Closed 3 Nov 2026.** Max speeds measured from the corpus match the table on all 52 measured combinations; the comparison judges the reference with them and checks the HUD's limit. Left: 12 weapons and the scoped SCAR-20 with too little running in the corpus | Done |
+| G2 | 0.34, 0.95 and "horizontal speed" are CS:GO values, never checked in CS2. Same for the sub-tick question: is spread judged at the tick or at the shot's moment within it? | Ground-truth session: a dedicated server logging the game's spread at each shot, while recording a demo | Dedicated server |
+| G3 | Shot timing isn't logged or checked | Log the shot row's ticks; the reference computes the same from its own speed, limit and ground flag | Offline, then one short in-game run |
+| G4 | The slow-motion glide isn't logged, and its check predates it | Log the drawn speed and fraction; re-run one 0.1x segment | Short in-game run |
+| G5 | An unknown ground flag counts as on the ground, so a field broken by a CS2 update silently judges airborne shots on speed | Show the verdict as unknown, and say so on the panel | Decision, then offline |
+| G6 | The verdict judges speed only | Decide: rename it ("speed OK"), or also use `m_fAccuracyPenalty` and recoil recovery, checked against G2's spread | Decision |
+| G7 | Ladders read as IN AIR | Find ladder ticks in the corpus (move type in the reference); decide what to show | Offline |
+| G8 | Shots and verdicts are covered for few weapons and situations | A coverage table from the reference: ticks and shots per weapon, mode and situation, flagging thin ones | Offline |
+| G9 | Ticks and shots next to a crossing are left out of the checks | Score them separately, at the same-tick standard | Offline |
+| G10 | The accuracy rule and the timing text each have two implementations | One function each, used by both the panel and the log | Offline |
+| G11 | What's drawn isn't checked | Reference images of [`tools/hud_preview`](../tools/hud_preview) for fixed frames, compared in CI | Offline |
+| G12 | First shots resets on every seek and player change | Decide what it should count, then say it on the panel | Decision |
+| G13 | Key lanes fill ticks without a frame with the previous tick's keys | Show such ticks as a gap, or log that they were filled | Decision |
+| G14 | "at the limit" can show next to MOVING | Make the distance agree with the slack | Offline |
+
+Also: about half the ticks have no log row at 37 fps, so the checks see every other tick. A run at lower settings or 0.5x would cover all of them.
