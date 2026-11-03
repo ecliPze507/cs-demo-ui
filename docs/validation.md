@@ -3,8 +3,8 @@
 The HUD's numbers are checked against an independent demo parser, tick by tick. This page covers how that works, how to run it, and the results so far.
 
 **Status, 3 Nov 2026:** **All 15 demos that play on today's CS2 pass every criterion:** 5 HLTV, 5 matchmaking and 5 FACEIT. That's 64 segments and 217,102 eligible ticks, after three fixes this work found (see Findings). The three newest ran on CS2 1.41.9.5, the others on 1.41.9.4.
-- **Corpus:** the HLTV, matchmaking and FACEIT quotas are met. Still needed: a POV demo, and an older CS2 build for the G2 vs NaVi demos.
-- **Tests:** T3 and T6 are done, T5 except for POV. T8 and T10 are partly done.
+- **Corpus:** complete. The HLTV, matchmaking and FACEIT quotas are met; POV and pre-14089 demos were dropped (see Corpus).
+- **Tests:** T3, T5 and T6 are done. T8 and T10 are partly done.
 
 ## How it works
 
@@ -59,8 +59,8 @@ powershell -NoProfile -File tools/validate.ps1 -Demo ../demos/match.dem -OutDir 
 | Premier or matchmaking | 4 | 5 (Dust2, Ancient, three on Mirage; August to October 2026; Premier or Competitive not checked) |
 | FACEIT | 3 | 5 (Nuke, Inferno, three on Cache) |
 | HLTV, last 60 days | 3 | 5, all IEM Beijing 2026: NaVi vs Falcons (Ancient, Mirage; 2 Nov) and FURIA vs NaVi (Ancient, Nuke, Cache; 3 Nov, two maps to overtime) |
-| POV | 1 | 0 |
-| Before protocol 14089 | 1 | 2 (G2 vs NaVi), but they need an older CS2 build to play |
+| POV | Dropped | CS2 matches don't produce POV demos any more. |
+| Before protocol 14089 | Dropped | 2 listed (G2 vs NaVi), but playing them needs a CS2 build from before 28 Jul 2025. The position fallback they would exercise was tested by hiding the networked velocity instead (T2). |
 
 A demo from a newer CS2 version than the test copy doesn't play. FURIA vs NaVi (protocol 14195) needed the copy updated to 1.41.9.5, which copies the changed game files from Steam's install without changing it.
 
@@ -130,11 +130,11 @@ Keys came from the same tick as the speed, and no tick went above 400 u/s.
 - It rises while firing: median 0.014–0.016, against 0.0064 otherwise.
 - It's usable as a secondary gauge.
 
-**T5, keys after seeks:** all 14 NaVi vs Falcons segments with the fixed build, the 12 FURIA vs NaVi ones, and all 40 matchmaking and FACEIT segments had keys from the first tick after the seek, on at least 99.9% of ticks. Still needed: a POV demo.
+**T5, keys after seeks:** all 14 NaVi vs Falcons segments with the fixed build, the 12 FURIA vs NaVi ones, and all 40 matchmaking and FACEIT segments had keys from the first tick after the seek, on at least 99.9% of ticks.
 
 **T8, capture:** `startmovie` frames show the game's own interface but not the panel. A capture of the presented window does show it, so OBS Game Capture should too, but OBS hasn't been tested. The launcher now keeps `startmovie` recordings (finding 7).
 
-**Still to do:** T10, which none of the demos so far covers (finding 9), and the rest of the corpus.
+**Still to do:** T10, which none of the corpus demos covers (finding 9), and OBS for T8.
 
 ## Findings
 

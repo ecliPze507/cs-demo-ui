@@ -3,9 +3,11 @@
   "required": {
     "premier_or_matchmaking": 4,
     "faceit": 3,
-    "hltv_recent": 3,
-    "pov": 1,
-    "before_animgraph2": 1
+    "hltv_recent": 3
+  },
+  "dropped": {
+    "pov": "Dropped 3 Nov 2026: CS2 matches don't produce POV demos any more.",
+    "before_animgraph2": "Dropped 3 Nov 2026: playing them needs a CS2 build from before 28 Jul 2025. The position-delta fallback they would exercise was tested by hiding the networked velocity instead (T2)."
   },
   "demos": [
     {
