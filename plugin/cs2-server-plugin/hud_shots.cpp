@@ -89,8 +89,26 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
     if (shots <= 0 || !shotLimit.hasThreshold) {
         return;
     }
+    AddShots(tick, speed, shotLimit.threshold, HudShotVerdictFor(speed, shotLimit.threshold, isOnGround), shots, true);
+}
 
-    HudShotVerdict verdict = HudShotVerdictFor(speed, shotLimit.threshold, isOnGround);
+void HudShotTracker::AddShot(int tick, float speed, float threshold, HudShotVerdict verdict, int shots,
+                             bool isTickRead) {
+    if (shots > 0) {
+        AddShots(tick, speed, threshold, verdict, shots, isTickRead);
+    }
+}
+
+void HudShotTracker::MarkGap() {
+    accurateSinceTick_ = -1;
+    wasGroundUnknown_ = true;
+    if (summary_.hasShot && summary_.ticksUntilAccurate == kHudTimingPending) {
+        summary_.ticksUntilAccurate = kHudTimingUnknown;
+    }
+}
+
+void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVerdict verdict, int shots,
+                              bool isTickRead) {
     for (int i = 0; i < shots; i++) {
         int index = (markerStart_ + markerCount_) % kHudShotMarkers;
         if (markerCount_ < kHudShotMarkers) {
@@ -112,16 +130,128 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
     summary_.hasShot = true;
     summary_.tick = tick;
     summary_.speed = speed;
-    summary_.threshold = shotLimit.threshold;
+    summary_.threshold = threshold;
     summary_.verdict = verdict;
     summary_.burstShots = shots;
-    if (verdict == HudShotVerdict::Accurate) {
+    summary_.isTickRead = isTickRead;
+    if (!isTickRead) {
+        summary_.ticksUntilAccurate = kHudTimingUnknown;
+    } else if (verdict == HudShotVerdict::Accurate) {
         summary_.ticksAccurateBefore = isAccurateSinceKnown_ ? tick - accurateSinceTick_ : -1;
     } else if (verdict == HudShotVerdict::Unknown) {
         summary_.ticksUntilAccurate = kHudTimingUnknown;
     } else {
         summary_.ticksUntilAccurate = kHudTimingPending;
     }
+}
+
+int HudShotTickFromTime(float lastShotTime, float tickInterval) {
+    float interval = tickInterval > 0.f ? tickInterval : 1.f / 64.f;
+    // A hair over, so a time exactly on a tick, stored as a float, doesn't fall into the tick before.
+    return (int)std::floor(lastShotTime / interval + 0.001f);
+}
+
+HudShotVerdict HudShotVerdictBetween(const HudStateSample& before, const HudStateSample& after, int shotTick,
+                                     uint64_t movementTicks) {
+    if (!after.isValid || shotTick > after.tick) {
+        return HudShotVerdict::Unknown;
+    }
+    // The shot's limit is the one of the tick before it: the reading before when that's the tick, else either one.
+    bool isBeforeTheTickBefore = before.isValid && before.tick == shotTick - 1;
+    HudShotLimit limits[2];
+    int limitCount = 0;
+    if (before.isValid && before.limit.hasThreshold) {
+        limits[limitCount++] = before.limit;
+    }
+    if (!isBeforeTheTickBefore && after.limit.hasThreshold) {
+        limits[limitCount++] = after.limit;
+    }
+    if (limitCount == 0) {
+        return HudShotVerdict::Unknown;
+    }
+    auto verdictFor = [&](float speed, bool isAccurateIfAll) {
+        for (int i = 0; i < limitCount; i++) {
+            if (HudIsAccurateSpeed(speed, limits[i].threshold) != isAccurateIfAll) {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    // Read on its own tick.
+    if (shotTick == after.tick) {
+        if (after.isOnGround < 0) {
+            return HudShotVerdict::Unknown;
+        }
+        if (after.isOnGround == 0) {
+            return HudShotVerdict::InAir;
+        }
+        return verdictFor(after.speed, true)    ? HudShotVerdict::Accurate
+               : verdictFor(after.speed, false) ? HudShotVerdict::Moving
+                                                : HudShotVerdict::Unknown;
+    }
+
+    if (!before.isValid || shotTick <= before.tick || before.isOnGround < 0 || after.isOnGround < 0 ||
+        before.isOnGround != after.isOnGround) {
+        return HudShotVerdict::Unknown;
+    }
+    if (after.isOnGround == 0) {
+        return HudShotVerdict::InAir;
+    }
+    // The most the speed can have risen over ticks from + 1 to to.
+    auto rise = [&](int from, int to) {
+        float total = 0.f;
+        for (int tick = from + 1; tick <= to; tick++) {
+            int bit = tick - before.tick - 1;
+            if (bit < 0 || bit >= 64 || (movementTicks >> bit & 1) != 0) {
+                total += kHudMaxSpeedRisePerTick;
+            }
+        }
+        return total;
+    };
+    if (verdictFor(before.speed + rise(before.tick, shotTick), true)) {
+        return HudShotVerdict::Accurate;
+    }
+    float lowest = after.speed - rise(shotTick, after.tick);
+    if (verdictFor(lowest < 0.f ? 0.f : lowest, false)) {
+        return HudShotVerdict::Moving;
+    }
+    return HudShotVerdict::Unknown;
+}
+
+void HudStateHistory::Push(const HudStateSample& sample) {
+    if (!sample.isValid) {
+        return;
+    }
+    if (count_ > 0 && sample.tick == samples_[count_ - 1].tick) {
+        samples_[count_ - 1] = sample;
+        return;
+    }
+    if (count_ > 0 && sample.tick < samples_[count_ - 1].tick) {
+        count_ = 0;
+    }
+    if (count_ == kHudStateHistory) {
+        for (int i = 1; i < kHudStateHistory; i++) {
+            samples_[i - 1] = samples_[i];
+        }
+        count_--;
+    }
+    samples_[count_++] = sample;
+}
+
+bool HudStateHistory::Around(int shotTick, HudStateSample* before, HudStateSample* after) const {
+    for (int i = 1; i < count_; i++) {
+        if (samples_[i - 1].tick < shotTick && samples_[i].tick >= shotTick) {
+            *before = samples_[i - 1];
+            *after = samples_[i];
+            return true;
+        }
+    }
+    return false;
+}
+
+bool HudStateHistory::IsTickByTick() const {
+    return count_ >= 2 && samples_[count_ - 1].tick == samples_[count_ - 2].tick + 1;
 }
 
 void HudShotTracker::Clear() {

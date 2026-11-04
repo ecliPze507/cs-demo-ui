@@ -633,7 +633,9 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         HudRgba color = VerdictColor(shot.verdict);
         char timing[48];
         HudFormatShotTiming(shot, frame.tickInterval, timing, sizeof(timing));
-        if (shot.verdict == HudShotVerdict::Unknown) {
+        if (shot.verdict == HudShotVerdict::Unknown && !shot.isTickRead) {
+            snprintf(timing, sizeof(timing), "tick skipped, play slower");  // G15: the game never read it
+        } else if (shot.verdict == HudShotVerdict::Unknown) {
             snprintf(timing, sizeof(timing), "ground state unknown");
         } else if (timing[0] == '\0') {
             snprintf(timing, sizeof(timing), "\xE2\x80\x94");
@@ -662,7 +664,9 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
             snprintf(burst, sizeof(burst), "single shot");
         }
         char details[96];
-        snprintf(details, sizeof(details), "%d u/s  \xC2\xB7  %s  \xC2\xB7  %s", HudShownUnits(shot.speed), burst, ago);
+        // A tick the game never read: the speed is the reading after the shot.
+        snprintf(details, sizeof(details), "%s%d u/s  \xC2\xB7  %s  \xC2\xB7  %s", shot.isTickRead ? "" : "~",
+                 HudShownUnits(shot.speed), burst, ago);
         DrawLabel(drawList, {HudSemiBoldFont(), 12.5f * s, 0.3f * s, true}, right, top + 33.f * s,
                  Col(kInk, kMuted * alpha), details, Align::Right, s);
     } else if (frame.showsThreshold) {

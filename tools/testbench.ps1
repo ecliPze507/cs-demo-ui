@@ -8,7 +8,8 @@
   Runs turn off CS2's sleep while its window isn't focused (engine_no_focus_sleep, 20 ms a frame by default), which
   held runs at about 35 fps whenever another window had focus. The setting is saved in the Steam account's
   cs2_machine_convars.vcfg, which the main install shares, so the original value is noted before each run and put
-  back once the game has closed (also by -CleanupOnly).
+  back once the game has closed (also by -CleanupOnly). So is fps_max, which a launch option like +fps_max 40 saves
+  there as well.
 
 .EXAMPLE
   powershell -NoProfile -File tools\testbench.ps1 -Flavour upstream -Demo C:\demos\match.dem -KeepRunning
@@ -63,14 +64,21 @@ function Get-MachineConvarFiles {
     @(Get-ChildItem (Join-Path $steam 'userdata\*\730\local\cfg\cs2_machine_convars.vcfg') -ErrorAction SilentlyContinue)
 }
 
-$focusSleepPattern = '("engine_no_focus_sleep"\s+")([^"]*)(")'
+# The machine convars a run can change in the shared file: the focus sleep it turns off, and fps_max, which a launch
+# option such as +fps_max 40 writes there too (it capped the main install at 40 until restored, 4 Nov 2026).
+$guardedConvars = @('engine_no_focus_sleep', 'fps_max')
 
-# Notes each file's engine_no_focus_sleep, unless a previous run's note is still there (it never got to restore).
+function Get-ConvarPattern([string]$name) { "(`"$([regex]::Escape($name))`"\s+`")([^`"]*)(`")" }
+
+# Notes each file's guarded convars, unless a previous run's note is still there (it never got to restore).
 function Save-FocusSleep {
     if (Test-Path $focusStateFile) { return }
     $lines = foreach ($file in Get-MachineConvarFiles) {
-        $m = [regex]::Match([IO.File]::ReadAllText($file.FullName), $focusSleepPattern)
-        if ($m.Success) { "$($file.FullName)`t$($m.Groups[2].Value)" }
+        $text = [IO.File]::ReadAllText($file.FullName)
+        foreach ($name in $guardedConvars) {
+            $m = [regex]::Match($text, (Get-ConvarPattern $name))
+            if ($m.Success) { "$($file.FullName)`t$name`t$($m.Groups[2].Value)" }
+        }
     }
     Set-Content -Path $focusStateFile -Value @($lines) -Encoding UTF8
 }
@@ -81,16 +89,20 @@ function Restore-FocusSleep {
     $ok = $true
     foreach ($line in Get-Content $focusStateFile -Encoding UTF8) {
         if (-not $line) { continue }
-        $path, $value = $line -split "`t", 2
+        $parts = $line -split "`t"
+        # Notes from before fps_max was guarded have no name: the focus sleep.
+        if ($parts.Count -eq 2) { $parts = @($parts[0], 'engine_no_focus_sleep', $parts[1]) }
+        $path, $name, $value = $parts
         if (-not (Test-Path $path)) { continue }
+        $pattern = Get-ConvarPattern $name
         $bytes = [IO.File]::ReadAllBytes($path)
         $hasBom = $bytes.Length -ge 3 -and $bytes[0] -eq 0xEF -and $bytes[1] -eq 0xBB -and $bytes[2] -eq 0xBF
         $text = [IO.File]::ReadAllText($path)
-        $m = [regex]::Match($text, $focusSleepPattern)
+        $m = [regex]::Match($text, $pattern)
         if (-not $m.Success -or $m.Groups[2].Value -eq $value) { continue }
         $text = $text.Substring(0, $m.Groups[2].Index) + $value + $text.Substring($m.Groups[2].Index + $m.Groups[2].Length)
         [IO.File]::WriteAllText($path, $text, (New-Object Text.UTF8Encoding($hasBom)))
-        $ok = $ok -and ([regex]::Match([IO.File]::ReadAllText($path), $focusSleepPattern).Groups[2].Value -eq $value)
+        $ok = $ok -and ([regex]::Match([IO.File]::ReadAllText($path), $pattern).Groups[2].Value -eq $value)
     }
     if ($ok) { Remove-Item $focusStateFile -Confirm:$false }
     return $ok

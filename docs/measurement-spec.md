@@ -2,7 +2,7 @@
 
 What each thing on the panel means, where the HUD gets it, what checks it, and how close it has to be. [validation.md](validation.md) has how the checks run and their results; this page says what they should prove.
 
-**Status, 4 Nov 2026:** first version written from the code at `64e49fb`, kept up to date since. 15 things on the panel. 12 are checked against an independent source, 1 for consistency only, and 2 aren't checked at all. The limit, state word, shot verdict, shot timing and first shots share one assumption with the HUD, the 0.34 (G2). The gaps are listed at the end, each with how to close it. G1, G3, G4, G5, G10, G12, G13 and G14 are closed; G15 is new.
+**Status, 4 Nov 2026:** first version written from the code at `64e49fb`, kept up to date since. 15 things on the panel. 12 are checked against an independent source, 1 for consistency only, and 2 aren't checked at all. The limit, state word, shot verdict, shot timing and first shots share one assumption with the HUD, the 0.34 (G2). The gaps are listed at the end, each with how to close it. G1, G3, G4, G5, G10, G12, G13, G14 and G15 are closed (G15 accepting what's left at fast playback).
 
 ## Rules
 
@@ -101,6 +101,7 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 ### 11. Shot verdict
 
 - **Means:** today, "fired on the ground at or below the limit". That's accurate **speed**, not an accurate **shot**: it leaves out recoil not yet recovered, the penalty after landing (`m_fAccuracyPenalty`), and standing against crouching (G6).
+- **Fast playback:** when the game skipped the shot's tick, the verdict comes from the readings around it, only when they prove it; else UNKNOWN, "tick skipped, play slower" (G15).
 - **Source:** the same rule as 5: the speed and ground state at the shot's tick, the limit of the tick before. That's the weapon and scope the shot was fired with: snipers drop the scope on the tick they fire, and a player can switch weapons on it (validation.md, finding 17).
 - **Tolerance:** at least 99% of paired shots, ignoring shots 1 tick from a change.
 - **Checked:** against the reference's own limit (3). The ignored shots are the close counter-strafes the HUD is for (G9).
@@ -125,7 +126,7 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 - **Source:** [`hud_tally.h`](../plugin/cs2-server-plugin/hud_tally.h). Every player's shots are kept for the whole demo, the spectated one's from the shot row and everyone else's read at each network update, so switching players or seeking back keeps them, and a shot watched twice counts once. Rounds come from the game rules' `m_nRoundStartCount`. A burst counts only when the 250 ms before its first shot were watched. Counts go up to the tick shown.
 - **"partial":** part of the round up to the tick shown wasn't watched (a seek past it, fast-forward), so bursts may be missing. Watching from the round's start, or from inside its freeze time, is complete.
 - **Checked:** "first shots" (validation.md), and every player's shots through "tally found", "tally real", "tally verdict" and "tally speed"; the round counter through "round".
-- **Open:** at fast playback the shots behind the count are judged on the wrong tick (G15).
+- **Fast playback:** shots on ticks the game didn't read count only with a proven verdict (G15); the count was 98.75% right at 4x, accepted.
 
 ### 15. Slow-motion glide
 
@@ -152,6 +153,6 @@ Ordered by how much they could hide. "Offline" means it doesn't need CS2.
 | G12 | ~~First shots resets on every seek and player change~~ | **Closed 4 Nov 2026.** Per round and per player, with the demo so far and "partial"; checked against the reference's shots, verdicts and round starts. Found findings 15 to 17 on the way | Done |
 | G13 | ~~Key lanes fill ticks without a frame with the previous tick's keys~~ | **Closed 4 Nov 2026.** Their keys come from the decoder, marked under the graph, logged and checked ("filled keys") | Done |
 | G14 | ~~"at the limit" can show next to MOVING~~ | **Closed 3 Nov 2026.** The line follows the word: "just over limit" when moving under a unit over | Done |
-| G15 | Above 1x (and likely below 64 fps), a frame spans several ticks: a shot takes the frame's tick and speed, up to 3 ticks late. At 4x: shot timing 74%, tally speed 71%, one wrong verdict in 100, and the first-shot count off from there | Take the shot's tick from `m_fLastShotTime`; judge it by that tick's speed where the HUD read it, else say unknown. Then re-run at 2x and 4x | Code, then a short in-game run |
+| G15 | ~~Above 1x a shot takes the frame's tick and speed, up to 3 ticks late~~ | **Closed 4 Nov 2026.** Shots land on their own tick (`m_fLastShotTime`); a tick the game didn't read gets a verdict only when the readings around it prove it, else UNKNOWN, and no timing. 4x: verdicts 80 of 80 and 349 of 349. The rest at fast playback is accepted (validation.md) | Done |
 
 Also: runs before 3 Nov 2026, 21:00 had a log row for only about half the ticks, because CS2 slept while unfocused (validation.md, Eligible ticks). The test bench now turns that sleep off, and runs log every tick.

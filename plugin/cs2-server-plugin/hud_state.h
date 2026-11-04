@@ -58,6 +58,7 @@ struct HudSnapshot {
     int isOnGround = -1;  // m_hGroundEntity set; -1 unknown
     int shots = 0;        // shots seen since the previous frame (hud_shots.h)
     HudShotLimit shotLimit;  // what this tick's shots are judged by: the limit of the tick before (hud_shots.h)
+    char shotList[128] = {};  // the shots the panel took this frame, "tick:verdict " each, for the logs (G15)
 
     // What the panel shows after this frame, for the logs (filled by the panel update, measurement spec G3, G4).
     int burstTick = -1;  // the shot row's shot, the latest burst's first; -1 none

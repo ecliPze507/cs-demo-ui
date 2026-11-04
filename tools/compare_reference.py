@@ -965,7 +965,14 @@ def compare(rows, reference, offset, key_offset, shots=None, limits=None):
             (limit if r["shows_threshold"] == "1" else None)
         if has_shots and r["shows_threshold"] == "1" and limit is not None:
             eligible_ticks[steamid][tick] = limit
-        if has_shots and shot_limit is not None:
+        if has_shots and "shot_ticks" in r:
+            # Each shot on its own tick, which can be before the row's when the game skipped ticks (logs since G15).
+            if shot_limit is not None:
+                eligible_ticks[steamid].setdefault(tick, shot_limit)
+            for entry in r["shot_ticks"].split():
+                shot_tick, verdict = entry.split(":")
+                shot_rows[steamid].append((int(shot_tick) + offset, verdict, shot_limit))
+        elif has_shots and shot_limit is not None:
             eligible_ticks[steamid].setdefault(tick, shot_limit)
             for _ in range(int(r["shots"] or 0)):
                 shot_rows[steamid].append((tick, r["shot_verdict"], shot_limit))

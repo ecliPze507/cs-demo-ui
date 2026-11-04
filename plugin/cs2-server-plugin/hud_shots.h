@@ -86,6 +86,9 @@ struct HudShotSummary {
     // Moving or airborne shot: ticks until the player became accurate; kHudTimingPending until then, kHudKeptMoving
     // after kHudLateStopTicks.
     int ticksUntilAccurate = -1;
+    // False when the game never read the shot's own tick (fast playback, measurement spec G15): the verdict comes from
+    // the readings around it (HudShotVerdictBetween), the speed is the reading after it.
+    bool isTickRead = true;
 };
 
 // The limit a shot is judged by: the weapon's on the tick before the shot, as it was fired. A sniper rifle drops its
@@ -95,6 +98,56 @@ struct HudShotLimit {
     bool hasThreshold = false;
     float threshold = 0.f;
 };
+
+// Fast playback and low frame rates (measurement spec G15): one network update can bring several ticks at once (at 4x,
+// 3 to 8), and the HUD only sees the newest. The shot's own tick comes from the weapon's m_fLastShotTime, which holds
+// the moment within the tick (sub-tick): the tick is its whole part, in the numbering of the simulation time.
+int HudShotTickFromTime(float lastShotTime, float tickInterval);
+
+// One player's state as a network update left it: the tick of its simulation time, its speed, ground state and limit.
+struct HudStateSample {
+    bool isValid = false;
+    int tick = 0;
+    float speed = 0.f;
+    int isOnGround = -1;
+    HudShotLimit limit;
+};
+
+// One player's last few readings, newest last. A shot's magazine can show an update after the reading of its own tick
+// (at 4x, 119 of 476 shots), so the readings around it may be older than the latest two.
+constexpr int kHudStateHistory = 4;
+
+class HudStateHistory {
+public:
+    // A reading on the newest tick again replaces it; one going back (a seek) starts over; invalid ones are skipped.
+    void Push(const HudStateSample& sample);
+    void Clear() { count_ = 0; }
+    const HudStateSample* Newest() const { return count_ > 0 ? &samples_[count_ - 1] : nullptr; }
+    // The readings around a shot on shotTick: the newest before it and the oldest at or after it. False when the ones
+    // kept don't hold it.
+    bool Around(int shotTick, HudStateSample* before, HudStateSample* after) const;
+    // The newest reading is one tick after the one before: the game reads tick by tick, as at 1x and 64 fps and up.
+    // Then the frame's own tick and reading judge the shot, as before G15: they matched the reference on every shot,
+    // while the last shot time's tick is one before them there (and exact only when updates skip ticks).
+    bool IsTickByTick() const;
+
+private:
+    HudStateSample samples_[kHudStateHistory] = {};
+    int count_ = 0;
+};
+
+// The most the speed can rise in one tick on the ground: the game's acceleration, 5.5 x 250 u/s / 64 = 21.5 u/s.
+// MM_1: 3 of 276,507 ticks rose faster (a landing or a push). It only rises while a movement key is held.
+constexpr float kHudMaxSpeedRisePerTick = 22.f;
+
+// The verdict of a shot on shotTick, from the readings before it and at or after it, when the HUD never saw that tick.
+// movementTicks: bit i set when a movement key was held, or may have been, on tick before.tick + 1 + i. Accurate only
+// when the speed before can't have risen past the limit by the shot; moving only when the speed after can't have
+// risen from under it since; the limit is the one of either reading (the shot's was one of them). Anything else, or a
+// jump or landing in between, is Unknown. On MM_1's 2,756 shots, with readings 2 to 9 ticks apart: never wrong,
+// unknown for 10% at 2 ticks, 43% at 7.
+HudShotVerdict HudShotVerdictBetween(const HudStateSample& before, const HudStateSample& after, int shotTick,
+                                     uint64_t movementTicks);
 
 constexpr int kHudTimingPending = -1;
 constexpr int kHudKeptMoving = -2;
@@ -112,6 +165,12 @@ public:
     // The same, with the shots judged by shotLimit instead of this tick's threshold.
     void Update(int tick, float speed, float threshold, bool hasThreshold, int isOnGround, int shots,
                 HudShotLimit shotLimit);
+    // A shot whose tick and verdict were worked out from the readings around it (HudShotVerdictBetween). isTickRead
+    // false: the game never read its tick, so its timing isn't known; speed is the reading after it.
+    void AddShot(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead);
+    // The game skipped ticks since the last Update: an accurate stretch's start, and a stop after a shot, are no
+    // longer known to the tick.
+    void MarkGap();
     // A seek or a new player: forgets everything.
     void Clear();
 
@@ -132,7 +191,8 @@ private:
     // stretch began before tracking did.
     int accurateSinceTick_ = -1;
     bool isAccurateSinceKnown_ = false;
-    bool wasGroundUnknown_ = false;  // the previous tick's ground state wasn't known
+    bool wasGroundUnknown_ = false;  // the previous tick's ground state wasn't known, or ticks were skipped
+    void AddShots(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead);
 };
 
 // The shot row's timing text, e.g. "stopped 47 ms before", "31 ms too early", "no stop within 0.5 s". Empty while it

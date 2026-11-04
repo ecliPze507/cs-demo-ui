@@ -268,3 +268,102 @@ TEST_CASE("Tracker: a shot is judged by the limit it was fired with") {
     CHECK(tracker.Summary().hasShot);
     CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
 }
+
+TEST_CASE("Shot tick: the whole part of the last shot time, in ticks (measurement spec G15)") {
+    const float interval = 1.f / 64.f;
+    CHECK(HudShotTickFromTime(100.f * interval, interval) == 100);
+    CHECK(HudShotTickFromTime(100.6f * interval, interval) == 100);
+    CHECK(HudShotTickFromTime(100.99f * interval, interval) == 100);
+    CHECK(HudShotTickFromTime(1145.55f, interval) == 73315);
+}
+
+static HudStateSample Sample(int tick, float speed, int isOnGround = 1, float threshold = 73.1f) {
+    HudStateSample sample;
+    sample.isValid = true;
+    sample.tick = tick;
+    sample.speed = speed;
+    sample.isOnGround = isOnGround;
+    sample.limit = {true, threshold};
+    return sample;
+}
+
+TEST_CASE("Verdict between readings: only what the speed limits on acceleration prove") {
+    const uint64_t allKeys = ~0ull;
+    const uint64_t noKeys = 0;
+    // Read on its own tick: as always, by the limit of the tick before when that was read too.
+    CHECK(HudShotVerdictBetween(Sample(99, 0.f), Sample(100, 50.f), 100, allKeys) == HudShotVerdict::Accurate);
+    CHECK(HudShotVerdictBetween(Sample(99, 0.f, 1, 34.f), Sample(100, 50.f, 1, 68.f), 100, allKeys) ==
+          HudShotVerdict::Moving);  // the AWP's scope drops on the shot
+    CHECK(HudShotVerdictBetween(Sample(94, 0.f, 1, 34.f), Sample(100, 50.f, 1, 68.f), 100, allKeys) ==
+          HudShotVerdict::Unknown);  // the tick before wasn't read: either limit
+    // Standing still, a key held: 22 u/s a tick at most, so 2 ticks after a reading of 10 is under 73.
+    CHECK(HudShotVerdictBetween(Sample(100, 10.f), Sample(107, 200.f), 102, allKeys) == HudShotVerdict::Accurate);
+    // 4 ticks after: could be 98, so it's not proven.
+    CHECK(HudShotVerdictBetween(Sample(100, 10.f), Sample(107, 100.f), 104, allKeys) == HudShotVerdict::Unknown);
+    // No movement key held: the speed can't rise at all.
+    CHECK(HudShotVerdictBetween(Sample(100, 10.f), Sample(107, 10.f), 104, noKeys) == HudShotVerdict::Accurate);
+    // 200 u/s 3 ticks after the shot: at least 134 at the shot.
+    CHECK(HudShotVerdictBetween(Sample(100, 250.f), Sample(107, 200.f), 104, allKeys) == HudShotVerdict::Moving);
+    // A counter-strafe dipping under between two fast readings can't be ruled out.
+    CHECK(HudShotVerdictBetween(Sample(100, 250.f), Sample(107, 120.f), 103, allKeys) == HudShotVerdict::Unknown);
+    // In the air at both readings; a jump or landing in between.
+    CHECK(HudShotVerdictBetween(Sample(100, 250.f, 0), Sample(107, 240.f, 0), 103, allKeys) == HudShotVerdict::InAir);
+    CHECK(HudShotVerdictBetween(Sample(100, 0.f, 1), Sample(107, 240.f, 0), 103, allKeys) == HudShotVerdict::Unknown);
+    // No reading before.
+    CHECK(HudShotVerdictBetween(HudStateSample(), Sample(107, 0.f), 103, allKeys) == HudShotVerdict::Unknown);
+}
+
+TEST_CASE("Tracker: a shot on a tick the game skipped has no timing, and a gap forgets the stop") {
+    HudShotTracker tracker;
+    Run(tracker, 1, 10, 0.f);
+    tracker.AddShot(8, 0.f, 70.f, HudShotVerdict::Accurate, 1, false);
+    CHECK(tracker.Summary().hasShot);
+    CHECK(tracker.Summary().tick == 8);
+    CHECK_FALSE(tracker.Summary().isTickRead);
+    CHECK(Timing(tracker.Summary()).empty());
+    CHECK(tracker.MarkerCount() == 1);
+
+    // A moving shot read on its tick, then a gap before the stop: no timing.
+    tracker.Clear();
+    Run(tracker, 1, 10, 200.f);
+    tracker.Update(11, 200.f, 70.f, true, 1, 1);
+    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingPending);
+    tracker.MarkGap();
+    Run(tracker, 18, 20, 0.f);
+    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingUnknown);
+
+    // After a gap, an accurate stretch's start isn't known.
+    tracker.Clear();
+    Run(tracker, 1, 10, 0.f);
+    tracker.MarkGap();
+    Run(tracker, 17, 20, 0.f);
+    tracker.Update(21, 0.f, 70.f, true, 1, 1);
+    CHECK(tracker.Summary().ticksAccurateBefore == -1);
+}
+
+TEST_CASE("State history: the readings around a shot, also when its magazine showed an update late") {
+    HudStateHistory history;
+    CHECK(history.Newest() == nullptr);
+    history.Push(Sample(100, 0.f));
+    history.Push(Sample(104, 10.f));
+    history.Push(Sample(108, 20.f));
+    HudStateSample before, after;
+    REQUIRE(history.Around(103, &before, &after));
+    CHECK(before.tick == 100);
+    CHECK(after.tick == 104);
+    REQUIRE(history.Around(108, &before, &after));
+    CHECK(after.tick == 108);
+    CHECK_FALSE(history.Around(100, &before, &after));  // nothing before it
+    CHECK_FALSE(history.Around(109, &before, &after));  // after the newest
+    CHECK_FALSE(history.IsTickByTick());
+    history.Push(Sample(109, 25.f));
+    CHECK(history.IsTickByTick());
+    // Kept: the last 4; a seek back starts over; the same tick again replaces it.
+    history.Push(Sample(110, 30.f));
+    CHECK_FALSE(history.Around(103, &before, &after));
+    history.Push(Sample(110, 31.f));
+    CHECK(history.Newest()->speed == 31.f);
+    history.Push(Sample(50, 0.f));
+    CHECK(history.Newest()->tick == 50);
+    CHECK_FALSE(history.Around(105, &before, &after));
+}

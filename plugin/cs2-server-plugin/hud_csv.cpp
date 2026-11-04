@@ -28,6 +28,7 @@ static FILE* undrawnFile = NULL;
 static FILE* shotsFile = NULL;
 static int lastWrittenTick = -1;
 static int unwrittenShots = 0;
+static char unwrittenShotList[256] = {};
 static int lastProbedTick = -1;
 static int rowsSinceFlush = 0;
 static int probeRowsSinceFlush = 0;
@@ -91,7 +92,7 @@ static bool OpenFile() {
         "shows_threshold,above_threshold,accuracy_penalty,velocity_modifier,buttons,network_position,buttons_valid,"
         "demo_predict,keys_tick,on_ground,shots,shot_verdict,burst_tick,burst_verdict,timing_ticks,timing_text,"
         "live_state,distance_text,round,round_accurate,round_total,demo_accurate,demo_total,partial_round,warmup,"
-        "shot_threshold\n",
+        "shot_threshold,shot_ticks\n",
         file);
     Log("HUD CSV: writing %s", kCsvFileName);
     return true;
@@ -139,6 +140,8 @@ void HudCsvWriteRow(const HudSnapshot& s) {
     // One row per tick: shots seen on a frame that repeats the tick go into the next row.
     if (s.tick == lastWrittenTick || !OpenFile()) {
         unwrittenShots += s.shots;
+        size_t used = strlen(unwrittenShotList);
+        snprintf(unwrittenShotList + used, sizeof(unwrittenShotList) - used, "%s", s.shotList);
         return;
     }
     lastWrittenTick = s.tick;
@@ -186,7 +189,9 @@ void HudCsvWriteRow(const HudSnapshot& s) {
     fprintf(file, ",%d,%d,%d,%d,%d,%d,%d", s.round, counts.roundAccurate, counts.roundTotal, counts.demoAccurate,
             counts.demoTotal, counts.isPartialRound, counts.isWarmup);
     WriteOptionalFloat(s.shotLimit.hasThreshold, s.shotLimit.threshold);
-    fputs("\n", file);
+    // Each shot the panel took on this frame, on its own tick (G15): "tick:verdict" separated by spaces.
+    fprintf(file, ",%s%s\n", unwrittenShotList, s.shotList);
+    unwrittenShotList[0] = '\0';
 
     if (++rowsSinceFlush >= kFlushEveryRows) {
         rowsSinceFlush = 0;
@@ -232,12 +237,17 @@ void HudCsvWriteShotRow(const HudShotRow& row) {
             Log("HUD CSV: %s can't be opened", kShotsFileName);
             return;
         }
-        fputs("demo_tick,steamid,round,shots,speed,threshold,on_ground,verdict,source,record\n", shotsFile);
+        fputs("demo_tick,steamid,round,shots,speed,threshold,on_ground,verdict,source,record,last_shot_time,sim_time,"
+              "tick_read\n",
+              shotsFile);
         Log("HUD CSV: writing %s", kShotsFileName);
     }
     fprintf(shotsFile, "%d,%llu,%d,%d", row.tick, (unsigned long long)row.steamId, row.round, row.shots);
     WriteOptionalFloatTo(shotsFile, row.speed >= 0.f, row.speed);
-    fprintf(shotsFile, ",%.4f,%d,%s,%s,%s\n", row.threshold, row.isOnGround, row.verdict, row.source, row.record);
+    fprintf(shotsFile, ",%.4f,%d,%s,%s,%s", row.threshold, row.isOnGround, row.verdict, row.source, row.record);
+    WriteOptionalFloatTo(shotsFile, row.lastShotTime >= 0.f, row.lastShotTime);
+    WriteOptionalFloatTo(shotsFile, row.simulationTime >= 0.f, row.simulationTime);
+    fprintf(shotsFile, ",%d\n", row.isTickRead);
     fflush(shotsFile);
 }
 
@@ -310,6 +320,7 @@ void HudCsvWriteProbeRow(const HudProbeRow& row) {
 void HudCsvOnDemoStopped() {
     lastWrittenTick = -1;
     unwrittenShots = 0;
+    unwrittenShotList[0] = '\0';
     lastProbedTick = -1;
     if (file != NULL) {
         fflush(file);

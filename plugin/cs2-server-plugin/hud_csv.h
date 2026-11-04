@@ -48,6 +48,10 @@ struct HudShotRow {
     const char* verdict = "";
     const char* source = "";
     const char* record = "";  // added, replaced, duplicate
+    // G15: the weapon's m_fLastShotTime and the shooter's m_flSimulationTime at the network update, -1 unknown.
+    float lastShotTime = -1.f;
+    float simulationTime = -1.f;
+    bool isTickRead = true;  // false: the game never read the shot's tick, the verdict is from the readings around it
 };
 void HudCsvWriteShotRow(const HudShotRow& row);
 
