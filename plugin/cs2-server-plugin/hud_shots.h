@@ -49,6 +49,9 @@ public:
     // (a shot on the tick of the switch went down in that magazine, hud_state.cpp).
     bool IsFollowing(int pawnIndex) const { return hasBaseline_ && pawnIndex == pawnIndex_; }
     uint32_t Weapon() const { return weapon_; }
+    // The weapon's newest last shot time counted before the last Update, -1 none: the shot before that update's
+    // (HudShotUpdate).
+    float PreviousShotTime() const { return previousShotTime_; }
 
 private:
     bool hasBaseline_ = false;
@@ -58,6 +61,7 @@ private:
     int clip_ = 0;
     bool hasLastShotTime_ = false;
     float lastShotTime_ = 0.f;
+    float previousShotTime_ = -1.f;
 
     struct Counted {
         uint32_t weapon;
@@ -130,11 +134,49 @@ struct HudShotLimit {
 // 3 to 8), and the HUD only sees the newest. The shot's own tick comes from the weapon's m_fLastShotTime, which holds
 // the moment within the tick (sub-tick). The tick is the first whose state shows the shot, in the numbering of the
 // simulation time: the time rounded up, as a shot within a tick shows from that tick on (its whole part judged 60 of 99
-// shots at 4x on the tick before, 4 Nov 2026); a time on a tick, give or take the float's step, is that tick or the
-// next (tickWithout).
+// shots at 4x on the tick before, 4 Nov 2026); a time exactly on a tick is that tick or the next (tickWithout). Rounded
+// up, every one of 28,784 shots in 9 demos was on its tick, but for those on a tick.
 // tickWithout: the tick of the newest reading whose state didn't show the shot yet, -1 unknown; it settles a time on
 // a tick.
 int HudShotTickFromTime(float lastShotTime, float tickInterval, int tickWithout = -1);
+
+// Several shots in one network update (fast playback): the weapon keeps only the newest one's time, and the earlier
+// ones went on its tick (2 in 1,100 shots at 4x, a tick or more early or late, 4 Nov 2026). Each earlier one is placed
+// from the weapon's fire interval (cycle: its next attack time minus its last shot time, exact for every gun on MM_1,
+// 2,885 shots): no shot comes sooner than a cycle after the one before, so shot i is at most (later shots) cycles
+// before the newest, and at least (i + 1) cycles after the shot counted before the update. In a spray the two meet:
+// exact. Fire held from the earliest tick on, through the newest shot's, is a spray too: an automatic gun fires the
+// moment it can, so the shots are a cycle apart (a semi-automatic one can't fire twice with the key held). Else a
+// press of the fire key on just one of the ticks it can be on is the shot.
+struct HudShotUpdate {
+    int shots = 0;
+    float newestTime = 0.f;     // the weapon's last shot time
+    float cycle = -1.f;         // <= 0: unknown, e.g. burst fire, whose next attack waits for the burst's end
+    float previousTime = -1.f;  // the last shot time counted before this update, < 0 unknown
+    int tickWithout = -1;       // the newest reading without this update's shots, -1 unknown (HudShotTickFromTime)
+    // Fire held on tick fireFrom + i (simulation time's numbering): bit i of fireHeld, known where fireKnown has it.
+    int fireFrom = 0;
+    uint64_t fireHeld = 0;
+    uint64_t fireKnown = 0;
+};
+
+// The weapon's cycle from its next attack (m_nNextPrimaryAttackTick and its ratio, the moment within the tick) and
+// last shot time; -1 outside kHudMinShotCycle..kHudMaxShotCycle (a switch or reload moved the next attack, or a field
+// misread).
+constexpr float kHudMinShotCycle = 0.04f;  // the fastest gun: 0.07 s (MP9, P90)
+constexpr float kHudMaxShotCycle = 2.f;    // the slowest: 1.455 s (AWP)
+constexpr double kHudShotCycleGrid = 0.0005;
+float HudShotCycle(float lastShotTime, int nextAttackTick, float nextAttackRatio, float tickInterval);
+
+// The ticks one shot of an update can be on: first to last, and the tick to file it on (the likeliest).
+struct HudShotSpan {
+    int tick;
+    int first;
+    int last;
+};
+
+// Shot index of the update's (0 the oldest, shots - 1 the newest, on the last shot time's own tick).
+HudShotSpan HudShotSpanOf(const HudShotUpdate& update, int index, float tickInterval);
 
 // One player's state as a network update left it: the tick of its simulation time, its speed, ground state and limit.
 struct HudStateSample {

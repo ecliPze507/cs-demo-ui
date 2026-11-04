@@ -33,6 +33,8 @@
     X(HUD_ORIGIN_VEC_Y, "CNetworkOriginCellCoordQuantizedVector", "m_vecY", true)                 \
     X(HUD_ORIGIN_VEC_Z, "CNetworkOriginCellCoordQuantizedVector", "m_vecZ", true)                 \
     X(HUD_CLIP, "CBasePlayerWeapon", "m_iClip1", true)                                            \
+    X(HUD_NEXT_ATTACK_TICK, "CBasePlayerWeapon", "m_nNextPrimaryAttackTick", true)                \
+    X(HUD_NEXT_ATTACK_RATIO, "CBasePlayerWeapon", "m_flNextPrimaryAttackTickRatio", true)         \
     X(HUD_GROUND_ENTITY, "CBaseEntity", "m_hGroundEntity", true)                                  \
     X(HUD_GAME_RULES, "CCSGameRulesProxy", "m_pGameRules", true)                                  \
     X(HUD_ROUND_START_COUNT, "CCSGameRules", "m_nRoundStartCount", true)                          \

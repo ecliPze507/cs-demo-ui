@@ -857,7 +857,10 @@ def compare_first_shots(rows, reference, shots, rounds, offset, limits, tallies,
     for r in rows:
         if r["paused"] != "0" or r["skipping"] != "0" or r["alive"] != "1" or r["shows_threshold"] != "1":
             continue
-        steamid, tick = r["steamid"], r["tick"]
+        # The count of the state on screen, by the tick it shows (add_shown_ticks): the tally files each shot on its own
+        # tick through a steady lead, the same clock. By the demo tick, a frame during a state stall at 4x (5 ticks
+        # behind) read as missing the burst it hadn't shown yet (Nuke, 4 Nov 2026).
+        steamid, tick = r["steamid"], r["shown"]
         if steamid not in cache:
             cache[steamid] = expected_bursts(reference, steamid, shots.get(steamid, []), starts, stretches, offset,
                                              limits, unknown[steamid])

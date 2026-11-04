@@ -5,6 +5,31 @@
 
 #include "hud_velocity.h"
 
+void HudSteadyLead::Add(int lead) {
+    Entry* entry = nullptr;
+    Entry* kept = nullptr;
+    for (int i = 0; i < count_; i++) {
+        entry = entries_[i].lead == lead ? &entries_[i] : entry;
+        kept = entries_[i].lead == value_ ? &entries_[i] : kept;
+    }
+    if (entry == nullptr && count_ < kHudLeadValues) {
+        entry = &entries_[count_++];
+        *entry = {lead, 0};
+    } else if (entry == nullptr) {
+        // Full (a lead seen once each, far apart): the rarest other than the one kept makes room.
+        for (int i = 0; i < count_; i++) {
+            if (&entries_[i] != kept && (entry == nullptr || entries_[i].frames < entry->frames)) {
+                entry = &entries_[i];
+            }
+        }
+        *entry = {lead, 0};
+    }
+    entry->frames++;
+    if (kept == nullptr || entry->frames > kept->frames) {
+        value_ = lead;
+    }
+}
+
 HudTallyRecord HudFirstShotTally::Record(uint64_t player, int tick, int round, HudShotVerdict verdict, bool isWatched) {
     std::vector<Shot>& shots = shots_[player];
     auto it = std::lower_bound(shots.begin(), shots.end(), tick - kHudSameShotTicks,

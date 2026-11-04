@@ -38,10 +38,36 @@ enum class HudTallyRecord : uint8_t {
     Duplicate,  // already kept
 };
 
+// The tick on screen (in the simulation time's numbering, the shots' own) less the demo's tick counter, which the
+// tally counts in, held steady: the most common over the demo's frames, kept until another is more common. At 1x it
+// never changes. At fast playback a frame's state trails or leads the counter by 1 to 3 ticks on 25 to 40% of frames,
+// and a shot filed by its frame's own lead was that far off (93 to 96% on the reference's tick at 4x, 4 Nov 2026). The
+// most common of the last 64 frames still flipped for a while when the state lagged a tick for a few seconds: 19 of
+// 634 shots a tick late on MM_1 at 4x.
+constexpr int kHudLeadValues = 16;
+
+class HudSteadyLead {
+public:
+    void Add(int lead);
+    bool Has() const { return count_ > 0; }
+    int Value() const { return value_; }
+    // Another demo.
+    void Clear() { count_ = 0; }
+
+private:
+    struct Entry {
+        int lead;
+        int frames;
+    };
+    Entry entries_[kHudLeadValues] = {};
+    int count_ = 0;
+    int value_ = 0;
+};
+
 class HudFirstShotTally {
 public:
-    // One update's shots of one player (several shots in one update are one record: only a burst's first matters).
-    // round: the game's round counter, -1 unknown. isWatched: from the shot row (the spectated player, the panel's own
+    // One player's shot, or several on one tick (only a burst's first matters), on the demo's tick counter: the shot's
+    // own tick through the steady lead (HudSteadyLead). round: the game's round counter, -1 unknown. isWatched: from the shot row (the spectated player, the panel's own
     // verdict), which replaces a background reading of the same shot; a background reading replaces nothing.
     HudTallyRecord Record(uint64_t player, int tick, int round, HudShotVerdict verdict, bool isWatched);
     // Once per frame while the demo plays, not fast-forwarding: the tick and round on screen. The ticks since the

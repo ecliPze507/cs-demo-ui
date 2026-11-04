@@ -307,7 +307,7 @@ TEST_CASE("Tracker: a shot is judged by the limit it was fired with") {
     CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
 }
 
-TEST_CASE("Shot tick: the last shot time rounded up to a tick, one on a tick is that tick (measurement spec G15)") {
+TEST_CASE("Shot tick: the last shot time rounded up to a tick, one exactly on a tick is that tick (spec G15)") {
     const float interval = 1.f / 64.f;
     CHECK(HudShotTickFromTime(100.f * interval, interval) == 100);
     // Within a tick: shown from the next tick's state on.
@@ -317,13 +317,19 @@ TEST_CASE("Shot tick: the last shot time rounded up to a tick, one on a tick is 
     CHECK(HudShotTickFromTime(1145.55f, interval) == 73316);  // 73315.2 ticks
     // From MM_1 at 4x: 76124.31 ticks was the reference's 76125.
     CHECK(HudShotTickFromTime(76124.31f * interval, interval) == 76125);
-    // On a tick, a float step either side: that tick (as logged, 0.002 and 0.998 ticks off).
+    // Exactly on a tick: that tick. A float step above it is within the next tick, a step below within this one:
+    // 110 of 110 and 114 of 114 shots in 9 demos (4 Nov 2026).
     CHECK(HudShotTickFromTime(73315.f * interval, interval) == 73315);
-    CHECK(HudShotTickFromTime(std::nextafter(73315.f * interval, 2000.f), interval) == 73315);
+    CHECK(HudShotTickFromTime(std::nextafter(73315.f * interval, 2000.f), interval) == 73316);
     CHECK(HudShotTickFromTime(std::nextafter(73315.f * interval, 0.f), interval) == 73315);
-    // Late in a long match the float's step is 0.03 ticks: still on the tick.
-    CHECK(HudShotTickFromTime(std::nextafter(301842.f * interval, 9000.f), interval) == 301842);
+    // Late in a long match the float's step is 1/32 of a tick: Nuke into overtime, 288825 and a step was the
+    // reference's 288826 (6 shots a tick early when a step counted as on the tick).
+    CHECK(HudShotTickFromTime(std::nextafter(288825.f * interval, 9000.f), interval) == 288826);
+    CHECK(HudShotTickFromTime(std::nextafter(301842.f * interval, 9000.f), interval) == 301843);
     CHECK(HudShotTickFromTime(std::nextafter(301842.f * interval, 0.f), interval) == 301842);
+    // A step above is no time on a tick: a reading without it changes nothing.
+    CHECK(HudShotTickFromTime(std::nextafter(73315.f * interval, 2000.f), interval, 73315) == 73316);
+    CHECK(HudShotTickFromTime(std::nextafter(73315.f * interval, 0.f), interval, 73315) == 73315);
 }
 
 TEST_CASE("Shot tick: a time on a tick is the next tick's when a reading of that tick didn't show it") {
@@ -430,4 +436,193 @@ TEST_CASE("State history: the readings around a shot, also when its magazine sho
     history.Push(Sample(50, 0.f));
     CHECK(history.Newest()->tick == 50);
     CHECK_FALSE(history.Around(105, &before, &after));
+}
+
+// Fire held (bit set) on ticks from..to, known from known on for 64 ticks.
+static void HoldFire(HudShotUpdate& update, int from, int to) {
+    for (int tick = from; tick <= to; tick++) {
+        update.fireHeld |= 1ull << (tick - update.fireFrom);
+    }
+}
+
+TEST_CASE("Shots of one update: the earlier one a cycle before the newest, after the one before (G15)") {
+    const float dt = 1.f / 64.f;
+    // MM_1 at 4x, a MAC-10 spray: the shot before at 1386.1001, two in the next update, the newest at 1386.25; the
+    // reference's earlier one is 1386.175's tick (4 Nov 2026).
+    HudShotUpdate mac10;
+    mac10.shots = 2;
+    mac10.newestTime = 1386.25f;
+    mac10.cycle = 0.075f;
+    mac10.previousTime = 1386.1001f;
+    mac10.tickWithout = 88712;
+    HudShotSpan earlier = HudShotSpanOf(mac10, 0, dt);
+    CHECK(earlier.tick == 88716);
+    CHECK(earlier.first == 88716);
+    CHECK(earlier.last == 88716);
+    HudShotSpan newest = HudShotSpanOf(mac10, 1, dt);
+    CHECK(newest.tick == 88720);
+    CHECK(newest.first == 88720);
+
+    // Cache at 4x, an M4A4 spray: 1707.3427, then 1707.4327 and 1707.5227 in one update.
+    HudShotUpdate m4;
+    m4.shots = 2;
+    m4.newestTime = 1707.5227f;
+    m4.cycle = 0.09f;
+    m4.previousTime = 1707.3427f;
+    m4.tickWithout = 109274;
+    earlier = HudShotSpanOf(m4, 0, dt);
+    CHECK(earlier.tick == 109276);
+    CHECK(earlier.first == earlier.last);
+}
+
+TEST_CASE("Shots of one update: the start of a spray, exact only with fire held through") {
+    const float dt = 1.f / 64.f;
+    // An AK-47: two shots after a pause, the newest at 10.05 s (tick 644), the reading without them at 633.
+    HudShotUpdate ak;
+    ak.shots = 2;
+    ak.newestTime = 10.05f;
+    ak.cycle = 0.1f;
+    ak.tickWithout = 633;
+    ak.fireFrom = 620;
+    HudShotSpan span = HudShotSpanOf(ak, 0, dt);
+    CHECK(span.tick == 637);  // a spray's: 9.95 s
+    CHECK(span.first == 634);
+    CHECK(span.last == 637);
+
+    ak.fireKnown = ~0ull;
+    HoldFire(ak, 634, 644);
+    span = HudShotSpanOf(ak, 0, dt);
+    CHECK(span.first == 637);
+    CHECK(span.last == 637);
+
+    // Released on a tick in between: not a spray, and no single press to say where.
+    ak.fireHeld &= ~(1ull << (640 - ak.fireFrom));
+    span = HudShotSpanOf(ak, 0, dt);
+    CHECK(span.first == 634);
+    CHECK(span.last == 637);
+
+    // Keys unknown on a tick: not a spray either.
+    ak.fireHeld = 0;
+    HoldFire(ak, 634, 644);
+    ak.fireKnown &= ~(1ull << (642 - ak.fireFrom));
+    CHECK(HudShotSpanOf(ak, 0, dt).first == 634);
+}
+
+TEST_CASE("Shots of one update: a press of the fire key places a tap, once the gun is ready") {
+    const float dt = 1.f / 64.f;
+    // A Glock (0.15 s): the shot before at 10.0 s, ready again at 10.15 (tick 650); two taps in one update, the newest
+    // at 10.5 (672), the reading without them at 652.
+    HudShotUpdate glock;
+    glock.shots = 2;
+    glock.newestTime = 10.5f;
+    glock.cycle = 0.15f;
+    glock.previousTime = 10.f;
+    glock.tickWithout = 652;
+    glock.fireFrom = 640;
+    glock.fireKnown = ~0ull;
+    HoldFire(glock, 658, 660);
+    HoldFire(glock, 670, 672);
+    HudShotSpan span = HudShotSpanOf(glock, 0, dt);
+    CHECK(span.tick == 658);
+    CHECK(span.first == 658);
+    CHECK(span.last == 658);
+
+    // Two presses where it can be: either.
+    HoldFire(glock, 662, 662);
+    span = HudShotSpanOf(glock, 0, dt);
+    CHECK(span.first == 653);
+    CHECK(span.last == 663);
+    CHECK(span.tick == 663);  // a spray's, the likeliest still
+}
+
+TEST_CASE("Shots of one update: fire held since before the gun was ready fires when it is") {
+    const float dt = 1.f / 64.f;
+    // Ready at 10.15 s (tick 650), the earliest tick too: the reading without the shots is 645.
+    HudShotUpdate glock;
+    glock.shots = 2;
+    glock.newestTime = 10.5f;
+    glock.cycle = 0.15f;
+    glock.previousTime = 10.f;
+    glock.tickWithout = 645;
+    glock.fireFrom = 640;
+    glock.fireKnown = ~0ull;
+    HoldFire(glock, 648, 652);
+    HoldFire(glock, 670, 672);
+    HudShotSpan span = HudShotSpanOf(glock, 0, dt);
+    CHECK(span.first == 650);
+    CHECK(span.last == 650);
+}
+
+TEST_CASE("Shots of one update: without a cycle, or a wrong one, only the readings bound it") {
+    const float dt = 1.f / 64.f;
+    HudShotUpdate update;
+    update.shots = 2;
+    update.newestTime = 10.05f;  // tick 644
+    update.tickWithout = 633;
+    HudShotSpan span = HudShotSpanOf(update, 0, dt);
+    CHECK(span.first == 634);
+    CHECK(span.last == 643);
+    CHECK(span.tick == 643);
+
+    // A cycle that leaves no tick after the reading without the shots (a reload moved the next attack).
+    update.cycle = 0.5f;
+    span = HudShotSpanOf(update, 0, dt);
+    CHECK(span.first == 634);
+    CHECK(span.last == 643);
+
+    // The shot before the update bounds it too.
+    update.cycle = -1.f;
+    update.previousTime = 10.f;  // tick 640
+    CHECK(HudShotSpanOf(update, 0, dt).first == 641);
+}
+
+TEST_CASE("Shots of one update: three in a spray, each a cycle apart") {
+    const float dt = 1.f / 64.f;
+    HudShotUpdate p90;
+    p90.shots = 3;
+    p90.newestTime = 20.3f;  // 1299.2: tick 1300
+    p90.cycle = 0.07f;
+    p90.previousTime = 20.09f;
+    p90.tickWithout = 1288;
+    CHECK(HudShotSpanOf(p90, 0, dt).first == 1291);  // 20.16 s: 1290.24
+    CHECK(HudShotSpanOf(p90, 0, dt).last == 1291);
+    CHECK(HudShotSpanOf(p90, 1, dt).first == 1295);  // 20.23 s: 1294.72
+    CHECK(HudShotSpanOf(p90, 1, dt).last == 1295);
+    CHECK(HudShotSpanOf(p90, 2, dt).tick == 1300);
+}
+
+TEST_CASE("Shots of one update: a spray shot on a tick may be that tick's or the next's") {
+    const float dt = 1.f / 64.f;
+    HudShotUpdate update;
+    update.shots = 2;
+    update.newestTime = 1.125f;  // tick 72 exactly
+    update.cycle = 0.0625f;      // 4 ticks: the earlier one at 68 exactly
+    update.tickWithout = 65;
+    update.fireFrom = 60;
+    update.fireKnown = ~0ull;
+    HoldFire(update, 60, 72);
+    HudShotSpan span = HudShotSpanOf(update, 0, dt);
+    CHECK(span.tick == 68);
+    CHECK(span.first == 68);
+    CHECK(span.last == 69);
+}
+
+TEST_CASE("Cycle: from the next attack, snapped to the 0.5 ms grid; implausible ones unknown") {
+    const float dt = 1.f / 64.f;
+    // MM_1's MP9: last shot 158.01727, next attack tick 10117 at 0.585 of it (158.08727).
+    CHECK(HudShotCycle(158.01727f, 10117, 0.585f, dt) == doctest::Approx(0.07f).epsilon(1e-6));
+    CHECK(HudShotCycle(158.01727f, 10117, 0.585f, dt) == (float)(140 * kHudShotCycleGrid));
+    // Next attack before the shot, or far after it (a reload): unknown.
+    CHECK(HudShotCycle(158.01727f, 10100, 0.f, dt) == -1.f);
+    CHECK(HudShotCycle(158.01727f, 10400, 0.f, dt) == -1.f);
+}
+
+TEST_CASE("Detector: the shot counted before an update, for placing that update's shots") {
+    HudShotDetector detector;
+    detector.Update(100, 5, 0x1234, 30, true, 1.f);
+    CHECK(detector.PreviousShotTime() == -1.f);
+    CHECK(detector.Update(110, 5, 0x1234, 29, true, 1.1f) == 1);
+    CHECK(detector.PreviousShotTime() == 1.f);
+    CHECK(detector.Update(130, 5, 0x1234, 27, true, 1.4f) == 2);
+    CHECK(detector.PreviousShotTime() == doctest::Approx(1.1f));
 }

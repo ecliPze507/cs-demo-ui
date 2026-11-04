@@ -19,6 +19,7 @@ int HudShotDetector::Update(int demoTick, int pawnIndex, uint32_t weapon, int cl
     bool isContinuous = hasBaseline_ && pawnIndex == pawnIndex_ && weapon == weapon_ && demoTick >= tick_ &&
                         demoTick - tick_ <= kHudMaxShotGapTicks;
     Counted* counted = hasLastShotTime ? FindCounted(weapon) : nullptr;
+    previousShotTime_ = counted != nullptr ? counted->lastShotTime : -1.f;
     // Older than a shot already counted: TrueView put back the state from before it (above). Skipped, so the magazine
     // stays where the counted shot left it.
     if (isContinuous && counted != nullptr && lastShotTime < counted->lastShotTime) {
@@ -199,21 +200,148 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
 
 int HudShotTickFromTime(float lastShotTime, float tickInterval, int tickWithout) {
     double interval = tickInterval > 0.f ? tickInterval : 1.0 / 64.0;
+    // Exact: the tick interval is a power of two (1/64 s), so the float time divides into ticks without error.
     double ticks = lastShotTime / interval;
-    // A time on a tick comes out a float step either side of it: up to 0.003 ticks in the demos (1,621 shots), while
-    // shots within a tick were at least 0.013 in; later in a long match the step grows past 0.01.
-    float magnitude = std::fabs(lastShotTime);
-    double step = (std::nextafter(magnitude, INFINITY) - magnitude) / interval;
-    double slack = std::max(0.01, step);
-    // Rounded up: a shot within a tick shows from that tick's state on (the reference's shot tick on 343 of 343), so
-    // the whole part is the tick before.
-    int tick = (int)std::ceil(ticks - slack);
-    // On a tick (3% of shots), the shot is that tick's or the next's: 95 and 6 of 101 in the demos, the same time
-    // either way. A reading of that tick without the shot proves the next.
-    if (std::fabs(ticks - std::round(ticks)) <= slack && tickWithout == tick) {
+    // Rounded up: a shot within a tick shows from that tick's state on, so the whole part is the tick before. A float
+    // step above a tick is within the next tick too (110 of 110 shots in 9 demos, 4 Nov 2026), a step below within
+    // this one (114 of 114): only a time exactly on a tick is either. Late in a long match a step is 1/32 of a tick,
+    // and taking a step above as on the tick put 6 of 66 shots a tick early (Nuke into overtime).
+    double whole = std::ceil(ticks - 1e-6);
+    int tick = (int)whole;
+    // Exactly on a tick (3% of shots), the shot is that tick's or the next's: 787 and 77 of 864 in 9 demos, the same
+    // time either way. A reading of that tick without the shot proves the next.
+    if (std::fabs(ticks - whole) <= 1e-6 && tickWithout == tick) {
         tick++;
     }
     return tick;
+}
+
+// A time worked out from last shot times (a cycle before or after one), in ticks: its float error is up to two of the
+// float's steps at that time, against half of one for a time read, so the slack is twice HudShotTickFromTime's.
+struct DerivedTicks {
+    double ticks;
+    double slack;
+    bool IsOnTick() const { return std::fabs(ticks - std::round(ticks)) <= slack; }
+    // The first tick whose state shows it; on a tick, the earlier of the two (HudShotTickFromTime).
+    int Earliest() const { return IsOnTick() ? (int)std::round(ticks) : (int)std::ceil(ticks); }
+};
+
+static DerivedTicks Derive(double time, float magnitudeOf, double interval) {
+    float magnitude = std::fabs(magnitudeOf);
+    double step = (std::nextafter(magnitude, INFINITY) - magnitude) / interval;
+    return {time / interval, 2.0 * std::max(0.01, step)};
+}
+
+float HudShotCycle(float lastShotTime, int nextAttackTick, float nextAttackRatio, float tickInterval) {
+    double interval = tickInterval > 0.f ? tickInterval : 1.0 / 64.0;
+    double cycle = ((double)nextAttackTick + nextAttackRatio) * interval - lastShotTime;
+    if (!(cycle >= kHudMinShotCycle && cycle <= kHudMaxShotCycle)) {
+        return -1.f;
+    }
+    // Every gun's cycle is a multiple of 0.5 ms (MM_1, 4 Nov 2026), while the last shot time's float error late in a
+    // match is about 0.1 ms: snapped, the error is gone. One off the grid keeps its own value.
+    double snapped = std::round(cycle / kHudShotCycleGrid) * kHudShotCycleGrid;
+    return (float)(std::fabs(cycle - snapped) <= kHudShotCycleGrid / 4 ? snapped : cycle);
+}
+
+HudShotSpan HudShotSpanOf(const HudShotUpdate& update, int index, float tickInterval) {
+    double interval = tickInterval > 0.f ? tickInterval : 1.0 / 64.0;
+    int newest = HudShotTickFromTime(update.newestTime, tickInterval, update.tickWithout);
+    if (update.shots <= 1 || index >= update.shots - 1) {
+        return {newest, newest, newest};
+    }
+    int later = update.shots - 1 - index;
+
+    // From the newest shot and the reading before the update only: always true. The earlier shot is on a tick of its
+    // own (no gun fires twice in 3 ticks), the newest's at the latest.
+    int last = newest - 1;
+    int first = update.tickWithout >= 0 ? update.tickWithout + 1 : last - kHudMaxShotGapTicks;
+    if (update.previousTime >= 0.f) {
+        first = std::max(first, HudShotTickFromTime(update.previousTime, tickInterval) + 1);
+    }
+    int likely = last;
+
+    // With the cycle: the latest it can be is the time a spray would put it on, the earliest the one after the shot
+    // before the update. A cycle that leaves no tick between them is wrong (a reload or switch moved the next attack):
+    // the bounds above stand.
+    bool hasCycleBounds = false;
+    int readyTick = -1;  // the oldest shot's: the tick the gun could fire again after the shot before the update
+    if (update.cycle > 0.f) {
+        DerivedTicks latest = Derive((double)update.newestTime - later * (double)update.cycle, update.newestTime,
+                                     interval);
+        int sprayTick = latest.Earliest();
+        // On a tick, the next is possible too (HudShotTickFromTime).
+        int cycleLast = std::min(last, sprayTick + (latest.IsOnTick() ? 1 : 0));
+        int cycleFirst = first;
+        if (update.previousTime >= 0.f) {
+            int earliest = Derive((double)update.previousTime + (index + 1) * (double)update.cycle,
+                                  update.newestTime, interval)
+                               .Earliest();
+            cycleFirst = std::max(cycleFirst, earliest);
+            readyTick = index == 0 ? earliest : -1;
+        }
+        if (update.tickWithout >= 0) {
+            cycleFirst = std::max(cycleFirst,
+                                  update.tickWithout + 1 + (int)std::floor(index * (double)update.cycle / interval));
+        }
+        if (cycleFirst <= cycleLast && sprayTick >= cycleFirst) {
+            first = cycleFirst;
+            last = cycleLast;
+            likely = sprayTick;
+            hasCycleBounds = true;
+        }
+    }
+    if (first >= last) {
+        return {last, last, last};
+    }
+
+    auto fireAt = [&](int tick, bool* isHeld) {
+        int bit = tick - update.fireFrom;
+        if (bit < 0 || bit >= 64 || (update.fireKnown >> bit & 1) == 0) {
+            return false;
+        }
+        *isHeld = (update.fireHeld >> bit & 1) != 0;
+        return true;
+    };
+    // Fire held from the earliest tick through the newest shot's: a spray, the shot a cycle per later shot before the
+    // newest.
+    if (hasCycleBounds) {
+        bool isSpray = true;
+        for (int tick = first; tick <= newest && isSpray; tick++) {
+            bool isHeld = false;
+            isSpray = fireAt(tick, &isHeld) && isHeld;
+        }
+        if (isSpray) {
+            return {likely, likely, last};
+        }
+    }
+    // The oldest shot, once the gun is ready again (the shot before the update and the cycle say when): it fires when
+    // fire is pressed, or the moment it's ready with fire held. Only a tick with one of those can be the shot's; just
+    // one such tick is. Later shots wait for the one before them, whose moment isn't known.
+    if (!hasCycleBounds || index != 0 || readyTick < 0 || first < readyTick) {
+        return {likely, first, last};
+    }
+    int found = -1;
+    int candidates = 0;
+    for (int tick = first; tick <= last; tick++) {
+        bool isHeld = false;
+        bool wasHeld = false;
+        if (!fireAt(tick, &isHeld) || !fireAt(tick - 1, &wasHeld)) {
+            return {likely, first, last};
+        }
+        bool isPress = isHeld && !wasHeld;
+        // Held from before: only on the tick it became ready. Held from before a later tick, it would have fired
+        // earlier, in the reading without it.
+        bool isReady = isHeld && wasHeld && tick == readyTick;
+        if (isPress || isReady) {
+            found = tick;
+            candidates++;
+        }
+    }
+    if (candidates == 1) {
+        return {found, found, found};
+    }
+    return {likely, first, last};
 }
 
 HudShotVerdict HudShotVerdictBetween(const HudStateSample& before, const HudStateSample& after, int shotTick,

@@ -175,3 +175,42 @@ TEST_CASE("Tally: watched stretches merge in any order") {
     tally.Clear();
     CHECK_FALSE(tally.IsWatched(100, 100));
 }
+
+TEST_CASE("Steady lead: the most common since the start, not each frame's own") {
+    HudSteadyLead lead;
+    CHECK_FALSE(lead.Has());
+    lead.Add(1966);
+    CHECK(lead.Has());
+    CHECK(lead.Value() == 1966);
+    // At 4x a frame's state trails or leads by a tick or more on a quarter of frames (MM_1, 4 Nov 2026).
+    for (int i = 0; i < 400; i++) {
+        lead.Add(i % 4 == 1 ? 1965 : i % 10 == 3 ? 1967 : 1966);
+        CHECK(lead.Value() == 1966);
+    }
+    // A few seconds of lagging frames: still the same (the last 64 frames' most common flipped there).
+    for (int i = 0; i < 100; i++) {
+        lead.Add(1965);
+        CHECK(lead.Value() == 1966);
+    }
+    // More of another takes over; a tie keeps the one it has.
+    HudSteadyLead tie;
+    tie.Add(5);
+    tie.Add(6);
+    CHECK(tie.Value() == 5);
+    tie.Add(6);
+    CHECK(tie.Value() == 6);
+    lead.Clear();
+    CHECK_FALSE(lead.Has());
+    lead.Add(44437);
+    CHECK(lead.Value() == 44437);
+}
+
+TEST_CASE("Steady lead: as many different leads as frames, the one kept stays") {
+    HudSteadyLead lead;
+    lead.Add(100);
+    lead.Add(100);
+    for (int i = 0; i < 3 * kHudLeadValues; i++) {
+        lead.Add(1000 + i);
+        CHECK(lead.Value() == 100);
+    }
+}

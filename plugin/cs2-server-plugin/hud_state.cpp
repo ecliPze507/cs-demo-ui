@@ -96,6 +96,14 @@ static int heldShotsTick = -1;
 // First shots per round and per player (measurement spec G12, hud_tally.h): the spectated player's shots come from the
 // shot row, with the panel's own verdict; everyone else's are read at each network update (CountOtherPlayersShots).
 static HudFirstShotTally firstShotTally;
+// The tick on screen less the demo's, held steady (hud_tally.h): the tally files each shot by its own tick through it.
+static HudSteadyLead steadyLead;
+
+// The tally's tick for a shot on simulation tick shotTick (-1 unknown): on the demo's counter by the steady lead, else
+// fallback (the frame's demo tick, less how far the shot was before the tick it shows).
+static int TallyTick(int shotTick, int fallback) {
+    return shotTick >= 0 && steadyLead.Has() ? shotTick - steadyLead.Value() : fallback;
+}
 // The other players' magazines, and their active weapon's mode and scope at the previous network update: a shot is
 // judged by the limit it was fired with (HudShotLimit). state: their reading at that update (G15).
 struct OtherPlayer {
@@ -129,10 +137,13 @@ static HudStateHistory spectatedStates;
 static int spectatedStatePawnIndex = 0;
 // The spectated player's shots, from the network update that showed them to the frame that shows their tick
 // (CountShots, TakeQueuedShots). tick: the first tick whose state shows the shot, in the simulation time's numbering.
+// first and last: the ticks it can be on, when one update brought several shots (HudShotSpan); tick is one of them.
 struct QueuedShot {
     int shots;
     float lastShotTime;
     int tick;
+    int first;
+    int last;
 };
 static std::vector<QueuedShot> queuedShots;
 // The spectated player's reading at the last network update: its simulation tick, pawn and weapon (CountShots). A
@@ -817,6 +828,7 @@ static void HandleSeek(int tick) {
         other.states.Clear();
     }
     firstShotTally.Break();
+    steadyLead.Clear();
     Log("HUD: seek to tick %d", tick);
 }
 
@@ -942,9 +954,11 @@ static void PublishPanel(int tick) {
     if (shots > 0 && snapshot.shotLimit.hasThreshold) {
         HudShotVerdict verdict =
             HudShotVerdictFor(snapshot.velocity.speed, snapshot.shotLimit.threshold, snapshot.isOnGround);
-        HudTallyRecord record = firstShotTally.Record(player, tick, currentRound, verdict, true);
+        int shotTick = frameShotSimulationTime >= 0.f ? (int)std::lround(frameShotSimulationTime / tickInterval) : -1;
+        int tallyTick = TallyTick(shotTick, tick);
+        HudTallyRecord record = firstShotTally.Record(player, tallyTick, currentRound, verdict, true);
         HudShotRow row;
-        row.tick = tick;
+        row.tick = tallyTick;
         row.steamId = snapshot.steamId;
         row.round = currentRound;
         row.shots = shots;
@@ -982,10 +996,11 @@ static void PublishPanel(int tick) {
         for (const UnreadShot& unread : heldUnreadShots) {
             shotTracker.AddShot(unread.tick, unread.speed, unread.threshold, unread.verdict, unread.shots,
                                 unread.isTickRead);
-            HudTallyRecord record = firstShotTally.Record(player, unread.tick, currentRound, unread.verdict, true);
+            int tallyTick = TallyTick((int)std::lround(unread.simulationTime / tickInterval), unread.tick);
+            HudTallyRecord record = firstShotTally.Record(player, tallyTick, currentRound, unread.verdict, true);
             listShot(unread.tick, unread.verdict, unread.shots);
             HudShotRow row;
-            row.tick = unread.tick;
+            row.tick = tallyTick;
             row.steamId = snapshot.steamId;
             row.round = currentRound;
             row.shots = unread.shots;
@@ -1043,12 +1058,44 @@ static bool ReadMagazine(uint8_t* entitySystem, CEntityHandle weapon, MagazineRe
     return true;
 }
 
+// What places one pawn's shots of an update on their own ticks (HudShotUpdate): the shot counted before the update and
+// the weapon's cycle. isOneWeapon false: the weapon put away and the active one both fired, each keeping only its
+// newest time, so the shots go on the newest one's tick, as before.
+struct ShotPlacement {
+    float previousShotTime = -1.f;
+    float cycle = -1.f;
+    bool isOneWeapon = true;
+};
+
+// The weapon's cycle at this update (HudShotCycle), -1 unknown. Not for burst fire (FAMAS, Glock), whose next attack
+// waits for the burst's end while its shots come closer, nor the R8, whose shot waits for its hammer.
+static float ReadCycle(uint8_t* entitySystem, CEntityHandle weapon, float lastShotTime) {
+    CEntityIdentity* identity = GetEntityIdentity(entitySystem, weapon.GetEntryIndex());
+    int32_t nextTick = 0;
+    float ratio = 0.f;
+    if (identity == NULL || !ReadField(identity->m_pInstance, FIELD_HUD_NEXT_ATTACK_TICK, &nextTick) ||
+        !ReadField(identity->m_pInstance, FIELD_HUD_NEXT_ATTACK_RATIO, &ratio)) {
+        return -1.f;
+    }
+    const char* name = ReadDesignerName(identity);
+    if (name == NULL || strcmp(name, "weapon_revolver") == 0) {
+        return -1.f;
+    }
+    int32_t mode = -1;
+    bool canBurst = strcmp(name, "weapon_famas") == 0 || strcmp(name, "weapon_glock") == 0;
+    if (canBurst && !(ReadField(identity->m_pInstance, FIELD_HUD_WEAPON_MODE, &mode) && mode == 0)) {
+        return -1.f;
+    }
+    return HudShotCycle(lastShotTime, nextTick, ratio, tickInterval);
+}
+
 // One pawn's shots at this network update, from its active weapon's magazine. A shot fired on the tick the player
 // switched weapons (to a grenade or the knife, or an AWP quick-switch) went down in the magazine of the weapon put
 // away, so that one is read once more first: an AK-47 shot followed by a grenade on the same tick was lost otherwise
 // (4 Nov 2026).
 static int CountPawnShots(HudShotDetector& detector, uint8_t* entitySystem, int tick, int pawnIndex,
-                          CEntityHandle weapon, uint32_t* firedWeapon = NULL, float* lastShotTime = NULL) {
+                          CEntityHandle weapon, uint32_t* firedWeapon = NULL, float* lastShotTime = NULL,
+                          ShotPlacement* placement = NULL) {
     int shots = 0;
     MagazineReading magazine;
     if (lastShotTime != NULL) {
@@ -1056,6 +1103,9 @@ static int CountPawnShots(HudShotDetector& detector, uint8_t* entitySystem, int 
     }
     if (firedWeapon != NULL) {
         *firedWeapon = weapon.ToInt();
+    }
+    if (placement != NULL) {
+        *placement = ShotPlacement();
     }
     if (detector.IsFollowing(pawnIndex) && detector.Weapon() != weapon.ToInt() &&
         ReadMagazine(entitySystem, CEntityHandle(detector.Weapon()), &magazine)) {
@@ -1068,6 +1118,10 @@ static int CountPawnShots(HudShotDetector& detector, uint8_t* entitySystem, int 
         if (shots > 0 && lastShotTime != NULL && magazine.hasLastShotTime) {
             *lastShotTime = magazine.lastShotTime;
         }
+        if (shots > 1 && placement != NULL && magazine.hasLastShotTime) {
+            placement->previousShotTime = detector.PreviousShotTime();
+            placement->cycle = ReadCycle(entitySystem, CEntityHandle(putAway), magazine.lastShotTime);
+        }
     }
     magazine = MagazineReading();
     if (!ReadMagazine(entitySystem, weapon, &magazine)) {
@@ -1079,7 +1133,90 @@ static int CountPawnShots(HudShotDetector& detector, uint8_t* entitySystem, int 
     if (current > 0 && lastShotTime != NULL && magazine.hasLastShotTime) {
         *lastShotTime = magazine.lastShotTime;
     }
+    if (current > 0 && placement != NULL) {
+        if (shots > 0) {
+            placement->isOneWeapon = false;
+        } else if (current > 1 && magazine.hasLastShotTime) {
+            placement->previousShotTime = detector.PreviousShotTime();
+            placement->cycle = ReadCycle(entitySystem, weapon, magazine.lastShotTime);
+        }
+    }
     return shots + current;
+}
+
+// Fire held on the 64 ticks up to `to`, for placing shots (HudShotUpdate).
+static void ReadFireTicks(int playerSlot, int to, HudShotUpdate* update) {
+    constexpr uint64_t kFireButton = 0x1;  // IN_ATTACK
+    update->fireFrom = to - 63;
+    update->fireHeld = 0;
+    update->fireKnown = 0;
+    for (int i = 0; i < 64; i++) {
+        uint64_t buttons = 0;
+        if (HudKeysAt(playerSlot, update->fireFrom + i, &buttons)) {
+            update->fireKnown |= 1ull << i;
+            update->fireHeld |= (buttons & kFireButton) != 0 ? 1ull << i : 0;
+        }
+    }
+}
+
+static uint64_t MovementTicks(int playerSlot, int from, int to);
+
+// One shot, or several on one tick, placed on its tick or the ticks it can be on (HudShotSpan).
+struct PlacedShot {
+    int shots;
+    float lastShotTime;  // its own: the newest's, or a cycle per later shot before it
+    HudShotSpan span;
+};
+
+// A pawn's shots at this update, each on its own tick, oldest first: several in one update are a cycle or more apart
+// (HudShotSpanOf). They all go on the newest one's tick when they can't be told apart (two weapons fired), and with
+// more than kHudShotMarkers (a state jump the detector let through).
+static std::vector<PlacedShot> PlaceShots(int shots, float lastShotTime, const ShotPlacement& placement,
+                                          int tickWithout, int playerSlot) {
+    HudShotUpdate update;
+    update.shots = shots;
+    update.newestTime = lastShotTime;
+    update.cycle = placement.cycle;
+    update.previousTime = placement.previousShotTime;
+    update.tickWithout = tickWithout;
+    std::vector<PlacedShot> placed;
+    if (shots <= 1 || !placement.isOneWeapon || shots > kHudShotMarkers) {
+        placed.push_back({shots, lastShotTime, HudShotSpanOf(update, shots - 1, tickInterval)});
+        return placed;
+    }
+    ReadFireTicks(playerSlot, HudShotTickFromTime(lastShotTime, tickInterval, tickWithout), &update);
+    for (int i = 0; i < shots; i++) {
+        int later = shots - 1 - i;
+        float time = placement.cycle > 0.f ? lastShotTime - later * placement.cycle : lastShotTime;
+        placed.push_back({1, time, HudShotSpanOf(update, i, tickInterval)});
+    }
+    return placed;
+}
+
+// The verdict of a shot on one of ticks first..last from the readings around each (HudShotVerdictBetween): the one
+// they all give, else unknown. before and after: the readings around `tick`. False when those aren't kept.
+static bool VerdictOverTicks(const HudStateHistory& states, int tick, int first, int last, int playerSlot,
+                             HudShotVerdict* verdict, HudStateSample* before, HudStateSample* after) {
+    if (!states.Around(tick, before, after) || after->tick - before->tick > 64) {
+        return false;
+    }
+    *verdict = HudShotVerdict::Unknown;
+    bool isFirst = true;
+    for (int t = first; t <= last; t++) {
+        HudStateSample b, a;
+        if (!states.Around(t, &b, &a) || a.tick - b.tick > 64) {
+            *verdict = HudShotVerdict::Unknown;
+            return true;
+        }
+        HudShotVerdict v = HudShotVerdictBetween(b, a, t, MovementTicks(playerSlot, b.tick, a.tick));
+        if (!isFirst && v != *verdict) {
+            *verdict = HudShotVerdict::Unknown;
+            return true;
+        }
+        *verdict = v;
+        isFirst = false;
+    }
+    return true;
 }
 
 // A pawn's state at this network update (G15): the tick of its simulation time, its networked speed, ground state
@@ -1152,8 +1289,9 @@ static void CountShots(uint8_t* entitySystem, CEntityHandle weaponHandle) {
     }
     float lastShotTime = -1.f;
     uint32_t firedWeapon = 0;
+    ShotPlacement placement;
     int shots = CountPawnShots(shotDetector, entitySystem, demo->GetDemoTick(), snapshot.pawnIndex, weaponHandle,
-                               &firedWeapon, &lastShotTime);
+                               &firedWeapon, &lastShotTime, &placement);
 
     const HudStateSample* newest = spectatedStates.Newest();
     // The reading before this one, of the same weapon: without this update's shots. Not while TrueView runs the state
@@ -1180,7 +1318,19 @@ static void CountShots(uint8_t* entitySystem, CEntityHandle weaponHandle) {
     // 4x, TrueView on and off, 4 Nov 2026), the reading before only settling a time on a tick. The newest reading
     // without the shot, plus one, as before, put 3 in 18 a tick late with TrueView, whose pawn time can run a tick
     // ahead of its weapon, and 60 in 99 at 4x a tick early where no reading was that close.
-    queuedShots.push_back({shots, lastShotTime, HudShotTickFromTime(lastShotTime, tickInterval, tickWithout)});
+    // Several in one update (fast playback): each on its own tick, a cycle or more before the newest (PlaceShots).
+    std::vector<PlacedShot> placed = PlaceShots(shots, lastShotTime, placement, tickWithout,
+                                                snapshot.controllerIndex - 1);
+    for (size_t i = 0; i < placed.size(); i++) {
+        const PlacedShot& shot = placed[i];
+        queuedShots.push_back({shot.shots, shot.lastShotTime, shot.span.tick, shot.span.first, shot.span.last});
+        if (placed.size() > 1) {
+            Log("HUD: shot %d of %d in one update at %.4f, tick %d (%d to %d), cycle %.4f, shot before %.4f, "
+                "reading without %d",
+                (int)i + 1, (int)placed.size(), shot.lastShotTime, shot.span.tick, shot.span.first, shot.span.last,
+                placement.cycle, placement.previousShotTime, tickWithout);
+        }
+    }
 }
 
 // The queued shots whose tick this frame shows (shownTick, the keys' tick): on it, judged by this frame's reading, as
@@ -1203,20 +1353,38 @@ static void TakeQueuedShots() {
             continue;
         }
         int ticksBefore = shownTick != -1 ? shownTick - queued.tick : 0;
+        // One of several ticks (several shots in one update): judged by the readings around each, also on this
+        // frame's tick, the frame's reading being only one of them.
+        bool isSpan = queued.first < queued.last;
         HudStateSample before, after;
-        if (ticksBefore > 0 && ticksBefore <= 64 && spectatedStates.Around(queued.tick, &before, &after) &&
-            after.tick - before.tick <= 64) {
+        HudShotVerdict verdict = HudShotVerdict::Unknown;
+        if ((ticksBefore > 0 || isSpan) && ticksBefore >= 0 && ticksBefore <= 64 &&
+            VerdictOverTicks(spectatedStates, queued.tick, queued.first, queued.last, snapshot.controllerIndex - 1,
+                             &verdict, &before, &after)) {
             // Not a gun on either side (the Zeus): no limit, ignored as on the frame path.
             if (before.limit.hasThreshold || after.limit.hasThreshold) {
                 UnreadShot unread;
                 unread.ticksBefore = ticksBefore;
                 unread.tick = 0;
-                unread.verdict = HudShotVerdictBetween(
-                    before, after, queued.tick, MovementTicks(snapshot.controllerIndex - 1, before.tick, after.tick));
+                unread.verdict = verdict;
                 unread.shots = queued.shots;
                 unread.speed = after.speed;
                 unread.threshold = before.limit.hasThreshold ? before.limit.threshold : after.limit.threshold;
-                unread.isTickRead = queued.tick == after.tick;
+                unread.isTickRead = !isSpan && queued.tick == after.tick;
+                unread.lastShotTime = queued.lastShotTime;
+                unread.simulationTime = (float)queued.tick * tickInterval;
+                pendingUnreadShots.push_back(unread);
+            }
+        } else if (isSpan && ticksBefore >= 0 && ticksBefore <= 64) {
+            // No readings around it: not this frame's to judge either, it may be another tick's.
+            if (lastTickLimit.hasThreshold) {
+                UnreadShot unread = {};
+                unread.ticksBefore = ticksBefore;
+                unread.verdict = HudShotVerdict::Unknown;
+                unread.shots = queued.shots;
+                unread.speed = -1.f;
+                unread.threshold = lastTickLimit.threshold;
+                unread.isTickRead = false;
                 unread.lastShotTime = queued.lastShotTime;
                 unread.simulationTime = (float)queued.tick * tickInterval;
                 pendingUnreadShots.push_back(unread);
@@ -1279,7 +1447,9 @@ static void CountOtherPlayersShots(uint8_t* entitySystem) {
         }
         uint32_t firedWeapon = 0;
         float lastShotTime = -1.f;
-        int shots = CountPawnShots(detector, entitySystem, tick, pawnIndex, weaponHandle, &firedWeapon, &lastShotTime);
+        ShotPlacement placement;
+        int shots = CountPawnShots(detector, entitySystem, tick, pawnIndex, weaponHandle, &firedWeapon, &lastShotTime,
+                                   &placement);
 
         // The mode and scope now, for the next update's shots (cheap: two fields).
         uint32_t previousWeapon = other.weapon;
@@ -1337,22 +1507,47 @@ static void CountOtherPlayersShots(uint8_t* entitySystem) {
             speed = isTickRead ? after.speed : -1.f;
         }
 
-        PendingOtherShot pending;
-        pending.ticksBefore = ticksBefore > 0 ? ticksBefore : 0;
-        pending.row.isTickRead = isTickRead;
-        pending.player = PlayerKey(controller.steamId, controller.entityIndex);
-        pending.verdict = verdict;
-        pending.row.steamId = controller.steamId;
-        pending.row.shots = shots;
-        pending.row.speed = speed;
-        pending.row.threshold = limit.threshold;
-        pending.row.isOnGround = reading.isOnGround;
-        pending.row.verdict = HudShotVerdictName(verdict);
-        pending.row.source = "background";
-        pending.row.lastShotTime = lastShotTime;
-        pending.row.simulationTime = reading.hasSimulationTime ? reading.simulationTime : -1.f;
-        pending.shotTick = lastShotTime >= 0.f ? HudShotTickFromTime(lastShotTime, tickInterval, tickWithout) : -1;
-        pendingOtherShots.push_back(pending);
+        // Several in one update (fast playback): each on its own tick (PlaceShots), the earlier ones judged by the
+        // readings around every tick they can be on.
+        std::vector<PlacedShot> placed;
+        if (lastShotTime >= 0.f) {
+            placed = PlaceShots(shots, lastShotTime, placement, tickWithout, slot);
+        } else {
+            placed.push_back({shots, lastShotTime, {-1, -1, -1}});
+        }
+        const HudStateSample* newest = other.states.Newest();
+        for (size_t i = 0; i < placed.size(); i++) {
+            const PlacedShot& shot = placed[i];
+            PendingOtherShot pending;
+            pending.ticksBefore = ticksBefore > 0 ? ticksBefore : 0;
+            pending.verdict = verdict;
+            pending.row.isTickRead = isTickRead;
+            pending.row.speed = speed;
+            if (i + 1 < placed.size()) {
+                HudShotVerdict spanVerdict = HudShotVerdict::Unknown;
+                HudStateSample spanBefore, spanAfter;
+                bool hasReadings = newest != NULL && VerdictOverTicks(other.states, shot.span.tick, shot.span.first,
+                                                                      shot.span.last, slot, &spanVerdict,
+                                                                      &spanBefore, &spanAfter);
+                pending.verdict = hasReadings ? spanVerdict : HudShotVerdict::Unknown;
+                pending.row.isTickRead = hasReadings && shot.span.first == shot.span.last &&
+                                         shot.span.tick == spanAfter.tick;
+                pending.row.speed = pending.row.isTickRead ? spanAfter.speed : -1.f;
+                pending.ticksBefore = newest != NULL && newest->tick > shot.span.tick ? newest->tick - shot.span.tick
+                                                                                       : 0;
+            }
+            pending.player = PlayerKey(controller.steamId, controller.entityIndex);
+            pending.row.steamId = controller.steamId;
+            pending.row.shots = shot.shots;
+            pending.row.threshold = limit.threshold;
+            pending.row.isOnGround = reading.isOnGround;
+            pending.row.verdict = HudShotVerdictName(pending.verdict);
+            pending.row.source = "background";
+            pending.row.lastShotTime = shot.lastShotTime;
+            pending.row.simulationTime = reading.hasSimulationTime ? reading.simulationTime : -1.f;
+            pending.shotTick = shot.span.tick;
+            pendingOtherShots.push_back(pending);
+        }
     }
 }
 
@@ -1375,9 +1570,9 @@ static void RecordOtherPlayersShots(uint8_t* entitySystem, int tick) {
         if (pending.shotTick >= 0 && frameShownTick >= pending.shotTick && frameShownTick - pending.shotTick <= 64) {
             pending.ticksBefore = frameShownTick - pending.shotTick;
         }
-        HudTallyRecord record = firstShotTally.Record(pending.player, tick - pending.ticksBefore, currentRound,
-                                                      pending.verdict, false);
-        pending.row.tick = tick - pending.ticksBefore;
+        int tallyTick = TallyTick(pending.shotTick, tick - pending.ticksBefore);
+        HudTallyRecord record = firstShotTally.Record(pending.player, tallyTick, currentRound, pending.verdict, false);
+        pending.row.tick = tallyTick;
         pending.row.round = currentRound;
         pending.row.record = record == HudTallyRecord::Added ? "added" : "duplicate";
         HudCsvWriteShotRow(pending.row);
@@ -1481,6 +1676,7 @@ static void UpdateHud() {
             velocityTracker.Reset();
             hasLoggedRawVelocity = false;
             firstShotTally.Clear();
+            steadyLead.Clear();
             for (OtherPlayer& other : otherPlayers) {
                 other = OtherPlayer();
             }
@@ -1562,6 +1758,20 @@ static void UpdateHud() {
     }
     if (!snapshot.isValid) {
         velocityTracker.Reset();
+    }
+    // The lead is one per speed (at 4x a tick less than at 1x, 4 Nov 2026), so another speed starts it over. One per
+    // demo tick, from its first frame: a frame repeating the tick has the next tick's state already (PublishPanel),
+    // a lead one higher, and at 165 fps those are half the frames.
+    static float steadyLeadTimeScale = 0.f;
+    static int steadyLeadTick = -1;
+    if (snapshot.isSkipping || snapshot.timeScale != steadyLeadTimeScale || !steadyLead.Has()) {
+        steadyLead.Clear();
+        steadyLeadTimeScale = snapshot.isSkipping ? 0.f : snapshot.timeScale;
+        steadyLeadTick = -1;
+    }
+    if (!snapshot.isSkipping && snapshot.isValid && shownTick != -1 && !snapshot.isPaused && tick != steadyLeadTick) {
+        steadyLead.Add(shownTick - tick);
+        steadyLeadTick = tick;
     }
     // Ticks skipped: the shot row's timings around them aren't known to the tick (HudShotTracker::MarkGap). Judged on
     // the tick on screen: with TrueView the network readings jump ahead by 2 or 3 ticks all the time, and every

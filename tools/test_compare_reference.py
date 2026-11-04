@@ -524,8 +524,8 @@ class TallyAndRoundTest(unittest.TestCase):
     def rows(self, ticks, rounds=None, counts=None, steamid=STEAMID):
         rows = []
         for t in ticks:
-            r = {"tick": t, "steamid": steamid, "paused": "0", "skipping": "0", "alive": "1", "shows_threshold": "1",
-                 "round": str((rounds or {}).get(t, 5))}
+            r = {"tick": t, "shown": t, "steamid": steamid, "paused": "0", "skipping": "0", "alive": "1",
+                 "shows_threshold": "1", "round": str((rounds or {}).get(t, 5))}
             ra, rt, da, dt, partial = (counts or (lambda t: (0, 0, 0, 0, 1)))(t)
             r.update(round_accurate=str(ra), round_total=str(rt), demo_accurate=str(da), demo_total=str(dt),
                      partial_round=str(partial))
@@ -635,6 +635,27 @@ class TallyAndRoundTest(unittest.TestCase):
         rows = self.rows(range(900, 1300), rounds=rounds, counts=wrong)
         tallies, mismatches = self.tallies()
         compare_reference.compare_first_shots(rows, reference, shots, [0, 1000], 0, self.LIMITS, tallies, mismatches)
+        self.assertLess(tallies["first shots"].ok, tallies["first shots"].total)
+
+    def test_the_first_shot_count_is_read_at_the_tick_shown(self):
+        # A burst at 1100; at 4x a stall leaves the state on screen 5 ticks behind the demo's counter, from 1101 to
+        # 1104: those frames show the state before the burst, so 0 bursts there is right (Nuke, 4 Nov 2026).
+        reference = self.reference({t: 10.0 for t in range(800, 1400)})
+        shots = {STEAMID: [1100]}
+        stall = range(1101, 1105)
+        rows = self.rows(range(900, 1300), rounds={t: 5 for t in range(900, 1300)},
+                         counts=lambda t: (1, 1, 1, 1, 1) if t >= 1100 and t not in stall else (0, 0, 0, 0, 1))
+        for r in rows:
+            if r["tick"] in stall:
+                r["shown"] = r["tick"] - 5
+        tallies, mismatches = self.tallies()
+        compare_reference.compare_first_shots(rows, reference, shots, [0], 0, self.LIMITS, tallies, mismatches)
+        self.assertEqual(tallies["first shots"].ok, tallies["first shots"].total, mismatches["first shots"])
+        # By the demo tick, those frames would read a burst short.
+        for r in rows:
+            r["shown"] = r["tick"]
+        tallies, mismatches = self.tallies()
+        compare_reference.compare_first_shots(rows, reference, shots, [0], 0, self.LIMITS, tallies, mismatches)
         self.assertLess(tallies["first shots"].ok, tallies["first shots"].total)
 
     def test_a_round_watched_from_its_freeze_time_is_complete(self):
