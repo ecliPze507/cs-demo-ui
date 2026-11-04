@@ -111,10 +111,12 @@ CHECKS = {
     "first shots": 1.0,
 }
 SPIKE_SPEED = 400.0
-# Speeds up to this factor of the threshold count as at or below it, as in the HUD (kHudThresholdSlackFraction in
-# hud_weapon.h): crouch-walking moves at exactly the threshold, and the networked speed rounds either side of it.
-THRESHOLD_SLACK = 1 + 0.002 / 0.34
-# Below this fraction of the max speed, movement adds no inaccuracy (kHudAccuracyThresholdFraction): CS:GO's value.
+# Speeds up to this much over the threshold, in u/s, count as at or below it, as in the HUD (kHudThresholdSlack in
+# hud_weapon.h): crouch-walking moves at exactly the threshold, and the networked speed is within about 0.05 u/s of
+# the game's (docs/validation.md, finding 32).
+THRESHOLD_SLACK = 0.05
+# Up to this fraction of the max speed, movement adds no inaccuracy (kHudAccuracyThresholdFraction): CS:GO's value,
+# which the game's own per-shot log confirms for CS2 (finding 32).
 ACCURACY_FRACTION = 0.34
 LIMIT_TOLERANCE = 0.01  # u/s between the HUD's threshold and the reference's
 DEFAULT_LIMITS = Path(__file__).resolve().parent.parent / "validation" / "weapon_speeds.json"
@@ -389,7 +391,7 @@ def reference_verdict(ref, threshold):
     """The shot verdict the reference gives at one tick, as the HUD names it (hud_shots.cpp)."""
     if ref.airborne:
         return "in_air"
-    return "accurate" if ref.speed <= threshold * THRESHOLD_SLACK else "moving"
+    return "accurate" if ref.speed <= (threshold + THRESHOLD_SLACK) else "moving"
 
 
 def is_reference_accurate(ref, limits):
@@ -399,7 +401,7 @@ def is_reference_accurate(ref, limits):
     limit = reference_limit(ref, limits)
     if limit is None:
         return None
-    return not ref.airborne and ref.speed <= limit * THRESHOLD_SLACK
+    return not ref.airborne and ref.speed <= (limit + THRESHOLD_SLACK)
 
 
 def reference_timing(reference, steamid, tick, verdict, limits):
@@ -469,7 +471,7 @@ def expected_panel_text(shows_threshold, on_ground, speed, threshold):
         return "unknown", "ground state unknown"
     if not on_ground:
         return "in_air", "no accuracy in the air"
-    if speed <= threshold * THRESHOLD_SLACK:
+    if speed <= (threshold + THRESHOLD_SLACK):
         under = shown_units(threshold) - shown_units(speed)
         return "accurate", f"{under} under limit" if under >= 1 else "at the limit"
     over = shown_units(speed) - shown_units(threshold)
@@ -482,7 +484,7 @@ def panel_text_matches(word, line, shows_threshold, on_ground, speed, threshold)
     expected = expected_panel_text(shows_threshold, on_ground, speed, threshold)
     if (word, line) == expected:
         return True, *expected
-    if near_rounding(speed) or abs(speed - threshold * THRESHOLD_SLACK) <= 0.0005:
+    if near_rounding(speed) or abs(speed - (threshold + THRESHOLD_SLACK)) <= 0.0005:
         for nudge in (-0.001, 0.001):
             if (word, line) == expected_panel_text(shows_threshold, on_ground, speed + nudge, threshold):
                 return True, *expected
@@ -574,11 +576,11 @@ def compare_glide(frames, settled_ticks, reference, offset, limits, tallies, mis
             problems.append(f"drawn {drawn:.1f} outside the reference's {low:.1f}-{high:.1f}")
         limit = reference_limit(current, limits)
         if f["shows_threshold"] == "1" and limit is not None and current.airborne is not None:
-            word = "in_air" if current.airborne else "accurate" if drawn <= limit * THRESHOLD_SLACK else "moving"
+            word = "in_air" if current.airborne else "accurate" if drawn <= (limit + THRESHOLD_SLACK) else "moving"
             if f.get("on_ground") == "-1":
                 word = "unknown"
             # A speed within the tolerance of the limit may read either way.
-            near = abs(drawn - limit * THRESHOLD_SLACK) <= tolerance
+            near = abs(drawn - (limit + THRESHOLD_SLACK)) <= tolerance
             if word != f["live_state"] and not (near and f["live_state"] in ("accurate", "moving")):
                 problems.append(f"word {f['live_state']} at {drawn:.1f}, reference {word} against {limit:.1f}")
         if "distance_text" in f and f["threshold"]:
@@ -1098,12 +1100,12 @@ def compare(rows, reference, offset, key_offset, shots=None, limits=None):
             else:
                 ref_limits = [limit] * len(around)
             if all(x is not None for x in around) and None not in ref_limits:
-                states = {x.speed > x_limit * THRESHOLD_SLACK for x, x_limit in zip(around, ref_limits)}
+                states = {x.speed > (x_limit + THRESHOLD_SLACK) for x, x_limit in zip(around, ref_limits)}
                 if len(states) == 1:
                     game_above = r["above_threshold"] == "1"
                     ref_limit = ref_limits[len(around) // 2]
                     tallies["threshold"].add(game_above in states,
-                                             game_above == (ref.speed > ref_limit * THRESHOLD_SLACK))
+                                             game_above == (ref.speed > (ref_limit + THRESHOLD_SLACK)))
                     if game_above not in states and len(mismatches["threshold"]) < 10:
                         mismatches["threshold"].append(
                             f"tick {r['tick']}: HUD {'above' if game_above else 'below'} {limit:.1f} at "

@@ -2,7 +2,7 @@
 
 What each thing on the panel means, where the HUD gets it, what checks it, and how close it has to be. [validation.md](validation.md) has how the checks run and their results; this page says what they should prove.
 
-**Status, 4 Nov 2026:** first version written from the code at `64e49fb`, kept up to date since. 15 things on the panel. 12 are checked against an independent source, 1 for consistency only, and 2 aren't checked at all. The limit, state word, shot verdict, shot timing and first shots share one assumption with the HUD, the 0.34 (G2). The gaps are listed at the end, each with how to close it. G1, G3, G4, G5, G10, G12, G13, G14 and G15 are closed (G15 accepting what's left at fast playback).
+**Status, 4 Nov 2026:** first version written from the code at `64e49fb`, kept up to date since. 15 things on the panel. 12 are checked against an independent source, 1 for consistency only, and 2 aren't checked at all. The limit, state word, shot verdict, shot timing and first shots share one assumption with the HUD, the 0.34, which the game's own per-shot log now confirms (G2, 4 Nov 2026). The gaps are listed at the end, each with how to close it. G1, G3, G4, G5, G10, G12, G13, G14 and G15 are closed (G15 accepting what's left at fast playback), G2 mostly.
 
 ## Rules
 
@@ -50,10 +50,10 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 ### 3. Limit
 
 - **Means:** the highest speed at which moving adds no inaccuracy, for this weapon in its current mode.
-- **Source:** `0.34 × m_flMaxSpeed`. The max speed comes from [`hud_weapon_speeds.generated.h`](../plugin/cs2-server-plugin/hud_weapon_speeds.generated.h), generated from the game's `weapons.vdata` (GameTracking-CS2), looked up by item definition index; the mode from `m_weaponMode` or `m_bIsScoped` ([`hud_weapon.h`](../plugin/cs2-server-plugin/hud_weapon.h)). 0.34 is CS:GO's value; Valve never published CS2's.
+- **Source:** `0.34 × m_flMaxSpeed`. The max speed comes from [`hud_weapon_speeds.generated.h`](../plugin/cs2-server-plugin/hud_weapon_speeds.generated.h), generated from the game's `weapons.vdata` (GameTracking-CS2), looked up by item definition index; the mode from `m_weaponMode` or `m_bIsScoped` ([`hud_weapon.h`](../plugin/cs2-server-plugin/hud_weapon.h)). 0.34 is CS:GO's value; Valve never published CS2's, but the game's own per-shot log confirms it (G2).
 - **Shown:** rounded to the nearest unit.
 - **Tolerance:** exact to the game's own value.
-- **Checked:** the comparison's "limit" check, 100% of ticks within 0.01 u/s. Its max speeds come from [`validation/weapon_speeds.json`](../validation/weapon_speeds.json): the speed players settle at running with each weapon, measured from the corpus by [`tools/measure_weapon_speeds.py`](../tools/measure_weapon_speeds.py). They match the table for all 52 weapon, mode and scope combinations with enough running. 12 weapons and the scoped SCAR-20 have too little running or none, and are checked against the game's data only ([validation.md](validation.md)). Whether 0.34 is right for CS2 is untested (G2).
+- **Checked:** the comparison's "limit" check, 100% of ticks within 0.01 u/s. Its max speeds come from [`validation/weapon_speeds.json`](../validation/weapon_speeds.json): the speed players settle at running with each weapon, measured from the corpus by [`tools/measure_weapon_speeds.py`](../tools/measure_weapon_speeds.py). They match the table for all 52 weapon, mode and scope combinations with enough running. 12 weapons and the scoped SCAR-20 have too little running or none, and are checked against the game's data only ([validation.md](validation.md)). The game's own per-shot log confirms 0.34 for CS2, against the weapon's max speed for its mode (G2, finding 32).
 
 ### 4. Speed
 
@@ -61,12 +61,12 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 - **Source:** the horizontal length of the networked `m_vecServerVelocity`; on demos without it, position change over at least 6 ticks ([`hud_velocity.h`](../plugin/cs2-server-plugin/hud_velocity.h)).
 - **Shown:** rounded to the nearest unit. In slow motion, blended between the tick before and this one (15).
 - **Tolerance:** 1 u/s or 1% (networked), 3% (position change), on at least 99% of ticks. No tick above 400 u/s.
-- **Checked:** against the reference's `m_vecVelocity`. That's independent code reading the same demo field, so it proves the HUD reads the field correctly, not that the field is what the game used for spread (G2).
+- **Checked:** against the reference's `m_vecVelocity`. That's independent code reading the same demo field, so it proves the HUD reads the field correctly. That the field is what the game uses for spread is checked by G2 (finding 32): the game's speed at each shot is the demo's `m_vecVelocity` of the shot's tick, within 0.0205 u/s.
 
 ### 5. State word and colours
 
 - **Means:** ACCURATE when on the ground at or below the limit; MOVING when on the ground above it; IN AIR when not on the ground; SPEED for weapons without a limit (knife, grenades, C4, Zeus). Green, amber, red.
-- **Source:** the ground flag is `m_hGroundEntity` being set. The speed rule is `HudZoneFor` in [`hud_panel_model.cpp`](../plugin/cs2-server-plugin/hud_panel_model.cpp), with a 0.2% slack for crouch-walking (finding 10).
+- **Source:** the ground flag is `m_hGroundEntity` being set. The speed rule is `HudIsAccurateSpeed` in [`hud_weapon.h`](../plugin/cs2-server-plugin/hud_weapon.h), with a slack of 0.05 u/s for crouch-walking, the demo's precision (validation.md, findings 10 and 32).
 - **Tolerance:** at least 99.5% agreement, ignoring 1 tick either side of a crossing, jump or landing.
 - **Checked:** the reference's speed and ground flag, against the reference's own limit (3).
 - **Unknown:** when the ground flag can't be read (a field a CS2 update renamed), the word reads UNKNOWN in grey, the line "ground state unknown", and shots get the verdict UNKNOWN, with no timing, left out of the first-shot count (G5, closed). Checked in game with the flag forced unknown (`validate.ps1 -ForceGroundUnknown`).
@@ -140,7 +140,7 @@ Ordered by how much they could hide. "Offline" means it doesn't need CS2.
 | Gap | What | How to close | Needs |
 | --- | --- | --- | --- |
 | G1 | ~~The limit isn't checked, and the threshold and verdict checks use the HUD's own limit~~ | **Closed 3 Nov 2026.** Max speeds measured from the corpus match the table on all 52 measured combinations; the comparison judges the reference with them and checks the HUD's limit. Left: 12 weapons and the scoped SCAR-20 with too little running in the corpus | Done |
-| G2 | 0.34, 0.95 and "horizontal speed" are CS:GO values, never checked in CS2. Same for the sub-tick question: is spread judged at the tick or at the shot's moment within it? | Ground-truth session: a dedicated server logging the game's spread at each shot, while recording a demo | Dedicated server |
+| G2 | ~~0.34, 0.95 and "horizontal speed" are CS:GO values, never checked in CS2. Same for the sub-tick question: is spread judged at the tick or at the shot's moment within it?~~ | **Mostly closed 4 Nov 2026** ([validation.md](validation.md), finding 32): the game's own inaccuracy for 2,736 shots from a local dedicated server. Moving costs accuracy above exactly 0.34 of the weapon's max speed, judged by the horizontal speed of the shot's tick. The HUD's slack, 0.002 of max speed, called shots up to 0.342 accurate that the game doesn't; now 0.05 u/s, the demo's precision. Open: crouch-walking, scoped and air shots weren't covered (bots don't crouch-walk) | Done; the rest needs a human player |
 | G3 | ~~Shot timing isn't logged or checked~~ | **Closed 3 Nov 2026.** Logged and checked; found and fixed every burst being a tick off (finding 13). Left: frame rates well under 64 fps | Done |
 | G4 | ~~The slow-motion glide isn't logged, and its check predates it~~ | **Closed 3 Nov 2026.** Per-frame log and the "glide" check, 100% at 0.1x | Done |
 | G5 | ~~An unknown ground flag counts as on the ground~~ | **Closed 4 Nov 2026.** The word, line and verdicts say UNKNOWN; checked in game with the flag forced unknown | Done |

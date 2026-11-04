@@ -114,8 +114,13 @@ TEST_CASE("Verdict: in air first, then the threshold (at or below is accurate)")
     CHECK(HudShotVerdictFor(73.1f, 73.1f, true) == HudShotVerdict::Accurate);
     // Crouch-walking: on the threshold, a few thousandths over (M4 logs), still accurate.
     CHECK(HudShotVerdictFor(76.508f, 76.5f, true) == HudShotVerdict::Accurate);
-    CHECK(HudShotVerdictFor(73.5f, 73.1f, true) == HudShotVerdict::Accurate);
-    CHECK(HudShotVerdictFor(73.6f, 73.1f, true) == HudShotVerdict::Moving);
+    CHECK(HudShotVerdictFor(73.14f, 73.1f, true) == HudShotVerdict::Accurate);
+    // The game's own log (finding 32): AK-47 shots at 73.111 u/s cost 0.0167 of inaccuracy, M4A4 shots at 76.61
+    // cost 0.0233. Both were accurate inside the old slack of 0.002 of the max speed.
+    CHECK(HudShotVerdictFor(73.111f, 73.1f, true) == HudShotVerdict::Accurate);  // within the demo's precision
+    CHECK(HudShotVerdictFor(73.16f, 73.1f, true) == HudShotVerdict::Moving);
+    CHECK(HudShotVerdictFor(76.61f, 76.5f, true) == HudShotVerdict::Moving);
+    CHECK(HudShotVerdictFor(73.5f, 73.1f, true) == HudShotVerdict::Moving);
     CHECK(HudShotVerdictFor(0.f, 73.1f, false) == HudShotVerdict::InAir);
     CHECK(std::string(HudShotVerdictName(HudShotVerdict::InAir)) == "in_air");
 }

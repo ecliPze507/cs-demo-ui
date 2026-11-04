@@ -17,10 +17,8 @@ TEST_CASE("Zones: accurate up to 34%, penalty up to 95%, then full") {
     CHECK(HudZoneFor(0.f) == HudSpeedZone::Accurate);
     CHECK(HudZoneFor(0.34f) == HudSpeedZone::Accurate);
     CHECK(HudZoneFor(0.35f) == HudSpeedZone::Penalty);
-    // Crouch-walking sits exactly on the threshold, give or take rounding: the slack keeps it accurate.
-    CHECK(HudZoneFor(76.508f / 225.f) == HudSpeedZone::Accurate);
-    CHECK(HudZoneFor(0.3419f) == HudSpeedZone::Accurate);
-    CHECK(HudZoneFor(0.3421f) == HudSpeedZone::Penalty);
+    // Colors only, no slack: the accuracy rule's slack is in u/s (HudIsAccurateSpeed).
+    CHECK(HudZoneFor(0.3401f) == HudSpeedZone::Penalty);
     CHECK(HudZoneFor(0.95f) == HudSpeedZone::Penalty);
     CHECK(HudZoneFor(0.96f) == HudSpeedZone::Full);
 }
@@ -38,9 +36,8 @@ TEST_CASE("Zone colors: green, then one amber across the penalty zone, then red"
     HudRgba red = HudZoneColor(1.f);
     CHECK(red.r == 239);
     CHECK(red.g == 75);
-    // Each zone keeps its color across the crouch-walk slack (see HudZoneFor).
-    CHECK(HudZoneColor(0.3419f).g == green.g);
-    CHECK(HudZoneColor(0.3421f).g == amber.g);
+    CHECK(HudZoneColor(0.34f).g == green.g);
+    CHECK(HudZoneColor(0.3401f).g == amber.g);
 }
 
 TEST_CASE("Weapon display names") {
@@ -226,8 +223,9 @@ TEST_CASE("Live state: one accuracy rule, the same as the shot verdicts") {
     CHECK(HudLiveStateFor(true, false, -1, 10.f, threshold) == HudLiveState::NoLimit);
     CHECK(std::string(HudLiveStateName(HudLiveState::Unknown)) == "unknown");
     CHECK(HudLiveStateFor(true, true, true, 76.5f, threshold) == HudLiveState::Accurate);
-    // Crouch-walking a hair over the threshold is inside the slack, as for HudIsAccurateSpeed.
-    CHECK(HudLiveStateFor(true, true, true, 76.9f, threshold) == HudLiveState::Accurate);
+    // Crouch-walking read a hair over the threshold is inside the slack, as for HudIsAccurateSpeed.
+    CHECK(HudLiveStateFor(true, true, true, 76.54f, threshold) == HudLiveState::Accurate);
+    CHECK(HudLiveStateFor(true, true, true, 76.56f, threshold) == HudLiveState::Moving);
     CHECK(HudLiveStateFor(true, true, true, 77.f, threshold) == HudLiveState::Moving);
     for (float speed = 76.f; speed < 77.5f; speed += 0.01f) {
         CHECK((HudLiveStateFor(true, true, true, speed, threshold) == HudLiveState::Accurate) ==
@@ -241,9 +239,10 @@ TEST_CASE("Distance to the limit agrees with the word") {
     CHECK(Distance(HudLiveState::Accurate, 10.f, threshold) == "67 under limit");
     CHECK(Distance(HudLiveState::Accurate, 75.4f, threshold) == "2 under limit");
     CHECK(Distance(HudLiveState::Accurate, 76.4f, threshold) == "1 under limit");
-    CHECK(Distance(HudLiveState::Accurate, 76.6f, threshold) == "at the limit");
-    CHECK(Distance(HudLiveState::Accurate, 76.9f, threshold) == "at the limit");
+    CHECK(Distance(HudLiveState::Accurate, 76.5f, threshold) == "at the limit");
+    CHECK(Distance(HudLiveState::Accurate, 76.54f, threshold) == "at the limit");
     // Past the slack, shown as 77 too: moving, so never "at the limit".
+    CHECK(Distance(HudLiveState::Moving, 76.6f, threshold) == "just over limit");
     CHECK(Distance(HudLiveState::Moving, 77.f, threshold) == "just over limit");
     CHECK(Distance(HudLiveState::Moving, 77.6f, threshold) == "1 over limit");
     CHECK(Distance(HudLiveState::Moving, 225.f, threshold) == "148 over limit");

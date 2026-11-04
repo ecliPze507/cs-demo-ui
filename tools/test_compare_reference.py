@@ -28,8 +28,8 @@ def speed_at(tick):
     tick."""
     if 1100 <= tick < 1150:
         return 10.0 + tick % 5
-    if 1160 <= tick < 1180:  # crouch-walking: a hair over the threshold, which still counts as below it
-        return THRESHOLD + 0.3
+    if 1160 <= tick < 1180:  # crouch-walking: read a hair over the threshold, which still counts as below it
+        return THRESHOLD + 0.02
     return float(tick * 37 % 251)
 
 
@@ -52,7 +52,7 @@ def verdict_at(tick):
 
 
 def is_above(speed):
-    return speed > THRESHOLD * compare_reference.THRESHOLD_SLACK
+    return speed > (THRESHOLD + compare_reference.THRESHOLD_SLACK)
 
 
 # Shots where the verdict doesn't change within a tick, so the verdict check counts them; some in the jump.
@@ -358,7 +358,7 @@ class CompareReferenceTest(unittest.TestCase):
 
     def test_the_reference_is_judged_with_its_own_limit_not_the_huds(self):
         # The HUD's table says 215 u/s, the demos 200: the HUD's limit (73.1) is too high by 5.1 u/s. Judged with the
-        # HUD's own limit, as before G1, the crouch-walk at 73.4 u/s and the shots would all pass.
+        # HUD's own limit, as before G1, the crouch-walk at 73.12 u/s and the shots would all pass.
         write_game(self.game, offset=-2)
         write_shots(self.folder / "shots.csv")
         write_limits(self.folder / "limits.json", {"7": 200.0, "9": 200.0})
@@ -427,7 +427,8 @@ class TimingAndGlideTest(unittest.TestCase):
         text = compare_reference.expected_panel_text
         self.assertEqual(text(True, True, 10.0, 76.5), ("accurate", "67 under limit"))
         self.assertEqual(text(True, True, 75.4, 76.5), ("accurate", "2 under limit"))
-        self.assertEqual(text(True, True, 76.9, 76.5), ("accurate", "at the limit"))
+        self.assertEqual(text(True, True, 76.54, 76.5), ("accurate", "at the limit"))
+        self.assertEqual(text(True, True, 76.6, 76.5), ("moving", "just over limit"))
         self.assertEqual(text(True, True, 77.0, 76.5), ("moving", "just over limit"))
         self.assertEqual(text(True, True, 77.6, 76.5), ("moving", "1 over limit"))
         self.assertEqual(text(True, True, 156.1, 73.1), ("moving", "83 over limit"))
@@ -485,7 +486,7 @@ class TimingAndGlideTest(unittest.TestCase):
 
     def frame(self, tick, fraction, previous, speed, drawn=None, word=None):
         drawn = previous + (speed - previous) * fraction if drawn is None else drawn
-        word = word or ("accurate" if drawn <= 73.1 * compare_reference.THRESHOLD_SLACK else "moving")
+        word = word or ("accurate" if drawn <= (73.1 + compare_reference.THRESHOLD_SLACK) else "moving")
         return {"demo_tick": str(tick), "paused": "0", "steamid": STEAMID, "tick_fraction": str(fraction),
                 "previous_speed": str(previous), "speed": str(speed), "drawn_speed": f"{drawn:.3f}",
                 "shows_threshold": "1", "live_state": word}

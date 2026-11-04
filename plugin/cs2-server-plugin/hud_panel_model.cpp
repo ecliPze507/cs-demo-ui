@@ -16,8 +16,9 @@ float HudBarFraction(float speed, float maxSpeed) {
 }
 
 HudSpeedZone HudZoneFor(float fraction) {
-    // With the slack for crouch-walking (hud_weapon.h), so it agrees with HudIsAccurateSpeed.
-    if (fraction <= kHudAccuracyThresholdFraction + kHudThresholdSlackFraction) {
+    // Colors only: whether a speed is accurate is HudIsAccurateSpeed's, whose slack is in u/s (hud_weapon.h). The panel
+    // picks the color by that state, not by the fraction.
+    if (fraction <= kHudAccuracyThresholdFraction) {
         return HudSpeedZone::Accurate;
     }
 
