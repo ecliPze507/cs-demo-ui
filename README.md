@@ -2,13 +2,15 @@
 
 An in-game HUD for CS2 demo playback. It shows the spectated player's speed against their weapon's accuracy threshold, whether each shot was fired at accurate speed, the active weapon, and their keys.
 
-Work in progress; nothing here is released yet.
+Download it from the [releases page](https://github.com/kauffinger/cs-demo-ui/releases). [docs/how-to-use.md](docs/how-to-use.md) shows how to use it, with screenshots.
 
 - `plugin/`: fork of CS Demo Manager's CS2 server plugin (MIT, © AkiVer), imported with its history. See [UPSTREAM.md](UPSTREAM.md).
 - `launcher/`: `hud-launcher.exe`, which installs the plugin for one `-insecure` session only and removes it afterwards. See [launcher/README.md](launcher/README.md).
 - `shared/`: the `gameinfo.gi` line editing used by both.
 
 ## Watching a demo
+
+New here? [docs/how-to-use.md](docs/how-to-use.md) walks through it with screenshots.
 
 Keep `hud-launcher.exe` and `server.dll` together, start Steam, and drag a `.dem` file onto `hud-launcher.exe`. Leave its window open: when CS2 closes, it removes the plugin again. Recordings made with `startmovie` are moved to `Videos\cs-demo-ui` first (`recordings = <folder>` in `hud-launcher.ini` picks another). `startmovie` leaves the HUD panel out, so to record the panel, use OBS with a Game Capture source.
 
@@ -22,7 +24,7 @@ It appears at the right edge of the screen during demo playback, drawn like part
 4. **Why.** The last 128 demo ticks (two seconds, labelled), newest on the right: speed over the dashed limit line, neutral while accurate and amber or red above it, with each gun shot marked as a green dot (accurate), a yellow "=" (at the limit), an amber cross (moving) or a red chevron (in the air). Under it, on the same time axis, a lane each for W, A, S, D, walk and duck shows when the key was held. Their letters light up while the key is held right now. The gap between the last shot and the moment the player became accurate is shaded through the graph and the lanes and labelled ("31 ms early"). It freezes on pause and stretches in slow motion. A tick the game drew no frame for still shows its keys, with a faint mark under the graph.
 5. **How consistent.** **FIRST SHOTS** counts the spectated player's bursts whose first shot was accurate: this round, then the demo so far ("3/4 round · 21/30 demo"), with a strip of their last 12. A burst whose first shot was at the limit is in the strip but not the counts. Every player's shots are kept for the whole demo, so switching players or seeking back keeps the count, and a shot watched twice counts once. "partial" replaces "round" when part of the round wasn't watched (a seek past it), so bursts may be missing; watching from the round's start or its freeze time is complete.
 
-Underneath, a **keyboard row** shows the keys held right now as CS2 key prompts (W, A, S, D, walk, duck, jump, and the mouse buttons). It's on by default; turn it off in the playback toolbar's settings menu (gear icon, **Keyboard** under **Pressed keys**), with `hud_keyboard 0` in the console, or with `"hud_keyboard": false` in `game/csgo/cfg/csdm_settings.json`. The lanes read "no key data in this demo" until the demo has sent a full user command for the player; after a seek that's usually straight away.
+Underneath, a **keyboard row** shows the keys held right now as CS2 key prompts (W, A, S, D, walk, duck, jump, and the mouse buttons). It's on by default; turn it off with `"hud_keyboard": false` in `game/csgo/cfg/csdm_settings.json` (with CS2 closed) or `hud_keyboard 0` in the console. The plugin's playback toolbar also has it (gear icon, **Keyboard** under **Pressed keys**), but that toolbar only shows after the `csdm_ui` console command; the toolbar CS2 shows by default is its own. The lanes read "no key data in this demo" until the demo has sent a full user command for the player; after a seek that's usually straight away.
 
 Times are counted in demo ticks (15.6 ms each at 64 ticks). A shot is the weapon's magazine going down, so knives, grenades and the Zeus have none: they show speed only, against 250 u/s, with "no accuracy limit". Nothing on the panel moves on its own: every mark is the demo's value for the tick on screen.
 

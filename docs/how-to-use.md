@@ -1,0 +1,133 @@
+# How to use cs-demo-ui
+
+cs-demo-ui adds a panel to CS2's demo playback. For the player you're watching, it shows whether they could shoot accurately at that moment, how far they were over or under their weapon's speed limit, and how each shot was timed against their stop.
+
+![CS2 playing a demo of FURIA vs NaVi. The cs-demo-ui panel is at the right edge of the screen.](images/how-to-use/demo-with-panel.jpg)
+
+*b1t (NaVi) on Ancient, FURIA vs NaVi, IEM Beijing 2026. The panel is on the right. His last shot was fired at 209 u/s, 94 ms before he slowed below the M4A4's limit. Now he's almost still (14 u/s), so the panel says ACCURATE.*
+
+All screenshots in this guide come from CS2 playing this demo with the current plugin build.
+
+## What you need
+
+- Windows, with CS2 installed through Steam.
+- Steam running and signed in.
+- A CS2 demo (`.dem`): from your match history, FACEIT, HLTV, or any other source.
+
+## Install
+
+1. Download `cs-demo-ui-<version>-windows-x64.zip` from the [releases page](https://github.com/kauffinger/cs-demo-ui/releases).
+2. Unzip it anywhere, such as `C:\Tools\cs-demo-ui`. Keep `hud-launcher.exe` and `server.dll` in the same folder.
+
+You don't install anything into CS2 yourself. The launcher adds the plugin to CS2 when you start a demo and removes it when CS2 closes.
+
+## Watch a demo
+
+1. Start Steam.
+2. Drag the `.dem` file onto `hud-launcher.exe`.
+3. A console window opens and CS2 starts with the demo. **Leave the console window open** while you watch. When CS2 closes, the launcher removes the plugin again.
+
+The console window shows what the launcher did:
+
+```
+cs-demo-ui 1.0.0
+CS2: C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive (from Steam)
+Installed the plugin for this session (…).
+Starting: "…\cs2.exe" -insecure -novid +playdemo "C:\demos\match.dem"
+CS2 is running (process 12345). Keep this window open: it removes the plugin when CS2 closes.
+CS2 closed. Cleaning up.
+Clean: no cs-demo-ui files or lines are left in C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive.
+```
+
+> **VAC is off for that session.** CS2 only loads plugins in `-insecure` mode, so the launcher starts it that way. You can watch demos but can't join VAC-secured servers. Close CS2 when you're done, then start it from Steam as usual to play again.
+
+You control playback with CS2's own demo controls at the bottom of the screen: pause, speed, rounds, and which player to follow. The panel always shows the player you're spectating.
+
+## Read the panel
+
+![The panel with its six parts numbered](images/how-to-use/panel-parts.png)
+
+The panel answers five questions, from top to bottom, plus the keys row:
+
+| | Part | What it tells you |
+|---|---|---|
+| 1 | **State and speed** | Whether the player could shoot accurately right now: **ACCURATE** (green), **MOVING** (amber, red near full speed) or **IN AIR** (red), next to their speed in units per second. |
+| 2 | **Distance to the limit** | "63 under limit" or "48 over limit", and a bar of speed against the weapon's top speed, with the limit marked (77 here). The weapon and its limit are in the top corner ("M4A4 · limit 77"). The limit is 34% of the weapon's current top speed. |
+| 3 | **The last shot** | Whether the first shot of the latest burst was accurate, and how it was timed: "stopped 31 ms before" (good), "94 ms too early" (fired before slowing down), or "no stop within 0.5 s". Underneath: the speed at the shot, the number of shots in the burst, and how long ago it was. |
+| 4 | **The last two seconds** | Speed over time, newest on the right, with the dashed limit line. Each shot is a marker: a green dot (accurate), a yellow "=" (at the limit), an amber cross (moving) or a red chevron (in the air). Below it, one lane each for W, A, S, D, walk and duck shows when the key was held. The shaded band is the gap between a shot and the moment the player became accurate. |
+| 5 | **First shots** | How many bursts started with an accurate shot, this round and in the demo so far ("1/2 round · 1/2 demo"), with a strip of the last 12. |
+| 6 | **Keyboard** | The keys and mouse buttons held right now. |
+
+### Three moments
+
+| Mid-strafe | Shot fired too early | Clean counter-strafe |
+|---|---|---|
+| ![Panel showing MOVING at 194 u/s, 117 over the limit](images/how-to-use/panel-moving.png) | ![Panel showing the last shot as MOVING, 94 ms too early](images/how-to-use/panel-too-early.png) | ![Panel showing the last shot as ACCURATE, stopped 31 ms before](images/how-to-use/panel-accurate.png) |
+| b1t has just fired at 209 u/s and is still moving at 194. The shot is the amber cross at the right of the graph, and the shot row says **MOVING**. | 0.2 s later he's below the limit. Now the shot row can say how early the shot was (94 ms), and the shaded band in the graph shows that gap. | Eight seconds later, with a Galil: he fired 31 ms after his speed dropped under the limit. He's moving again, but the shot row keeps the verdict, and first shots are 3 of 5 this round. |
+
+### Good to know
+
+- **AT LIMIT** (yellow) means the speed was within 0.05 u/s of the limit. A demo can't show which side of the limit the game's own speed was on, so the shot "may be inaccurate".
+- **UNKNOWN** (grey) means the panel couldn't read whether the player was on the ground, which can happen after a CS2 update. Shots aren't judged until a new version can read it.
+- Knives, grenades and the Zeus have no accuracy limit. The panel shows their speed only.
+- Times are counted in demo ticks (15.6 ms each). Every value on the panel comes from the demo tick on screen. Pausing freezes it, and slow motion stretches it.
+- **First shots** count from where you started watching. If you skipped part of a round, it says "partial" instead of "round". Watch from the round's start for a full count.
+- At 2x or 4x speed, CS2 skips ticks. A shot whose verdict can't be proven then reads "tick skipped, play slower". Use 1x or slower to judge shots.
+
+## Adjust the panel
+
+**Move it:** drag it with the mouse. An outline shows while the mouse is over it. The position is saved for next time.
+
+![The panel with the outline it shows while the mouse is over it](images/how-to-use/panel-hover.png)
+
+**Hide the keyboard row, or the whole panel:** with CS2 closed, open `csdm_settings.json` in `game\csgo\cfg` in your CS2 folder, for example:
+
+```
+C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\cfg\csdm_settings.json
+```
+
+and change these lines:
+
+```json
+"hud_keyboard": false,
+"csdm_buttons_overlay": false,
+```
+
+`hud_keyboard` hides the keyboard row, and `csdm_buttons_overlay` hides the whole panel. Set them back to `true` to show them again. If you have CS2's developer console enabled, `hud_keyboard 0` and `csdm_buttons_overlay 0` do the same while you watch.
+
+## Record a clip
+
+- **With the panel:** record CS2 with OBS using a Game Capture source. The panel is drawn on top of the game, so OBS records it.
+- **Without the panel:** CS2's `startmovie` command leaves the panel out. When CS2 closes, the launcher moves those recordings to `Videos\cs-demo-ui`. To use another folder, create `hud-launcher.ini` next to `hud-launcher.exe` with a line like `recordings = D:\clips`.
+
+## If something goes wrong
+
+If the launcher refuses to start, it says why in its console window:
+
+| Message | What to do |
+|---|---|
+| `Steam isn't running. Start Steam first.` | Start Steam, then drag the demo onto the launcher again. |
+| `CS2 is already running` | Close CS2 first. The launcher has to start CS2 itself. |
+| `faceit.exe is running` (or ESEA) | Close the FACEIT or ESEA client. Their anti-cheat blocks CS2 plugins. |
+| `CS2 can't play demos from a path with non-ASCII characters` | Move or rename the demo, for example to `C:\demos\match.dem`. |
+| `don't run hud-launcher as administrator` | Start it normally, not with "Run as administrator". Steam mustn't run as administrator either. |
+| `CS Demo Manager's plugin is installed in this CS2 folder` | Close CS2 from CS Demo Manager so it removes its plugin, then try again. |
+| `server.dll isn't next to hud-launcher.exe` | Keep both files from the zip in the same folder. |
+
+**CS2 isn't in Steam's default place, or you want another copy:** add `game = D:\Games\Counter-Strike Global Offensive` to `hud-launcher.ini`, or run `hud-launcher match.dem --game "D:\Games\Counter-Strike Global Offensive"`.
+
+**CS2 crashed, or you closed the console window early:** the next start of the launcher cleans up first. To clean up without starting a demo, run:
+
+```bash
+hud-launcher --restore
+```
+
+**The panel doesn't appear:** check that `csdm_buttons_overlay` isn't `false` in `csdm_settings.json` (see [Adjust the panel](#adjust-the-panel)). After a CS2 update, the plugin may need an update too.
+
+`hud-launcher --help` lists every option.
+
+## Safety
+
+- cs-demo-ui never asks you to disable antivirus, add exclusions, run as administrator, open password-protected archives, or sign in to Steam. Neither file makes network connections.
+- The launcher only loads the `server.dll` it was built with. `hud-launcher --version` prints that file's SHA-256, and `SHA256SUMS.txt` on the release page lists the checksum of every download.
+- What the launcher changes in CS2, and how it undoes it, is described in [launcher/README.md](../launcher/README.md).
