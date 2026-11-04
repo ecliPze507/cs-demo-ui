@@ -15,7 +15,9 @@ The HUD's numbers are checked against an independent demo parser, tick by tick. 
    - the keys of the user command the server ran on that tick;
    - whether the player is in the air (`m_hGroundEntity` empty).
 
-   With `-shots` it also writes every gun shot, from two sources the HUD doesn't use: the server's `weapon_fire` game events, and the weapon's `m_fLastShotTime` changes (demoinfocs' `WeaponFire`). The HUD counts its magazine (`m_iClip1`) going down instead. On matchmaking Dust2 the two sources agree on 2,778 shots, all on the same tick; each has 3–5 the other lacks, 3 of them at tick 1 when the weapons first appear. The comparison uses the game events when a demo has them.
+   With `-shots` it also writes every gun shot, from two sources the HUD doesn't use: the server's `weapon_fire` game events, and the weapon's `m_fLastShotTime` changes (demoinfocs' `WeaponFire`). The HUD counts its magazine (`m_iClip1`) going down instead. On matchmaking Dust2 the two sources agree on 2,778 shots, all on the same tick; each has 3–5 the other lacks, 3 of them at tick 1 when the weapons first appear. The comparison uses the game events when a demo has them. Both sources also report clicks on an empty magazine; the `dry` column marks them (the magazine was empty before and after), and the comparison leaves them out (finding 15).
+
+   With `-rounds` it writes the tick of every round start, from demoinfocs' `RoundStart` event (the round win reason going back to "in progress"). The HUD counts rounds by `m_nRoundStartCount` instead.
 2. **In-game log.** [`tools/testbench.ps1`](../tools/testbench.ps1) `-Csv` plays the demo in the separate CS2 copy with `HUD_CSV=1`. The plugin writes `hud-ticks.csv`: one row per demo tick shown, for the watched player, with exactly what the panel shows.
 3. **Comparison.** [`tools/compare_reference.py`](../tools/compare_reference.py) joins the two on player and server tick and applies the plan's pass criteria:
 
@@ -36,6 +38,15 @@ The HUD's numbers are checked against an independent demo parser, tick by tick. 
    | Timing text | The shot row says what its ticks should read ("stopped 47 ms before", "31 ms too early"), on 100% of bursts |
    | Panel text | The word and the line under it ("12 under limit", "just over limit") follow from the speed, limit and ground state shown, on 100% of ticks |
    | Glide | In slow motion, every frame's drawn speed lies between the reference's speeds of the tick before and the tick shown, and the word agrees with it, on 100% of frames (`hud-frames.csv`) |
+   | Filled keys | The keys the lanes show for ticks the game drew no frame on agree with the reference's, all keys at once, on at least 99% of such ticks (`hud-undrawn.csv`) |
+   | Round | Each change of the HUD's round counter is within 2 ticks of a reference round start, and each round start the log watched across has one, on 100% |
+   | Tally found, tally real | Every player's shots in the first-shot tally (`hud-shots.csv`) against every player's reference shots in the stretches the log watched, at least 99% both ways |
+   | Tally verdict, tally speed | The tally's verdict agrees on at least 99% of its shots, ignoring shots 1 tick from a change; its speed is within 1 u/s or 1% on at least 99% |
+   | First shots | The count on the panel (this round and the demo, accurate of all, and "partial") is what the reference's shots, verdicts and round starts give for the stretches watched, on 100% of ticks. Where the HUD's tick may differ by one (a gap of exactly 250 ms, a stretch starting there), either answer passes |
+
+   **Shots are judged by the limit of the tick before**, on both sides: the weapon and scope the shot was fired with (finding 17).
+
+   **An unknown ground state** (`on_ground` -1) must read "unknown" in the word, the line under it and the verdicts. Such shots are counted on their own line, not in the verdict checks, and the first-shot check expects them left out of the count.
 
    **The reference's own limit.** The HUD takes each weapon's max speed from the game's weapon data. The comparison doesn't use that table. It uses [`validation/weapon_speeds.json`](../validation/weapon_speeds.json), measured from the corpus by [`tools/measure_weapon_speeds.py`](../tools/measure_weapon_speeds.py): a player running on the ground settles at the max speed, so that's the most common speed for each weapon, mode and scope state. A weapon without at least 200 ticks at its max isn't measured, and its ticks are counted on an "unmeasured" line instead of being checked. The 0.34 itself is still shared with the HUD ([measurement-spec.md](measurement-spec.md), G2).
 
@@ -200,6 +211,19 @@ Keys came from the same tick as the speed, and no tick went above 400 u/s.
 - **Frames:** the log had a row for 91% of the ticks at 1x, so some ticks went undrawn, and the timings were still exact. Not covered: a frame rate well under 64 fps, where more ticks go undrawn.
 - **Before the fixes:** the first run (`m4/batch1/x1`, two segments) had every burst's timing exactly a tick off (finding 13) and 2 ticks of text that didn't add up (finding 14). The run before it crashed the game (finding 12).
 
+**Unknown ground state, first shots per round, undrawn ticks, 4 Nov 2026** (measurement spec G5, G12, G13): MM_1, player 7. Output in `m4/g12`; the reference with dry fire and round starts in `m4/g12/MM_1`.
+
+| Run | Build | Result |
+| --- | --- | --- |
+| `final`: round 9 start, 1x, 60 s | final | Every check passes: tally 90 of 90 shots, all on the exact tick; tally verdict 85 of 85; first shots 100% of 694 ticks; round 9 complete, not partial, after a seek to its start |
+| `x1`: round 10 start, 1x, 120 s, into round 11 | before findings 16 and 17 | Every check passes, round 2 of 2. The tally's shots of other players were all a tick early (finding 16), inside the tolerance |
+| `unknown`: as `final`, ground state forced unknown | before finding 17 | The word reads UNKNOWN and "ground state unknown" on all 3,592 ticks; all 93 shots "unknown", none counted. Tally found 89 of 90: the shot of finding 17 |
+| `x4`: round 11 start, 4x, 75 s | before finding 17 | Filled keys 100% of 4,355 undrawn ticks; round 4 of 4. Fails on the shots: see below |
+
+- **At 4x the shots are judged on the wrong tick.** A frame spans about 2 ticks, and a shot goes with the frame's tick, up to 3 ticks after the real one, and its speed. Shot timing 74% within a tick, tally speed 71%, tally verdict 98.7%. One wrong verdict carries into the first-shot count for the rest of the demo (83% of ticks). Every check that isn't about shots passes. The same should hold below 64 fps at 1x, not measured (`+fps_max 40` didn't take; the test copy drew 64 fps). Measurement spec G15.
+- **Undrawn ticks at 1x** are rare at the test copy's 110–140 fps: 6 to 16 per minute.
+- **Cost:** reading every player's magazine adds 6–11 µs per frame at each network update; the whole HUD update is 51–64 µs with the CSV logs on.
+
 **Still to do:** T10, which none of the corpus demos covers (finding 9).
 
 ## Findings
@@ -234,3 +258,6 @@ Keys came from the same tick as the speed, and no tick went above 400 u/s.
     - **Cause:** above 64 frames a second, the game draws some ticks twice. A shot that shows up on the second frame of a tick belongs to the next tick: the network update that showed it also brought that tick's speed, and the reference has it there. The CSV log already moved such shots to the next row, which is why "shots found" was exact. The shot tracker took them on the tick still on screen, so "stopped N ms before" read a tick short and "too early" a tick long (18 of 18 bursts).
     - **Fix:** [`hud_state.cpp`](../plugin/cs2-server-plugin/hud_state.cpp) holds such shots for the next tick, as the log does. Now 15 of 15 on the exact tick.
 14. **The line under the word didn't always add up with the numbers on screen. Fixed.** It subtracted the exact speeds and cut the result, so 156.1 against a limit of 73.1 could read "82 over limit" next to 156 and "limit 73". It now subtracts the two numbers as shown.
+15. **The reference counted clicks on an empty magazine as shots. Fixed in the reference.** An AWP "fired" at 74710, 93 ticks after its fifth shot, and later 14 ticks apart (an AWP needs about 93): the player clicking with an empty magazine. The server sends `weapon_fire` for those and `m_fLastShotTime` moves, so both reference sources had them; the HUD's magazine doesn't move, so it rightly had none. 22 in MM_1, all that player's. The reference now marks them `dry` and the comparison leaves them out.
+16. **Other players' shots were a tick early. Fixed.** Read at the network update, they took its demo tick, one before the tick the update brings (96 of 96 in the first run), while the shot row's were all on the reference's tick (finding 13's cause). They now go with the next frame's tick and wait on a frame that repeats its tick, like the shot row's: 90 of 90 on the exact tick.
+17. **A shot on the tick of a weapon switch was lost, and sniper shots were judged unscoped. Fixed.** An AK-47 shot with a switch to a grenade on the same tick: the magazine of the weapon put away went down, but the HUD only follows the active weapon's, and the tick's limit was the grenade's (none). AWPs and scouts drop the scope on the tick they fire, so that tick's limit is the unscoped one, twice the scoped: a scoped AWP shot at 50 u/s read accurate. Now the weapon put away is read once more on a switch, and every shot is judged by the limit of the tick before, the one it was fired with, for the shot row, the tally and both sides of the comparison.

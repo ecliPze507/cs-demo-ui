@@ -108,7 +108,27 @@ TEST_CASE("History keeps each tick's keys and ground state for the key lanes") {
     CHECK(history.At(11)->buttons == 0x400);
     CHECK_FALSE(history.At(11)->isOnGround);
     CHECK_FALSE(history.At(12)->hasButtons);
-    CHECK(history.At(12)->isOnGround);
+    CHECK(history.At(12)->isOnGround == 1);
+    history.Push(13, 80.f, 0.4f, true, 0, false, -1);
+    CHECK(history.At(13)->isOnGround == -1);
+    CHECK(history.At(13)->isDrawn);
+}
+
+TEST_CASE("History: ticks the game drew no frame on keep their keys (measurement spec G13)") {
+    HudSpeedHistory history;
+    history.Push(10, 100.f, 0.4f, true, 0x8, true);
+    history.PushUndrawn(11, 0x208, true);
+    history.PushUndrawn(12, 0, false);
+    history.Push(13, 90.f, 0.4f, true, 0x200, true);
+    REQUIRE(history.At(11) != nullptr);
+    CHECK_FALSE(history.At(11)->isDrawn);
+    CHECK(history.At(11)->buttons == 0x208);
+    CHECK(history.At(11)->hasButtons);
+    CHECK_FALSE(history.At(11)->hasZone);
+    REQUIRE(history.At(12) != nullptr);
+    CHECK_FALSE(history.At(12)->hasButtons);
+    CHECK(history.At(13)->isDrawn);
+    CHECK(history.NewestTick() == 13);
 }
 
 TEST_CASE("Tick clock: no blending at normal speed") {
@@ -201,6 +221,10 @@ TEST_CASE("Live state: one accuracy rule, the same as the shot verdicts") {
     CHECK(HudLiveStateFor(false, true, true, 10.f, threshold) == HudLiveState::NoPlayer);
     CHECK(HudLiveStateFor(true, false, true, 10.f, threshold) == HudLiveState::NoLimit);
     CHECK(HudLiveStateFor(true, true, false, 10.f, threshold) == HudLiveState::InAir);
+    // Unknown ground state (measurement spec G5): unknown for a gun, the plain speed for a knife.
+    CHECK(HudLiveStateFor(true, true, -1, 10.f, threshold) == HudLiveState::Unknown);
+    CHECK(HudLiveStateFor(true, false, -1, 10.f, threshold) == HudLiveState::NoLimit);
+    CHECK(std::string(HudLiveStateName(HudLiveState::Unknown)) == "unknown");
     CHECK(HudLiveStateFor(true, true, true, 76.5f, threshold) == HudLiveState::Accurate);
     // Crouch-walking a hair over the threshold is inside the slack, as for HudIsAccurateSpeed.
     CHECK(HudLiveStateFor(true, true, true, 76.9f, threshold) == HudLiveState::Accurate);
@@ -226,6 +250,7 @@ TEST_CASE("Distance to the limit agrees with the word") {
     // 156.1 against 73.1 shows as 156 and 73: 83 over, even where the float difference is a hair under 83.
     CHECK(Distance(HudLiveState::Moving, 156.0999f, 73.1f) == "83 over limit");
     CHECK(Distance(HudLiveState::InAir, 225.f, threshold) == "no accuracy in the air");
+    CHECK(Distance(HudLiveState::Unknown, 10.f, threshold) == "ground state unknown");
     CHECK(Distance(HudLiveState::NoLimit, 225.f, threshold) == "no accuracy limit");
     CHECK(Distance(HudLiveState::NoPlayer, 0.f, threshold).empty());
     for (float speed = 70.f; speed < 83.f; speed += 0.01f) {

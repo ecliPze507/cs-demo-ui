@@ -34,6 +34,8 @@ param(
     [string]$Exec = '',
     # Hide the networked velocity from the speed tracker (test T2 on current demos); the CSV still logs it.
     [switch]$ForceDelta,
+    # Reads every ground state as unknown (HUD_DEV_FORCE_GROUND_UNKNOWN=1), to see the panel say so (measurement spec G5).
+    [switch]$ForceGroundUnknown,
     [int]$Width = 1280,
     [int]$Height = 720,
     # Extra launch options, before +playdemo, e.g. '+cl_demo_predict','0' for test T3.
@@ -156,11 +158,14 @@ for ($run = 1; $run -le $Runs; $run++) {
     $csvPath = Join-Path (Split-Path $exe) 'hud-ticks.csv'
     $probePath = Join-Path (Split-Path $exe) 'hud-players.csv'
     $framesPath = Join-Path (Split-Path $exe) 'hud-frames.csv'
-    Remove-Item $csvPath, $probePath, $framesPath -ErrorAction SilentlyContinue
+    $undrawnPath = Join-Path (Split-Path $exe) 'hud-undrawn.csv'
+    $shotsPath = Join-Path (Split-Path $exe) 'hud-shots.csv'
+    Remove-Item $csvPath, $probePath, $framesPath, $undrawnPath, $shotsPath -ErrorAction SilentlyContinue
     # Inherited by the game process only for this launch.
     $env:HUD_CSV = if ($Csv) { '1' } else { '' }
     $env:HUD_DEV_EXEC = $Exec
     $env:HUD_DEV_FORCE_DELTA = if ($ForceDelta) { '1' } else { '' }
+    $env:HUD_DEV_FORCE_GROUND_UNKNOWN = if ($ForceGroundUnknown) { '1' } else { '' }
 
     $start = Get-Date
     Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList (@('-insecure', '-novid', '-sw', '-width', "$Width", '-height', "$Height", '+engine_no_focus_sleep', '0') + $GameArgs + @('+playdemo', "`"$Demo`""))
@@ -182,7 +187,7 @@ for ($run = 1; $run -le $Runs; $run++) {
         }
         Start-Sleep -Milliseconds 500
     }
-    Remove-Item Env:HUD_CSV, Env:HUD_DEV_EXEC, Env:HUD_DEV_FORCE_DELTA -ErrorAction SilentlyContinue
+    Remove-Item Env:HUD_CSV, Env:HUD_DEV_EXEC, Env:HUD_DEV_FORCE_DELTA, Env:HUD_DEV_FORCE_GROUND_UNKNOWN -ErrorAction SilentlyContinue
     if ($PlaySeconds -gt 0 -and $started) {
         $until = (Get-Date).AddSeconds($PlaySeconds)
         while ((Get-Date) -lt $until -and (Get-TestCs2)) { Start-Sleep 1 }
@@ -202,6 +207,8 @@ for ($run = 1; $run -le $Runs; $run++) {
     if (Test-Path $probePath) { Move-Item $probePath (Join-Path $GameRoot "testbench-run$run-players.csv") -Force }
     # Slow motion only (measurement spec G4).
     if (Test-Path $framesPath) { Move-Item $framesPath (Join-Path $GameRoot "testbench-run$run-frames.csv") -Force }
+    if (Test-Path $undrawnPath) { Move-Item $undrawnPath (Join-Path $GameRoot "testbench-run$run-undrawn.csv") -Force }
+    if (Test-Path $shotsPath) { Move-Item $shotsPath (Join-Path $GameRoot "testbench-run$run-shots.csv") -Force }
     $line = "run $run`: hooked=$([bool]$hooked) firstFrame=$firstFrame after=${hooked}s playback=$([bool]$started) alive=$alive clean=$clean"
     $line
     $results += [pscustomobject]@{ Hooked = [bool]$hooked; Played = [bool]$started; Alive = $alive; Clean = $clean }

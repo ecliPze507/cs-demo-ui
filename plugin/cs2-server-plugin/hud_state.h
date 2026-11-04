@@ -4,6 +4,7 @@
 
 #include "hud_panel_model.h"
 #include "hud_shots.h"
+#include "hud_tally.h"
 #include "hud_velocity.h"
 #include "hud_weapon_types.h"
 
@@ -56,6 +57,7 @@ struct HudSnapshot {
 
     int isOnGround = -1;  // m_hGroundEntity set; -1 unknown
     int shots = 0;        // shots seen since the previous frame (hud_shots.h)
+    HudShotLimit shotLimit;  // what this tick's shots are judged by: the limit of the tick before (hud_shots.h)
 
     // What the panel shows after this frame, for the logs (filled by the panel update, measurement spec G3, G4).
     int burstTick = -1;  // the shot row's shot, the latest burst's first; -1 none
@@ -69,6 +71,9 @@ struct HudSnapshot {
     float drawnSpeed = 0.f;     // HudDrawnSpeed: the number, word, distance and bar
     HudLiveState liveState = HudLiveState::NoPlayer;
     char distanceText[48] = {};
+    // The game's round counter (m_nRoundStartCount), -1 unknown, and the first-shot counts shown (G12).
+    int round = -1;
+    HudFirstShotCounts firstShots;
 };
 
 // Game thread, after the frame hook's FRAME_START work (hud_frame_hook.cpp).

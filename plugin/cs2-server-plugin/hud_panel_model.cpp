@@ -38,14 +38,17 @@ HudRgba HudInaccurateColor(float fraction) {
     return fraction > kHudFullInaccuracyFraction ? kRed : kAmber;
 }
 
-HudLiveState HudLiveStateFor(bool hasPlayer, bool showsThreshold, bool isOnGround, float speed, float threshold) {
+HudLiveState HudLiveStateFor(bool hasPlayer, bool showsThreshold, int isOnGround, float speed, float threshold) {
     if (!hasPlayer) {
         return HudLiveState::NoPlayer;
     }
     if (!showsThreshold) {
         return HudLiveState::NoLimit;
     }
-    if (!isOnGround) {
+    if (isOnGround < 0) {
+        return HudLiveState::Unknown;
+    }
+    if (isOnGround == 0) {
         return HudLiveState::InAir;
     }
     return HudIsAccurateSpeed(speed, threshold) ? HudLiveState::Accurate : HudLiveState::Moving;
@@ -63,6 +66,8 @@ const char* HudLiveStateName(HudLiveState state) {
             return "accurate";
         case HudLiveState::Moving:
             return "moving";
+        case HudLiveState::Unknown:
+            return "unknown";
     }
     return "";
 }
@@ -77,6 +82,9 @@ void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, ch
             return;
         case HudLiveState::InAir:
             snprintf(out, size, "no accuracy in the air");
+            return;
+        case HudLiveState::Unknown:
+            snprintf(out, size, "ground state unknown");
             return;
         case HudLiveState::Accurate: {
             // Up to the slack above the limit still counts as accurate: that's "at the limit" too.
@@ -179,7 +187,17 @@ void HudSpeedHistory::Clear() {
 }
 
 void HudSpeedHistory::Push(int tick, float speed, float fraction, bool hasZone, uint64_t buttons, bool hasButtons,
-                           bool isOnGround, bool isAccurate) {
+                           int isOnGround, bool isAccurate) {
+    Store({tick, speed, fraction, hasZone, hasButtons, (int8_t)(isOnGround < 0 ? -1 : isOnGround > 0), buttons,
+           isAccurate, true});
+}
+
+void HudSpeedHistory::PushUndrawn(int tick, uint64_t buttons, bool hasButtons) {
+    Store({tick, 0.f, 0.f, false, hasButtons, -1, buttons, false, false});
+}
+
+void HudSpeedHistory::Store(const HudHistorySample& sample) {
+    int tick = sample.tick;
     if (tick < 0) {
         return;
     }
@@ -196,7 +214,7 @@ void HudSpeedHistory::Push(int tick, float speed, float fraction, bool hasZone, 
     }
 
     int slot = tick % kHudHistoryTicks;
-    samples_[slot] = {tick, speed, fraction, hasZone, hasButtons, isOnGround, buttons, isAccurate};
+    samples_[slot] = sample;
     isFilled_[slot] = true;
     if (tick > newestTick_) {
         newestTick_ = tick;

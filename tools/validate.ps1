@@ -24,7 +24,9 @@ param(
     [string]$AfterSeek = '',
     # The reference CSV; written by out\reference\reference.exe when it doesn't exist yet, with the shots next to it
     # (<name>.shots.csv).
-    [string]$Reference = ''
+    [string]$Reference = '',
+    # Reads every ground state as unknown (testbench.ps1 -ForceGroundUnknown, measurement spec G5).
+    [switch]$ForceGroundUnknown
 )
 
 $ErrorActionPreference = 'Stop'
@@ -44,6 +46,15 @@ if (-not (Test-Path $Reference) -or -not (Test-Path $shots)) {
     & $tool -demo $Demo -out $Reference -shots $shots
     if ($LASTEXITCODE) { throw "reference.exe failed for $Demo" }
 }
+# The round starts (<name>.rounds.csv), for the round and first-shot checks (G12).
+$rounds = $shots -replace '\.shots\.csv$', '.rounds.csv'
+if (-not (Test-Path $rounds)) {
+    $tool = Join-Path $root 'outeferenceeference.exe'
+    $scratch = Join-Path $OutDir "$name.rounds-pass.reference.csv"
+    & $tool -demo $Demo -out $scratch -rounds $rounds
+    if ($LASTEXITCODE) { throw "reference.exe failed for $Demo" }
+    Remove-Item $scratch
+}
 
 $logs = @()
 foreach ($segment in $Segments) {
@@ -55,7 +66,7 @@ foreach ($segment in $Segments) {
 
     # In-process, so -GameArgs stays an array; testbench.ps1 throws on failure.
     & (Join-Path $PSScriptRoot 'testbench.ps1') -Flavour hud -Runs 1 -Csv -PlaySeconds $PlaySeconds -Exec $commands `
-        -GameArgs $GameArgs -Demo $Demo
+        -GameArgs $GameArgs -Demo $Demo -ForceGroundUnknown:$ForceGroundUnknown
 
     $csv = Join-Path $gameRoot 'testbench-run1.csv'
     if (-not (Test-Path $csv)) { throw "No HUD log for segment $segment" }
@@ -63,12 +74,14 @@ foreach ($segment in $Segments) {
     Move-Item (Join-Path $gameRoot 'testbench-run1-players.csv') (Join-Path $OutDir "$label.players.csv") -Force -ErrorAction SilentlyContinue
     # Read by compare_reference.py next to the log (the glide check).
     Move-Item (Join-Path $gameRoot 'testbench-run1-frames.csv') (Join-Path $OutDir "$label.frames.csv") -Force -ErrorAction SilentlyContinue
+    Move-Item (Join-Path $gameRoot 'testbench-run1-undrawn.csv') (Join-Path $OutDir "$label.undrawn.csv") -Force -ErrorAction SilentlyContinue
+    Move-Item (Join-Path $gameRoot 'testbench-run1-shots.csv') (Join-Path $OutDir "$label.shots.csv") -Force -ErrorAction SilentlyContinue
     Move-Item (Join-Path $gameRoot 'testbench-run1.log') (Join-Path $OutDir "$label.log") -Force -ErrorAction SilentlyContinue
     $logs += Join-Path $OutDir "$label.csv"
 }
 
 $report = Join-Path $OutDir 'report.txt'
-$compare = @($Reference) + $logs + @('--shots', $shots, '--json', (Join-Path $OutDir 'summary.json'))
+$compare = @($Reference) + $logs + @('--shots', $shots, '--rounds', $rounds, '--json', (Join-Path $OutDir 'summary.json'))
 & python -I (Join-Path $PSScriptRoot 'compare_reference.py') @compare |
     Tee-Object -FilePath $report
 exit $LASTEXITCODE

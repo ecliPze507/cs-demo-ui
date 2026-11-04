@@ -90,6 +90,8 @@ static HudRgba VerdictColor(HudShotVerdict verdict) {
             return HudZoneColor(0.f);
         case HudShotVerdict::Moving:
             return HudZoneColor(0.5f);
+        case HudShotVerdict::Unknown:
+            return kHudNeutralColor;
         default:
             return HudZoneColor(1.f);
     }
@@ -180,12 +182,13 @@ static void AreaQuad(ImDrawList* drawList, ImVec2 left, ImVec2 right, float bott
     drawList->PrimWriteVtx(ImVec2(left.x, bottom), uv, color);
 }
 
-enum class Icon { Check, Cross, Up };
+enum class Icon { Check, Cross, Up, Dash };
 
 static Icon IconFor(HudShotVerdict verdict) {
-    return verdict == HudShotVerdict::Accurate ? Icon::Check
-           : verdict == HudShotVerdict::Moving ? Icon::Cross
-                                               : Icon::Up;
+    return verdict == HudShotVerdict::Accurate  ? Icon::Check
+           : verdict == HudShotVerdict::Moving  ? Icon::Cross
+           : verdict == HudShotVerdict::Unknown ? Icon::Dash
+                                                : Icon::Up;
 }
 
 static void DrawIcon(ImDrawList* drawList, Icon icon, ImVec2 c, float r, ImU32 color, float thickness) {
@@ -209,6 +212,9 @@ static void DrawIcon(ImDrawList* drawList, Icon icon, ImVec2 c, float r, ImU32 c
             drawList->AddLine(ImVec2(c.x, c.y - r * 0.6f), ImVec2(c.x, c.y + r * 0.8f), color, thickness);
             break;
         }
+        case Icon::Dash:
+            drawList->AddLine(ImVec2(c.x - r * 0.7f, c.y), ImVec2(c.x + r * 0.7f, c.y), color, thickness);
+            break;
     }
 }
 
@@ -241,13 +247,24 @@ static HudRgba LiveColor(const HudPanelFrame& frame) {
             return HudInaccurateColor(HudBarFraction(frame.speed, frame.maxSpeed));
         case LiveState::InAir:
             return HudZoneColor(1.f);
+        case LiveState::Unknown:
+            return kHudNeutralColor;
         default:
             return kInk;
     }
 }
 
 static const char* VerdictWord(HudShotVerdict verdict) {
-    return verdict == HudShotVerdict::Accurate ? "ACCURATE" : verdict == HudShotVerdict::Moving ? "MOVING" : "IN AIR";
+    switch (verdict) {
+        case HudShotVerdict::Accurate:
+            return "ACCURATE";
+        case HudShotVerdict::Moving:
+            return "MOVING";
+        case HudShotVerdict::Unknown:
+            return "UNKNOWN";
+        default:
+            return "IN AIR";
+    }
 }
 
 // The tick the player became accurate around the latest burst's first shot: before it for an accurate shot, after it
@@ -322,15 +339,19 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
              Align::Right, s);
 
     float wordRight = numberRight - numberWidth - 14.f * s;
-    const char* word = state == LiveState::Accurate ? "ACCURATE"
-                       : state == LiveState::InAir  ? "IN AIR"
-                       : state == LiveState::Moving ? "MOVING"
-                                                    : "SPEED";
+    const char* word = state == LiveState::Accurate  ? "ACCURATE"
+                       : state == LiveState::InAir   ? "IN AIR"
+                       : state == LiveState::Moving  ? "MOVING"
+                       : state == LiveState::Unknown ? "UNKNOWN"
+                                                     : "SPEED";
     ImU32 wordColor = state == LiveState::NoLimit ? Col(kInk, kMuted) : Col(color);
     float wordWidth =
         DrawLabel(drawList, {HudBoldFont(), 17.f * s, 2.f * s, true}, wordRight, g.Y(40.f), wordColor, word, Align::Right, s);
     if (state != LiveState::NoLimit) {
-        Icon icon = state == LiveState::Accurate ? Icon::Check : state == LiveState::InAir ? Icon::Up : Icon::Cross;
+        Icon icon = state == LiveState::Accurate  ? Icon::Check
+                    : state == LiveState::InAir   ? Icon::Up
+                    : state == LiveState::Unknown ? Icon::Dash
+                                                  : Icon::Cross;
         ImVec2 center = ImVec2(wordRight - wordWidth - 13.f * s, g.Y(34.f));
         DrawIcon(drawList, icon, ImVec2(center.x, center.y + 1.f * s), 6.f * s, Col(kBlack, 0.8f), 2.2f * s);
         DrawIcon(drawList, icon, center, 6.f * s, Col(color), 2.2f * s);
@@ -462,8 +483,19 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         DrawLabel(drawList, style, labelX, baseline, Col(color), label, Align::Left, s);
     }
 
-    // Key runs. A tick without a sample (the game drew no frame on it) keeps the keys of the tick before, for a few
-    // ticks.
+    // Ticks the game drew no frame on (measurement spec G13): a faint mark under the graph. Their keys come from the
+    // decoder; their speed was never read, so the curve passes straight over them.
+    for (int age = 0; age < kHudHistoryTicks; age++) {
+        const HudHistorySample* sample = frame.history.At(newest - age);
+        if (sample != nullptr && !sample->isDrawn) {
+            float x = x1 + shift - age * step;
+            drawList->AddRectFilled(ImVec2(x - 0.5f * s, bottom + 1.f * s), ImVec2(x + 0.5f * s, bottom + 3.5f * s),
+                                    Col(kInk, kFaint));
+        }
+    }
+
+    // Key runs. A tick without keys (no sample, or an undrawn tick the decoder had nothing for) keeps the keys of the
+    // tick before, for a few ticks.
     constexpr int kHoldTicks = 4;
     if (hasKeys) {
         for (int i = 0; i < 6; i++) {
@@ -473,6 +505,9 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
             int missing = 0;
             for (int age = kHudHistoryTicks - 1; age >= -1; age--) {
                 const HudHistorySample* sample = age >= 0 ? frame.history.At(newest - age) : nullptr;
+                if (sample != nullptr && !sample->isDrawn && !sample->hasButtons) {
+                    sample = nullptr;
+                }
                 bool isHeld = false;
                 if (sample != nullptr) {
                     isHeld = sample->hasButtons && (sample->buttons & lanes[i].bit) != 0;
@@ -503,16 +538,20 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     }
 
     // Area under the curve, then the curve: neutral while accurate, amber or red above the limit and in the air.
+    auto drawnAt = [&](int tick) {
+        const HudHistorySample* sample = frame.history.At(tick);
+        return sample != nullptr && sample->isDrawn ? sample : nullptr;
+    };
     int samples = 0;
     for (int age = kHudHistoryTicks - 1; age >= 0; age--) {
-        samples += frame.history.At(newest - age) != nullptr ? 1 : 0;
+        samples += drawnAt(newest - age) != nullptr ? 1 : 0;
     }
     if (samples > 1) {
         drawList->PrimReserve((samples - 1) * 6, (samples - 1) * 4);
         const HudHistorySample* previous = nullptr;
         float previousX = 0.f;
         for (int age = kHudHistoryTicks - 1; age >= 0; age--) {
-            const HudHistorySample* sample = frame.history.At(newest - age);
+            const HudHistorySample* sample = drawnAt(newest - age);
             if (sample == nullptr) {
                 continue;
             }
@@ -529,12 +568,14 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     int pointCount = 0;
     ImU32 runColor = 0;
     for (int age = kHudHistoryTicks - 1; age >= 0; age--) {
-        const HudHistorySample* sample = frame.history.At(newest - age);
+        const HudHistorySample* sample = drawnAt(newest - age);
         if (sample == nullptr) {
             continue;
         }
         ImU32 color = Col(kInk);
-        if (sample->hasZone && !sample->isOnGround) {
+        if (sample->hasZone && sample->isOnGround < 0) {
+            color = Col(kHudNeutralColor);
+        } else if (sample->hasZone && sample->isOnGround == 0) {
             color = Col(HudZoneColor(1.f));
         } else if (sample->hasZone && !sample->isAccurate) {
             color = Col(HudInaccurateColor(sample->fraction));
@@ -592,7 +633,9 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         HudRgba color = VerdictColor(shot.verdict);
         char timing[48];
         HudFormatShotTiming(shot, frame.tickInterval, timing, sizeof(timing));
-        if (timing[0] == '\0') {
+        if (shot.verdict == HudShotVerdict::Unknown) {
+            snprintf(timing, sizeof(timing), "ground state unknown");
+        } else if (timing[0] == '\0') {
             snprintf(timing, sizeof(timing), "\xE2\x80\x94");
         }
         float right = g.X(kRight);
@@ -627,24 +670,37 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
                  "no shot yet", Align::Right, s);
     }
 
+    // First shots of this player's bursts (measurement spec G12): this round, then the demo so far, as far as it was
+    // watched. "partial" when part of the round went unwatched (a seek), so bursts may be missing.
+    const HudFirstShotCounts& counts = frame.firstShots;
     float left = g.X(kLeft);
     DrawLabel(drawList, {HudSemiBoldFont(), 10.f * s, 1.2f * s, true}, left, top + 9.f * s, Col(kInk, kFaint),
              "FIRST SHOTS", Align::Left, s);
     char count[16];
-    snprintf(count, sizeof(count), "%d/%d", frame.shots.AccurateBurstCount(), frame.shots.BurstCount());
-    float countWidth = DrawLabel(drawList, {HudBoldFont(), 15.f * s, 0.3f * s, true}, left, top + 26.f * s, Col(kInk),
-                                count, Align::Left, s);
-    if (frame.shots.BurstCount() > 0) {
-        char percent[8];
-        snprintf(percent, sizeof(percent), "%d%%",
-                 (int)lroundf(100.f * frame.shots.AccurateBurstCount() / frame.shots.BurstCount()));
-        DrawLabel(drawList, {HudSemiBoldFont(), 12.f * s, 0.f, true}, left + countWidth + 6.f * s, top + 26.f * s,
-                 Col(kInk, kMuted), percent, Align::Left, s);
+    char scope[24];
+    char demo[24] = {};
+    if (counts.hasRound) {
+        snprintf(count, sizeof(count), "%d/%d", counts.roundAccurate, counts.roundTotal);
+        snprintf(scope, sizeof(scope), "%s", counts.isWarmup ? "warmup" : counts.isPartialRound ? "partial" : "round");
+        snprintf(demo, sizeof(demo), "\xC2\xB7  %d/%d demo", counts.demoAccurate, counts.demoTotal);
+    } else {
+        snprintf(count, sizeof(count), "%d/%d", counts.demoAccurate, counts.demoTotal);
+        snprintf(scope, sizeof(scope), "demo");
     }
-    int recent = frame.shots.RecentBurstCount();
+    float x = left;
+    x += DrawLabel(drawList, {HudBoldFont(), 15.f * s, 0.3f * s, true}, x, top + 26.f * s, Col(kInk), count,
+                   Align::Left, s);
+    x += 5.f * s;
+    x += DrawLabel(drawList, {HudSemiBoldFont(), 12.f * s, 0.2f * s, true}, x, top + 26.f * s, Col(kInk, kMuted), scope,
+                   Align::Left, s);
+    if (demo[0] != '\0') {
+        DrawLabel(drawList, {HudSemiBoldFont(), 12.f * s, 0.2f * s, true}, x + 5.f * s, top + 26.f * s,
+                 Col(kInk, kFaint), demo, Align::Left, s);
+    }
+    int recent = counts.recentCount;
     for (int i = 0; i < kHudBurstHistory; i++) {
         int index = i - (kHudBurstHistory - recent);
-        ImU32 color = index < 0 ? Col(kInk, kGhost) : Col(VerdictColor(frame.shots.RecentBurst(index)));
+        ImU32 color = index < 0 ? Col(kInk, kGhost) : Col(VerdictColor(counts.recent[index]));
         float x = left + i * 7.f * s;
         drawList->AddRectFilled(ImVec2(x, top + 32.f * s), ImVec2(x + 5.f * s, top + 38.f * s), color);
     }

@@ -34,6 +34,25 @@ bool HudCsvIsEnabled();
 void HudCsvWriteRow(const HudSnapshot& snapshot);
 // Every frame in slow motion (timescale up to kHudSmoothMaxTimeScale), to hud-frames.csv: what the panel draws
 // between two ticks.
+// A tick the game drew no frame on, filled in the key lanes from the decoder (measurement spec G13): hud-undrawn.csv.
+// One player's shots at one update, as the first-shot tally took them (measurement spec G12): hud-shots.csv.
+// source: "watched" (the spectated player, from the shot row) or "background" (everyone else). speed -1: unknown.
+struct HudShotRow {
+    int tick = 0;
+    uint64_t steamId = 0;
+    int round = -1;
+    int shots = 0;
+    float speed = -1.f;
+    float threshold = 0.f;
+    int isOnGround = -1;
+    const char* verdict = "";
+    const char* source = "";
+    const char* record = "";  // added, replaced, duplicate
+};
+void HudCsvWriteShotRow(const HudShotRow& row);
+
+void HudCsvWriteUndrawnRow(int tick, uint64_t steamId, int keysTick, bool hasButtons, uint64_t buttons);
+
 void HudCsvWriteFrameRow(const HudSnapshot& snapshot);
 // True once per new tick while logging: the caller then writes that tick's probe rows.
 bool HudCsvIsProbing(int tick);

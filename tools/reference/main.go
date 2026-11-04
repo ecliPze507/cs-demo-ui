@@ -15,6 +15,11 @@
 // -shots writes every gun shot, from two sources the HUD doesn't use (it watches the magazine, m_iClip1):
 // "last_shot_time", demoinfocs' WeaponFire event, raised when the weapon's m_fLastShotTime changes; and "game_event",
 // the server's own weapon_fire game event, when the demo carries it. Knives, grenades and the Zeus are left out.
+// Both also come for a click on an empty magazine (an AWP fired 14 ticks apart, 4 Nov 2026): "dry" is 1 when the
+// magazine was empty at the end of the tick before and still is at the end of this one, so no bullet left the gun.
+//
+// -rounds writes the tick of every round start, as demoinfocs' RoundStart event raises it (the round_start game event,
+// or m_eRoundWinReason going back to "in progress"): the HUD counts rounds by m_nRoundStartCount instead.
 package main
 
 import (
@@ -49,13 +54,14 @@ func main() {
 	commandsPath := flag.String("usercmds", "", "also write every decoded user command, with the server tick it "+
 		"was executed on, to this CSV (full user command parsing, about twice as slow)")
 	shotsPath := flag.String("shots", "", "also write every gun shot to this CSV")
+	roundsPath := flag.String("rounds", "", "also write every round start to this CSV")
 	flag.Parse()
 	if *demoPath == "" || *outPath == "" {
 		flag.Usage()
 		os.Exit(2)
 	}
 
-	if err := run(*demoPath, *outPath, *commandsPath, *shotsPath); err != nil {
+	if err := run(*demoPath, *outPath, *commandsPath, *shotsPath, *roundsPath); err != nil {
 		fmt.Fprintln(os.Stderr, "reference:", err)
 		os.Exit(1)
 	}
@@ -98,21 +104,64 @@ func isGun(equipment common.EquipmentType) bool {
 	}
 }
 
-// registerShots writes each gun shot to shots and returns the counts per source.
+// registerShots writes each gun shot to shots and returns the counts per source. A shot is written at the end of its
+// frame, once the magazine's new value is known.
 func registerShots(parser *demoinfocs.Parser, shots *csvFile, writeErr *error) map[string]int {
 	counts := map[string]int{}
+	type pendingShot struct {
+		tick   int
+		player *common.Player
+		source string
+		weapon string
+	}
+	var pending []pendingShot
+	// Each player's active weapon's magazine at the end of the previous frame, by Steam ID.
+	lastClip := map[uint64]int{}
+	clipOf := func(player *common.Player) (int, bool) {
+		weapon := player.ActiveWeapon()
+		if weapon == nil || weapon.Entity == nil {
+			return 0, false
+		}
+		return weapon.AmmoInMagazine(), true
+	}
 	write := func(player *common.Player, source, weapon string) {
 		if player == nil || player.SteamID64 == 0 || *writeErr != nil {
 			return
 		}
-		*writeErr = shots.Write([]string{
-			strconv.Itoa(parser.GameState().IngameTick()),
-			strconv.FormatUint(player.SteamID64, 10),
-			source,
-			weapon,
-		})
-		counts[source]++
+		pending = append(pending, pendingShot{parser.GameState().IngameTick(), player, source, weapon})
 	}
+	parser.RegisterEventHandler(func(events.FrameDone) {
+		for _, shot := range pending {
+			if *writeErr != nil {
+				return
+			}
+			before, seen := lastClip[shot.player.SteamID64]
+			now, ok := clipOf(shot.player)
+			dry := "0"
+			if seen && ok && before == 0 && now == 0 {
+				dry = "1"
+			}
+			*writeErr = shots.Write([]string{
+				strconv.Itoa(shot.tick),
+				strconv.FormatUint(shot.player.SteamID64, 10),
+				shot.source,
+				shot.weapon,
+				dry,
+			})
+			counts[shot.source]++
+			if dry == "1" {
+				counts[shot.source+" dry"]++
+			}
+		}
+		pending = pending[:0]
+		for _, player := range parser.GameState().Participants().Playing() {
+			if clip, ok := clipOf(player); ok {
+				lastClip[player.SteamID64] = clip
+			} else {
+				delete(lastClip, player.SteamID64)
+			}
+		}
+	})
 
 	parser.RegisterEventHandler(func(e events.WeaponFire) {
 		if e.Weapon != nil && isGun(e.Weapon.Type) {
@@ -145,7 +194,7 @@ func registerShots(parser *demoinfocs.Parser, shots *csvFile, writeErr *error) m
 	return counts
 }
 
-func run(demoPath, outPath, commandsPath, shotsPath string) (err error) {
+func run(demoPath, outPath, commandsPath, shotsPath, roundsPath string) (err error) {
 	in, err := os.Open(demoPath)
 	if err != nil {
 		return err
@@ -194,12 +243,34 @@ func run(demoPath, outPath, commandsPath, shotsPath string) (err error) {
 
 	var shotCounts map[string]int
 	if shotsPath != "" {
-		shots, createErr := createCSV(shotsPath, []string{"tick", "steamid", "source", "weapon"})
+		shots, createErr := createCSV(shotsPath, []string{"tick", "steamid", "source", "weapon", "dry"})
 		if createErr != nil {
 			return createErr
 		}
 		defer func() { err = errors.Join(err, shots.Close()) }()
 		shotCounts = registerShots(parser, shots, &writeErr)
+	}
+
+	roundRows := 0
+	if roundsPath != "" {
+		rounds, createErr := createCSV(roundsPath, []string{"tick", "total_rounds_played", "warmup"})
+		if createErr != nil {
+			return createErr
+		}
+		defer func() { err = errors.Join(err, rounds.Close()) }()
+
+		parser.RegisterEventHandler(func(events.RoundStart) {
+			if writeErr != nil {
+				return
+			}
+			state := parser.GameState()
+			writeErr = rounds.Write([]string{
+				strconv.Itoa(state.IngameTick()),
+				strconv.Itoa(state.TotalRoundsPlayed()),
+				strconv.FormatBool(state.IsWarmupPeriod()),
+			})
+			roundRows++
+		})
 	}
 
 	var fileHeader *msg.CDemoFileHeader
@@ -250,8 +321,12 @@ func run(demoPath, outPath, commandsPath, shotsPath string) (err error) {
 		fmt.Printf(", %d user commands", commandRows)
 	}
 	if shotsPath != "" {
-		fmt.Printf(", %d gun shots from m_fLastShotTime, %d weapon_fire game events", shotCounts["last_shot_time"],
-			shotCounts["game_event"])
+		fmt.Printf(", %d gun shots from m_fLastShotTime, %d weapon_fire game events (%d and %d on an empty magazine)",
+			shotCounts["last_shot_time"], shotCounts["game_event"], shotCounts["last_shot_time dry"],
+			shotCounts["game_event dry"])
+	}
+	if roundsPath != "" {
+		fmt.Printf(", %d round starts", roundRows)
 	}
 	if parseErr != nil {
 		fmt.Print(" (demo ends abruptly)")

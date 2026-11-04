@@ -446,5 +446,145 @@ class TimingAndGlideTest(unittest.TestCase):
         self.assertIn("word accurate", problems[2])
 
 
+class TallyAndRoundTest(unittest.TestCase):
+    """G5, G12 and G13 on hand-made rows: unknown ground, filled keys, rounds, the tally and the first-shot count."""
+
+    LIMITS = {("7", "0", False): 73.1}
+
+    def reference(self, speeds, airborne=(), buttons=None, steamid=STEAMID, freezetime=()):
+        from types import SimpleNamespace
+        return compare_reference.Reference({
+            (steamid, t): SimpleNamespace(alive=True, speed=v, weapon_def="7", weapon_mode="0", scoped=False,
+                                          airborne=t in airborne, buttons=(buttons or {}).get(t, 0),
+                                          freezetime=t in freezetime)
+            for t, v in speeds.items()})
+
+    def tallies(self):
+        return {name: compare_reference.Tally() for name in compare_reference.CHECKS}, defaultdict(list)
+
+    def rows(self, ticks, rounds=None, counts=None, steamid=STEAMID):
+        rows = []
+        for t in ticks:
+            r = {"tick": t, "steamid": steamid, "paused": "0", "skipping": "0", "alive": "1", "shows_threshold": "1",
+                 "round": str((rounds or {}).get(t, 5))}
+            ra, rt, da, dt, partial = (counts or (lambda t: (0, 0, 0, 0, 1)))(t)
+            r.update(round_accurate=str(ra), round_total=str(rt), demo_accurate=str(da), demo_total=str(dt),
+                     partial_round=str(partial))
+            rows.append(r)
+        return rows
+
+    def test_an_unknown_ground_state_reads_unknown(self):
+        self.assertIsNone(compare_reference.ground_state("-1"))
+        self.assertFalse(compare_reference.ground_state("0"))
+        self.assertEqual(compare_reference.expected_panel_text(True, None, 10.0, 73.1),
+                         ("unknown", "ground state unknown"))
+        self.assertEqual(compare_reference.expected_panel_text(False, None, 10.0, 73.1),
+                         ("no_limit", "no accuracy limit"))
+        self.assertEqual(compare_reference.timing_text("unknown", compare_reference.TIMING_UNKNOWN), "")
+
+    def test_watched_stretches_follow_the_tallys_rule(self):
+        rows = [{"tick": t, "skipping": "0"} for t in [10, 11, 40, 80, 81]]
+        rows += [{"tick": 90, "skipping": "1"}, {"tick": 95, "skipping": "0"}]
+        stretches = compare_reference.watched_stretches(rows)
+        self.assertEqual(stretches, [(10, 40), (80, 81), (95, 95)])
+        self.assertTrue(compare_reference.is_watched(stretches, 12, 40))
+        self.assertFalse(compare_reference.is_watched(stretches, 12, 80))
+
+    def test_filled_keys_are_checked_at_the_keys_offset(self):
+        reference = self.reference({t: 0.0 for t in range(95, 106)}, buttons={100: W, 101: W, 99: W})
+        tallies, mismatches = self.tallies()
+        undrawn = [{"tick": 99, "steamid": STEAMID, "buttons_valid": "1", "buttons": str(W)},
+                   {"tick": 103, "steamid": STEAMID, "buttons_valid": "1", "buttons": str(D)},
+                   {"tick": 104, "steamid": STEAMID, "buttons_valid": "0", "buttons": "0"}]
+        missing = compare_reference.compare_undrawn(undrawn, reference, 1, tallies, mismatches)
+        self.assertEqual(missing, 1)
+        self.assertEqual((tallies["filled keys"].total, tallies["filled keys"].ok), (2, 1))
+
+    def test_round_changes_must_meet_reference_round_starts(self):
+        rows = self.rows(range(100, 300, 2), rounds={t: 5 if t < 150 else 6 for t in range(100, 300, 2)})
+        tallies, mismatches = self.tallies()
+        compare_reference.compare_rounds(rows, [149, 260], 0, tallies, mismatches)
+        # 149: the HUD changed between 148 and 150; 260: watched, but no change.
+        self.assertEqual((tallies["round"].total, tallies["round"].ok), (3, 2), mismatches["round"])
+
+    def test_the_tally_keeps_one_reading_per_shot(self):
+        shot_rows = [
+            {"tick": 100, "steamid": "1", "record": "added", "source": "background"},
+            {"tick": 101, "steamid": "1", "record": "replaced", "source": "watched"},
+            {"tick": 101, "steamid": "1", "record": "duplicate", "source": "watched"},
+            {"tick": 200, "steamid": "1", "record": "added", "source": "background"},
+        ]
+        kept = compare_reference.tally_records(shot_rows)
+        self.assertEqual([(r["tick"], r["source"]) for r in kept["1"]], [(101, "watched"), (200, "background")])
+
+    def test_tally_shots_against_every_players_reference_shots(self):
+        speeds = {t: (10.0 if t < 150 else 200.0) for t in range(90, 260)}
+        reference = self.reference(speeds)
+        shot_rows = [
+            {"tick": 100, "steamid": STEAMID, "record": "added", "source": "background", "shots": "1",
+             "speed": "10.000", "verdict": "accurate"},
+            {"tick": 200, "steamid": STEAMID, "record": "added", "source": "background", "shots": "1",
+             "speed": "150.000", "verdict": "accurate"},
+            {"tick": 230, "steamid": STEAMID, "record": "added", "source": "background", "shots": "1",
+             "speed": "", "verdict": "unknown"},
+        ]
+        tallies, mismatches = self.tallies()
+        unmeasured = {"shots": 0}
+        compare_reference.compare_tally_shots(shot_rows, [(90, 259)], reference, {STEAMID: [100, 201, 230, 240]}, 0,
+                                              self.LIMITS, tallies, mismatches, unmeasured)
+        self.assertEqual((tallies["tally found"].total, tallies["tally found"].ok), (4, 3))
+        self.assertEqual((tallies["tally real"].total, tallies["tally real"].ok), (3, 3))
+        # 200: accurate at 200 u/s is wrong, and so is the speed.
+        self.assertEqual((tallies["tally verdict"].total, tallies["tally verdict"].ok), (2, 1))
+        self.assertEqual((tallies["tally speed"].total, tallies["tally speed"].ok), (2, 1))
+        self.assertEqual(unmeasured["tally unknown"], 1)
+
+    def test_the_first_shot_count_follows_the_reference(self):
+        # Round 5 from 0, round 6 from 1000; watched from 900 on. Bursts: 950 (accurate, round 5), 1100 (moving),
+        # 1105 (same burst), 1200 (accurate).
+        speeds = {t: 200.0 if 1090 <= t <= 1110 else 10.0 for t in range(800, 1400)}
+        reference = self.reference(speeds)
+        shots = {STEAMID: [950, 1100, 1105, 1200]}
+
+        def counts(t):
+            in_round = [(950, True)] if t < 1000 else [(1100, False), (1200, True)]
+            round_bursts = [b for b in in_round if b[0] <= t]
+            demo = [b for b in [(950, True), (1100, False), (1200, True)] if b[0] <= t]
+            return (sum(a for _, a in round_bursts), len(round_bursts), sum(a for _, a in demo), len(demo),
+                    0 if t >= 1000 else 1)
+
+        rounds = {t: 5 if t < 1000 else 6 for t in range(900, 1300)}
+        rows = self.rows(range(900, 1300), rounds=rounds, counts=counts)
+        tallies, mismatches = self.tallies()
+        compare_reference.compare_first_shots(rows, reference, shots, [0, 1000], 0, self.LIMITS, tallies, mismatches)
+        self.assertGreater(tallies["first shots"].total, 350)
+        self.assertEqual(tallies["first shots"].ok, tallies["first shots"].total, mismatches["first shots"])
+
+        # A count one off is caught.
+        def wrong(t):
+            c = counts(t)
+            return c[0], c[1] + 1, c[2], c[3], c[4]
+
+        rows = self.rows(range(900, 1300), rounds=rounds, counts=wrong)
+        tallies, mismatches = self.tallies()
+        compare_reference.compare_first_shots(rows, reference, shots, [0, 1000], 0, self.LIMITS, tallies, mismatches)
+        self.assertLess(tallies["first shots"].ok, tallies["first shots"].total)
+
+    def test_a_round_watched_from_its_freeze_time_is_complete(self):
+        # Round 6 starts at 1000, freeze time to 1100; the log starts at 1020 (a seek to the round start).
+        reference = self.reference({t: 10.0 for t in range(990, 1300)}, freezetime=range(1000, 1100))
+        rows = self.rows(range(1020, 1300), rounds={t: 6 for t in range(1020, 1300)},
+                         counts=lambda t: (0, 0, 0, 0, 0))
+        tallies, mismatches = self.tallies()
+        compare_reference.compare_first_shots(rows, reference, {}, [0, 1000], 0, self.LIMITS, tallies, mismatches)
+        self.assertEqual(tallies["first shots"].ok, tallies["first shots"].total, mismatches["first shots"])
+        # Joined after the freeze time: the HUD must say partial.
+        rows = self.rows(range(1150, 1300), rounds={t: 6 for t in range(1150, 1300)},
+                         counts=lambda t: (0, 0, 0, 0, 0))
+        tallies, mismatches = self.tallies()
+        compare_reference.compare_first_shots(rows, reference, {}, [0, 1000], 0, self.LIMITS, tallies, mismatches)
+        self.assertEqual(tallies["first shots"].ok, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -26,6 +26,17 @@ tick and checked against the pass criteria:
   panel text     the word and the line under it follow from the speed, limit and ground state shown, on 100% of ticks
   glide          in slow motion, every frame's speed lies between the reference's speeds of the tick before and the
                  tick shown, and the word agrees with it (hud-frames.csv, found next to each log as <log>.frames.csv)
+  filled keys    the keys the lanes show for ticks the game drew no frame on agree with the reference on >= 99%
+                 (hud-undrawn.csv, as <log>.undrawn.csv; measurement spec G13)
+  round          each change of the HUD's round counter is within 2 ticks of a reference round start, and each round
+                 start the log watched has one (--rounds, tools/reference -rounds; G12)
+  tally found    >= 99% of every player's reference shots in the watched stretches are in the first-shot tally
+                 (hud-shots.csv, as <log>.shots.csv), and tally real >= 99% the other way round (G12)
+  tally verdict  the tally's verdict agrees on >= 99% of its shots, ignoring shots 1 tick from a change; tally speed:
+                 its speed is within 1 u/s or 1% of the reference's on >= 99%
+  first shots    the count the panel shows (this round and the demo, accurate of all, and "partial") is what the
+                 reference's shots, verdicts and round starts give for the stretches the log watched, on 100% of
+                 ticks (--rounds; G12)
 
 The reference is judged with its own threshold: 0.34 of the max speed measured from demos for its weapon, mode and
 scope state (validation/weapon_speeds.json, written by tools/measure_weapon_speeds.py), never the HUD's. Ticks with a
@@ -44,6 +55,9 @@ within that one tick count, and the strict figure (same tick only) is reported b
 The keys are compared at their own offset, found the same way, so a timing shift between keys and speed shows up once,
 as "key timing", instead of as wrong keys. The reference's keys are the user command the server executed on that tick
 (GOTV demos carry each command in the tick it ran, see tools/reference).
+
+An unknown ground state (on_ground -1, measurement spec G5) must read "unknown" in the word and the verdicts; such
+shots are counted on their own line, not in the verdict checks.
 
 A log with too little movement, or without key data, counts as "no data" for what it can't show. The last block adds
 all files up; the exit code is 0 when that passes, 1 otherwise. Standard library only.
@@ -86,6 +100,13 @@ CHECKS = {
     "timing text": 1.0,
     "panel text": 1.0,
     "glide": 1.0,
+    "filled keys": 0.99,
+    "round": 1.0,
+    "tally found": 0.99,
+    "tally real": 0.99,
+    "tally verdict": 0.99,
+    "tally speed": 0.99,
+    "first shots": 1.0,
 }
 SPIKE_SPEED = 400.0
 # Speeds up to this factor of the threshold count as at or below it, as in the HUD (kHudThresholdSlackFraction in
@@ -100,7 +121,7 @@ SHOT_TOLERANCE = 2  # ticks between a HUD shot and the reference's
 # the player to become accurate.
 BURST_GAP_TICKS = 16
 LATE_STOP_TICKS = 32
-TIMING_PENDING, KEPT_MOVING = -1, -2
+TIMING_PENDING, KEPT_MOVING, TIMING_UNKNOWN = -1, -2, -3
 TICK_INTERVAL = 1 / 64
 MAX_ACCURATE_WALK = 4096  # ticks walked back to find when an accurate stretch began
 MAX_ROW_GAP = 8  # ticks between two rows of the game log within one covered stretch (it logs frames, not ticks)
@@ -112,6 +133,8 @@ JITTER = 1  # ticks a shown value may be off its tick counter
 SETTLE_TICKS = 32  # after a seek
 ALIVE_TICKS = 16  # alive for this long before a tick counts (spawn teleports)
 SEEK_TICKS = 64  # a jump in the game log larger than this is a seek
+WATCH_GAP_TICKS = 32  # the first-shot tally's watched stretches: frames at most this far apart (kHudMaxTickJump)
+ROUND_TOLERANCE = 2  # ticks between the HUD's round counter changing and the reference's round start
 
 
 class Reference:
@@ -142,7 +165,7 @@ class Reference:
 
 
 class ReferenceRow:
-    __slots__ = ("alive", "speed", "weapon_def", "weapon_mode", "buttons", "scoped", "airborne")
+    __slots__ = ("alive", "speed", "weapon_def", "weapon_mode", "buttons", "scoped", "airborne", "freezetime")
 
     def __init__(self, f, column):
         self.alive = f[column["alive"]] == "1"
@@ -153,6 +176,7 @@ class ReferenceRow:
         self.scoped = f[column["is_scoped"]] == "1"
         # None in references written before the column existed.
         self.airborne = f[column["airborne"]] == "1" if "airborne" in column else None
+        self.freezetime = f[column["freezetime"]] == "1" if "freezetime" in column else None
 
 
 def load_limits(path):
@@ -169,14 +193,33 @@ def reference_limit(ref, limits):
     return None if ref is None else limits.get((ref.weapon_def, ref.weapon_mode, ref.scoped))
 
 
+def reference_shot_limit(reference, steamid, tick, limits):
+    """The limit a shot on this server tick is judged by: the reference's own on the tick before, the weapon and scope
+    it was fired with (a sniper rifle drops its scope on the tick it fires; hud_shots.h, HudShotLimit)."""
+    return reference_limit(reference.get(steamid, tick - 1), limits)
+
+
+def reference_shot_verdict(reference, steamid, tick, limits):
+    """The reference's verdict for a shot on this server tick, None when it can't tell."""
+    ref = reference.get(steamid, tick)
+    limit = reference_shot_limit(reference, steamid, tick, limits)
+    if ref is None or ref.airborne is None or limit is None:
+        return None
+    return reference_verdict(ref, limit)
+
+
 def load_shots(path, wanted):
     """The reference's gun shots: ({steamid: [server tick, ...]}, source name), from tools/reference -shots.
 
-    The server's weapon_fire game events when the demo has any, else the m_fLastShotTime changes.
+    The server's weapon_fire game events when the demo has any, else the m_fLastShotTime changes. A click on an empty
+    magazine ("dry", in references written since 4 Nov 2026) isn't a shot: no bullet, and the magazine the HUD watches
+    doesn't move.
     """
     by_source = defaultdict(lambda: defaultdict(list))
     with open(path, newline="", encoding="utf-8") as handle:
         for r in csv.DictReader(handle):
+            if r.get("dry") == "1":
+                continue
             span = wanted.get(r["steamid"])
             tick = int(r["tick"])
             if span is not None and span[0] <= tick <= span[1]:
@@ -359,6 +402,8 @@ def timing_text(verdict, ticks, interval=TICK_INTERVAL):
         if milliseconds(ticks) >= 1000:
             return f"stopped {ticks * interval:.1f} s before"
         return f"stopped {milliseconds(ticks)} ms before"
+    if verdict == "unknown":
+        return ""
     if ticks == KEPT_MOVING:
         return "no stop within 0.5 s"
     return f"{milliseconds(ticks)} ms too early" if ticks > 0 else ""
@@ -374,11 +419,18 @@ def near_rounding(value, logged_step=0.0005):
     return abs((value + 0.5) - round(value + 0.5)) <= logged_step
 
 
+def ground_state(value):
+    """A log's on_ground: True, False, or None when the HUD didn't know (-1, measurement spec G5)."""
+    return None if value in ("-1", "") else value != "0"
+
+
 def expected_panel_text(shows_threshold, on_ground, speed, threshold):
     """(word, line under it) for what the panel shows: ports of HudLiveStateFor and HudFormatLimitDistance. The line
-    is the difference of the two numbers on screen."""
+    is the difference of the two numbers on screen. on_ground None: unknown."""
     if not shows_threshold:
         return "no_limit", "no accuracy limit"
+    if on_ground is None:
+        return "unknown", "ground state unknown"
     if not on_ground:
         return "in_air", "no accuracy in the air"
     if speed <= threshold * THRESHOLD_SLACK:
@@ -425,7 +477,8 @@ def compare_timing(rows, reference, offset, shots, limits, tallies, mismatches):
             if not ok and len(mismatches["timing text"]) < 10:
                 mismatches["timing text"].append(f"demo tick {demo_tick}: '{b['text']}' for {verdict} {ticks} ticks, "
                                                  f"expected '{expected}'")
-        if pending or (verdict == "accurate" and ticks < 0) or shots is None:
+        if pending or (verdict == "accurate" and ticks < 0) or verdict == "unknown" or ticks == TIMING_UNKNOWN \
+                or shots is None:
             continue
 
         tick = demo_tick + offset
@@ -433,11 +486,9 @@ def compare_timing(rows, reference, offset, shots, limits, tallies, mismatches):
         if not candidates:
             continue  # "shots real" counts it
         ref_tick = min(candidates, key=lambda t: (abs(t - tick), t))
-        ref = reference.get(steamid, ref_tick)
-        ref_accurate = is_reference_accurate(ref, limits)
-        if ref_accurate is None:
+        ref_verdict = reference_shot_verdict(reference, steamid, ref_tick, limits)
+        if ref_verdict is None:
             continue
-        ref_verdict = "in_air" if ref.airborne else "accurate" if ref_accurate else "moving"
         if ref_verdict != verdict:
             continue  # "shot verdict" counts it
         expected = reference_timing(reference, steamid, ref_tick, verdict, limits)
@@ -486,18 +537,310 @@ def compare_glide(frames, settled_ticks, reference, offset, limits, tallies, mis
         limit = reference_limit(current, limits)
         if f["shows_threshold"] == "1" and limit is not None and current.airborne is not None:
             word = "in_air" if current.airborne else "accurate" if drawn <= limit * THRESHOLD_SLACK else "moving"
+            if f.get("on_ground") == "-1":
+                word = "unknown"
             # A speed within the tolerance of the limit may read either way.
             near = abs(drawn - limit * THRESHOLD_SLACK) <= tolerance
             if word != f["live_state"] and not (near and f["live_state"] in ("accurate", "moving")):
                 problems.append(f"word {f['live_state']} at {drawn:.1f}, reference {word} against {limit:.1f}")
         if "distance_text" in f and f["threshold"]:
             ok, word, line = panel_text_matches(f["live_state"], f["distance_text"], f["shows_threshold"] == "1",
-                                                f["on_ground"] != "0", drawn, float(f["threshold"]))
+                                                ground_state(f["on_ground"]), drawn, float(f["threshold"]))
             if not ok:
                 problems.append(f"text {f['live_state']} '{f['distance_text']}', expected {word} '{line}'")
         tallies["glide"].add(not problems, not problems)
         if problems and len(mismatches["glide"]) < 10:
             mismatches["glide"].append(f"demo tick {demo_tick} at {fraction:.2f}: " + "; ".join(problems))
+
+
+def load_undrawn(path):
+    """hud-undrawn.csv: the ticks the game drew no frame on, with the keys the lanes show for them (G13)."""
+    rows = load_frames(path)
+    for r in rows:
+        r["tick"] = int(r["demo_tick"])
+    return rows
+
+
+def compare_undrawn(undrawn, reference, key_offset, tallies, mismatches):
+    """The keys filled in for undrawn ticks, against the reference's at the keys' own offset."""
+    missing = 0
+    for r in undrawn:
+        if r["buttons_valid"] != "1":
+            missing += 1
+            continue
+        key_tick = r["tick"] + key_offset
+        ref = reference.get(r["steamid"], key_tick)
+        if ref is None or not ref.alive:
+            continue
+        near = [x for x in window(reference, r["steamid"], key_tick, JITTER) if x is not None]
+        buttons = int(r["buttons"])
+        ok = strict = True
+        for bit in [*BUTTON_BITS.values(), FIRE_BIT]:
+            game_bit = bool(buttons & bit)
+            ok &= any(bool(x.buttons & bit) == game_bit for x in near)
+            strict &= bool(ref.buttons & bit) == game_bit
+        tallies["filled keys"].add(ok, strict)
+        if not ok and len(mismatches["filled keys"]) < 10:
+            mismatches["filled keys"].append(f"demo tick {r['tick']}: HUD keys {buttons:#x}, reference {ref.buttons:#x}")
+    return missing
+
+
+def watched_stretches(rows):
+    """The stretches of demo ticks the log watched, as the first-shot tally counts them (HudFirstShotTally::Watch):
+    frames at most WATCH_GAP_TICKS apart, not fast-forwarding. Sorted [(first, last)]."""
+    stretches = []
+    previous = None
+    for r in rows:
+        tick = r["tick"]
+        if r["skipping"] == "1":
+            previous = None
+            continue
+        if previous is not None and 0 <= tick - previous <= WATCH_GAP_TICKS and stretches:
+            stretches[-1][1] = max(stretches[-1][1], tick)
+        else:
+            stretches.append([tick, tick])
+        previous = tick
+    merged = []
+    for first, last in sorted(stretches):
+        if merged and first <= merged[-1][1] + 1:
+            merged[-1][1] = max(merged[-1][1], last)
+        else:
+            merged.append([first, last])
+    return [tuple(x) for x in merged]
+
+
+def is_watched(stretches, first, last):
+    """Every tick from first to last is in one stretch."""
+    i = bisect.bisect_right(stretches, (first, math.inf)) - 1
+    return i >= 0 and stretches[i][0] <= first and stretches[i][1] >= last
+
+
+def load_rounds(path):
+    """The reference's round starts (tools/reference -rounds): sorted server ticks."""
+    with open(path, newline="", encoding="utf-8") as handle:
+        return sorted(int(r["tick"]) for r in csv.DictReader(handle))
+
+
+def compare_rounds(rows, rounds, offset, tallies, mismatches):
+    """The HUD's round counter changes (hud-ticks.csv "round") against the reference's round starts."""
+    if not rows or "round" not in rows[0]:
+        return
+    starts = [t - offset for t in rounds]  # demo ticks
+    changes = []
+    previous = None
+    for r in rows:
+        if previous is not None and r["skipping"] == "0" and 0 <= r["tick"] - previous["tick"] <= WATCH_GAP_TICKS \
+                and previous["round"] not in ("", "-1") and r["round"] not in ("", "-1") \
+                and r["round"] != previous["round"]:
+            changes.append((previous["tick"], r["tick"]))
+        previous = r if r["skipping"] == "0" else None
+    for before, after in changes:
+        ok = any(before - ROUND_TOLERANCE <= s <= after + ROUND_TOLERANCE for s in starts)
+        tallies["round"].add(ok, any(before < s <= after for s in starts))
+        if not ok and len(mismatches["round"]) < 10:
+            mismatches["round"].append(f"HUD round changed between demo ticks {before} and {after}, no reference "
+                                       "round start there")
+    stretches = watched_stretches(rows)
+    for s in starts:
+        # Only starts the log watched across, with room either side.
+        if not is_watched(stretches, s - ROUND_TOLERANCE - 1, s + ROUND_TOLERANCE + 1):
+            continue
+        ok = any(before - ROUND_TOLERANCE <= s <= after + ROUND_TOLERANCE for before, after in changes)
+        tallies["round"].add(ok, any(before < s <= after for before, after in changes))
+        if not ok and len(mismatches["round"]) < 10:
+            mismatches["round"].append(f"reference round start at demo tick {s}, the HUD's counter didn't change")
+
+
+def load_tally_shots(path):
+    """hud-shots.csv: every shot the first-shot tally took, as it took it (G12)."""
+    rows = load_frames(path)
+    for r in rows:
+        r["tick"] = int(r["demo_tick"])
+    return rows
+
+
+def tally_records(shot_rows):
+    """What the tally keeps, per player: replays hud-shots.csv's added / replaced / duplicate decisions.
+    {steamid: [row, ...]} in tick order."""
+    kept = defaultdict(list)
+    for r in shot_rows:
+        records = kept[r["steamid"]]
+        if r["record"] == "added":
+            records.append(r)
+        elif r["record"] == "replaced":
+            near = [x for x in records if abs(x["tick"] - r["tick"]) <= 2]
+            if near:
+                records.remove(min(near, key=lambda x: abs(x["tick"] - r["tick"])))
+            records.append(r)
+    return {steamid: sorted(records, key=lambda x: x["tick"]) for steamid, records in kept.items()}
+
+
+def reference_verdicts(reference, steamid, tick, limits):
+    """The verdicts the reference allows for a shot on this server tick: the set over JITTER ticks either side, so a
+    shot next to a change may read either way. None when it can't tell (no row, no measured limit)."""
+    verdicts = {reference_shot_verdict(reference, steamid, tick + d, limits) for d in range(-JITTER, JITTER + 1)}
+    return None if None in verdicts else verdicts
+
+
+def compare_tally_shots(shot_rows, stretches, reference, shots, offset, limits, tallies, mismatches, unmeasured):
+    """Every player's shots in the first-shot tally against the reference's, in the stretches the log watched."""
+    kept = tally_records(shot_rows)
+    server_stretches = [(a + offset, b + offset) for a, b in stretches]
+
+    def inside(tick):
+        return is_watched(server_stretches, tick - SHOT_TOLERANCE, tick + SHOT_TOLERANCE)
+
+    for steamid in sorted(set(kept) | set(shots)):
+        game = []
+        for r in kept.get(steamid, []):
+            game += [r] * max(1, int(r["shots"] or 1))
+        game_ticks = [r["tick"] + offset for r in game]
+        expected = shots.get(steamid, [])
+        pairs = match_shots(game_ticks, expected)
+        paired_game = {i for i, _ in pairs}
+        paired_reference = {j for _, j in pairs}
+        same = {(i, j) for i, j in pairs if game_ticks[i] == expected[j]}
+        for j, tick in enumerate(expected):
+            ref = reference.get(steamid, tick)
+            if not inside(tick) or ref is None or not ref.alive:
+                continue
+            found = j in paired_reference
+            tallies["tally found"].add(found, any(jj == j for _, jj in same))
+            if not found and len(mismatches["tally found"]) < 10:
+                mismatches["tally found"].append(f"server tick {tick}: player {steamid}'s reference shot not in the "
+                                                 "tally")
+        for i, tick in enumerate(game_ticks):
+            if not inside(tick):
+                continue
+            real = i in paired_game
+            tallies["tally real"].add(real, any(ii == i for ii, _ in same))
+            if not real and len(mismatches["tally real"]) < 10:
+                mismatches["tally real"].append(f"server tick {tick}: player {steamid}'s tally shot "
+                                                f"({game[i]['source']}) not in the reference")
+        checked = set()
+        for i, j in pairs:
+            r = game[i]
+            if id(r) in checked or not inside(game_ticks[i]):
+                continue
+            checked.add(id(r))
+            ref_tick = expected[j]
+            ref = reference.get(steamid, ref_tick)
+            if ref is None:
+                continue
+            if r["speed"] != "":
+                near = window(reference, steamid, ref_tick, JITTER)
+                ok = speed_matches(float(r["speed"]), "networked", near)
+                tallies["tally speed"].add(ok, speed_matches(float(r["speed"]), "networked", [ref]))
+                if not ok and len(mismatches["tally speed"]) < 10:
+                    mismatches["tally speed"].append(f"server tick {ref_tick}: player {steamid}'s tally speed "
+                                                     f"{float(r['speed']):.1f} ({r['source']}), reference {ref.speed:.1f}")
+            if r["verdict"] == "unknown":
+                unmeasured["tally unknown"] = unmeasured.get("tally unknown", 0) + 1
+                continue
+            verdicts = reference_verdicts(reference, steamid, ref_tick, limits)
+            if verdicts is None:
+                unmeasured["shots"] += 1
+                continue
+            if len(verdicts) != 1:
+                continue
+            ok = r["verdict"] in verdicts
+            tallies["tally verdict"].add(ok, ok)
+            if not ok and len(mismatches["tally verdict"]) < 10:
+                mismatches["tally verdict"].append(f"server tick {ref_tick}: player {steamid}'s tally {r['verdict']} "
+                                                   f"({r['source']}), reference {verdicts.pop()} at {ref.speed:.1f}")
+
+
+def expected_bursts(reference, steamid, shot_ticks, starts, stretches, offset, limits, unknown_ticks=()):
+    """The bursts the tally should count for one player from the reference alone, in demo ticks:
+    [(first tick, round index, possible verdicts, possible "counts" values)].
+
+    A burst is shots up to BURST_GAP_TICKS apart in one round (round index: the last reference round start at or
+    before the shot). It counts when the BURST_GAP_TICKS before its first shot were watched. Where the HUD's tick may
+    differ by a tick from the reference's (a gap of exactly the burst gap, a watched stretch beginning right there),
+    either answer is allowed. unknown_ticks: demo ticks where the tally judged this player's shot "unknown" (ground
+    state or speed not known, G5): such a first shot isn't counted."""
+    bursts = []
+    previous = None
+    for server_tick in shot_ticks:
+        tick = server_tick - offset
+        round_index = bisect.bisect_right(starts, tick) - 1
+        gap = None if previous is None else tick - previous[0]
+        same_round = previous is not None and previous[1] == round_index
+        previous = (tick, round_index)
+        if same_round and gap <= BURST_GAP_TICKS - JITTER:
+            continue
+        maybe_continuation = same_round and gap <= BURST_GAP_TICKS + JITTER
+        verdicts = reference_verdicts(reference, steamid, server_tick, limits) or {"accurate", "moving", "in_air"}
+        counted = {is_watched(stretches, tick - BURST_GAP_TICKS + d, tick) for d in (-JITTER, 0, JITTER)}
+        if maybe_continuation:
+            counted.add(False)
+        if any(abs(u - tick) <= SHOT_TOLERANCE for u in unknown_ticks):
+            counted = {False}
+        bursts.append((tick, round_index, verdicts, counted))
+    return bursts
+
+
+def compare_first_shots(rows, reference, shots, rounds, offset, limits, tallies, mismatches, shot_rows=None):
+    """The panel's first-shot count (hud-ticks.csv round_* / demo_* / partial_round) against what the reference's
+    shots, verdicts and round starts give for the watched stretches, on each tick of the log. shot_rows: hud-shots.csv,
+    for the shots the tally judged unknown."""
+    if not rows or "round_total" not in rows[0]:
+        return
+    starts = [t - offset for t in rounds]
+    stretches = watched_stretches(rows)
+    unknown = defaultdict(list)
+    for steamid, records in tally_records(shot_rows or []).items():
+        unknown[steamid] = [r["tick"] for r in records if r["verdict"] == "unknown"]
+    cache = {}
+    for r in rows:
+        if r["paused"] != "0" or r["skipping"] != "0" or r["alive"] != "1" or r["shows_threshold"] != "1":
+            continue
+        steamid, tick = r["steamid"], r["tick"]
+        if steamid not in cache:
+            cache[steamid] = expected_bursts(reference, steamid, shots.get(steamid, []), starts, stretches, offset,
+                                             limits, unknown[steamid])
+        bursts = cache[steamid]
+        round_index = bisect.bisect_right(starts, tick) - 1
+        # Too close to a shot or a round start to say which side of it the tick is.
+        if any(abs(b[0] - tick) <= SHOT_TOLERANCE for b in bursts) or                 any(abs(s - tick) <= ROUND_TOLERANCE for s in starts):
+            continue
+        low = {"round_total": 0, "round_accurate": 0, "demo_total": 0, "demo_accurate": 0}
+        high = dict(low)
+        for first, b_round, verdicts, counted in bursts:
+            if first > tick:
+                break
+            if True not in counted:
+                continue
+            certain = counted == {True}
+            accurate_low = certain and verdicts == {"accurate"}
+            accurate_high = "accurate" in verdicts
+            scopes = ["demo"] + (["round"] if b_round == round_index else [])
+            for scope in scopes:
+                low[f"{scope}_total"] += certain
+                high[f"{scope}_total"] += 1
+                low[f"{scope}_accurate"] += accurate_low
+                high[f"{scope}_accurate"] += accurate_high
+        problems = [f"{name} {r[name]} not in {low[name]}-{high[name]}" for name in low
+                    if not low[name] <= int(r[name]) <= high[name]]
+        # Not partial when the round's start was watched across and everything since, or everything since a tick
+        # of its freeze time, when nobody can shoot (a seek to the round start lands there).
+        if round_index >= 0 and r["round"] not in ("", "-1"):
+            start = starts[round_index]
+            complete = {is_watched(stretches, start - 1 + d, tick) for d in (-ROUND_TOLERANCE, ROUND_TOLERANCE)}
+            i = bisect.bisect_right(stretches, (tick, math.inf)) - 1
+            if i >= 0 and stretches[i][0] >= start and stretches[i][1] >= tick:
+                first = stretches[i][0]
+                freeze = [reference.get(steamid, first + offset + d) for d in (0, ROUND_TOLERANCE)]
+                if all(x is not None and x.freezetime for x in freeze):
+                    complete = {True}
+                elif any(x is not None and x.freezetime for x in freeze):
+                    complete = {True, False}
+            if len(complete) == 1 and (r["partial_round"] == "1") == complete.pop():
+                problems.append(f"partial_round {r['partial_round']}")
+        ok = not problems
+        tallies["first shots"].add(ok, ok)
+        if not ok and len(mismatches["first shots"]) < 10:
+            mismatches["first shots"].append(f"demo tick {tick}: " + ", ".join(problems))
 
 
 def match_shots(game_ticks, reference_ticks):
@@ -575,14 +918,17 @@ def compare_shots(shot_rows, eligible_ticks, reference, shots, tallies, mismatch
                 continue
             around = [x for x in window(reference, steamid, ref_tick, JITTER) if x is not None]
             if limits is not None:
-                if any(reference_limit(x, limits) is None for x in around):
+                verdicts = reference_verdicts(reference, steamid, ref_tick, limits)
+                if verdicts is None:
                     unmeasured["shots"] += 1
                     continue
-                verdicts = {reference_verdict(x, reference_limit(x, limits)) for x in around}
-                threshold = reference_limit(ref, limits)
+                threshold = reference_shot_limit(reference, steamid, ref_tick, limits)
             else:
                 verdicts = {reference_verdict(x, threshold) for x in around}
             if len(verdicts) != 1:
+                continue
+            if verdict == "unknown":
+                unmeasured["unknown"] += 1
                 continue
             tallies["shot verdict"].add(verdict in verdicts, verdict == reference_verdict(ref, threshold))
             if verdict not in verdicts and len(mismatches["shot verdict"]) < 10:
@@ -597,7 +943,7 @@ def compare(rows, reference, offset, key_offset, shots=None, limits=None):
     reference's own thresholds (load_limits); None judges the reference with the HUD's threshold and skips the limit
     check."""
     tallies = {name: Tally() for name in CHECKS}
-    unmeasured = {"ticks": 0, "shots": 0}
+    unmeasured = {"ticks": 0, "shots": 0, "unknown": 0}
     scope = Tally()
     spikes = []
     mismatches = defaultdict(list)
@@ -614,16 +960,21 @@ def compare(rows, reference, offset, key_offset, shots=None, limits=None):
         # Shots before the reference-row test: the parser now and then reads two ticks in one frame and has no row
         # for the first, and a shot the HUD shows on that tick still has its partner a tick away.
         limit = number(r["threshold"])
+        # The limit the tick's shots were judged by: the tick before's (shot_threshold, logs since 4 Nov 2026).
+        shot_limit = number(r["shot_threshold"]) if "shot_threshold" in r else \
+            (limit if r["shows_threshold"] == "1" else None)
         if has_shots and r["shows_threshold"] == "1" and limit is not None:
             eligible_ticks[steamid][tick] = limit
+        if has_shots and shot_limit is not None:
+            eligible_ticks[steamid].setdefault(tick, shot_limit)
             for _ in range(int(r["shots"] or 0)):
-                shot_rows[steamid].append((tick, r["shot_verdict"], limit))
+                shot_rows[steamid].append((tick, r["shot_verdict"], shot_limit))
 
         if "live_state" in r and r["live_state"] and limit is not None:
             # At full speed the panel draws the tick's own speed; the per-frame blend is the glide check's.
             if float(r["timescale"] or 1) > 0.5:
                 ok, word, line = panel_text_matches(r["live_state"], r["distance_text"], r["shows_threshold"] == "1",
-                                                    r["on_ground"] != "0", float(r["speed"]), limit)
+                                                    ground_state(r["on_ground"]), float(r["speed"]), limit)
                 tallies["panel text"].add(ok, ok)
                 if not ok and len(mismatches["panel text"]) < 10:
                     mismatches["panel text"].append(f"tick {r['tick']}: HUD {r['live_state']} '{r['distance_text']}', "
@@ -646,6 +997,9 @@ def compare(rows, reference, offset, key_offset, shots=None, limits=None):
                 mismatches["speed"].append(f"tick {r['tick']}: HUD {game_speed:.1f} ({source}), reference {ref.speed:.1f}")
         if game_speed > SPIKE_SPEED:
             spikes.append(r["tick"])
+
+        if r["shows_threshold"] == "1" and r.get("on_ground") == "-1":
+            unmeasured["unknown ticks"] = unmeasured.get("unknown ticks", 0) + 1
 
         if r["shows_threshold"] == "1" and limit is not None and limits is not None:
             # The HUD's threshold against the reference's, away from weapon and scope switches.
@@ -770,6 +1124,10 @@ def check_lines(tallies, leads, spikes, scope, unmeasured=None):
     if unmeasured is not None:
         lines.append(f"  {'unmeasured':<13} {'info':<7} {unmeasured['ticks']} ticks and {unmeasured['shots']} shots "
                      "not checked: no measured max speed for the weapon")
+        if unmeasured.get("unknown") or unmeasured.get("unknown ticks") or unmeasured.get("tally unknown"):
+            lines.append(f"  {'unknown':<13} {'info':<7} {unmeasured.get('unknown ticks', 0)} ticks, "
+                         f"{unmeasured.get('unknown', 0)} shots and {unmeasured.get('tally unknown', 0)} tally shots "
+                         "with the ground state or speed unknown, not in the verdict checks")
 
     failed |= bool(spikes)
     lines.append(f"  {'spikes':<13} {'PASS' if not spikes else 'FAIL':<7} {len(spikes)} ticks above "
@@ -786,16 +1144,26 @@ def main(argv=None):
     parser.add_argument("--json", type=Path, help="also write the results here")
     parser.add_argument("--limits", type=Path, default=DEFAULT_LIMITS,
                         help="measured max speeds (tools/measure_weapon_speeds.py --json)")
+    parser.add_argument("--rounds", type=Path, help="the reference's round starts (tools/reference -rounds)")
     args = parser.parse_args(argv)
     limits = load_limits(args.limits)
 
     games = [(path, load_game(path)) for path in args.game]
+    tally_shots = {}
     wanted = {}
-    for _, rows in games:
+    for path, rows in games:
         mark_settled(rows)
         for r in rows:
             low, high = wanted.get(r["steamid"], (r["tick"], r["tick"]))
             wanted[r["steamid"]] = (min(low, r["tick"]), max(high, r["tick"]))
+        # Every player's shots (G12): their reference rows over the log's ticks too.
+        shots_path = path.with_name(path.stem + ".shots.csv")
+        if shots_path.exists() and rows:
+            tally_shots[path] = load_tally_shots(shots_path)
+            first, last = rows[0]["tick"], max(r["tick"] for r in rows)
+            for steamid in {r["steamid"] for r in tally_shots[path]} - {"0"}:
+                low, high = wanted.get(steamid, (first, last))
+                wanted[steamid] = (min(low, first), max(high, last))
     margin = MAX_OFFSET + MAX_KEY_SHIFT + ALIVE_TICKS + JITTER + 3
     wanted = {steamid: (low - margin, high + margin) for steamid, (low, high) in wanted.items()}
     reference = Reference.load(args.reference, wanted)
@@ -805,9 +1173,10 @@ def main(argv=None):
         print(f"Reference shots: {sum(len(t) for t in shots.values())} in range, from "
               f"{'weapon_fire game events' if source == 'game_event' else 'm_fLastShotTime changes'}")
 
+    rounds = load_rounds(args.rounds) if args.rounds else None
     totals = {name: Tally() for name in CHECKS}
     total_scope = Tally()
-    total_unmeasured = {"ticks": 0, "shots": 0}
+    total_unmeasured = defaultdict(int)
     leads, spikes, summaries, with_data = [], [], [], 0
     for path, rows in games:
         if args.offset is not None:
@@ -827,6 +1196,18 @@ def main(argv=None):
             settled = {r["tick"] for r in rows if r["settled"]}
             compare_glide(load_frames(frames_path), settled, reference, offset, limits, result["tallies"],
                           result["mismatches"])
+        undrawn_path = path.with_name(path.stem + ".undrawn.csv")
+        if undrawn_path.exists() and key_offset is not None:
+            result["unmeasured"]["undrawn without keys"] = compare_undrawn(
+                load_undrawn(undrawn_path), reference, key_offset, result["tallies"], result["mismatches"])
+        if rounds is not None:
+            compare_rounds(rows, rounds, offset, result["tallies"], result["mismatches"])
+        if path in tally_shots and shots is not None:
+            compare_tally_shots(tally_shots[path], watched_stretches(rows), reference, shots, offset, limits,
+                                result["tallies"], result["mismatches"], result["unmeasured"])
+        if rounds is not None and shots is not None:
+            compare_first_shots(rows, reference, shots, rounds, offset, limits, result["tallies"], result["mismatches"],
+                                tally_shots.get(path))
         verdict, lines = check_lines(result["tallies"], [lead], result["spikes"], result["scope"],
                                      result["unmeasured"])
         print(f"{path}: {len(rows)} rows, {result['eligible']} eligible, server tick = demo tick {offset:+d} "
@@ -858,7 +1239,7 @@ def main(argv=None):
     if args.json:
         args.json.write_text(json.dumps({
             "reference": str(args.reference), "limits": str(args.limits), "verdict": verdict, "files": summaries,
-            "unmeasured": total_unmeasured,
+            "unmeasured": dict(total_unmeasured),
             "totals": {name: {"share": t.share(), "strict": t.strict_share(), "total": t.total, "target": CHECKS[name]}
                        for name, t in totals.items()},
         }, indent=2) + "\n", encoding="utf-8")

@@ -2,7 +2,7 @@
 
 What each thing on the panel means, where the HUD gets it, what checks it, and how close it has to be. [validation.md](validation.md) has how the checks run and their results; this page says what they should prove.
 
-**Status, 3 Nov 2026:** first version, written from the code at `64e49fb`. 15 things on the panel. 11 are checked against an independent source, 1 for consistency only, and 3 aren't checked at all. The limit, state word, shot verdict and shot timing share one assumption with the HUD, the 0.34 (G2). The gaps are listed at the end, each with how to close it. G1, G3, G4, G10 and G14 are closed.
+**Status, 4 Nov 2026:** first version written from the code at `64e49fb`, kept up to date since. 15 things on the panel. 12 are checked against an independent source, 1 for consistency only, and 2 aren't checked at all. The limit, state word, shot verdict, shot timing and first shots share one assumption with the HUD, the 0.34 (G2). The gaps are listed at the end, each with how to close it. G1, G3, G4, G5, G10, G12, G13 and G14 are closed; G15 is new.
 
 ## Rules
 
@@ -27,10 +27,10 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 | 8 | Speed graph | As 4, per tick | Independent, drawing not checked |
 | 9 | Key lanes (W, A, S, D, WALK, DUCK) and the keyboard row | Reference user commands | Independent |
 | 10 | Shot markers | Reference `weapon_fire` events | Independent |
-| 11 | Shot verdict (ACCURATE, MOVING, IN AIR) | Reference speed against its own limit | Independent; 0.34 shared (G2, G6) |
+| 11 | Shot verdict (ACCURATE, MOVING, IN AIR, UNKNOWN) | Reference speed against its own limit of the tick before | Independent; 0.34 shared (G2, G6) |
 | 12 | Shot timing ("stopped 47 ms before", "31 ms too early") | Worked out from the reference's own speed, limit and ground flag | Independent; 0.34 shared (G2) |
 | 13 | Shot details (speed at the shot, "1st of 4", "1.2 s ago") | Nothing | **Not checked** |
-| 14 | First shots ("7/10", 70%, the 12 squares) | Nothing | **Not checked** (G12) |
+| 14 | First shots ("3/4 round · 21/30 demo", "partial", the 12 squares) | Reference shots, verdicts and round starts, over the stretches watched | Independent; 0.34 shared (G2) |
 | 15 | Slow-motion glide (speed between two ticks) | Reference speeds of the two ticks, per frame | Independent |
 
 ## Each value
@@ -69,7 +69,8 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 - **Source:** the ground flag is `m_hGroundEntity` being set. The speed rule is `HudZoneFor` in [`hud_panel_model.cpp`](../plugin/cs2-server-plugin/hud_panel_model.cpp), with a 0.2% slack for crouch-walking (finding 10).
 - **Tolerance:** at least 99.5% agreement, ignoring 1 tick either side of a crossing, jump or landing.
 - **Checked:** the reference's speed and ground flag, against the reference's own limit (3).
-- **Open:** a player on a ladder should have no ground entity, so would read IN AIR; not yet seen in a log (G7). An unknown ground flag counts as on the ground (G5).
+- **Unknown:** when the ground flag can't be read (a field a CS2 update renamed), the word reads UNKNOWN in grey, the line "ground state unknown", and shots get the verdict UNKNOWN, with no timing, left out of the first-shot count (G5, closed). Checked in game with the flag forced unknown (`validate.ps1 -ForceGroundUnknown`).
+- **Open:** a player on a ladder should have no ground entity, so would read IN AIR; not yet seen in a log (G7).
 
 ### 6. Distance to the limit
 
@@ -88,7 +89,7 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 - **Means:** the keys of the user command the server ran on the tick shown.
 - **Source:** each command kept by its `server_tick_executed` ([`hud_keys.cpp`](../plugin/cs2-server-plugin/hud_keys.cpp), finding 1).
 - **Tolerance:** at least 99% per key for W, A, S, D, crouch, walk and jump; fire at least 95%. Keys from the same tick as the speed, within 1 tick.
-- **Open:** a tick the game drew no frame on keeps the previous tick's keys in the lanes, for a few ticks. At 35 fps that was about every other tick; at the test copy's 135 fps and up, it's rare (G13).
+- **Undrawn ticks:** a tick the game drew no frame on gets its keys from the decoder, which keeps each player's last 64 ticks, and a faint mark under the graph; its speed was never read, so the curve passes over it (G13, closed). Checked as "filled keys": 100% of 4,355 such ticks at 4x. Only when the decoder has nothing for that tick do the lanes hold the keys before, for up to 4 ticks.
 
 ### 10. Shots
 
@@ -100,7 +101,7 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 ### 11. Shot verdict
 
 - **Means:** today, "fired on the ground at or below the limit". That's accurate **speed**, not an accurate **shot**: it leaves out recoil not yet recovered, the penalty after landing (`m_fAccuracyPenalty`), and standing against crouching (G6).
-- **Source:** the same rule as 5, at the shot's tick.
+- **Source:** the same rule as 5: the speed and ground state at the shot's tick, the limit of the tick before. That's the weapon and scope the shot was fired with: snipers drop the scope on the tick they fire, and a player can switch weapons on it (validation.md, finding 17).
 - **Tolerance:** at least 99% of paired shots, ignoring shots 1 tick from a change.
 - **Checked:** against the reference's own limit (3). The ignored shots are the close counter-strafes the HUD is for (G9).
 
@@ -120,8 +121,11 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 
 ### 14. First shots
 
-- **Means:** accurate first shots out of all bursts, and the last 12 bursts' verdicts.
-- **Scope:** since the last seek or change of player, not the whole match (G12).
+- **Means:** the spectated player's accurate first shots out of all their bursts: this round ("3/4 round"), then the demo so far ("21/30 demo"), and the verdicts of their last 12 bursts.
+- **Source:** [`hud_tally.h`](../plugin/cs2-server-plugin/hud_tally.h). Every player's shots are kept for the whole demo, the spectated one's from the shot row and everyone else's read at each network update, so switching players or seeking back keeps them, and a shot watched twice counts once. Rounds come from the game rules' `m_nRoundStartCount`. A burst counts only when the 250 ms before its first shot were watched. Counts go up to the tick shown.
+- **"partial":** part of the round up to the tick shown wasn't watched (a seek past it, fast-forward), so bursts may be missing. Watching from the round's start, or from inside its freeze time, is complete.
+- **Checked:** "first shots" (validation.md), and every player's shots through "tally found", "tally real", "tally verdict" and "tally speed"; the round counter through "round".
+- **Open:** at fast playback the shots behind the count are judged on the wrong tick (G15).
 
 ### 15. Slow-motion glide
 
@@ -138,15 +142,16 @@ Ordered by how much they could hide. "Offline" means it doesn't need CS2.
 | G2 | 0.34, 0.95 and "horizontal speed" are CS:GO values, never checked in CS2. Same for the sub-tick question: is spread judged at the tick or at the shot's moment within it? | Ground-truth session: a dedicated server logging the game's spread at each shot, while recording a demo | Dedicated server |
 | G3 | ~~Shot timing isn't logged or checked~~ | **Closed 3 Nov 2026.** Logged and checked; found and fixed every burst being a tick off (finding 13). Left: frame rates well under 64 fps | Done |
 | G4 | ~~The slow-motion glide isn't logged, and its check predates it~~ | **Closed 3 Nov 2026.** Per-frame log and the "glide" check, 100% at 0.1x | Done |
-| G5 | An unknown ground flag counts as on the ground, so a field broken by a CS2 update silently judges airborne shots on speed | Show the verdict as unknown, and say so on the panel | Decision, then offline |
+| G5 | ~~An unknown ground flag counts as on the ground~~ | **Closed 4 Nov 2026.** The word, line and verdicts say UNKNOWN; checked in game with the flag forced unknown | Done |
 | G6 | The verdict judges speed only | Decide: rename it ("speed OK"), or also use `m_fAccuracyPenalty` and recoil recovery, checked against G2's spread | Decision |
 | G7 | Ladders read as IN AIR | Find ladder ticks in the corpus (move type in the reference); decide what to show | Offline |
 | G8 | Shots and verdicts are covered for few weapons and situations | A coverage table from the reference: ticks and shots per weapon, mode and situation, flagging thin ones | Offline |
 | G9 | Ticks and shots next to a crossing are left out of the checks | Score them separately, at the same-tick standard | Offline |
 | G10 | ~~The accuracy rule and the timing text each have two implementations~~ | **Closed 3 Nov 2026.** The word, its colour and the graph's colour use `HudIsAccurateSpeed` like the shot verdicts (`HudLiveStateFor`); the graph's label uses the shot row's formatter | Done |
 | G11 | What's drawn isn't checked | Reference images of [`tools/hud_preview`](../tools/hud_preview) for fixed frames, compared in CI | Offline |
-| G12 | First shots resets on every seek and player change | Decide what it should count, then say it on the panel | Decision |
-| G13 | Key lanes fill ticks without a frame with the previous tick's keys | Show such ticks as a gap, or log that they were filled | Decision |
+| G12 | ~~First shots resets on every seek and player change~~ | **Closed 4 Nov 2026.** Per round and per player, with the demo so far and "partial"; checked against the reference's shots, verdicts and round starts. Found findings 15 to 17 on the way | Done |
+| G13 | ~~Key lanes fill ticks without a frame with the previous tick's keys~~ | **Closed 4 Nov 2026.** Their keys come from the decoder, marked under the graph, logged and checked ("filled keys") | Done |
 | G14 | ~~"at the limit" can show next to MOVING~~ | **Closed 3 Nov 2026.** The line follows the word: "just over limit" when moving under a unit over | Done |
+| G15 | Above 1x (and likely below 64 fps), a frame spans several ticks: a shot takes the frame's tick and speed, up to 3 ticks late. At 4x: shot timing 74%, tally speed 71%, one wrong verdict in 100, and the first-shot count off from there | Take the shot's tick from `m_fLastShotTime`; judge it by that tick's speed where the HUD read it, else say unknown. Then re-run at 2x and 4x | Code, then a short in-game run |
 
 Also: runs before 3 Nov 2026, 21:00 had a log row for only about half the ticks, because CS2 slept while unfocused (validation.md, Eligible ticks). The test bench now turns that sleep off, and runs log every tick.

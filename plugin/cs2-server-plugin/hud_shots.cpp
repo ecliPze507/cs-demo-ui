@@ -5,13 +5,18 @@
 
 #include "hud_weapon.h"
 
-int HudShotDetector::Update(int demoTick, int pawnIndex, uint32_t weapon, int clip) {
+int HudShotDetector::Update(int demoTick, int pawnIndex, uint32_t weapon, int clip, bool hasLastShotTime,
+                            float lastShotTime) {
     bool isContinuous = hasBaseline_ && pawnIndex == pawnIndex_ && weapon == weapon_ && demoTick >= tick_ &&
                         demoTick - tick_ <= kHudMaxShotUpdateTicks;
     int shots = 0;
     if (isContinuous && clip >= 0 && clip < clip_ && clip_ - clip <= kHudMaxShotsPerUpdate) {
         shots = clip_ - clip;
+    } else if (isContinuous && clip > clip_ && hasLastShotTime && hasLastShotTime_ && lastShotTime != lastShotTime_) {
+        shots = 1;  // a reload that ended in a shot
     }
+    hasLastShotTime_ = hasLastShotTime;
+    lastShotTime_ = lastShotTime;
 
     // Weapons without a magazine (knives, grenades) report -1: nothing to follow.
     hasBaseline_ = clip >= 0;
@@ -26,8 +31,11 @@ void HudShotDetector::Reset() {
     hasBaseline_ = false;
 }
 
-HudShotVerdict HudShotVerdictFor(float speed, float threshold, bool isOnGround) {
-    if (!isOnGround) {
+HudShotVerdict HudShotVerdictFor(float speed, float threshold, int isOnGround) {
+    if (isOnGround < 0) {
+        return HudShotVerdict::Unknown;
+    }
+    if (isOnGround == 0) {
         return HudShotVerdict::InAir;
     }
     return HudIsAccurateSpeed(speed, threshold) ? HudShotVerdict::Accurate : HudShotVerdict::Moving;
@@ -41,23 +49,35 @@ const char* HudShotVerdictName(HudShotVerdict verdict) {
             return "moving";
         case HudShotVerdict::InAir:
             return "in_air";
+        case HudShotVerdict::Unknown:
+            return "unknown";
     }
     return "";
 }
 
-void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThreshold, bool isOnGround, int shots) {
+void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThreshold, int isOnGround, int shots) {
+    Update(tick, speed, threshold, hasThreshold, isOnGround, shots, {hasThreshold, threshold});
+}
+
+void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThreshold, int isOnGround, int shots,
+                            HudShotLimit shotLimit) {
     if (tick != lastTick_) {
-        bool isAccurate = hasThreshold && isOnGround && HudIsAccurateSpeed(speed, threshold);
+        bool isGroundUnknown = hasThreshold && isOnGround < 0;
+        bool isAccurate = hasThreshold && isOnGround > 0 && HudIsAccurateSpeed(speed, threshold);
         if (!isAccurate) {
             accurateSinceTick_ = -1;
         } else if (accurateSinceTick_ == -1) {
             accurateSinceTick_ = tick;
-            isAccurateSinceKnown_ = lastTick_ != -1;
+            // After a tick of unknown ground state, the stretch may have begun earlier.
+            isAccurateSinceKnown_ = lastTick_ != -1 && !wasGroundUnknown_;
         }
+        wasGroundUnknown_ = isGroundUnknown;
 
         if (summary_.hasShot && summary_.verdict != HudShotVerdict::Accurate &&
             summary_.ticksUntilAccurate == kHudTimingPending) {
-            if (isAccurate) {
+            if (isGroundUnknown) {
+                summary_.ticksUntilAccurate = kHudTimingUnknown;
+            } else if (isAccurate) {
                 summary_.ticksUntilAccurate = tick - summary_.tick;
             } else if (tick - summary_.tick > kHudLateStopTicks) {
                 summary_.ticksUntilAccurate = kHudKeptMoving;
@@ -66,11 +86,11 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
         lastTick_ = tick;
     }
 
-    if (shots <= 0 || !hasThreshold) {
+    if (shots <= 0 || !shotLimit.hasThreshold) {
         return;
     }
 
-    HudShotVerdict verdict = HudShotVerdictFor(speed, threshold, isOnGround);
+    HudShotVerdict verdict = HudShotVerdictFor(speed, shotLimit.threshold, isOnGround);
     for (int i = 0; i < shots; i++) {
         int index = (markerStart_ + markerCount_) % kHudShotMarkers;
         if (markerCount_ < kHudShotMarkers) {
@@ -88,21 +108,17 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
         return;
     }
 
-    bursts_[burstCount_ % kHudBurstHistory] = verdict;
-    burstCount_++;
-    if (verdict == HudShotVerdict::Accurate) {
-        accurateBurstCount_++;
-    }
-
     summary_ = HudShotSummary();
     summary_.hasShot = true;
     summary_.tick = tick;
     summary_.speed = speed;
-    summary_.threshold = threshold;
+    summary_.threshold = shotLimit.threshold;
     summary_.verdict = verdict;
     summary_.burstShots = shots;
     if (verdict == HudShotVerdict::Accurate) {
         summary_.ticksAccurateBefore = isAccurateSinceKnown_ ? tick - accurateSinceTick_ : -1;
+    } else if (verdict == HudShotVerdict::Unknown) {
+        summary_.ticksUntilAccurate = kHudTimingUnknown;
     } else {
         summary_.ticksUntilAccurate = kHudTimingPending;
     }
@@ -116,17 +132,12 @@ const HudShotMarker& HudShotTracker::Marker(int i) const {
     return markers_[(markerStart_ + i) % kHudShotMarkers];
 }
 
-HudShotVerdict HudShotTracker::RecentBurst(int i) const {
-    int first = burstCount_ - RecentBurstCount();
-    return bursts_[(first + i) % kHudBurstHistory];
-}
-
 void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char* out, size_t size) {
     if (size == 0) {
         return;
     }
     out[0] = '\0';
-    if (!summary.hasShot) {
+    if (!summary.hasShot || summary.verdict == HudShotVerdict::Unknown) {
         return;
     }
 

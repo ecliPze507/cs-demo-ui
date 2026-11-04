@@ -26,6 +26,7 @@
 #include "hud_panel.h"
 #include "hud_panel_model.h"
 #include "hud_shots.h"
+#include "hud_tally.h"
 #include "hud_velocity.h"
 #include "hud_weapon.h"
 #include "imgui.h"
@@ -59,8 +60,9 @@ struct Row {
     bool isScoped = false;
     uint64_t buttons = 0;
     bool hasButtons = false;
-    bool isOnGround = true;
+    int isOnGround = 1;  // -1 unknown
     int shots = 0;
+    int round = -1;  // the game's round counter, when the log has it
 };
 
 std::vector<std::string> Split(const std::string& line) {
@@ -131,8 +133,11 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
         row.isScoped = get("is_scoped") == "1";
         row.buttons = strtoull(get("buttons").c_str(), nullptr, 10);
         row.hasButtons = get("buttons_valid") == "1";
-        row.isOnGround = get("on_ground") != "0";
+        row.isOnGround = get("on_ground") == "0" ? 0 : get("on_ground") == "-1" ? -1 : 1;
         row.shots = atoi(get("shots").c_str());
+        if (column.find("round") != column.end()) {
+            row.round = atoi(get("round").c_str());
+        }
         rows->push_back(row);
     }
     return !rows->empty();
@@ -143,6 +148,7 @@ struct Publisher {
     bool isInputHidden = false;  // --no-input: as if the demo had no key data
     HudPanelFrame frame;
     HudShotTracker tracker;
+    HudFirstShotTally tally;  // the spectated player's shots only: the log has no one else's
     int lastTick = -1;
     unsigned long long steamId = 0;
     int pawn = 0;
@@ -167,7 +173,9 @@ struct Publisher {
         if (isSeek) {
             frame.history.Clear();
             tracker.Clear();
+            tally.Break();
         }
+        tally.Watch(row.tick, row.round);
 
         frame.hasPlayer = row.hasPlayer;
         if (!row.hasPlayer) {
@@ -201,6 +209,11 @@ struct Publisher {
                            row.isOnGround, HudIsAccurateSpeed(row.speed, row.threshold));
         tracker.Update(row.tick, row.speed, row.threshold, frame.showsThreshold, row.isOnGround, row.shots);
         frame.shots = tracker;
+        if (row.shots > 0 && frame.showsThreshold) {
+            tally.Record(row.steamId, row.tick, row.round, HudShotVerdictFor(row.speed, row.threshold, row.isOnGround),
+                         true);
+        }
+        frame.firstShots = tally.Count(row.steamId, row.tick, row.round, false);
         frame.tickInterval = 1.f / 64.f;
         HudPublishPanelFrame(frame);
     }

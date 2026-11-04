@@ -71,6 +71,7 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_keyboard.cpp" />
     <!-- Shot feedback: shots from the magazine, their verdict and timing. -->
     <ClCompile Include="hud_shots.cpp" />
+    <ClCompile Include="hud_tally.cpp" />
     <ClCompile Include="hud_memory_probe.cpp" />
     <!-- Launcher session (M5): the plugin removes only the launcher's gameinfo.gi line. -->
     <ClCompile Include="hud_gameinfo.cpp" />

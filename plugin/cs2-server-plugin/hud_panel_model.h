@@ -37,10 +37,12 @@ enum class HudLiveState : uint8_t {
     InAir,
     Accurate,  // on the ground, HudIsAccurateSpeed
     Moving,
+    Unknown,   // a gun, but the ground state couldn't be read (measurement spec G5)
 };
 
-HudLiveState HudLiveStateFor(bool hasPlayer, bool showsThreshold, bool isOnGround, float speed, float threshold);
-// "no_player", "no_limit", "in_air", "accurate", "moving", for the logs.
+// isOnGround: 1, 0, or -1 unknown.
+HudLiveState HudLiveStateFor(bool hasPlayer, bool showsThreshold, int isOnGround, float speed, float threshold);
+// "no_player", "no_limit", "in_air", "accurate", "moving", "unknown", for the logs.
 const char* HudLiveStateName(HudLiveState state);
 
 // A speed or limit as the panel prints it: whole units, rounded to the nearest.
@@ -66,15 +68,19 @@ struct HudHistorySample {
     float fraction;   // of the max speed at that tick, for the color
     bool hasZone;     // false for weapons without a threshold
     bool hasButtons;  // the key decoder had this player's buttons at that tick
-    bool isOnGround;
+    int8_t isOnGround;  // 1, 0, or -1 unknown
     uint64_t buttons;  // InputBitMask_t, for the panel's key lanes
     bool isAccurate;   // HudIsAccurateSpeed at that tick, for the curve's color
+    // False for a tick the game drew no frame on (measurement spec G13): only its keys are known, from the decoder.
+    bool isDrawn;
 };
 
 class HudSpeedHistory {
 public:
     void Push(int tick, float speed, float fraction, bool hasZone, uint64_t buttons = 0, bool hasButtons = false,
-              bool isOnGround = true, bool isAccurate = false);
+              int isOnGround = 1, bool isAccurate = false);
+    // A tick the game drew no frame on, before the next drawn one: its keys, no speed.
+    void PushUndrawn(int tick, uint64_t buttons, bool hasButtons);
     void Clear();
 
     bool IsEmpty() const { return newestTick_ < 0; }
@@ -83,6 +89,8 @@ public:
     const HudHistorySample* At(int tick) const;
 
 private:
+    void Store(const HudHistorySample& sample);
+
     HudHistorySample samples_[kHudHistoryTicks] = {};
     bool isFilled_[kHudHistoryTicks] = {};
     int newestTick_ = -1;

@@ -42,6 +42,35 @@ TEST_CASE("Detector: no magazine, nothing to follow") {
     CHECK(detector.Update(104, 5, 0x1234, 0) == 0);
 }
 
+TEST_CASE("Detector: a shot on the tick a reload ends counts, by the last shot time") {
+    HudShotDetector detector;
+    CHECK(detector.Update(100, 5, 0x1234, 1, true, 10.f) == 0);
+    CHECK(detector.Update(101, 5, 0x1234, 0, true, 11.f) == 1);
+    // Reloaded and fired in one update: the magazine goes up, the last shot time moves.
+    CHECK(detector.Update(102, 5, 0x1234, 4, true, 12.f) == 1);
+    // A plain reload: up, the time stays.
+    CHECK(detector.Update(103, 5, 0x1234, 3, true, 13.f) == 1);
+    CHECK(detector.Update(104, 5, 0x1234, 5, true, 13.f) == 0);
+    // Without the field, the magazine alone counts.
+    CHECK(detector.Update(105, 5, 0x1234, 4) == 1);
+    CHECK(detector.Update(106, 5, 0x1234, 5) == 0);
+    // After a switch of weapon, no baseline to compare with.
+    CHECK(detector.Update(107, 5, 0x9999, 30, true, 20.f) == 0);
+}
+
+TEST_CASE("Detector: the weapon put away can be read once more on a switch") {
+    HudShotDetector detector;
+    CHECK_FALSE(detector.IsFollowing(5));
+    detector.Update(100, 5, 0x1234, 30);
+    CHECK(detector.IsFollowing(5));
+    CHECK_FALSE(detector.IsFollowing(6));
+    CHECK(detector.Weapon() == 0x1234);
+    // Fired and switched to a grenade on the same tick: the rifle's magazine went down, then the grenade takes over.
+    CHECK(detector.Update(101, 5, detector.Weapon(), 29) == 1);
+    CHECK(detector.Update(101, 5, 0x5678, -1) == 0);
+    CHECK_FALSE(detector.IsFollowing(5));  // grenades have no magazine
+}
+
 TEST_CASE("Verdict: in air first, then the threshold (at or below is accurate)") {
     CHECK(HudShotVerdictFor(10.f, 73.1f, true) == HudShotVerdict::Accurate);
     CHECK(HudShotVerdictFor(73.1f, 73.1f, true) == HudShotVerdict::Accurate);
@@ -52,6 +81,8 @@ TEST_CASE("Verdict: in air first, then the threshold (at or below is accurate)")
     CHECK(HudShotVerdictFor(0.f, 73.1f, false) == HudShotVerdict::InAir);
     CHECK(std::string(HudShotVerdictName(HudShotVerdict::InAir)) == "in_air");
 }
+
+static std::string Timing(const HudShotSummary& summary);
 
 // Feeds one tick per call; shots on the last tick.
 static void Run(HudShotTracker& tracker, int firstTick, int lastTick, float speed, bool isOnGround = true) {
@@ -160,36 +191,38 @@ TEST_CASE("Tracker: keeps the newest markers, Clear forgets everything") {
     CHECK_FALSE(tracker.Summary().hasShot);
 }
 
-TEST_CASE("Tracker: counts bursts by their first shot and keeps the latest verdicts") {
-    HudShotTracker tracker;
-    CHECK(tracker.BurstCount() == 0);
-    CHECK(tracker.RecentBurstCount() == 0);
-    // Accurate first shot, then a moving shot in the same burst: still one accurate burst.
-    tracker.Update(10, 0.f, 70.f, true, true, 1);
-    tracker.Update(16, 120.f, 70.f, true, true, 1);
-    CHECK(tracker.BurstCount() == 1);
-    CHECK(tracker.AccurateBurstCount() == 1);
-    // A moving burst and an airborne one.
-    tracker.Update(100, 150.f, 70.f, true, true, 1);
-    tracker.Update(200, 0.f, 70.f, true, false, 1);
-    CHECK(tracker.BurstCount() == 3);
-    CHECK(tracker.AccurateBurstCount() == 1);
-    REQUIRE(tracker.RecentBurstCount() == 3);
-    CHECK(tracker.RecentBurst(0) == HudShotVerdict::Accurate);
-    CHECK(tracker.RecentBurst(1) == HudShotVerdict::Moving);
-    CHECK(tracker.RecentBurst(2) == HudShotVerdict::InAir);
+TEST_CASE("Unknown ground state: neither accurate nor not (measurement spec G5)") {
+    CHECK(HudShotVerdictFor(10.f, 73.1f, -1) == HudShotVerdict::Unknown);
+    CHECK(HudShotVerdictFor(300.f, 73.1f, -1) == HudShotVerdict::Unknown);
+    CHECK(std::string(HudShotVerdictName(HudShotVerdict::Unknown)) == "unknown");
 
-    // Only the last kHudBurstHistory verdicts are kept, oldest first; the counts keep going.
-    for (int i = 0; i < kHudBurstHistory; i++) {
-        tracker.Update(300 + i * 100, 0.f, 70.f, true, true, 1);
-    }
-    CHECK(tracker.BurstCount() == 3 + kHudBurstHistory);
-    CHECK(tracker.AccurateBurstCount() == 1 + kHudBurstHistory);
-    CHECK(tracker.RecentBurstCount() == kHudBurstHistory);
-    CHECK(tracker.RecentBurst(0) == HudShotVerdict::Accurate);
+    // A shot with the ground state unknown has no timing.
+    HudShotTracker tracker;
+    Run(tracker, 1, 20, 0.f);
+    tracker.Update(21, 0.f, 70.f, true, -1, 1);
+    CHECK(tracker.Summary().verdict == HudShotVerdict::Unknown);
+    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingUnknown);
+    CHECK(Timing(tracker.Summary()).empty());
+
+    // A tick of unknown ground state ends the accurate stretch, and the next one's start isn't known.
     tracker.Clear();
-    CHECK(tracker.BurstCount() == 0);
-    CHECK(tracker.RecentBurstCount() == 0);
+    Run(tracker, 1, 10, 0.f);
+    tracker.Update(11, 0.f, 70.f, true, -1, 0);
+    Run(tracker, 12, 20, 0.f);
+    tracker.Update(21, 0.f, 70.f, true, 1, 1);
+    CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
+    CHECK(tracker.Summary().ticksAccurateBefore == -1);
+    CHECK(Timing(tracker.Summary()).empty());
+
+    // A moving shot waiting for the stop: an unknown tick ends the wait, without a timing.
+    tracker.Clear();
+    Run(tracker, 1, 10, 200.f);
+    tracker.Update(11, 200.f, 70.f, true, 1, 1);
+    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingPending);
+    tracker.Update(12, 200.f, 70.f, true, -1, 0);
+    Run(tracker, 13, 20, 0.f);
+    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingUnknown);
+    CHECK(Timing(tracker.Summary()).empty());
 }
 
 static std::string Timing(const HudShotSummary& summary) {
@@ -219,4 +252,19 @@ TEST_CASE("Timing text") {
     CHECK(Timing(shot) == "31 ms too early");
     shot.ticksUntilAccurate = kHudKeptMoving;
     CHECK(Timing(shot) == "no stop within 0.5 s");
+}
+
+TEST_CASE("Tracker: a shot is judged by the limit it was fired with") {
+    // An AWP drops its scope on the tick it fires: 50 u/s is over the scoped limit (34), under the unscoped one (68).
+    HudShotTracker tracker;
+    Run(tracker, 1, 10, 50.f);
+    tracker.Update(11, 50.f, 68.f, true, 1, 1, HudShotLimit{true, 34.f});
+    CHECK(tracker.Summary().verdict == HudShotVerdict::Moving);
+    CHECK(tracker.Summary().threshold == 34.f);
+    // Switched to a grenade on the tick of the shot: the tick has no limit, the shot has the rifle's.
+    tracker.Clear();
+    Run(tracker, 1, 10, 0.f);
+    tracker.Update(11, 0.f, 0.f, false, 1, 1, HudShotLimit{true, 73.1f});
+    CHECK(tracker.Summary().hasShot);
+    CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
 }

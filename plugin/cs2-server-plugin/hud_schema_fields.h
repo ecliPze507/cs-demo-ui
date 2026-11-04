@@ -22,6 +22,7 @@
     X(HUD_ITEM_DEFINITION_INDEX, "CEconItemView", "m_iItemDefinitionIndex", true)                 \
     X(HUD_WEAPON_MODE, "CCSWeaponBase", "m_weaponMode", true)                                     \
     X(HUD_ACCURACY_PENALTY, "CCSWeaponBase", "m_fAccuracyPenalty", true)                          \
+    X(HUD_LAST_SHOT_TIME, "CCSWeaponBase", "m_fLastShotTime", true)                               \
     X(HUD_IS_SCOPED, "CCSPlayerPawn", "m_bIsScoped", true)                                        \
     X(HUD_VELOCITY_MODIFIER, "CCSPlayerPawn", "m_flVelocityModifier", true)                       \
     X(HUD_NETWORK_ORIGIN, "CGameSceneNode", "m_vecOrigin", true)                                  \
@@ -32,4 +33,9 @@
     X(HUD_ORIGIN_VEC_Y, "CNetworkOriginCellCoordQuantizedVector", "m_vecY", true)                 \
     X(HUD_ORIGIN_VEC_Z, "CNetworkOriginCellCoordQuantizedVector", "m_vecZ", true)                 \
     X(HUD_CLIP, "CBasePlayerWeapon", "m_iClip1", true)                                            \
-    X(HUD_GROUND_ENTITY, "CBaseEntity", "m_hGroundEntity", true)
+    X(HUD_GROUND_ENTITY, "CBaseEntity", "m_hGroundEntity", true)                                  \
+    X(HUD_GAME_RULES, "CCSGameRulesProxy", "m_pGameRules", true)                                  \
+    X(HUD_ROUND_START_COUNT, "CCSGameRules", "m_nRoundStartCount", true)                          \
+    X(HUD_TOTAL_ROUNDS_PLAYED, "CCSGameRules", "m_totalRoundsPlayed", true)                       \
+    X(HUD_WARMUP_PERIOD, "CCSGameRules", "m_bWarmupPeriod", true)                                \
+    X(HUD_FREEZE_PERIOD, "CCSGameRules", "m_bFreezePeriod", true)

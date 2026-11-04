@@ -15,6 +15,8 @@
 constexpr const char* kCsvFileName = "hud-ticks.csv";
 constexpr const char* kProbeFileName = "hud-players.csv";
 constexpr const char* kFramesFileName = "hud-frames.csv";
+constexpr const char* kUndrawnFileName = "hud-undrawn.csv";
+constexpr const char* kShotsFileName = "hud-shots.csv";
 constexpr int kFlushEveryRows = 32;
 
 static bool isEnabled = false;
@@ -22,6 +24,8 @@ static bool hasCheckedEnvironment = false;
 static FILE* file = NULL;
 static FILE* probeFile = NULL;
 static FILE* framesFile = NULL;
+static FILE* undrawnFile = NULL;
+static FILE* shotsFile = NULL;
 static int lastWrittenTick = -1;
 static int unwrittenShots = 0;
 static int lastProbedTick = -1;
@@ -44,6 +48,14 @@ static void SetHudCsvEnabled(bool enabled) {
         if (framesFile != NULL) {
             fclose(framesFile);
             framesFile = NULL;
+        }
+        if (undrawnFile != NULL) {
+            fclose(undrawnFile);
+            undrawnFile = NULL;
+        }
+        if (shotsFile != NULL) {
+            fclose(shotsFile);
+            shotsFile = NULL;
         }
         Log("HUD CSV: closed");
     }
@@ -78,7 +90,8 @@ static bool OpenFile() {
         "weapon_def,weapon_class,weapon_known,weapon_category,weapon_mode,is_scoped,mode_index,max_speed,threshold,"
         "shows_threshold,above_threshold,accuracy_penalty,velocity_modifier,buttons,network_position,buttons_valid,"
         "demo_predict,keys_tick,on_ground,shots,shot_verdict,burst_tick,burst_verdict,timing_ticks,timing_text,"
-        "live_state,distance_text\n",
+        "live_state,distance_text,round,round_accurate,round_total,demo_accurate,demo_total,partial_round,warmup,"
+        "shot_threshold\n",
         file);
     Log("HUD CSV: writing %s", kCsvFileName);
     return true;
@@ -159,14 +172,21 @@ void HudCsvWriteRow(const HudSnapshot& s) {
         fputs(",", file);
     }
     fprintf(file, ",%d,%d,%d", s.keysTick, s.isOnGround, shots);
-    // The panel's verdict for those shots, for guns only (the others have no threshold).
-    const char* verdict = shots > 0 && s.isWeaponKnown && s.showsThreshold
-                              ? HudShotVerdictName(HudShotVerdictFor(s.velocity.speed, s.threshold, s.isOnGround != 0))
-                              : "";
+    // The panel's verdict for those shots, by the limit they were fired with (the tick before's), for guns only.
+    const char* verdict =
+        shots > 0 && s.shotLimit.hasThreshold
+            ? HudShotVerdictName(HudShotVerdictFor(s.velocity.speed, s.shotLimit.threshold, s.isOnGround))
+            : "";
     fprintf(file, ",%s", verdict);
     // What the panel shows (measurement spec G3): the shot row's burst and its timing, the word and the distance.
-    fprintf(file, ",%d,%s,%d,%s,%s,%s\n", s.burstTick, s.burstTick >= 0 ? HudShotVerdictName(s.burstVerdict) : "",
+    fprintf(file, ",%d,%s,%d,%s,%s,%s", s.burstTick, s.burstTick >= 0 ? HudShotVerdictName(s.burstVerdict) : "",
             s.timingTicks, s.timingText, HudLiveStateName(s.liveState), s.distanceText);
+    // The first-shot count shown (measurement spec G12).
+    const HudFirstShotCounts& counts = s.firstShots;
+    fprintf(file, ",%d,%d,%d,%d,%d,%d,%d", s.round, counts.roundAccurate, counts.roundTotal, counts.demoAccurate,
+            counts.demoTotal, counts.isPartialRound, counts.isWarmup);
+    WriteOptionalFloat(s.shotLimit.hasThreshold, s.shotLimit.threshold);
+    fputs("\n", file);
 
     if (++rowsSinceFlush >= kFlushEveryRows) {
         rowsSinceFlush = 0;
@@ -200,6 +220,43 @@ void HudCsvWriteFrameRow(const HudSnapshot& s) {
         frameRowsSinceFlush = 0;
         fflush(framesFile);
     }
+}
+
+void HudCsvWriteShotRow(const HudShotRow& row) {
+    if (!isEnabled) {
+        return;
+    }
+    if (shotsFile == NULL) {
+        shotsFile = fopen(kShotsFileName, "w");
+        if (shotsFile == NULL) {
+            Log("HUD CSV: %s can't be opened", kShotsFileName);
+            return;
+        }
+        fputs("demo_tick,steamid,round,shots,speed,threshold,on_ground,verdict,source,record\n", shotsFile);
+        Log("HUD CSV: writing %s", kShotsFileName);
+    }
+    fprintf(shotsFile, "%d,%llu,%d,%d", row.tick, (unsigned long long)row.steamId, row.round, row.shots);
+    WriteOptionalFloatTo(shotsFile, row.speed >= 0.f, row.speed);
+    fprintf(shotsFile, ",%.4f,%d,%s,%s,%s\n", row.threshold, row.isOnGround, row.verdict, row.source, row.record);
+    fflush(shotsFile);
+}
+
+void HudCsvWriteUndrawnRow(int tick, uint64_t steamId, int keysTick, bool hasButtons, uint64_t buttons) {
+    if (!isEnabled) {
+        return;
+    }
+    if (undrawnFile == NULL) {
+        undrawnFile = fopen(kUndrawnFileName, "w");
+        if (undrawnFile == NULL) {
+            Log("HUD CSV: %s can't be opened", kUndrawnFileName);
+            return;
+        }
+        fputs("demo_tick,steamid,keys_tick,buttons_valid,buttons\n", undrawnFile);
+        Log("HUD CSV: writing %s", kUndrawnFileName);
+    }
+    fprintf(undrawnFile, "%d,%llu,%d,%d,%llu\n", tick, (unsigned long long)steamId, keysTick, hasButtons,
+            (unsigned long long)buttons);
+    fflush(undrawnFile);
 }
 
 bool HudCsvIsProbing(int tick) {
@@ -262,5 +319,11 @@ void HudCsvOnDemoStopped() {
     }
     if (framesFile != NULL) {
         fflush(framesFile);
+    }
+    if (undrawnFile != NULL) {
+        fflush(undrawnFile);
+    }
+    if (shotsFile != NULL) {
+        fflush(shotsFile);
     }
 }
