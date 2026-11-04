@@ -49,7 +49,7 @@ if (-not (Test-Path $Reference) -or -not (Test-Path $shots)) {
 # The round starts (<name>.rounds.csv), for the round and first-shot checks (G12).
 $rounds = $shots -replace '\.shots\.csv$', '.rounds.csv'
 if (-not (Test-Path $rounds)) {
-    $tool = Join-Path $root 'outeferenceeference.exe'
+    $tool = Join-Path $root 'out\reference\reference.exe'
     $scratch = Join-Path $OutDir "$name.rounds-pass.reference.csv"
     & $tool -demo $Demo -out $scratch -rounds $rounds
     if ($LASTEXITCODE) { throw "reference.exe failed for $Demo" }

@@ -58,6 +58,30 @@ TEST_CASE("Detector: a shot on the tick a reload ends counts, by the last shot t
     CHECK(detector.Update(107, 5, 0x9999, 30, true, 20.f) == 0);
 }
 
+TEST_CASE("Detector: TrueView's predicted shot, rolled back, then the demo's, counts once") {
+    HudShotDetector detector;
+    CHECK(detector.Update(100, 5, 0x1234, 20, true, 10.f) == 0);
+    CHECK(detector.Update(101, 5, 0x1234, 19, true, 11.f) == 1);  // predicted
+    CHECK(detector.Update(102, 5, 0x1234, 20, true, 10.f) == 0);  // put back: up, the time moved, but older
+    CHECK(detector.Update(103, 5, 0x1234, 19, true, 11.f) == 0);  // the demo's own: no newer time
+    CHECK(detector.Update(104, 5, 0x1234, 18, true, 12.f) == 1);  // the next shot
+    // Two shots in one update after a rollback: only the one not counted yet.
+    CHECK(detector.Update(105, 5, 0x1234, 17, true, 13.f) == 1);
+    CHECK(detector.Update(106, 5, 0x1234, 18, true, 12.f) == 0);
+    CHECK(detector.Update(107, 5, 0x1234, 16, true, 14.f) == 1);
+    // Across a predicted switch away and back, the weapon's counted time is kept.
+    CHECK(detector.Update(108, 5, 0x1234, 15, true, 15.f) == 1);
+    CHECK(detector.Update(108, 5, 0x5678, -1) == 0);
+    CHECK(detector.Update(109, 5, 0x1234, 16, true, 14.f) == 0);
+    CHECK(detector.Update(110, 5, 0x1234, 15, true, 15.f) == 0);
+    // A seek forgets the times: an earlier shot counts again.
+    CHECK(detector.Update(50, 5, 0x1234, 20, true, 5.f) == 0);
+    CHECK(detector.Update(51, 5, 0x1234, 19, true, 6.f) == 1);
+    // So does another player.
+    CHECK(detector.Update(52, 6, 0x1234, 20, true, 5.f) == 0);
+    CHECK(detector.Update(53, 6, 0x1234, 19, true, 6.f) == 1);
+}
+
 TEST_CASE("Detector: the weapon put away can be read once more on a switch") {
     HudShotDetector detector;
     CHECK_FALSE(detector.IsFollowing(5));
@@ -362,6 +386,10 @@ TEST_CASE("State history: the readings around a shot, also when its magazine sho
     history.Push(Sample(110, 30.f));
     CHECK_FALSE(history.Around(103, &before, &after));
     history.Push(Sample(110, 31.f));
+    CHECK(history.Newest()->speed == 31.f);
+    // TrueView's state going back a few ticks is skipped.
+    history.Push(Sample(107, 5.f));
+    CHECK(history.Newest()->tick == 110);
     CHECK(history.Newest()->speed == 31.f);
     history.Push(Sample(50, 0.f));
     CHECK(history.Newest()->tick == 50);

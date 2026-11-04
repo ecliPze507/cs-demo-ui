@@ -290,6 +290,15 @@ class CompareReferenceTest(unittest.TestCase):
         code, output = run(self.reference, self.game)
         self.assertEqual(self.check(output, "ground"), "FAIL", output)
 
+    def test_a_jump_two_ticks_early_is_a_ground_mismatch(self):
+        # TrueView put jumps and landings 2 ticks early (finding 21): the ticks next to them count too.
+        write_game(self.game, offset=-2, ground_error_ticks=(1198, 1199, 1208, 1209))
+        code, output = run(self.reference, self.game)
+        self.assertIn("ground mismatches", output)
+        write_game(self.game, offset=-2, ground_error_ticks=(1199,))
+        code, output = run(self.reference, self.game)
+        self.assertNotIn("ground mismatches", output)
+
     def test_a_wrong_hud_limit_fails_the_limit_check(self):
         write_game(self.game, offset=-2, threshold=THRESHOLD + 1)
         code, output = run(self.reference, self.game)

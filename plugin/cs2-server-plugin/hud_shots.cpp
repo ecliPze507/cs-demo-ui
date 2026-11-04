@@ -7,13 +7,35 @@
 
 int HudShotDetector::Update(int demoTick, int pawnIndex, uint32_t weapon, int clip, bool hasLastShotTime,
                             float lastShotTime) {
+    // Another pawn, or a jump in ticks (a seek): the times counted belong to another state.
+    if (pawnIndex != countedPawnIndex_ || countedTick_ < 0 || demoTick < countedTick_ ||
+        demoTick - countedTick_ > kHudMaxShotUpdateTicks) {
+        countedCount_ = 0;
+        countedPawnIndex_ = pawnIndex;
+    }
+    countedTick_ = demoTick;
+
     bool isContinuous = hasBaseline_ && pawnIndex == pawnIndex_ && weapon == weapon_ && demoTick >= tick_ &&
                         demoTick - tick_ <= kHudMaxShotUpdateTicks;
+    Counted* counted = hasLastShotTime ? FindCounted(weapon) : nullptr;
+    // Older than a shot already counted: TrueView put back the state from before it (above). Skipped, so the magazine
+    // stays where the counted shot left it.
+    if (isContinuous && counted != nullptr && lastShotTime < counted->lastShotTime) {
+        tick_ = demoTick;
+        return 0;
+    }
     int shots = 0;
     if (isContinuous && clip >= 0 && clip < clip_ && clip_ - clip <= kHudMaxShotsPerUpdate) {
         shots = clip_ - clip;
     } else if (isContinuous && clip > clip_ && hasLastShotTime && hasLastShotTime_ && lastShotTime != lastShotTime_) {
         shots = 1;  // a reload that ended in a shot
+    }
+    // No newer than a shot already counted: the demo's own copy of a predicted shot.
+    if (shots > 0 && counted != nullptr && lastShotTime <= counted->lastShotTime) {
+        shots = 0;
+    }
+    if (hasLastShotTime && (counted == nullptr || lastShotTime > counted->lastShotTime)) {
+        NoteCounted(weapon, lastShotTime);
     }
     hasLastShotTime_ = hasLastShotTime;
     lastShotTime_ = lastShotTime;
@@ -29,6 +51,34 @@ int HudShotDetector::Update(int demoTick, int pawnIndex, uint32_t weapon, int cl
 
 void HudShotDetector::Reset() {
     hasBaseline_ = false;
+}
+
+HudShotDetector::Counted* HudShotDetector::FindCounted(uint32_t weapon) {
+    for (int i = 0; i < countedCount_; i++) {
+        if (counted_[i].weapon == weapon) {
+            return &counted_[i];
+        }
+    }
+    return nullptr;
+}
+
+void HudShotDetector::NoteCounted(uint32_t weapon, float lastShotTime) {
+    int found = countedCount_;
+    for (int i = 0; i < countedCount_; i++) {
+        if (counted_[i].weapon == weapon) {
+            found = i;
+        }
+    }
+    // The weapon goes last; the one held longest ago makes room.
+    if (found == countedCount_ && countedCount_ == kHudCountedWeapons) {
+        found = 0;
+    } else if (found == countedCount_) {
+        countedCount_++;
+    }
+    for (int i = found + 1; i < countedCount_; i++) {
+        counted_[i - 1] = counted_[i];
+    }
+    counted_[countedCount_ - 1] = {weapon, lastShotTime};
 }
 
 HudShotVerdict HudShotVerdictFor(float speed, float threshold, int isOnGround) {
@@ -227,7 +277,11 @@ void HudStateHistory::Push(const HudStateSample& sample) {
         samples_[count_ - 1] = sample;
         return;
     }
+    // A few ticks back: TrueView's state going back and forth (CountShots in hud_state.cpp), skipped. Further: a seek.
     if (count_ > 0 && sample.tick < samples_[count_ - 1].tick) {
+        if (samples_[count_ - 1].tick - sample.tick <= kHudMaxShotUpdateTicks) {
+            return;
+        }
         count_ = 0;
     }
     if (count_ == kHudStateHistory) {

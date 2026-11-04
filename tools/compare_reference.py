@@ -16,7 +16,7 @@ tick and checked against the pass criteria:
   buttons    >= 99% per bit for W/A/S/D, crouch, walk and jump where the HUD has input data; fire >= 95%
   key timing the keys the HUD shows belong to the same tick as the speed it shows, within 1 tick
   spikes     no tick above 400 u/s
-  ground     on the ground or not agrees on >= 99.5%, ignoring 1 tick either side of a jump or landing
+  ground     on the ground or not agrees on >= 99.9%, within a tick
   shots found    >= 99% of the reference's gun shots have a HUD shot within 2 ticks (one to one)
   shots real     >= 99% of the HUD's shots have a reference shot within 2 ticks
   shot verdict   accurate / moving / in air agrees on >= 99% of matched shots, ignoring shots 1 tick from a change
@@ -92,7 +92,7 @@ CHECKS = {
     "weapon": 1.0,
     **{f"button {name}": 0.99 for name in BUTTON_BITS},
     "button fire": 0.95,
-    "ground": 0.995,
+    "ground": 0.999,
     "shots found": 0.99,
     "shots real": 0.99,
     "shot verdict": 0.99,
@@ -1052,18 +1052,19 @@ def compare(rows, reference, offset, key_offset, shots=None, limits=None):
                 game_scoped = r["is_scoped"] == "1"
                 scope.add(any(x is not None and x.scoped == game_scoped for x in near), game_scoped == ref.scoped)
 
+        # Within a tick, as the other checks: it used to skip 2 ticks either side of a jump or landing, which hid
+        # TrueView putting both 2 ticks early (docs/validation.md finding 21).
         if r.get("on_ground") in ("0", "1") and ref.airborne is not None:
-            around = window(reference, steamid, tick, JITTER + 1)
+            around = window(reference, steamid, tick, JITTER)
             if all(x is not None for x in around):
                 states = {not x.airborne for x in around}
-                if len(states) == 1:
-                    game_on_ground = r["on_ground"] == "1"
-                    tallies["ground"].add(game_on_ground in states, game_on_ground == (not ref.airborne))
-                    if game_on_ground not in states and len(mismatches["ground"]) < 10:
-                        mismatches["ground"].append(
-                            f"tick {r['tick']}: HUD {'on the ground' if game_on_ground else 'in the air'}, "
-                            f"reference {'in the air' if ref.airborne else 'on the ground'}"
-                        )
+                game_on_ground = r["on_ground"] == "1"
+                tallies["ground"].add(game_on_ground in states, game_on_ground == (not ref.airborne))
+                if game_on_ground not in states and len(mismatches["ground"]) < 10:
+                    mismatches["ground"].append(
+                        f"tick {r['tick']}: HUD {'on the ground' if game_on_ground else 'in the air'}, "
+                        f"reference {'in the air' if ref.airborne else 'on the ground'}"
+                    )
 
         if key_offset is None or (has_button_validity and r["buttons_valid"] != "1"):
             continue

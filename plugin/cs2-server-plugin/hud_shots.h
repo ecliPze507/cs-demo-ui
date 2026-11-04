@@ -21,6 +21,14 @@ constexpr int kHudMaxShotsPerUpdate = 5;
 // Updates further apart than this (a seek, a skipped stretch) start over instead of counting the difference as shots.
 constexpr int kHudMaxShotUpdateTicks = 8;
 
+// TrueView re-simulates the spectated player from their user commands, weapon included. On a demo whose commands
+// arrive ahead of the state (FURIA vs NaVi, 4 Nov 2026), the predicted shot shows a tick before the demo sends it,
+// then the next update puts back the state from before the shot, then the demo's own shot arrives: the magazine
+// went down, up and down again, 3 shots for 1. So each weapon's newest last shot time counted is kept: a reading
+// older than that is a rolled-back state and is skipped, and a magazine drop without a newer last shot time isn't a
+// new shot.
+constexpr int kHudCountedWeapons = 4;
+
 // Turns the magazine count, seen at each network update, into shots.
 class HudShotDetector {
 public:
@@ -29,6 +37,7 @@ public:
     // hasLastShotTime false: the field isn't readable, the magazine alone counts.
     int Update(int demoTick, int pawnIndex, uint32_t weapon, int clip, bool hasLastShotTime = false,
                float lastShotTime = 0.f);
+    // Starts the magazine over; the last shot times counted stay until another pawn or a jump in ticks.
     void Reset();
     // The weapon whose magazine it follows for this pawn, so a caller can read it once more when the player switches
     // (a shot on the tick of the switch went down in that magazine, hud_state.cpp).
@@ -43,6 +52,18 @@ private:
     int clip_ = 0;
     bool hasLastShotTime_ = false;
     float lastShotTime_ = 0.f;
+
+    struct Counted {
+        uint32_t weapon;
+        float lastShotTime;
+    };
+    // The newest last shot time counted for the last weapons this pawn held, newest weapon last.
+    Counted counted_[kHudCountedWeapons] = {};
+    int countedCount_ = 0;
+    int countedPawnIndex_ = 0;
+    int countedTick_ = -1;
+    Counted* FindCounted(uint32_t weapon);
+    void NoteCounted(uint32_t weapon, float lastShotTime);
 };
 
 enum class HudShotVerdict : uint8_t {
@@ -119,7 +140,8 @@ constexpr int kHudStateHistory = 4;
 
 class HudStateHistory {
 public:
-    // A reading on the newest tick again replaces it; one going back (a seek) starts over; invalid ones are skipped.
+    // A reading on the newest tick again replaces it; one a few ticks back (TrueView) is skipped, one further back (a
+    // seek) starts over; invalid ones are skipped.
     void Push(const HudStateSample& sample);
     void Clear() { count_ = 0; }
     const HudStateSample* Newest() const { return count_ > 0 ? &samples_[count_ - 1] : nullptr; }
