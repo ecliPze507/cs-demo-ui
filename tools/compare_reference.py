@@ -15,7 +15,7 @@ tick and checked against the pass criteria:
   weapon     100% match, ignoring 2 ticks either side of a switch
   buttons    >= 99% per bit for W/A/S/D, crouch, walk and jump where the HUD has input data; fire >= 95%
   key timing the keys the HUD shows belong to the same tick as the speed it shows, within 1 tick
-  spikes     no tick above 400 u/s
+  spikes     no tick above 400 u/s that the reference doesn't have within a tick
   ground     on the ground or not agrees on >= 99.9%, within a tick
   shots found    >= 99% of the reference's gun shots have a HUD shot within 2 ticks (one to one)
   shots real     >= 99% of the HUD's shots have a reference shot within 2 ticks
@@ -48,9 +48,11 @@ reference's shots are the server's weapon_fire game events when the demo has the
 m_fLastShotTime changes; the HUD counts its magazine going down, so the two are independent.
 
 Eligible ticks: not paused, not fast-forwarding, the player alive in both logs for 16 ticks, and 32 ticks clear of a
-seek. The game's demo tick runs a fixed number of ticks ahead of the server tick (found per file, from ticks where the
-player moves); on some frames the values it shows are one tick earlier or later than its tick counter says. Matches
-within that one tick count, and the strict figure (same tick only) is reported beside it.
+seek. Each row is lined up by the tick it shows (its keys_tick, add_shown_ticks), which runs a fixed number of ticks
+from the server tick (found per file, from ticks where the player moves); at fast playback it trails or leads the
+demo's tick counter by a few ticks, frame by frame. The first-shot tally and the round counter keep the demo's counter,
+with their own offset (find_demo_offset). Matches within one tick count, and the strict figure (same tick only) is
+reported beside them.
 
 The keys are compared at their own offset, found the same way, so a timing shift between keys and speed shows up once,
 as "key timing", instead of as wrong keys. The reference's keys are the user command the server executed on that tick
@@ -69,7 +71,7 @@ import csv
 import json
 import math
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 BUTTON_BITS = {
@@ -130,6 +132,7 @@ MAX_OFFSET = 80  # ticks searched either way for the demo tick -> server tick of
 MAX_KEY_SHIFT = 16  # ticks searched either way for the keys' offset, around the speed's
 MIN_SAMPLE = 50  # rows needed to find an offset
 JITTER = 1  # ticks a shown value may be off its tick counter
+MAX_SHOWN_SHIFT = 32  # ticks the shown tick may trail or lead the demo tick: at 4x the state stood still for 14 (kHudMaxTickJump)
 SETTLE_TICKS = 32  # after a seek
 ALIVE_TICKS = 16  # alive for this long before a tick counts (spawn teleports)
 SEEK_TICKS = 64  # a jump in the game log larger than this is a seek
@@ -263,7 +266,40 @@ def load_game(path):
         rows = [r for r in csv.DictReader(handle) if None not in r.values() and None not in r]
     for r in rows:
         r["tick"] = int(r["demo_tick"])
+    add_shown_ticks(rows)
     return rows
+
+
+def add_shown_ticks(rows):
+    """Each row's "shown" tick: the tick of the state it shows, in demo ticks. The HUD's keys_tick is the simulation
+    tick on screen; at 1x it runs a fixed number of ticks ahead of the demo tick, but at fast playback the state shown
+    trails the demo's tick counter by 0 to 3 ticks, frame by frame (MM_1 at 4x: every networked speed matched the
+    reference at its keys_tick, while its demo tick was 1 to 3 ticks off). The values and the shots the row shows are
+    lined up by this tick; the first-shot tally's bookkeeping (watched stretches, its shot ticks) by the demo tick, as
+    in the HUD. r["shift"] is the shown tick minus the demo tick; 0 where there is no keys_tick (older logs)."""
+    def keys_tick(r):
+        value = r.get("keys_tick", "")
+        return int(value) if value not in ("", "-1") else None
+
+    leads = Counter(keys_tick(r) - r["tick"] for r in rows
+                    if keys_tick(r) is not None and r["paused"] == "0" and r["skipping"] == "0")
+    lead = leads.most_common(1)[0][0] if leads else None
+    for r in rows:
+        k = keys_tick(r)
+        shift = 0 if lead is None or k is None else k - r["tick"] - lead
+        r["shift"] = shift if abs(shift) <= MAX_SHOWN_SHIFT else 0
+        r["shown"] = r["tick"] + r["shift"]
+        r["keys_lead"] = lead
+
+
+def shown_lead(rows):
+    """keys_tick minus the shown tick, the same on every row with a keys_tick; None without any."""
+    return rows[0]["keys_lead"] if rows else None
+
+
+def shown_shifts(rows):
+    """How far the shown tick was from the demo tick, over the rows played: {shift: rows}."""
+    return Counter(r["shift"] for r in rows if r["paused"] == "0" and r["skipping"] == "0")
 
 
 def load_frames(path):
@@ -312,7 +348,7 @@ def find_offset(rows, reference):
     for offset in range(-MAX_OFFSET, MAX_OFFSET + 1):
         hits = 0
         for r in sample:
-            ref = reference.get(r["steamid"], r["tick"] + offset)
+            ref = reference.get(r["steamid"], r["shown"] + offset)
             if ref is not None and speed_matches(float(r["speed"]), "networked", [ref]):
                 hits += 1
         if hits > best[1]:
@@ -337,7 +373,7 @@ def find_key_offset(rows, reference, speed_offset):
     for offset in range(speed_offset - MAX_KEY_SHIFT, speed_offset + MAX_KEY_SHIFT + 1):
         differing = 0  # movement bits that differ: fewer is better
         for r in sample:
-            ref = reference.get(r["steamid"], r["tick"] + offset)
+            ref = reference.get(r["steamid"], r["shown"] + offset)
             if ref is not None:
                 differing += bin((int(r["buttons"]) ^ ref.buttons) & MOVEMENT_BITS).count("1")
         if best[1] is None or differing < best[1]:
@@ -461,8 +497,10 @@ def compare_timing(rows, reference, offset, shots, limits, tallies, mismatches):
             continue
         key = (r["steamid"], int(r["burst_tick"]))
         if key not in bursts:
-            # The burst counts only if its first shot was on a tick the log checks.
-            bursts[key] = {"counted": r["paused"] == "0" and r["skipping"] == "0" and r["settled"]}
+            # The burst counts only if its first shot was on a tick the log checks. Its tick on the shown clock of
+            # the frame that took it, as the row's shots (add_shown_ticks).
+            bursts[key] = {"counted": r["paused"] == "0" and r["skipping"] == "0" and r["settled"],
+                           "shift": r.get("shift", 0)}
         bursts[key].update(verdict=r["burst_verdict"], ticks=int(r["timing_ticks"]), text=r["timing_text"])
 
     for (steamid, demo_tick), b in sorted(bursts.items()):
@@ -481,7 +519,7 @@ def compare_timing(rows, reference, offset, shots, limits, tallies, mismatches):
                 or shots is None:
             continue
 
-        tick = demo_tick + offset
+        tick = demo_tick + b["shift"] + offset
         candidates = [t for t in shots.get(steamid, []) if abs(t - tick) <= SHOT_TOLERANCE]
         if not candidates:
             continue  # "shots real" counts it
@@ -561,14 +599,18 @@ def load_undrawn(path):
     return rows
 
 
-def compare_undrawn(undrawn, reference, key_offset, tallies, mismatches):
-    """The keys filled in for undrawn ticks, against the reference's at the keys' own offset."""
+def compare_undrawn(undrawn, reference, key_offset, tallies, mismatches, lead=None):
+    """The keys filled in for undrawn ticks, against the reference's at the keys' own offset. lead: the log's keys_tick
+    minus its shown tick (shown_lead), to line them up by their keys_tick as the log's rows are."""
     missing = 0
     for r in undrawn:
         if r["buttons_valid"] != "1":
             missing += 1
             continue
-        key_tick = r["tick"] + key_offset
+        shown = r["tick"]
+        if lead is not None and r.get("keys_tick", "") not in ("", "-1") and                 abs(int(r["keys_tick"]) - lead - r["tick"]) <= MAX_SHOWN_SHIFT:
+            shown = int(r["keys_tick"]) - lead
+        key_tick = shown + key_offset
         ref = reference.get(r["steamid"], key_tick)
         if ref is None or not ref.alive:
             continue
@@ -673,6 +715,26 @@ def tally_records(shot_rows):
                 records.remove(min(near, key=lambda x: abs(x["tick"] - r["tick"])))
             records.append(r)
     return {steamid: sorted(records, key=lambda x: x["tick"]) for steamid, records in kept.items()}
+
+
+def find_demo_offset(shot_rows, shots, fallback):
+    """The offset for what the HUD keeps on the demo's own tick counter (the first-shot tally, its round counter): the
+    one that puts the most tally shots on a reference shot's tick, searched within MAX_KEY_SHIFT of the speed's
+    (fallback). At 1x the two are the same; at fast playback the state shown trails the counter (add_shown_ticks), so
+    the speed's offset is off by that much for the counter (MM_1 at 4x: -2 against -1). fallback with too few shots."""
+    differences = Counter()
+    counted = 0
+    for steamid, records in tally_records(shot_rows).items():
+        expected = shots.get(steamid, [])
+        for r in records:
+            counted += 1
+            low = bisect.bisect_left(expected, r["tick"] + fallback - MAX_KEY_SHIFT)
+            high = bisect.bisect_right(expected, r["tick"] + fallback + MAX_KEY_SHIFT)
+            for tick in expected[low:high]:
+                differences[tick - r["tick"]] += 1
+    if counted < MIN_SAMPLE // 2 or not differences:
+        return fallback
+    return max(differences, key=lambda d: (differences[d], d == fallback))
 
 
 def reference_verdicts(reference, steamid, tick, limits):
@@ -956,7 +1018,7 @@ def compare(rows, reference, offset, key_offset, shots=None, limits=None):
     for r in rows:
         if r["paused"] != "0" or r["skipping"] != "0" or r["alive"] != "1" or not r["settled"]:
             continue
-        steamid, tick = r["steamid"], r["tick"] + offset
+        steamid, tick = r["steamid"], r["shown"] + offset
         # Shots before the reference-row test: the parser now and then reads two ticks in one frame and has no row
         # for the first, and a shot the HUD shows on that tick still has its partner a tick away.
         limit = number(r["threshold"])
@@ -971,7 +1033,9 @@ def compare(rows, reference, offset, key_offset, shots=None, limits=None):
                 eligible_ticks[steamid].setdefault(tick, shot_limit)
             for entry in r["shot_ticks"].split():
                 shot_tick, verdict = entry.split(":")
-                shot_rows[steamid].append((int(shot_tick) + offset, verdict, shot_limit))
+                # On the row's shown clock: the HUD logs a shot as the frame's demo tick minus its ticks before
+                # the tick shown.
+                shot_rows[steamid].append((int(shot_tick) + r["shift"] + offset, verdict, shot_limit))
         elif has_shots and shot_limit is not None:
             eligible_ticks[steamid].setdefault(tick, shot_limit)
             for _ in range(int(r["shots"] or 0)):
@@ -1002,7 +1066,9 @@ def compare(rows, reference, offset, key_offset, shots=None, limits=None):
             tallies["speed"].add(ok, speed_matches(game_speed, source, [ref]))
             if not ok and len(mismatches["speed"]) < 10:
                 mismatches["speed"].append(f"tick {r['tick']}: HUD {game_speed:.1f} ({source}), reference {ref.speed:.1f}")
-        if game_speed > SPIKE_SPEED:
+        # A spike is a speed the player didn't have: landing from a fall can be one (410 u/s on MM_1, in the
+        # reference too), and the speed check judges that.
+        if game_speed > SPIKE_SPEED and not speed_matches(game_speed, source, near):
             spikes.append(r["tick"])
 
         if r["shows_threshold"] == "1" and r.get("on_ground") == "-1":
@@ -1068,7 +1134,7 @@ def compare(rows, reference, offset, key_offset, shots=None, limits=None):
 
         if key_offset is None or (has_button_validity and r["buttons_valid"] != "1"):
             continue
-        key_tick = r["tick"] + key_offset
+        key_tick = r["shown"] + key_offset
         key_ref = reference.get(steamid, key_tick)
         if key_ref is None:
             continue
@@ -1207,20 +1273,31 @@ def main(argv=None):
         undrawn_path = path.with_name(path.stem + ".undrawn.csv")
         if undrawn_path.exists() and key_offset is not None:
             result["unmeasured"]["undrawn without keys"] = compare_undrawn(
-                load_undrawn(undrawn_path), reference, key_offset, result["tallies"], result["mismatches"])
+                load_undrawn(undrawn_path), reference, key_offset, result["tallies"], result["mismatches"],
+                shown_lead(rows))
+        # The tally and the round counter keep the demo's own tick counter.
+        demo_offset = offset
+        if args.offset is None and path in tally_shots and shots is not None:
+            demo_offset = find_demo_offset(tally_shots[path], shots, offset)
         if rounds is not None:
-            compare_rounds(rows, rounds, offset, result["tallies"], result["mismatches"])
+            compare_rounds(rows, rounds, demo_offset, result["tallies"], result["mismatches"])
         if path in tally_shots and shots is not None:
-            compare_tally_shots(tally_shots[path], watched_stretches(rows), reference, shots, offset, limits,
+            compare_tally_shots(tally_shots[path], watched_stretches(rows), reference, shots, demo_offset, limits,
                                 result["tallies"], result["mismatches"], result["unmeasured"])
         if rounds is not None and shots is not None:
-            compare_first_shots(rows, reference, shots, rounds, offset, limits, result["tallies"], result["mismatches"],
-                                tally_shots.get(path))
+            compare_first_shots(rows, reference, shots, rounds, demo_offset, limits, result["tallies"],
+                                result["mismatches"], tally_shots.get(path))
         verdict, lines = check_lines(result["tallies"], [lead], result["spikes"], result["scope"],
                                      result["unmeasured"])
         print(f"{path}: {len(rows)} rows, {result['eligible']} eligible, server tick = demo tick {offset:+d} "
-              f"({100 * share:.1f}% exact): {verdict}")
+              f"({100 * share:.1f}% exact)" + (f", the tally's {demo_offset:+d}" if demo_offset != offset else "")
+              + f": {verdict}")
         print("\n".join(lines))
+        shifts = shown_shifts(rows)
+        if shifts and set(shifts) != {0}:
+            played = sum(shifts.values())
+            parts = ", ".join(f"{100 * n / played:.1f}% {shift:+d}" for shift, n in sorted(shifts.items()))
+            print(f"  shown tick    info    the state shown against the demo tick, in ticks: {parts}")
         for kind, examples in result["mismatches"].items():
             print(f"  {kind} mismatches, first {len(examples)}:")
             print("\n".join(f"    {e}" for e in examples))
@@ -1234,8 +1311,9 @@ def main(argv=None):
         leads.append(lead)
         spikes += result["spikes"]
         summaries.append({
-            "file": str(path), "rows": len(rows), "eligible": result["eligible"], "offset": offset,
+            "file": str(path), "rows": len(rows), "eligible": result["eligible"], "offset": offset, "demo_offset": demo_offset,
             "key_lead_ticks": lead, "spikes": len(result["spikes"]), "verdict": verdict,
+            "shown_shifts": {str(k): v for k, v in sorted(shown_shifts(rows).items())},
             "unmeasured": result["unmeasured"],
             "checks": {name: {"share": t.share(), "strict": t.strict_share(), "total": t.total}
                        for name, t in result["tallies"].items()},

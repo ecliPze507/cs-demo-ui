@@ -17,9 +17,15 @@
 // isn't a shot here either.
 
 // The magazine dropping by more than this in one update isn't shots (no weapon fires that fast); it's a state jump.
+// Over a longer update, one shot per kHudMinShotTicks more: the fastest guns fire every 4.5 ticks (MP9, P90).
 constexpr int kHudMaxShotsPerUpdate = 5;
-// Updates further apart than this (a seek, a skipped stretch) start over instead of counting the difference as shots.
+constexpr int kHudMinShotTicks = 4;
+// TrueView's re-simulation goes back at most this far, and a queued shot this far ahead is from before a seek.
 constexpr int kHudMaxShotUpdateTicks = 8;
+// A magazine read this far apart is followed on, as the first-shot tally counts a stretch watched across frames up to
+// this far apart (kHudMaxTickJump); further, or back, is a seek. At 4x an update spans up to 26 ticks (10 to 21 times
+// in 100 s), and with 8 here the two shots of a burst in one went missing (Cache at 4x, 4 Nov 2026).
+constexpr int kHudMaxShotGapTicks = 32;
 
 // TrueView re-simulates the spectated player from their user commands, weapon included. On a demo whose commands
 // arrive ahead of the state (FURIA vs NaVi, 4 Nov 2026), the predicted shot shows a tick before the demo sends it,
@@ -122,8 +128,13 @@ struct HudShotLimit {
 
 // Fast playback and low frame rates (measurement spec G15): one network update can bring several ticks at once (at 4x,
 // 3 to 8), and the HUD only sees the newest. The shot's own tick comes from the weapon's m_fLastShotTime, which holds
-// the moment within the tick (sub-tick): the tick is its whole part, in the numbering of the simulation time.
-int HudShotTickFromTime(float lastShotTime, float tickInterval);
+// the moment within the tick (sub-tick). The tick is the first whose state shows the shot, in the numbering of the
+// simulation time: the time rounded up, as a shot within a tick shows from that tick on (its whole part judged 60 of 99
+// shots at 4x on the tick before, 4 Nov 2026); a time on a tick, give or take the float's step, is that tick or the
+// next (tickWithout).
+// tickWithout: the tick of the newest reading whose state didn't show the shot yet, -1 unknown; it settles a time on
+// a tick.
+int HudShotTickFromTime(float lastShotTime, float tickInterval, int tickWithout = -1);
 
 // One player's state as a network update left it: the tick of its simulation time, its speed, ground state and limit.
 struct HudStateSample {

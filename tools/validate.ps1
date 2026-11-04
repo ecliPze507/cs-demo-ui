@@ -3,8 +3,11 @@
   M4 validation of one demo: plays segments of it in the SEPARATE CS2 copy with the HUD logging every tick
   (tools/testbench.ps1 -Csv), then checks the logs against the offline reference (tools/compare_reference.py).
 
-  Each segment is "tick:player": seek to that demo tick and spectate that player number (spec_player 1-10; names don't
-  work, and a player who is dead at that tick isn't switched to, so seek to a round start). The logs,
+  Each segment is "tick:player": seek to that demo tick and spectate that player number (spec_player takes the
+  player's controller entity index, the shot report's "slot"; names don't work, and a player who is dead then isn't
+  switched to, so seek to a round start). spec_player runs from an actions file (<demo>.dem.json) SPEC_DELAY ticks
+  after the seek, next to a hard link of the demo in -OutDir\demo: run with the seek, it came before the seek landed,
+  which put the camera back on the default player (4 of 4 pro segments, 4 Nov 2026). The logs,
   the reference and the results (summary.json, report.txt) go to -OutDir. Steam must be running; CS2 starts once per
   segment, windowed. Never touches Steam's own install (testbench.ps1 refuses).
 
@@ -56,17 +59,34 @@ if (-not (Test-Path $rounds)) {
     Remove-Item $scratch
 }
 
+# spec_player once the seek has landed (see the synopsis): an actions file the plugin plays (sequences.cpp), next to a
+# hard link of the demo, so the original demo never gets one.
+$specDelay = 16
+$actions = @()
+foreach ($segment in $Segments) {
+    $tick, $player = $segment -split ':'
+    if ($player) { $actions += [ordered]@{ tick = [int]$tick + $specDelay; cmd = "spec_player $player" } }
+}
+$playDemo = $Demo
+if ($actions.Count) {
+    $linkFolder = Join-Path $OutDir 'demo'
+    New-Item -ItemType Directory -Force $linkFolder | Out-Null
+    $playDemo = Join-Path $linkFolder "$name.dem"
+    if (-not (Test-Path $playDemo)) { New-Item -ItemType HardLink -Path $playDemo -Target $Demo | Out-Null }
+    $json = ConvertTo-Json -Depth 4 -InputObject @([ordered]@{ actions = @($actions | Sort-Object { $_.tick }) })
+    [IO.File]::WriteAllText("$playDemo.json", $json)
+}
+
 $logs = @()
 foreach ($segment in $Segments) {
     $tick, $player = $segment -split ':'
     $commands = "demo_gototick $tick"
-    if ($player) { $commands += ";spec_player $player" }
     if ($AfterSeek) { $commands += ";$AfterSeek" }
     $label = "$name-$tick" + $(if ($player) { "-p$player" } else { '' })
 
     # In-process, so -GameArgs stays an array; testbench.ps1 throws on failure.
     & (Join-Path $PSScriptRoot 'testbench.ps1') -Flavour hud -Runs 1 -Csv -PlaySeconds $PlaySeconds -Exec $commands `
-        -GameArgs $GameArgs -Demo $Demo -ForceGroundUnknown:$ForceGroundUnknown
+        -GameArgs $GameArgs -Demo $playDemo -ForceGroundUnknown:$ForceGroundUnknown
 
     $csv = Join-Path $gameRoot 'testbench-run1.csv'
     if (-not (Test-Path $csv)) { throw "No HUD log for segment $segment" }

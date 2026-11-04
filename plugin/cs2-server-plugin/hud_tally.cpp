@@ -61,7 +61,13 @@ void HudFirstShotTally::Watch(int tick, int round, bool isFreezePeriod) {
         AddWatched(tick, tick);
     }
     if (isFreezePeriod && round >= 0) {
-        noteStart();
+        // Any tick of the freeze time will do as the start, so one the watching since then reaches. A seek at fast
+        // playback shows a few ticks, steps back and seeks again: the earlier ticks were a stretch of their own, and
+        // the round read "partial" to its end (MM_1 at 4x, 4 Nov 2026).
+        auto start = roundStart_.find(round);
+        if (start == roundStart_.end() || tick < start->second || !IsWatched(start->second, tick)) {
+            roundStart_[round] = tick;
+        }
     }
     hasLast_ = true;
     lastTick_ = tick;

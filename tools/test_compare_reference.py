@@ -167,11 +167,61 @@ class CompareReferenceTest(unittest.TestCase):
         code, output = run(self.reference, self.game)
         self.assertEqual(self.check(output, "speed"), "PASS", output)
 
+    def drift(self, with_keys):
+        """A log as at 4x: some rows' demo tick runs 1 or 2 ticks off the state they show, their keys_tick doesn't
+        (keys_tick = server tick + 5000)."""
+        write_game(self.game, offset=-2)
+        rows = list(csv.reader(open(self.game, newline="", encoding="utf-8")))
+        header = rows[0] + ["keys_tick", "shot_ticks"]
+        shots_column = header.index("shots")
+        out = []
+        for i, row in enumerate(rows[1:]):
+            demo_tick = int(row[0])
+            shift = (0, 0, 1, 2, -1)[i % 5]
+            row[0] = str(demo_tick + shift)
+            # A shot is logged on the frame's demo tick minus its ticks before the tick shown: the shift carries over.
+            shot_ticks = " ".join(f"{demo_tick + shift}:x" for _ in range(int(row[shots_column])))
+            out.append(row + [str(demo_tick - 2 + 5000) if with_keys else "", shot_ticks])
+        out.sort(key=lambda r: int(r[0]))
+        with open(self.game, "w", newline="", encoding="utf-8") as handle:
+            csv.writer(handle).writerows([header] + out)
+        write_shots(self.folder / "shots.csv")
+        return run(self.reference, self.game, self.folder / "shots.csv")
+
+    def strict(self, output, name):
+        line = next(line for line in output.splitlines() if line.strip().startswith(name))
+        return float(line.split("same tick only")[1].split("%")[0])
+
+    def test_fast_playback_rows_line_up_by_the_tick_they_show(self):
+        code, output = self.drift(with_keys=True)
+        for name in ("speed", "button W", "shots found", "shots real"):
+            self.assertEqual(self.check(output, name), "PASS", f"{name}\n{output}")
+            self.assertEqual(self.strict(output, name), 100.0, f"{name}\n{output}")
+        self.assertIn("shown tick", output)
+        # By the demo tick alone (a log without keys_tick), the same rows miss their tick.
+        code, output = self.drift(with_keys=False)
+        self.assertLess(self.strict(output, "speed"), 90.0, output)
+        self.assertLess(self.strict(output, "shots found"), 90.0, output)
+
     def test_a_spike_fails(self):
         write_game(self.game, offset=-2, spike_tick=1200)
         code, output = run(self.reference, self.game)
         self.assertEqual(code, 1)
         self.assertEqual(self.check(output, "spikes"), "FAIL", output)
+
+    def test_a_speed_over_400_that_the_reference_has_is_no_spike(self):
+        # Landing from a fall: 410 u/s on both sides (MM_1, 4 Nov 2026).
+        write_game(self.game, offset=-2, spike_tick=1200)
+        with open(self.reference, newline="", encoding="utf-8") as handle:
+            rows = list(csv.reader(handle))
+        speed_column = REFERENCE_HEADER.index("speed")
+        for row in rows[1:]:
+            if row[0] == "1198":
+                row[speed_column] = "450.000"
+        with open(self.reference, "w", newline="", encoding="utf-8") as handle:
+            csv.writer(handle).writerows(rows)
+        code, output = run(self.reference, self.game)
+        self.assertEqual(self.check(output, "spikes"), "PASS", output)
 
     def test_a_wrong_weapon_fails(self):
         write_game(self.game, offset=-2, weapon_error_tick=1100)
@@ -547,6 +597,14 @@ class TallyAndRoundTest(unittest.TestCase):
         self.assertEqual((tallies["tally verdict"].total, tallies["tally verdict"].ok), (2, 1))
         self.assertEqual((tallies["tally speed"].total, tallies["tally speed"].ok), (2, 1))
         self.assertEqual(unmeasured["tally unknown"], 1)
+
+    def test_the_tallys_offset_comes_from_its_own_shots(self):
+        # The tally keeps the demo's tick counter: its shots sit at server tick - 1 although the speed's offset is -2.
+        expected = {STEAMID: list(range(100, 1600, 37)), "2": list(range(130, 1600, 41))}
+        shot_rows = [{"tick": t + 1, "steamid": s, "record": "added"} for s, ticks in expected.items() for t in ticks]
+        self.assertEqual(compare_reference.find_demo_offset(shot_rows, expected, -2), -1)
+        # Too few to tell: the speed's.
+        self.assertEqual(compare_reference.find_demo_offset(shot_rows[:5], expected, -2), -2)
 
     def test_the_first_shot_count_follows_the_reference(self):
         # Round 5 from 0, round 6 from 1000; watched from 900 on. Bursts: 950 (accurate, round 5), 1100 (moving),

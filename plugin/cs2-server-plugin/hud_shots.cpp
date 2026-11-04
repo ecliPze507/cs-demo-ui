@@ -1,5 +1,6 @@
 #include "hud_shots.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 
@@ -9,14 +10,14 @@ int HudShotDetector::Update(int demoTick, int pawnIndex, uint32_t weapon, int cl
                             float lastShotTime) {
     // Another pawn, or a jump in ticks (a seek): the times counted belong to another state.
     if (pawnIndex != countedPawnIndex_ || countedTick_ < 0 || demoTick < countedTick_ ||
-        demoTick - countedTick_ > kHudMaxShotUpdateTicks) {
+        demoTick - countedTick_ > kHudMaxShotGapTicks) {
         countedCount_ = 0;
         countedPawnIndex_ = pawnIndex;
     }
     countedTick_ = demoTick;
 
     bool isContinuous = hasBaseline_ && pawnIndex == pawnIndex_ && weapon == weapon_ && demoTick >= tick_ &&
-                        demoTick - tick_ <= kHudMaxShotUpdateTicks;
+                        demoTick - tick_ <= kHudMaxShotGapTicks;
     Counted* counted = hasLastShotTime ? FindCounted(weapon) : nullptr;
     // Older than a shot already counted: TrueView put back the state from before it (above). Skipped, so the magazine
     // stays where the counted shot left it.
@@ -25,7 +26,8 @@ int HudShotDetector::Update(int demoTick, int pawnIndex, uint32_t weapon, int cl
         return 0;
     }
     int shots = 0;
-    if (isContinuous && clip >= 0 && clip < clip_ && clip_ - clip <= kHudMaxShotsPerUpdate) {
+    int maxShots = std::max(kHudMaxShotsPerUpdate, isContinuous ? (demoTick - tick_) / kHudMinShotTicks + 1 : 0);
+    if (isContinuous && clip >= 0 && clip < clip_ && clip_ - clip <= maxShots) {
         shots = clip_ - clip;
     } else if (isContinuous && clip > clip_ && hasLastShotTime && hasLastShotTime_ && lastShotTime != lastShotTime_) {
         shots = 1;  // a reload that ended in a shot
@@ -195,10 +197,23 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
     }
 }
 
-int HudShotTickFromTime(float lastShotTime, float tickInterval) {
-    float interval = tickInterval > 0.f ? tickInterval : 1.f / 64.f;
-    // A hair over, so a time exactly on a tick, stored as a float, doesn't fall into the tick before.
-    return (int)std::floor(lastShotTime / interval + 0.001f);
+int HudShotTickFromTime(float lastShotTime, float tickInterval, int tickWithout) {
+    double interval = tickInterval > 0.f ? tickInterval : 1.0 / 64.0;
+    double ticks = lastShotTime / interval;
+    // A time on a tick comes out a float step either side of it: up to 0.003 ticks in the demos (1,621 shots), while
+    // shots within a tick were at least 0.013 in; later in a long match the step grows past 0.01.
+    float magnitude = std::fabs(lastShotTime);
+    double step = (std::nextafter(magnitude, INFINITY) - magnitude) / interval;
+    double slack = std::max(0.01, step);
+    // Rounded up: a shot within a tick shows from that tick's state on (the reference's shot tick on 343 of 343), so
+    // the whole part is the tick before.
+    int tick = (int)std::ceil(ticks - slack);
+    // On a tick (3% of shots), the shot is that tick's or the next's: 95 and 6 of 101 in the demos, the same time
+    // either way. A reading of that tick without the shot proves the next.
+    if (std::fabs(ticks - std::round(ticks)) <= slack && tickWithout == tick) {
+        tick++;
+    }
+    return tick;
 }
 
 HudShotVerdict HudShotVerdictBetween(const HudStateSample& before, const HudStateSample& after, int shotTick,

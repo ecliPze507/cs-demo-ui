@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <string>
 
 #include "hud_shots.h"
@@ -20,9 +21,22 @@ TEST_CASE("Detector: reloads, switches and jumps aren't shots") {
     CHECK(detector.Update(103, 5, 0x9999, 7) == 0);   // another weapon
     CHECK(detector.Update(104, 5, 0x9999, 6) == 1);
     CHECK(detector.Update(105, 6, 0x9999, 5) == 0);   // another player
-    CHECK(detector.Update(130, 6, 0x9999, 4) == 0);   // updates too far apart (a seek)
+    CHECK(detector.Update(140, 6, 0x9999, 4) == 0);   // updates too far apart (a seek)
     CHECK(detector.Update(120, 6, 0x9999, 3) == 0);   // backwards
     CHECK(detector.Update(121, 6, 0x9999, 2) == 1);
+}
+
+TEST_CASE("Detector: an update spanning many ticks at fast playback still counts its shots") {
+    // Cache at 4x: two M4 shots 6 ticks apart in one update 20 ticks after the last (4 Nov 2026).
+    HudShotDetector detector;
+    detector.Update(1000, 5, 0x1234, 20, true, 10.f);
+    CHECK(detector.Update(1020, 5, 0x1234, 18, true, 10.3f) == 2);
+    // 32 ticks: up to 9 shots (one per 4 ticks, the fastest guns fire every 4.5).
+    CHECK(detector.Update(1052, 5, 0x1234, 9, true, 10.8f) == 9);
+    // Further apart: a seek, not shots.
+    CHECK(detector.Update(1085, 5, 0x1234, 8, true, 11.3f) == 0);
+    // Still too large a drop for the ticks: a state jump.
+    CHECK(detector.Update(1093, 5, 0x1234, 0, true, 11.4f) == 0);
 }
 
 TEST_CASE("Detector: too large a drop is a state jump, not shots") {
@@ -293,12 +307,34 @@ TEST_CASE("Tracker: a shot is judged by the limit it was fired with") {
     CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
 }
 
-TEST_CASE("Shot tick: the whole part of the last shot time, in ticks (measurement spec G15)") {
+TEST_CASE("Shot tick: the last shot time rounded up to a tick, one on a tick is that tick (measurement spec G15)") {
     const float interval = 1.f / 64.f;
     CHECK(HudShotTickFromTime(100.f * interval, interval) == 100);
-    CHECK(HudShotTickFromTime(100.6f * interval, interval) == 100);
-    CHECK(HudShotTickFromTime(100.99f * interval, interval) == 100);
-    CHECK(HudShotTickFromTime(1145.55f, interval) == 73315);
+    // Within a tick: shown from the next tick's state on.
+    CHECK(HudShotTickFromTime(100.6f * interval, interval) == 101);
+    CHECK(HudShotTickFromTime(100.99f * interval, interval) == 101);
+    CHECK(HudShotTickFromTime(100.013f * interval, interval) == 101);
+    CHECK(HudShotTickFromTime(1145.55f, interval) == 73316);  // 73315.2 ticks
+    // From MM_1 at 4x: 76124.31 ticks was the reference's 76125.
+    CHECK(HudShotTickFromTime(76124.31f * interval, interval) == 76125);
+    // On a tick, a float step either side: that tick (as logged, 0.002 and 0.998 ticks off).
+    CHECK(HudShotTickFromTime(73315.f * interval, interval) == 73315);
+    CHECK(HudShotTickFromTime(std::nextafter(73315.f * interval, 2000.f), interval) == 73315);
+    CHECK(HudShotTickFromTime(std::nextafter(73315.f * interval, 0.f), interval) == 73315);
+    // Late in a long match the float's step is 0.03 ticks: still on the tick.
+    CHECK(HudShotTickFromTime(std::nextafter(301842.f * interval, 9000.f), interval) == 301842);
+    CHECK(HudShotTickFromTime(std::nextafter(301842.f * interval, 0.f), interval) == 301842);
+}
+
+TEST_CASE("Shot tick: a time on a tick is the next tick's when a reading of that tick didn't show it") {
+    const float interval = 1.f / 64.f;
+    // MM_3: two players fired at 671.375 s, tick 42968 exactly; one shot was 42968's, the other 42969's.
+    CHECK(HudShotTickFromTime(671.375f, interval, 42967) == 42968);
+    CHECK(HudShotTickFromTime(671.375f, interval, 42968) == 42969);
+    CHECK(HudShotTickFromTime(671.375f, interval) == 42968);
+    // Within a tick, the reading changes nothing: rounded up is already after it.
+    CHECK(HudShotTickFromTime(42968.4f * interval, interval, 42968) == 42969);
+    CHECK(HudShotTickFromTime(42968.4f * interval, interval, 42969) == 42969);
 }
 
 static HudStateSample Sample(int tick, float speed, int isOnGround = 1, float threshold = 73.1f) {

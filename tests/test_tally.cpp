@@ -112,6 +112,26 @@ TEST_CASE("Tally: a seek into the freeze time misses nothing of the round") {
     CHECK(tally.Count(7, 9100, 9, false).isPartialRound);
 }
 
+TEST_CASE("Tally: a seek at fast playback that steps back in the freeze time still watches the whole round") {
+    // As logged on MM_1 at 4x: the seek showed 70351 to 70353, stepped back to 70349, fast-forwarded again (no Watch)
+    // and played on from 70354.
+    HudFirstShotTally tally;
+    for (int tick : {70351, 70352, 70353, 70349}) {
+        tally.Watch(tick, 13, true);
+    }
+    tally.Break();
+    for (int tick = 70354; tick <= 71500; tick++) {
+        tally.Watch(tick, 13, tick < 70700);
+    }
+    CHECK_FALSE(tally.Count(7, 71500, 13, false).isPartialRound);
+    // Played from after the freeze time: partial, as before.
+    tally.Break();
+    for (int tick = 80500; tick <= 80600; tick++) {
+        tally.Watch(tick, 14, false);
+    }
+    CHECK(tally.Count(7, 80600, 14, false).isPartialRound);
+}
+
 TEST_CASE("Tally: unknown verdicts show in the streak but not in the counts; no round known counts the demo only") {
     HudFirstShotTally tally;
     WatchTicks(tally, 0, 500, -1);

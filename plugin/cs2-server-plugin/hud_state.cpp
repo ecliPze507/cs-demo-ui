@@ -104,6 +104,8 @@ struct OtherPlayer {
     int weaponMode = -1;
     int isScoped = -1;
     HudStateHistory states;
+    // Spectated at the last network update: the shot row has its shots (CountOtherPlayersShots).
+    bool isSpectated = false;
 };
 
 // The spectated player's shots on ticks the game never read, or after skipped ticks (measurement spec G15), from the
@@ -130,22 +132,14 @@ static int spectatedStatePawnIndex = 0;
 struct QueuedShot {
     int shots;
     float lastShotTime;
-    uint32_t weapon;
     int tick;
 };
 static std::vector<QueuedShot> queuedShots;
-// The spectated player's last readings at network updates: the tick of their simulation time and their weapon's last
-// shot time. With TrueView, the state goes back and forth by up to 3 ticks between updates (FURIA vs NaVi, 4 Nov
-// 2026), the weapon with it, so the newest reading without a shot tells where it was fired from.
-struct WeaponReading {
-    int tick;
-    uint32_t weapon;
-    float lastShotTime;
-};
-constexpr int kRecentWeaponReadings = 32;
-static WeaponReading recentWeaponReadings[kRecentWeaponReadings];
-static int recentWeaponReadingCount = 0;
-static int recentWeaponReadingNext = 0;
+// The spectated player's reading at the last network update: its simulation tick, pawn and weapon (CountShots). A
+// shot counted at an update wasn't in it, which settles a shot time on a tick (HudShotTickFromTime).
+static int previousReadingTick = -1;
+static int previousReadingPawnIndex = 0;
+static uint32_t previousReadingWeapon = 0;
 static bool pendingSpectatedGap = false;
 static bool frameSpectatedGap = false;
 // The tick on screen at the last frame, to see ticks skipped (UpdateHud).
@@ -171,6 +165,7 @@ struct PendingOtherShot {
     HudShotRow row;
     HudShotVerdict verdict;
     int ticksBefore = 0;  // the shot's tick before the update's newest (G15)
+    int shotTick = -1;    // from the last shot time, in the simulation time's numbering; -1 unknown
 };
 static std::vector<PendingOtherShot> pendingOtherShots;
 static int otherShotsFrameTick = -1;
@@ -816,7 +811,6 @@ static void HandleSeek(int tick) {
     heldUnreadShots.clear();
     spectatedStates.Clear();
     queuedShots.clear();
-    recentWeaponReadingCount = 0;
     spectatedNewestTick = -1;
     spectatedRollbackTick = -1;
     for (OtherPlayer& other : otherPlayers) {
@@ -1144,21 +1138,6 @@ static int TicksBeforeReading(const HudStateHistory& states, float lastShotTime,
     return newest->tick - shotTick;
 }
 
-// The first tick whose state shows a shot: the newest reading of the weapon without it, plus one, and not before the
-// last shot time's tick (readings several ticks apart, at fast playback). A reading going back with TrueView can show
-// the weapon a tick ahead of the pawn's time (seen once a shot), never behind it, so a reading with the shot doesn't
-// move it.
-static int FirstTickShowing(uint32_t weapon, float lastShotTime) {
-    int tick = HudShotTickFromTime(lastShotTime, tickInterval);
-    for (int i = 0; i < recentWeaponReadingCount; i++) {
-        const WeaponReading& reading = recentWeaponReadings[i];
-        if (reading.weapon == weapon && reading.lastShotTime < lastShotTime && reading.tick + 1 > tick) {
-            tick = reading.tick + 1;
-        }
-    }
-    return tick;
-}
-
 // The spectated player's shots at this network update, queued for the frame that shows their tick. Counted as soon as
 // the magazine showed them, a shot that TrueView predicted went on the frame before its tick, with that tick's speed
 // (one verdict in 10 wrong on FURIA vs NaVi, 4 Nov 2026); held this way, it gets the frame the demo's own state is
@@ -1177,25 +1156,16 @@ static void CountShots(uint8_t* entitySystem, CEntityHandle weaponHandle) {
                                &firedWeapon, &lastShotTime);
 
     const HudStateSample* newest = spectatedStates.Newest();
-    float simulationTime = 0.f;
-    CEntityIdentity* pawnIdentity = GetEntityIdentity(entitySystem, snapshot.pawnIndex);
-    MagazineReading magazine;
-    if (pawnIdentity != NULL && ReadField(pawnIdentity->m_pInstance, FIELD_HUD_SIMULATION_TIME, &simulationTime) &&
-        ReadMagazine(entitySystem, weaponHandle, &magazine) && magazine.hasLastShotTime) {
-        WeaponReading& reading = recentWeaponReadings[recentWeaponReadingNext];
-        reading = {(int)std::lround(simulationTime / tickInterval), weaponHandle.ToInt(), magazine.lastShotTime};
-        recentWeaponReadingNext = (recentWeaponReadingNext + 1) % kRecentWeaponReadings;
-        if (recentWeaponReadingCount < kRecentWeaponReadings) {
-            recentWeaponReadingCount++;
-        }
+    // The reading before this one, of the same weapon: without this update's shots. Not while TrueView runs the state
+    // ahead, when the pawn's time can lead its weapon's by a tick (finding 22).
+    int tickWithout = -1;
+    bool isStateAhead = spectatedRollbackTick != -1 && spectatedNewestTick - spectatedRollbackTick <= 128;
+    if (!isStateAhead && previousReadingPawnIndex == snapshot.pawnIndex && previousReadingWeapon == firedWeapon) {
+        tickWithout = previousReadingTick;
     }
-    // A later reading without a queued shot moves it later.
-    for (QueuedShot& queued : queuedShots) {
-        int tick = FirstTickShowing(queued.weapon, queued.lastShotTime);
-        if (tick > queued.tick) {
-            queued.tick = tick;
-        }
-    }
+    previousReadingTick = newest != NULL ? newest->tick : -1;
+    previousReadingPawnIndex = snapshot.pawnIndex;
+    previousReadingWeapon = weaponHandle.ToInt();
     if (shots <= 0) {
         return;
     }
@@ -1206,7 +1176,11 @@ static void CountShots(uint8_t* entitySystem, CEntityHandle weaponHandle) {
         pendingShotSimulationTime = newest != NULL ? (float)newest->tick * tickInterval : -1.f;
         return;
     }
-    queuedShots.push_back({shots, lastShotTime, firedWeapon, FirstTickShowing(firedWeapon, lastShotTime)});
+    // Its tick from the last shot time: the reference's on every one of 343 shots (MM, FACEIT and 5 pro maps, 1x and
+    // 4x, TrueView on and off, 4 Nov 2026), the reading before only settling a time on a tick. The newest reading
+    // without the shot, plus one, as before, put 3 in 18 a tick late with TrueView, whose pawn time can run a tick
+    // ahead of its weapon, and 60 in 99 at 4x a tick early where no reading was that close.
+    queuedShots.push_back({shots, lastShotTime, HudShotTickFromTime(lastShotTime, tickInterval, tickWithout)});
 }
 
 // The queued shots whose tick this frame shows (shownTick, the keys' tick): on it, judged by this frame's reading, as
@@ -1284,11 +1258,18 @@ static void CountOtherPlayersShots(uint8_t* entitySystem) {
         CEntityIdentity* identity = FindPlayerController(controller.entityIndex, controller.steamId);
         CEntityIdentity* pawnIdentity = identity != NULL && controller.isAlive ? FindPawn(entitySystem, identity) : NULL;
         int pawnIndex = pawnIdentity != NULL ? pawnIdentity->GetEntityIndex().Get() : 0;
-        // The spectated player's shots come from the shot row.
-        if (pawnIdentity == NULL || pawnIndex == snapshot.pawnIndex) {
+        if (pawnIdentity == NULL) {
             other = OtherPlayer();
             continue;
         }
+        // The spectated player's shots come from the shot row, from the update after the camera switched to them: its
+        // detector takes the first reading of a new pawn as the baseline, so a shot in that update was nobody's (MM_1
+        // at 4x: a USP shot on the update the camera went from a dead player to the shooter, and the first-shot count
+        // one burst short for the rest of the round, 4 Nov 2026). So every pawn is followed here, the spectated one
+        // too, and its shots kept on that first update only; one the camera leaves goes on from its own baseline.
+        bool isSpectatedPawn = pawnIndex == snapshot.pawnIndex;
+        bool keepsShots = !isSpectatedPawn || !other.isSpectated;
+        other.isSpectated = isSpectatedPawn;
 
         const uint8_t* pawn = (const uint8_t*)pawnIdentity->m_pInstance;
         CEntityHandle weaponHandle;
@@ -1313,8 +1294,11 @@ static void CountOtherPlayersShots(uint8_t* entitySystem) {
                                ? weaponMode
                                : -1;
         other.isScoped = ReadField(pawn, FIELD_HUD_IS_SCOPED, &isScoped) ? (isScoped ? 1 : 0) : -1;
+        // The reading before this one: without this update's shots (no TrueView for players not spectated).
+        const HudStateSample* previous = other.states.Newest();
+        int tickWithout = previous != NULL && previousWeapon == firedWeapon ? previous->tick : -1;
         other.states.Push(ReadStateSample(entitySystem, pawn, weaponHandle));
-        if (shots <= 0 || isSkipping) {
+        if (shots <= 0 || isSkipping || !keepsShots) {
             continue;
         }
 
@@ -1367,6 +1351,7 @@ static void CountOtherPlayersShots(uint8_t* entitySystem) {
         pending.row.source = "background";
         pending.row.lastShotTime = lastShotTime;
         pending.row.simulationTime = reading.hasSimulationTime ? reading.simulationTime : -1.f;
+        pending.shotTick = lastShotTime >= 0.f ? HudShotTickFromTime(lastShotTime, tickInterval, tickWithout) : -1;
         pendingOtherShots.push_back(pending);
     }
 }
@@ -1374,13 +1359,22 @@ static void CountOtherPlayersShots(uint8_t* entitySystem) {
 // Frame start: the other players' shots go with this frame's tick, like the spectated player's: the network update
 // that showed them brought this tick. Taken at the update's own demo tick, every one was a tick before the reference
 // (96 of 96, 4 Nov 2026), while the shot row's were all on it. A frame that repeats its tick holds them for the next.
-static void RecordOtherPlayersShots(int tick) {
+static void RecordOtherPlayersShots(uint8_t* entitySystem, int tick) {
     if (pendingOtherShots.empty() || tick == otherShotsFrameTick) {
         otherShotsFrameTick = tick;
         return;
     }
     otherShotsFrameTick = tick;
+    // On the tick of the frame by how far the shot is behind the tick it shows, as the shot row's: a player's state
+    // can come a tick behind the others' (1 shot in 134 filed a tick late on Cache, 4 Nov 2026).
+    int frameShownTick = -1;
+    if (!ReadShownTick(entitySystem, snapshot.steamId, PawnReading(), &frameShownTick)) {
+        frameShownTick = -1;
+    }
     for (PendingOtherShot& pending : pendingOtherShots) {
+        if (pending.shotTick >= 0 && frameShownTick >= pending.shotTick && frameShownTick - pending.shotTick <= 64) {
+            pending.ticksBefore = frameShownTick - pending.shotTick;
+        }
         HudTallyRecord record = firstShotTally.Record(pending.player, tick - pending.ticksBefore, currentRound,
                                                       pending.verdict, false);
         pending.row.tick = tick - pending.ticksBefore;
@@ -1439,7 +1433,6 @@ static void UpdateOnNetwork() {
         if (spectatedStatePawnIndex != snapshot.pawnIndex) {
             spectatedStates.Clear();
             queuedShots.clear();
-            recentWeaponReadingCount = 0;
             spectatedStatePawnIndex = snapshot.pawnIndex;
         }
         HudStateSample sample = ReadStateSample(entitySystem, pawn, handle);
@@ -1460,7 +1453,6 @@ static void UpdateOnNetwork() {
         networkWeaponPawnIndex = 0;
         spectatedStates.Clear();
         queuedShots.clear();
-        recentWeaponReadingCount = 0;
         shotDetector.Reset();
     }
 
@@ -1558,7 +1550,7 @@ static void UpdateHud() {
         pendingOtherShots.clear();
     } else {
         firstShotTally.Watch(tick, currentRound, isFreezePeriod);
-        RecordOtherPlayersShots(tick);
+        RecordOtherPlayersShots(entitySystem, tick);
     }
 
     {
