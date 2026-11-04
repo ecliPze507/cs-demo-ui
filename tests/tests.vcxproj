@@ -65,9 +65,11 @@
     <ClCompile Include="test_hud_keys.cpp" />
     <ClCompile Include="test_shots.cpp" />
     <ClCompile Include="test_tally.cpp" />
+    <ClCompile Include="test_playback.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_shots.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_tally.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_playback.cpp" />
     <!-- Plugin units with no SDK dependency. -->
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_velocity.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_weapon.cpp" />

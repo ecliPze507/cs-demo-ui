@@ -72,6 +72,8 @@ if exist *.lib del *.lib</Command>
     <!-- Shot feedback: shots from the magazine, their verdict and timing. -->
     <ClCompile Include="hud_shots.cpp" />
     <ClCompile Include="hud_tally.cpp" />
+    <!-- CS2's pause and play quirks: the pause's tick step back, the play button's 1x. -->
+    <ClCompile Include="hud_playback.cpp" />
     <ClCompile Include="hud_memory_probe.cpp" />
     <!-- Launcher session (M5): the plugin removes only the launcher's gameinfo.gi line. -->
     <ClCompile Include="hud_gameinfo.cpp" />

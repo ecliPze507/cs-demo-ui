@@ -19,6 +19,7 @@
 #include "hud_memory_probe.h"
 #include "hud_panel.h"
 #include "hud_panel_model.h"
+#include "hud_playback.h"
 #include "hud_shots.h"
 #include "hud_tally.h"
 #include "hud_weapon.h"
@@ -68,6 +69,12 @@ static bool IsGroundUnknownForced() {
     return forceGroundUnknown == 1;
 }
 static int lastFrameTick = -1;
+// CS2's pause and play quirks (hud_playback.h): the pause's tick step back, logged once per pause, and the speed
+// its play button drops.
+static HudPauseTick pauseTick;
+static bool hasLoggedPauseStepBack = false;
+static bool wasPausedLastFrame = false;
+static HudResumeSpeed resumeSpeed;
 static float tickInterval = kHudDefaultTickInterval;
 // The server tick of the snapshot on screen this frame, -1 when unknown (see ReadShownTick).
 static int shownTick = -1;
@@ -800,6 +807,36 @@ static void ShowPanelUnlessHidden() {
         SetButtonsOverlayVisible(true);
     }
     Log("HUD: panel shown by default");
+}
+
+// CS2's play button resumes at 1x (hud_playback.h): set the slow motion the demo was paused in back, on the frame it
+// resumes, so at most this frame plays at 1x. True when it did.
+static bool KeepSlowMotionOnResume(ISource2EngineToClient* engine) {
+    float keep = resumeSpeed.Update(snapshot.isPaused, snapshot.timeScale, snapshot.isSkipping);
+    if (keep <= 0.f) {
+        return false;
+    }
+
+    char command[48];
+    snprintf(command, sizeof(command), "demo_timescale %g", keep);
+    engine->ExecuteClientCmd(0, command, true);
+    Log("HUD: resumed at 1x from a pause in slow motion, speed set back to %gx", keep);
+    return true;
+}
+
+// Pauses and resumes in the log, with the tick each read, and the step back once while paused and once after the
+// resume (hud_playback.h).
+static void LogPauseChanges(int readTick, int tick) {
+    if (snapshot.isPaused != wasPausedLastFrame) {
+        wasPausedLastFrame = snapshot.isPaused;
+        hasLoggedPauseStepBack = false;
+        Log("HUD: %s at tick %d, %gx", snapshot.isPaused ? "paused" : "resumed", readTick, snapshot.timeScale);
+    }
+    if (tick != readTick && !hasLoggedPauseStepBack) {
+        hasLoggedPauseStepBack = true;
+        Log("HUD: %s frame read tick %d, kept tick %d (not a seek)", snapshot.isPaused ? "paused" : "resumed", readTick,
+            tick);
+    }
 }
 
 // A seek clears the speed graph. The keys need nothing here: hud_keys.cpp notices the break in the command numbers.
@@ -1692,6 +1729,10 @@ static void UpdateHud() {
         }
         wasPlayingDemo = false;
         lastFrameTick = -1;
+        pauseTick.Reset();
+        resumeSpeed.Reset();
+        wasPausedLastFrame = false;
+        hasLoggedPauseStepBack = false;
         snapshot = HudSnapshot();
         PublishPanel(-1);
         return;
@@ -1716,12 +1757,17 @@ static void UpdateHud() {
         RunDevCommands();
     }
 
-    int tick = demo->GetDemoTick();
-    HandleSeek(tick);
-    snapshot.tick = tick;
     snapshot.isPaused = demo->IsPlaybackPaused();
     snapshot.timeScale = demo->GetPlaybackTimeScale();
     snapshot.isSkipping = demo->IsSkipping();
+    if (KeepSlowMotionOnResume(engine)) {
+        snapshot.timeScale = demo->GetPlaybackTimeScale();
+    }
+    int readTick = demo->GetDemoTick();
+    int tick = pauseTick.Update(readTick, snapshot.isPaused, snapshot.isSkipping);
+    LogPauseChanges(readTick, tick);
+    HandleSeek(tick);
+    snapshot.tick = tick;
     double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
     // Fast-forwarding isn't watched: no blending.
     tickClock.Update(tick, snapshot.isPaused, snapshot.isSkipping ? 1.f : snapshot.timeScale, now, tickInterval);

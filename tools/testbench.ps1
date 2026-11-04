@@ -40,7 +40,9 @@ param(
     [int]$Width = 1280,
     [int]$Height = 720,
     # Extra launch options, before +playdemo, e.g. '+cl_demo_predict','0' for test T3.
-    [string[]]$GameArgs = @()
+    [string[]]$GameArgs = @(),
+    # Another plugin build than out\plugin-<Flavour>-Release, e.g. a released server.dll for a before/after comparison.
+    [string]$Dll = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,7 +55,7 @@ $csgo = Join-Path $GameRoot 'game\csgo'
 $gameinfo = Join-Path $csgo 'gameinfo.gi'
 $pluginFolder = Join-Path $csgo 'csdm'
 $log = Join-Path $GameRoot 'game\bin\win64\csdm.log'
-$dll = Join-Path $PSScriptRoot "..\out\plugin-$Flavour-Release\server.dll"
+$dll = if ($Dll) { $Dll } else { Join-Path $PSScriptRoot "..\out\plugin-$Flavour-Release\server.dll" }
 $stateFile = Join-Path $GameRoot 'testbench-state.txt'
 $focusStateFile = Join-Path $GameRoot 'testbench-focus-sleep.txt'
 

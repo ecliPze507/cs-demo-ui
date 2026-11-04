@@ -30,7 +30,7 @@ You don't install anything into CS2 yourself. The launcher adds the plugin to CS
 The console window shows what the launcher did:
 
 ```
-cs-demo-ui 1.0.0
+cs-demo-ui 1.0.1
 CS2: C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive (from Steam)
 Installed the plugin for this session (…).
 Starting: "…\cs2.exe" -insecure -novid +playdemo "C:\demos\match.dem"
@@ -42,6 +42,8 @@ Clean: no cs-demo-ui files or lines are left in C:\Program Files (x86)\Steam\ste
 > **VAC is off for that session.** CS2 only loads plugins in `-insecure` mode, so the launcher starts it that way. You can watch demos but can't join VAC-secured servers. Close CS2 when you're done, then start it from Steam as usual to play again.
 
 You control playback with CS2's own demo controls at the bottom of the screen: pause, speed, rounds, and which player to follow. The panel always shows the player you're spectating.
+
+Pausing keeps the graph, so you can look back at what just happened. CS2's play button normally resumes at 1x. If you paused in slow motion (0.1x, 0.25x or 0.5x), cs-demo-ui switches back to that speed as playback resumes. To return to 1x, pick 1x on the speed bar while the demo plays.
 
 ## Read the panel
 
