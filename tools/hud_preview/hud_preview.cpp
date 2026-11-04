@@ -206,7 +206,7 @@ struct Publisher {
         frame.isOnGround = row.isOnGround;
         float fraction = HudBarFraction(row.speed, row.maxSpeed);
         frame.history.Push(row.tick, row.speed, fraction, frame.showsThreshold, row.buttons, row.hasButtons,
-                           row.isOnGround, HudIsAccurateSpeed(row.speed, row.threshold));
+                           row.isOnGround, HudSpeedAccuracyFor(row.speed, row.threshold));
         tracker.Update(row.tick, row.speed, row.threshold, frame.showsThreshold, row.isOnGround, row.shots);
         frame.shots = tracker;
         if (row.shots > 0 && frame.showsThreshold) {

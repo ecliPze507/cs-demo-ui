@@ -16,8 +16,8 @@ float HudBarFraction(float speed, float maxSpeed) {
 }
 
 HudSpeedZone HudZoneFor(float fraction) {
-    // Colors only: whether a speed is accurate is HudIsAccurateSpeed's, whose slack is in u/s (hud_weapon.h). The panel
-    // picks the color by that state, not by the fraction.
+    // Colors only: whether a speed is accurate is HudSpeedAccuracyFor's, whose slack is in u/s (hud_weapon.h). The
+    // panel picks the color by that state, not by the fraction.
     if (fraction <= kHudAccuracyThresholdFraction) {
         return HudSpeedZone::Accurate;
     }
@@ -52,7 +52,14 @@ HudLiveState HudLiveStateFor(bool hasPlayer, bool showsThreshold, int isOnGround
     if (isOnGround == 0) {
         return HudLiveState::InAir;
     }
-    return HudIsAccurateSpeed(speed, threshold) ? HudLiveState::Accurate : HudLiveState::Moving;
+    switch (HudSpeedAccuracyFor(speed, threshold)) {
+        case HudSpeedAccuracy::Accurate:
+            return HudLiveState::Accurate;
+        case HudSpeedAccuracy::Borderline:
+            return HudLiveState::Borderline;
+        default:
+            return HudLiveState::Moving;
+    }
 }
 
 const char* HudLiveStateName(HudLiveState state) {
@@ -69,6 +76,8 @@ const char* HudLiveStateName(HudLiveState state) {
             return "moving";
         case HudLiveState::Unknown:
             return "unknown";
+        case HudLiveState::Borderline:
+            return "borderline";
     }
     return "";
 }
@@ -88,15 +97,17 @@ void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, ch
             snprintf(out, size, "ground state unknown");
             return;
         case HudLiveState::Accurate: {
-            // Up to the slack above the limit still counts as accurate: that's "at the limit" too.
             int under = HudShownUnits(threshold) - HudShownUnits(speed);
             if (under >= 1) {
                 snprintf(out, size, "%d under limit", under);
             } else {
-                snprintf(out, size, "at the limit");
+                snprintf(out, size, "just under limit");
             }
             return;
         }
+        case HudLiveState::Borderline:
+            snprintf(out, size, "may be inaccurate");
+            return;
         case HudLiveState::Moving: {
             int over = HudShownUnits(speed) - HudShownUnits(threshold);
             if (over >= 1) {
@@ -188,13 +199,13 @@ void HudSpeedHistory::Clear() {
 }
 
 void HudSpeedHistory::Push(int tick, float speed, float fraction, bool hasZone, uint64_t buttons, bool hasButtons,
-                           int isOnGround, bool isAccurate) {
+                           int isOnGround, HudSpeedAccuracy accuracy) {
     Store({tick, speed, fraction, hasZone, hasButtons, (int8_t)(isOnGround < 0 ? -1 : isOnGround > 0), buttons,
-           isAccurate, true});
+           accuracy, true});
 }
 
 void HudSpeedHistory::PushUndrawn(int tick, uint64_t buttons, bool hasButtons) {
-    Store({tick, 0.f, 0.f, false, hasButtons, -1, buttons, false, false});
+    Store({tick, 0.f, 0.f, false, hasButtons, -1, buttons, HudSpeedAccuracy::Moving, false});
 }
 
 void HudSpeedHistory::Store(const HudHistorySample& sample) {

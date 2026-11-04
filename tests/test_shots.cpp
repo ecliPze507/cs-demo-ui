@@ -109,20 +109,28 @@ TEST_CASE("Detector: the weapon put away can be read once more on a switch") {
     CHECK_FALSE(detector.IsFollowing(5));  // grenades have no magazine
 }
 
-TEST_CASE("Verdict: in air first, then the threshold (at or below is accurate)") {
+TEST_CASE("Verdict: in air first, then the threshold, borderline within the slack of it") {
     CHECK(HudShotVerdictFor(10.f, 73.1f, true) == HudShotVerdict::Accurate);
-    CHECK(HudShotVerdictFor(73.1f, 73.1f, true) == HudShotVerdict::Accurate);
-    // Crouch-walking: on the threshold, a few thousandths over (M4 logs), still accurate.
-    CHECK(HudShotVerdictFor(76.508f, 76.5f, true) == HudShotVerdict::Accurate);
-    CHECK(HudShotVerdictFor(73.14f, 73.1f, true) == HudShotVerdict::Accurate);
+    CHECK(HudShotVerdictFor(73.04f, 73.1f, true) == HudShotVerdict::Accurate);
+    // Crouch-walking at full speed: the game's speed is on the threshold or a float step over, and a step over costs
+    // an AK-47 56% more inaccuracy (finding 33). The demo can't tell them apart.
+    CHECK(HudShotVerdictFor(73.1f, 73.1f, true) == HudShotVerdict::Borderline);
+    CHECK(HudShotVerdictFor(73.100006f, 73.1f, true) == HudShotVerdict::Borderline);
+    CHECK(HudShotVerdictFor(76.508f, 76.5f, true) == HudShotVerdict::Borderline);
+    CHECK(HudShotVerdictFor(73.06f, 73.1f, true) == HudShotVerdict::Borderline);
+    CHECK(HudShotVerdictFor(73.14f, 73.1f, true) == HudShotVerdict::Borderline);
     // The game's own log (finding 32): AK-47 shots at 73.111 u/s cost 0.0167 of inaccuracy, M4A4 shots at 76.61
     // cost 0.0233. Both were accurate inside the old slack of 0.002 of the max speed.
-    CHECK(HudShotVerdictFor(73.111f, 73.1f, true) == HudShotVerdict::Accurate);  // within the demo's precision
+    CHECK(HudShotVerdictFor(73.111f, 73.1f, true) == HudShotVerdict::Borderline);  // within the demo's precision
     CHECK(HudShotVerdictFor(73.16f, 73.1f, true) == HudShotVerdict::Moving);
     CHECK(HudShotVerdictFor(76.61f, 76.5f, true) == HudShotVerdict::Moving);
     CHECK(HudShotVerdictFor(73.5f, 73.1f, true) == HudShotVerdict::Moving);
     CHECK(HudShotVerdictFor(0.f, 73.1f, false) == HudShotVerdict::InAir);
     CHECK(std::string(HudShotVerdictName(HudShotVerdict::InAir)) == "in_air");
+    CHECK(std::string(HudShotVerdictName(HudShotVerdict::Borderline)) == "borderline");
+    // The ground state comes first: borderline only on the ground.
+    CHECK(HudShotVerdictFor(73.1f, 73.1f, false) == HudShotVerdict::InAir);
+    CHECK(HudShotVerdictFor(73.1f, 73.1f, -1) == HudShotVerdict::Unknown);
 }
 
 static std::string Timing(const HudShotSummary& summary);
@@ -178,6 +186,29 @@ TEST_CASE("Tracker: a player who keeps moving gets 'no stop within 0.5 s'") {
     CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingPending);
     Run(tracker, 2 + kHudLateStopTicks, 2 + kHudLateStopTicks, 250.f);
     CHECK(tracker.Summary().ticksUntilAccurate == kHudKeptMoving);
+}
+
+TEST_CASE("Tracker: a borderline shot has no timing, and borderline ticks aren't accurate") {
+    HudShotTracker tracker;
+    Run(tracker, 1, 10, 200.f);
+    Run(tracker, 11, 20, 70.f);  // crouch-walking at the threshold
+    tracker.Update(21, 70.f, 70.f, true, true, 1);
+    CHECK(tracker.Summary().verdict == HudShotVerdict::Borderline);
+    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingUnknown);
+    CHECK(Timing(tracker.Summary()).empty());
+    Run(tracker, 22, 30, 70.f);
+    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingUnknown);
+    // The accurate stretch starts when the speed is clearly under, not while it was borderline.
+    Run(tracker, 31, 33, 40.f);
+    tracker.Update(34 + kHudBurstGapTicks, 30.f, 70.f, true, true, 1);
+    CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
+    CHECK(tracker.Summary().ticksAccurateBefore == 3 + kHudBurstGapTicks);
+
+    // A moving shot whose player slows only to the threshold never stops.
+    HudShotTracker late;
+    late.Update(1, 250.f, 70.f, true, true, 1);
+    Run(late, 2, 2 + kHudLateStopTicks, 70.f);
+    CHECK(late.Summary().ticksUntilAccurate == kHudKeptMoving);
 }
 
 TEST_CASE("Tracker: in the air is never accurate, even standing still") {
@@ -382,6 +413,12 @@ TEST_CASE("Verdict between readings: only what the speed limits on acceleration 
     CHECK(HudShotVerdictBetween(Sample(100, 0.f, 1), Sample(107, 240.f, 0), 103, allKeys) == HudShotVerdict::Unknown);
     // No reading before.
     CHECK(HudShotVerdictBetween(HudStateSample(), Sample(107, 0.f), 103, allKeys) == HudShotVerdict::Unknown);
+    // Borderline (finding 33): read on its own tick at the threshold; between readings it's never proven.
+    CHECK(HudShotVerdictBetween(Sample(99, 73.1f), Sample(100, 73.1f), 100, allKeys) == HudShotVerdict::Borderline);
+    CHECK(HudShotVerdictBetween(Sample(100, 73.1f), Sample(103, 73.1f), 102, allKeys) == HudShotVerdict::Unknown);
+    CHECK(HudShotVerdictBetween(Sample(100, 73.1f), Sample(103, 73.1f), 102, noKeys) == HudShotVerdict::Unknown);
+    // Accurate needs the speed clearly under: 73.04 with no key held can't rise into the band.
+    CHECK(HudShotVerdictBetween(Sample(100, 73.04f), Sample(103, 73.f), 102, noKeys) == HudShotVerdict::Accurate);
 }
 
 TEST_CASE("Tracker: a shot on a tick the game skipped has no timing, and a gap forgets the stop") {

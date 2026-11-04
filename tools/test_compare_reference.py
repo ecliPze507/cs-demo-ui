@@ -28,7 +28,7 @@ def speed_at(tick):
     tick."""
     if 1100 <= tick < 1150:
         return 10.0 + tick % 5
-    if 1160 <= tick < 1180:  # crouch-walking: read a hair over the threshold, which still counts as below it
+    if 1160 <= tick < 1180:  # crouch-walking: read a hair over the threshold, borderline
         return THRESHOLD + 0.02
     return float(tick * 37 % 251)
 
@@ -48,7 +48,7 @@ def airborne_at(tick):
 def verdict_at(tick):
     if airborne_at(tick):
         return "in_air"
-    return "accurate" if not is_above(speed_at(tick)) else "moving"
+    return compare_reference.speed_accuracy(speed_at(tick), THRESHOLD)
 
 
 def is_above(speed):
@@ -421,13 +421,19 @@ class TimingAndGlideTest(unittest.TestCase):
         self.assertEqual(text("moving", -1), "")
         self.assertEqual(text("moving", 2), "31 ms too early")
         self.assertEqual(text("in_air", -2), "no stop within 0.5 s")
+        self.assertEqual(text("borderline", -3), "")
 
     def test_the_panel_text_port_matches_the_huds(self):
         # The cases of test_panel_model.cpp's "Distance to the limit agrees with the word".
         text = compare_reference.expected_panel_text
         self.assertEqual(text(True, True, 10.0, 76.5), ("accurate", "67 under limit"))
         self.assertEqual(text(True, True, 75.4, 76.5), ("accurate", "2 under limit"))
-        self.assertEqual(text(True, True, 76.54, 76.5), ("accurate", "at the limit"))
+        self.assertEqual(text(True, True, 76.44, 76.5), ("accurate", "1 under limit"))
+        self.assertEqual(text(True, True, 73.0, 73.1), ("accurate", "just under limit"))
+        # Within the slack of the threshold either way: borderline (finding 33).
+        self.assertEqual(text(True, True, 76.46, 76.5), ("borderline", "may be inaccurate"))
+        self.assertEqual(text(True, True, 76.5, 76.5), ("borderline", "may be inaccurate"))
+        self.assertEqual(text(True, True, 76.54, 76.5), ("borderline", "may be inaccurate"))
         self.assertEqual(text(True, True, 76.6, 76.5), ("moving", "just over limit"))
         self.assertEqual(text(True, True, 77.0, 76.5), ("moving", "just over limit"))
         self.assertEqual(text(True, True, 77.6, 76.5), ("moving", "1 over limit"))
@@ -486,7 +492,7 @@ class TimingAndGlideTest(unittest.TestCase):
 
     def frame(self, tick, fraction, previous, speed, drawn=None, word=None):
         drawn = previous + (speed - previous) * fraction if drawn is None else drawn
-        word = word or ("accurate" if drawn <= (73.1 + compare_reference.THRESHOLD_SLACK) else "moving")
+        word = word or compare_reference.speed_accuracy(drawn, 73.1)
         return {"demo_tick": str(tick), "paused": "0", "steamid": STEAMID, "tick_fraction": str(fraction),
                 "previous_speed": str(previous), "speed": str(speed), "drawn_speed": f"{drawn:.3f}",
                 "shows_threshold": "1", "live_state": word}
@@ -504,6 +510,16 @@ class TimingAndGlideTest(unittest.TestCase):
         self.assertIn("outside the reference", problems[0])
         self.assertIn("went back", problems[1])
         self.assertIn("word accurate", problems[2])
+
+    def test_crouch_walking_at_the_threshold_must_read_borderline(self):
+        # Finding 33: at the threshold the HUD can't tell, so "accurate" or "moving" there is wrong.
+        speeds = {100: 73.1, 101: 73.1}
+        tally, problems = self.glide([self.frame(101, 1.0, 73.1, 73.1)], speeds)
+        self.assertEqual((tally.total, tally.ok), (1, 1), problems)
+        for word in ("accurate", "moving"):
+            tally, problems = self.glide([self.frame(101, 1.0, 73.1, 73.1, word=word)], speeds)
+            self.assertEqual((tally.total, tally.ok), (1, 0), problems)
+            self.assertIn(f"word {word}", problems[0])
 
 
 class TallyAndRoundTest(unittest.TestCase):

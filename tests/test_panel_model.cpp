@@ -17,7 +17,7 @@ TEST_CASE("Zones: accurate up to 34%, penalty up to 95%, then full") {
     CHECK(HudZoneFor(0.f) == HudSpeedZone::Accurate);
     CHECK(HudZoneFor(0.34f) == HudSpeedZone::Accurate);
     CHECK(HudZoneFor(0.35f) == HudSpeedZone::Penalty);
-    // Colors only, no slack: the accuracy rule's slack is in u/s (HudIsAccurateSpeed).
+    // Colors only, no slack: the accuracy rule's slack is in u/s (HudSpeedAccuracyFor).
     CHECK(HudZoneFor(0.3401f) == HudSpeedZone::Penalty);
     CHECK(HudZoneFor(0.95f) == HudSpeedZone::Penalty);
     CHECK(HudZoneFor(0.96f) == HudSpeedZone::Full);
@@ -222,15 +222,41 @@ TEST_CASE("Live state: one accuracy rule, the same as the shot verdicts") {
     CHECK(HudLiveStateFor(true, true, -1, 10.f, threshold) == HudLiveState::Unknown);
     CHECK(HudLiveStateFor(true, false, -1, 10.f, threshold) == HudLiveState::NoLimit);
     CHECK(std::string(HudLiveStateName(HudLiveState::Unknown)) == "unknown");
-    CHECK(HudLiveStateFor(true, true, true, 76.5f, threshold) == HudLiveState::Accurate);
-    // Crouch-walking read a hair over the threshold is inside the slack, as for HudIsAccurateSpeed.
-    CHECK(HudLiveStateFor(true, true, true, 76.54f, threshold) == HudLiveState::Accurate);
+    CHECK(HudLiveStateFor(true, true, true, 76.44f, threshold) == HudLiveState::Accurate);
+    // Within the slack of the threshold either way: borderline, the HUD can't tell (finding 33). Crouch-walking at
+    // full speed reads here.
+    CHECK(HudLiveStateFor(true, true, true, 76.46f, threshold) == HudLiveState::Borderline);
+    CHECK(HudLiveStateFor(true, true, true, 76.5f, threshold) == HudLiveState::Borderline);
+    CHECK(HudLiveStateFor(true, true, true, 76.54f, threshold) == HudLiveState::Borderline);
     CHECK(HudLiveStateFor(true, true, true, 76.56f, threshold) == HudLiveState::Moving);
     CHECK(HudLiveStateFor(true, true, true, 77.f, threshold) == HudLiveState::Moving);
+    // In the air or unknown ground state, the speed doesn't matter.
+    CHECK(HudLiveStateFor(true, true, false, 76.5f, threshold) == HudLiveState::InAir);
+    CHECK(HudLiveStateFor(true, true, -1, 76.5f, threshold) == HudLiveState::Unknown);
+    CHECK(std::string(HudLiveStateName(HudLiveState::Borderline)) == "borderline");
     for (float speed = 76.f; speed < 77.5f; speed += 0.01f) {
-        CHECK((HudLiveStateFor(true, true, true, speed, threshold) == HudLiveState::Accurate) ==
-              HudIsAccurateSpeed(speed, threshold));
+        HudLiveState state = HudLiveStateFor(true, true, true, speed, threshold);
+        HudSpeedAccuracy accuracy = HudSpeedAccuracyFor(speed, threshold);
+        CHECK((state == HudLiveState::Accurate) == (accuracy == HudSpeedAccuracy::Accurate));
+        CHECK((state == HudLiveState::Borderline) == (accuracy == HudSpeedAccuracy::Borderline));
+        CHECK((state == HudLiveState::Moving) == (accuracy == HudSpeedAccuracy::Moving));
     }
+}
+
+TEST_CASE("Speed accuracy: borderline within the slack of the threshold, either way") {
+    const float threshold = 73.1f;  // AK-47
+    CHECK(HudSpeedAccuracyFor(0.f, threshold) == HudSpeedAccuracy::Accurate);
+    CHECK(HudSpeedAccuracyFor(73.04f, threshold) == HudSpeedAccuracy::Accurate);
+    CHECK(HudSpeedAccuracyFor(threshold - kHudThresholdSlack, threshold) == HudSpeedAccuracy::Borderline);
+    // The game's own crouch-walking speeds, on either side of its float threshold (finding 33).
+    CHECK(HudSpeedAccuracyFor(73.099998f, threshold) == HudSpeedAccuracy::Borderline);
+    CHECK(HudSpeedAccuracyFor(73.100006f, threshold) == HudSpeedAccuracy::Borderline);
+    // And the demo's readings of them, up to 0.018 u/s off.
+    CHECK(HudSpeedAccuracyFor(73.0875f, threshold) == HudSpeedAccuracy::Borderline);
+    CHECK(HudSpeedAccuracyFor(73.116f, threshold) == HudSpeedAccuracy::Borderline);
+    CHECK(HudSpeedAccuracyFor(threshold + kHudThresholdSlack, threshold) == HudSpeedAccuracy::Borderline);
+    CHECK(HudSpeedAccuracyFor(73.16f, threshold) == HudSpeedAccuracy::Moving);
+    CHECK(HudSpeedAccuracyFor(250.f, threshold) == HudSpeedAccuracy::Moving);
 }
 
 TEST_CASE("Distance to the limit agrees with the word") {
@@ -239,9 +265,13 @@ TEST_CASE("Distance to the limit agrees with the word") {
     CHECK(Distance(HudLiveState::Accurate, 10.f, threshold) == "67 under limit");
     CHECK(Distance(HudLiveState::Accurate, 75.4f, threshold) == "2 under limit");
     CHECK(Distance(HudLiveState::Accurate, 76.4f, threshold) == "1 under limit");
-    CHECK(Distance(HudLiveState::Accurate, 76.5f, threshold) == "at the limit");
-    CHECK(Distance(HudLiveState::Accurate, 76.54f, threshold) == "at the limit");
-    // Past the slack, shown as 77 too: moving, so never "at the limit".
+    CHECK(Distance(HudLiveState::Accurate, 76.44f, threshold) == "1 under limit");
+    // Shown as 73 like the AK-47's limit, but under it by more than the slack.
+    CHECK(Distance(HudLiveState::Accurate, 73.f, 73.1f) == "just under limit");
+    CHECK(Distance(HudLiveState::Borderline, 76.46f, threshold) == "may be inaccurate");
+    CHECK(Distance(HudLiveState::Borderline, 76.5f, threshold) == "may be inaccurate");
+    CHECK(Distance(HudLiveState::Borderline, 76.54f, threshold) == "may be inaccurate");
+    // Past the slack, shown as 77 too: moving, so never "under".
     CHECK(Distance(HudLiveState::Moving, 76.6f, threshold) == "just over limit");
     CHECK(Distance(HudLiveState::Moving, 77.f, threshold) == "just over limit");
     CHECK(Distance(HudLiveState::Moving, 77.6f, threshold) == "1 over limit");
@@ -256,9 +286,11 @@ TEST_CASE("Distance to the limit agrees with the word") {
         HudLiveState state = HudLiveStateFor(true, true, true, speed, threshold);
         std::string text = Distance(state, speed, threshold);
         if (state == HudLiveState::Accurate) {
-            CHECK(text.find("over") == std::string::npos);
+            CHECK(text.find("under") != std::string::npos);
+        } else if (state == HudLiveState::Borderline) {
+            CHECK(text == "may be inaccurate");
         } else {
-            CHECK(text != "at the limit");
+            CHECK(text.find("over") != std::string::npos);
         }
     }
 }

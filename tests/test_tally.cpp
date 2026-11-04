@@ -147,6 +147,20 @@ TEST_CASE("Tally: unknown verdicts show in the streak but not in the counts; no 
     CHECK(counts.recent[0] == V::Unknown);
 }
 
+TEST_CASE("Tally: borderline verdicts, like unknown ones, show in the streak but not in the counts") {
+    HudFirstShotTally tally;
+    WatchTicks(tally, 0, 500, 3);
+    tally.Record(7, 100, 3, V::Borderline, false);
+    tally.Record(7, 200, 3, V::Moving, false);
+    tally.Record(7, 300, 3, V::Accurate, false);
+    HudFirstShotCounts counts = tally.Count(7, 500, 3, false);
+    CHECK(counts.roundTotal == 2);
+    CHECK(counts.roundAccurate == 1);
+    CHECK(counts.demoTotal == 2);
+    REQUIRE(counts.recentCount == 3);
+    CHECK(counts.recent[0] == V::Borderline);
+}
+
 TEST_CASE("Tally: the streak keeps the newest bursts, oldest first") {
     HudFirstShotTally tally;
     WatchTicks(tally, 0, 5000, 1);

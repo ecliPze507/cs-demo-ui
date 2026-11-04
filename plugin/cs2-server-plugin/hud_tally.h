@@ -21,12 +21,12 @@ struct HudFirstShotCounts {
     bool isWarmup = false;
     // Part of this round, up to the tick shown, wasn't watched (a seek, fast-forward), so bursts may be missing.
     bool isPartialRound = false;
-    // Bursts with a known verdict up to the tick shown: this round, and the whole demo.
+    // Bursts with a known verdict (not unknown or borderline) up to the tick shown: this round, and the whole demo.
     int roundAccurate = 0;
     int roundTotal = 0;
     int demoAccurate = 0;
     int demoTotal = 0;
-    // The player's latest bursts up to the tick shown, oldest first, unknown verdicts included.
+    // The player's latest bursts up to the tick shown, oldest first, unknown and borderline verdicts included.
     int recentCount = 0;
     HudShotVerdict recent[kHudBurstHistory] = {};
 };

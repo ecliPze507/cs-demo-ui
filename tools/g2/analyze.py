@@ -7,8 +7,9 @@ Joins the server's FireBullets lines (stdout.txt, from weapon_accuracy_logging) 
      before, or something between them for a shot between ticks.
   2. Threshold: up to what fraction of the weapon's max speed moving adds no inaccuracy (the HUD: 0.34).
   3. Curve: how the movement inaccuracy grows above it, walking and running.
-  4. Verdicts: the HUD's rule (on the ground and at most 0.34 x max speed + 0.05 u/s, on the shot's tick) against
-     the game's own answer (no movement or air inaccuracy in the shot), and the rule before finding 32 (0.342 x max).
+  4. Verdicts: the HUD's rule (on the ground and under 0.34 x max speed by more than 0.05 u/s; within 0.05 u/s
+     either way borderline, on the shot's tick) against the game's own answer (no movement or air inaccuracy in the
+     shot), and the rule before finding 32 (0.342 x max).
 
 Without movement, the logged inaccuracy is the weapon's m_fAccuracyPenalty of the tick before, less what it has
 recovered by the shot's moment (a Glock right after a shot recovers up to 0.0025 in a tick). Movement and air only
@@ -31,8 +32,8 @@ FIRE = re.compile(r'FireBullets @\s*([\d.]+) \[ (.*?) \]: inaccuracy=([\d.]+)\s+
                   r'max dispersion=([\d.]+)\s+mode=\s*(\d+)\s+vel=\s*([\d.]+)\s+seed=\s*(-?\d+)\s*(.*)$')
 
 TICK = 1 / 64
-# The HUD's rule, hud_weapon.h: accurate up to 0.34 of max speed plus 0.05 u/s. Before finding 32 the slack was
-# 0.002 of the max speed.
+# The HUD's rule, hud_weapon.h: accurate under 0.34 of max speed by more than 0.05 u/s, borderline within 0.05 u/s
+# either way (finding 33). Before finding 32 the slack was 0.002 of the max speed, all of it counted accurate.
 HUD_FRACTION = 0.34
 HUD_SLACK = 0.05
 OLD_SLACK_FRACTION = 0.002
@@ -187,6 +188,13 @@ def curve_section(rows):
                   f'line {mean_line:.3f}, line^{power:.2f} {sum(l ** power for l, _ in v) / len(v):.3f}')
 
 
+def hud_accuracy(speed, threshold):
+    """The HUD's rule, HudSpeedAccuracyFor in hud_weapon.h: borderline within the slack of the threshold either way."""
+    if speed > threshold + HUD_SLACK:
+        return 'moving'
+    return 'borderline' if speed >= threshold - HUD_SLACK else 'accurate'
+
+
 def verdict_section(rows):
     print("\n4. The HUD's rule against the game's own answer")
     table = Counter()
@@ -194,17 +202,20 @@ def verdict_section(rows):
     misses = []
     for r in rows:
         s = r['shot']
-        hud = s['on_ground'] == 1 and s['speed'] <= r['max'] * HUD_FRACTION + HUD_SLACK
+        hud = hud_accuracy(s['speed'], r['max'] * HUD_FRACTION) if s['on_ground'] == 1 else 'moving'
         before = s['on_ground'] == 1 and s['speed'] <= r['max'] * (HUD_FRACTION + OLD_SLACK_FRACTION)
         game = r['fire']['state'] in ('GROUND', 'GROUND DUCKING') and r['extra'] <= ZERO
         table[(hud, game)] += 1
         old[(before, game)] += 1
-        if hud != game:
+        if (hud == 'accurate') != game and hud != 'borderline':
             misses.append(r)
     print(f"   the rule before finding 32: agrees on {old[(True, True)] + old[(False, False)]}, "
           f"HUD accurate but the game not {old[(True, False)]}, HUD not but the game accurate {old[(False, True)]}")
-    print(f"   both accurate {table[(True, True)]}, both not {table[(False, False)]}, "
-          f"HUD accurate but the game not {table[(True, False)]}, HUD not but the game accurate {table[(False, True)]}")
+    print(f"   both accurate {table[('accurate', True)]}, both not {table[('moving', False)]}, "
+          f"HUD accurate but the game not {table[('accurate', False)]}, "
+          f"HUD not but the game accurate {table[('moving', True)]}")
+    print(f"   borderline (the HUD doesn't say): the game accurate {table[('borderline', True)]}, "
+          f"not {table[('borderline', False)]}")
     for r in misses[:30]:
         s = r['shot']
         print(f"     t={r['fire']['time']:.6f} {r['name']:16} mode {r['fire']['mode']} {r['fire']['state']:14} "

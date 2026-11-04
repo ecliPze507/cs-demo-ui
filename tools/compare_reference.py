@@ -19,7 +19,8 @@ tick and checked against the pass criteria:
   ground     on the ground or not agrees on >= 99.9%, within a tick
   shots found    >= 99% of the reference's gun shots have a HUD shot within 2 ticks (one to one)
   shots real     >= 99% of the HUD's shots have a reference shot within 2 ticks
-  shot verdict   accurate / moving / in air agrees on >= 99% of matched shots, ignoring shots 1 tick from a change
+  shot verdict   accurate / borderline / moving / in air agrees on >= 99% of matched shots, ignoring shots 1 tick
+                 from a change (borderline: within THRESHOLD_SLACK of the threshold either way, finding 33)
   shot timing    the shot row's ticks (how long the player had been accurate, or until they were) are within 1 tick
                  of the reference's, for >= 99% of bursts whose verdict agrees
   timing text    the shot row's text is what its ticks should read, on 100% of bursts
@@ -111,9 +112,9 @@ CHECKS = {
     "first shots": 1.0,
 }
 SPIKE_SPEED = 400.0
-# Speeds up to this much over the threshold, in u/s, count as at or below it, as in the HUD (kHudThresholdSlack in
-# hud_weapon.h): crouch-walking moves at exactly the threshold, and the networked speed is within about 0.05 u/s of
-# the game's (docs/validation.md, finding 32).
+# Speeds within this much of the threshold, in u/s, either way, are borderline, as in the HUD (kHudThresholdSlack in
+# hud_weapon.h): the networked speed is within about 0.05 u/s of the game's (docs/validation.md, finding 32), and the
+# game's own side of the threshold is a float step at full crouch speed, which no demo shows (finding 33).
 THRESHOLD_SLACK = 0.05
 # Up to this fraction of the max speed, movement adds no inaccuracy (kHudAccuracyThresholdFraction): CS:GO's value,
 # which the game's own per-shot log confirms for CS2 (finding 32).
@@ -387,21 +388,34 @@ def window(reference, steamid, tick, radius):
     return [reference.get(steamid, tick + d) for d in range(-radius, radius + 1)]
 
 
+def speed_accuracy(speed, threshold):
+    """"accurate", "borderline" or "moving": a port of HudSpeedAccuracyFor (hud_weapon.h)."""
+    if speed > threshold + THRESHOLD_SLACK:
+        return "moving"
+    return "borderline" if speed >= threshold - THRESHOLD_SLACK else "accurate"
+
+
+def near_band_edge(speed, threshold, tolerance):
+    """True when a speed is within the tolerance of either edge of the borderline band, so it may read either way."""
+    return any(abs(speed - (threshold + d)) <= tolerance for d in (-THRESHOLD_SLACK, THRESHOLD_SLACK))
+
+
 def reference_verdict(ref, threshold):
     """The shot verdict the reference gives at one tick, as the HUD names it (hud_shots.cpp)."""
     if ref.airborne:
         return "in_air"
-    return "accurate" if ref.speed <= (threshold + THRESHOLD_SLACK) else "moving"
+    return speed_accuracy(ref.speed, threshold)
 
 
 def is_reference_accurate(ref, limits):
-    """On the ground at or below its own limit; None when that can't be told (no row, or no measured limit)."""
+    """On the ground and clearly under its own limit (not borderline); None when that can't be told (no row, or no
+    measured limit)."""
     if ref is None or ref.airborne is None:
         return None
     limit = reference_limit(ref, limits)
     if limit is None:
         return None
-    return not ref.airborne and ref.speed <= (limit + THRESHOLD_SLACK)
+    return not ref.airborne and speed_accuracy(ref.speed, limit) == "accurate"
 
 
 def reference_timing(reference, steamid, tick, verdict, limits):
@@ -440,7 +454,7 @@ def timing_text(verdict, ticks, interval=TICK_INTERVAL):
         if milliseconds(ticks) >= 1000:
             return f"stopped {ticks * interval:.1f} s before"
         return f"stopped {milliseconds(ticks)} ms before"
-    if verdict == "unknown":
+    if verdict in ("unknown", "borderline"):
         return ""
     if ticks == KEPT_MOVING:
         return "no stop within 0.5 s"
@@ -471,20 +485,23 @@ def expected_panel_text(shows_threshold, on_ground, speed, threshold):
         return "unknown", "ground state unknown"
     if not on_ground:
         return "in_air", "no accuracy in the air"
-    if speed <= (threshold + THRESHOLD_SLACK):
+    accuracy = speed_accuracy(speed, threshold)
+    if accuracy == "accurate":
         under = shown_units(threshold) - shown_units(speed)
-        return "accurate", f"{under} under limit" if under >= 1 else "at the limit"
+        return "accurate", f"{under} under limit" if under >= 1 else "just under limit"
+    if accuracy == "borderline":
+        return "borderline", "may be inaccurate"
     over = shown_units(speed) - shown_units(threshold)
     return "moving", f"{over} over limit" if over >= 1 else "just over limit"
 
 
 def panel_text_matches(word, line, shows_threshold, on_ground, speed, threshold):
-    """(ok, expected word, expected line). A speed logged right at a rounding boundary, or at the slack's edge,
-    matches either way."""
+    """(ok, expected word, expected line). A speed logged right at a rounding boundary, or at an edge of the
+    borderline band, matches either way."""
     expected = expected_panel_text(shows_threshold, on_ground, speed, threshold)
     if (word, line) == expected:
         return True, *expected
-    if near_rounding(speed) or abs(speed - (threshold + THRESHOLD_SLACK)) <= 0.0005:
+    if near_rounding(speed) or near_band_edge(speed, threshold, 0.0005):
         for nudge in (-0.001, 0.001):
             if (word, line) == expected_panel_text(shows_threshold, on_ground, speed + nudge, threshold):
                 return True, *expected
@@ -576,12 +593,15 @@ def compare_glide(frames, settled_ticks, reference, offset, limits, tallies, mis
             problems.append(f"drawn {drawn:.1f} outside the reference's {low:.1f}-{high:.1f}")
         limit = reference_limit(current, limits)
         if f["shows_threshold"] == "1" and limit is not None and current.airborne is not None:
-            word = "in_air" if current.airborne else "accurate" if drawn <= (limit + THRESHOLD_SLACK) else "moving"
+            word = "in_air" if current.airborne else speed_accuracy(drawn, limit)
             if f.get("on_ground") == "-1":
                 word = "unknown"
-            # A speed within the tolerance of the limit may read either way.
-            near = abs(drawn - (limit + THRESHOLD_SLACK)) <= tolerance
-            if word != f["live_state"] and not (near and f["live_state"] in ("accurate", "moving")):
+            # The word is the drawn speed against the limit, so only the limit's tolerance (and the log's 3 decimals)
+            # can put it on the other side of an edge of the borderline band, 0.1 u/s wide.
+            edge = LIMIT_TOLERANCE + 0.0005
+            sides = {speed_accuracy(drawn + d, limit) for d in (-edge, edge)}
+            near = not current.airborne and near_band_edge(drawn, limit, edge)
+            if word != f["live_state"] and not (near and f["live_state"] in sides):
                 problems.append(f"word {f['live_state']} at {drawn:.1f}, reference {word} against {limit:.1f}")
         if "distance_text" in f and f["threshold"]:
             ok, word, line = panel_text_matches(f["live_state"], f["distance_text"], f["shows_threshold"] == "1",
@@ -834,7 +854,8 @@ def expected_bursts(reference, steamid, shot_ticks, starts, stretches, offset, l
         if same_round and gap <= BURST_GAP_TICKS - JITTER:
             continue
         maybe_continuation = same_round and gap <= BURST_GAP_TICKS + JITTER
-        verdicts = reference_verdicts(reference, steamid, server_tick, limits) or {"accurate", "moving", "in_air"}
+        verdicts = reference_verdicts(reference, steamid, server_tick, limits) or {"accurate", "borderline", "moving",
+                                                                                    "in_air"}
         counted = {is_watched(stretches, tick - BURST_GAP_TICKS + d, tick) for d in (-JITTER, 0, JITTER)}
         if maybe_continuation:
             counted.add(False)
@@ -878,12 +899,15 @@ def compare_first_shots(rows, reference, shots, rounds, offset, limits, tallies,
                 break
             if True not in counted:
                 continue
+            # A borderline burst, like an unknown one, is left out of the counts.
+            if verdicts == {"borderline"}:
+                continue
             certain = counted == {True}
             accurate_low = certain and verdicts == {"accurate"}
             accurate_high = "accurate" in verdicts
             scopes = ["demo"] + (["round"] if b_round == round_index else [])
             for scope in scopes:
-                low[f"{scope}_total"] += certain
+                low[f"{scope}_total"] += certain and "borderline" not in verdicts
                 high[f"{scope}_total"] += 1
                 low[f"{scope}_accurate"] += accurate_low
                 high[f"{scope}_accurate"] += accurate_high

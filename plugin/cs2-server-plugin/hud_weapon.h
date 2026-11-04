@@ -7,19 +7,31 @@
 // Weapon max speed and the accuracy threshold. Pure logic over the generated table, unit-tested without CS2.
 
 // Up to this fraction of the weapon's current max speed, movement adds no inaccuracy: CS:GO's value, and CS2's own
-// per-shot log agrees, judged by the horizontal speed of the shot's tick (docs/validation.md, finding 32).
+// per-shot log agrees, judged by the horizontal speed of the shot's tick in float (docs/validation.md, findings 32
+// and 33).
 constexpr float kHudAccuracyThresholdFraction = 0.34f;
 // Movement inaccuracy reaches its maximum at this fraction (end of the amber gradient).
 constexpr float kHudFullInaccuracyFraction = 0.95f;
-// Speeds up to this much over the threshold, in u/s, still count as accurate. Crouch-walking moves at exactly the
-// threshold, and the speed the HUD reads can be off from the game's by up to about 0.05 u/s: the demo's m_vecVelocity
-// was within 0.0205 of the game's, and the networked m_vecServerVelocity within 0.03 of that near the threshold. Any
-// more costs accuracy in the game: 0.0022 u/s over, an M4A4 shot was twice as inaccurate as standing (finding 32).
-// The slack was 0.002 of the max speed before (0.43 u/s for an AK-47), which called such shots accurate.
+// How far, in u/s, the speed the HUD reads can be from the game's: the demo's m_vecVelocity was within 0.0205 of the
+// game's, and the networked m_vecServerVelocity within 0.03 of that near the threshold (finding 32). Within this of the
+// threshold either way, the HUD can't tell which side the game's speed was on, and the side decides: one float step
+// over (0.000008 u/s) costs an AK-47 56% more inaccuracy (finding 33). Crouch-walking at full speed is right there:
+// the game's speed lands exactly on the threshold for some guns and a step over for others.
 constexpr float kHudThresholdSlack = 0.05f;
 
-// At or below the accuracy threshold (GetHudAccuracyThreshold), give or take the slack above.
-inline bool HudIsAccurateSpeed(float speed, float threshold) { return speed <= threshold + kHudThresholdSlack; }
+enum class HudSpeedAccuracy : uint8_t {
+    Accurate,    // under the threshold by more than the slack: no movement inaccuracy
+    Borderline,  // within the slack of it: may or may not be inaccurate
+    Moving,      // over it by more than the slack: inaccurate
+};
+
+// The speed against the accuracy threshold (GetHudAccuracyThreshold), give or take the slack.
+inline HudSpeedAccuracy HudSpeedAccuracyFor(float speed, float threshold) {
+    if (speed > threshold + kHudThresholdSlack) {
+        return HudSpeedAccuracy::Moving;
+    }
+    return speed >= threshold - kHudThresholdSlack ? HudSpeedAccuracy::Borderline : HudSpeedAccuracy::Accurate;
+}
 
 // The weapon with this item definition index, NULL when the table doesn't have it.
 const HudWeaponSpeed* FindHudWeapon(uint16_t itemDefinitionIndex);

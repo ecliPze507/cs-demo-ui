@@ -137,7 +137,8 @@ HudFirstShotCounts HudFirstShotTally::Count(uint64_t player, int tick, int round
 
         counts.recent[recentTotal % kHudBurstHistory] = shot.verdict;
         recentTotal++;
-        if (shot.verdict == HudShotVerdict::Unknown) {
+        // Neither accurate nor not: left out of the counts, still in the strip.
+        if (shot.verdict == HudShotVerdict::Unknown || shot.verdict == HudShotVerdict::Borderline) {
             continue;
         }
         bool isAccurate = shot.verdict == HudShotVerdict::Accurate;

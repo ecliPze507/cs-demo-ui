@@ -943,7 +943,7 @@ static void PublishPanel(int tick) {
     float fraction = HudBarFraction(snapshot.velocity.speed, snapshot.maxSpeed);
     panelFrame.history.Push(tick, snapshot.velocity.speed, fraction, panelFrame.showsThreshold, snapshot.buttons,
                             snapshot.hasButtons, panelFrame.isOnGround,
-                            HudIsAccurateSpeed(snapshot.velocity.speed, snapshot.threshold));
+                            HudSpeedAccuracyFor(snapshot.velocity.speed, snapshot.threshold));
     if (frameSpectatedGap) {
         shotTracker.MarkGap();
     }

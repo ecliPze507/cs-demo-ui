@@ -92,6 +92,8 @@ static HudRgba VerdictColor(HudShotVerdict verdict) {
             return HudZoneColor(0.5f);
         case HudShotVerdict::Unknown:
             return kHudNeutralColor;
+        case HudShotVerdict::Borderline:
+            return kHudBorderlineColor;
         default:
             return HudZoneColor(1.f);
     }
@@ -182,13 +184,15 @@ static void AreaQuad(ImDrawList* drawList, ImVec2 left, ImVec2 right, float bott
     drawList->PrimWriteVtx(ImVec2(left.x, bottom), uv, color);
 }
 
-enum class Icon { Check, Cross, Up, Dash };
+// Equal: at the limit (borderline).
+enum class Icon { Check, Cross, Up, Dash, Equal };
 
 static Icon IconFor(HudShotVerdict verdict) {
-    return verdict == HudShotVerdict::Accurate  ? Icon::Check
-           : verdict == HudShotVerdict::Moving  ? Icon::Cross
-           : verdict == HudShotVerdict::Unknown ? Icon::Dash
-                                                : Icon::Up;
+    return verdict == HudShotVerdict::Accurate     ? Icon::Check
+           : verdict == HudShotVerdict::Moving     ? Icon::Cross
+           : verdict == HudShotVerdict::Unknown    ? Icon::Dash
+           : verdict == HudShotVerdict::Borderline ? Icon::Equal
+                                                   : Icon::Up;
 }
 
 static void DrawIcon(ImDrawList* drawList, Icon icon, ImVec2 c, float r, ImU32 color, float thickness) {
@@ -215,10 +219,17 @@ static void DrawIcon(ImDrawList* drawList, Icon icon, ImVec2 c, float r, ImU32 c
         case Icon::Dash:
             drawList->AddLine(ImVec2(c.x - r * 0.7f, c.y), ImVec2(c.x + r * 0.7f, c.y), color, thickness);
             break;
+        case Icon::Equal:
+            drawList->AddLine(ImVec2(c.x - r * 0.7f, c.y - r * 0.35f), ImVec2(c.x + r * 0.7f, c.y - r * 0.35f), color,
+                              thickness);
+            drawList->AddLine(ImVec2(c.x - r * 0.7f, c.y + r * 0.35f), ImVec2(c.x + r * 0.7f, c.y + r * 0.35f), color,
+                              thickness);
+            break;
     }
 }
 
-// A shot on the graph: dot when accurate, cross when moving, chevron in the air, so the shape alone tells them apart.
+// A shot on the graph: dot when accurate, cross when moving, chevron in the air, "=" at the limit, so the shape alone
+// tells them apart.
 static void DrawShotMark(ImDrawList* drawList, HudShotVerdict verdict, ImVec2 center, float s) {
     ImU32 color = Col(VerdictColor(verdict));
     ImU32 outline = Col(kBlack, 0.85f);
@@ -249,6 +260,8 @@ static HudRgba LiveColor(const HudPanelFrame& frame) {
             return HudZoneColor(1.f);
         case LiveState::Unknown:
             return kHudNeutralColor;
+        case LiveState::Borderline:
+            return kHudBorderlineColor;
         default:
             return kInk;
     }
@@ -262,6 +275,8 @@ static const char* VerdictWord(HudShotVerdict verdict) {
             return "MOVING";
         case HudShotVerdict::Unknown:
             return "UNKNOWN";
+        case HudShotVerdict::Borderline:
+            return "AT LIMIT";
         default:
             return "IN AIR";
     }
@@ -339,19 +354,21 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
              Align::Right, s);
 
     float wordRight = numberRight - numberWidth - 14.f * s;
-    const char* word = state == LiveState::Accurate  ? "ACCURATE"
-                       : state == LiveState::InAir   ? "IN AIR"
-                       : state == LiveState::Moving  ? "MOVING"
-                       : state == LiveState::Unknown ? "UNKNOWN"
-                                                     : "SPEED";
+    const char* word = state == LiveState::Accurate     ? "ACCURATE"
+                       : state == LiveState::InAir      ? "IN AIR"
+                       : state == LiveState::Moving     ? "MOVING"
+                       : state == LiveState::Unknown    ? "UNKNOWN"
+                       : state == LiveState::Borderline ? "AT LIMIT"
+                                                        : "SPEED";
     ImU32 wordColor = state == LiveState::NoLimit ? Col(kInk, kMuted) : Col(color);
     float wordWidth =
         DrawLabel(drawList, {HudBoldFont(), 17.f * s, 2.f * s, true}, wordRight, g.Y(40.f), wordColor, word, Align::Right, s);
     if (state != LiveState::NoLimit) {
-        Icon icon = state == LiveState::Accurate  ? Icon::Check
-                    : state == LiveState::InAir   ? Icon::Up
-                    : state == LiveState::Unknown ? Icon::Dash
-                                                  : Icon::Cross;
+        Icon icon = state == LiveState::Accurate     ? Icon::Check
+                    : state == LiveState::InAir      ? Icon::Up
+                    : state == LiveState::Unknown    ? Icon::Dash
+                    : state == LiveState::Borderline ? Icon::Equal
+                                                     : Icon::Cross;
         ImVec2 center = ImVec2(wordRight - wordWidth - 13.f * s, g.Y(34.f));
         DrawIcon(drawList, icon, ImVec2(center.x, center.y + 1.f * s), 6.f * s, Col(kBlack, 0.8f), 2.2f * s);
         DrawIcon(drawList, icon, center, 6.f * s, Col(color), 2.2f * s);
@@ -577,7 +594,9 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
             color = Col(kHudNeutralColor);
         } else if (sample->hasZone && sample->isOnGround == 0) {
             color = Col(HudZoneColor(1.f));
-        } else if (sample->hasZone && !sample->isAccurate) {
+        } else if (sample->hasZone && sample->accuracy == HudSpeedAccuracy::Borderline) {
+            color = Col(kHudBorderlineColor);
+        } else if (sample->hasZone && sample->accuracy != HudSpeedAccuracy::Accurate) {
             color = Col(HudInaccurateColor(sample->fraction));
         }
         ImVec2 point = ImVec2(x1 + shift - age * step, yFor(sample->speed));
@@ -637,6 +656,8 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
             snprintf(timing, sizeof(timing), "tick skipped, play slower");  // G15: the game never read it
         } else if (shot.verdict == HudShotVerdict::Unknown) {
             snprintf(timing, sizeof(timing), "ground state unknown");
+        } else if (shot.verdict == HudShotVerdict::Borderline) {
+            snprintf(timing, sizeof(timing), "may be inaccurate");
         } else if (timing[0] == '\0') {
             snprintf(timing, sizeof(timing), "\xE2\x80\x94");
         }

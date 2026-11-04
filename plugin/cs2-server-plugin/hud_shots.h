@@ -77,10 +77,11 @@ private:
 };
 
 enum class HudShotVerdict : uint8_t {
-    Accurate,  // on the ground, at or below the weapon's accuracy threshold (HudIsAccurateSpeed)
-    Moving,    // on the ground, above it
-    InAir,     // airborne: inaccurate whatever the speed
-    Unknown,   // the ground state couldn't be read: neither accurate nor not (measurement spec G5)
+    Accurate,    // on the ground, under the weapon's accuracy threshold (HudSpeedAccuracyFor)
+    Moving,      // on the ground, over it
+    InAir,       // airborne: inaccurate whatever the speed
+    Unknown,     // the ground state couldn't be read: neither accurate nor not (measurement spec G5)
+    Borderline,  // on the ground, too close to the threshold to tell (finding 33): neither accurate nor not
 };
 
 // isOnGround: 1 on the ground, 0 in the air, -1 unknown.
@@ -111,11 +112,11 @@ struct HudShotSummary {
     float threshold = 0.f;
     HudShotVerdict verdict = HudShotVerdict::Accurate;
     int burstShots = 0;
-    // Accurate shot: ticks since the player became accurate (on the ground, at or below the threshold); -1 when that
-    // was before tracking started.
+    // Accurate shot: ticks since the player became accurate (on the ground, under the threshold); -1 when that was
+    // before tracking started.
     int ticksAccurateBefore = -1;
     // Moving or airborne shot: ticks until the player became accurate; kHudTimingPending until then, kHudKeptMoving
-    // after kHudLateStopTicks.
+    // after kHudLateStopTicks. A borderline shot has none (kHudTimingUnknown).
     int ticksUntilAccurate = -1;
     // False when the game never read the shot's own tick (fast playback, measurement spec G15): the verdict comes from
     // the readings around it (HudShotVerdictBetween), the speed is the reading after it.
@@ -218,9 +219,9 @@ constexpr float kHudMaxSpeedRisePerTick = 22.f;
 // The verdict of a shot on shotTick, from the readings before it and at or after it, when the HUD never saw that tick.
 // movementTicks: bit i set when a movement key was held, or may have been, on tick before.tick + 1 + i. Accurate only
 // when the speed before can't have risen past the limit by the shot; moving only when the speed after can't have
-// risen from under it since; the limit is the one of either reading (the shot's was one of them). Anything else, or a
-// jump or landing in between, is Unknown. On MM_1's 2,756 shots, with readings 2 to 9 ticks apart: never wrong,
-// unknown for 10% at 2 ticks, 43% at 7.
+// risen from under it since; the limit is the one of either reading (the shot's was one of them). "Past" and "under"
+// leave out the borderline band (HudSpeedAccuracyFor). Anything else, or a jump or landing in between, is Unknown.
+// On MM_1's 2,756 shots, with readings 2 to 9 ticks apart: never wrong, unknown for 10% at 2 ticks, 43% at 7.
 HudShotVerdict HudShotVerdictBetween(const HudStateSample& before, const HudStateSample& after, int shotTick,
                                      uint64_t movementTicks);
 

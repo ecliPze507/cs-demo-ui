@@ -65,8 +65,8 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 
 ### 5. State word and colours
 
-- **Means:** ACCURATE when on the ground at or below the limit; MOVING when on the ground above it; IN AIR when not on the ground; SPEED for weapons without a limit (knife, grenades, C4, Zeus). Green, amber, red.
-- **Source:** the ground flag is `m_hGroundEntity` being set. The speed rule is `HudIsAccurateSpeed` in [`hud_weapon.h`](../plugin/cs2-server-plugin/hud_weapon.h), with a slack of 0.05 u/s for crouch-walking, the demo's precision (validation.md, findings 10 and 32).
+- **Means:** ACCURATE when on the ground under the limit; AT LIMIT ("may be inaccurate") within 0.05 u/s of it either way; MOVING when on the ground above it; IN AIR when not on the ground; SPEED for weapons without a limit (knife, grenades, C4, Zeus). Green, yellow, amber, red.
+- **Source:** the ground flag is `m_hGroundEntity` being set. The speed rule is `HudSpeedAccuracyFor` in [`hud_weapon.h`](../plugin/cs2-server-plugin/hud_weapon.h): the band of 0.05 u/s either side is the demo's precision (validation.md, findings 10 and 32), and the game's own side of the limit there is a float step the demo can't show (finding 33). Borderline shots get the verdict AT LIMIT, with no timing, left out of the first-shot count.
 - **Tolerance:** at least 99.5% agreement, ignoring 1 tick either side of a crossing, jump or landing.
 - **Checked:** the reference's speed and ground flag, against the reference's own limit (3).
 - **Unknown:** when the ground flag can't be read (a field a CS2 update renamed), the word reads UNKNOWN in grey, the line "ground state unknown", and shots get the verdict UNKNOWN, with no timing, left out of the first-shot count (G5, closed). Checked in game with the flag forced unknown (`validate.ps1 -ForceGroundUnknown`).
@@ -75,7 +75,7 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 ### 6. Distance to the limit
 
 - **Means:** how far the speed is from the limit, in whole units.
-- **Source:** `HudFormatLimitDistance` in [`hud_panel_model.cpp`](../plugin/cs2-server-plugin/hud_panel_model.cpp), from the word. Accurate: "N under limit", or "at the limit" within 1 unit (including the slack above it). Moving: "N over limit", or "just over limit" within 1 unit. Whole units cut towards the limit, so "N" means at least N. An accurate speed never reads "over", a moving one never "at the limit" (G14, fixed).
+- **Source:** `HudFormatLimitDistance` in [`hud_panel_model.cpp`](../plugin/cs2-server-plugin/hud_panel_model.cpp), from the word. Accurate: "N under limit", or "just under limit" within 1 unit. At the limit: "may be inaccurate". Moving: "N over limit", or "just over limit" within 1 unit. Whole units cut towards the limit, so "N" means at least N. An accurate speed never reads "over", a moving one never "under" (G14, fixed).
 - **Checked:** "panel text": the logged word and line follow from the logged speed, limit and ground state, through a separate Python version of both rules.
 
 ### 7 and 8. Bar and graph
@@ -140,7 +140,7 @@ Ordered by how much they could hide. "Offline" means it doesn't need CS2.
 | Gap | What | How to close | Needs |
 | --- | --- | --- | --- |
 | G1 | ~~The limit isn't checked, and the threshold and verdict checks use the HUD's own limit~~ | **Closed 3 Nov 2026.** Max speeds measured from the corpus match the table on all 52 measured combinations; the comparison judges the reference with them and checks the HUD's limit. Left: 12 weapons and the scoped SCAR-20 with too little running in the corpus | Done |
-| G2 | ~~0.34, 0.95 and "horizontal speed" are CS:GO values, never checked in CS2. Same for the sub-tick question: is spread judged at the tick or at the shot's moment within it?~~ | **Mostly closed 4 Nov 2026** ([validation.md](validation.md), finding 32): the game's own inaccuracy for 2,736 shots from a local dedicated server. Moving costs accuracy above exactly 0.34 of the weapon's max speed, judged by the horizontal speed of the shot's tick. The HUD's slack, 0.002 of max speed, called shots up to 0.342 accurate that the game doesn't; now 0.05 u/s, the demo's precision. Open: crouch-walking, scoped and air shots weren't covered (bots don't crouch-walk) | Done; the rest needs a human player |
+| G2 | ~~0.34, 0.95 and "horizontal speed" are CS:GO values, never checked in CS2. Same for the sub-tick question: is spread judged at the tick or at the shot's moment within it?~~ | **Mostly closed 4 Nov 2026** ([validation.md](validation.md), finding 32): the game's own inaccuracy for 2,736 shots from a local dedicated server. Moving costs accuracy above exactly 0.34 of the weapon's max speed, judged by the horizontal speed of the shot's tick. The HUD's slack, 0.002 of max speed, called shots up to 0.342 accurate that the game doesn't; now 0.05 u/s, the demo's precision. Crouch-walking, scoped and air shots, played on the same server (finding 33): at full crouch speed the game's speed is on the threshold or one float step over, and over is penalised; the demo can't show which, so the HUD now says AT LIMIT within 0.05 u/s either way. Open: the jump's penalty after landing (finding 34, G6) | Done |
 | G3 | ~~Shot timing isn't logged or checked~~ | **Closed 3 Nov 2026.** Logged and checked; found and fixed every burst being a tick off (finding 13). Left: frame rates well under 64 fps | Done |
 | G4 | ~~The slow-motion glide isn't logged, and its check predates it~~ | **Closed 3 Nov 2026.** Per-frame log and the "glide" check, 100% at 0.1x | Done |
 | G5 | ~~An unknown ground flag counts as on the ground~~ | **Closed 4 Nov 2026.** The word, line and verdicts say UNKNOWN; checked in game with the flag forced unknown | Done |
@@ -148,7 +148,7 @@ Ordered by how much they could hide. "Offline" means it doesn't need CS2.
 | G7 | Ladders read as IN AIR | Find ladder ticks in the corpus (move type in the reference); decide what to show | Offline |
 | G8 | Shots and verdicts are covered for few weapons and situations | A coverage table from the reference: ticks and shots per weapon, mode and situation, flagging thin ones | Offline |
 | G9 | Ticks and shots next to a crossing are left out of the checks | Score them separately, at the same-tick standard | Offline |
-| G10 | ~~The accuracy rule and the timing text each have two implementations~~ | **Closed 3 Nov 2026.** The word, its colour and the graph's colour use `HudIsAccurateSpeed` like the shot verdicts (`HudLiveStateFor`); the graph's label uses the shot row's formatter | Done |
+| G10 | ~~The accuracy rule and the timing text each have two implementations~~ | **Closed 3 Nov 2026.** The word, its colour and the graph's colour use `HudSpeedAccuracyFor` like the shot verdicts (`HudLiveStateFor`); the graph's label uses the shot row's formatter | Done |
 | G11 | What's drawn isn't checked | Reference images of [`tools/hud_preview`](../tools/hud_preview) for fixed frames, compared in CI | Offline |
 | G12 | ~~First shots resets on every seek and player change~~ | **Closed 4 Nov 2026.** Per round and per player, with the demo so far and "partial"; checked against the reference's shots, verdicts and round starts. Found findings 15 to 17 on the way | Done |
 | G13 | ~~Key lanes fill ticks without a frame with the previous tick's keys~~ | **Closed 4 Nov 2026.** Their keys come from the decoder, marked under the graph, logged and checked ("filled keys") | Done |

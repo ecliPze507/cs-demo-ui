@@ -163,7 +163,9 @@ void HudCsvWriteRow(const HudSnapshot& s) {
             s.isWeaponKnown, HudWeaponCategoryName(s.weaponCategory), s.weaponMode, s.isScoped, s.modeIndex);
     WriteOptionalFloat(s.isWeaponKnown, s.maxSpeed);
     WriteOptionalFloat(s.isWeaponKnown, s.threshold);
-    fprintf(file, ",%d,%d", s.showsThreshold, s.isWeaponKnown && !HudIsAccurateSpeed(s.velocity.speed, s.threshold));
+    // moving: over the threshold and its slack; a borderline speed is neither (live_state says which).
+    fprintf(file, ",%d,%d", s.showsThreshold,
+            s.isWeaponKnown && HudSpeedAccuracyFor(s.velocity.speed, s.threshold) == HudSpeedAccuracy::Moving);
     WriteOptionalFloat(s.hasAccuracyPenalty, s.accuracyPenalty);
     WriteOptionalFloat(s.hasVelocityModifier, s.velocityModifier);
     fprintf(file, ",%llu,%d,%d", (unsigned long long)s.buttons, s.isNetworkPosition, s.hasButtons);

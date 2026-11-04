@@ -91,7 +91,14 @@ HudShotVerdict HudShotVerdictFor(float speed, float threshold, int isOnGround) {
     if (isOnGround == 0) {
         return HudShotVerdict::InAir;
     }
-    return HudIsAccurateSpeed(speed, threshold) ? HudShotVerdict::Accurate : HudShotVerdict::Moving;
+    switch (HudSpeedAccuracyFor(speed, threshold)) {
+        case HudSpeedAccuracy::Accurate:
+            return HudShotVerdict::Accurate;
+        case HudSpeedAccuracy::Borderline:
+            return HudShotVerdict::Borderline;
+        default:
+            return HudShotVerdict::Moving;
+    }
 }
 
 const char* HudShotVerdictName(HudShotVerdict verdict) {
@@ -104,6 +111,8 @@ const char* HudShotVerdictName(HudShotVerdict verdict) {
             return "in_air";
         case HudShotVerdict::Unknown:
             return "unknown";
+        case HudShotVerdict::Borderline:
+            return "borderline";
     }
     return "";
 }
@@ -116,7 +125,9 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
                             HudShotLimit shotLimit) {
     if (tick != lastTick_) {
         bool isGroundUnknown = hasThreshold && isOnGround < 0;
-        bool isAccurate = hasThreshold && isOnGround > 0 && HudIsAccurateSpeed(speed, threshold);
+        // A borderline tick isn't accurate: the stretch starts once the speed is clearly under the threshold.
+        bool isAccurate =
+            hasThreshold && isOnGround > 0 && HudSpeedAccuracyFor(speed, threshold) == HudSpeedAccuracy::Accurate;
         if (!isAccurate) {
             accurateSinceTick_ = -1;
         } else if (accurateSinceTick_ == -1) {
@@ -191,7 +202,7 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
         summary_.ticksUntilAccurate = kHudTimingUnknown;
     } else if (verdict == HudShotVerdict::Accurate) {
         summary_.ticksAccurateBefore = isAccurateSinceKnown_ ? tick - accurateSinceTick_ : -1;
-    } else if (verdict == HudShotVerdict::Unknown) {
+    } else if (verdict == HudShotVerdict::Unknown || verdict == HudShotVerdict::Borderline) {
         summary_.ticksUntilAccurate = kHudTimingUnknown;
     } else {
         summary_.ticksUntilAccurate = kHudTimingPending;
@@ -362,9 +373,10 @@ HudShotVerdict HudShotVerdictBetween(const HudStateSample& before, const HudStat
     if (limitCount == 0) {
         return HudShotVerdict::Unknown;
     }
-    auto verdictFor = [&](float speed, bool isAccurateIfAll) {
+    // The speed is this against every limit it may have been fired with.
+    auto isForAll = [&](float speed, HudSpeedAccuracy accuracy) {
         for (int i = 0; i < limitCount; i++) {
-            if (HudIsAccurateSpeed(speed, limits[i].threshold) != isAccurateIfAll) {
+            if (HudSpeedAccuracyFor(speed, limits[i].threshold) != accuracy) {
                 return false;
             }
         }
@@ -379,9 +391,10 @@ HudShotVerdict HudShotVerdictBetween(const HudStateSample& before, const HudStat
         if (after.isOnGround == 0) {
             return HudShotVerdict::InAir;
         }
-        return verdictFor(after.speed, true)    ? HudShotVerdict::Accurate
-               : verdictFor(after.speed, false) ? HudShotVerdict::Moving
-                                                : HudShotVerdict::Unknown;
+        return isForAll(after.speed, HudSpeedAccuracy::Accurate)     ? HudShotVerdict::Accurate
+               : isForAll(after.speed, HudSpeedAccuracy::Moving)     ? HudShotVerdict::Moving
+               : isForAll(after.speed, HudSpeedAccuracy::Borderline) ? HudShotVerdict::Borderline
+                                                                     : HudShotVerdict::Unknown;
     }
 
     if (!before.isValid || shotTick <= before.tick || before.isOnGround < 0 || after.isOnGround < 0 ||
@@ -402,11 +415,11 @@ HudShotVerdict HudShotVerdictBetween(const HudStateSample& before, const HudStat
         }
         return total;
     };
-    if (verdictFor(before.speed + rise(before.tick, shotTick), true)) {
+    if (isForAll(before.speed + rise(before.tick, shotTick), HudSpeedAccuracy::Accurate)) {
         return HudShotVerdict::Accurate;
     }
     float lowest = after.speed - rise(shotTick, after.tick);
-    if (verdictFor(lowest < 0.f ? 0.f : lowest, false)) {
+    if (isForAll(lowest < 0.f ? 0.f : lowest, HudSpeedAccuracy::Moving)) {
         return HudShotVerdict::Moving;
     }
     return HudShotVerdict::Unknown;
@@ -464,7 +477,8 @@ void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char
         return;
     }
     out[0] = '\0';
-    if (!summary.hasShot || summary.verdict == HudShotVerdict::Unknown) {
+    if (!summary.hasShot || summary.verdict == HudShotVerdict::Unknown ||
+        summary.verdict == HudShotVerdict::Borderline) {
         return;
     }
 
