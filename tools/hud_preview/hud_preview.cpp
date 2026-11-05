@@ -4,7 +4,11 @@
 //   hud_preview --game C:\...\cs2-test\game --csv run.csv [--backdrop shot.png] [--size 1920x1080] [--crop]
 //               [--at TICK out.png]... [--frames FROM TO dir] [--fps 30] [--timescale 1] [--settle 1]
 //               [--hover] [--scale 1] [--pos 0.98,0.5] [--bench N] [--no-player out.png] [--no-input]
-//               [--keyboard on|off]
+//               [--keyboard on|off] [--lanes on|off] [--graph-seconds 2..10] [--controls] [--cursor X,Y]
+//               [--active replay_back|replay_forward|lanes_toggle|graph_resize]
+//
+// --controls draws the panel as it is while the cursor is out (its replay buttons, KEYS toggle and grip); --cursor
+// puts the cursor at that display pixel too, to see what hovering does; --active draws that control pressed.
 //
 // The CSV rows go through the same steps as hud_state.cpp's PublishPanel (history, shot tracker, seeks), at the wall
 // time they were logged (ticks / 64 / timescale), so the panel sees the same sequence of frames it would in game.
@@ -405,6 +409,9 @@ int main(int argc, char** argv) {
     std::string framesDir;
     std::string noPlayerPath;
     bool isInputHidden = false;
+    bool isMouseUsable = false;
+    float cursorX = -1.f, cursorY = -1.f;
+    HudControl activeControl = HudControl::None;
 
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
@@ -424,6 +431,19 @@ int main(int argc, char** argv) {
         else if (arg == "--no-player") noPlayerPath = next();
         else if (arg == "--no-input") isInputHidden = true;
         else if (arg == "--keyboard") HudSetKeyboardVisible(next() != "off");
+        else if (arg == "--lanes") HudSetKeyLanesVisible(next() != "off");
+        else if (arg == "--graph-seconds") HudSetGraphSeconds((float)atof(next().c_str()));
+        else if (arg == "--controls") isMouseUsable = true;
+        else if (arg == "--cursor") {
+            isMouseUsable = true;
+            sscanf_s(next().c_str(), "%f,%f", &cursorX, &cursorY);
+        } else if (arg == "--active") {
+            std::string name = next();
+            for (HudControl control : {HudControl::ReplayBack, HudControl::ReplayForward, HudControl::LanesToggle,
+                                       HudControl::GraphResize}) {
+                if (name == HudControlName(control)) activeControl = control;
+            }
+        }
         else if (arg == "--at") {
             Shot shot;
             shot.tick = atoi(next().c_str());
@@ -480,6 +500,10 @@ int main(int argc, char** argv) {
                                                      io.DisplaySize);
         }
         HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
+        style.isMouseUsable = isMouseUsable;
+        style.cursorX = cursorX;
+        style.cursorY = cursorY;
+        style.activeControl = activeControl;
         layout = DrawHudPanel(style, io.DisplaySize);
         ImGui::Render();
         const float clear[4] = {0.09f, 0.10f, 0.12f, 1.f};
@@ -527,9 +551,12 @@ int main(int argc, char** argv) {
     for (const Shot& shot : shots) {
         firstWanted = firstWanted < 0 || shot.tick < firstWanted ? shot.tick : firstWanted;
     }
-    int warmFrom = firstWanted - kHudHistoryTicks * 2;
+    // Rendering starts 256 ticks (two default graph widths) before it, so the slow-motion glide has settled; the rows
+    // before that only fill the history, which keeps up to 640 ticks either way. Fixed rather than tied to the
+    // history length, so a render lands on the same frame as before the history grew (tester changelog v1).
+    int warmFrom = firstWanted - 256;
 
-    // Fast-forward: no rendering until two graph widths before the first tick wanted.
+    // Fast-forward: no rendering until then.
     while (next < rows.size() && rows[next].tick < warmFrom) {
         publisher.Apply(rows[next]);
         lastTick = rows[next].tick;
@@ -572,13 +599,18 @@ int main(int argc, char** argv) {
 
     if (bench > 0) {
         // The panel's CPU cost alone, on the last frame (what the plugin's "HUD panel: N us" log line measures).
+        // With the same cursor and controls as the render (--controls, --cursor, --active), so their cost counts too.
+        HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
+        style.isMouseUsable = isMouseUsable;
+        style.cursorX = cursorX;
+        style.cursorY = cursorY;
+        style.activeControl = activeControl;
         double total = 0.0, worst = 0.0;
         for (int i = 0; i < bench; i++) {
             io.DeltaTime = 1.f / 144.f;
             ImGui_ImplDX11_NewFrame();
             ImGui::NewFrame();
             auto start = std::chrono::steady_clock::now();
-            HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
             DrawHudPanel(style, io.DisplaySize);
             double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
             ImGui::EndFrame();
@@ -586,7 +618,7 @@ int main(int argc, char** argv) {
             worst = us > worst ? us : worst;
         }
         ImGui::NewFrame();
-        DrawHudPanel(HudPanelStyle{fractionX, fractionY, isHovered, 0.63f, scale}, io.DisplaySize);
+        DrawHudPanel(style, io.DisplaySize);
         ImGui::Render();
         printf("bench: %d frames, %.1f us average, %.1f us max, %d vertices, %d indices\n", bench, total / bench, worst,
                ImGui::GetDrawData()->TotalVtxCount, ImGui::GetDrawData()->TotalIdxCount);

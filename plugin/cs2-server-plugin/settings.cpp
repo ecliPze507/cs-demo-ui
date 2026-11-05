@@ -28,10 +28,15 @@ static const char* const booleanConvarNames[] = {"csdm_buttons_overlay",
                                                  "csdm_overlay_tooltips",
 #ifdef HUD_MINIMAL
                                                  "hud_keyboard",
+                                                 "hud_key_lanes",
 #endif
 };
 static const char* const floatConvarNames[] = {"csdm_overlay_background_opacity", "csdm_overlay_scale",
-                                               "csdm_playback_overlay_auto_hide_delay"};
+                                               "csdm_playback_overlay_auto_hide_delay",
+#ifdef HUD_MINIMAL
+                                               "hud_graph_seconds",
+#endif
+};
 static const char* const intConvarNames[] = {"csdm_playback_skip_seconds"};
 // The panel positions, stored as [x, y] arrays.
 constexpr const char* buttonsOverlayPositionKey = "csdm_buttons_overlay_pos";
@@ -58,6 +63,8 @@ static json GetSettings() {
     settings["csdm_overlay_tooltips"] = AreOverlayTooltipsEnabled();
 #ifdef HUD_MINIMAL
     settings["hud_keyboard"] = HudIsKeyboardVisible();
+    settings["hud_key_lanes"] = HudIsKeyLanesVisible();
+    settings["hud_graph_seconds"] = HudGraphSeconds();
 #endif
     settings["csdm_playback_overlay_auto_hide_delay"] = GetPlaybackPanelAutoHideDelay();
     settings["csdm_playback_skip_seconds"] = GetPlaybackSkipSeconds();

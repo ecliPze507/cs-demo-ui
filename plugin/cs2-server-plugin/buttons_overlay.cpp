@@ -14,7 +14,14 @@
 #include "overlay.h"
 #include "ui/buttons_panel.h"
 #ifdef HUD_MINIMAL
+#include <cmath>
+#include <cstdio>
+#include <mutex>
+
+#include "hud_keyboard.h"
 #include "hud_panel.h"
+#include "playback_overlay.h"
+#include "playback_overlay_state.h"
 #endif
 
 static std::atomic<bool> isOverlayVisible{false};
@@ -66,10 +73,108 @@ static void MovePanelTo(float x, float y) {
     panelFractionY = (y + panelHeight * 0.5f) / height;
 }
 
+#ifdef HUD_MINIMAL
+// cs-demo-ui: the HUD panel's controls (hud_panel_layout.h), shown while the cursor is out. The render thread publishes
+// where they were drawn; the mouse handlers, on the game's main thread, press them. A button acts on release, if the
+// cursor is still on it; the left edge's grip stretches the graph while it's dragged.
+static std::mutex hudLayoutMutex;
+static HudPanelLayout hudLayout;
+static std::atomic<HudControl> hudActiveControl{HudControl::None};
+// Only touched by the mouse handlers: where the grip was taken, from the panel's left edge, and the right edge, which
+// stays put while the panel widens to the left.
+static float resizeGrabOffset = 0.f;
+static float resizeRight = 0.f;
+
+static HudControl HudControlAtPoint(float x, float y) {
+    std::lock_guard<std::mutex> lock(hudLayoutMutex);
+    if (hudLayout.size.x <= 0.f || hudLayout.scale <= 0.f) {
+        return HudControl::None;
+    }
+
+    return HudControlAt(hudLayout.geometry, (x - hudLayout.position.x) / hudLayout.scale,
+                        (y - hudLayout.position.y) / hudLayout.scale);
+}
+
+static void ResizeHudGraph(float x) {
+    float scale;
+    float tickInterval;
+    {
+        std::lock_guard<std::mutex> lock(hudLayoutMutex);
+        scale = hudLayout.scale;
+        tickInterval = hudLayout.tickInterval;
+    }
+    if (scale <= 0.f) {
+        return;
+    }
+
+    float width = (resizeRight - (x - resizeGrabOffset)) / scale;
+    HudSetGraphSeconds(HudGraphSecondsForWidth(width, tickInterval));
+}
+
+// Replay or skip: from the tick on screen (or the one a seek on its way is heading to), then play.
+static void ReplayHud(HudControl control) {
+    float tickInterval;
+    {
+        std::lock_guard<std::mutex> lock(hudLayoutMutex);
+        tickInterval = hudLayout.tickInterval;
+    }
+    float seconds = control == HudControl::ReplayBack ? -kHudReplaySeconds : kHudReplaySeconds;
+    int tick = playbackTick;
+    int target = HudReplayTargetTick(tick, seconds, tickInterval, playbackTotalTicks);
+    if (!SeekPlaybackToTick(target)) {
+        Log("HUD: %s pressed, no demo playing", HudControlName(control));
+        return;
+    }
+    QueueEngineCommand("demo_resume");
+    Log("HUD: %s pressed at tick %d, seeking to tick %d (%+g s) and playing", HudControlName(control), tick, target,
+        seconds);
+}
+
+static void PressHudControl(HudControl control) {
+    switch (control) {
+        case HudControl::ReplayBack:
+        case HudControl::ReplayForward:
+            ReplayHud(control);
+            break;
+        case HudControl::LanesToggle:
+            // Through the convar, like the settings menu, so it's logged and saved the same way.
+            Log("HUD: %s pressed, %s the key lanes", HudControlName(control),
+                HudIsKeyLanesVisible() ? "hiding" : "showing");
+            QueueEngineCommand(HudIsKeyLanesVisible() ? "hud_key_lanes 0" : "hud_key_lanes 1");
+            break;
+        default:
+            break;
+    }
+}
+
+// The grip let go: the length set by the drag goes to the convar, rounded, so it reads the same in the settings file.
+static void FinishHudResize() {
+    float seconds = std::round(HudGraphSeconds() * 100.f) / 100.f;
+    HudSetGraphSeconds(seconds);
+    char command[48];
+    snprintf(command, sizeof(command), "hud_graph_seconds %.2f", seconds);
+    QueueEngineCommand(command);
+    Log("HUD: graph_resize released, %.2f s", seconds);
+}
+#endif
+
 bool ButtonsOverlayHandleMouseDown(float x, float y) {
     if (!isOverlayVisible || !IsInsidePanel(x, y)) {
         return false;
     }
+
+#ifdef HUD_MINIMAL
+    HudControl control = HudControlAtPoint(x, y);
+    if (control != HudControl::None) {
+        hudActiveControl = control;
+        if (control == HudControl::GraphResize) {
+            resizeGrabOffset = x - panelLeft;
+            resizeRight = panelLeft + panelWidth;
+            Log("HUD: graph_resize grabbed at %.2f s", HudGraphSeconds());
+        }
+        return true;
+    }
+#endif
 
     isDraggingPanel = true;
     dragGrabOffsetX = x - panelLeft;
@@ -79,6 +184,24 @@ bool ButtonsOverlayHandleMouseDown(float x, float y) {
 }
 
 bool ButtonsOverlayHandleMouseMove(float x, float y, bool isLeftButtonHeld) {
+#ifdef HUD_MINIMAL
+    HudControl active = hudActiveControl;
+    if (active != HudControl::None) {
+        // A release outside of the window can be missed: a button isn't pressed, a stretch keeps its length.
+        if (!isLeftButtonHeld) {
+            hudActiveControl = HudControl::None;
+            if (active == HudControl::GraphResize) {
+                FinishHudResize();
+            }
+            return false;
+        }
+        if (active == HudControl::GraphResize) {
+            ResizeHudGraph(x);
+        }
+        return true;
+    }
+#endif
+
     if (!isDraggingPanel) {
         return false;
     }
@@ -98,6 +221,21 @@ bool ButtonsOverlayHandleMouseUp(float x, float y) {
     (void)x;
     (void)y;
 
+#ifdef HUD_MINIMAL
+    HudControl active = hudActiveControl.exchange(HudControl::None);
+    if (active == HudControl::GraphResize) {
+        ResizeHudGraph(x);
+        FinishHudResize();
+        return true;
+    }
+    if (active != HudControl::None) {
+        if (HudControlAtPoint(x, y) == active) {
+            PressHudControl(active);
+        }
+        return true;
+    }
+#endif
+
     if (!isDraggingPanel) {
         return false;
     }
@@ -107,12 +245,24 @@ bool ButtonsOverlayHandleMouseUp(float x, float y) {
     return true;
 }
 
-void ButtonsOverlayCancelDrag() { isDraggingPanel = false; }
+void ButtonsOverlayCancelDrag() {
+    isDraggingPanel = false;
+#ifdef HUD_MINIMAL
+    if (hudActiveControl.exchange(HudControl::None) == HudControl::GraphResize) {
+        FinishHudResize();
+    }
+#endif
+}
 
 bool ButtonsOverlayIsMouseBusy() {
     if (isDraggingPanel) {
         return true;
     }
+#ifdef HUD_MINIMAL
+    if (hudActiveControl != HudControl::None) {
+        return true;
+    }
+#endif
 
     return isOverlayVisible && IsCursorOnPanel();
 }
@@ -138,11 +288,18 @@ void ButtonsOverlayDrawFrame(float width, float height) {
     ImVec2 displaySize = ImVec2(width, height);
     if (isOverlayVisible && isPlaybackActive) {
 #ifdef HUD_MINIMAL
-        // cs-demo-ui: the HUD panel takes this panel's window, position, dragging and settings.
+        // cs-demo-ui: the HUD panel takes this panel's window, position, dragging and settings, and adds its controls
+        // while the cursor is out.
         HudPanelStyle style = {panelFractionX, panelFractionY, IsPanelHighlighted(), GetOverlayBackgroundOpacity(),
                                GetOverlayScale()};
-        HudPanelLayout hudLayout = DrawHudPanel(style, displaySize);
-        PublishPanelLayout(ButtonsPanelLayout{hudLayout.position, hudLayout.size}, displaySize);
+        style.isMouseUsable = OverlayGetCursorPositionInWindow(&style.cursorX, &style.cursorY);
+        style.activeControl = hudActiveControl;
+        HudPanelLayout drawn = DrawHudPanel(style, displaySize);
+        {
+            std::lock_guard<std::mutex> lock(hudLayoutMutex);
+            hudLayout = drawn;
+        }
+        PublishPanelLayout(ButtonsPanelLayout{drawn.position, drawn.size}, displaySize);
         return;
 #endif
         ButtonsPanelState state = {};

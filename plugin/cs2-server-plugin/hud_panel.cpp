@@ -17,11 +17,14 @@
 // set like the health number. Top to bottom it answers what a viewer asks while a demo plays:
 //   1. Can they shoot accurately right now? (state word and the speed's color)
 //   2. How far off are they? ("27 under limit", the bar)
-//   3. What happened on the last shot, and how to fix it? (verdict and timing, then speed, burst and age)
-//   4. Why? (speed and the movement keys on one time axis, the last shot's gap to accuracy shaded)
-//   5. How consistent are they? (first shots accurate)
+//   3. Why? (speed and the movement keys on one time axis, the last shot's gap to accuracy shaded)
+//   4. What happened on the last shot, and how to fix it? (verdict and timing, then speed, burst and age)
+//   5. Which keys are down? (the keyboard: W; A S D; WALK DUCK JUMP; the mouse buttons beside it)
 // Green, amber and red mean the accuracy state and nothing else. Nothing moves on its own: every mark is the demo's
-// value for the tick on screen.
+// value for the tick on screen. While the cursor is out, the panel adds its controls: replay or skip 2 s (top left),
+// show or hide the key lanes (KEYS, left of the graph), and a grip on the left edge that stretches the graph to show
+// up to 10 s. The first-shot count the panel used to end with left it in the tester's changelog v1 (5 Nov 2026); the
+// logs still count first shots.
 
 // InputBitMask_t values, as in ui/buttons_panel.cpp.
 constexpr uint64_t BUTTON_ATTACK = 0x1;
@@ -37,10 +40,7 @@ constexpr uint64_t BUTTON_SPEED = 0x10000;
 // Reported to the log every this often while the panel is drawn (target: under 0.3 ms per frame).
 constexpr double kCostReportSeconds = 30.0;
 
-// Panel size at 1080p, times the resolution scale and the user's scale.
-constexpr float kPanelWidth = 360.f;
-constexpr float kPanelHeight = 284.f;
-constexpr float kKeyboardHeight = 30.f;
+// The panel's size and parts at 1080p come from hud_panel_layout.h, times the resolution scale and the user's scale.
 
 static std::mutex frameMutex;
 // On the heap, not static objects: with link-time code generation, MSVC 14.51 put a static HudPanelFrame (4.9 KB,
@@ -50,6 +50,8 @@ static HudPanelFrame& publishedFrame = *new HudPanelFrame();
 // Only touched by the render thread.
 static HudPanelFrame& drawnFrame = *new HudPanelFrame();
 static std::atomic<bool> isKeyboardVisible{true};
+static std::atomic<bool> isKeyLanesVisible{true};
+static std::atomic<float> graphSeconds{kHudGraphMinSeconds};
 
 static double costTotalMicroseconds = 0.0;
 static double costMaxMicroseconds = 0.0;
@@ -64,6 +66,14 @@ void HudPublishPanelFrame(const HudPanelFrame& frame) {
 bool HudIsKeyboardVisible() { return isKeyboardVisible; }
 
 void HudSetKeyboardVisible(bool isVisible) { isKeyboardVisible = isVisible; }
+
+bool HudIsKeyLanesVisible() { return isKeyLanesVisible; }
+
+void HudSetKeyLanesVisible(bool isVisible) { isKeyLanesVisible = isVisible; }
+
+float HudGraphSeconds() { return graphSeconds; }
+
+void HudSetGraphSeconds(float seconds) { graphSeconds = HudClampGraphSeconds(seconds); }
 
 // --- Colors -----------------------------------------------------------------------------------------------------
 
@@ -159,6 +169,17 @@ static float DrawLabel(ImDrawList* drawList, const TextStyle& style, float x, fl
     }
     draw(0.f, 0.f, color);
     return width;
+}
+
+// The baseline that centers capital letters and digits on middle, for the labels inside key caps and buttons.
+static float CapCenteredBaseline(const TextStyle& style, float middle) {
+    ImFontBaked* baked = style.font->GetFontBaked(style.size);
+    const ImFontGlyph* glyph = baked->FindGlyphNoFallback((ImWchar)'H');
+    if (glyph == nullptr) {
+        return middle + style.size * 0.25f;
+    }
+    // A glyph's corners are offsets from the line's top, and the baseline is the ascent below that top.
+    return middle - (glyph->Y0 + glyph->Y1) * 0.5f + baked->Ascent;
 }
 
 // --- Shapes -----------------------------------------------------------------------------------------------------
@@ -296,22 +317,13 @@ static int AccurateTickOf(const HudShotSummary& shot) {
 struct Geometry {
     ImVec2 origin;  // the panel's top left
     float s;        // scale
+    HudPanelGeometry p;  // the parts, in 1080p units from the top left (hud_panel_layout.h)
     float X(float x) const { return origin.x + x * s; }
     float Y(float y) const { return origin.y + y * s; }
 };
 
-// 1080p coordinates of the parts, from the panel's top left.
-constexpr float kRight = kPanelWidth - 6.f;  // the right edge every line aligns to
-constexpr float kLeft = 20.f;                // the streak's left edge
-constexpr float kPlotLeft = 56.f;            // where the bar, graph and lanes start (lane labels to the left)
+// The speed bar's top, 1080p units: the readout above it doesn't move with the graph's length.
 constexpr float kBarTop = 82.f;
-constexpr float kGraphTop = 106.f;
-constexpr float kGraphBottom = 166.f;
-constexpr float kLanesTop = 170.f;
-constexpr float kLanesBottom = 224.f;
-constexpr float kAxisBaseline = 236.f;
-constexpr float kShotTop = 242.f;
-constexpr float kKeysTop = 288.f;
 
 struct Lane {
     uint64_t bit;
@@ -339,19 +351,19 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
         snprintf(header, sizeof(header), "%s  \xC2\xB7  %slimit %d", frame.weaponName,
                  frame.isScoped ? "scoped  \xC2\xB7  " : "", HudShownUnits(frame.threshold));
     }
-    DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 0.5f * s, true}, g.X(kRight), g.Y(14.f), Col(kInk, kMuted), header,
-             Align::Right, s);
+    DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 0.5f * s, true}, g.X(g.p.right), g.Y(14.f), Col(kInk, kMuted),
+             header, Align::Right, s);
     if (state == LiveState::NoPlayer) {
         return;
     }
 
     char speed[16];
     snprintf(speed, sizeof(speed), "%d", HudShownUnits(frame.speed));
-    float numberRight = g.X(kRight - 30.f);
+    float numberRight = g.X(g.p.right - 30.f);
     float numberWidth =
         DrawLabel(drawList, {HudBoldFont(), 60.f * s, 0.f, true}, numberRight, g.Y(62.f), Col(color), speed, Align::Right, s);
-    DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 1.f * s, true}, g.X(kRight), g.Y(62.f), Col(kInk, kMuted), "U/S",
-             Align::Right, s);
+    DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 1.f * s, true}, g.X(g.p.right), g.Y(62.f), Col(kInk, kMuted),
+             "U/S", Align::Right, s);
 
     float wordRight = numberRight - numberWidth - 14.f * s;
     const char* word = state == LiveState::Accurate     ? "ACCURATE"
@@ -383,7 +395,7 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
 // 2: speed as a fraction of the max speed, the limit marked.
 static void DrawBar(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g) {
     float s = g.s;
-    float x0 = g.X(kPlotLeft), x1 = g.X(kRight), y = g.Y(kBarTop);
+    float x0 = g.X(g.p.barLeft), x1 = g.X(g.p.right), y = g.Y(kBarTop);
     drawList->AddRectFilled(ImVec2(x0, y), ImVec2(x1, y + 5.f * s), Col(kInk, kGhost));
     float maxSpeed = frame.showsThreshold ? frame.maxSpeed : 250.f;
     float fraction = frame.hasPlayer ? HudBarFraction(frame.speed, maxSpeed) : 0.f;
@@ -402,25 +414,44 @@ static void DrawBar(ImDrawList* drawList, const HudPanelFrame& frame, const Geom
              Align::Center, s);
 }
 
-// 4: the last 128 ticks, newest at the right edge: speed over the limit line, shots on the curve, the movement keys
-// underneath on the same axis, and the last shot's gap to accuracy shaded across both.
+// 3: the last 2 to 10 seconds (hud_graph_seconds), newest at the right edge: speed over the limit line, shots on the
+// curve, the movement keys underneath on the same axis (unless hidden), and the last shot's gap to accuracy shaded
+// across both.
 static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g) {
     float s = g.s;
-    float x0 = g.X(kPlotLeft), x1 = g.X(kRight);
-    float top = g.Y(kGraphTop), bottom = g.Y(kGraphBottom);
-    float lanesTop = g.Y(kLanesTop), lanesBottom = g.Y(kLanesBottom);
-    float step = (x1 - x0) / (float)(kHudHistoryTicks - 1);
+    const HudPanelGeometry& p = g.p;
+    int window = p.windowTicks;
+    float x0 = g.X(p.plotLeft), x1 = g.X(p.right);
+    float top = g.Y(p.graphTop), bottom = g.Y(p.graphBottom);
+    float lanesTop = g.Y(p.lanesTop), lanesBottom = g.Y(p.lanesBottom);
+    float plotBottom = g.Y(p.plotBottom);  // through the lanes, or the graph's bottom when they're hidden
+    float step = (x1 - x0) / (float)(window - 1);
     float graphMax = (frame.showsThreshold && frame.maxSpeed > 0.f ? frame.maxSpeed : 250.f) * 1.05f;
     auto yFor = [&](float speed) { return bottom - ClampToRange(speed / graphMax, 0.f, 1.f) * (bottom - top); };
     float interval = frame.tickInterval > 0.f ? frame.tickInterval : 1.f / 64.f;
 
-    // Seconds back, as faint verticals through the graph and lanes.
-    for (int second = 1; second <= 2; second++) {
+    // Seconds back: a faint vertical through the graph and lanes at each whole second, labelled on the time axis. The
+    // oldest second's label sits at the left edge when its line falls just outside (2 s: the 128th tick is 1.98 s
+    // back), as the 2-second panel always had it.
+    TextStyle axis = {HudSemiBoldFont(), 10.f * s, 0.4f * s, true};
+    float axisBaseline = g.Y(p.axisBaseline);
+    int lastSecond = (int)std::floor(window * interval + 0.001f);
+    for (int second = 1; second <= lastSecond; second++) {
         float x = x1 - (second / interval) * step;
+        char label[16];
+        snprintf(label, sizeof(label), "\xE2\x88\x92%d s", second);
         if (x >= x0) {
-            drawList->AddRectFilled(ImVec2(x, top), ImVec2(x + 1.f * s, lanesBottom), Col(kInk, 0.10f));
+            drawList->AddRectFilled(ImVec2(x, top), ImVec2(x + 1.f * s, plotBottom), Col(kInk, 0.10f));
+            float halfWidth = TextWidth(axis.font, axis.size, label, axis.tracking) * 0.5f;
+            bool isAtEdge = x - halfWidth < x0;
+            DrawLabel(drawList, axis, isAtEdge ? x0 : x, axisBaseline, Col(kInk, kFaint), label,
+                     isAtEdge ? Align::Left : Align::Center, s);
+        } else if (second == lastSecond) {
+            DrawLabel(drawList, axis, x0, axisBaseline, Col(kInk, kFaint), label, Align::Left, s);
         }
     }
+    DrawLabel(drawList, axis, x1, axisBaseline, Col(kInk, kFaint), "now", Align::Right, s);
+
     if (frame.showsThreshold && frame.hasPlayer) {
         float y = yFor(frame.threshold);
         for (float x = x0; x < x1; x += 6.f * s) {
@@ -432,7 +463,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     // Lane guides and labels; a label lights up while its key is held.
     float laneHeight = (lanesBottom - lanesTop) / 6.f;
     bool hasKeys = frame.hasPlayer && frame.hasInputData;
-    for (int i = 0; i < 6; i++) {
+    for (int i = 0; p.hasLanes && i < 6; i++) {
         float y = lanesTop + i * laneHeight;
         drawList->AddRectFilled(ImVec2(x0, y + laneHeight * 0.5f - 0.5f * s), ImVec2(x1, y + laneHeight * 0.5f + 0.5f * s),
                                 Col(kInk, kGhost));
@@ -449,13 +480,6 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
                  Align::Right, s);
     }
 
-    // Time axis.
-    TextStyle axis = {HudSemiBoldFont(), 10.f * s, 0.4f * s, true};
-    DrawLabel(drawList, axis, x0, g.Y(kAxisBaseline), Col(kInk, kFaint), "\xE2\x88\x92" "2 s", Align::Left, s);
-    DrawLabel(drawList, axis, x1 - (1.f / interval) * step, g.Y(kAxisBaseline), Col(kInk, kFaint), "\xE2\x88\x92" "1 s",
-             Align::Center, s);
-    DrawLabel(drawList, axis, x1, g.Y(kAxisBaseline), Col(kInk, kFaint), "now", Align::Right, s);
-
     if (!frame.hasPlayer || frame.history.IsEmpty()) {
         return;
     }
@@ -467,7 +491,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     float shift = (1.f - fraction) * step;
     bool isClipped = fraction < 1.f;
     if (isClipped) {
-        drawList->PushClipRect(ImVec2(x0, top - 30.f * s), ImVec2(x1, lanesBottom + 1.f * s), true);
+        drawList->PushClipRect(ImVec2(x0, top - 30.f * s), ImVec2(x1, plotBottom + 1.f * s), true);
     }
     auto xForTick = [&](int tick) { return x1 + shift - (newest - tick) * step; };
 
@@ -475,7 +499,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     // the lanes, labelled on a leader at the top. Readable even when the gap is a single tick.
     const HudShotSummary& shot = frame.shots.Summary();
     int accurateTick = shot.hasShot ? AccurateTickOf(shot) : -1;
-    if (accurateTick >= 0 && newest - shot.tick < kHudHistoryTicks && newest - accurateTick < kHudHistoryTicks &&
+    if (accurateTick >= 0 && newest - shot.tick < window && newest - accurateTick < window &&
         accurateTick <= newest) {
         float a = xForTick(shot.tick < accurateTick ? shot.tick : accurateTick);
         float b = xForTick(shot.tick < accurateTick ? accurateTick : shot.tick);
@@ -485,7 +509,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
             b = middle + 1.5f * s;
         }
         HudRgba color = VerdictColor(shot.verdict);
-        drawList->AddRectFilled(ImVec2(a, top), ImVec2(b, lanesBottom), Col(color, b - a > 6.f * s ? 0.22f : 0.4f));
+        drawList->AddRectFilled(ImVec2(a, top), ImVec2(b, plotBottom), Col(color, b - a > 6.f * s ? 0.22f : 0.4f));
         // The same text as the shot row (one formatter, measurement spec G10).
         char label[48];
         HudFormatShotTiming(shot, frame.tickInterval, label, sizeof(label));
@@ -502,7 +526,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
 
     // Ticks the game drew no frame on (measurement spec G13): a faint mark under the graph. Their keys come from the
     // decoder; their speed was never read, so the curve passes straight over them.
-    for (int age = 0; age < kHudHistoryTicks; age++) {
+    for (int age = 0; age < window; age++) {
         const HudHistorySample* sample = frame.history.At(newest - age);
         if (sample != nullptr && !sample->isDrawn) {
             float x = x1 + shift - age * step;
@@ -514,13 +538,13 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     // Key runs. A tick without keys (no sample, or an undrawn tick the decoder had nothing for) keeps the keys of the
     // tick before, for a few ticks.
     constexpr int kHoldTicks = 4;
-    if (hasKeys) {
+    if (p.hasLanes && hasKeys) {
         for (int i = 0; i < 6; i++) {
             float y = lanesTop + i * laneHeight;
             int runStart = -1;
             bool wasHeld = false;
             int missing = 0;
-            for (int age = kHudHistoryTicks - 1; age >= -1; age--) {
+            for (int age = window - 1; age >= -1; age--) {
                 const HudHistorySample* sample = age >= 0 ? frame.history.At(newest - age) : nullptr;
                 if (sample != nullptr && !sample->isDrawn && !sample->hasButtons) {
                     sample = nullptr;
@@ -548,7 +572,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
                 }
             }
         }
-    } else {
+    } else if (p.hasLanes) {
         DrawLabel(drawList, {HudSemiBoldFont(), 12.f * s, 0.3f * s, true}, (x0 + x1) * 0.5f,
                  (lanesTop + lanesBottom) * 0.5f + 4.f * s, Col(kInk, kMuted), "no key data in this demo",
                  Align::Center, s);
@@ -560,14 +584,14 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         return sample != nullptr && sample->isDrawn ? sample : nullptr;
     };
     int samples = 0;
-    for (int age = kHudHistoryTicks - 1; age >= 0; age--) {
+    for (int age = window - 1; age >= 0; age--) {
         samples += drawnAt(newest - age) != nullptr ? 1 : 0;
     }
     if (samples > 1) {
         drawList->PrimReserve((samples - 1) * 6, (samples - 1) * 4);
         const HudHistorySample* previous = nullptr;
         float previousX = 0.f;
-        for (int age = kHudHistoryTicks - 1; age >= 0; age--) {
+        for (int age = window - 1; age >= 0; age--) {
             const HudHistorySample* sample = drawnAt(newest - age);
             if (sample == nullptr) {
                 continue;
@@ -584,7 +608,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     ImVec2 points[kHudHistoryTicks];
     int pointCount = 0;
     ImU32 runColor = 0;
-    for (int age = kHudHistoryTicks - 1; age >= 0; age--) {
+    for (int age = window - 1; age >= 0; age--) {
         const HudHistorySample* sample = drawnAt(newest - age);
         if (sample == nullptr) {
             continue;
@@ -619,12 +643,12 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         for (int i = 0; i < frame.shots.MarkerCount(); i++) {
             const HudShotMarker& marker = frame.shots.Marker(i);
             int age = newest - marker.tick;
-            if (age < 0 || age >= kHudHistoryTicks) {
+            if (age < 0 || age >= window) {
                 continue;
             }
             ImVec2 center = ImVec2(x1 + shift - age * step, yFor(marker.speed));
             if (pass == 0) {
-                drawList->AddRectFilled(ImVec2(center.x - 0.5f * s, center.y), ImVec2(center.x + 0.5f * s, lanesBottom),
+                drawList->AddRectFilled(ImVec2(center.x - 0.5f * s, center.y), ImVec2(center.x + 0.5f * s, plotBottom),
                                         Col(kInk, 0.16f));
             } else {
                 DrawShotMark(drawList, marker.verdict, center, s);
@@ -636,10 +660,10 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     }
 }
 
-// 3 and 5: the latest burst's first shot on the right, the first-shot streak on the left.
+// 4: the latest burst's first shot, right-aligned.
 static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g) {
     float s = g.s;
-    float top = g.Y(kShotTop);
+    float top = g.Y(g.p.shotTop);
     if (!frame.hasPlayer) {
         return;
     }
@@ -648,7 +672,7 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
     if (shot.hasShot) {
         int newest = frame.history.IsEmpty() ? shot.tick : frame.history.NewestTick();
         // Dimmed once it has left the graph, so an old verdict doesn't read as the current one.
-        float alpha = newest - shot.tick >= kHudHistoryTicks ? 0.6f : 1.f;
+        float alpha = newest - shot.tick >= g.p.windowTicks ? 0.6f : 1.f;
         HudRgba color = VerdictColor(shot.verdict);
         char timing[48];
         HudFormatShotTiming(shot, frame.tickInterval, timing, sizeof(timing));
@@ -661,7 +685,7 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         } else if (timing[0] == '\0') {
             snprintf(timing, sizeof(timing), "\xE2\x80\x94");
         }
-        float right = g.X(kRight);
+        float right = g.X(g.p.right);
         float timingWidth = DrawLabel(drawList, {HudBoldFont(), 15.f * s, 0.3f * s, true}, right, top + 15.f * s,
                                      Col(kInk, alpha), timing, Align::Right, s);
         float wordRight = right - timingWidth - 12.f * s;
@@ -691,74 +715,57 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         DrawLabel(drawList, {HudSemiBoldFont(), 12.5f * s, 0.3f * s, true}, right, top + 33.f * s,
                  Col(kInk, kMuted * alpha), details, Align::Right, s);
     } else if (frame.showsThreshold) {
-        DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 0.3f * s, true}, g.X(kRight), top + 15.f * s, Col(kInk, kMuted),
-                 "no shot yet", Align::Right, s);
-    }
-
-    // First shots of this player's bursts (measurement spec G12): this round, then the demo so far, as far as it was
-    // watched. "partial" when part of the round went unwatched (a seek), so bursts may be missing.
-    const HudFirstShotCounts& counts = frame.firstShots;
-    float left = g.X(kLeft);
-    DrawLabel(drawList, {HudSemiBoldFont(), 10.f * s, 1.2f * s, true}, left, top + 9.f * s, Col(kInk, kFaint),
-             "FIRST SHOTS", Align::Left, s);
-    char count[16];
-    char scope[24];
-    char demo[24] = {};
-    if (counts.hasRound) {
-        snprintf(count, sizeof(count), "%d/%d", counts.roundAccurate, counts.roundTotal);
-        snprintf(scope, sizeof(scope), "%s", counts.isWarmup ? "warmup" : counts.isPartialRound ? "partial" : "round");
-        snprintf(demo, sizeof(demo), "\xC2\xB7  %d/%d demo", counts.demoAccurate, counts.demoTotal);
-    } else {
-        snprintf(count, sizeof(count), "%d/%d", counts.demoAccurate, counts.demoTotal);
-        snprintf(scope, sizeof(scope), "demo");
-    }
-    float x = left;
-    x += DrawLabel(drawList, {HudBoldFont(), 15.f * s, 0.3f * s, true}, x, top + 26.f * s, Col(kInk), count,
-                   Align::Left, s);
-    x += 5.f * s;
-    x += DrawLabel(drawList, {HudSemiBoldFont(), 12.f * s, 0.2f * s, true}, x, top + 26.f * s, Col(kInk, kMuted), scope,
-                   Align::Left, s);
-    if (demo[0] != '\0') {
-        DrawLabel(drawList, {HudSemiBoldFont(), 12.f * s, 0.2f * s, true}, x + 5.f * s, top + 26.f * s,
-                 Col(kInk, kFaint), demo, Align::Left, s);
-    }
-    int recent = counts.recentCount;
-    for (int i = 0; i < kHudBurstHistory; i++) {
-        int index = i - (kHudBurstHistory - recent);
-        ImU32 color = index < 0 ? Col(kInk, kGhost) : Col(VerdictColor(counts.recent[index]));
-        float x = left + i * 7.f * s;
-        drawList->AddRectFilled(ImVec2(x, top + 32.f * s), ImVec2(x + 5.f * s, top + 38.f * s), color);
+        DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 0.3f * s, true}, g.X(g.p.right), top + 15.f * s,
+                 Col(kInk, kMuted), "no shot yet", Align::Right, s);
     }
 }
 
-// Optional: the keys held right now, as CS2's key prompts, right-aligned.
+constexpr float kPi = 3.14159265f;
+
+// A mouse, 9 x 14 units around center: the outline, the split between the buttons, and the left or right button
+// filled, rounded like the body's top corner.
+static void DrawMouse(ImDrawList* drawList, ImVec2 center, bool isLeft, ImU32 ink, float s) {
+    float r = 4.5f * s;
+    float left = center.x - r, right = center.x + r;
+    float top = center.y - 7.f * s, bottom = center.y + 7.f * s;
+    float buttonBottom = top + 6.f * s;
+    // Clockwise, as ImGui's anti-aliased fill expects.
+    if (isLeft) {
+        drawList->PathLineTo(ImVec2(center.x, buttonBottom));
+        drawList->PathLineTo(ImVec2(left, buttonBottom));
+        drawList->PathArcTo(ImVec2(center.x, top + r), r, kPi, 1.5f * kPi, 8);
+    } else {
+        drawList->PathArcTo(ImVec2(center.x, top + r), r, -0.5f * kPi, 0.f, 8);
+        drawList->PathLineTo(ImVec2(right, buttonBottom));
+        drawList->PathLineTo(ImVec2(center.x, buttonBottom));
+    }
+    drawList->PathFillConvex(ink);
+    drawList->AddRect(ImVec2(left, top), ImVec2(right, bottom), ink, r, 0, 1.2f * s);
+    drawList->AddLine(ImVec2(center.x, top), ImVec2(center.x, buttonBottom), ink, 1.f * s);
+    drawList->AddLine(ImVec2(left, buttonBottom), ImVec2(right, buttonBottom), ink, 1.f * s);
+}
+
+// 5, optional: the keys held right now, as CS2's key prompts, arranged like the keys under the hand (W; A S D; WALK
+// DUCK JUMP), the mouse buttons on the right, level with A S D. Right-aligned under the shot row.
 static void DrawKeyboard(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g) {
     float s = g.s;
-    struct Key {
-        const char* label;  // NULL: a gap between groups
-        uint64_t bit;
-        float width;
-        bool isMouse;
-    };
-    static const Key keys[] = {
-        {"W", BUTTON_FORWARD, 22.f, false},   {"A", BUTTON_MOVE_LEFT, 22.f, false}, {"S", BUTTON_BACK, 22.f, false},
-        {"D", BUTTON_MOVE_RIGHT, 22.f, false}, {nullptr, 0, 8.f, false},          {"WALK", BUTTON_SPEED, 44.f, false},
-        {"DUCK", BUTTON_DUCK, 44.f, false},   {"JUMP", BUTTON_JUMP, 44.f, false},   {nullptr, 0, 8.f, false},
-        {"L", BUTTON_ATTACK, 22.f, true},     {"R", BUTTON_ATTACK2, 22.f, true},
-    };
+    HudKeyCap keys[kHudKeyCaps];
+    HudKeyboardCluster(keys);
     bool hasKeys = frame.hasPlayer && frame.hasInputData;
-    float x = g.X(kRight);
-    float y = g.Y(kKeysTop);
-    float h = 21.f * s;
-    for (int i = (int)(sizeof(keys) / sizeof(keys[0])) - 1; i >= 0; i--) {
-        const Key& key = keys[i];
-        x -= key.width * s;
-        if (key.label == nullptr) {
-            continue;
-        }
+    float right = g.X(g.p.right);
+    float top = g.Y(g.p.keyboardTop);
+    float alpha = hasKeys ? 1.f : 0.4f;
+    // Letters and the action words, centred on the key: the baseline's offset from the middle, worked out once.
+    TextStyle letter = {HudBoldFont(), 13.f * s, 0.8f * s, false};
+    TextStyle word = {HudBoldFont(), 10.5f * s, 0.8f * s, false};
+    float letterBaseline = CapCenteredBaseline(letter, 0.f);
+    float wordBaseline = CapCenteredBaseline(word, 0.f);
+    for (const HudKeyCap& key : keys) {
+        float x = right + key.x * s;
+        float y = top + key.y * s;
+        float w = key.width * s;
+        float h = key.height * s;
         bool isHeld = hasKeys && (frame.buttons & key.bit) != 0;
-        float w = (key.width - 3.f) * s;
-        float alpha = hasKeys ? 1.f : 0.4f;
         if (isHeld) {
             drawList->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), Col(kInk));
         } else {
@@ -767,18 +774,130 @@ static void DrawKeyboard(ImDrawList* drawList, const HudPanelFrame& frame, const
                               Col(kInk, 0.35f * alpha), 0.f, 0, 1.f * s);
         }
         if (key.isMouse) {
-            // A mouse outline with the left or right button filled.
-            ImU32 ink = isHeld ? Col(kKeyText) : Col(kInk, kMuted * alpha);
-            ImVec2 bodyMin = ImVec2(x + 5.f * s, y + 3.5f * s);
-            ImVec2 bodyMax = ImVec2(x + 14.f * s, y + 17.5f * s);
-            drawList->AddRect(bodyMin, bodyMax, ink, 4.5f * s, 0, 1.2f * s);
-            float buttonX = key.bit == BUTTON_ATTACK ? x + 5.5f * s : x + 9.5f * s;
-            drawList->AddRectFilled(ImVec2(buttonX, y + 4.f * s), ImVec2(buttonX + 4.f * s, y + 9.f * s), ink);
+            DrawMouse(drawList, ImVec2(x + w * 0.5f, y + h * 0.5f), key.bit == BUTTON_ATTACK,
+                      isHeld ? Col(kKeyText) : Col(kInk, kMuted * alpha), s);
             continue;
         }
-        TextStyle style = {HudBoldFont(), (key.label[1] != '\0' ? 10.5f : 13.f) * s, 0.8f * s, false};
-        DrawLabel(drawList, style, x + w * 0.5f, y + 15.5f * s, isHeld ? Col(kKeyText) : Col(kInk, alpha), key.label,
-                 Align::Center, s);
+        bool isWord = key.label[1] != '\0';
+        float baseline = y + h * 0.5f + (isWord ? wordBaseline : letterBaseline);
+        DrawLabel(drawList, isWord ? word : letter, x + w * 0.5f, baseline, isHeld ? Col(kKeyText) : Col(kInk, alpha),
+                 key.label, Align::Center, s);
+    }
+}
+
+// --- Controls ---------------------------------------------------------------------------------------------------
+
+// A circular arrow around center, open at the top with the head at one end: anticlockwise for back (replay), clockwise
+// for forward.
+static void DrawCircularArrow(ImDrawList* drawList, ImVec2 center, float r, bool isClockwise, ImU32 color, float s) {
+    float gapStart = -kPi * 0.5f + 0.6f;            // just right of the top
+    float gapEnd = -kPi * 0.5f - 0.6f + 2.f * kPi;  // just left of it, the long way round
+    drawList->PathArcTo(center, r, gapStart, gapEnd, 20);
+    drawList->PathStroke(color, 0, 1.5f * s);
+    // Anticlockwise ends at gapStart heading left; clockwise ends at gapEnd heading right.
+    float end = isClockwise ? gapEnd : gapStart;
+    ImVec2 tip = ImVec2(center.x + std::cos(end) * r, center.y + std::sin(end) * r);
+    ImVec2 heading = isClockwise ? ImVec2(-std::sin(end), std::cos(end)) : ImVec2(std::sin(end), -std::cos(end));
+    ImVec2 normal = ImVec2(-heading.y, heading.x);
+    ImVec2 point = ImVec2(tip.x + heading.x * 2.8f * s, tip.y + heading.y * 2.8f * s);
+    ImVec2 back = ImVec2(tip.x - heading.x * 0.9f * s, tip.y - heading.y * 0.9f * s);
+    drawList->AddTriangleFilled(point, ImVec2(back.x + normal.x * 2.5f * s, back.y + normal.y * 2.5f * s),
+                                ImVec2(back.x - normal.x * 2.5f * s, back.y - normal.y * 2.5f * s), color);
+}
+
+// A button's face: quiet until hovered, filled while pressed.
+static void DrawControlBox(ImDrawList* drawList, ImVec2 a, ImVec2 b, bool isHovered, bool isPressed, float s) {
+    drawList->AddRectFilled(a, b, isPressed ? Col(kInk) : isHovered ? Col(kInk, 0.16f) : Col(kBlack, 0.45f));
+    if (!isPressed) {
+        drawList->AddRect(ImVec2(a.x + 0.5f * s, a.y + 0.5f * s), ImVec2(b.x - 0.5f * s, b.y - 0.5f * s),
+                          Col(kInk, isHovered ? 0.7f : 0.28f), 0.f, 0, 1.f * s);
+    }
+}
+
+// Only while the cursor is out (HudPanelStyle::isMouseUsable): replay or skip 2 s, the KEYS toggle, the left edge's
+// grip. Drawn last, over the rest.
+static void DrawControls(ImDrawList* drawList, const HudPanelStyle& style, const Geometry& g, HudControl hovered) {
+    float s = g.s;
+    const HudPanelGeometry& p = g.p;
+    auto corner = [&](float x, float y) { return ImVec2(g.X(x), g.Y(y)); };
+
+    // Replay and skip: the arrow on the side the button jumps to, "2 s" written like the time axis, both centered.
+    TextStyle text = {HudSemiBoldFont(), 12.5f * s, 0.3f * s, false};
+    char seconds[8];
+    snprintf(seconds, sizeof(seconds), "%g s", kHudReplaySeconds);
+    float arrowRadius = 4.5f * s;
+    float gap = 3.5f * s;
+    float groupWidth = 2.f * arrowRadius + gap + TextWidth(text.font, text.size, seconds, text.tracking);
+    for (int i = 0; i < 2; i++) {
+        bool isBack = i == 0;
+        HudControl control = isBack ? HudControl::ReplayBack : HudControl::ReplayForward;
+        const HudRect& r = isBack ? p.replayBack : p.replayForward;
+        ImVec2 a = corner(r.x0, r.y0), b = corner(r.x1, r.y1);
+        bool isHovered = hovered == control;
+        bool isPressed = style.activeControl == control && isHovered;
+        DrawControlBox(drawList, a, b, isHovered, isPressed, s);
+        ImU32 ink = isPressed ? Col(kKeyText) : Col(kInk, isHovered ? 1.f : kMuted);
+        float middleY = (a.y + b.y) * 0.5f;
+        float left = (a.x + b.x - groupWidth) * 0.5f;
+        float arrowX = isBack ? left + arrowRadius : left + groupWidth - arrowRadius;
+        float textX = isBack ? left + 2.f * arrowRadius + gap : left;
+        DrawCircularArrow(drawList, ImVec2(arrowX, middleY + 0.5f * s), arrowRadius, !isBack, ink, s);
+        DrawLabel(drawList, text, textX, CapCenteredBaseline(text, middleY), ink, seconds, Align::Left, s);
+    }
+
+    // KEYS, with a chevron: down while the lanes show, right once they're folded away.
+    {
+        ImVec2 a = corner(p.lanesToggle.x0, p.lanesToggle.y0), b = corner(p.lanesToggle.x1, p.lanesToggle.y1);
+        bool isHovered = hovered == HudControl::LanesToggle;
+        if (isHovered) {
+            drawList->AddRectFilled(a, b, Col(kInk, 0.16f));
+        }
+        ImU32 ink = Col(kInk, isHovered ? 1.f : kMuted);
+        float chevronX = b.x - 5.f * s;
+        float middleY = (a.y + b.y) * 0.5f;
+        if (p.hasLanes) {
+            ImVec2 points[3] = {ImVec2(chevronX - 3.f * s, middleY - 1.5f * s), ImVec2(chevronX, middleY + 1.5f * s),
+                                ImVec2(chevronX + 3.f * s, middleY - 1.5f * s)};
+            drawList->AddPolyline(points, 3, ink, 0, 1.5f * s);
+        } else {
+            ImVec2 points[3] = {ImVec2(chevronX - 1.5f * s, middleY - 3.f * s), ImVec2(chevronX + 1.5f * s, middleY),
+                                ImVec2(chevronX - 1.5f * s, middleY + 3.f * s)};
+            drawList->AddPolyline(points, 3, ink, 0, 1.5f * s);
+        }
+        TextStyle label = {HudBoldFont(), 9.f * s, 0.6f * s, true};
+        DrawLabel(drawList, label, chevronX - 6.f * s, CapCenteredBaseline(label, middleY), ink, "KEYS", Align::Right,
+                 s);
+    }
+
+    // The grip: one short bar on the left edge (two would read as a pause sign). Hovered or dragged, the edge lights
+    // up along the graph and the panel says how many seconds the graph shows.
+    {
+        const HudRect& r = p.resizeHandle;
+        bool isActive = style.activeControl == HudControl::GraphResize;
+        bool isHovered = hovered == HudControl::GraphResize || isActive;
+        float top = g.Y(r.y0), bottom = g.Y(r.y1);
+        float middleX = g.X((r.x0 + r.x1) * 0.5f);
+        float middleY = (top + bottom) * 0.5f;
+        if (isHovered) {
+            float edge = g.X(r.x0);
+            drawList->AddRectFilled(ImVec2(edge, top), ImVec2(edge + 1.f * s, bottom),
+                                    Col(kInk, isActive ? 0.9f : 0.5f));
+        }
+        drawList->AddRectFilled(ImVec2(middleX - 1.25f * s, middleY - 12.f * s),
+                                ImVec2(middleX + 1.25f * s, middleY + 12.f * s), Col(kInk, isHovered ? 1.f : kMuted),
+                                1.25f * s);
+        if (isHovered) {
+            char label[24];
+            snprintf(label, sizeof(label), "%.1f s shown", p.windowSeconds);
+            TextStyle chip = {HudBoldFont(), 11.f * s, 0.4f * s, false};
+            float width = TextWidth(chip.font, chip.size, label, chip.tracking);
+            float x = g.X(p.plotLeft);
+            float chipMiddle = g.Y(p.graphTop - 9.f);
+            // On a dark chip: in a 2-second panel it can sit over the speed bar's limit number.
+            drawList->AddRectFilled(ImVec2(x - 4.f * s, chipMiddle - 6.5f * s),
+                                    ImVec2(x + width + 4.f * s, chipMiddle + 6.5f * s), Col(kBlack, 0.85f), 2.f * s);
+            DrawLabel(drawList, chip, x, CapCenteredBaseline(chip, chipMiddle), Col(kInk), label, Align::Left, s);
+        }
     }
 }
 
@@ -813,22 +932,38 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     // Slow motion: the speed between the tick before and this one (HudTickClock); 1 at normal speed.
     drawnFrame.speed = HudDrawnSpeed(drawnFrame.previousSpeed, drawnFrame.speed, drawnFrame.tickFraction);
     const HudPanelFrame& frame = drawnFrame;
-    bool withKeyboard = isKeyboardVisible;
 
     // 1080p is the reference size, times the factor the user set.
     float s = displaySize.y / 1080.f * style.scale;
-    ImVec2 panelSize = ImVec2(kPanelWidth * s, (kPanelHeight + (withKeyboard ? kKeyboardHeight : 0.f)) * s);
+    HudPanelOptions options;
+    options.graphSeconds = graphSeconds;
+    options.tickInterval = frame.tickInterval;
+    options.showsLanes = isKeyLanesVisible;
+    options.showsKeyboard = isKeyboardVisible;
+    HudPanelGeometry parts = HudPanelLayoutFor(options);
+    // A graph stretched wider than the screen (a smaller window, a bigger scale) shows what fits.
+    if (parts.width * s > displaySize.x) {
+        options.graphSeconds = HudGraphSecondsForWidth(displaySize.x / s, frame.tickInterval);
+        parts = HudPanelLayoutFor(options);
+    }
+    ImVec2 panelSize = ImVec2(parts.width * s, parts.height * s);
     ImVec2 panelPosition =
         ImVec2(style.fractionX * displaySize.x - panelSize.x, style.fractionY * displaySize.y - panelSize.y * 0.5f);
     panelPosition.x = ClampToRange(panelPosition.x, 0.f, displaySize.x - panelSize.x);
     panelPosition.y = ClampToRange(panelPosition.y, 0.f, displaySize.y - panelSize.y);
     ImVec2 panelEnd = ImVec2(panelPosition.x + panelSize.x, panelPosition.y + panelSize.y);
-    Geometry g = {panelPosition, s};
+    Geometry g = {panelPosition, s, parts};
+
+    HudControl hovered = HudControl::None;
+    if (style.isMouseUsable) {
+        hovered = HudControlAt(parts, (style.cursorX - panelPosition.x) / s, (style.cursorY - panelPosition.y) / s);
+    }
 
     ImDrawList* drawList = ImGui::GetForegroundDrawList();
     // The fade: csdm_overlay_background_opacity can darken it, never lighten it below kFadeAlpha behind the content.
+    // It comes in over the first 36 units, the original panel's tenth, however far the graph is stretched.
     float fade = ClampToRange(style.backgroundOpacity * 0.9f, kFadeAlpha, 0.94f);
-    float fadeEnd = panelPosition.x + panelSize.x * 0.1f;
+    float fadeEnd = panelPosition.x + 36.f * s;
     HorizontalGradient(drawList, panelPosition, ImVec2(fadeEnd, panelEnd.y), Col(kBlack, 0.f), Col(kBlack, fade));
     HorizontalGradient(drawList, ImVec2(fadeEnd, panelPosition.y), panelEnd, Col(kBlack, fade),
                        Col(kBlack, fade + kFadeRightExtra));
@@ -841,12 +976,18 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     DrawBar(drawList, frame, g);
     DrawTimeline(drawList, frame, g);
     DrawShotRow(drawList, frame, g);
-    if (withKeyboard) {
+    if (parts.hasKeyboard) {
         DrawKeyboard(drawList, frame, g);
+    }
+    if (style.isMouseUsable) {
+        DrawControls(drawList, style, g, hovered);
     }
 
     layout.position = panelPosition;
     layout.size = panelSize;
+    layout.scale = s;
+    layout.tickInterval = frame.tickInterval;
+    layout.geometry = parts;
 
     RecordCost(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count());
     return layout;

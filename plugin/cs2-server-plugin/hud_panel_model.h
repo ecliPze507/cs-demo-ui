@@ -64,9 +64,10 @@ void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, ch
 // "AK-47" for "weapon_ak47". Unknown classes get the class name without the "weapon_" prefix.
 const char* HudWeaponDisplayName(const char* className);
 
-// The speed of the last 128 demo ticks, keyed by tick so the graph stretches in slow motion and freezes on pause.
-// A tick going back or jumping forward (a seek) clears it; a repeated tick replaces its sample.
-constexpr int kHudHistoryTicks = 128;
+// The speed of the last 640 demo ticks (10 s at 64 ticks), keyed by tick so the graph stretches in slow motion and
+// freezes on pause. The graph shows the newest 128 of them by default and up to all of them when stretched
+// (hud_panel_layout.h). A tick going back or jumping forward (a seek) clears it; a repeated tick replaces its sample.
+constexpr int kHudHistoryTicks = 640;
 
 struct HudHistorySample {
     int tick;

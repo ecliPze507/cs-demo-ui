@@ -1,0 +1,244 @@
+#include <doctest/doctest.h>
+
+#include <cmath>
+#include <limits>
+#include <string>
+
+#include "hud_panel_layout.h"
+#include "hud_panel_model.h"
+
+// The tester's changelog v1 (5 Nov 2026), item by item: 1 the graph stretches to show more time, 2 the keyboard is a
+// W / A S D / WALK DUCK JUMP cluster with the mouse beside it, 3 the first-shot count is gone (hud_panel.cpp draws no
+// such row; nothing to lay out), 4 the key lanes collapse, 5 replay and skip 2 s.
+
+static HudPanelGeometry Layout(float seconds, bool lanes = true, bool keyboard = true, float interval = 1.f / 64.f) {
+    HudPanelOptions options;
+    options.graphSeconds = seconds;
+    options.tickInterval = interval;
+    options.showsLanes = lanes;
+    options.showsKeyboard = keyboard;
+    return HudPanelLayoutFor(options);
+}
+
+static float Middle(const HudRect& r, bool isX) { return isX ? (r.x0 + r.x1) * 0.5f : (r.y0 + r.y1) * 0.5f; }
+
+TEST_CASE("Default layout is the original panel: 360 wide, 2 s across 128 ticks, same rows") {
+    HudPanelGeometry g = Layout(kHudGraphMinSeconds, true, false);
+    CHECK(g.width == doctest::Approx(360.f));
+    CHECK(g.right == doctest::Approx(354.f));
+    CHECK(g.plotLeft == doctest::Approx(56.f));
+    CHECK(g.barLeft == doctest::Approx(56.f));
+    CHECK(g.windowTicks == 128);
+    CHECK(g.windowSeconds == doctest::Approx(2.f));
+    CHECK(g.graphTop == 106.f);
+    CHECK(g.graphBottom == 166.f);
+    CHECK(g.lanesTop == 170.f);
+    CHECK(g.lanesBottom == 224.f);
+    CHECK(g.axisBaseline == 236.f);
+    CHECK(g.shotTop == 242.f);
+    CHECK(g.height == doctest::Approx(284.f));
+}
+
+TEST_CASE("Item 1: a longer window widens the panel to the left at the same room per second") {
+    HudPanelGeometry two = Layout(2.f);
+    HudPanelGeometry six = Layout(6.f);
+    HudPanelGeometry ten = Layout(10.f);
+    CHECK(six.windowTicks == 384);
+    CHECK(ten.windowTicks == 640);
+    CHECK(ten.windowSeconds == doctest::Approx(10.f));
+    CHECK(six.tickStep == doctest::Approx(two.tickStep));
+    float perSecondTwo = (two.right - two.plotLeft) / (two.windowTicks - 1);
+    float perSecondSix = (six.right - six.plotLeft) / (six.windowTicks - 1);
+    CHECK(perSecondSix == doctest::Approx(perSecondTwo));
+    // 4 more seconds, 256 more ticks, at the original 298 units per 127 ticks.
+    CHECK(six.width - two.width == doctest::Approx(256.f * 298.f / 127.f));
+    // Only the graph stretches: the readout, the bar and the rows below keep their place from the right edge.
+    CHECK(six.right - six.barLeft == doctest::Approx(two.right - two.barLeft));
+    CHECK(six.height == doctest::Approx(two.height));
+    CHECK(six.shotTop == two.shotTop);
+}
+
+TEST_CASE("Item 1: the window is clamped to 2..10 s and to what the history keeps") {
+    CHECK(HudClampGraphSeconds(1.f) == kHudGraphMinSeconds);
+    CHECK(HudClampGraphSeconds(25.f) == kHudGraphMaxSeconds);
+    CHECK(HudClampGraphSeconds(std::numeric_limits<float>::quiet_NaN()) == kHudGraphMinSeconds);
+    CHECK(Layout(25.f).windowTicks == 640);
+    CHECK(Layout(0.f).windowTicks == 128);
+    // A 128-tick demo: 10 s would be 1280 ticks, the history holds 640 (5 s).
+    HudPanelGeometry fast = Layout(10.f, true, true, 1.f / 128.f);
+    CHECK(fast.windowTicks == kHudHistoryTicks);
+    CHECK(fast.windowSeconds == doctest::Approx(5.f));
+    // A bad tick interval counts as 64 ticks.
+    CHECK(Layout(2.f, true, true, 0.f).windowTicks == 128);
+}
+
+TEST_CASE("Item 1: dragging the edge to a width gives back the seconds of that width") {
+    for (float seconds : {2.f, 3.5f, 6.f, 8.25f, 10.f}) {
+        HudPanelGeometry g = Layout(seconds);
+        CAPTURE(seconds);
+        CHECK(HudGraphSecondsForWidth(g.width, 1.f / 64.f) == doctest::Approx(seconds).epsilon(0.01));
+    }
+    CHECK(HudGraphSecondsForWidth(100.f, 1.f / 64.f) == kHudGraphMinSeconds);
+    CHECK(HudGraphSecondsForWidth(5000.f, 1.f / 64.f) == kHudGraphMaxSeconds);
+    // Wider is longer.
+    CHECK(HudGraphSecondsForWidth(800.f, 1.f / 64.f) > HudGraphSecondsForWidth(600.f, 1.f / 64.f));
+}
+
+TEST_CASE("Item 1: the grip is on the panel's left edge, along the graph and lanes, wherever that edge is") {
+    for (float seconds : {2.f, 7.f}) {
+        HudPanelGeometry g = Layout(seconds);
+        CHECK(g.resizeHandle.x0 == 0.f);
+        CHECK(g.resizeHandle.y0 == g.graphTop);
+        CHECK(g.resizeHandle.y1 == g.plotBottom);
+        CHECK(HudControlAt(g, 5.f, 150.f) == HudControl::GraphResize);
+        CHECK(HudControlAt(g, 5.f, 60.f) == HudControl::None);  // above the graph: moves the panel
+    }
+}
+
+TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons on the right") {
+    HudKeyCap keys[kHudKeyCaps];
+    float width = HudKeyboardCluster(keys);
+    auto find = [&](const char* label) -> const HudKeyCap& {
+        for (const HudKeyCap& key : keys) {
+            if (std::string(key.label) == label) {
+                return key;
+            }
+        }
+        FAIL("no key " << label);
+        return keys[0];
+    };
+    const HudKeyCap& w = find("W");
+    const HudKeyCap& a = find("A");
+    const HudKeyCap& s = find("S");
+    const HudKeyCap& d = find("D");
+    const HudKeyCap& walk = find("WALK");
+    const HudKeyCap& duck = find("DUCK");
+    const HudKeyCap& jump = find("JUMP");
+    const HudKeyCap& left = find("L");
+    const HudKeyCap& right = find("R");
+
+    // Our action names, not the tester's SHIFT / CTRL / SPACE.
+    for (const HudKeyCap& key : keys) {
+        CHECK(std::string(key.label) != "SHIFT");
+        CHECK(std::string(key.label) != "CTRL");
+        CHECK(std::string(key.label) != "SPACE");
+    }
+
+    // Three rows, top to bottom.
+    CHECK(w.y < a.y);
+    CHECK(a.y == s.y);
+    CHECK(s.y == d.y);
+    CHECK(d.y < walk.y);
+    CHECK(walk.y == duck.y);
+    CHECK(duck.y == jump.y);
+    // W right above S; A S D and WALK DUCK JUMP left to right; the middle row centered over the bottom one.
+    CHECK(w.x == s.x);
+    CHECK(a.x < s.x);
+    CHECK(s.x < d.x);
+    CHECK(walk.x < duck.x);
+    CHECK(duck.x < jump.x);
+    CHECK((a.x + d.x + d.width) * 0.5f == doctest::Approx((walk.x + jump.x + jump.width) * 0.5f));
+    // The mouse: both buttons right of every key, level with A S D.
+    for (const HudKeyCap& key : keys) {
+        if (!key.isMouse) {
+            CHECK(key.x + key.width < left.x);
+        }
+    }
+    CHECK(left.isMouse);
+    CHECK(right.isMouse);
+    CHECK(left.x < right.x);
+    CHECK(left.y == s.y);
+    CHECK(right.y == s.y);
+    // Within the cluster's box, right-aligned, no two keys overlapping.
+    CHECK(right.x + right.width == doctest::Approx(0.f));
+    CHECK(walk.x == doctest::Approx(-width));
+    for (int i = 0; i < kHudKeyCaps; i++) {
+        CHECK(keys[i].y + keys[i].height <= HudKeyboardClusterHeight());
+        for (int j = i + 1; j < kHudKeyCaps; j++) {
+            bool isApart = keys[i].x + keys[i].width <= keys[j].x || keys[j].x + keys[j].width <= keys[i].x ||
+                           keys[i].y + keys[i].height <= keys[j].y || keys[j].y + keys[j].height <= keys[i].y;
+            CAPTURE(keys[i].label);
+            CAPTURE(keys[j].label);
+            CHECK(isApart);
+        }
+    }
+}
+
+TEST_CASE("Item 2: the keyboard goes under the shot row and fits the panel") {
+    HudPanelGeometry g = Layout(2.f, true, true);
+    CHECK(g.keyboardTop == doctest::Approx(g.shotTop + 46.f));
+    CHECK(g.height == doctest::Approx(g.keyboardTop + HudKeyboardClusterHeight() + 5.f));
+    HudKeyCap keys[kHudKeyCaps];
+    float width = HudKeyboardCluster(keys);
+    CHECK(width < g.right - 20.f);
+    CHECK(Layout(2.f, true, false).height == doctest::Approx(284.f));
+}
+
+TEST_CASE("Item 4: hidden lanes fold the panel up to the graph, the KEYS toggle stays by the graph") {
+    HudPanelGeometry shown = Layout(2.f, true, false);
+    HudPanelGeometry hidden = Layout(2.f, false, false);
+    CHECK(shown.hasLanes);
+    CHECK_FALSE(hidden.hasLanes);
+    CHECK(hidden.plotBottom == hidden.graphBottom);
+    CHECK(shown.plotBottom == shown.lanesBottom);
+    CHECK(shown.height - hidden.height == doctest::Approx(224.f - 166.f));
+    CHECK(hidden.axisBaseline == doctest::Approx(166.f + 12.f));
+    // Same place either way, left of the graph's bottom, over the lane labels.
+    CHECK(hidden.lanesToggle.x0 == shown.lanesToggle.x0);
+    CHECK(hidden.lanesToggle.y0 == shown.lanesToggle.y0);
+    CHECK(shown.lanesToggle.x1 <= shown.plotLeft);
+    CHECK(shown.lanesToggle.y1 <= shown.lanesTop);
+    CHECK(HudControlAt(shown, Middle(shown.lanesToggle, true), Middle(shown.lanesToggle, false)) ==
+          HudControl::LanesToggle);
+    CHECK(HudControlAt(hidden, Middle(hidden.lanesToggle, true), Middle(hidden.lanesToggle, false)) ==
+          HudControl::LanesToggle);
+}
+
+TEST_CASE("Item 5: replay buttons in the top left corner, over the graph's left edge, back then forward") {
+    for (float seconds : {2.f, 9.f}) {
+        HudPanelGeometry g = Layout(seconds);
+        CAPTURE(seconds);
+        CHECK(g.replayBack.x1 < g.replayForward.x0);
+        CHECK(g.replayBack.y0 == g.replayForward.y0);
+        // A stretched graph takes them along: they stay in the corner, not halfway along the top.
+        CHECK(g.replayBack.x0 == doctest::Approx(g.plotLeft));
+        CHECK(g.replayForward.x1 < g.right - 150.f);  // clear of the header on the right
+        CHECK(g.replayForward.y1 < 30.f);
+        CHECK(HudControlAt(g, Middle(g.replayBack, true), Middle(g.replayBack, false)) == HudControl::ReplayBack);
+        CHECK(HudControlAt(g, Middle(g.replayForward, true), Middle(g.replayForward, false)) ==
+              HudControl::ReplayForward);
+        // Between them, and over the readout: no control, so a press there moves the panel.
+        CHECK(HudControlAt(g, (g.replayBack.x1 + g.replayForward.x0) * 0.5f, Middle(g.replayBack, false)) ==
+              HudControl::None);
+        CHECK(HudControlAt(g, g.right - 20.f, 50.f) == HudControl::None);
+    }
+    // No two controls overlap.
+    HudPanelGeometry g = Layout(2.f);
+    const HudRect* rects[] = {&g.replayBack, &g.replayForward, &g.lanesToggle, &g.resizeHandle};
+    for (int i = 0; i < 4; i++) {
+        for (int j = i + 1; j < 4; j++) {
+            bool isApart = rects[i]->x1 < rects[j]->x0 || rects[j]->x1 < rects[i]->x0 || rects[i]->y1 < rects[j]->y0 ||
+                           rects[j]->y1 < rects[i]->y0;
+            CHECK(isApart);
+        }
+    }
+}
+
+TEST_CASE("Item 5: replay goes 2 s back, skip 2 s forward, kept within the demo") {
+    constexpr float k64 = 1.f / 64.f;
+    CHECK(HudReplayTargetTick(1000, -kHudReplaySeconds, k64, 50000) == 872);
+    CHECK(HudReplayTargetTick(1000, kHudReplaySeconds, k64, 50000) == 1128);
+    CHECK(HudReplayTargetTick(1000, -kHudReplaySeconds, 1.f / 128.f, 50000) == 744);
+    CHECK(HudReplayTargetTick(100, -kHudReplaySeconds, k64, 50000) == 0);
+    CHECK(HudReplayTargetTick(49950, kHudReplaySeconds, k64, 50000) == 50000);
+    // The demo's length unknown: no upper limit.
+    CHECK(HudReplayTargetTick(49950, kHudReplaySeconds, k64, 0) == 50078);
+}
+
+TEST_CASE("Control names for the logs") {
+    CHECK(std::string(HudControlName(HudControl::ReplayBack)) == "replay_back");
+    CHECK(std::string(HudControlName(HudControl::ReplayForward)) == "replay_forward");
+    CHECK(std::string(HudControlName(HudControl::LanesToggle)) == "lanes_toggle");
+    CHECK(std::string(HudControlName(HudControl::GraphResize)) == "graph_resize");
+    CHECK(std::string(HudControlName(HudControl::None)) == "none");
+}

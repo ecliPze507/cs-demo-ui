@@ -1,0 +1,97 @@
+#pragma once
+
+#include <cstdint>
+
+// Where the panel's parts go and which control a point is on, as plain data: no ImGui, so it is unit-tested without
+// CS2. Coordinates are 1080p units from the panel's top left; the panel scales them to the screen.
+//
+// Tester changelog v1 (5 Nov 2026): the graph can be stretched to show more time (drag the panel's left edge), the
+// keyboard is a W / A S D / WALK DUCK JUMP cluster with the mouse buttons beside it, the key lanes can be collapsed,
+// and two buttons replay or skip 2 seconds.
+
+// The graph's time window. The default is the panel's original 2 seconds; the drag stops at the longest.
+constexpr float kHudGraphMinSeconds = 2.f;
+constexpr float kHudGraphMaxSeconds = 10.f;
+// How far the replay buttons jump.
+constexpr float kHudReplaySeconds = 2.f;
+
+struct HudRect {
+    float x0 = 0.f, y0 = 0.f, x1 = 0.f, y1 = 0.f;
+
+    bool IsEmpty() const { return x1 <= x0 || y1 <= y0; }
+    bool Contains(float x, float y) const { return !IsEmpty() && x >= x0 && x <= x1 && y >= y0 && y <= y1; }
+};
+
+// What the mouse can press on the panel. Anywhere else moves the panel.
+enum class HudControl : uint8_t {
+    None,
+    ReplayBack,     // back 2 s, then play
+    ReplayForward,  // forward 2 s, then play
+    LanesToggle,    // show or hide the key lanes under the graph
+    GraphResize,    // the left edge: drag to stretch the graph
+};
+
+struct HudPanelOptions {
+    float graphSeconds = kHudGraphMinSeconds;
+    float tickInterval = 1.f / 64.f;
+    bool showsLanes = true;
+    bool showsKeyboard = true;
+};
+
+struct HudPanelGeometry {
+    float width = 0.f;
+    float height = 0.f;
+    float right = 0.f;     // the edge every right-aligned line ends at
+    float plotLeft = 0.f;  // where the graph, the lanes and the time axis start
+    float barLeft = 0.f;   // the speed bar keeps its original length at the right
+    int windowTicks = 0;   // ticks across the graph, newest at the right edge
+    float windowSeconds = 0.f;  // windowTicks in seconds: 2 by default
+    float tickStep = 0.f;  // between two ticks on the graph
+    float graphTop = 0.f;
+    float graphBottom = 0.f;
+    bool hasLanes = false;
+    float lanesTop = 0.f;
+    float lanesBottom = 0.f;
+    float plotBottom = 0.f;  // the lanes' bottom, or the graph's when they're hidden
+    float axisBaseline = 0.f;
+    float shotTop = 0.f;
+    bool hasKeyboard = false;
+    float keyboardTop = 0.f;
+    HudRect replayBack;
+    HudRect replayForward;
+    HudRect lanesToggle;
+    HudRect resizeHandle;
+};
+
+// The panel's layout for these settings.
+HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options);
+
+// The graph's window, clamped to kHudGraphMinSeconds..kHudGraphMaxSeconds. Not a number counts as the minimum.
+float HudClampGraphSeconds(float seconds);
+// Ticks across a graph of this many seconds: at least 2, at most what the history keeps (kHudHistoryTicks).
+int HudGraphWindowTicks(float seconds, float tickInterval);
+// Dragging the left edge: the graph seconds that make the panel this wide (1080p units), clamped.
+float HudGraphSecondsForWidth(float width, float tickInterval);
+
+// Which control is at this point (panel units). Controls only, None elsewhere, even inside the panel.
+HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y);
+// "replay_back" and so on, for the logs.
+const char* HudControlName(HudControl control);
+
+// The replay buttons: the tick to seek to, seconds from this one (negative: back), kept within the demo (0 to the last
+// tick, when known: totalTicks > 0).
+int HudReplayTargetTick(int tick, float seconds, float tickInterval, int totalTicks);
+
+// One key of the keyboard cluster, from the cluster's top right (x <= 0), in 1080p units.
+struct HudKeyCap {
+    const char* label;
+    uint64_t bit;  // InputBitMask_t
+    bool isMouse;
+    float x, y, width, height;
+};
+constexpr int kHudKeyCaps = 9;
+// Three rows like the keys under the hand: W; A S D; WALK DUCK JUMP. The two mouse buttons on the right, level with
+// the middle row. Returns the cluster's width; fills keys (kHudKeyCaps of them).
+float HudKeyboardCluster(HudKeyCap keys[kHudKeyCaps]);
+// The cluster's height.
+float HudKeyboardClusterHeight();

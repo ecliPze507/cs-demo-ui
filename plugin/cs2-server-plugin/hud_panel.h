@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "hud_panel_layout.h"
 #include "hud_panel_model.h"
 #include "hud_shots.h"
 #include "hud_tally.h"
@@ -42,11 +43,20 @@ struct HudPanelStyle {
     bool isHighlighted;
     float backgroundOpacity;
     float scale;  // on top of the 1080p-relative scale
+    // The cursor is out and over the game (CS2's demo controls, a menu): the panel draws its controls. Hidden while the
+    // mouse turns the camera, so watching and recordings show the panel without them.
+    bool isMouseUsable = false;
+    float cursorX = 0.f;  // display pixels, when isMouseUsable
+    float cursorY = 0.f;
+    HudControl activeControl = HudControl::None;  // pressed, or being dragged
 };
 
 struct HudPanelLayout {
     ImVec2 position;
     ImVec2 size;
+    float scale = 1.f;  // display pixels per panel unit
+    float tickInterval = 1.f / 64.f;
+    HudPanelGeometry geometry;  // in panel units, for hit testing the controls
 };
 
 // Render thread: draws the last published frame.

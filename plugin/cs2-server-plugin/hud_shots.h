@@ -93,8 +93,9 @@ constexpr int kHudBurstGapTicks = 16;
 // A moving shot's timing waits this long for the player to become accurate (0.5 s at 64 ticks), then says
 // "no stop within 0.5 s".
 constexpr int kHudLateStopTicks = 32;
-// Shots kept for the graph's markers: more than fit in its 128 ticks with the fastest-firing weapon.
-constexpr int kHudShotMarkers = 48;
+// Shots kept for the graph's markers: more than fit in its longest window (10 s, hud_panel_layout.h) with the
+// fastest-firing weapon (about 17 shots a second).
+constexpr int kHudShotMarkers = 192;
 // Bursts whose first-shot verdict the panel's streak strip shows, newest last (hud_tally.h).
 constexpr int kHudBurstHistory = 12;
 

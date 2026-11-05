@@ -49,31 +49,32 @@ TEST_CASE("Weapon display names") {
     CHECK(std::string(HudWeaponDisplayName(nullptr)).empty());
 }
 
-TEST_CASE("History keeps the last 128 ticks") {
+TEST_CASE("History keeps the last 640 ticks (10 s at 64 ticks), the stretched graph's longest window") {
+    CHECK(kHudHistoryTicks == 640);
     HudSpeedHistory history;
     CHECK(history.IsEmpty());
-    for (int tick = 1; tick <= 200; tick++) {
+    for (int tick = 1; tick <= 700; tick++) {
         history.Push(tick, (float)tick, 0.f, true);
     }
-    CHECK(history.NewestTick() == 200);
-    REQUIRE(history.At(200) != nullptr);
-    CHECK(history.At(200)->speed == 200.f);
-    REQUIRE(history.At(73) != nullptr);
-    CHECK(history.At(73)->speed == 73.f);
-    CHECK(history.At(72) == nullptr);
-    CHECK(history.At(201) == nullptr);
+    CHECK(history.NewestTick() == 700);
+    REQUIRE(history.At(700) != nullptr);
+    CHECK(history.At(700)->speed == 700.f);
+    REQUIRE(history.At(61) != nullptr);
+    CHECK(history.At(61)->speed == 61.f);
+    CHECK(history.At(60) == nullptr);
+    CHECK(history.At(701) == nullptr);
 }
 
-TEST_CASE("History: skipped ticks are empty, not samples from 128 ticks ago") {
+TEST_CASE("History: skipped ticks are empty, not samples from a window ago") {
     HudSpeedHistory history;
-    for (int tick = 0; tick < 128; tick++) {
+    for (int tick = 0; tick < kHudHistoryTicks; tick++) {
         history.Push(tick, 1.f, 0.f, true);
     }
-    history.Push(130, 2.f, 0.f, true);
-    CHECK(history.At(128) == nullptr);
-    CHECK(history.At(129) == nullptr);
-    REQUIRE(history.At(130) != nullptr);
-    CHECK(history.At(130)->speed == 2.f);
+    history.Push(kHudHistoryTicks + 2, 2.f, 0.f, true);
+    CHECK(history.At(kHudHistoryTicks) == nullptr);
+    CHECK(history.At(kHudHistoryTicks + 1) == nullptr);
+    REQUIRE(history.At(kHudHistoryTicks + 2) != nullptr);
+    CHECK(history.At(kHudHistoryTicks + 2)->speed == 2.f);
     CHECK(history.At(3) != nullptr);
     CHECK(history.At(2) == nullptr);
 }
