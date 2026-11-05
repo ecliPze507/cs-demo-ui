@@ -84,4 +84,16 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_gameinfo.cpp" />
     <ClCompile Include="..\..\shared\gameinfo_session.cpp" />
   </ItemGroup>
+
+  <!-- Our files build strict (/W4, warnings as errors, conversions on), like the launcher and tests. Upstream's
+       files keep their own settings. Warnings from deps\ headers are off: they aren't ours to fix. -->
+  <ItemGroup>
+    <ClCompile Update="hud_*.cpp;..\..\shared\*.cpp">
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <DisableSpecificWarnings>4996</DisableSpecificWarnings>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <AdditionalOptions>/external:I "$(MSBuildThisFileDirectory)deps" /external:I "$(MSBuildThisFileDirectory)protobuf" %(AdditionalOptions)</AdditionalOptions>
+    </ClCompile>
+  </ItemGroup>
 </Project>

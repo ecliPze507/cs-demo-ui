@@ -28,6 +28,9 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup>
     <TargetName>hud_tests</TargetName>
+    <!-- AddressSanitizer: out-of-bounds, use-after-free and the like fail the run. The runtime DLL is copied next to
+         hud_tests.exe (post-build) so it runs from any shell. -->
+    <EnableASAN>true</EnableASAN>
     <OutDir>$(MSBuildThisFileDirectory)..\out\tests-$(Configuration)\</OutDir>
     <IntDir>$(MSBuildThisFileDirectory)..\out\obj\tests-$(Configuration)\</IntDir>
   </PropertyGroup>
@@ -50,6 +53,9 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <AdditionalOptions>/Brepro %(AdditionalOptions)</AdditionalOptions>
     </Link>
+    <PostBuildEvent>
+      <Command>copy /y "$(VCToolsInstallDir)bin\Hostx64\x64\clang_rt.asan*_dynamic-x86_64.dll" "$(OutDir)" &gt;nul</Command>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClCompile Include="test_main.cpp" />

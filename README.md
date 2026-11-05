@@ -64,7 +64,16 @@ out/tests-Release/hud_tests.exe
 | `out/launcher-Release/hud-launcher.exe` | Launcher, with copies of both files above. Accepts only those builds: rebuild it after either changes. |
 | `out/plugin-upstream-Release/` | With `-p:HudMinimal=false`: upstream CSDM's behaviour, for comparison. |
 
-Build settings: [`hud.props`](plugin/cs2-server-plugin/hud.props).
+Build settings: [`hud.props`](plugin/cs2-server-plugin/hud.props). Our C++ (plugin `hud_*` files, launcher, tests, `hud_preview`) builds at `/W4` with warnings as errors; upstream's files keep their own settings. The unit tests run under AddressSanitizer.
+
+**Formatting** (CI checks it): clang-format 23, our files only. Install the pinned version once, then format before committing:
+
+```bash
+python -m pip install --target out/clang-format --only-binary=:all: --require-hashes -r tools/requirements-format.txt
+python -I tools/format.py
+```
+
+Go code: `gofmt -w`.
 
 | Folder | Contents |
 |---|---|

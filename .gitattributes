@@ -1,0 +1,8 @@
+# LF everywhere, whatever the editor or tool writes. Release files that need CRLF are converted at packaging.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ttf binary
+*.ico binary
+*.dem binary

@@ -1852,14 +1852,14 @@ static void CountOtherPlayersShots(uint8_t* entitySystem) {
             placed.push_back({shots, lastShotTime, {-1, -1, -1}});
         }
         const HudStateSample* newest = other.states.Newest();
-        for (size_t i = 0; i < placed.size(); i++) {
-            const PlacedShot& shot = placed[i];
+        for (size_t shotIndex = 0; shotIndex < placed.size(); shotIndex++) {
+            const PlacedShot& shot = placed[shotIndex];
             PendingOtherShot pending;
             pending.ticksBefore = ticksBefore > 0 ? ticksBefore : 0;
             pending.verdict = verdict;
             pending.row.isTickRead = isTickRead;
             pending.row.speed = speed;
-            if (i + 1 < placed.size()) {
+            if (shotIndex + 1 < placed.size()) {
                 HudShotVerdict spanVerdict = HudShotVerdict::Unknown;
                 HudStateSample spanBefore, spanAfter;
                 bool hasReadings =

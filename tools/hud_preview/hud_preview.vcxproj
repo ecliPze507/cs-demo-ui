@@ -34,7 +34,10 @@
   </PropertyGroup>
   <ItemDefinitionGroup>
     <ClCompile>
-      <WarningLevel>Level3</WarningLevel>
+      <!-- Strict for our files, like the plugin's hud_* files; imgui and upstream's font code keep Level3 (below). -->
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
       <LanguageStandard>stdcpp17</LanguageStandard>
       <ConformanceMode>true</ConformanceMode>
       <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebug</RuntimeLibrary>
@@ -42,7 +45,7 @@
       <Optimization Condition="'$(Configuration)' == 'Release'">MaxSpeed</Optimization>
       <PreprocessorDefinitions>HUD_MINIMAL=1;NOMINMAX;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>..\..\plugin\cs2-server-plugin;..\..\plugin\cs2-server-plugin\deps\imgui;..\..\plugin\cs2-server-plugin\deps\imgui\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions>
+      <AdditionalOptions>/utf-8 /external:I "$(MSBuildThisFileDirectory)..\..\plugin\cs2-server-plugin\deps" %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ResourceCompile>
       <AdditionalIncludeDirectories>..\..\plugin\cs2-server-plugin;..\..\fonts\saira-semi-condensed;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
@@ -70,6 +73,12 @@
     <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\imgui_tables.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\imgui_widgets.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\backends\imgui_impl_dx11.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Update="..\..\plugin\cs2-server-plugin\deps\**\*.cpp;..\..\plugin\cs2-server-plugin\ui\*.cpp">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+    </ClCompile>
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
 </Project>
