@@ -1,31 +1,30 @@
 cs-demo-ui {VERSION}
-An in-game HUD for CS2 demos: the watched player's speed against their weapon's
-accuracy threshold, whether each shot was fired at accurate speed, their
-weapon, and their keys.
+In-game HUD for CS2 demos: the watched player's speed against their weapon's
+accuracy threshold, whether each shot was at accurate speed, their weapon,
+and their keys.
 
 WATCHING A DEMO
 
 1. Start Steam.
-2. Keep hud-launcher.exe, server.dll and hud-history.exe in the same folder.
+2. Keep hud-launcher.exe, server.dll and hud-history.exe in one folder.
 3. Drag a .dem file onto hud-launcher.exe. Keep its window open while you
-   watch: when CS2 closes, it removes the plugin from CS2 again.
+   watch: when CS2 closes, it removes the plugin again.
 
-While CS2 starts, hud-history.exe reads the demo once in the background, 15 to
-20 seconds for a long pro demo. After that, the graph keeps the seconds before
-any point you jump to, and before a switch of player. The launcher keeps what
-it read for the five newest demos, up to about 60 MB each, in
-%LOCALAPPDATA%\cs-demo-ui\history, so the same demo starts with it ready.
+While CS2 starts, hud-history.exe reads the demo once in the background (15 to
+20 seconds for a long pro demo). Then the graph keeps the seconds before any
+point you jump to, or a switch of player. The result is kept for the five
+newest demos (up to about 60 MB each) in %LOCALAPPDATA%\cs-demo-ui\history,
+so the same demo starts with it ready.
 
-The HUD needs CS2's -insecure mode, which turns VAC off for that session, and
-the launcher starts CS2 that way. Start CS2 from Steam as usual before you play
-on VAC servers again.
+The HUD needs CS2's -insecure mode, which turns VAC off for that session; the
+launcher starts CS2 that way. Start CS2 from Steam as usual before playing on
+VAC servers again.
 
-Recordings made with CS2's startmovie command are moved to your Videos
-folder, in Videos\cs-demo-ui, when CS2 closes. To use another folder, put
-"recordings = D:\clips" in hud-launcher.ini next to hud-launcher.exe.
+startmovie recordings are moved to Videos\cs-demo-ui when CS2 closes. For
+another folder, put "recordings = D:\clips" in hud-launcher.ini next to
+hud-launcher.exe.
 
-If anything is left behind after a crash, the next start of hud-launcher
-removes it. You can also run:
+Anything left behind after a crash is removed at the next start, or with:
 
   hud-launcher --restore
 
