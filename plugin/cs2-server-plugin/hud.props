@@ -23,6 +23,8 @@
          without a path, so the same sources build the same bytes wherever they're checked out. -->
     <ClCompile>
       <AdditionalOptions>/Brepro %(AdditionalOptions)</AdditionalOptions>
+      <!-- Compile files in parallel (/MP): the plugin is one project, so msbuild -m alone runs them one at a time. -->
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
       <AdditionalOptions>/Brepro /PDBALTPATH:%25_PDB%25 %(AdditionalOptions)</AdditionalOptions>
