@@ -98,6 +98,9 @@ constexpr int kHudLateStopTicks = 32;
 constexpr int kHudShotMarkers = 192;
 // Bursts whose first-shot verdict the panel's streak strip shows, newest last (hud_tally.h).
 constexpr int kHudBurstHistory = 12;
+// Bursts the shot tracker keeps before the latest, for the graph's hover: a burst takes at least kHudBurstGapTicks,
+// so the longest graph (10 s at 64 ticks) holds at most 40.
+constexpr int kHudKeptBursts = 40;
 
 struct HudShotMarker {
     int tick;
@@ -125,6 +128,10 @@ struct HudShotSummary {
     // False when the game never read the shot's own tick (fast playback, measurement spec G15): the verdict comes from
     // the readings around it (HudShotVerdictBetween), the speed is the reading after it.
     bool isTickRead = true;
+    // Unknown because its limit was (HudShotLimit::isUnknown), not its ground state: the row says "scope unknown" even
+    // after a switch to a gun whose scope doesn't matter (in game, 5 Nov 2026: an AWP shot then a knife read "ground
+    // state unknown").
+    bool isLimitUnknown = false;
 };
 
 // The limit a shot is judged by: the weapon's on the tick before the shot, as it was fired. A sniper rifle drops its
@@ -133,6 +140,8 @@ struct HudShotSummary {
 struct HudShotLimit {
     bool hasThreshold = false;
     float threshold = 0.f;
+    // A scoped gun whose scope can't be read (hud_fields.h): no known limit, the shot is judged unknown.
+    bool isUnknown = false;
 };
 
 // Fast playback and low frame rates (measurement spec G15): one network update can bring several ticks at once (at 4x,
@@ -259,12 +268,19 @@ class HudShotTracker {
     int MarkerCount() const { return markerCount_; }
     // 0 is the oldest kept marker.
     const HudShotMarker& Marker(int i) const;
+    // The burst a shot on this tick belongs to: the latest one, or one of the kHudKeptBursts before it, as it stood
+    // when the next began. NULL when it's older than those, or before any.
+    const HudShotSummary* BurstAt(int tick) const;
 
    private:
     HudShotMarker markers_[kHudShotMarkers] = {};
     int markerStart_ = 0;
     int markerCount_ = 0;
     HudShotSummary summary_;
+    // The bursts before the latest, oldest first: hovering an older shot on the graph shows its burst (UX pass).
+    HudShotSummary bursts_[kHudKeptBursts] = {};
+    int burstStart_ = 0;
+    int burstCount_ = 0;
     int lastShotTick_ = -1;
     int lastTick_ = -1;
     // The first tick of the current accurate stretch; -1 while not accurate. isAccurateSinceKnown is false when the
@@ -273,8 +289,17 @@ class HudShotTracker {
     bool isAccurateSinceKnown_ = false;
     bool isAccurateSinceHit_ = false;  // the stretch began on a tick the player was hit
     bool wasGroundUnknown_ = false;    // the previous tick's ground state wasn't known, or ticks were skipped
-    void AddShots(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead);
+    void AddShots(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead,
+                  bool isLimitUnknown = false);
 };
+
+// The burst a jump to the shot on this tick landed on (◁ ▷ or a marker click, hud_shot_index.h), for the shot row while
+// paused there: the player may have fired again in the 0.5 s up to the pause (a rifle's next tap), which makes another
+// burst the latest (in game, 5 Nov 2026). Within kHudLandedSlackTicks of it, as the jump's tick can be a tick late
+// above 1x (HudShownLead); NULL when the tracker has no burst there (a shot it never saw), so the row stays on the
+// latest.
+constexpr int kHudLandedSlackTicks = 2;
+const HudShotSummary* HudLandedBurst(const HudShotTracker& tracker, int landedShotTick);
 
 // The shot row's timing text, e.g. "stopped 47 ms before", "tagged 47 ms before" (the stop was a hit's), "31 ms too
 // early", "no stop within 0.5 s". Empty while it isn't known yet, or when it can't be (accurate since before tracking

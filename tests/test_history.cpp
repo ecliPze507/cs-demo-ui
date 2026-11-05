@@ -13,6 +13,7 @@
 #include "hud_history_file.h"
 #include "hud_history_store.h"
 #include "hud_panel_model.h"
+#include "hud_shot_index.h"
 #include "hud_shots.h"
 #include "hud_weapon.h"
 
@@ -90,7 +91,8 @@ std::vector<uint8_t> FileBytes(int firstTick, int tickCount, const std::vector<T
             Put16(out, at + 16, r.itemDef);
             Put16(out, at + 18, r.pawnIndex);
             out[at + 20] = (uint8_t)((r.isPresent ? 1 : 0) | (r.isAlive ? 2 : 0) | (r.hasVelocity ? 4 : 0) |
-                                     (r.hasButtons ? 8 : 0) | (r.hasModifier ? 16 : 0) | (r.isHit ? 32 : 0));
+                                     (r.hasButtons ? 8 : 0) | (r.hasModifier ? 16 : 0) | (r.isHit ? 32 : 0) |
+                                     (r.isInMatch ? 64 : 0));
             out[at + 21] = (uint8_t)(Tri(r.isOnGround) | Tri(r.isScoped) << 2 | Tri(r.weaponMode) << 4);
             out[at + 22] = (uint8_t)r.shots;
         }
@@ -739,4 +741,37 @@ TEST_CASE("alignment: lines the file up by the shown tick, at any playback speed
     otherFile.Close();
     std::remove(path.c_str());
     std::remove(otherPath.c_str());
+}
+TEST_CASE("burst index: the whole file, read in chunks, gives each player's bursts on their ticks") {
+    // Two players over 20,000 ticks (the reader goes 8,192 at a time): a moving shot for one right across a chunk's
+    // edge, an accurate one for the other near the end.
+    const int firstTick = 500;
+    const int tickCount = 20000;
+    std::vector<TestPlayer> players = {{76561197960690195ULL, 10, "b1t", {}}, {0, 3, "BOT Kurt", {}}};
+    for (int t = 0; t < tickCount; t++) {
+        players[0].records.push_back(Moving(t < 8190 ? 200.f : t < 8193 ? 100.f : 0.f, 0.f));
+        players[1].records.push_back(Moving(0.f, 0.f));
+    }
+    players[0].records[8191].shots = 1;  // file tick 8691, at 100 u/s: moving, under the limit 2 ticks later
+    players[1].records[19990].shots = 2;
+    std::string path = WriteFile("hud-test-index.hudhist", FileBytes(firstTick, tickCount, players));
+    HudHistoryFile file;
+    std::string error;
+    REQUIRE(file.Open(path.c_str(), &error));
+
+    std::vector<HudIndexedBurst> bursts;
+    REQUIRE(HudIndexBursts(file, 0, &bursts));
+    REQUIRE(bursts.size() == 1);
+    CHECK(bursts[0].fileTick == firstTick + 8191);
+    CHECK(bursts[0].verdict == HudShotVerdict::Moving);
+    CHECK(bursts[0].ticksUntilAccurate == 2);
+    REQUIRE(HudIndexBursts(file, 1, &bursts));
+    REQUIRE(bursts.size() == 1);
+    CHECK(bursts[0].fileTick == firstTick + 19990);
+    CHECK(bursts[0].verdict == HudShotVerdict::Accurate);
+    CHECK(bursts[0].shots == 2);
+    CHECK(bursts[0].ticksAccurateBefore == -1);  // still since the first tick: before the stretch began
+    CHECK_FALSE(HudIndexBursts(file, 2, &bursts));
+    file.Close();
+    std::remove(path.c_str());
 }

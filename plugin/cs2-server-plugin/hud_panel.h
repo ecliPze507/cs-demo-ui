@@ -11,6 +11,10 @@
 // The cs-demo-ui panel, drawn in the buttons overlay's window (ui/buttons_panel.cpp's slot): same position convar,
 // dragging, scale and background opacity. The keys panel is drawn next to it with its own position (hud_keys_pos).
 
+// Whether the panel can step through bad shots: there's no history file (the buttons aren't drawn), it isn't indexed
+// or lined up with the demo yet (drawn dim), or it is.
+enum class HudBadShotState : uint8_t { NoFile, NotReady, Ready };
+
 // Everything the panel draws for one frame. Built on the game thread, copied whole to the render thread.
 struct HudPanelFrame {
     bool hasPlayer = false;
@@ -32,6 +36,22 @@ struct HudPanelFrame {
     // render thread draws speed, bar and graph at that point; keys, shots and verdicts stay on the tick.
     float previousSpeed = 0.f;
     float tickFraction = 1.f;
+    // What a CS2 update left the HUD unable to read (hud_fields.h): the header's note ("hits off"), a limit that
+    // can't be known (a scoped gun without the scope flag or mode: judged unknown, as the ground state in G5), shots
+    // that can't be read, and players that can't be read at all (a required field is missing).
+    char fieldsOff[64] = {};
+    bool isLimitUnknown = false;
+    bool areShotsOff = false;
+    bool arePlayersUnreadable = false;
+    // Jumping between bad shots (hud_shot_index.h), drawn with the controls: ◁ 4/17 ▷.
+    HudBadShotState badShotState = HudBadShotState::NoFile;
+    int badShotCount = 0;
+    int badShotPosition = 0;  // the "4"
+    bool hasPreviousBadShot = false;
+    bool hasNextBadShot = false;
+    // Paused where a jump landed (◁ ▷ or a marker click): the shot it went to, which the shot row stays on
+    // (HudLandedBurst). -1 otherwise.
+    int landedShotTick = -1;
 };
 
 // Game thread: publishes the frame the render thread draws next.
@@ -49,6 +69,7 @@ struct HudPanelStyle {
     float cursorX = 0.f;  // display pixels, when isMouseUsable
     float cursorY = 0.f;
     HudControl activeControl = HudControl::None;  // pressed, or being dragged
+    int activeMarkerTick = -1;                    // the shot pressed, when activeControl is ShotMarker
 };
 
 struct HudPanelLayout {
@@ -57,6 +78,11 @@ struct HudPanelLayout {
     float scale = 1.f;  // display pixels per panel unit
     float tickInterval = 1.f / 64.f;
     HudPanelGeometry geometry;  // in panel units, for hit testing the controls
+    // The shots on the graph, in panel units, for a click on one (HudMarkerAt).
+    int markerCount = 0;
+    HudMarkerHit markers[kHudShotMarkers];
+    // ◁ ▷ were drawn: without a history file or a player they aren't, and their place takes no click.
+    bool hasBadShotControls = false;
 };
 
 // Render thread: draws the last published frame.

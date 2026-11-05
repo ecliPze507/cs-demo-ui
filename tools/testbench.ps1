@@ -37,6 +37,11 @@ param(
     [switch]$ForceDelta,
     # Reads every ground state as unknown (HUD_DEV_FORCE_GROUND_UNKNOWN=1), to see the panel say so (measurement spec G5).
     [switch]$ForceGroundUnknown,
+    # Fields the schema lookup misses on purpose, as after a CS2 update that renamed them (HUD_DEV_HIDE_FIELD, e.g.
+    # "m_flVelocityModifier" or "CCSPlayerPawn::m_bIsScoped,m_weaponMode"), to see what the panel says (hud_fields.h).
+    [string]$HideField = '',
+    # The player the launcher would follow (HUD_FOLLOW_PLAYER, a SteamID64), as hud-launcher passes it.
+    [string]$FollowPlayer = '',
     [int]$Width = 1280,
     [int]$Height = 720,
     # Extra launch options, before +playdemo, e.g. '+cl_demo_predict','0' for test T3.
@@ -187,6 +192,8 @@ for ($run = 1; $run -le $Runs; $run++) {
     $env:HUD_DEV_EXEC = $Exec
     $env:HUD_DEV_FORCE_DELTA = if ($ForceDelta) { '1' } else { '' }
     $env:HUD_DEV_FORCE_GROUND_UNKNOWN = if ($ForceGroundUnknown) { '1' } else { '' }
+    $env:HUD_DEV_HIDE_FIELD = $HideField
+    $env:HUD_FOLLOW_PLAYER = $FollowPlayer
     $env:HUD_HISTORY_FILE = if ($HistoryFile) { (Resolve-Path $HistoryFile).Path } else { '' }
     $env:HUD_DEV_GRAPH_DUMPS = $GraphDumps
 
@@ -210,7 +217,7 @@ for ($run = 1; $run -le $Runs; $run++) {
         }
         Start-Sleep -Milliseconds 500
     }
-    Remove-Item Env:HUD_CSV, Env:HUD_DEV_EXEC, Env:HUD_DEV_FORCE_DELTA, Env:HUD_DEV_FORCE_GROUND_UNKNOWN, Env:HUD_HISTORY_FILE, Env:HUD_DEV_GRAPH_DUMPS -ErrorAction SilentlyContinue
+    Remove-Item Env:HUD_CSV, Env:HUD_DEV_EXEC, Env:HUD_DEV_FORCE_DELTA, Env:HUD_DEV_FORCE_GROUND_UNKNOWN, Env:HUD_DEV_HIDE_FIELD, Env:HUD_FOLLOW_PLAYER, Env:HUD_HISTORY_FILE, Env:HUD_DEV_GRAPH_DUMPS -ErrorAction SilentlyContinue
     if ($PlaySeconds -gt 0 -and $started) {
         $until = (Get-Date).AddSeconds($PlaySeconds)
         while ((Get-Date) -lt $until -and (Get-TestCs2)) { Start-Sleep 1 }

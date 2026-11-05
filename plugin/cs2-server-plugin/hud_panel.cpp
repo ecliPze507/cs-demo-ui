@@ -18,13 +18,16 @@
 //   1. Can they shoot accurately right now? (state word and the speed's color)
 //   2. How far off are they? ("27 under limit", the bar)
 //   3. Why? (speed and the movement keys on one time axis, the last shot's gap to accuracy shaded)
-//   4. What happened on the last shot, and how to fix it? (verdict and timing, then speed, burst and age)
+//   4. What happened on the last shot, and how to fix it? (its timing, large and in the verdict's colour, then speed,
+//      burst and age)
 //   5. Which keys are down? (the keys panel, apart from the rest: W; A S D; WALK DUCK JUMP; the mouse buttons)
 // Green, amber and red mean the accuracy state and nothing else. Nothing moves on its own: every mark is the demo's
 // value for the tick on screen. While the cursor is out, the panel adds its controls: replay or skip 2 s (top left),
 // show or hide the key lanes (KEYS, left of the graph), and a grip on the left edge that stretches the graph to show
 // up to 10 s. The first-shot count the panel used to end with left it in the tester's changelog v1 (5 Nov 2026); the
-// logs still count first shots.
+// logs still count first shots. The UX pass (5 Nov 2026) added ◁ 4/17 ▷ next to the replay buttons, to step through
+// the followed player's bad shots in the whole demo (hud_shot_index.h); pointing at a shot on the graph shows its burst
+// in the shot row, and a click plays into it.
 
 // InputBitMask_t values, as in ui/buttons_panel.cpp.
 constexpr uint64_t BUTTON_ATTACK = 0x1;
@@ -357,22 +360,45 @@ static const Lane lanes[6] = {
 // --- Parts ------------------------------------------------------------------------------------------------------
 
 // 1 and 2: the speed, the state word, how far from the limit; the weapon above.
-static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g) {
+static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g, bool areControlsShown) {
     float s = g.s;
     LiveState state = LiveStateOf(frame);
     HudRgba color = LiveColor(frame);
 
-    char header[96];
+    // The weapon, then the rest: its limit, and what a CS2 update left unreadable or a speed estimated from position
+    // changes ("hits off", "speed estimated").
+    const char* weapon = "";
+    char rest[160] = "";
     if (!frame.hasPlayer) {
-        snprintf(header, sizeof(header), "No player");
-    } else if (!frame.showsThreshold) {
-        snprintf(header, sizeof(header), "%s", frame.weaponName);
+        // "No player" is also free-cam; a CS2 update that renamed a required field is said apart (hud_fields.h).
+        weapon = frame.arePlayersUnreadable ? "can't read players: CS2 update" : "No player";
     } else {
-        snprintf(header, sizeof(header), "%s  \xC2\xB7  %slimit %d", frame.weaponName,
-                 frame.isScoped ? "scoped  \xC2\xB7  " : "", HudShownUnits(frame.threshold));
+        weapon = frame.weaponName;
+        if (frame.showsThreshold && frame.isLimitUnknown) {
+            snprintf(rest, sizeof(rest), "limit ?");
+        } else if (frame.showsThreshold) {
+            snprintf(rest, sizeof(rest), "%slimit %d", frame.isScoped ? "scoped  \xC2\xB7  " : "",
+                     HudShownUnits(frame.threshold));
+        }
+        if (frame.fieldsOff[0] != '\0') {
+            size_t used = strlen(rest);
+            snprintf(rest + used, sizeof(rest) - used, "%s%s", used > 0 ? "  \xC2\xB7  " : "", frame.fieldsOff);
+        }
     }
-    DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 0.5f * s, true}, g.X(g.p.right), g.Y(14.f), Col(kInk, kMuted),
-              header, Align::Right, s);
+    char header[224];
+    snprintf(header, sizeof(header), "%s%s%s", weapon, weapon[0] != '\0' && rest[0] != '\0' ? "  \xC2\xB7  " : "",
+             rest);
+    // Beside the controls while they're shown (HudFitHeader).
+    TextStyle headerStyle = {HudSemiBoldFont(), 13.f * s, 0.5f * s, true};
+    float room = g.X(g.p.right) - g.X(areControlsShown ? g.p.headerLeft : 0.f);
+    float fullWidth = TextWidth(headerStyle.font, headerStyle.size, header, headerStyle.tracking);
+    bool canDropWeapon = weapon[0] != '\0' && rest[0] != '\0';
+    float restWidth = canDropWeapon ? TextWidth(headerStyle.font, headerStyle.size, rest, headerStyle.tracking) : 0.f;
+    HudHeaderFit fit = HudFitHeader(fullWidth, restWidth, room);
+    headerStyle.size *= fit.scale;
+    headerStyle.tracking *= fit.scale;
+    DrawLabel(drawList, headerStyle, g.X(g.p.right), g.Y(14.f), Col(kInk, kMuted), fit.hasWeapon ? header : rest,
+              Align::Right, s);
     if (state == LiveState::NoPlayer) {
         return;
     }
@@ -380,12 +406,16 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
     char speed[16];
     snprintf(speed, sizeof(speed), "%d", HudShownUnits(frame.speed));
     float numberRight = g.X(g.p.right - 30.f);
-    float numberWidth = DrawLabel(drawList, {HudBoldFont(), 60.f * s, 0.f, true}, numberRight, g.Y(62.f), Col(color),
-                                  speed, Align::Right, s);
+    TextStyle number = {HudBoldFont(), 60.f * s, 0.f, true};
+    float numberWidth = DrawLabel(drawList, number, numberRight, g.Y(62.f), Col(color), speed, Align::Right, s);
     DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 1.f * s, true}, g.X(g.p.right), g.Y(62.f), Col(kInk, kMuted),
               "U/S", Align::Right, s);
 
-    float wordRight = numberRight - numberWidth - 14.f * s;
+    // The word and the distance line keep their place while the number changes width: a counter-strafe takes it from
+    // three digits to one in a quarter second, and they jumped 30 units sideways right while being read. Room for three
+    // digits, the most a player's speed shows.
+    float numberRoom = TextWidth(number.font, number.size, "888", number.tracking);
+    float wordRight = numberRight - (numberWidth > numberRoom ? numberWidth : numberRoom) - 14.f * s;
     const char* word = state == LiveState::Accurate     ? "ACCURATE"
                        : state == LiveState::InAir      ? "IN AIR"
                        : state == LiveState::Moving     ? "MOVING"
@@ -408,6 +438,9 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
 
     char distance[48];
     HudFormatLimitDistance(state, frame.speed, frame.threshold, distance, sizeof(distance));
+    if (frame.isLimitUnknown && state == LiveState::Unknown) {
+        snprintf(distance, sizeof(distance), "scope unknown");
+    }
     DrawLabel(drawList, {HudSemiBoldFont(), 14.f * s, 0.5f * s, true}, wordRight, g.Y(61.f), Col(kInk), distance,
               Align::Right, s);
 }
@@ -434,10 +467,54 @@ static void DrawBar(ImDrawList* drawList, const HudPanelFrame& frame, const Geom
               Align::Center, s);
 }
 
+// Where a tick and a speed go on the graph, the newest tick at the right edge. Slow motion glides the axis a fraction
+// of a step each frame (HudTickClock). Shared by the drawing and the shots' click targets (CollectMarkers).
+struct PlotScale {
+    float x0 = 0.f, x1 = 0.f, top = 0.f, bottom = 0.f, step = 0.f, shift = 0.f, graphMax = 1.f;
+    int newest = -1;
+    float X(int tick) const { return x1 + shift - (float)(newest - tick) * step; }
+    float Y(float speed) const { return bottom - ClampToRange(speed / graphMax, 0.f, 1.f) * (bottom - top); }
+};
+
+static PlotScale PlotScaleOf(const HudPanelFrame& frame, const Geometry& g) {
+    PlotScale plot;
+    const HudPanelGeometry& p = g.p;
+    plot.x0 = g.X(p.plotLeft);
+    plot.x1 = g.X(p.right);
+    plot.top = g.Y(p.graphTop);
+    plot.bottom = g.Y(p.graphBottom);
+    plot.step = (plot.x1 - plot.x0) / (float)(p.windowTicks - 1);
+    plot.graphMax = (frame.showsThreshold && frame.maxSpeed > 0.f ? frame.maxSpeed : 250.f) * 1.05f;
+    plot.newest = frame.history.IsEmpty() ? -1 : frame.history.NewestTick();
+    plot.shift = (1.f - ClampToRange(frame.tickFraction, 0.f, 1.f)) * plot.step;
+    return plot;
+}
+
+// The shots on the graph, where a click takes them (HudMarkerAt), in panel units. None past "now" (slow motion slides
+// the newest tick's in from there).
+static int CollectMarkers(const HudPanelFrame& frame, const Geometry& g, HudMarkerHit* out) {
+    if (!frame.hasPlayer || frame.history.IsEmpty()) {
+        return 0;
+    }
+    PlotScale plot = PlotScaleOf(frame, g);
+    int count = 0;
+    for (int i = 0; i < frame.shots.MarkerCount() && count < kHudShotMarkers; i++) {
+        const HudShotMarker& marker = frame.shots.Marker(i);
+        int age = plot.newest - marker.tick;
+        float x = plot.X(marker.tick);
+        if (age < 0 || age >= g.p.windowTicks || x > plot.x1 + 0.5f * g.s) {
+            continue;
+        }
+        out[count++] = {(x - g.origin.x) / g.s, (plot.Y(marker.speed) - g.origin.y) / g.s, marker.tick};
+    }
+    return count;
+}
+
 // 3: the last 2 to 10 seconds (hud_graph_seconds), newest at the right edge: speed over the limit line, shots on the
-// curve, the movement keys underneath on the same axis (unless hidden), and the last shot's gap to accuracy shaded
-// across both.
-static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g) {
+// curve, the movement keys underneath on the same axis (unless hidden), and the shown burst's gap to accuracy shaded
+// across both: the latest one, or the one whose shot the cursor is on (hoveredTick, its marks ringed).
+static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g,
+                         const HudShotSummary& shot, int hoveredTick) {
     float s = g.s;
     const HudPanelGeometry& p = g.p;
     int window = p.windowTicks;
@@ -445,9 +522,9 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     float top = g.Y(p.graphTop), bottom = g.Y(p.graphBottom);
     float lanesTop = g.Y(p.lanesTop), lanesBottom = g.Y(p.lanesBottom);
     float plotBottom = g.Y(p.plotBottom);  // through the lanes, or the graph's bottom when they're hidden
-    float step = (x1 - x0) / (float)(window - 1);
-    float graphMax = (frame.showsThreshold && frame.maxSpeed > 0.f ? frame.maxSpeed : 250.f) * 1.05f;
-    auto yFor = [&](float speed) { return bottom - ClampToRange(speed / graphMax, 0.f, 1.f) * (bottom - top); };
+    PlotScale plot = PlotScaleOf(frame, g);
+    float step = plot.step;
+    auto yFor = [&](float speed) { return plot.Y(speed); };
     float interval = frame.tickInterval > 0.f ? frame.tickInterval : 1.f / 64.f;
 
     // Seconds back: a faint vertical through the graph and lanes at each whole second, labelled on the time axis. The
@@ -503,22 +580,21 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     if (!frame.hasPlayer || frame.history.IsEmpty()) {
         return;
     }
-    int newest = frame.history.NewestTick();
+    int newest = plot.newest;
     // Slow motion: the axis ends between the tick before and the newest one (HudTickClock), so the graph glides a
     // fraction of a step each frame. What lies past "now" is clipped: the curve ends at the blended speed, and a key or
     // shot on the newest tick slides in.
-    float fraction = ClampToRange(frame.tickFraction, 0.f, 1.f);
-    float shift = (1.f - fraction) * step;
-    bool isClipped = fraction < 1.f;
+    float shift = plot.shift;
+    bool isClipped = ClampToRange(frame.tickFraction, 0.f, 1.f) < 1.f;
     if (isClipped) {
         drawList->PushClipRect(ImVec2(x0, top - 30.f * s), ImVec2(x1, plotBottom + 1.f * s), true);
     }
     auto xForTick = [&](int tick) { return x1 + shift - (newest - tick) * step; };
 
     // The last shot's gap to accuracy: a band from the shot to the tick they became accurate, through the graph and
-    // the lanes, labelled on a leader at the top (unless the stop was a hit's). Readable even when the gap is a single
-    // tick.
-    const HudShotSummary& shot = frame.shots.Summary();
+    // the lanes. Readable even when the gap is a single tick. No label: the shot row says it in words (UX pass, 5 Nov
+    // 2026). The label sat where running speeds draw, so the curve crossed it, and it repeated the shot row word for
+    // word; a stop that was a hit's had already gone without one (user's call, 5 Nov 2026).
     int accurateTick = shot.hasShot ? AccurateTickOf(shot) : -1;
     if (accurateTick >= 0 && newest - shot.tick < window && newest - accurateTick < window && accurateTick <= newest) {
         float a = xForTick(shot.tick < accurateTick ? shot.tick : accurateTick);
@@ -528,26 +604,10 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
             a = middle - 1.5f * s;
             b = middle + 1.5f * s;
         }
-        // A stop that was a hit's ("tagged"): the hit's colour, not the accurate green, and no label: the impact mark
-        // and the pink drop say it on the graph, the shot row in words (user's call, 5 Nov 2026).
+        // A stop that was a hit's ("tagged"): the hit's colour, not the accurate green.
         bool isTagged = shot.isStopFromHit && shot.verdict == HudShotVerdict::Accurate;
         HudRgba color = isTagged ? kHudHitColor : VerdictColor(shot.verdict);
         drawList->AddRectFilled(ImVec2(a, top), ImVec2(b, plotBottom), Col(color, b - a > 6.f * s ? 0.22f : 0.4f));
-        if (!isTagged) {
-            // The same text as the shot row (one formatter, measurement spec G10).
-            char label[48];
-            HudFormatShotTiming(shot, frame.tickInterval, label, sizeof(label));
-            TextStyle style = {HudSemiBoldFont(), 12.f * s, 0.3f * s, true};
-            float width = TextWidth(style.font, style.size, label, style.tracking);
-            bool isOnLeft = b + 8.f * s + width > x1;
-            float labelX = isOnLeft ? a - 8.f * s - width : b + 8.f * s;
-            float baseline = top + 9.f * s;
-            float leaderFrom = isOnLeft ? labelX + width + 2.f * s : b;
-            float leaderTo = isOnLeft ? a : labelX - 2.f * s;
-            drawList->AddRectFilled(ImVec2(leaderFrom, baseline - 4.f * s), ImVec2(leaderTo, baseline - 3.f * s),
-                                    Col(color));
-            DrawLabel(drawList, style, labelX, baseline, Col(color), label, Align::Left, s);
-        }
     }
 
     // Ticks the game drew no frame on (measurement spec G13): a faint mark under the graph. Their keys come from the
@@ -697,6 +757,12 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
                                         Col(kInk, 0.16f));
             } else {
                 DrawShotMark(drawList, marker.verdict, center, s);
+                // The shot under the cursor: a thin ring, so it's clear which one the shot row shows and a click
+                // replays.
+                if (marker.tick == hoveredTick) {
+                    drawList->AddCircle(center, 7.5f * s, Col(kBlack, 0.85f), 20, 2.6f * s);
+                    drawList->AddCircle(center, 7.5f * s, Col(kInk), 20, 1.3f * s);
+                }
             }
         }
     }
@@ -705,41 +771,63 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     }
 }
 
-// 4: the latest burst's first shot, right-aligned.
-static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g) {
+// 4: the shown burst's first shot, right-aligned: the latest burst's, or the one whose shot the cursor is on.
+static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g,
+                        const HudShotSummary& shot) {
     float s = g.s;
     float top = g.Y(g.p.shotTop);
     if (!frame.hasPlayer) {
         return;
     }
 
-    const HudShotSummary& shot = frame.shots.Summary();
-    if (shot.hasShot) {
+    // Shots that can't be read live: a shot the graph got back from the history file after a seek would stay here as
+    // the latest while the ones after it go unseen (in game, 5 Nov 2026: "stopped 391 ms before · 13.3 s ago").
+    if (shot.hasShot && !frame.areShotsOff) {
         int newest = frame.history.IsEmpty() ? shot.tick : frame.history.NewestTick();
         // Dimmed once it has left the graph, so an old verdict doesn't read as the current one.
         float alpha = newest - shot.tick >= g.p.windowTicks ? 0.6f : 1.f;
         HudRgba color = VerdictColor(shot.verdict);
-        char timing[48];
-        HudFormatShotTiming(shot, frame.tickInterval, timing, sizeof(timing));
-        if (shot.verdict == HudShotVerdict::Unknown && !shot.isTickRead) {
-            snprintf(timing, sizeof(timing), "tick skipped, play slower");  // G15: the game never read it
-        } else if (shot.verdict == HudShotVerdict::Unknown) {
-            snprintf(timing, sizeof(timing), "ground state unknown");
-        } else if (shot.verdict == HudShotVerdict::Borderline) {
-            snprintf(timing, sizeof(timing), "may be inaccurate");
-        } else if (timing[0] == '\0') {
-            snprintf(timing, sizeof(timing), "\xE2\x80\x94");
-        }
-        float right = g.X(g.p.right);
         // "tagged ...": in the hit's colour, as its band on the graph.
         bool isTagged = shot.isStopFromHit && shot.verdict == HudShotVerdict::Accurate;
-        float timingWidth = DrawLabel(drawList, {HudBoldFont(), 15.f * s, 0.3f * s, true}, right, top + 15.f * s,
-                                      Col(isTagged ? kHudHitColor : kInk, alpha), timing, Align::Right, s);
-        float wordRight = right - timingWidth - 12.f * s;
-        float wordWidth = DrawLabel(drawList, {HudBoldFont(), 15.f * s, 1.5f * s, true}, wordRight, top + 15.f * s,
-                                    Col(color, alpha), VerdictWord(shot.verdict), Align::Right, s);
-        DrawIcon(drawList, IconFor(shot.verdict), ImVec2(wordRight - wordWidth - 11.f * s, top + 10.f * s), 5.f * s,
-                 Col(color, alpha), 2.f * s);
+        char timing[48];
+        HudFormatShotTiming(shot, frame.tickInterval, timing, sizeof(timing));
+        bool hasTiming = timing[0] != '\0';
+        // Why there's no timing, in plain ink as before.
+        char note[48] = "";
+        if (shot.verdict == HudShotVerdict::Unknown && !shot.isTickRead) {
+            snprintf(note, sizeof(note), "tick skipped, play slower");  // G15: the game never read it
+        } else if (shot.verdict == HudShotVerdict::Unknown) {
+            snprintf(note, sizeof(note), "%s", shot.isLimitUnknown ? "scope unknown" : "ground state unknown");
+        } else if (shot.verdict == HudShotVerdict::Borderline) {
+            snprintf(note, sizeof(note), "may be inaccurate");
+        } else if (!hasTiming) {
+            snprintf(note, sizeof(note), "\xE2\x80\x94");
+        }
+        // The timing answers "why did I miss, was I stopped?", so it leads the row: large, in the verdict's colour
+        // (UX pass, 5 Nov 2026). Before, the live word at the top was the panel's loudest verdict and the shot's sat
+        // here in small white type, so the eye met "ACCURATE" right after a missed shot. When the timing says the
+        // verdict itself ("stopped 31 ms before", "94 ms too early", "no stop within 0.5 s") the word goes; in the air
+        // it stays, as "too early" alone reads like a counter-strafe.
+        bool isWordShown = !hasTiming || shot.verdict == HudShotVerdict::InAir;
+        float right = g.X(g.p.right);
+        float baseline = top + 17.f * s;
+        float textLeft = right;
+        if (hasTiming) {
+            textLeft -= DrawLabel(drawList, {HudBoldFont(), 19.f * s, 0.3f * s, true}, right, baseline,
+                                  Col(isTagged ? kHudHitColor : color, alpha), timing, Align::Right, s);
+        } else {
+            textLeft -= DrawLabel(drawList, {HudBoldFont(), 15.f * s, 0.3f * s, true}, right, baseline,
+                                  Col(kInk, alpha), note, Align::Right, s);
+        }
+        if (isWordShown) {
+            float wordRight = textLeft - 10.f * s;
+            textLeft = wordRight - DrawLabel(drawList, {HudBoldFont(), 15.f * s, 1.5f * s, true}, wordRight, baseline,
+                                             Col(color, alpha), VerdictWord(shot.verdict), Align::Right, s);
+        }
+        ImVec2 iconCenter = ImVec2(textLeft - 13.f * s, top + 11.f * s);
+        DrawIcon(drawList, IconFor(shot.verdict), ImVec2(iconCenter.x, iconCenter.y + 1.f * s), 5.5f * s,
+                 Col(kBlack, 0.8f * alpha), 2.2f * s);
+        DrawIcon(drawList, IconFor(shot.verdict), iconCenter, 5.5f * s, Col(color, alpha), 2.2f * s);
 
         float interval = frame.tickInterval > 0.f ? frame.tickInterval : 1.f / 64.f;
         float seconds = (newest - shot.tick) * interval;
@@ -759,11 +847,13 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         // A tick the game never read: the speed is the reading after the shot.
         snprintf(details, sizeof(details), "%s%d u/s  \xC2\xB7  %s  \xC2\xB7  %s", shot.isTickRead ? "" : "~",
                  HudShownUnits(shot.speed), burst, ago);
-        DrawLabel(drawList, {HudSemiBoldFont(), 12.5f * s, 0.3f * s, true}, right, top + 33.f * s,
+        DrawLabel(drawList, {HudSemiBoldFont(), 12.5f * s, 0.3f * s, true}, right, top + 34.f * s,
                   Col(kInk, kMuted * alpha), details, Align::Right, s);
-    } else if (frame.showsThreshold) {
-        DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 0.3f * s, true}, g.X(g.p.right), top + 15.f * s,
-                  Col(kInk, kMuted), "no shot yet", Align::Right, s);
+    } else if (frame.showsThreshold || frame.areShotsOff) {
+        // Shots that can't be read (hud_fields.h) aren't "not yet".
+        DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 0.3f * s, true}, g.X(g.p.right), top + 17.f * s,
+                  Col(kInk, kMuted), frame.areShotsOff ? "can't read shots: CS2 update" : "no shot yet", Align::Right,
+                  s);
     }
 }
 
@@ -890,12 +980,55 @@ static void DrawControlBox(ImDrawList* drawList, ImVec2 a, ImVec2 b, bool isHove
     }
 }
 
-// Only while the cursor is out (HudPanelStyle::isMouseUsable): replay or skip 2 s, the KEYS toggle, the left edge's
-// grip. Drawn last, over the rest.
-static void DrawControls(ImDrawList* drawList, const HudPanelStyle& style, const Geometry& g, HudControl hovered) {
+// ◁ 4/17 ▷: step to the previous or next bad shot (hud_shot_index.h). Dim until the history file is indexed and lined
+// up with the demo, and a button with no shot that way; not drawn without a history file.
+static void DrawBadShotControls(ImDrawList* drawList, const HudPanelFrame& frame, const HudPanelStyle& style,
+                                const Geometry& g, HudControl hovered) {
+    if (frame.badShotState == HudBadShotState::NoFile || !frame.hasPlayer) {
+        return;
+    }
+    float s = g.s;
+    const HudPanelGeometry& p = g.p;
+    bool isReady = frame.badShotState == HudBadShotState::Ready;
+    for (int i = 0; i < 2; i++) {
+        bool isPrevious = i == 0;
+        HudControl control = isPrevious ? HudControl::PreviousBadShot : HudControl::NextBadShot;
+        const HudRect& r = isPrevious ? p.previousBadShot : p.nextBadShot;
+        bool isEnabled = isReady && (isPrevious ? frame.hasPreviousBadShot : frame.hasNextBadShot);
+        ImVec2 a = ImVec2(g.X(r.x0), g.Y(r.y0)), b = ImVec2(g.X(r.x1), g.Y(r.y1));
+        bool isHovered = isEnabled && hovered == control;
+        bool isPressed = isHovered && style.activeControl == control;
+        DrawControlBox(drawList, a, b, isHovered, isPressed, s);
+        ImU32 ink = isPressed ? Col(kKeyText) : Col(kInk, !isEnabled ? kGhost * 2.f : isHovered ? 1.f : kMuted);
+        // A triangle pointing the way it steps, outlined like the replay arrows.
+        ImVec2 c = ImVec2((a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f);
+        float w = 3.6f * s, h = 4.6f * s;
+        ImVec2 tip = ImVec2(isPrevious ? c.x - w : c.x + w, c.y);
+        ImVec2 top = ImVec2(isPrevious ? c.x + w : c.x - w, c.y - h);
+        ImVec2 bottom = ImVec2(isPrevious ? c.x + w : c.x - w, c.y + h);
+        drawList->AddTriangle(tip, top, bottom, ink, 1.5f * s);
+    }
+    // The counter: which bad shot this is, of how many the followed player fired in the whole demo.
+    char counter[24];
+    if (isReady) {
+        snprintf(counter, sizeof(counter), "%d/%d", frame.badShotPosition, frame.badShotCount);
+    } else {
+        snprintf(counter, sizeof(counter), "\xE2\x80\x93/\xE2\x80\x93");
+    }
+    TextStyle text = {HudSemiBoldFont(), 12.5f * s, 0.3f * s, true};
+    float middleY = g.Y((p.badShotCounter.y0 + p.badShotCounter.y1) * 0.5f);
+    DrawLabel(drawList, text, g.X((p.badShotCounter.x0 + p.badShotCounter.x1) * 0.5f),
+              CapCenteredBaseline(text, middleY), Col(kInk, isReady ? kMuted : kFaint), counter, Align::Center, s);
+}
+
+// Only while the cursor is out (HudPanelStyle::isMouseUsable): replay or skip 2 s, the bad-shot steps, the KEYS
+// toggle, the left edge's grip. Drawn last, over the rest.
+static void DrawControls(ImDrawList* drawList, const HudPanelFrame& frame, const HudPanelStyle& style,
+                         const Geometry& g, HudControl hovered) {
     float s = g.s;
     const HudPanelGeometry& p = g.p;
     auto corner = [&](float x, float y) { return ImVec2(g.X(x), g.Y(y)); };
+    DrawBadShotControls(drawList, frame, style, g, hovered);
 
     // Replay and skip: the arrow on the side the button jumps to, "2 s" written like the time axis, both centered.
     TextStyle text = {HudSemiBoldFont(), 12.5f * s, 0.3f * s, false};
@@ -1047,12 +1180,33 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
         drawList->AddRect(panelPosition, panelEnd, Col(kInk, 0.35f), 0.f, 0, 1.f * s);
     }
 
-    DrawReadout(drawList, frame, g);
+    // The shots on the graph, for a click on one (buttons_overlay.cpp). The one under the cursor, or pressed: the shot
+    // row and the band show its burst instead of the latest, so two shots can be compared by pointing at them.
+    layout.markerCount = CollectMarkers(frame, g, layout.markers);
+    layout.hasBadShotControls = style.isMouseUsable && frame.badShotState != HudBadShotState::NoFile && frame.hasPlayer;
+    int hoveredTick = -1;
+    if (style.activeControl == HudControl::ShotMarker) {
+        hoveredTick = style.activeMarkerTick;
+    } else if (style.isMouseUsable && hovered == HudControl::None && style.activeControl == HudControl::None) {
+        int i = HudMarkerAt(layout.markers, layout.markerCount, (style.cursorX - panelPosition.x) / s,
+                            (style.cursorY - panelPosition.y) / s);
+        hoveredTick = i >= 0 ? layout.markers[i].tick : -1;
+    }
+    const HudShotSummary* hoveredBurst = hoveredTick >= 0 ? frame.shots.BurstAt(hoveredTick) : nullptr;
+    // Paused where a jump landed: the row stays on the shot jumped to, its first mark ringed, even when the player
+    // fired again before the pause.
+    if (hoveredBurst == nullptr) {
+        hoveredBurst = HudLandedBurst(frame.shots, frame.landedShotTick);
+        hoveredTick = hoveredBurst != nullptr ? hoveredBurst->tick : -1;
+    }
+    const HudShotSummary& shownBurst = hoveredBurst != nullptr ? *hoveredBurst : frame.shots.Summary();
+
+    DrawReadout(drawList, frame, g, style.isMouseUsable);
     DrawBar(drawList, frame, g);
-    DrawTimeline(drawList, frame, g);
-    DrawShotRow(drawList, frame, g);
+    DrawTimeline(drawList, frame, g, shownBurst, hoveredTick);
+    DrawShotRow(drawList, frame, g, shownBurst);
     if (style.isMouseUsable) {
-        DrawControls(drawList, style, g, hovered);
+        DrawControls(drawList, frame, style, g, hovered);
     }
 
     layout.position = panelPosition;

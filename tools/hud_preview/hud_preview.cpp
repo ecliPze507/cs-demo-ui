@@ -5,10 +5,13 @@
 //               [--at TICK out.png]... [--frames FROM TO dir] [--fps 30] [--timescale 1] [--settle 1]
 //               [--hover] [--scale 1] [--pos 0.98,0.5] [--bench N] [--no-player out.png] [--no-input]
 //               [--keyboard on|off] [--lanes on|off] [--graph-seconds 2..10] [--controls] [--cursor X,Y]
-//               [--active replay_back|replay_forward|lanes_toggle|graph_resize] [--keys-pos X,Y] [--keys-hover]
+//               [--active replay_back|replay_forward|lanes_toggle|graph_resize|previous_bad_shot|next_bad_shot]
+//               [--keys-pos X,Y] [--keys-hover] [--bad-shots POS/COUNT|waiting]
 //
 // --controls draws the panel as it is while the cursor is out (its replay buttons, KEYS toggle and grip); --cursor
-// puts the cursor at that display pixel too, to see what hovering does; --active draws that control pressed.
+// puts the cursor at that display pixel too, to see what hovering does (over a shot: its burst in the shot row);
+// --active draws that control pressed. --bad-shots draws the bad-shot steps as the plugin would with a history file:
+// "4/17", or dim while it isn't indexed or lined up yet (waiting).
 // The keys panel is docked under the main panel unless --keys-pos gives it a place (its right middle point, as
 // fractions of the display, like --pos); --keys-hover draws its hover outline. --crop takes both panels.
 //
@@ -157,6 +160,10 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
 // hud_state.cpp's HandleSeek and PublishPanel, on logged values.
 struct Publisher {
     bool isInputHidden = false;  // --no-input: as if the demo had no key data
+    // --bad-shots: the bad-shot steps' state (the plugin's comes from the history file, hud_state.cpp).
+    HudBadShotState badShotState = HudBadShotState::NoFile;
+    int badShotPosition = 0;
+    int badShotCount = 0;
     HudPanelFrame frame;
     HudShotTracker tracker;
     HudFirstShotTally tally;  // the spectated player's shots only: the log has no one else's
@@ -189,6 +196,11 @@ struct Publisher {
         tally.Watch(row.tick, row.round);
 
         frame.hasPlayer = row.hasPlayer;
+        frame.badShotState = badShotState;
+        frame.badShotPosition = badShotPosition;
+        frame.badShotCount = badShotCount;
+        frame.hasPreviousBadShot = badShotPosition > 1 || (badShotPosition == 1 && badShotCount > 0);
+        frame.hasNextBadShot = badShotPosition < badShotCount;
         if (!row.hasPlayer) {
             frame.history.Clear();
             tracker.Clear();
@@ -423,6 +435,8 @@ int main(int argc, char** argv) {
     bool isKeysPlaced = false;
     bool isKeysHovered = false;
     float keysFractionX = 0.98f, keysFractionY = 0.7f;
+    HudBadShotState badShotState = HudBadShotState::NoFile;
+    int badShotPosition = 0, badShotCount = 0;
 
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
@@ -474,8 +488,15 @@ int main(int argc, char** argv) {
         } else if (arg == "--active") {
             std::string name = next();
             for (HudControl control : {HudControl::ReplayBack, HudControl::ReplayForward, HudControl::LanesToggle,
-                                       HudControl::GraphResize}) {
+                                       HudControl::GraphResize, HudControl::PreviousBadShot, HudControl::NextBadShot}) {
                 if (name == HudControlName(control)) activeControl = control;
+            }
+        } else if (arg == "--bad-shots") {
+            std::string value = next();
+            if (value == "waiting") {
+                badShotState = HudBadShotState::NotReady;
+            } else if (sscanf_s(value.c_str(), "%d/%d", &badShotPosition, &badShotCount) == 2) {
+                badShotState = HudBadShotState::Ready;
             }
         } else if (arg == "--at") {
             Shot shot;
@@ -583,6 +604,9 @@ int main(int argc, char** argv) {
 
     Publisher publisher;
     publisher.isInputHidden = isInputHidden;
+    publisher.badShotState = badShotState;
+    publisher.badShotPosition = badShotPosition;
+    publisher.badShotCount = badShotCount;
     size_t next = 0;
     double clock = 0.0;
     double step = 1.0 / fps;

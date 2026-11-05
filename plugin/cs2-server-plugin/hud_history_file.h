@@ -13,9 +13,9 @@
 // definition and keys. The plugin turns them into speed, limit and colours with its own code (HudRecordFromFile).
 // The file's ticks are the parser's, a few ticks from the demo's own (HudAlignHistoryFile finds by how much).
 
-// Version 2 added the hit flag (the velocity modifier dropped on the tick, hud_hits.h). Version 1 files still read,
-// without hits.
-constexpr uint32_t kHudHistoryFileVersion = 2;
+// Version 2 added the hit flag (the velocity modifier dropped on the tick, hud_hits.h), version 3 the match flag
+// (isInMatch). Version 1 and 2 files still read: without hits, and every tick in the match.
+constexpr uint32_t kHudHistoryFileVersion = 3;
 constexpr uint32_t kHudHistoryFileOldestVersion = 1;
 // Header flags.
 constexpr uint32_t kHudHistoryShotsFromGameEvents = 1u << 0;
@@ -37,12 +37,16 @@ struct HudFileRecord {
     int shots = 0;             // gun shots fired on this tick
     bool hasModifier = false;  // m_flVelocityModifier was read on this tick and the one before (version 2)
     bool isHit = false;        // it dropped since the tick before: the player was hit (hud_hits.h)
+    // The match is on: a round's freeze time has ended outside warmup, and it isn't warmup now (version 3; files
+    // before it count every tick). The bad-shot steps and the launcher's summary leave the rest out, as the shot
+    // report does (tools/shotreport).
+    bool isInMatch = true;
 };
 
 constexpr int kHudHistoryRecordSize = 24;
 
-// Decodes one record of kHudHistoryRecordSize bytes.
-HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes);
+// Decodes one record of kHudHistoryRecordSize bytes, of a file of this version.
+HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes, uint32_t version = kHudHistoryFileVersion);
 
 class HudHistoryFile {
    public:
@@ -62,6 +66,7 @@ class HudHistoryFile {
     float TickInterval() const { return tickInterval_; }
     int PlayerCount() const { return (int)players_.size(); }
     uint64_t DemoSize() const { return demoSize_; }
+    uint32_t Version() const { return version_; }
     uint32_t Flags() const { return flags_; }
     const std::string& MapName() const { return mapName_; }
     uint64_t PlayerSteamId(int player) const { return players_[player].steamId; }
@@ -83,6 +88,7 @@ class HudHistoryFile {
     };
 
     std::FILE* file_ = nullptr;
+    uint32_t version_ = 0;
     uint32_t headerSize_ = 0;
     uint32_t playerEntrySize_ = 0;
     int firstTick_ = 0;

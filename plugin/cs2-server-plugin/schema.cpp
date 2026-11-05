@@ -9,6 +9,9 @@
 #include "memory.h"
 #include "plugin.h"
 #include "schemasystem/schemasystem.h"
+#ifdef HUD_MINIMAL
+#include "hud_fields.h"
+#endif
 
 #ifdef _WIN32
 #define SCHEMA_SYSTEM_LIB_NAME "schemasystem.dll"
@@ -43,6 +46,8 @@ static SchemaFieldLookup schemaFields[FIELD_COUNT] = {
 static bool areSchemaFieldsResolved = false;
 static bool hasLoggedSchemaFailure = false;
 static bool hasLoggedSchemaScope = false;
+// The client's schema was found, without some of the required fields: they won't turn up later.
+static bool areRequiredFieldsMissing = false;
 
 // The number of bytes a fixed-size array field spans, 0 when the field is of another kind or its type looks wrong.
 static int GetFixedArraySize(const SchemaClassFieldData_t& field) {
@@ -146,6 +151,17 @@ bool ResolveSchemaFields() {
                 }
             }
         }
+#ifdef HUD_MINIMAL
+        // Test runs: a field missed on purpose, as after a CS2 update that renamed it (hud_fields.h).
+        if (lookup.offset != -1 && HudIsFieldHidden(lookup.className, lookup.fieldName)) {
+            lookup.offset = -1;
+            static bool hasLoggedHidden[FIELD_COUNT] = {};
+            if (!hasLoggedHidden[i]) {
+                hasLoggedHidden[i] = true;
+                Log("Schema: %s::%s hidden (HUD_DEV_HIDE_FIELD)", lookup.className, lookup.fieldName);
+            }
+        }
+#endif
 
         if (lookup.offset == -1 && !lookup.isOptional) {
             hasEveryRequiredField = false;
@@ -153,6 +169,7 @@ bool ResolveSchemaFields() {
     }
 
     if (!hasEveryRequiredField) {
+        areRequiredFieldsMissing = true;
         if (!hasLoggedSchemaFailure) {
             hasLoggedSchemaFailure = true;
             Log("Schema: some fields are missing, the overlay can't follow the spectated player");
@@ -173,6 +190,8 @@ bool ResolveSchemaFields() {
 }
 
 int GetSchemaOffset(SchemaFieldId field) { return schemaFields[field].offset; }
+
+bool AreRequiredSchemaFieldsMissing() { return areRequiredFieldsMissing; }
 
 int GetSchemaSize(SchemaFieldId field) { return schemaFields[field].size; }
 

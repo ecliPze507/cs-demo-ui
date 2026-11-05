@@ -26,10 +26,13 @@ struct HudRect {
 // What the mouse can press on the panel. Anywhere else moves the panel.
 enum class HudControl : uint8_t {
     None,
-    ReplayBack,     // back 2 s, then play
-    ReplayForward,  // forward 2 s, then play
-    LanesToggle,    // show or hide the key lanes under the graph
-    GraphResize,    // the left edge: drag to stretch the graph
+    ReplayBack,       // back 2 s, then play
+    ReplayForward,    // forward 2 s, then play
+    LanesToggle,      // show or hide the key lanes under the graph
+    GraphResize,      // the left edge: drag to stretch the graph
+    PreviousBadShot,  // ◁: the previous bad shot (hud_shot_index.h), played into and paused after
+    NextBadShot,      // ▷: the next one
+    ShotMarker,       // a shot on the graph: that shot, played into and paused after
 };
 
 struct HudPanelOptions {
@@ -57,9 +60,26 @@ struct HudPanelGeometry {
     float shotTop = 0.f;
     HudRect replayBack;
     HudRect replayForward;
+    HudRect previousBadShot;
+    HudRect badShotCounter;  // "4/17" between the two, not a button
+    HudRect nextBadShot;
     HudRect lanesToggle;
     HudRect resizeHandle;
+    float headerLeft = 0.f;  // while the controls are shown, the top line starts here, right of them
 };
+
+// The panel's top line in the room it has (HudPanelGeometry::headerLeft to right while the controls are shown). Given
+// its width at full size with the weapon name and without it (restWidth: what follows the name; 0 when there's
+// nothing to leave out), whether to keep the name and how much to shrink it (1: full size). A little shrinking first;
+// then the name goes, as CS2's own HUD shows the weapon; then more shrinking. In game, 5 Nov 2026: beside ◁ 4/17 ▷,
+// "AWP · limit ? · scope off · hits off" ran under ▷.
+struct HudHeaderFit {
+    bool hasWeapon = true;
+    float scale = 1.f;
+};
+constexpr float kHudHeaderShrink = 0.85f;  // before the weapon name goes
+constexpr float kHudHeaderLeast = 0.7f;    // never smaller
+HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room);
 
 // The panel's layout for these settings.
 HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options);
@@ -79,6 +99,22 @@ const char* HudControlName(HudControl control);
 // The replay buttons: the tick to seek to, seconds from this one (negative: back), kept within the demo (0 to the last
 // tick, when known: totalTicks > 0).
 int HudReplayTargetTick(int tick, float seconds, float tickInterval, int totalTicks);
+
+// A shot drawn on the graph, where a click replays it: its centre in panel units and its demo tick.
+struct HudMarkerHit {
+    float x = 0.f;
+    float y = 0.f;
+    int tick = -1;
+};
+// How far from a shot's centre a click still takes it, in panel units: the marks are 9 units across.
+constexpr float kHudMarkerHitRadius = 7.f;
+// The shot nearest to the point within kHudMarkerHitRadius, -1 none. The newest wins a tie (drawn on top).
+int HudMarkerAt(const HudMarkerHit* markers, int count, float x, float y);
+// A press on a shot is a click when the button comes up near where it went down (panel units). Not "still on the
+// shot": while the demo plays, the graph scrolls about 2.3 units a tick, so a shot leaves the cursor in ~50 ms, before
+// a normal click comes up (review of 5 Nov 2026).
+constexpr float kHudMarkerClickSlop = 8.f;
+bool HudIsMarkerClick(float pressX, float pressY, float releaseX, float releaseY);
 
 // The keys panel (hud_keyboard): the keys held right now, in a panel of its own that moves apart from the main one.
 // One key, from the keys panel's top left, in 1080p units.

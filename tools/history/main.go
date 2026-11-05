@@ -87,6 +87,8 @@ type collector struct {
 	// Each player's active weapon's magazine at the end of the previous frame.
 	lastClip map[uint64]int
 	counts   map[string]int
+	// A round's freeze time has ended outside warmup (recordInMatch).
+	isMatchStarted bool
 }
 
 type pendingShot struct {
@@ -289,6 +291,9 @@ func (c *collector) onFrameDone() {
 			i := t.index(tick, c.firstTick)
 			r := recordOf(player, t.hasButtons)
 			t.noteModifier(player, tick, &r)
+			if c.isMatchStarted && !state.IsWarmupPeriod() {
+				r.flags |= recordInMatch
+			}
 			t.records[i] = r
 			if player.Name != "" {
 				t.entry.name = player.Name
@@ -423,6 +428,12 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 
 	var fileHeaderMessage *msg.CDemoFileHeader
 	parser.RegisterNetMessageHandler(func(m *msg.CDemoFileHeader) { fileHeaderMessage = m })
+	// The match starts with the first round outside warmup, as the shot report counts it (tools/shotreport).
+	parser.RegisterEventHandler(func(events.RoundFreezetimeEnd) {
+		if !parser.GameState().IsWarmupPeriod() {
+			c.isMatchStarted = true
+		}
+	})
 	parser.RegisterEventHandler(func(events.FrameDone) { c.onFrameDone() })
 
 	parseErr := parser.ParseToEnd(context.Background())
@@ -518,7 +529,7 @@ func writeCSV(path string, header fileHeader, players []playerEntry, rows [][]re
 	}
 	w := csv.NewWriter(file)
 	w.Write([]string{"tick", "steamid", "controller", "present", "alive", "has_velocity", "vx", "vy", "speed",
-		"has_buttons", "buttons", "item_def", "pawn", "on_ground", "scoped", "weapon_mode", "shots", "has_modifier", "hit"})
+		"has_buttons", "buttons", "item_def", "pawn", "on_ground", "scoped", "weapon_mode", "shots", "has_modifier", "hit", "in_match"})
 	tri := func(t triState) string {
 		switch t {
 		case yes:
@@ -542,7 +553,7 @@ func writeCSV(path string, header fileHeader, players []playerEntry, rows [][]re
 				strconv.FormatFloat(float64(float32(speed)), 'f', 4, 32), flag(r, recordHasButtons),
 				strconv.FormatUint(r.buttons, 10), strconv.Itoa(int(r.itemDef)), strconv.Itoa(int(r.pawnIndex)),
 				tri(r.onGround), tri(r.isScoped), tri(r.weaponMode), strconv.Itoa(int(r.shots)),
-				flag(r, recordHasModifier), flag(r, recordHit),
+				flag(r, recordHasModifier), flag(r, recordHit), flag(r, recordInMatch),
 			})
 		}
 	}

@@ -48,7 +48,7 @@ static bool Seek(std::FILE* file, int64_t offset) {
 #endif
 }
 
-HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes) {
+HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes, uint32_t version) {
     HudFileRecord record;
     uint8_t flags = bytes[20];
     uint8_t state = bytes[21];
@@ -58,6 +58,7 @@ HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes) {
     record.hasButtons = (flags & 8) != 0;
     record.hasModifier = (flags & 16) != 0;
     record.isHit = (flags & 32) != 0;
+    record.isInMatch = version < 3 || (flags & 64) != 0;
     record.vx = F32(bytes);
     record.vy = F32(bytes + 4);
     record.buttons = U64(bytes + 8);
@@ -112,6 +113,7 @@ bool HudHistoryFile::Open(const char* path, std::string* error) {
     if (version < kHudHistoryFileOldestVersion || version > kHudHistoryFileVersion) {
         return fail("another version of the history file");
     }
+    version_ = version;
     headerSize_ = U32(header + 12);
     playerEntrySize_ = U32(header + 16);
     uint32_t recordSize = U32(header + 20);
@@ -185,7 +187,7 @@ bool HudHistoryFile::Read(int player, int from, int to, std::vector<HudFileRecor
         return false;
     }
     for (size_t i = 0; i < count; i++) {
-        (*out)[(size_t)(first - from) + i] = HudDecodeHistoryRecord(bytes.data() + i * kHudHistoryRecordSize);
+        (*out)[(size_t)(first - from) + i] = HudDecodeHistoryRecord(bytes.data() + i * kHudHistoryRecordSize, version_);
     }
     return true;
 }

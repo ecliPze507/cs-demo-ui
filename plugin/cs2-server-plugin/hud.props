@@ -81,7 +81,13 @@ if exist *.lib del *.lib</Command>
     <!-- The graph after a seek: what was watched, and the history file tools/history writes (hud_history_store.h). -->
     <ClCompile Include="hud_history_file.cpp" />
     <ClCompile Include="hud_history_store.cpp" />
+    <!-- Every burst in the whole demo from the history file: the bad-shot steps, the launcher's summary. -->
+    <ClCompile Include="hud_shot_index.cpp" />
+    <!-- The camera on the player hud-launcher names, and back on them after a death or a seek. -->
+    <ClCompile Include="hud_follow.cpp" />
     <ClCompile Include="hud_memory_probe.cpp" />
+    <!-- What a CS2 update left unreadable, said on the panel instead of a wrong value (hud_fields.h). -->
+    <ClCompile Include="hud_fields.cpp" />
     <!-- Launcher session (M5): the plugin removes only the launcher's gameinfo.gi line. -->
     <ClCompile Include="hud_gameinfo.cpp" />
     <ClCompile Include="..\..\shared\gameinfo_session.cpp" />

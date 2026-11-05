@@ -37,6 +37,10 @@ bool ResolveSchemaFields();
 // Offset of the field in its class, -1 while the field hasn't been found.
 int GetSchemaOffset(SchemaFieldId field);
 
+// The client schema was found, but without some of the required fields (a CS2 update renamed them): the spectated
+// player can't be read this session.
+bool AreRequiredSchemaFieldsMissing();
+
 // Size in bytes of a fixed-size array field, 0 for anything that isn't one.
 int GetSchemaSize(SchemaFieldId field);
 

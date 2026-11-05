@@ -78,3 +78,7 @@ bool EndProcess(DWORD pid);
 // Environment and registry
 std::wstring GetEnv(const wchar_t* name);
 bool ReadRegistryString(HKEY root, const wchar_t* subKey, const wchar_t* valueName, std::wstring* value);
+bool ReadRegistryDword(HKEY root, const wchar_t* subKey, const wchar_t* valueName, DWORD* value);
+// A path the C library can open: the 8.3 short name where Windows has one (paths with characters outside the ANSI
+// code page), else the path as UTF-8.
+std::string CLibraryPath(const std::wstring& path);

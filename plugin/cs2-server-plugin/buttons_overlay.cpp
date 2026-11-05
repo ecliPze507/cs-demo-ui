@@ -20,6 +20,7 @@
 
 #include "hud_keyboard.h"
 #include "hud_panel.h"
+#include "hud_state.h"
 #include "playback_overlay.h"
 #include "playback_overlay_state.h"
 #endif
@@ -150,11 +151,18 @@ static void PublishKeysLayout(HudKeysPanelLayout layout) {
 // where they were drawn; the mouse handlers, on the game's main thread, press them. A button acts on release, if the
 // cursor is still on it; the left edge's grip stretches the graph while it's dragged.
 static std::mutex hudLayoutMutex;
-static HudPanelLayout hudLayout;
+// On the heap: written only by whole-object copies, a large static can land in read-only memory with link-time code
+// generation (finding 12, hud_panel.cpp), and the layout holds every shot on the graph.
+static HudPanelLayout& hudLayout = *new HudPanelLayout();
 static std::atomic<HudControl> hudActiveControl{HudControl::None};
+// The shot pressed on the graph, while hudActiveControl is ShotMarker.
+static std::atomic<int> hudActiveMarkerTick{-1};
 // Only touched by the mouse handlers: where the grip was taken, from the panel's left edge, and the right edge, which
 // stays put while the panel widens to the left.
 static float resizeGrabOffset = 0.f;
+// Where a shot on the graph was pressed, in pixels (HudIsMarkerClick).
+static float markerPressX = 0.f;
+static float markerPressY = 0.f;
 static float resizeRight = 0.f;
 
 static HudControl HudControlAtPoint(float x, float y) {
@@ -163,8 +171,22 @@ static HudControl HudControlAtPoint(float x, float y) {
         return HudControl::None;
     }
 
-    return HudControlAt(hudLayout.geometry, (x - hudLayout.position.x) / hudLayout.scale,
+    HudControl control = HudControlAt(hudLayout.geometry, (x - hudLayout.position.x) / hudLayout.scale,
+                                      (y - hudLayout.position.y) / hudLayout.scale);
+    // Not drawn (no history file, no player): the panel is dragged from there like elsewhere.
+    bool isBadShotControl = control == HudControl::PreviousBadShot || control == HudControl::NextBadShot;
+    return isBadShotControl && !hudLayout.hasBadShotControls ? HudControl::None : control;
+}
+
+// The demo tick of the shot drawn at this point, -1 none (HudMarkerAt).
+static int HudMarkerTickAtPoint(float x, float y) {
+    std::lock_guard<std::mutex> lock(hudLayoutMutex);
+    if (hudLayout.size.x <= 0.f || hudLayout.scale <= 0.f) {
+        return -1;
+    }
+    int i = HudMarkerAt(hudLayout.markers, hudLayout.markerCount, (x - hudLayout.position.x) / hudLayout.scale,
                         (y - hudLayout.position.y) / hudLayout.scale);
+    return i >= 0 ? hudLayout.markers[i].tick : -1;
 }
 
 static void ResizeHudGraph(float x) {
@@ -197,9 +219,15 @@ static void ReplayHud(HudControl control) {
         Log("HUD: %s pressed, no demo playing", HudControlName(control));
         return;
     }
+    // At 2x or 4x the panel can't judge the shots it replays ("tick skipped, play slower"): replays play at 1x. Slow
+    // motion stays.
+    float timeScale = GetHudSnapshot().timeScale;
+    if (timeScale > 1.f) {
+        QueueEngineCommand("demo_timescale 1");
+    }
     QueueEngineCommand("demo_resume");
-    Log("HUD: %s pressed at tick %d, seeking to tick %d (%+g s) and playing", HudControlName(control), tick, target,
-        seconds);
+    Log("HUD: %s pressed at tick %d, seeking to tick %d (%+g s) and playing%s", HudControlName(control), tick, target,
+        seconds, timeScale > 1.f ? " at 1x" : "");
 }
 
 static void PressHudControl(HudControl control) {
@@ -207,6 +235,12 @@ static void PressHudControl(HudControl control) {
         case HudControl::ReplayBack:
         case HudControl::ReplayForward:
             ReplayHud(control);
+            break;
+        case HudControl::PreviousBadShot:
+        case HudControl::NextBadShot:
+            // hud_state.cpp has the shots and the tick on screen: it finds the shot and lands on it next frame.
+            Log("HUD: %s pressed", HudControlName(control));
+            HudRequestBadShotStep(control == HudControl::NextBadShot ? 1 : -1);
             break;
         case HudControl::LanesToggle:
             // Through the convar, like the settings menu, so it's logged and saved the same way.
@@ -259,6 +293,15 @@ bool ButtonsOverlayHandleMouseDown(float x, float y) {
             resizeRight = panelLeft + panelWidth;
             Log("HUD: graph_resize grabbed at %.2f s", HudGraphSeconds());
         }
+        return true;
+    }
+    // A shot on the graph: a click plays into it (on release, if still on it).
+    int markerTick = HudMarkerTickAtPoint(x, y);
+    if (markerTick >= 0) {
+        hudActiveMarkerTick = markerTick;
+        hudActiveControl = HudControl::ShotMarker;
+        markerPressX = x;
+        markerPressY = y;
         return true;
     }
 #endif
@@ -329,6 +372,19 @@ bool ButtonsOverlayHandleMouseUp(float x, float y) {
     if (active == HudControl::GraphResize) {
         ResizeHudGraph(x);
         FinishHudResize();
+        return true;
+    }
+    if (active == HudControl::ShotMarker) {
+        int tick = hudActiveMarkerTick.exchange(-1);
+        float scale;
+        {
+            std::lock_guard<std::mutex> lock(hudLayoutMutex);
+            scale = hudLayout.scale > 0.f ? hudLayout.scale : 1.f;
+        }
+        if (tick >= 0 && HudIsMarkerClick(markerPressX / scale, markerPressY / scale, x / scale, y / scale)) {
+            Log("HUD: shot_marker pressed, the shot at tick %d", tick);
+            HudRequestShotReplay(tick);
+        }
         return true;
     }
     if (active != HudControl::None) {
@@ -417,6 +473,7 @@ void ButtonsOverlayDrawFrame(float width, float height) {
                                GetOverlayScale()};
         style.isMouseUsable = OverlayGetCursorPositionInWindow(&style.cursorX, &style.cursorY);
         style.activeControl = hudActiveControl;
+        style.activeMarkerTick = hudActiveMarkerTick;
         HudPanelLayout drawn = DrawHudPanel(style, displaySize);
         {
             std::lock_guard<std::mutex> lock(hudLayoutMutex);

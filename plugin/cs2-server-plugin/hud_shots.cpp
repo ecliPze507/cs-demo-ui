@@ -154,7 +154,9 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
     if (shots <= 0 || !shotLimit.hasThreshold) {
         return;
     }
-    AddShots(tick, speed, shotLimit.threshold, HudShotVerdictFor(speed, shotLimit.threshold, isOnGround), shots, true);
+    HudShotVerdict verdict =
+        shotLimit.isUnknown ? HudShotVerdict::Unknown : HudShotVerdictFor(speed, shotLimit.threshold, isOnGround);
+    AddShots(tick, speed, shotLimit.threshold, verdict, shots, true, shotLimit.isUnknown);
 }
 
 void HudShotTracker::AddShot(int tick, float speed, float threshold, HudShotVerdict verdict, int shots,
@@ -173,7 +175,7 @@ void HudShotTracker::MarkGap() {
 }
 
 void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVerdict verdict, int shots,
-                              bool isTickRead) {
+                              bool isTickRead, bool isLimitUnknown) {
     for (int i = 0; i < shots; i++) {
         int index = (markerStart_ + markerCount_) % kHudShotMarkers;
         if (markerCount_ < kHudShotMarkers) {
@@ -191,6 +193,15 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
         return;
     }
 
+    if (summary_.hasShot) {
+        int index = (burstStart_ + burstCount_) % kHudKeptBursts;
+        if (burstCount_ < kHudKeptBursts) {
+            burstCount_++;
+        } else {
+            burstStart_ = (burstStart_ + 1) % kHudKeptBursts;
+        }
+        bursts_[index] = summary_;
+    }
     summary_ = HudShotSummary();
     summary_.hasShot = true;
     summary_.tick = tick;
@@ -199,6 +210,7 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
     summary_.verdict = verdict;
     summary_.burstShots = shots;
     summary_.isTickRead = isTickRead;
+    summary_.isLimitUnknown = isLimitUnknown;
     if (!isTickRead) {
         summary_.ticksUntilAccurate = kHudTimingUnknown;
     } else if (verdict == HudShotVerdict::Accurate) {
@@ -469,6 +481,27 @@ bool HudStateHistory::IsTickByTick() const {
 void HudShotTracker::Clear() { *this = HudShotTracker(); }
 
 const HudShotMarker& HudShotTracker::Marker(int i) const { return markers_[(markerStart_ + i) % kHudShotMarkers]; }
+
+const HudShotSummary* HudShotTracker::BurstAt(int tick) const {
+    if (summary_.hasShot && tick >= summary_.tick) {
+        return &summary_;
+    }
+    for (int i = burstCount_ - 1; i >= 0; i--) {
+        const HudShotSummary& burst = bursts_[(burstStart_ + i) % kHudKeptBursts];
+        if (tick >= burst.tick) {
+            return &burst;
+        }
+    }
+    return nullptr;
+}
+
+const HudShotSummary* HudLandedBurst(const HudShotTracker& tracker, int landedShotTick) {
+    if (landedShotTick < 0) {
+        return nullptr;
+    }
+    const HudShotSummary* burst = tracker.BurstAt(landedShotTick);
+    return burst != nullptr && burst->tick >= landedShotTick - kHudLandedSlackTicks ? burst : nullptr;
+}
 
 void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char* out, size_t size) {
     if (size == 0) {

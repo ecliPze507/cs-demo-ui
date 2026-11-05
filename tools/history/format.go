@@ -17,7 +17,7 @@ import (
 //	records  playerCount x tickCount records of recordSize bytes, player by player, tick by tick from firstTick
 const (
 	fileMagic       = "HUDHIST\x00"
-	fileVersion     = 2 // 2: the hit flags (recordHasModifier, recordHit); the plugin still reads 1
+	fileVersion     = 3 // 2: the hit flags (recordHasModifier, recordHit); 3: recordInMatch. The plugin still reads 1, 2
 	headerSize      = 96
 	playerEntrySize = 64
 	recordSize      = 24
@@ -39,6 +39,9 @@ const (
 	recordHasButtons  = 1 << 3 // the demo had sent this player's keys by this tick
 	recordHasModifier = 1 << 4 // m_flVelocityModifier was read on this tick and the one before, alive on both
 	recordHit         = 1 << 5 // it dropped since the tick before: the player was hit (hud_hits.h)
+	// The match is on: a round's freeze time has ended outside warmup, and it isn't warmup now. What the shot report
+	// counts (tools/shotreport), and what the plugin's bad-shot steps and the launcher's summary count.
+	recordInMatch = 1 << 6
 )
 
 // hitMinDrop is kHudHitMinDrop in the plugin: a smaller fall of the modifier isn't a hit.

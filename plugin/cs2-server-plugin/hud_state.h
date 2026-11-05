@@ -46,6 +46,7 @@ struct HudSnapshot {
     float maxSpeed = 0.f;
     float threshold = 0.f;
     bool showsThreshold = false;
+    bool hasScopedSpeed = false;  // the weapon's scoped max speed differs from its unscoped one (AWP, SSG 08, AUG...)
     bool hasAccuracyPenalty = false;
     float accuracyPenalty = 0.f;
     bool hasVelocityModifier = false;
@@ -88,3 +89,9 @@ void HudOnFrameStart();
 void HudOnNetworkUpdate();
 
 const HudSnapshot& GetHudSnapshot();
+
+// Mouse handlers (buttons_overlay.cpp): land on the followed player's previous (-1) or next (1) bad shot in the whole
+// demo (hud_shot_index.h), or on the shot at this demo tick (a click on the graph): played into from 1.5 s before, at
+// 1x at most, and paused 0.5 s after. Done on the next frame, which has the shots and the tick on screen.
+void HudRequestBadShotStep(int direction);
+void HudRequestShotReplay(int demoTick);

@@ -1,5 +1,6 @@
 #include "hud_panel_layout.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "hud_panel_model.h"
@@ -37,6 +38,10 @@ constexpr float kReplayTop = 4.f;
 constexpr float kReplayWidth = 40.f;
 constexpr float kReplayHeight = 20.f;
 constexpr float kReplayGap = 4.f;
+// Then, after a wider gap, the bad-shot buttons with their counter between them: ◁ 4/17 ▷.
+constexpr float kBadShotGroupGap = 10.f;
+constexpr float kBadShotButtonWidth = 22.f;
+constexpr float kBadShotCounterWidth = 36.f;
 
 // The keys panel: caps about the size of CS2's key prompts, letters square-ish and the action keys half as wide again,
 // like the keys under the hand. The padding leaves room for the caps' shadow and the hover outline.
@@ -101,6 +106,13 @@ HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options) {
     g.replayBack = {replayLeft, kReplayTop, replayLeft + kReplayWidth, kReplayTop + kReplayHeight};
     float forwardLeft = replayLeft + kReplayWidth + kReplayGap;
     g.replayForward = {forwardLeft, kReplayTop, forwardLeft + kReplayWidth, kReplayTop + kReplayHeight};
+    float previousLeft = forwardLeft + kReplayWidth + kBadShotGroupGap;
+    g.previousBadShot = {previousLeft, kReplayTop, previousLeft + kBadShotButtonWidth, kReplayTop + kReplayHeight};
+    float counterLeft = g.previousBadShot.x1;
+    g.badShotCounter = {counterLeft, kReplayTop, counterLeft + kBadShotCounterWidth, kReplayTop + kReplayHeight};
+    float nextLeft = g.badShotCounter.x1;
+    g.nextBadShot = {nextLeft, kReplayTop, nextLeft + kBadShotButtonWidth, kReplayTop + kReplayHeight};
+    g.headerLeft = g.nextBadShot.x1 + kBadShotGroupGap;
     // Over the lane labels, in the gutter left of the graph's bottom.
     g.lanesToggle = {g.plotLeft - 40.f, g.graphBottom - 13.f, g.plotLeft - 4.f, g.graphBottom + 1.f};
     // The panel's left edge, along the graph and the lanes.
@@ -114,6 +126,12 @@ HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y) {
     }
     if (geometry.replayForward.Contains(x, y)) {
         return HudControl::ReplayForward;
+    }
+    if (geometry.previousBadShot.Contains(x, y)) {
+        return HudControl::PreviousBadShot;
+    }
+    if (geometry.nextBadShot.Contains(x, y)) {
+        return HudControl::NextBadShot;
     }
     if (geometry.lanesToggle.Contains(x, y)) {
         return HudControl::LanesToggle;
@@ -134,9 +152,31 @@ const char* HudControlName(HudControl control) {
             return "lanes_toggle";
         case HudControl::GraphResize:
             return "graph_resize";
+        case HudControl::PreviousBadShot:
+            return "previous_bad_shot";
+        case HudControl::NextBadShot:
+            return "next_bad_shot";
+        case HudControl::ShotMarker:
+            return "shot_marker";
         default:
             return "none";
     }
+}
+
+int HudMarkerAt(const HudMarkerHit* markers, int count, float x, float y) {
+    int best = -1;
+    float bestDistance = kHudMarkerHitRadius * kHudMarkerHitRadius;
+    for (int i = 0; i < count; i++) {
+        float dx = markers[i].x - x;
+        float dy = markers[i].y - y;
+        float distance = dx * dx + dy * dy;
+        // Later ones are newer and drawn on top: they win a tie.
+        if (distance <= bestDistance) {
+            best = i;
+            bestDistance = distance;
+        }
+    }
+    return best;
 }
 
 int HudReplayTargetTick(int tick, float seconds, float tickInterval, int totalTicks) {
@@ -194,4 +234,28 @@ HudRect HudDockedKeysPanel(const HudRect& mainPanel, float width, float height, 
     x0 = Clamp(x0, 0.f, displayWidth - width);
     y0 = Clamp(y0, 0.f, displayHeight - height);
     return {x0, y0, x0 + width, y0 + height};
+}
+
+HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room) {
+    HudHeaderFit fit;
+    if (fullWidth <= room || room <= 0.f) {
+        return fit;
+    }
+    if (fullWidth * kHudHeaderShrink <= room) {
+        fit.scale = room / fullWidth;
+        return fit;
+    }
+    float width = fullWidth;
+    if (restWidth > 0.f) {
+        fit.hasWeapon = false;
+        width = restWidth;
+    }
+    fit.scale = width <= room ? 1.f : std::max(kHudHeaderLeast, room / width);
+    return fit;
+}
+
+bool HudIsMarkerClick(float pressX, float pressY, float releaseX, float releaseY) {
+    float dx = releaseX - pressX;
+    float dy = releaseY - pressY;
+    return dx * dx + dy * dy <= kHudMarkerClickSlop * kHudMarkerClickSlop;
 }
