@@ -6,7 +6,7 @@ cs-demo-ui adds a panel to CS2's demo playback. For the player you're watching, 
 
 *b1t (NaVi) on Ancient, FURIA vs NaVi, IEM Beijing 2026. The panel is on the right. His last shot was fired at 209 u/s, 94 ms before he slowed below the M4A4's limit. Now he's almost still (14 u/s), so the panel says ACCURATE.*
 
-All screenshots in this guide come from CS2 playing this demo with version 1.0.1. Version 1.1.0 changed the bottom of the panel and added a few buttons: see [Read the panel](#read-the-panel).
+All screenshots in this guide come from CS2 playing this demo with version 1.1.0.
 
 ## What you need
 
@@ -45,11 +45,11 @@ You control playback with CS2's own demo controls at the bottom of the screen: p
 
 Pausing keeps the graph, so you can look back at what just happened. CS2's play button normally resumes at 1x. If you paused in slow motion (0.1x, 0.25x or 0.5x), cs-demo-ui switches back to that speed as playback resumes. To return to 1x, pick 1x on the speed bar while the demo plays.
 
-**Replay 2 seconds:** while the mouse cursor is showing, the panel has two buttons in its top-left corner. The left one (circular arrow, **2 s**) jumps back 2 seconds and the right one jumps forward 2 seconds. Both keep the demo playing, and both start it again if it was paused. A jump starts the graph afresh, like any skip in the demo.
+**Replay 2 seconds:** while the mouse cursor is showing, two buttons at the panel's top left jump back or forward 2 seconds and keep the demo playing, even from a pause. See [Adjust the panel](#adjust-the-panel).
 
 ## Read the panel
 
-![The panel with its six parts numbered](images/how-to-use/panel-parts.png)
+![The panel with its five parts numbered](images/how-to-use/panel-parts.png)
 
 The panel answers four questions, from top to bottom, plus the keyboard:
 
@@ -61,14 +61,14 @@ The panel answers four questions, from top to bottom, plus the keyboard:
 | 4 | **The last seconds** | Speed over time, newest on the right, with the dashed limit line: 2 seconds, or up to 10 if you stretch the panel (see [Adjust the panel](#adjust-the-panel)). Each shot is a marker: a green dot (accurate), a yellow "=" (at the limit), an amber cross (moving) or a red chevron (in the air). Below it, one lane each for W, A, S, D, walk and duck shows when the key was held; you can fold the lanes away. The shaded band is the gap between a shot and the moment the player became accurate. |
 | 5 | **Keyboard** | The keys and mouse buttons held right now, laid out like your hand on the keys: W on top, A S D under it, WALK DUCK JUMP at the bottom, and the two mouse buttons on the right. |
 
-The screenshots in this guide were taken with version 1.0.1: they still show the one-row keyboard and a "first shots" count at the bottom left, which the panel no longer has.
+The two buttons at the top left, **KEYS** and the short bar on the left edge are the panel's controls. They show while the mouse cursor does: see [Adjust the panel](#adjust-the-panel).
 
 ### Three moments
 
 | Mid-strafe | Shot fired too early | Clean counter-strafe |
 |---|---|---|
-| ![Panel showing MOVING at 194 u/s, 117 over the limit](images/how-to-use/panel-moving.png) | ![Panel showing the last shot as MOVING, 94 ms too early](images/how-to-use/panel-too-early.png) | ![Panel showing the last shot as ACCURATE, stopped 31 ms before](images/how-to-use/panel-accurate.png) |
-| b1t has just fired at 209 u/s and is still moving at 194. The shot is the amber cross at the right of the graph, and the shot row says **MOVING**. | 0.2 s later he's below the limit. Now the shot row can say how early the shot was (94 ms), and the shaded band in the graph shows that gap. | Eight seconds later, with a Galil: he fired 31 ms after his speed dropped under the limit. He's moving again, but the shot row keeps the verdict. |
+| ![Panel showing MOVING at 152 u/s, 75 over the limit](images/how-to-use/panel-moving.png) | ![Panel showing the last shot as MOVING, 94 ms too early](images/how-to-use/panel-too-early.png) | ![Panel showing the last shot as ACCURATE, stopped 31 ms before](images/how-to-use/panel-accurate.png) |
+| b1t has just fired at 209 u/s and is still moving at 152. The shot is the amber cross at the right of the graph, and the shot row says **MOVING**. | 0.14 s later he's below the limit. Now the shot row can say how early the shot was (94 ms), and the shaded band in the graph shows that gap. | Eight seconds later, with a Galil: he fired 31 ms after his speed dropped under the limit. He's moving again, but the shot row keeps the verdict. |
 
 ### Good to know
 
@@ -82,11 +82,17 @@ The screenshots in this guide were taken with version 1.0.1: they still show the
 
 **Move it:** drag it with the mouse. An outline shows while the mouse is over it. The position is saved for next time.
 
-![The panel with the outline it shows while the mouse is over it](images/how-to-use/panel-hover.png)
+While the mouse cursor is showing (with CS2's demo controls open, for example), the panel also has its own controls:
 
-**Show more time:** while the mouse cursor is showing, the panel's left edge has a grip (a short bar beside the graph). Drag it to the left to stretch the graph and its key lanes, up to 10 seconds; drag it back to show less. While you drag, the panel says how many seconds it shows. The rest of the panel stays where it is, and the length is saved for next time.
+![The panel under the mouse, with its outline, and its controls marked A, B and C](images/how-to-use/panel-controls.png)
 
-**Fold the key lanes away:** click **KEYS**, left of the graph's bottom edge. The panel gets shorter. Click it again to bring them back. This is saved too.
+- **A: replay 2 seconds.** The left button jumps back 2 seconds and the right one forward 2 seconds. Both keep the demo playing, and both start it again if it was paused. A jump starts the graph afresh, like any skip in the demo.
+- **B: fold the key lanes away.** Click **KEYS** to hide the lanes under the graph, and the panel gets shorter. Click it again to bring them back. This is saved for next time.
+- **C: show more time.** Drag the short bar on the panel's left edge to the left to stretch the graph and its key lanes, up to 10 seconds, and drag it back to show less. While you drag, the edge lights up and the panel says how many seconds it shows. The rest of the panel stays where it is, and the length is saved for next time.
+
+![The panel stretched to show 6 seconds, while its edge is being dragged](images/how-to-use/panel-stretched.png)
+
+The controls only show while the mouse cursor does, so plain watching and recordings show the panel without them.
 
 **Hide the keyboard, or the whole panel:** with CS2 closed, open `csdm_settings.json` in `game\csgo\cfg` in your CS2 folder, for example:
 
@@ -102,8 +108,6 @@ and change these lines:
 ```
 
 `hud_keyboard` hides the keyboard, and `csdm_buttons_overlay` hides the whole panel. Set them back to `true` to show them again. If you have CS2's developer console enabled, `hud_keyboard 0` and `csdm_buttons_overlay 0` do the same while you watch. The same file keeps the graph's length (`"hud_graph_seconds": 2.0`, from 2 to 10) and whether the key lanes show (`"hud_key_lanes": true`); the console commands are `hud_graph_seconds 6` and `hud_key_lanes 0`.
-
-The panel's buttons and grip only show while the mouse cursor does, so plain watching and recordings show the panel without them.
 
 ## Record a clip
 
