@@ -4,6 +4,9 @@
 
 #include "buttons_overlay.h"
 #include "convars.h"
+#ifdef HUD_MINIMAL
+#include "hud_keyboard.h"
+#endif
 #include "playback_overlay.h"
 #include "voice_indicator.h"
 
@@ -14,6 +17,9 @@ constexpr float positionTolerance = 0.0001f;
 static CachedConVar buttonsOverlayPositionConVar = {"csdm_buttons_overlay_pos"};
 static CachedConVar playbackPanelPositionConVar = {"csdm_playback_overlay_pos"};
 static CachedConVar voiceIndicatorPositionConVar = {"csdm_voice_indicator_pos"};
+#ifdef HUD_MINIMAL
+static CachedConVar hudKeysPositionConVar = {"hud_keys_pos"};
+#endif
 static bool isMirroring = false;
 
 static void MirrorPosition(CachedConVar& convar, float x, float y) {
@@ -40,6 +46,12 @@ void UpdateOverlayPositionConVars() {
     MirrorPosition(playbackPanelPositionConVar, x, y);
     GetVoiceIndicatorPosition(&x, &y);
     MirrorPosition(voiceIndicatorPositionConVar, x, y);
+#ifdef HUD_MINIMAL
+    // Only once it has a place of its own: docked, the convar keeps its default.
+    if (HudGetKeysPanelPosition(&x, &y)) {
+        MirrorPosition(hudKeysPositionConVar, x, y);
+    }
+#endif
 }
 
 bool IsMirroringOverlayPositions() { return isMirroring; }

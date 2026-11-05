@@ -19,7 +19,7 @@
 //   2. How far off are they? ("27 under limit", the bar)
 //   3. Why? (speed and the movement keys on one time axis, the last shot's gap to accuracy shaded)
 //   4. What happened on the last shot, and how to fix it? (verdict and timing, then speed, burst and age)
-//   5. Which keys are down? (the keyboard: W; A S D; WALK DUCK JUMP; the mouse buttons beside it)
+//   5. Which keys are down? (the keys panel, apart from the rest: W; A S D; WALK DUCK JUMP; the mouse buttons)
 // Green, amber and red mean the accuracy state and nothing else. Nothing moves on its own: every mark is the demo's
 // value for the tick on screen. While the cursor is out, the panel adds its controls: replay or skip 2 s (top left),
 // show or hide the key lanes (KEYS, left of the graph), and a grip on the left edge that stretches the graph to show
@@ -793,34 +793,64 @@ static void DrawMouse(ImDrawList* drawList, ImVec2 center, bool isLeft, ImU32 in
     drawList->AddLine(ImVec2(left, buttonBottom), ImVec2(right, buttonBottom), ink, 1.f * s);
 }
 
-// 5, optional: the keys held right now, as CS2's key prompts, arranged like the keys under the hand (W; A S D; WALK
-// DUCK JUMP), the mouse buttons on the right, level with A S D. Right-aligned under the shot row.
-static void DrawKeyboard(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g) {
-    float s = g.s;
-    HudKeyCap keys[kHudKeyCaps];
-    HudKeyboardCluster(keys);
+// --- 5. The keys panel ------------------------------------------------------------------------------------------
+
+// The keys held right now, in a panel of its own (tester changelog v2, 5 Nov 2026): it moves apart from the main panel
+// and stays docked under it until it's first moved. The caps look like CS2's key prompts: dark, rounded, a light rim.
+// A held key fills with the panel's green and its label goes dark, as in the tester's picture.
+constexpr HudRgba kCapFace = {27, 29, 33, 255};
+constexpr HudRgba kCapRim = {200, 204, 210, 255};
+// Between the main panel's bottom and the docked keys panel, in 1080p units.
+constexpr float kKeysDockGap = 2.f;
+
+static HudRgba Lighter(HudRgba color, float amount) {
+    auto mix = [&](uint8_t channel) { return (uint8_t)(channel + (255 - channel) * amount + 0.5f); };
+    return {mix(color.r), mix(color.g), mix(color.b), color.a};
+}
+
+// One cap from a to b. alpha dims the rim and the shadow when the demo has no key data for the player.
+static void DrawKeyCap(ImDrawList* drawList, ImVec2 a, ImVec2 b, float r, bool isHeld, float alpha, float s) {
+    float inset = 0.6f * s;
+    // A shadow just below, so a cap holds over a bright wall or the sky.
+    drawList->AddRectFilled(ImVec2(a.x, a.y + 1.5f * s), ImVec2(b.x, b.y + 1.5f * s), Col(kBlack, 0.5f * alpha), r);
+    if (isHeld) {
+        HudRgba green = HudZoneColor(0.f);
+        drawList->AddRect(ImVec2(a.x - 1.5f * s, a.y - 1.5f * s), ImVec2(b.x + 1.5f * s, b.y + 1.5f * s),
+                          Col(green, 0.3f), r + 1.5f * s, 0, 1.5f * s);
+        drawList->AddRectFilled(a, b, Col(green), r);
+        // The top half a shade lighter, like light on a key.
+        drawList->AddRectFilled(ImVec2(a.x + inset, a.y + inset), ImVec2(b.x - inset, (a.y + b.y) * 0.5f),
+                                Col(kInk, 0.16f), r - inset, ImDrawFlags_RoundCornersTop);
+        drawList->AddRect(ImVec2(a.x + 0.5f * s, a.y + 0.5f * s), ImVec2(b.x - 0.5f * s, b.y - 0.5f * s),
+                          Col(Lighter(green, 0.45f)), r, 0, 1.2f * s);
+        return;
+    }
+    drawList->AddRectFilled(a, b, Col(kCapFace, 0.86f), r);
+    drawList->AddRectFilled(ImVec2(a.x + inset, a.y + inset), ImVec2(b.x - inset, (a.y + b.y) * 0.5f),
+                            Col(kInk, 0.05f), r - inset, ImDrawFlags_RoundCornersTop);
+    drawList->AddRect(ImVec2(a.x + 0.5f * s, a.y + 0.5f * s), ImVec2(b.x - 0.5f * s, b.y - 0.5f * s),
+                      Col(kCapRim, 0.55f * alpha), r, 0, 1.2f * s);
+}
+
+// W; A S D; WALK DUCK JUMP, the mouse buttons on the right, level with A S D. origin is the panel's top left.
+static void DrawKeys(ImDrawList* drawList, const HudPanelFrame& frame, const HudKeysPanelGeometry& parts, ImVec2 origin,
+                     float s) {
     bool hasKeys = frame.hasPlayer && frame.hasInputData;
-    float right = g.X(g.p.right);
-    float top = g.Y(g.p.keyboardTop);
     float alpha = hasKeys ? 1.f : 0.4f;
-    // Letters and the action words, centred on the key: the baseline's offset from the middle, worked out once.
-    TextStyle letter = {HudBoldFont(), 13.f * s, 0.8f * s, false};
-    TextStyle word = {HudBoldFont(), 10.5f * s, 0.8f * s, false};
+    // Letters and the action words, centred on the cap: the baseline's offset from the middle, worked out once.
+    TextStyle letter = {HudBoldFont(), 14.f * s, 0.8f * s, false};
+    TextStyle word = {HudBoldFont(), 11.f * s, 0.9f * s, false};
     float letterBaseline = CapCenteredBaseline(letter, 0.f);
     float wordBaseline = CapCenteredBaseline(word, 0.f);
-    for (const HudKeyCap& key : keys) {
-        float x = right + key.x * s;
-        float y = top + key.y * s;
+    float r = parts.keyRadius * s;
+    for (const HudKeyCap& key : parts.keys) {
+        float x = origin.x + key.x * s;
+        float y = origin.y + key.y * s;
         float w = key.width * s;
         float h = key.height * s;
         bool isHeld = hasKeys && (frame.buttons & key.bit) != 0;
-        if (isHeld) {
-            drawList->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), Col(kInk));
-        } else {
-            drawList->AddRectFilled(ImVec2(x, y), ImVec2(x + w, y + h), Col(kBlack, 0.4f));
-            drawList->AddRect(ImVec2(x + 0.5f * s, y + 0.5f * s), ImVec2(x + w - 0.5f * s, y + h - 0.5f * s),
-                              Col(kInk, 0.35f * alpha), 0.f, 0, 1.f * s);
-        }
+        DrawKeyCap(drawList, ImVec2(x, y), ImVec2(x + w, y + h), r, isHeld, alpha, s);
+        ImU32 ink = isHeld ? Col(kKeyText) : Col(kInk, 0.92f * alpha);
         if (key.isMouse) {
             DrawMouse(drawList, ImVec2(x + w * 0.5f, y + h * 0.5f), key.bit == BUTTON_ATTACK,
                       isHeld ? Col(kKeyText) : Col(kInk, kMuted * alpha), s);
@@ -828,8 +858,7 @@ static void DrawKeyboard(ImDrawList* drawList, const HudPanelFrame& frame, const
         }
         bool isWord = key.label[1] != '\0';
         float baseline = y + h * 0.5f + (isWord ? wordBaseline : letterBaseline);
-        DrawLabel(drawList, isWord ? word : letter, x + w * 0.5f, baseline, isHeld ? Col(kKeyText) : Col(kInk, alpha),
-                 key.label, Align::Center, s);
+        DrawLabel(drawList, isWord ? word : letter, x + w * 0.5f, baseline, ink, key.label, Align::Center, s);
     }
 }
 
@@ -987,7 +1016,6 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     options.graphSeconds = graphSeconds;
     options.tickInterval = frame.tickInterval;
     options.showsLanes = isKeyLanesVisible;
-    options.showsKeyboard = isKeyboardVisible;
     HudPanelGeometry parts = HudPanelLayoutFor(options);
     // A graph stretched wider than the screen (a smaller window, a bigger scale) shows what fits.
     if (parts.width * s > displaySize.x) {
@@ -1024,9 +1052,6 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     DrawBar(drawList, frame, g);
     DrawTimeline(drawList, frame, g);
     DrawShotRow(drawList, frame, g);
-    if (parts.hasKeyboard) {
-        DrawKeyboard(drawList, frame, g);
-    }
     if (style.isMouseUsable) {
         DrawControls(drawList, style, g, hovered);
     }
@@ -1038,5 +1063,46 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     layout.geometry = parts;
 
     RecordCost(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count());
+    return layout;
+}
+
+HudKeysPanelLayout DrawHudKeysPanel(const HudKeysPanelStyle& style, const HudPanelLayout& mainPanel,
+                                    ImVec2 displaySize) {
+    HudKeysPanelLayout layout = {};
+    if (!isKeyboardVisible || displaySize.x <= 0.f || displaySize.y <= 0.f) {
+        return layout;
+    }
+
+    auto start = std::chrono::steady_clock::now();
+    // The frame DrawHudPanel copied for this display frame: both panels show the same tick.
+    const HudPanelFrame& frame = drawnFrame;
+    float s = displaySize.y / 1080.f * style.scale;
+    HudKeysPanelGeometry parts = HudKeysPanelLayoutFor();
+    ImVec2 size = ImVec2(parts.width * s, parts.height * s);
+    ImVec2 position;
+    if (style.isDocked && mainPanel.size.x > 0.f) {
+        HudRect main = {mainPanel.position.x, mainPanel.position.y, mainPanel.position.x + mainPanel.size.x,
+                        mainPanel.position.y + mainPanel.size.y};
+        HudRect docked = HudDockedKeysPanel(main, size.x, size.y, kKeysDockGap * s, displaySize.x, displaySize.y);
+        position = ImVec2(docked.x0, docked.y0);
+    } else {
+        position = ImVec2(style.fractionX * displaySize.x - size.x, style.fractionY * displaySize.y - size.y * 0.5f);
+        position.x = ClampToRange(position.x, 0.f, displaySize.x - size.x);
+        position.y = ClampToRange(position.y, 0.f, displaySize.y - size.y);
+    }
+
+    ImDrawList* drawList = ImGui::GetForegroundDrawList();
+    // No backdrop of its own: the caps carry their face and shadow. Hovered or dragged, an outline like the main panel's.
+    if (style.isHighlighted) {
+        drawList->AddRect(position, ImVec2(position.x + size.x, position.y + size.y), Col(kInk, 0.35f), 0.f, 0,
+                          1.f * s);
+    }
+    DrawKeys(drawList, frame, parts, position, s);
+
+    layout.position = position;
+    layout.size = size;
+    // Counted with the main panel's frame in the cost line.
+    costTotalMicroseconds +=
+        std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
     return layout;
 }

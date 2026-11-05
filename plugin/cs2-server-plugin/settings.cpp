@@ -42,6 +42,8 @@ static const char* const intConvarNames[] = {"csdm_playback_skip_seconds"};
 constexpr const char* buttonsOverlayPositionKey = "csdm_buttons_overlay_pos";
 constexpr const char* playbackPanelPositionKey = "csdm_playback_overlay_pos";
 constexpr const char* voiceIndicatorPositionKey = "csdm_voice_indicator_pos";
+// Only written once the keys panel was moved: without it, the panel stays docked under the main one.
+constexpr const char* hudKeysPositionKey = "hud_keys_pos";
 
 // Dragging a panel moves it every frame, checking every so often writes the file a few times per drag at most.
 constexpr int SETTINGS_CHECK_FRAMES = 128;
@@ -78,6 +80,11 @@ static json GetSettings() {
     settings[playbackPanelPositionKey] = {x, y};
     GetVoiceIndicatorPosition(&x, &y);
     settings[voiceIndicatorPositionKey] = {x, y};
+#ifdef HUD_MINIMAL
+    if (HudGetKeysPanelPosition(&x, &y)) {
+        settings[hudKeysPositionKey] = {x, y};
+    }
+#endif
 
     return settings;
 }
@@ -124,7 +131,11 @@ static void ApplySettings(const json& settings) {
         WriteConVarInt(convar, it->get<int32_t>());
     }
 
-    for (const char* key : {buttonsOverlayPositionKey, playbackPanelPositionKey, voiceIndicatorPositionKey}) {
+    for (const char* key : {buttonsOverlayPositionKey, playbackPanelPositionKey, voiceIndicatorPositionKey,
+#ifdef HUD_MINIMAL
+                            hudKeysPositionKey,
+#endif
+                           }) {
         float x = 0.f;
         float y = 0.f;
         if (!ReadPosition(settings, key, &x, &y)) {
@@ -133,6 +144,12 @@ static void ApplySettings(const json& settings) {
 
         CachedConVar convar = {key};
         WriteConVarVector2D(convar, x, y);
+#ifdef HUD_MINIMAL
+        // Undocked even when the saved place is the convar's default, which wouldn't call back.
+        if (string(key) == hudKeysPositionKey) {
+            HudSetKeysPanelPosition(x, y);
+        }
+#endif
     }
 }
 

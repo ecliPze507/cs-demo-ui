@@ -9,21 +9,21 @@
 
 // The tester's changelog v1 (5 Nov 2026), item by item: 1 the graph stretches to show more time, 2 the keyboard is a
 // W / A S D / WALK DUCK JUMP cluster with the mouse beside it, 3 the first-shot count is gone (hud_panel.cpp draws no
-// such row; nothing to lay out), 4 the key lanes collapse, 5 replay and skip 2 s.
+// such row; nothing to lay out), 4 the key lanes collapse, 5 replay and skip 2 s. Changelog v2 (5 Nov 2026): the
+// keyboard moves to a panel of its own.
 
-static HudPanelGeometry Layout(float seconds, bool lanes = true, bool keyboard = true, float interval = 1.f / 64.f) {
+static HudPanelGeometry Layout(float seconds, bool lanes = true, float interval = 1.f / 64.f) {
     HudPanelOptions options;
     options.graphSeconds = seconds;
     options.tickInterval = interval;
     options.showsLanes = lanes;
-    options.showsKeyboard = keyboard;
     return HudPanelLayoutFor(options);
 }
 
 static float Middle(const HudRect& r, bool isX) { return isX ? (r.x0 + r.x1) * 0.5f : (r.y0 + r.y1) * 0.5f; }
 
 TEST_CASE("Default layout is the original panel: 360 wide, 2 s across 128 ticks, same rows") {
-    HudPanelGeometry g = Layout(kHudGraphMinSeconds, true, false);
+    HudPanelGeometry g = Layout(kHudGraphMinSeconds, true);
     CHECK(g.width == doctest::Approx(360.f));
     CHECK(g.right == doctest::Approx(354.f));
     CHECK(g.plotLeft == doctest::Approx(56.f));
@@ -65,11 +65,11 @@ TEST_CASE("Item 1: the window is clamped to 2..10 s and to what the history keep
     CHECK(Layout(25.f).windowTicks == 640);
     CHECK(Layout(0.f).windowTicks == 128);
     // A 128-tick demo: 10 s would be 1280 ticks, the history holds 640 (5 s).
-    HudPanelGeometry fast = Layout(10.f, true, true, 1.f / 128.f);
+    HudPanelGeometry fast = Layout(10.f, true, 1.f / 128.f);
     CHECK(fast.windowTicks == kHudHistoryTicks);
     CHECK(fast.windowSeconds == doctest::Approx(5.f));
     // A bad tick interval counts as 64 ticks.
-    CHECK(Layout(2.f, true, true, 0.f).windowTicks == 128);
+    CHECK(Layout(2.f, true, 0.f).windowTicks == 128);
 }
 
 TEST_CASE("Item 1: dragging the edge to a width gives back the seconds of that width") {
@@ -96,10 +96,10 @@ TEST_CASE("Item 1: the grip is on the panel's left edge, along the graph and lan
 }
 
 TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons on the right") {
-    HudKeyCap keys[kHudKeyCaps];
-    float width = HudKeyboardCluster(keys);
+    HudKeysPanelGeometry panel = HudKeysPanelLayoutFor();
+    const HudKeyCap* keys = panel.keys;
     auto find = [&](const char* label) -> const HudKeyCap& {
-        for (const HudKeyCap& key : keys) {
+        for (const HudKeyCap& key : panel.keys) {
             if (std::string(key.label) == label) {
                 return key;
             }
@@ -118,7 +118,7 @@ TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons
     const HudKeyCap& right = find("R");
 
     // Our action names, not the tester's SHIFT / CTRL / SPACE.
-    for (const HudKeyCap& key : keys) {
+    for (const HudKeyCap& key : panel.keys) {
         CHECK(std::string(key.label) != "SHIFT");
         CHECK(std::string(key.label) != "CTRL");
         CHECK(std::string(key.label) != "SPACE");
@@ -139,7 +139,7 @@ TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons
     CHECK(duck.x < jump.x);
     CHECK((a.x + d.x + d.width) * 0.5f == doctest::Approx((walk.x + jump.x + jump.width) * 0.5f));
     // The mouse: both buttons right of every key, level with A S D.
-    for (const HudKeyCap& key : keys) {
+    for (const HudKeyCap& key : panel.keys) {
         if (!key.isMouse) {
             CHECK(key.x + key.width < left.x);
         }
@@ -149,11 +149,17 @@ TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons
     CHECK(left.x < right.x);
     CHECK(left.y == s.y);
     CHECK(right.y == s.y);
-    // Within the cluster's box, right-aligned, no two keys overlapping.
-    CHECK(right.x + right.width == doctest::Approx(0.f));
-    CHECK(walk.x == doctest::Approx(-width));
+    // Inside the panel with the same margin all round (room for the shadow and the hover outline), none overlapping.
+    float margin = walk.x;
+    CHECK(margin > 0.f);
+    CHECK(w.y == doctest::Approx(margin));
+    CHECK(panel.width - (right.x + right.width) == doctest::Approx(margin));
+    CHECK(panel.height - (jump.y + jump.height) == doctest::Approx(margin));
     for (int i = 0; i < kHudKeyCaps; i++) {
-        CHECK(keys[i].y + keys[i].height <= HudKeyboardClusterHeight());
+        CHECK(keys[i].x >= 0.f);
+        CHECK(keys[i].y >= 0.f);
+        CHECK(keys[i].x + keys[i].width <= panel.width);
+        CHECK(keys[i].y + keys[i].height <= panel.height);
         for (int j = i + 1; j < kHudKeyCaps; j++) {
             bool isApart = keys[i].x + keys[i].width <= keys[j].x || keys[j].x + keys[j].width <= keys[i].x ||
                            keys[i].y + keys[i].height <= keys[j].y || keys[j].y + keys[j].height <= keys[i].y;
@@ -164,19 +170,51 @@ TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons
     }
 }
 
-TEST_CASE("Item 2: the keyboard goes under the shot row and fits the panel") {
-    HudPanelGeometry g = Layout(2.f, true, true);
-    CHECK(g.keyboardTop == doctest::Approx(g.shotTop + 46.f));
-    CHECK(g.height == doctest::Approx(g.keyboardTop + HudKeyboardClusterHeight() + 5.f));
-    HudKeyCap keys[kHudKeyCaps];
-    float width = HudKeyboardCluster(keys);
-    CHECK(width < g.right - 20.f);
-    CHECK(Layout(2.f, true, false).height == doctest::Approx(284.f));
+TEST_CASE("Changelog v2: the keys are a panel of their own, the main panel ends at the shot row") {
+    // Same main panel whatever the keyboard setting: the convar now only shows or hides the keys panel.
+    CHECK(Layout(2.f, true).height == doctest::Approx(284.f));
+    CHECK(Layout(2.f, false).height == doctest::Approx(284.f - (224.f - 166.f)));
+    HudKeysPanelGeometry keys = HudKeysPanelLayoutFor();
+    // Smaller than the main panel, and the caps rounded but still keys, not pills.
+    CHECK(keys.width < 360.f * 0.75f);
+    CHECK(keys.height < 284.f * 0.5f);
+    CHECK(keys.keyRadius > 0.f);
+    CHECK(keys.keyRadius * 2.f < keys.keys[0].height * 0.5f);
+}
+
+TEST_CASE("Changelog v2: docked, the keys panel sits under the main panel, right edges lined up, on the display") {
+    HudRect main = {1500.f, 400.f, 1880.f, 700.f};
+    HudRect docked = HudDockedKeysPanel(main, 220.f, 100.f, 2.f, 1920.f, 1080.f);
+    CHECK(docked.x1 == doctest::Approx(main.x1));
+    CHECK(docked.y0 == doctest::Approx(main.y1 + 2.f));
+    CHECK(docked.x1 - docked.x0 == doctest::Approx(220.f));
+    CHECK(docked.y1 - docked.y0 == doctest::Approx(100.f));
+
+    // No room below: right above the main panel instead.
+    HudRect low = {1500.f, 900.f, 1880.f, 1060.f};
+    HudRect above = HudDockedKeysPanel(low, 220.f, 100.f, 2.f, 1920.f, 1080.f);
+    CHECK(above.y1 == doctest::Approx(low.y0 - 2.f));
+
+    // A main panel as tall as the display: no room either way, the keys stay on screen over its bottom.
+    HudRect tall = {1500.f, 0.f, 1880.f, 1080.f};
+    HudRect over = HudDockedKeysPanel(tall, 220.f, 100.f, 2.f, 1920.f, 1080.f);
+    CHECK(over.y1 == doctest::Approx(1080.f));
+    CHECK(over.y0 >= 0.f);
+
+    // A main panel narrower than the keys panel at the left edge: kept on the display.
+    HudRect left = {0.f, 100.f, 150.f, 300.f};
+    HudRect clamped = HudDockedKeysPanel(left, 220.f, 100.f, 2.f, 1920.f, 1080.f);
+    CHECK(clamped.x0 == doctest::Approx(0.f));
+
+    // A display smaller than the panel keeps its top left on it.
+    HudRect tiny = HudDockedKeysPanel(main, 220.f, 100.f, 2.f, 200.f, 80.f);
+    CHECK(tiny.x0 == doctest::Approx(0.f));
+    CHECK(tiny.y0 == doctest::Approx(0.f));
 }
 
 TEST_CASE("Item 4: hidden lanes fold the panel up to the graph, the KEYS toggle stays by the graph") {
-    HudPanelGeometry shown = Layout(2.f, true, false);
-    HudPanelGeometry hidden = Layout(2.f, false, false);
+    HudPanelGeometry shown = Layout(2.f, true);
+    HudPanelGeometry hidden = Layout(2.f, false);
     CHECK(shown.hasLanes);
     CHECK_FALSE(hidden.hasLanes);
     CHECK(hidden.plotBottom == hidden.graphBottom);

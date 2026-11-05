@@ -51,7 +51,7 @@ Pausing keeps the graph, so you can look back at what just happened. CS2's play 
 
 ![The panel with its five parts numbered](images/how-to-use/panel-parts.png)
 
-The panel answers four questions, from top to bottom, plus the keyboard:
+The panel answers four questions, from top to bottom, and the keys panel under it shows the keys:
 
 | | Part | What it tells you |
 |---|---|---|
@@ -59,7 +59,7 @@ The panel answers four questions, from top to bottom, plus the keyboard:
 | 2 | **Distance to the limit** | "63 under limit" or "48 over limit", and a bar of speed against the weapon's top speed, with the limit marked (77 here). The weapon and its limit are in the top corner ("M4A4 · limit 77"). The limit is 34% of the weapon's current top speed. |
 | 3 | **The last shot** | Whether the first shot of the latest burst was accurate, and how it was timed: "stopped 31 ms before" (good), "94 ms too early" (fired before slowing down), or "no stop within 0.5 s". Underneath: the speed at the shot, the number of shots in the burst, and how long ago it was. |
 | 4 | **The last seconds** | Speed over time, newest on the right, with the dashed limit line: 2 seconds, or up to 10 if you stretch the panel (see [Adjust the panel](#adjust-the-panel)). Each shot is a marker: a green dot (accurate), a yellow "=" (at the limit), an amber cross (moving) or a red chevron (in the air). Below it, one lane each for W, A, S, D, walk and duck shows when the key was held; you can fold the lanes away. The shaded band is the gap between a shot and the moment the player became accurate. |
-| 5 | **Keyboard** | The keys and mouse buttons held right now, laid out like your hand on the keys: W on top, A S D under it, WALK DUCK JUMP at the bottom, and the two mouse buttons on the right. |
+| 5 | **Keys panel** | The keys and mouse buttons held right now, laid out like your hand on the keys: W on top, A S D under it, WALK DUCK JUMP at the bottom, and the two mouse buttons on the right. A held key lights up green. It's a panel of its own: it sits under the main panel until you drag it somewhere else. |
 
 The two buttons at the top left, **KEYS** and the short bar on the left edge are the panel's controls. They show while the mouse cursor does: see [Adjust the panel](#adjust-the-panel).
 
@@ -82,6 +82,10 @@ The two buttons at the top left, **KEYS** and the short bar on the left edge are
 
 **Move it:** drag it with the mouse. An outline shows while the mouse is over it. The position is saved for next time.
 
+**Move the keys apart:** the keys panel moves on its own. Drag it anywhere, for example to the bottom of the screen; from then on each panel keeps its own place, both saved for next time. Until you first move it, it stays under the main panel and moves along with it. To put it back under the main panel, remove the `"hud_keys_pos"` line from `csdm_settings.json` (see below) with CS2 closed, or type `hud_keys_pos -1 -1` in the console.
+
+![The keys panel dragged to the bottom of the screen, apart from the main panel](images/how-to-use/keys-moved.jpg)
+
 While the mouse cursor is showing (with CS2's demo controls open, for example), the panel also has its own controls:
 
 ![The panel under the mouse, with its outline, and its controls marked A, B and C](images/how-to-use/panel-controls.png)
@@ -94,7 +98,7 @@ While the mouse cursor is showing (with CS2's demo controls open, for example), 
 
 The controls only show while the mouse cursor does, so plain watching and recordings show the panel without them.
 
-**Hide the keyboard, or the whole panel:** with CS2 closed, open `csdm_settings.json` in `game\csgo\cfg` in your CS2 folder, for example:
+**Hide the keys, or both panels:** with CS2 closed, open `csdm_settings.json` in `game\csgo\cfg` in your CS2 folder, for example:
 
 ```
 C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\cfg\csdm_settings.json
@@ -107,7 +111,7 @@ and change these lines:
 "csdm_buttons_overlay": false,
 ```
 
-`hud_keyboard` hides the keyboard, and `csdm_buttons_overlay` hides the whole panel. Set them back to `true` to show them again. If you have CS2's developer console enabled, `hud_keyboard 0` and `csdm_buttons_overlay 0` do the same while you watch. The same file keeps the graph's length (`"hud_graph_seconds": 2.0`, from 2 to 10) and whether the key lanes show (`"hud_key_lanes": true`); the console commands are `hud_graph_seconds 6` and `hud_key_lanes 0`.
+`hud_keyboard` hides the keys panel, and `csdm_buttons_overlay` hides both panels. Set them back to `true` to show them again. If you have CS2's developer console enabled, `hud_keyboard 0` and `csdm_buttons_overlay 0` do the same while you watch. The same file keeps the graph's length (`"hud_graph_seconds": 2.0`, from 2 to 10) and whether the key lanes show (`"hud_key_lanes": true`); the console commands are `hud_graph_seconds 6` and `hud_key_lanes 0`. Once you've moved the keys panel, its place is `"hud_keys_pos"` (the console command is `hud_keys_pos 0.6 0.85`, fractions of the screen from the top left).
 
 ## Record a clip
 

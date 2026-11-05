@@ -74,6 +74,78 @@ static void MovePanelTo(float x, float y) {
 }
 
 #ifdef HUD_MINIMAL
+// cs-demo-ui: the keys panel (hud_keyboard.h), dragged on its own. Until it's first moved it is docked under the main
+// panel and follows it; then it keeps its own place, as fractions like the main panel's (its right middle point).
+static std::atomic<float> keysFractionX{0.98f};
+static std::atomic<float> keysFractionY{0.7f};
+static std::atomic<bool> isKeysPanelPlaced{false};
+static std::atomic<bool> isDraggingKeys{false};
+// Published by the render thread, like the main panel's rect.
+static std::atomic<float> keysLeft{0.f};
+static std::atomic<float> keysTop{0.f};
+static std::atomic<float> keysWidth{0.f};
+static std::atomic<float> keysHeight{0.f};
+// Only touched by the mouse handlers.
+static float keysGrabOffsetX = 0.f;
+static float keysGrabOffsetY = 0.f;
+static bool hasKeysDragMoved = false;
+
+static bool IsInsideKeysPanel(float x, float y) {
+    float left = keysLeft;
+    float top = keysTop;
+
+    return keysWidth > 0.f && x >= left && x <= left + keysWidth && y >= top && y <= top + keysHeight;
+}
+
+static bool IsCursorOnKeysPanel() {
+    float x, y;
+
+    return OverlayGetCursorPositionInWindow(&x, &y) && IsInsideKeysPanel(x, y);
+}
+
+// Moves the keys panel's top left corner to (x, y) in display pixels, which gives it a place of its own.
+static void MoveKeysPanelTo(float x, float y) {
+    float width = displayWidth;
+    float height = displayHeight;
+    if (width <= 0.f || height <= 0.f) {
+        return;
+    }
+
+    x = ClampToRange(x, 0.f, width - keysWidth);
+    y = ClampToRange(y, 0.f, height - keysHeight);
+    keysFractionX = (x + keysWidth) / width;
+    keysFractionY = (y + keysHeight * 0.5f) / height;
+    isKeysPanelPlaced = true;
+    hasKeysDragMoved = true;
+}
+
+void HudSetKeysPanelPosition(float fractionX, float fractionY) {
+    if (fractionX < 0.f || fractionY < 0.f) {
+        isKeysPanelPlaced = false;
+        return;
+    }
+    keysFractionX = ClampToRange(fractionX, 0.f, 1.f);
+    keysFractionY = ClampToRange(fractionY, 0.f, 1.f);
+    isKeysPanelPlaced = true;
+}
+
+bool HudGetKeysPanelPosition(float* fractionX, float* fractionY) {
+    if (!isKeysPanelPlaced) {
+        return false;
+    }
+
+    *fractionX = keysFractionX;
+    *fractionY = keysFractionY;
+    return true;
+}
+
+static void PublishKeysLayout(HudKeysPanelLayout layout) {
+    keysLeft = layout.position.x;
+    keysTop = layout.position.y;
+    keysWidth = layout.size.x;
+    keysHeight = layout.size.y;
+}
+
 // cs-demo-ui: the HUD panel's controls (hud_panel_layout.h), shown while the cursor is out. The render thread publishes
 // where they were drawn; the mouse handlers, on the game's main thread, press them. A button acts on release, if the
 // cursor is still on it; the left edge's grip stretches the graph while it's dragged.
@@ -159,7 +231,22 @@ static void FinishHudResize() {
 #endif
 
 bool ButtonsOverlayHandleMouseDown(float x, float y) {
-    if (!isOverlayVisible || !IsInsidePanel(x, y)) {
+    if (!isOverlayVisible) {
+        return false;
+    }
+
+#ifdef HUD_MINIMAL
+    // The keys panel is drawn over the main one, so it takes the press first.
+    if (IsInsideKeysPanel(x, y)) {
+        isDraggingKeys = true;
+        hasKeysDragMoved = false;
+        keysGrabOffsetX = x - keysLeft;
+        keysGrabOffsetY = y - keysTop;
+        return true;
+    }
+#endif
+
+    if (!IsInsidePanel(x, y)) {
         return false;
     }
 
@@ -185,6 +272,16 @@ bool ButtonsOverlayHandleMouseDown(float x, float y) {
 
 bool ButtonsOverlayHandleMouseMove(float x, float y, bool isLeftButtonHeld) {
 #ifdef HUD_MINIMAL
+    if (isDraggingKeys) {
+        // A release outside of the window can be missed.
+        if (!isLeftButtonHeld) {
+            isDraggingKeys = false;
+            return false;
+        }
+        MoveKeysPanelTo(x - keysGrabOffsetX, y - keysGrabOffsetY);
+        return true;
+    }
+
     HudControl active = hudActiveControl;
     if (active != HudControl::None) {
         // A release outside of the window can be missed: a button isn't pressed, a stretch keeps its length.
@@ -222,6 +319,12 @@ bool ButtonsOverlayHandleMouseUp(float x, float y) {
     (void)y;
 
 #ifdef HUD_MINIMAL
+    if (isDraggingKeys.exchange(false)) {
+        if (hasKeysDragMoved) {
+            Log("HUD: keys panel dropped at %.3f %.3f", (float)keysFractionX, (float)keysFractionY);
+        }
+        return true;
+    }
     HudControl active = hudActiveControl.exchange(HudControl::None);
     if (active == HudControl::GraphResize) {
         ResizeHudGraph(x);
@@ -248,6 +351,7 @@ bool ButtonsOverlayHandleMouseUp(float x, float y) {
 void ButtonsOverlayCancelDrag() {
     isDraggingPanel = false;
 #ifdef HUD_MINIMAL
+    isDraggingKeys = false;
     if (hudActiveControl.exchange(HudControl::None) == HudControl::GraphResize) {
         FinishHudResize();
     }
@@ -259,7 +363,10 @@ bool ButtonsOverlayIsMouseBusy() {
         return true;
     }
 #ifdef HUD_MINIMAL
-    if (hudActiveControl != HudControl::None) {
+    if (hudActiveControl != HudControl::None || isDraggingKeys) {
+        return true;
+    }
+    if (isOverlayVisible && IsCursorOnKeysPanel()) {
         return true;
     }
 #endif
@@ -271,9 +378,25 @@ static bool IsPanelHighlighted() {
     if (isDraggingPanel) {
         return true;
     }
+#ifdef HUD_MINIMAL
+    // Only the panel the cursor would move.
+    if (isDraggingKeys || IsCursorOnKeysPanel()) {
+        return false;
+    }
+#endif
 
     return IsCursorOnPanel();
 }
+
+#ifdef HUD_MINIMAL
+static bool IsKeysPanelHighlighted() {
+    if (isDraggingKeys) {
+        return true;
+    }
+
+    return !isDraggingPanel && hudActiveControl == HudControl::None && IsCursorOnKeysPanel();
+}
+#endif
 
 static void PublishPanelLayout(ButtonsPanelLayout layout, ImVec2 displaySize) {
     panelLeft = layout.position.x;
@@ -300,6 +423,9 @@ void ButtonsOverlayDrawFrame(float width, float height) {
             hudLayout = drawn;
         }
         PublishPanelLayout(ButtonsPanelLayout{drawn.position, drawn.size}, displaySize);
+        HudKeysPanelStyle keysStyle = {keysFractionX, keysFractionY, !isKeysPanelPlaced, IsKeysPanelHighlighted(),
+                                       GetOverlayScale()};
+        PublishKeysLayout(DrawHudKeysPanel(keysStyle, drawn, displaySize));
         return;
 #endif
         ButtonsPanelState state = {};
@@ -315,6 +441,9 @@ void ButtonsOverlayDrawFrame(float width, float height) {
     } else {
         // Publish an empty rect so a hidden panel stops swallowing the mouse.
         PublishPanelLayout(ButtonsPanelLayout{}, displaySize);
+#ifdef HUD_MINIMAL
+        PublishKeysLayout(HudKeysPanelLayout{});
+#endif
     }
 }
 

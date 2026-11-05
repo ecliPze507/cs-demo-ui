@@ -9,7 +9,7 @@
 #include "imgui.h"
 
 // The cs-demo-ui panel, drawn in the buttons overlay's window (ui/buttons_panel.cpp's slot): same position convar,
-// dragging, scale and background opacity.
+// dragging, scale and background opacity. The keys panel is drawn next to it with its own position (hud_keys_pos).
 
 // Everything the panel draws for one frame. Built on the game thread, copied whole to the render thread.
 struct HudPanelFrame {
@@ -61,3 +61,22 @@ struct HudPanelLayout {
 
 // Render thread: draws the last published frame.
 HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize);
+
+// The keys panel (hud_keyboard): the keys held right now, in a panel of its own that is dragged apart from the main
+// one. Same scale and frame as the main panel.
+struct HudKeysPanelStyle {
+    float fractionX;  // the keys panel's right middle point, as fractions of the display size
+    float fractionY;
+    bool isDocked;  // never moved: it sits right under the main panel and follows it, and fractionX/Y are unused
+    bool isHighlighted;
+    float scale;
+};
+
+struct HudKeysPanelLayout {
+    ImVec2 position;
+    ImVec2 size;  // zero while hidden
+};
+
+// Render thread, right after DrawHudPanel (its frame, and its rect for docking).
+HudKeysPanelLayout DrawHudKeysPanel(const HudKeysPanelStyle& style, const HudPanelLayout& mainPanel,
+                                    ImVec2 displaySize);

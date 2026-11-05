@@ -7,7 +7,8 @@
 //
 // Tester changelog v1 (5 Nov 2026): the graph can be stretched to show more time (drag the panel's left edge), the
 // keyboard is a W / A S D / WALK DUCK JUMP cluster with the mouse buttons beside it, the key lanes can be collapsed,
-// and two buttons replay or skip 2 seconds.
+// and two buttons replay or skip 2 seconds. Tester changelog v2 (5 Nov 2026): the keyboard is a panel of its own, moved
+// apart from the main one (HudKeysPanelLayoutFor, HudDockedKeysPanel).
 
 // The graph's time window. The default is the panel's original 2 seconds; the drag stops at the longest.
 constexpr float kHudGraphMinSeconds = 2.f;
@@ -35,7 +36,6 @@ struct HudPanelOptions {
     float graphSeconds = kHudGraphMinSeconds;
     float tickInterval = 1.f / 64.f;
     bool showsLanes = true;
-    bool showsKeyboard = true;
 };
 
 struct HudPanelGeometry {
@@ -55,8 +55,6 @@ struct HudPanelGeometry {
     float plotBottom = 0.f;  // the lanes' bottom, or the graph's when they're hidden
     float axisBaseline = 0.f;
     float shotTop = 0.f;
-    bool hasKeyboard = false;
-    float keyboardTop = 0.f;
     HudRect replayBack;
     HudRect replayForward;
     HudRect lanesToggle;
@@ -82,7 +80,8 @@ const char* HudControlName(HudControl control);
 // tick, when known: totalTicks > 0).
 int HudReplayTargetTick(int tick, float seconds, float tickInterval, int totalTicks);
 
-// One key of the keyboard cluster, from the cluster's top right (x <= 0), in 1080p units.
+// The keys panel (hud_keyboard): the keys held right now, in a panel of its own that moves apart from the main one.
+// One key, from the keys panel's top left, in 1080p units.
 struct HudKeyCap {
     const char* label;
     uint64_t bit;  // InputBitMask_t
@@ -90,8 +89,19 @@ struct HudKeyCap {
     float x, y, width, height;
 };
 constexpr int kHudKeyCaps = 9;
-// Three rows like the keys under the hand: W; A S D; WALK DUCK JUMP. The two mouse buttons on the right, level with
-// the middle row. Returns the cluster's width; fills keys (kHudKeyCaps of them).
-float HudKeyboardCluster(HudKeyCap keys[kHudKeyCaps]);
-// The cluster's height.
-float HudKeyboardClusterHeight();
+
+struct HudKeysPanelGeometry {
+    float width = 0.f;
+    float height = 0.f;
+    float keyRadius = 0.f;  // the caps' rounded corners
+    // Three rows like the keys under the hand: W; A S D; WALK DUCK JUMP. The two mouse buttons on the right, level
+    // with the middle row.
+    HudKeyCap keys[kHudKeyCaps] = {};
+};
+
+HudKeysPanelGeometry HudKeysPanelLayoutFor();
+
+// Where the keys panel sits until it's first moved, in display pixels: right under the main panel, right edges lined
+// up, or right above it when there's no room below; always on the display.
+HudRect HudDockedKeysPanel(const HudRect& mainPanel, float width, float height, float gap, float displayWidth,
+                           float displayHeight);

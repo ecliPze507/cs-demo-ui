@@ -31,8 +31,6 @@ constexpr float kLanesBottom = 224.f;
 constexpr float kAxisBelowPlot = 12.f;
 constexpr float kShotBelowAxis = 6.f;
 constexpr float kShotRowHeight = 42.f;
-constexpr float kKeyboardBelowShot = 46.f;
-constexpr float kBottomMargin = 5.f;
 
 // The replay buttons: top left, over the graph's left edge, so a stretched graph takes them along to the corner.
 constexpr float kReplayTop = 4.f;
@@ -40,13 +38,16 @@ constexpr float kReplayWidth = 40.f;
 constexpr float kReplayHeight = 20.f;
 constexpr float kReplayGap = 4.f;
 
-// The keyboard cluster.
-constexpr float kKeyHeight = 20.f;
-constexpr float kKeyGap = 3.f;
-constexpr float kLetterWidth = 28.f;
-constexpr float kActionWidth = 42.f;
-constexpr float kMouseWidth = 22.f;
+// The keys panel: caps about the size of CS2's key prompts, letters square-ish and the action keys half as wide again,
+// like the keys under the hand. The padding leaves room for the caps' shadow and the hover outline.
+constexpr float kKeyHeight = 26.f;
+constexpr float kKeyGap = 4.f;
+constexpr float kLetterWidth = 30.f;
+constexpr float kActionWidth = 46.f;
+constexpr float kMouseWidth = 24.f;
 constexpr float kMouseGap = 10.f;
+constexpr float kKeyRadius = 4.f;
+constexpr float kKeysPadding = 6.f;
 
 static float SafeInterval(float tickInterval) {
     return tickInterval > 0.f && tickInterval < 1.f ? tickInterval : kDefaultTickInterval;
@@ -94,9 +95,7 @@ HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options) {
     g.plotBottom = g.lanesBottom;
     g.axisBaseline = g.plotBottom + kAxisBelowPlot;
     g.shotTop = g.axisBaseline + kShotBelowAxis;
-    g.hasKeyboard = options.showsKeyboard;
-    g.keyboardTop = g.shotTop + kKeyboardBelowShot;
-    g.height = g.hasKeyboard ? g.keyboardTop + HudKeyboardClusterHeight() + kBottomMargin : g.shotTop + kShotRowHeight;
+    g.height = g.shotTop + kShotRowHeight;
 
     float replayLeft = g.plotLeft;
     g.replayBack = {replayLeft, kReplayTop, replayLeft + kReplayWidth, kReplayTop + kReplayHeight};
@@ -148,30 +147,51 @@ int HudReplayTargetTick(int tick, float seconds, float tickInterval, int totalTi
     return target < 0 ? 0 : (int)target;
 }
 
-float HudKeyboardCluster(HudKeyCap keys[kHudKeyCaps]) {
-    // From the right: the mouse buttons, a gap, then the three rows, the bottom one widest.
-    float mouseLeft = -(2.f * kMouseWidth + kKeyGap);
-    float blockRight = mouseLeft - kMouseGap;
+HudKeysPanelGeometry HudKeysPanelLayoutFor() {
+    HudKeysPanelGeometry g;
+    // From the left: the three rows, the bottom one widest, the middle one centred over it; a gap; the mouse buttons.
     float bottomWidth = 3.f * kActionWidth + 2.f * kKeyGap;
-    float blockLeft = blockRight - bottomWidth;
     float middleWidth = 3.f * kLetterWidth + 2.f * kKeyGap;
+    float blockLeft = kKeysPadding;
     float middleLeft = blockLeft + (bottomWidth - middleWidth) * 0.5f;
+    float mouseLeft = blockLeft + bottomWidth + kMouseGap;
+    float top = kKeysPadding;
     float rowStep = kKeyHeight + kKeyGap;
 
+    HudKeyCap* keys = g.keys;
     int i = 0;
-    keys[i++] = {"W", kButtonForward, false, middleLeft + kLetterWidth + kKeyGap, 0.f, kLetterWidth, kKeyHeight};
-    keys[i++] = {"A", kButtonMoveLeft, false, middleLeft, rowStep, kLetterWidth, kKeyHeight};
-    keys[i++] = {"S", kButtonBack, false, middleLeft + kLetterWidth + kKeyGap, rowStep, kLetterWidth, kKeyHeight};
-    keys[i++] = {"D", kButtonMoveRight, false, middleLeft + 2.f * (kLetterWidth + kKeyGap), rowStep, kLetterWidth,
+    keys[i++] = {"W", kButtonForward, false, middleLeft + kLetterWidth + kKeyGap, top, kLetterWidth, kKeyHeight};
+    keys[i++] = {"A", kButtonMoveLeft, false, middleLeft, top + rowStep, kLetterWidth, kKeyHeight};
+    keys[i++] = {"S", kButtonBack, false, middleLeft + kLetterWidth + kKeyGap, top + rowStep, kLetterWidth, kKeyHeight};
+    keys[i++] = {"D", kButtonMoveRight, false, middleLeft + 2.f * (kLetterWidth + kKeyGap), top + rowStep,
+                 kLetterWidth, kKeyHeight};
+    keys[i++] = {"WALK", kButtonSpeed, false, blockLeft, top + 2.f * rowStep, kActionWidth, kKeyHeight};
+    keys[i++] = {"DUCK", kButtonDuck, false, blockLeft + kActionWidth + kKeyGap, top + 2.f * rowStep, kActionWidth,
                  kKeyHeight};
-    keys[i++] = {"WALK", kButtonSpeed, false, blockLeft, 2.f * rowStep, kActionWidth, kKeyHeight};
-    keys[i++] = {"DUCK", kButtonDuck, false, blockLeft + kActionWidth + kKeyGap, 2.f * rowStep, kActionWidth,
-                 kKeyHeight};
-    keys[i++] = {"JUMP", kButtonJump, false, blockLeft + 2.f * (kActionWidth + kKeyGap), 2.f * rowStep, kActionWidth,
-                 kKeyHeight};
-    keys[i++] = {"L", kButtonAttack, true, mouseLeft, rowStep, kMouseWidth, kKeyHeight};
-    keys[i++] = {"R", kButtonAttack2, true, mouseLeft + kMouseWidth + kKeyGap, rowStep, kMouseWidth, kKeyHeight};
-    return -blockLeft;
+    keys[i++] = {"JUMP", kButtonJump, false, blockLeft + 2.f * (kActionWidth + kKeyGap), top + 2.f * rowStep,
+                 kActionWidth, kKeyHeight};
+    keys[i++] = {"L", kButtonAttack, true, mouseLeft, top + rowStep, kMouseWidth, kKeyHeight};
+    keys[i++] = {"R", kButtonAttack2, true, mouseLeft + kMouseWidth + kKeyGap, top + rowStep, kMouseWidth, kKeyHeight};
+
+    g.width = mouseLeft + 2.f * kMouseWidth + kKeyGap + kKeysPadding;
+    g.height = top + 3.f * kKeyHeight + 2.f * kKeyGap + kKeysPadding;
+    g.keyRadius = kKeyRadius;
+    return g;
 }
 
-float HudKeyboardClusterHeight() { return 3.f * kKeyHeight + 2.f * kKeyGap; }
+static float Clamp(float value, float low, float high) {
+    // A panel bigger than the display keeps its top left on it.
+    return value > high ? (high > low ? high : low) : (value < low ? low : value);
+}
+
+HudRect HudDockedKeysPanel(const HudRect& mainPanel, float width, float height, float gap, float displayWidth,
+                           float displayHeight) {
+    float x0 = mainPanel.x1 - width;
+    float y0 = mainPanel.y1 + gap;
+    if (y0 + height > displayHeight && mainPanel.y0 - gap - height >= 0.f) {
+        y0 = mainPanel.y0 - gap - height;
+    }
+    x0 = Clamp(x0, 0.f, displayWidth - width);
+    y0 = Clamp(y0, 0.f, displayHeight - height);
+    return {x0, y0, x0 + width, y0 + height};
+}

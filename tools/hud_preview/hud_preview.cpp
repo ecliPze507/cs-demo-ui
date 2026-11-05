@@ -5,10 +5,12 @@
 //               [--at TICK out.png]... [--frames FROM TO dir] [--fps 30] [--timescale 1] [--settle 1]
 //               [--hover] [--scale 1] [--pos 0.98,0.5] [--bench N] [--no-player out.png] [--no-input]
 //               [--keyboard on|off] [--lanes on|off] [--graph-seconds 2..10] [--controls] [--cursor X,Y]
-//               [--active replay_back|replay_forward|lanes_toggle|graph_resize]
+//               [--active replay_back|replay_forward|lanes_toggle|graph_resize] [--keys-pos X,Y] [--keys-hover]
 //
 // --controls draws the panel as it is while the cursor is out (its replay buttons, KEYS toggle and grip); --cursor
 // puts the cursor at that display pixel too, to see what hovering does; --active draws that control pressed.
+// The keys panel is docked under the main panel unless --keys-pos gives it a place (its right middle point, as
+// fractions of the display, like --pos); --keys-hover draws its hover outline. --crop takes both panels.
 //
 // The CSV rows go through the same steps as hud_state.cpp's PublishPanel (history, shot tracker, seeks), at the wall
 // time they were logged (ticks / 64 / timescale), so the panel sees the same sequence of frames it would in game.
@@ -16,6 +18,7 @@
 #include <wincodec.h>
 #include <windows.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -417,6 +420,9 @@ int main(int argc, char** argv) {
     bool isMouseUsable = false;
     float cursorX = -1.f, cursorY = -1.f;
     HudControl activeControl = HudControl::None;
+    bool isKeysPlaced = false;
+    bool isKeysHovered = false;
+    float keysFractionX = 0.98f, keysFractionY = 0.7f;
 
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
@@ -439,6 +445,10 @@ int main(int argc, char** argv) {
         else if (arg == "--lanes") HudSetKeyLanesVisible(next() != "off");
         else if (arg == "--graph-seconds") HudSetGraphSeconds((float)atof(next().c_str()));
         else if (arg == "--controls") isMouseUsable = true;
+        else if (arg == "--keys-pos") {
+            isKeysPlaced = true;
+            sscanf_s(next().c_str(), "%f,%f", &keysFractionX, &keysFractionY);
+        } else if (arg == "--keys-hover") isKeysHovered = true;
         else if (arg == "--cursor") {
             isMouseUsable = true;
             sscanf_s(next().c_str(), "%f,%f", &cursorX, &cursorY);
@@ -496,6 +506,7 @@ int main(int argc, char** argv) {
     io.DisplaySize = ImVec2((float)width, (float)height);
 
     HudPanelLayout layout = {};
+    HudKeysPanelLayout keysLayout = {};
     auto renderFrame = [&](float dt) {
         io.DeltaTime = dt > 0.f ? dt : 1.f / 60.f;
         ImGui_ImplDX11_NewFrame();
@@ -510,6 +521,8 @@ int main(int argc, char** argv) {
         style.cursorY = cursorY;
         style.activeControl = activeControl;
         layout = DrawHudPanel(style, io.DisplaySize);
+        HudKeysPanelStyle keysStyle = {keysFractionX, keysFractionY, !isKeysPlaced, isKeysHovered, scale};
+        keysLayout = DrawHudKeysPanel(keysStyle, layout, io.DisplaySize);
         ImGui::Render();
         const float clear[4] = {0.09f, 0.10f, 0.12f, 1.f};
         renderer.context->OMSetRenderTargets(1, &renderer.targetView, nullptr);
@@ -520,9 +533,18 @@ int main(int argc, char** argv) {
     };
     auto save = [&](const std::string& path) {
         int margin = 28;
-        bool ok = isCropped ? renderer.Save(Wide(path), (int)layout.position.x - margin, (int)layout.position.y - margin,
-                                            (int)(layout.position.x + layout.size.x) + margin,
-                                            (int)(layout.position.y + layout.size.y) + margin)
+        // Both panels, when the keys panel is shown.
+        float x0 = layout.position.x, y0 = layout.position.y;
+        float x1 = layout.position.x + layout.size.x, y1 = layout.position.y + layout.size.y;
+        if (keysLayout.size.x > 0.f) {
+            x0 = (std::min)(x0, keysLayout.position.x);
+            y0 = (std::min)(y0, keysLayout.position.y);
+            x1 = (std::max)(x1, keysLayout.position.x + keysLayout.size.x);
+            y1 = (std::max)(y1, keysLayout.position.y + keysLayout.size.y);
+        }
+        int cropLeft = (std::max)(0, (int)x0 - margin), cropTop = (std::max)(0, (int)y0 - margin);
+        int cropRight = (std::min)(width, (int)x1 + margin), cropBottom = (std::min)(height, (int)y1 + margin);
+        bool ok = isCropped ? renderer.Save(Wide(path), cropLeft, cropTop, cropRight, cropBottom)
                             : renderer.Save(Wide(path), 0, 0, width, height);
         printf("%s %s\n", ok ? "saved" : "FAILED", path.c_str());
     };
