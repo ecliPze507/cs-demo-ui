@@ -54,7 +54,7 @@ std::vector<JournalFile> JournalsFor(const GamePaths& paths, const SessionEnv& e
 }
 
 bool CreateDirectories(const std::wstring& path, std::string* error) {
-    for (size_t slash = path.find(L'\\', 3); ; slash = path.find(L'\\', slash + 1)) {
+    for (size_t slash = path.find(L'\\', 3);; slash = path.find(L'\\', slash + 1)) {
         std::wstring prefix = slash == std::wstring::npos ? path : path.substr(0, slash);
         if (!DirectoryExists(prefix) && !CreateDirectoryW(prefix.c_str(), nullptr) &&
             GetLastError() != ERROR_ALREADY_EXISTS) {
@@ -68,8 +68,8 @@ bool CreateDirectories(const std::wstring& path, std::string* error) {
 }
 
 bool EqualsIgnoreCaseAscii(const std::string& a, const std::string& b) {
-    return a.size() == b.size() && CompareStringOrdinal(Widen(a).c_str(), (int)a.size(), Widen(b).c_str(),
-                                                        (int)b.size(), TRUE) == CSTR_EQUAL;
+    return a.size() == b.size() &&
+           CompareStringOrdinal(Widen(a).c_str(), (int)a.size(), Widen(b).c_str(), (int)b.size(), TRUE) == CSTR_EQUAL;
 }
 
 }  // namespace
@@ -307,8 +307,9 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
             result.matchesOriginal = result.matchesOriginal || file.journal.gameinfoBefore == hash;
         }
         if (!result.matchesOriginal) {
-            env.say("Note: gameinfo.gi differs from before the session, probably from a Steam update meanwhile. "
-                    "Only the cs-demo-ui line was removed.");
+            env.say(
+                "Note: gameinfo.gi differs from before the session, probably from a Steam update meanwhile. "
+                "Only the cs-demo-ui line was removed.");
         }
     }
 

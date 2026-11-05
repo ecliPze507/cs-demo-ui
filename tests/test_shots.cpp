@@ -18,11 +18,11 @@ TEST_CASE("Detector: reloads, switches and jumps aren't shots") {
     detector.Update(100, 5, 0x1234, 3);
     CHECK(detector.Update(101, 5, 0x1234, 30) == 0);  // reload
     CHECK(detector.Update(102, 5, 0x1234, 29) == 1);
-    CHECK(detector.Update(103, 5, 0x9999, 7) == 0);   // another weapon
+    CHECK(detector.Update(103, 5, 0x9999, 7) == 0);  // another weapon
     CHECK(detector.Update(104, 5, 0x9999, 6) == 1);
-    CHECK(detector.Update(105, 6, 0x9999, 5) == 0);   // another player
-    CHECK(detector.Update(140, 6, 0x9999, 4) == 0);   // updates too far apart (a seek)
-    CHECK(detector.Update(120, 6, 0x9999, 3) == 0);   // backwards
+    CHECK(detector.Update(105, 6, 0x9999, 5) == 0);  // another player
+    CHECK(detector.Update(140, 6, 0x9999, 4) == 0);  // updates too far apart (a seek)
+    CHECK(detector.Update(120, 6, 0x9999, 3) == 0);  // backwards
     CHECK(detector.Update(121, 6, 0x9999, 2) == 1);
 }
 

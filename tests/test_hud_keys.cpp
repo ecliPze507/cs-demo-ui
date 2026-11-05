@@ -68,9 +68,7 @@ TEST_CASE("A jump in command numbers makes the keys unknown until a full command
     SUBCASE("forwards, past the allowed gap (a seek ahead)") {
         HudKeysOnCommand(4, 101 + kHudKeysMaxCommandGap + 1, 9500, A, false);
     }
-    SUBCASE("backwards (a seek back)") {
-        HudKeysOnCommand(4, 40, 8000, A, false);
-    }
+    SUBCASE("backwards (a seek back)") { HudKeysOnCommand(4, 40, 8000, A, false); }
     CHECK_FALSE(Known(4, 9001));
     CHECK_FALSE(Known(4, 9500));
     CHECK_FALSE(Known(4, 8000));

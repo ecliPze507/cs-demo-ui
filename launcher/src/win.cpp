@@ -34,9 +34,9 @@ std::string Narrow(const std::wstring& wide) {
 
 std::string ErrorText(DWORD error) {
     wchar_t* buffer = nullptr;
-    DWORD length = FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
-                                      FORMAT_MESSAGE_IGNORE_INSERTS,
-                                  nullptr, error, 0, (LPWSTR)&buffer, 0, nullptr);
+    DWORD length =
+        FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
+                       nullptr, error, 0, (LPWSTR)&buffer, 0, nullptr);
     std::wstring text = length > 0 ? std::wstring(buffer, length) : L"";
     LocalFree(buffer);
     while (!text.empty() && (text.back() == L'\n' || text.back() == L'\r' || text.back() == L'.')) {
@@ -80,8 +80,8 @@ bool ReadFileBytes(const std::wstring& path, std::string* bytes, std::string* er
 
 bool WriteFileAtomic(const std::wstring& path, const std::wstring& tempPath, const std::string& bytes,
                      std::string* error) {
-    HANDLE file = CreateFileW(tempPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL,
-                              nullptr);
+    HANDLE file =
+        CreateFileW(tempPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
         *error = "can't create " + Narrow(tempPath) + ": " + ErrorText(GetLastError());
         return false;
@@ -251,8 +251,7 @@ std::wstring FullPath(const std::wstring& path) {
 bool SamePath(const std::wstring& a, const std::wstring& b) {
     std::wstring fullA = FullPath(a);
     std::wstring fullB = FullPath(b);
-    return CompareStringOrdinal(fullA.c_str(), (int)fullA.size(), fullB.c_str(), (int)fullB.size(), TRUE) ==
-           CSTR_EQUAL;
+    return CompareStringOrdinal(fullA.c_str(), (int)fullA.size(), fullB.c_str(), (int)fullB.size(), TRUE) == CSTR_EQUAL;
 }
 
 std::wstring ExecutableFolder() {
@@ -495,8 +494,7 @@ std::wstring GetEnv(const wchar_t* name) {
 
 bool ReadRegistryString(HKEY root, const wchar_t* subKey, const wchar_t* valueName, std::wstring* value) {
     DWORD size = 0;
-    if (RegGetValueW(root, subKey, valueName, RRF_RT_REG_SZ, nullptr, nullptr, &size) != ERROR_SUCCESS ||
-        size == 0) {
+    if (RegGetValueW(root, subKey, valueName, RRF_RT_REG_SZ, nullptr, nullptr, &size) != ERROR_SUCCESS || size == 0) {
         return false;
     }
     std::wstring buffer(size / sizeof(wchar_t), L'\0');

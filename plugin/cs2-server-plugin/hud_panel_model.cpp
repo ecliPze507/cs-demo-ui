@@ -35,9 +35,7 @@ HudRgba HudZoneColor(float fraction) {
     return HudZoneFor(fraction) == HudSpeedZone::Accurate ? kGreen : HudInaccurateColor(fraction);
 }
 
-HudRgba HudInaccurateColor(float fraction) {
-    return fraction > kHudFullInaccuracyFraction ? kRed : kAmber;
-}
+HudRgba HudInaccurateColor(float fraction) { return fraction > kHudFullInaccuracyFraction ? kRed : kAmber; }
 
 HudLiveState HudLiveStateFor(bool hasPlayer, bool showsThreshold, int isOnGround, float speed, float threshold) {
     if (!hasPlayer) {
@@ -266,7 +264,9 @@ float HudTickClock::Update(int tick, bool isPaused, float timeScale, double nowS
         // during this frame, so an excess beyond it means the clock ran ahead (after a seek, say), not that the tick
         // started earlier. A seek or a skipped tick starts on the tick.
         double carried = demoSecondsInTick_ + demoSeconds - interval;
-        demoSecondsInTick_ = !isNextTick ? interval : carried > 0.0 ? (carried < demoSeconds ? carried : demoSeconds) : 0.0;
+        demoSecondsInTick_ = !isNextTick     ? interval
+                             : carried > 0.0 ? (carried < demoSeconds ? carried : demoSeconds)
+                                             : 0.0;
         hasTick_ = true;
         tick_ = tick;
     } else {

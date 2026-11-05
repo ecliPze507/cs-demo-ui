@@ -63,8 +63,7 @@ bool HudHitDetector::Update(int tick, int pawnIndex, bool isAlive, bool hasModif
         return false;
     }
     bool isNewTick = tick != tick_;
-    if (pawnIndex != pawnIndex_ ||
-        (tick_ != -1 && isNewTick && (tick < tick_ || tick - tick_ > kHudMaxTickJump))) {
+    if (pawnIndex != pawnIndex_ || (tick_ != -1 && isNewTick && (tick < tick_ || tick - tick_ > kHudMaxTickJump))) {
         Reset();
         isNewTick = true;
     }

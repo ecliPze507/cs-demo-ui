@@ -12,12 +12,12 @@ constexpr int kHudPauseStepBackTicks = 32;
 
 // The tick each frame shows: the newest one read, through a pause's step back.
 class HudPauseTick {
-public:
+   public:
     // Once per frame, with the tick read.
     int Update(int tick, bool isPaused, bool isSkipping);
     void Reset() { *this = HudPauseTick(); }
 
-private:
+   private:
     int lastTick_ = -1;
     bool canStepBack_ = false;  // from a paused frame until the tick moves past lastTick_
 };
@@ -30,12 +30,12 @@ private:
 // or picks a slow speed on CS2's speed bar needs nothing. Picking 1x on the speed bar while paused looks the same as
 // the play button from here, so it gets the slow motion back too; 1x picked again while playing stays.
 class HudResumeSpeed {
-public:
+   public:
     // Once per frame. Returns the timescale to set back, or 0 for nothing to do.
     float Update(bool isPaused, float timeScale, bool isSkipping);
     void Reset() { *this = HudResumeSpeed(); }
 
-private:
+   private:
     bool hasFrame_ = false;
     bool wasPaused_ = false;
     float pausedTimeScale_ = 1.f;

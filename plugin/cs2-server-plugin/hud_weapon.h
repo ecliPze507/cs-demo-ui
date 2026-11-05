@@ -57,6 +57,4 @@ int SelectHudWeaponModeIndex(const HudWeaponSpeed& weapon, const HudWeaponModeIn
 
 float GetHudWeaponMaxSpeed(const HudWeaponSpeed& weapon, int modeIndex);
 
-inline float GetHudAccuracyThreshold(float maxSpeed) {
-    return kHudAccuracyThresholdFraction * maxSpeed;
-}
+inline float GetHudAccuracyThreshold(float maxSpeed) { return kHudAccuracyThresholdFraction * maxSpeed; }

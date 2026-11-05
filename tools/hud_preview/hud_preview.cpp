@@ -69,7 +69,7 @@ struct Row {
     bool hasButtons = false;
     int isOnGround = 1;  // -1 unknown
     int shots = 0;
-    int round = -1;  // the game's round counter, when the log has it
+    int round = -1;      // the game's round counter, when the log has it
     bool isHit = false;  // the HUD marked a hit on this tick (hud_hits.h), when the log has it
 };
 
@@ -98,9 +98,9 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
     for (size_t i = 0; i < header.size(); i++) {
         column[header[i]] = i;
     }
-    const char* needed[] = {"demo_tick", "paused", "timescale", "steamid", "pawn", "alive", "speed", "weapon_class",
-                            "weapon_known", "shows_threshold", "max_speed", "threshold", "is_scoped", "buttons",
-                            "buttons_valid", "on_ground", "shots"};
+    const char* needed[] = {"demo_tick", "paused",       "timescale",     "steamid",         "pawn",      "alive",
+                            "speed",     "weapon_class", "weapon_known",  "shows_threshold", "max_speed", "threshold",
+                            "is_scoped", "buttons",      "buttons_valid", "on_ground",       "shots"};
     for (const char* name : needed) {
         if (column.find(name) == column.end()) {
             fprintf(stderr, "%s: no %s column\n", path, name);
@@ -292,8 +292,8 @@ struct Renderer {
         IWICBitmapDecoder* decoder = nullptr;
         IWICBitmapFrameDecode* source = nullptr;
         IWICFormatConverter* converter = nullptr;
-        bool ok = SUCCEEDED(factory->CreateDecoderFromFilename(path, nullptr, GENERIC_READ, WICDecodeMetadataCacheOnLoad,
-                                                               &decoder)) &&
+        bool ok = SUCCEEDED(factory->CreateDecoderFromFilename(path, nullptr, GENERIC_READ,
+                                                               WICDecodeMetadataCacheOnLoad, &decoder)) &&
                   SUCCEEDED(decoder->GetFrame(0, &source)) && SUCCEEDED(factory->CreateFormatConverter(&converter)) &&
                   SUCCEEDED(converter->Initialize(source, GUID_WICPixelFormat32bppRGBA, WICBitmapDitherTypeNone,
                                                   nullptr, 0.0, WICBitmapPaletteTypeCustom));
@@ -427,28 +427,47 @@ int main(int argc, char** argv) {
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
         auto next = [&]() -> std::string { return i + 1 < argc ? argv[++i] : ""; };
-        if (arg == "--game") game = next();
-        else if (arg == "--csv") csv = next();
-        else if (arg == "--backdrop") backdropPath = next();
-        else if (arg == "--size") sscanf_s(next().c_str(), "%dx%d", &width, &height);
-        else if (arg == "--crop") isCropped = true;
-        else if (arg == "--hover") isHovered = true;
-        else if (arg == "--scale") scale = (float)atof(next().c_str());
-        else if (arg == "--pos") sscanf_s(next().c_str(), "%f,%f", &fractionX, &fractionY);
-        else if (arg == "--fps") fps = (float)atof(next().c_str());
-        else if (arg == "--timescale") playbackScale = (float)atof(next().c_str());
-        else if (arg == "--settle") settle = (float)atof(next().c_str());
-        else if (arg == "--bench") bench = atoi(next().c_str());
-        else if (arg == "--no-player") noPlayerPath = next();
-        else if (arg == "--no-input") isInputHidden = true;
-        else if (arg == "--keyboard") HudSetKeyboardVisible(next() != "off");
-        else if (arg == "--lanes") HudSetKeyLanesVisible(next() != "off");
-        else if (arg == "--graph-seconds") HudSetGraphSeconds((float)atof(next().c_str()));
-        else if (arg == "--controls") isMouseUsable = true;
+        if (arg == "--game")
+            game = next();
+        else if (arg == "--csv")
+            csv = next();
+        else if (arg == "--backdrop")
+            backdropPath = next();
+        else if (arg == "--size")
+            sscanf_s(next().c_str(), "%dx%d", &width, &height);
+        else if (arg == "--crop")
+            isCropped = true;
+        else if (arg == "--hover")
+            isHovered = true;
+        else if (arg == "--scale")
+            scale = (float)atof(next().c_str());
+        else if (arg == "--pos")
+            sscanf_s(next().c_str(), "%f,%f", &fractionX, &fractionY);
+        else if (arg == "--fps")
+            fps = (float)atof(next().c_str());
+        else if (arg == "--timescale")
+            playbackScale = (float)atof(next().c_str());
+        else if (arg == "--settle")
+            settle = (float)atof(next().c_str());
+        else if (arg == "--bench")
+            bench = atoi(next().c_str());
+        else if (arg == "--no-player")
+            noPlayerPath = next();
+        else if (arg == "--no-input")
+            isInputHidden = true;
+        else if (arg == "--keyboard")
+            HudSetKeyboardVisible(next() != "off");
+        else if (arg == "--lanes")
+            HudSetKeyLanesVisible(next() != "off");
+        else if (arg == "--graph-seconds")
+            HudSetGraphSeconds((float)atof(next().c_str()));
+        else if (arg == "--controls")
+            isMouseUsable = true;
         else if (arg == "--keys-pos") {
             isKeysPlaced = true;
             sscanf_s(next().c_str(), "%f,%f", &keysFractionX, &keysFractionY);
-        } else if (arg == "--keys-hover") isKeysHovered = true;
+        } else if (arg == "--keys-hover")
+            isKeysHovered = true;
         else if (arg == "--cursor") {
             isMouseUsable = true;
             sscanf_s(next().c_str(), "%f,%f", &cursorX, &cursorY);
@@ -458,8 +477,7 @@ int main(int argc, char** argv) {
                                        HudControl::GraphResize}) {
                 if (name == HudControlName(control)) activeControl = control;
             }
-        }
-        else if (arg == "--at") {
+        } else if (arg == "--at") {
             Shot shot;
             shot.tick = atoi(next().c_str());
             shot.path = next();

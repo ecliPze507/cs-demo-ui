@@ -38,7 +38,7 @@ struct HudSnapshot {
 
     int weaponDefinitionIndex = -1;
     const char* weaponClassName = nullptr;  // from the table, or the entity's designer name
-    bool isWeaponKnown = false;              // found in the generated table
+    bool isWeaponKnown = false;             // found in the generated table
     HudWeaponCategory weaponCategory = HudWeaponCategory::Other;
     int weaponMode = -1;
     int isScoped = -1;  // -1 unknown
@@ -49,17 +49,17 @@ struct HudSnapshot {
     bool hasAccuracyPenalty = false;
     float accuracyPenalty = 0.f;
     bool hasVelocityModifier = false;
-    float velocityModifier = 0.f;  // as the last network update left it, when it was for this pawn (hud_hits.h)
+    float velocityModifier = 0.f;   // as the last network update left it, when it was for this pawn (hud_hits.h)
     int velocityModifierTick = -1;  // the tick of that reading's state (its simulation time), -1 unknown
-    bool isHit = false;            // it dropped on this tick: the player was hit (HudHitDetector)
+    bool isHit = false;             // it dropped on this tick: the player was hit (HudHitDetector)
 
     uint64_t buttons = 0;
     bool hasButtons = false;  // buttons is real input, not a default 0 (see hud_keys.h)
     int keysTick = -1;        // the server tick whose keys buttons holds, -1 when the tick on screen isn't known
 
-    int isOnGround = -1;  // m_hGroundEntity set; -1 unknown
-    int shots = 0;        // shots seen since the previous frame (hud_shots.h)
-    HudShotLimit shotLimit;  // what this tick's shots are judged by: the limit of the tick before (hud_shots.h)
+    int isOnGround = -1;      // m_hGroundEntity set; -1 unknown
+    int shots = 0;            // shots seen since the previous frame (hud_shots.h)
+    HudShotLimit shotLimit;   // what this tick's shots are judged by: the limit of the tick before (hud_shots.h)
     char shotList[128] = {};  // the shots the panel took this frame, "tick:verdict " each, for the logs (G15)
 
     // What the panel shows after this frame, for the logs (filled by the panel update, measurement spec G3, G4).
@@ -68,11 +68,11 @@ struct HudSnapshot {
     // Accurate: ticks it had been accurate (-1 since before tracking). Else: ticks until accurate, kHudTimingPending
     // or kHudKeptMoving.
     int timingTicks = -1;
-    char timingText[48] = {};  // HudFormatShotTiming, as drawn
+    char timingText[48] = {};         // HudFormatShotTiming, as drawn
     bool isBurstStopFromHit = false;  // the shot row's accurate shot: the stop was a hit's ("tagged")
-    float previousSpeed = 0.f;  // slow motion: the speed of the tick before
-    float tickFraction = 1.f;   // and how far playback is from it to this tick (HudTickClock)
-    float drawnSpeed = 0.f;     // HudDrawnSpeed: the number, word, distance and bar
+    float previousSpeed = 0.f;        // slow motion: the speed of the tick before
+    float tickFraction = 1.f;         // and how far playback is from it to this tick (HudTickClock)
+    float drawnSpeed = 0.f;           // HudDrawnSpeed: the number, word, distance and bar
     HudLiveState liveState = HudLiveState::NoPlayer;
     char distanceText[48] = {};
     // The game's round counter (m_nRoundStartCount), -1 unknown, and the first-shot counts shown (G12).

@@ -209,8 +209,8 @@ int Restore(const GamePaths& paths, const SessionEnv& env, int lockWaitSeconds) 
     CleanupResult result = CleanUpGameFolder(paths, env, lockWaitSeconds);
     if (result.dllLocked) {
         std::vector<ProcessInfo> hung = Cs2ProcessesFrom(paths);
-        if (!hung.empty() &&
-            Confirm("CS2 (process " + std::to_string(hung[0].pid) + ") is still running and holds the plugin. End it?")) {
+        if (!hung.empty() && Confirm("CS2 (process " + std::to_string(hung[0].pid) +
+                                     ") is still running and holds the plugin. End it?")) {
             for (const ProcessInfo& process : hung) {
                 EndProcess(process.pid);
             }
@@ -287,13 +287,15 @@ bool CheckCanStart(const GamePaths& paths, const std::wstring& demo, std::string
     }
     std::vector<ProcessInfo> antiCheat = FindProcesses({L"faceitservice.exe", L"faceit.exe", L"eseaclient.exe"});
     if (!antiCheat.empty()) {
-        *reason = Narrow(antiCheat[0].name) + " is running. Close FACEIT or ESEA first: their anti-cheat blocks "
+        *reason = Narrow(antiCheat[0].name) +
+                  " is running. Close FACEIT or ESEA first: their anti-cheat blocks "
                   "CS2 plugins.";
         return false;
     }
     if (HasCsdmInstall(paths)) {
-        *reason = "CS Demo Manager's plugin is installed in this CS2 folder (gameinfo.gi has a \"Game csgo/csdm\" "
-                  "line). Close CS2 from CS Demo Manager so it removes it, then try again.";
+        *reason =
+            "CS Demo Manager's plugin is installed in this CS2 folder (gameinfo.gi has a \"Game csgo/csdm\" "
+            "line). Close CS2 from CS Demo Manager so it removes it, then try again.";
         return false;
     }
     return true;
@@ -397,8 +399,8 @@ HistoryJob StartHistory(const std::wstring& demo, const std::wstring& localAppDa
         Say("Graph history: " + Narrow(name) + ", read in an earlier session.");
         return job;
     }
-    std::wstring commandLine = QuoteArgument(tool, true) + L" -demo " + QuoteArgument(demo, true) + L" -out " +
-                               QuoteArgument(job.file, true);
+    std::wstring commandLine =
+        QuoteArgument(tool, true) + L" -demo " + QuoteArgument(demo, true) + L" -out " + QuoteArgument(job.file, true);
     PROCESS_INFORMATION process = {};
     // Below normal priority, so CS2 loads as fast as without it.
     if (!StartVerifiedProcess(tool, HUD_HISTORY_SHA256, commandLine, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,

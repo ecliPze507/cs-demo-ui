@@ -29,10 +29,10 @@ struct HudTrackerCall {
     bool hasThreshold = false;  // Update
     int8_t isOnGround = -1;     // Update
     int shots = 0;
-    HudShotLimit shotLimit;                              // Update
-    bool isHit = false;                                  // Update: the player was hit on this tick (hud_hits.h)
+    HudShotLimit shotLimit;                             // Update
+    bool isHit = false;                                 // Update: the player was hit on this tick (hud_hits.h)
     HudShotVerdict verdict = HudShotVerdict::Accurate;  // AddShot
-    bool isTickRead = true;                              // AddShot
+    bool isTickRead = true;                             // AddShot
 };
 
 // The calls one tick can hold. A tick has one Update with an effect (later ones on the same tick without shots change
@@ -72,7 +72,7 @@ constexpr int kHudRetainedTicks = 2048;
 
 // What the panel took live, one record per tick (the newest player shown on it), kept across seeks.
 class HudRetention {
-public:
+   public:
     HudRetention();
     // The record of this tick for this pass: the kept one when it's this pass's, else a fresh one in its place.
     HudTickRecord& Live(int tick, uint64_t player, int pawnIndex, uint32_t pass);
@@ -82,13 +82,14 @@ public:
     int Capacity() const { return (int)slots_.size(); }
     const HudTickRecord& Slot(int i) const { return slots_[(size_t)i]; }
 
-private:
+   private:
     std::vector<HudTickRecord> slots_;
 };
 
 // The record a live frame would have made from the file's state of a tick: speed, limit, colours, verdicts by the
 // HUD's own rules. previousLimit: the tick before's limit, for the shots (nullptr: none, the tick's own).
-HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player, const HudShotLimit* previousLimit);
+HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player,
+                                const HudShotLimit* previousLimit);
 
 // The file's speed of a tick, as the speed tracker works it out from the networked velocity.
 float HudFileSpeed(const HudFileRecord& file);

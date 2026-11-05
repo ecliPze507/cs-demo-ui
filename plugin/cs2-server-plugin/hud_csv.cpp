@@ -105,9 +105,7 @@ static bool OpenFile() {
     return true;
 }
 
-bool HudCsvIsEnabled() {
-    return isEnabled;
-}
+bool HudCsvIsEnabled() { return isEnabled; }
 
 void HudCsvOnFrameStart() {
     if (!hasCheckedEnvironment) {
@@ -136,9 +134,7 @@ static void WriteOptionalFloatTo(FILE* to, bool has, float value) {
     }
 }
 
-static void WriteOptionalFloat(bool has, float value) {
-    WriteOptionalFloatTo(file, has, value);
-}
+static void WriteOptionalFloat(bool has, float value) { WriteOptionalFloatTo(file, has, value); }
 
 void HudCsvWriteRow(const HudSnapshot& s) {
     if (!isEnabled || !s.isValid) {
@@ -165,9 +161,11 @@ void HudCsvWriteRow(const HudSnapshot& s) {
     WriteVector(s.hasAbsVelocity, s.absVelocity);
     WriteOptionalFloat(s.velocity.networkedSpeed >= 0.f, s.velocity.networkedSpeed);
     WriteOptionalFloat(s.velocity.deltaSpeed >= 0.f, s.velocity.deltaSpeed);
-    fprintf(file, ",%.3f,%s,%d", s.velocity.speed, HudSpeedSourceName(s.velocity.source), s.velocity.isNetworkedTrusted);
-    fprintf(file, ",%d,%s,%d,%s,%d,%d,%d", s.weaponDefinitionIndex, s.weaponClassName != nullptr ? s.weaponClassName : "",
-            s.isWeaponKnown, HudWeaponCategoryName(s.weaponCategory), s.weaponMode, s.isScoped, s.modeIndex);
+    fprintf(file, ",%.3f,%s,%d", s.velocity.speed, HudSpeedSourceName(s.velocity.source),
+            s.velocity.isNetworkedTrusted);
+    fprintf(file, ",%d,%s,%d,%s,%d,%d,%d", s.weaponDefinitionIndex,
+            s.weaponClassName != nullptr ? s.weaponClassName : "", s.isWeaponKnown,
+            HudWeaponCategoryName(s.weaponCategory), s.weaponMode, s.isScoped, s.modeIndex);
     WriteOptionalFloat(s.isWeaponKnown, s.maxSpeed);
     WriteOptionalFloat(s.isWeaponKnown, s.threshold);
     // moving: over the threshold and its slack; a borderline speed is neither (live_state says which).
@@ -222,9 +220,10 @@ void HudCsvWriteFrameRow(const HudSnapshot& s) {
             Log("HUD CSV: %s can't be opened", kFramesFileName);
             return;
         }
-        fputs("demo_tick,paused,timescale,steamid,tick_fraction,previous_speed,speed,drawn_speed,threshold,"
-              "shows_threshold,on_ground,live_state,distance_text\n",
-              framesFile);
+        fputs(
+            "demo_tick,paused,timescale,steamid,tick_fraction,previous_speed,speed,drawn_speed,threshold,"
+            "shows_threshold,on_ground,live_state,distance_text\n",
+            framesFile);
         Log("HUD CSV: writing %s", kFramesFileName);
     }
 
@@ -249,9 +248,10 @@ void HudCsvWriteShotRow(const HudShotRow& row) {
             Log("HUD CSV: %s can't be opened", kShotsFileName);
             return;
         }
-        fputs("demo_tick,steamid,round,shots,speed,threshold,on_ground,verdict,source,record,last_shot_time,sim_time,"
-              "tick_read\n",
-              shotsFile);
+        fputs(
+            "demo_tick,steamid,round,shots,speed,threshold,on_ground,verdict,source,record,last_shot_time,sim_time,"
+            "tick_read\n",
+            shotsFile);
         Log("HUD CSV: writing %s", kShotsFileName);
     }
     fprintf(shotsFile, "%d,%llu,%d,%d", row.tick, (unsigned long long)row.steamId, row.round, row.shots);
@@ -292,9 +292,10 @@ bool HudCsvIsProbing(int tick) {
             Log("HUD CSV: %s can't be opened", kProbeFileName);
             return false;
         }
-        fputs("demo_tick,steamid,pawn,x,y,z,server_vx,server_vy,server_vz,interp_frame,weapon_class,weapon_mode,"
-              "is_scoped,sim_time,buttons,buttons_valid\n",
-              probeFile);
+        fputs(
+            "demo_tick,steamid,pawn,x,y,z,server_vx,server_vy,server_vz,interp_frame,weapon_class,weapon_mode,"
+            "is_scoped,sim_time,buttons,buttons_valid\n",
+            probeFile);
         Log("HUD CSV: writing %s", kProbeFileName);
     }
 
@@ -314,8 +315,8 @@ void HudCsvWriteProbeRow(const HudProbeRow& row) {
     } else {
         fputs(",,,", probeFile);
     }
-    fprintf(probeFile, ",%d,%s,%d,%d", row.interpolationFrame, row.weaponClassName != nullptr ? row.weaponClassName : "",
-            row.weaponMode, row.isScoped);
+    fprintf(probeFile, ",%d,%s,%d,%d", row.interpolationFrame,
+            row.weaponClassName != nullptr ? row.weaponClassName : "", row.weaponMode, row.isScoped);
     if (row.hasSimulationTime) {
         fprintf(probeFile, ",%.4f", row.simulationTime);
     } else {
@@ -365,9 +366,10 @@ void HudCsvWriteGraphDump(const char* reason, int frameTick, uint64_t steamId, c
             Log("HUD CSV: %s can't be opened", kGraphFileName);
             return;
         }
-        fputs("dump,reason,frame_tick,steamid,kind,tick,speed,fraction,has_zone,has_buttons,on_ground,buttons,accuracy,"
-              "drawn,verdict,threshold,burst_shots,accurate_before,until_accurate,tick_read,hit,by_hit\n",
-              graphFile);
+        fputs(
+            "dump,reason,frame_tick,steamid,kind,tick,speed,fraction,has_zone,has_buttons,on_ground,buttons,accuracy,"
+            "drawn,verdict,threshold,burst_shots,accurate_before,until_accurate,tick_read,hit,by_hit\n",
+            graphFile);
         Log("HUD CSV: writing %s", kGraphFileName);
     }
 
@@ -389,8 +391,8 @@ void HudCsvWriteGraphDump(const char* reason, int frameTick, uint64_t steamId, c
     }
     for (int i = 0; i < tracker.MarkerCount(); i++) {
         const HudShotMarker& marker = tracker.Marker(i);
-        fprintf(graphFile, "%d,%s,%d,%llu,marker,%d,%.9g,,,,,,,,%s,,,,,,,\n", dump, reason, frameTick, player, marker.tick,
-                marker.speed, HudShotVerdictName(marker.verdict));
+        fprintf(graphFile, "%d,%s,%d,%llu,marker,%d,%.9g,,,,,,,,%s,,,,,,,\n", dump, reason, frameTick, player,
+                marker.tick, marker.speed, HudShotVerdictName(marker.verdict));
     }
     const HudShotSummary& summary = tracker.Summary();
     if (summary.hasShot) {

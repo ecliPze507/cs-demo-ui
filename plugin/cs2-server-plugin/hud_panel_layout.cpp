@@ -163,12 +163,12 @@ HudKeysPanelGeometry HudKeysPanelLayoutFor() {
     keys[i++] = {"W", kButtonForward, false, middleLeft + kLetterWidth + kKeyGap, top, kLetterWidth, kKeyHeight};
     keys[i++] = {"A", kButtonMoveLeft, false, middleLeft, top + rowStep, kLetterWidth, kKeyHeight};
     keys[i++] = {"S", kButtonBack, false, middleLeft + kLetterWidth + kKeyGap, top + rowStep, kLetterWidth, kKeyHeight};
-    keys[i++] = {"D", kButtonMoveRight, false, middleLeft + 2.f * (kLetterWidth + kKeyGap), top + rowStep,
-                 kLetterWidth, kKeyHeight};
+    keys[i++] = {"D",           kButtonMoveRight, false,     middleLeft + 2.f * (kLetterWidth + kKeyGap),
+                 top + rowStep, kLetterWidth,     kKeyHeight};
     keys[i++] = {"WALK", kButtonSpeed, false, blockLeft, top + 2.f * rowStep, kActionWidth, kKeyHeight};
-    keys[i++] = {"DUCK", kButtonDuck, false, blockLeft + kActionWidth + kKeyGap, top + 2.f * rowStep, kActionWidth,
-                 kKeyHeight};
-    keys[i++] = {"JUMP", kButtonJump, false, blockLeft + 2.f * (kActionWidth + kKeyGap), top + 2.f * rowStep,
+    keys[i++] = {"DUCK",       kButtonDuck, false, blockLeft + kActionWidth + kKeyGap, top + 2.f * rowStep,
+                 kActionWidth, kKeyHeight};
+    keys[i++] = {"JUMP",       kButtonJump, false, blockLeft + 2.f * (kActionWidth + kKeyGap), top + 2.f * rowStep,
                  kActionWidth, kKeyHeight};
     keys[i++] = {"L", kButtonAttack, true, mouseLeft, top + rowStep, kMouseWidth, kKeyHeight};
     keys[i++] = {"R", kButtonAttack2, true, mouseLeft + kMouseWidth + kKeyGap, top + rowStep, kMouseWidth, kKeyHeight};

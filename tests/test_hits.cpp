@@ -2,9 +2,9 @@
 
 #include <string>
 
-#include "hud_hits.h"
 #include "hud_history_file.h"
 #include "hud_history_store.h"
+#include "hud_hits.h"
 #include "hud_panel_model.h"
 #include "hud_shots.h"
 
@@ -29,15 +29,13 @@ TEST_CASE("Hits: a drop of the velocity modifier is a hit, recovery isn't") {
 TEST_CASE("Hits: TrueView's states ahead and back are one hit, on the hit's tick") {
     auto at = [](int state) { return state < 195502 ? 1.f : 0.272096f + 0.00625f * (float)(state - 195502); };
     // demo tick -> the state tick of the HUD's reading on its first frame
-    const int states[][2] = {{195500, 195500}, {195501, 195501}, {195502, 195501}, {195503, 195505},
-                             {195504, 195503}, {195505, 195507}, {195506, 195505}, {195507, 195506},
-                             {195508, 195509}, {195509, 195508}, {195510, 195511}, {195511, 195510},
-                             {195512, 195511}, {195513, 195512}, {195514, 195516}, {195515, 195514},
-                             {195516, 195515}, {195517, 195518}, {195518, 195517}, {195519, 195518},
-                             {195520, 195519}, {195521, 195523}, {195522, 195521}, {195523, 195522},
-                             {195524, 195526}, {195525, 195524}, {195526, 195525}, {195527, 195528},
-                             {195528, 195527}, {195529, 195531}, {195530, 195529}, {195531, 195530},
-                             {195532, 195533}, {195533, 195532}};
+    const int states[][2] = {{195500, 195500}, {195501, 195501}, {195502, 195501}, {195503, 195505}, {195504, 195503},
+                             {195505, 195507}, {195506, 195505}, {195507, 195506}, {195508, 195509}, {195509, 195508},
+                             {195510, 195511}, {195511, 195510}, {195512, 195511}, {195513, 195512}, {195514, 195516},
+                             {195515, 195514}, {195516, 195515}, {195517, 195518}, {195518, 195517}, {195519, 195518},
+                             {195520, 195519}, {195521, 195523}, {195522, 195521}, {195523, 195522}, {195524, 195526},
+                             {195525, 195524}, {195526, 195525}, {195527, 195528}, {195528, 195527}, {195529, 195531},
+                             {195530, 195529}, {195531, 195530}, {195532, 195533}, {195533, 195532}};
     HudHitDetector detector;
     std::string hits;
     for (const auto& s : states) {
@@ -83,7 +81,7 @@ TEST_CASE("Hits: a tick read again keeps its first answer") {
 TEST_CASE("Hits: another pawn, a death, a seek or no reading start over without a hit") {
     HudHitDetector detector;
     detector.Update(100, 7, true, true, 1.f);
-    CHECK_FALSE(detector.Update(101, 8, true, true, 0.3f));  // another pawn: its first reading
+    CHECK_FALSE(detector.Update(101, 8, true, true, 0.3f));   // another pawn: its first reading
     CHECK_FALSE(detector.Update(102, 8, false, true, 0.2f));  // dead
     CHECK_FALSE(detector.Update(103, 8, true, true, 0.1f));   // alive again: a baseline
     CHECK_FALSE(detector.Update(90, 8, true, true, 0.05f));   // back (a seek)

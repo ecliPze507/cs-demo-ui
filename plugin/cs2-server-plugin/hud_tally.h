@@ -47,14 +47,14 @@ enum class HudTallyRecord : uint8_t {
 constexpr int kHudLeadValues = 16;
 
 class HudSteadyLead {
-public:
+   public:
     void Add(int lead);
     bool Has() const { return count_ > 0; }
     int Value() const { return value_; }
     // Another demo.
     void Clear() { count_ = 0; }
 
-private:
+   private:
     struct Entry {
         int lead;
         int frames;
@@ -65,10 +65,11 @@ private:
 };
 
 class HudFirstShotTally {
-public:
+   public:
     // One player's shot, or several on one tick (only a burst's first matters), on the demo's tick counter: the shot's
-    // own tick through the steady lead (HudSteadyLead). round: the game's round counter, -1 unknown. isWatched: from the shot row (the spectated player, the panel's own
-    // verdict), which replaces a background reading of the same shot; a background reading replaces nothing.
+    // own tick through the steady lead (HudSteadyLead). round: the game's round counter, -1 unknown. isWatched: from
+    // the shot row (the spectated player, the panel's own verdict), which replaces a background reading of the same
+    // shot; a background reading replaces nothing.
     HudTallyRecord Record(uint64_t player, int tick, int round, HudShotVerdict verdict, bool isWatched);
     // Once per frame while the demo plays, not fast-forwarding: the tick and round on screen. The ticks since the
     // previous call count as watched when they follow on (no seek), and a change of round between the two calls is
@@ -83,7 +84,7 @@ public:
     // Every tick from `from` to `to` was watched.
     bool IsWatched(int from, int to) const;
 
-private:
+   private:
     struct Shot {
         int tick;
         int round;

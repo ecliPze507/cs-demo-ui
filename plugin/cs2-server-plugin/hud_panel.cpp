@@ -144,7 +144,7 @@ struct TextStyle {
 
 // Draws text on a baseline, like the rest of CS2's HUD lines up its numbers. Returns its width.
 static float DrawLabel(ImDrawList* drawList, const TextStyle& style, float x, float baseline, ImU32 color,
-                      const char* text, Align align, float s) {
+                       const char* text, Align align, float s) {
     float width = TextWidth(style.font, style.size, text, style.tracking);
     float left = align == Align::Right ? x - width : (align == Align::Center ? x - width * 0.5f : x);
     float top = baseline - style.font->GetFontBaked(style.size)->Ascent;
@@ -335,8 +335,8 @@ static int AccurateTickOf(const HudShotSummary& shot) {
 // --- Layout -----------------------------------------------------------------------------------------------------
 
 struct Geometry {
-    ImVec2 origin;  // the panel's top left
-    float s;        // scale
+    ImVec2 origin;       // the panel's top left
+    float s;             // scale
     HudPanelGeometry p;  // the parts, in 1080p units from the top left (hud_panel_layout.h)
     float X(float x) const { return origin.x + x * s; }
     float Y(float y) const { return origin.y + y * s; }
@@ -350,8 +350,8 @@ struct Lane {
     const char* label;
 };
 static const Lane lanes[6] = {
-    {BUTTON_FORWARD, "W"},   {BUTTON_MOVE_LEFT, "A"}, {BUTTON_BACK, "S"},
-    {BUTTON_MOVE_RIGHT, "D"}, {BUTTON_SPEED, "WALK"}, {BUTTON_DUCK, "DUCK"},
+    {BUTTON_FORWARD, "W"},    {BUTTON_MOVE_LEFT, "A"}, {BUTTON_BACK, "S"},
+    {BUTTON_MOVE_RIGHT, "D"}, {BUTTON_SPEED, "WALK"},  {BUTTON_DUCK, "DUCK"},
 };
 
 // --- Parts ------------------------------------------------------------------------------------------------------
@@ -372,7 +372,7 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
                  frame.isScoped ? "scoped  \xC2\xB7  " : "", HudShownUnits(frame.threshold));
     }
     DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 0.5f * s, true}, g.X(g.p.right), g.Y(14.f), Col(kInk, kMuted),
-             header, Align::Right, s);
+              header, Align::Right, s);
     if (state == LiveState::NoPlayer) {
         return;
     }
@@ -380,10 +380,10 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
     char speed[16];
     snprintf(speed, sizeof(speed), "%d", HudShownUnits(frame.speed));
     float numberRight = g.X(g.p.right - 30.f);
-    float numberWidth =
-        DrawLabel(drawList, {HudBoldFont(), 60.f * s, 0.f, true}, numberRight, g.Y(62.f), Col(color), speed, Align::Right, s);
+    float numberWidth = DrawLabel(drawList, {HudBoldFont(), 60.f * s, 0.f, true}, numberRight, g.Y(62.f), Col(color),
+                                  speed, Align::Right, s);
     DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 1.f * s, true}, g.X(g.p.right), g.Y(62.f), Col(kInk, kMuted),
-             "U/S", Align::Right, s);
+              "U/S", Align::Right, s);
 
     float wordRight = numberRight - numberWidth - 14.f * s;
     const char* word = state == LiveState::Accurate     ? "ACCURATE"
@@ -393,8 +393,8 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
                        : state == LiveState::Borderline ? "AT LIMIT"
                                                         : "SPEED";
     ImU32 wordColor = state == LiveState::NoLimit ? Col(kInk, kMuted) : Col(color);
-    float wordWidth =
-        DrawLabel(drawList, {HudBoldFont(), 17.f * s, 2.f * s, true}, wordRight, g.Y(40.f), wordColor, word, Align::Right, s);
+    float wordWidth = DrawLabel(drawList, {HudBoldFont(), 17.f * s, 2.f * s, true}, wordRight, g.Y(40.f), wordColor,
+                                word, Align::Right, s);
     if (state != LiveState::NoLimit) {
         Icon icon = state == LiveState::Accurate     ? Icon::Check
                     : state == LiveState::InAir      ? Icon::Up
@@ -409,7 +409,7 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
     char distance[48];
     HudFormatLimitDistance(state, frame.speed, frame.threshold, distance, sizeof(distance));
     DrawLabel(drawList, {HudSemiBoldFont(), 14.f * s, 0.5f * s, true}, wordRight, g.Y(61.f), Col(kInk), distance,
-             Align::Right, s);
+              Align::Right, s);
 }
 
 // 2: speed as a fraction of the max speed, the limit marked.
@@ -431,7 +431,7 @@ static void DrawBar(ImDrawList* drawList, const HudPanelFrame& frame, const Geom
     char limit[16];
     snprintf(limit, sizeof(limit), "%d", HudShownUnits(frame.threshold));
     DrawLabel(drawList, {HudSemiBoldFont(), 11.f * s, 0.5f * s, true}, limitX, y + 19.f * s, Col(kInk, kMuted), limit,
-             Align::Center, s);
+              Align::Center, s);
 }
 
 // 3: the last 2 to 10 seconds (hud_graph_seconds), newest at the right edge: speed over the limit line, shots on the
@@ -465,7 +465,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
             float halfWidth = TextWidth(axis.font, axis.size, label, axis.tracking) * 0.5f;
             bool isAtEdge = x - halfWidth < x0;
             DrawLabel(drawList, axis, isAtEdge ? x0 : x, axisBaseline, Col(kInk, kFaint), label,
-                     isAtEdge ? Align::Left : Align::Center, s);
+                      isAtEdge ? Align::Left : Align::Center, s);
         } else if (second == lastSecond) {
             DrawLabel(drawList, axis, x0, axisBaseline, Col(kInk, kFaint), label, Align::Left, s);
         }
@@ -485,8 +485,8 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     bool hasKeys = frame.hasPlayer && frame.hasInputData;
     for (int i = 0; p.hasLanes && i < 6; i++) {
         float y = lanesTop + i * laneHeight;
-        drawList->AddRectFilled(ImVec2(x0, y + laneHeight * 0.5f - 0.5f * s), ImVec2(x1, y + laneHeight * 0.5f + 0.5f * s),
-                                Col(kInk, kGhost));
+        drawList->AddRectFilled(ImVec2(x0, y + laneHeight * 0.5f - 0.5f * s),
+                                ImVec2(x1, y + laneHeight * 0.5f + 0.5f * s), Col(kInk, kGhost));
         bool isHeld = hasKeys && (frame.buttons & lanes[i].bit) != 0;
         TextStyle style = {HudBoldFont(), (lanes[i].label[1] != '\0' ? 9.f : 10.5f) * s, 0.6f * s, !isHeld};
         float labelRight = x0 - 7.f * s;
@@ -497,7 +497,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
                                     ImVec2(labelRight + 4.f * s, y + laneHeight - 0.5f * s), Col(kInk));
         }
         DrawLabel(drawList, style, labelRight, baseline, isHeld ? Col(kKeyText) : Col(kInk, kFaint), lanes[i].label,
-                 Align::Right, s);
+                  Align::Right, s);
     }
 
     if (!frame.hasPlayer || frame.history.IsEmpty()) {
@@ -520,8 +520,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     // tick.
     const HudShotSummary& shot = frame.shots.Summary();
     int accurateTick = shot.hasShot ? AccurateTickOf(shot) : -1;
-    if (accurateTick >= 0 && newest - shot.tick < window && newest - accurateTick < window &&
-        accurateTick <= newest) {
+    if (accurateTick >= 0 && newest - shot.tick < window && newest - accurateTick < window && accurateTick <= newest) {
         float a = xForTick(shot.tick < accurateTick ? shot.tick : accurateTick);
         float b = xForTick(shot.tick < accurateTick ? accurateTick : shot.tick);
         if (b - a < 3.f * s) {
@@ -593,16 +592,16 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
                     if (to - from < 2.f * s) {
                         to = from + 2.f * s;
                     }
-                    drawList->AddRectFilled(ImVec2(from, y + 1.5f * s), ImVec2(to < x1 ? to : x1, y + laneHeight - 1.5f * s),
-                                            Col(kInk, 0.82f));
+                    drawList->AddRectFilled(ImVec2(from, y + 1.5f * s),
+                                            ImVec2(to < x1 ? to : x1, y + laneHeight - 1.5f * s), Col(kInk, 0.82f));
                     runStart = -1;
                 }
             }
         }
     } else if (p.hasLanes) {
         DrawLabel(drawList, {HudSemiBoldFont(), 12.f * s, 0.3f * s, true}, (x0 + x1) * 0.5f,
-                 (lanesTop + lanesBottom) * 0.5f + 4.f * s, Col(kInk, kMuted), "no key data in this demo",
-                 Align::Center, s);
+                  (lanesTop + lanesBottom) * 0.5f + 4.f * s, Col(kInk, kMuted), "no key data in this demo",
+                  Align::Center, s);
     }
 
     // Area under the curve, then the curve: neutral while accurate, amber or red above the limit and in the air.
@@ -735,10 +734,10 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         // "tagged ...": in the hit's colour, as its band on the graph.
         bool isTagged = shot.isStopFromHit && shot.verdict == HudShotVerdict::Accurate;
         float timingWidth = DrawLabel(drawList, {HudBoldFont(), 15.f * s, 0.3f * s, true}, right, top + 15.f * s,
-                                     Col(isTagged ? kHudHitColor : kInk, alpha), timing, Align::Right, s);
+                                      Col(isTagged ? kHudHitColor : kInk, alpha), timing, Align::Right, s);
         float wordRight = right - timingWidth - 12.f * s;
         float wordWidth = DrawLabel(drawList, {HudBoldFont(), 15.f * s, 1.5f * s, true}, wordRight, top + 15.f * s,
-                                   Col(color, alpha), VerdictWord(shot.verdict), Align::Right, s);
+                                    Col(color, alpha), VerdictWord(shot.verdict), Align::Right, s);
         DrawIcon(drawList, IconFor(shot.verdict), ImVec2(wordRight - wordWidth - 11.f * s, top + 10.f * s), 5.f * s,
                  Col(color, alpha), 2.f * s);
 
@@ -761,10 +760,10 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         snprintf(details, sizeof(details), "%s%d u/s  \xC2\xB7  %s  \xC2\xB7  %s", shot.isTickRead ? "" : "~",
                  HudShownUnits(shot.speed), burst, ago);
         DrawLabel(drawList, {HudSemiBoldFont(), 12.5f * s, 0.3f * s, true}, right, top + 33.f * s,
-                 Col(kInk, kMuted * alpha), details, Align::Right, s);
+                  Col(kInk, kMuted * alpha), details, Align::Right, s);
     } else if (frame.showsThreshold) {
         DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 0.3f * s, true}, g.X(g.p.right), top + 15.f * s,
-                 Col(kInk, kMuted), "no shot yet", Align::Right, s);
+                  Col(kInk, kMuted), "no shot yet", Align::Right, s);
     }
 }
 
@@ -826,8 +825,8 @@ static void DrawKeyCap(ImDrawList* drawList, ImVec2 a, ImVec2 b, float r, bool i
         return;
     }
     drawList->AddRectFilled(a, b, Col(kCapFace, 0.86f), r);
-    drawList->AddRectFilled(ImVec2(a.x + inset, a.y + inset), ImVec2(b.x - inset, (a.y + b.y) * 0.5f),
-                            Col(kInk, 0.05f), r - inset, ImDrawFlags_RoundCornersTop);
+    drawList->AddRectFilled(ImVec2(a.x + inset, a.y + inset), ImVec2(b.x - inset, (a.y + b.y) * 0.5f), Col(kInk, 0.05f),
+                            r - inset, ImDrawFlags_RoundCornersTop);
     drawList->AddRect(ImVec2(a.x + 0.5f * s, a.y + 0.5f * s), ImVec2(b.x - 0.5f * s, b.y - 0.5f * s),
                       Col(kCapRim, 0.55f * alpha), r, 0, 1.2f * s);
 }
@@ -943,7 +942,7 @@ static void DrawControls(ImDrawList* drawList, const HudPanelStyle& style, const
         }
         TextStyle label = {HudBoldFont(), 9.f * s, 0.6f * s, true};
         DrawLabel(drawList, label, chevronX - 6.f * s, CapCenteredBaseline(label, middleY), ink, "KEYS", Align::Right,
-                 s);
+                  s);
     }
 
     // The grip: one short bar on the left edge (two would read as a pause sign). Hovered or dragged, the edge lights
@@ -1092,7 +1091,8 @@ HudKeysPanelLayout DrawHudKeysPanel(const HudKeysPanelStyle& style, const HudPan
     }
 
     ImDrawList* drawList = ImGui::GetForegroundDrawList();
-    // No backdrop of its own: the caps carry their face and shadow. Hovered or dragged, an outline like the main panel's.
+    // No backdrop of its own: the caps carry their face and shadow. Hovered or dragged, an outline like the main
+    // panel's.
     if (style.isHighlighted) {
         drawList->AddRect(position, ImVec2(position.x + size.x, position.y + size.y), Col(kInk, 0.35f), 0.f, 0,
                           1.f * s);

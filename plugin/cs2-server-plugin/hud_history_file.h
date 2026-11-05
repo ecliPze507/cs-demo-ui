@@ -13,8 +13,8 @@
 // definition and keys. The plugin turns them into speed, limit and colours with its own code (HudRecordFromFile).
 // The file's ticks are the parser's, a few ticks from the demo's own (HudAlignHistoryFile finds by how much).
 
-// Version 2 added the hit flag (the velocity modifier dropped on the tick, hud_hits.h). Version 1 files still read, without
-// hits.
+// Version 2 added the hit flag (the velocity modifier dropped on the tick, hud_hits.h). Version 1 files still read,
+// without hits.
 constexpr uint32_t kHudHistoryFileVersion = 2;
 constexpr uint32_t kHudHistoryFileOldestVersion = 1;
 // Header flags.
@@ -33,8 +33,8 @@ struct HudFileRecord {
     uint16_t pawnIndex = 0;  // the pawn's entity index, 0 none
     int isOnGround = -1;     // 1, 0, -1 unknown
     int isScoped = -1;
-    int weaponMode = -1;  // m_weaponMode, 0 or 1; -1 unknown
-    int shots = 0;        // gun shots fired on this tick
+    int weaponMode = -1;       // m_weaponMode, 0 or 1; -1 unknown
+    int shots = 0;             // gun shots fired on this tick
     bool hasModifier = false;  // m_flVelocityModifier was read on this tick and the one before (version 2)
     bool isHit = false;        // it dropped since the tick before: the player was hit (hud_hits.h)
 };
@@ -45,7 +45,7 @@ constexpr int kHudHistoryRecordSize = 24;
 HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes);
 
 class HudHistoryFile {
-public:
+   public:
     HudHistoryFile() = default;
     ~HudHistoryFile();
     HudHistoryFile(const HudHistoryFile&) = delete;
@@ -75,7 +75,7 @@ public:
     // present. False when the file can't be read.
     bool Read(int player, int from, int to, std::vector<HudFileRecord>* out) const;
 
-private:
+   private:
     struct Player {
         uint64_t steamId = 0;
         int controllerIndex = 0;

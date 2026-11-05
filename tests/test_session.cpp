@@ -1,9 +1,10 @@
 // The launcher's install and clean-up, run against a fake CS2 folder in %TEMP%: no game, no Steam.
 
+#include <doctest/doctest.h>
+
 #include <string>
 #include <vector>
 
-#include <doctest/doctest.h>
 #include "gameinfo_session.h"
 #include "session.h"
 #include "win.h"

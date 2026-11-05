@@ -83,7 +83,8 @@ float HudFileSpeed(const HudFileRecord& file) {
     return std::sqrt(file.vx * file.vx + file.vy * file.vy);
 }
 
-HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player, const HudShotLimit* previousLimit) {
+HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player,
+                                const HudShotLimit* previousLimit) {
     HudTickRecord record;
     record.tick = demoTick;
     record.player = player;
@@ -112,9 +113,8 @@ HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_
     uint64_t buttons = file.hasButtons ? file.buttons : 0;
     int8_t isOnGround = (int8_t)(file.isOnGround < 0 ? -1 : file.isOnGround > 0);
     record.hasSample = true;
-    record.sample = {demoTick, speed,      HudBarFraction(speed, maxSpeed),
-                     showsThreshold, file.hasButtons, isOnGround,
-                     buttons,  HudSpeedAccuracyFor(speed, threshold), true, file.isHit};
+    record.sample = {demoTick,   speed,   HudBarFraction(speed, maxSpeed),       showsThreshold, file.hasButtons,
+                     isOnGround, buttons, HudSpeedAccuracyFor(speed, threshold), true,           file.isHit};
 
     HudTrackerCall update;
     update.kind = HudTrackerCallKind::Update;
@@ -297,7 +297,8 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
                 continue;
             }
         }
-        const HudTickRecord* live = request.retention != nullptr ? request.retention->Find(tick, request.player) : nullptr;
+        const HudTickRecord* live =
+            request.retention != nullptr ? request.retention->Find(tick, request.player) : nullptr;
         if (live == nullptr || live->pawnIndex != request.pawnIndex) {
             break;  // nothing known, or another pawn: watching, the graph started over there
         }

@@ -15,9 +15,7 @@ const char* HudSpeedSourceName(HudSpeedSource source) {
     }
 }
 
-static bool IsAxisSane(float value) {
-    return std::isfinite(value) && std::fabs(value) <= kHudMaxAxisSpeed;
-}
+static bool IsAxisSane(float value) { return std::isfinite(value) && std::fabs(value) <= kHudMaxAxisSpeed; }
 
 void HudVelocityTracker::Reset() {
     result_ = HudVelocityResult();
@@ -69,8 +67,8 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
 
     bool tickWentBack = hasLastTick_ && input.tick < lastTick_;
     bool tickJumped = hasLastTick_ && input.tick - lastTick_ > kHudMaxTickJump;
-    bool interpolationFrameChanged = hasInterpolationFrame_ && input.hasInterpolationFrame &&
-                                     input.interpolationFrame != interpolationFrame_;
+    bool interpolationFrameChanged =
+        hasInterpolationFrame_ && input.hasInterpolationFrame && input.interpolationFrame != interpolationFrame_;
     hasLastTick_ = true;
     lastTick_ = input.tick;
     hasInterpolationFrame_ = input.hasInterpolationFrame;
@@ -84,8 +82,7 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
     }
 
     bool wasReset = false;
-    if (sampleCount_ == 0 || input.pawnIndex != pawnIndex_ || tickWentBack || tickJumped ||
-        interpolationFrameChanged) {
+    if (sampleCount_ == 0 || input.pawnIndex != pawnIndex_ || tickWentBack || tickJumped || interpolationFrameChanged) {
         ResetHistory(input);
         wasReset = true;
     }
@@ -102,17 +99,17 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
             float stepVx = (input.x - newest.x) / stepSeconds;
             float stepVy = (input.y - newest.y) / stepSeconds;
             float stepVz = (input.z - newest.z) / stepSeconds;
-            bool isReversal = hasLastStep_ &&
-                              lastStepVx_ * lastStepVx_ + lastStepVy_ * lastStepVy_ >
-                                  kHudReversalMinSpeed * kHudReversalMinSpeed &&
-                              stepVx * lastStepVx_ + stepVy * lastStepVy_ < 0.f;
+            bool isReversal =
+                hasLastStep_ &&
+                lastStepVx_ * lastStepVx_ + lastStepVy_ * lastStepVy_ > kHudReversalMinSpeed * kHudReversalMinSpeed &&
+                stepVx * lastStepVx_ + stepVy * lastStepVy_ < 0.f;
             if (!IsAxisSane(stepVx) || !IsAxisSane(stepVy) || !IsAxisSane(stepVz)) {
                 // Rule 3: a teleport the interpolation frame didn't flag.
                 ResetHistory(input);
                 wasReset = true;
             } else if (isReversal && !wasLastSkipped_) {
-                // Faster than kHudReversalMinSpeed nothing turns back within a tick: a prediction correction. Hold, once:
-                // a correction is one sample, so a second backward step in a row is real movement.
+                // Faster than kHudReversalMinSpeed nothing turns back within a tick: a prediction correction. Hold,
+                // once: a correction is one sample, so a second backward step in a row is real movement.
                 wasLastSkipped_ = true;
             } else {
                 wasLastSkipped_ = false;
@@ -149,14 +146,15 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
 
     // Rule 1: the networked velocity, once seen filled for this pawn.
     float networkedSpeed = -1.f;
-    bool isNetworkedSane = input.hasNetworkedVelocity && IsAxisSane(input.networkedX) &&
-                           IsAxisSane(input.networkedY) && IsAxisSane(input.networkedZ);
+    bool isNetworkedSane = input.hasNetworkedVelocity && IsAxisSane(input.networkedX) && IsAxisSane(input.networkedY) &&
+                           IsAxisSane(input.networkedZ);
     if (isNetworkedSane) {
         networkedSpeed = std::sqrt(input.networkedX * input.networkedX + input.networkedY * input.networkedY);
         if (networkedSpeed > 1.f) {
             networkedState_ = NetworkedState::Trusted;
             emptyFieldSnapshots_ = 0;
-        } else if (hasNewDelta && deltaSpeed_ > kHudEmptyFieldMinDeltaSpeed && networkedState_ != NetworkedState::Empty) {
+        } else if (hasNewDelta && deltaSpeed_ > kHudEmptyFieldMinDeltaSpeed &&
+                   networkedState_ != NetworkedState::Empty) {
             if (++emptyFieldSnapshots_ >= kHudEmptyFieldSnapshots) {
                 networkedState_ = NetworkedState::Empty;
             }

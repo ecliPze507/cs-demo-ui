@@ -48,9 +48,7 @@ void PutF(std::vector<uint8_t>& out, size_t at, float v) {
     Put32(out, at, bits);
 }
 
-uint8_t Tri(int value) {
-    return value < 0 ? 0 : value > 0 ? 2 : 1;
-}
+uint8_t Tri(int value) { return value < 0 ? 0 : value > 0 ? 2 : 1; }
 
 std::string TempPath(const char* name) {
     const char* dir = getenv("TEMP");
@@ -563,7 +561,8 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
         previous = record.limit;
         const HudTrackerCall& u = record.calls[0];
         expected.Push(demoTick, record.sample.speed, record.sample.fraction, record.sample.hasZone,
-                      record.sample.buttons, record.sample.hasButtons, record.sample.isOnGround, record.sample.accuracy);
+                      record.sample.buttons, record.sample.hasButtons, record.sample.isOnGround,
+                      record.sample.accuracy);
         expectedTracker.Update(u.tick, u.speed, u.threshold, u.hasThreshold, u.isOnGround, u.shots, u.shotLimit);
     }
     CheckSameHistory(history, expected, 2800 - kHudHistoryTicks, 2800);

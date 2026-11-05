@@ -1,6 +1,7 @@
+#include <doctest/doctest.h>
+
 #include <string>
 
-#include <doctest/doctest.h>
 #include "gameinfo_session.h"
 
 namespace {

@@ -55,7 +55,7 @@ bool ReplayFile(const char* path, bool showSpikes) {
     for (size_t i = 0; i < header.size(); i++) {
         column[header[i]] = i;
     }
-    const char* needed[] = {"demo_tick", "steamid", "pawn",     "alive",           "x",        "y",        "z",
+    const char* needed[] = {"demo_tick",    "steamid",   "pawn",      "alive",           "x",        "y", "z",
                             "interp_frame", "server_vx", "server_vy", "shows_threshold", "threshold"};
     for (const char* name : needed) {
         if (column.find(name) == column.end()) {
@@ -159,10 +159,11 @@ bool ReplayFile(const char* path, bool showSpikes) {
         }
     }
 
-    printf("%s\n  rows %zu, max %.1f u/s, above 350: %d, false zeros %d/%d (%.1f%%), error median %.1f p90 %.1f u/s, "
-           "threshold agreement away from crossings %.1f%%\n",
-           path, rows.size(), maximum, above350, falseZeros, moving, moving ? 100.0 * falseZeros / moving : 0.0,
-           percentile(0.5), percentile(0.9), totalAway ? 100.0 * agreeAway / totalAway : 0.0);
+    printf(
+        "%s\n  rows %zu, max %.1f u/s, above 350: %d, false zeros %d/%d (%.1f%%), error median %.1f p90 %.1f u/s, "
+        "threshold agreement away from crossings %.1f%%\n",
+        path, rows.size(), maximum, above350, falseZeros, moving, moving ? 100.0 * falseZeros / moving : 0.0,
+        percentile(0.5), percentile(0.9), totalAway ? 100.0 * agreeAway / totalAway : 0.0);
     return true;
 }
 

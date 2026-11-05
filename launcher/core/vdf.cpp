@@ -10,7 +10,7 @@ struct Token {
 };
 
 class Tokenizer {
-public:
+   public:
     explicit Tokenizer(const std::string& text) : text_(text) {}
 
     bool Next(Token* token, std::string* error) {
@@ -51,7 +51,7 @@ public:
         return true;
     }
 
-private:
+   private:
     void SkipSpaceAndComments() {
         while (pos_ < text_.size()) {
             if (std::isspace((unsigned char)text_[pos_])) {

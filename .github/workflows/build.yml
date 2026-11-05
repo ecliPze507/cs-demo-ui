@@ -38,6 +38,17 @@ jobs:
       - name: Runner image
         run: Write-Output "$env:ImageOS $env:ImageVersion"
 
+      # C++: tools/format.py with the pinned clang-format 23 (our files only). Go: gofmt.
+      - name: Check formatting
+        if: matrix.flavour == 'hud'
+        run: |
+          python -m pip install --disable-pip-version-check --target out\clang-format --only-binary=:all: --require-hashes -r tools\requirements-format.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -I tools\format.py --check
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $unformatted = gofmt -l tools\history tools\reference tools\shotreport tools\g2\match
+          if ($unformatted) { $unformatted; throw 'gofmt -w these files' }
+
       - name: Find MSBuild
         run: |
           $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"

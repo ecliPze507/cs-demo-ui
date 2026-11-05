@@ -48,6 +48,4 @@ bool HudProbeReadable(const void* address, size_t size) {
     }
 }
 
-int HudTakeProbeFaultCount() {
-    return probeFaults.exchange(0, std::memory_order_relaxed);
-}
+int HudTakeProbeFaultCount() { return probeFaults.exchange(0, std::memory_order_relaxed); }

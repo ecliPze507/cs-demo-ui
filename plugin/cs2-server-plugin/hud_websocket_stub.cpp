@@ -10,6 +10,4 @@ void SendMsg(const nlohmann::json&) {}
 
 void SendStatusOk() {}
 
-bool IsWebSocketConnected() {
-    return false;
-}
+bool IsWebSocketConnected() { return false; }

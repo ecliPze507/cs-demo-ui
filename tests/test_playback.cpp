@@ -48,7 +48,7 @@ std::vector<Frame> PlayedUpTo(int tick, std::vector<Frame> then) {
 // Ticks read around pauses with CS2's play button, v1.0.0 (m4/pausefix/*/hud-ticks.csv and csdm.log).
 // 1x: the first paused frame reads one more, the next ones one less, the resume one more again.
 const std::vector<Frame> kPauseAt1x = {
-    {129850, false, false}, {129851, true, false}, {129850, true, false},
+    {129850, false, false}, {129851, true, false},  {129850, true, false},
     {129850, true, false},  {129851, false, false}, {129852, false, false},
 };
 // 1x, another pause: the paused frames read one less straight away, and so does the resume frame.
@@ -81,14 +81,17 @@ TEST_CASE("Pause: the newest tick read stays through the pause and the resume") 
 TEST_CASE("Pause: a step back while playing, with no pause before, is still a seek") {
     CHECK(Shown({{100, false, false}, {101, false, false}, {99, false, false}}) == std::vector<int>{100, 101, 99});
     // Once the tick has moved past the pause, too.
-    CHECK(Shown({{100, false, false}, {101, true, false}, {100, true, false}, {101, false, false},
-                 {102, false, false}, {101, false, false}}) == std::vector<int>{100, 101, 101, 101, 102, 101});
+    CHECK(Shown({{100, false, false},
+                 {101, true, false},
+                 {100, true, false},
+                 {101, false, false},
+                 {102, false, false},
+                 {101, false, false}}) == std::vector<int>{100, 101, 101, 101, 102, 101});
 }
 
 TEST_CASE("Pause: skipping frames and long steps back are seeks") {
     CHECK(Shown({{100, true, false}, {99, true, true}}) == std::vector<int>{100, 99});
-    CHECK(Shown({{100, true, false}, {100 - kHudPauseStepBackTicks, true, false}}) ==
-          std::vector<int>{100, 100});
+    CHECK(Shown({{100, true, false}, {100 - kHudPauseStepBackTicks, true, false}}) == std::vector<int>{100, 100});
     CHECK(Shown({{100, true, false}, {99 - kHudPauseStepBackTicks, true, false}}) ==
           std::vector<int>{100, 99 - kHudPauseStepBackTicks});
 }
@@ -96,14 +99,17 @@ TEST_CASE("Pause: skipping frames and long steps back are seeks") {
 TEST_CASE("Seeks still clear the graph, paused or not") {
     // CS2's -15s while playing, then while paused, v1.0.0 (before-v1.0.0/hud-ticks.csv): each goes through skipping
     // frames back to a snapshot and forward again. The pause after the first one landed as it ended.
-    std::vector<Frame> whilePlaying = {{131469, false, false}, {131470, false, false}, {129221, false, true},
-                                       {130511, false, true},  {130510, true, false}};
+    std::vector<Frame> whilePlaying = {{131469, false, false},
+                                       {131470, false, false},
+                                       {129221, false, true},
+                                       {130511, false, true},
+                                       {130510, true, false}};
     CHECK(Shown(whilePlaying) == std::vector<int>{131469, 131470, 129221, 130511, 130511});
     CHECK_FALSE(HistoryKeeps(PlayedUpTo(131469, whilePlaying), 131400, true));
     CHECK(HistoryKeeps(PlayedUpTo(131469, whilePlaying), 130511, true));
 
-    std::vector<Frame> whilePaused = {{130510, true, false},  {129220, false, true}, {129551, false, true},
-                                      {129550, true, false},  {129551, false, false}, {129552, false, false}};
+    std::vector<Frame> whilePaused = {{130510, true, false}, {129220, false, true},  {129551, false, true},
+                                      {129550, true, false}, {129551, false, false}, {129552, false, false}};
     CHECK(Shown(whilePaused) == std::vector<int>{130510, 129220, 129551, 129551, 129551, 129552});
     CHECK_FALSE(HistoryKeeps(PlayedUpTo(130510, whilePaused), 130450, true));
     CHECK(HistoryKeeps(PlayedUpTo(130510, whilePaused), 129551, true));

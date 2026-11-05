@@ -68,7 +68,7 @@ struct HudVelocityResult {
 };
 
 class HudVelocityTracker {
-public:
+   public:
     explicit HudVelocityTracker(float tickInterval = kHudDefaultTickInterval) : tickInterval_(tickInterval) {}
 
     // Call once per frame. A frame in the same tick as the previous one returns the previous result.
@@ -77,7 +77,7 @@ public:
     void SetTickInterval(float tickInterval) { tickInterval_ = tickInterval; }
     const HudVelocityResult& Last() const { return result_; }
 
-private:
+   private:
     enum class NetworkedState : uint8_t { Unknown, Trusted, Empty };
 
     struct Sample {

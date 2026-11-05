@@ -54,7 +54,7 @@ bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, co
                     const SessionEnv& env, InstalledSession* session, std::string* error);
 
 struct CleanupResult {
-    bool clean = false;           // no session line and no plugin folder left
+    bool clean = false;  // no session line and no plugin folder left
     int linesRemoved = 0;
     bool folderRemoved = false;
     bool dllLocked = false;       // server.dll couldn't be deleted: something still has it loaded

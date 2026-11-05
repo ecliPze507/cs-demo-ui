@@ -15,17 +15,13 @@ constexpr int kMapNameSize = 32;
 // More than any demo has (a match has 10 players, a long one with substitutes a few more).
 constexpr uint32_t kMaxPlayers = 256;
 
-static uint16_t U16(const uint8_t* p) {
-    return (uint16_t)(p[0] | p[1] << 8);
-}
+static uint16_t U16(const uint8_t* p) { return (uint16_t)(p[0] | p[1] << 8); }
 
 static uint32_t U32(const uint8_t* p) {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
 }
 
-static uint64_t U64(const uint8_t* p) {
-    return (uint64_t)U32(p) | (uint64_t)U32(p + 4) << 32;
-}
+static uint64_t U64(const uint8_t* p) { return (uint64_t)U32(p) | (uint64_t)U32(p + 4) << 32; }
 
 static float F32(const uint8_t* p) {
     uint32_t bits = U32(p);
@@ -34,9 +30,7 @@ static float F32(const uint8_t* p) {
     return value;
 }
 
-static int TriState(int bits) {
-    return bits == 2 ? 1 : bits == 1 ? 0 : -1;
-}
+static int TriState(int bits) { return bits == 2 ? 1 : bits == 1 ? 0 : -1; }
 
 static std::string FixedString(const uint8_t* p, int size) {
     int length = 0;
@@ -76,9 +70,7 @@ HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes) {
     return record;
 }
 
-HudHistoryFile::~HudHistoryFile() {
-    Close();
-}
+HudHistoryFile::~HudHistoryFile() { Close(); }
 
 void HudHistoryFile::Close() {
     if (file_ != nullptr) {
@@ -131,7 +123,8 @@ bool HudHistoryFile::Open(const char* path, std::string* error) {
     flags_ = U32(header + 48);
     mapName_ = FixedString(header + kMapNameOffset, kMapNameSize);
     if (headerSize_ < kHeaderSize || playerEntrySize_ < kPlayerEntrySize || recordSize != kHudHistoryRecordSize ||
-        playerCount == 0 || playerCount > kMaxPlayers || tickCount_ <= 0 || !(tickInterval_ > 0.f && tickInterval_ < 1.f)) {
+        playerCount == 0 || playerCount > kMaxPlayers || tickCount_ <= 0 ||
+        !(tickInterval_ > 0.f && tickInterval_ < 1.f)) {
         return fail("header out of range");
     }
 
@@ -163,7 +156,8 @@ bool HudHistoryFile::Open(const char* path, std::string* error) {
 int HudHistoryFile::FindPlayer(uint64_t steamId, int controllerIndex) const {
     for (size_t i = 0; i < players_.size(); i++) {
         const Player& player = players_[i];
-        if (steamId != 0 ? player.steamId == steamId : player.steamId == 0 && player.controllerIndex == controllerIndex) {
+        if (steamId != 0 ? player.steamId == steamId
+                         : player.steamId == 0 && player.controllerIndex == controllerIndex) {
             return (int)i;
         }
     }

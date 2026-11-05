@@ -1,10 +1,11 @@
+#include <doctest/doctest.h>
+
 #include <string>
 #include <vector>
 
 #include "command_line.h"
 #include "config.h"
 #include "history_cache.h"
-#include <doctest/doctest.h>
 #include "journal.h"
 #include "vdf.h"
 
@@ -77,8 +78,9 @@ TEST_CASE("Steam libraries holding CS2, new and old libraryfolders.vdf") {
 TEST_CASE("appmanifest installdir and broken VDF") {
     VdfNode root;
     std::string error;
-    REQUIRE(ParseVdf("\"AppState\"\n{\n\t\"appid\"\t\t\"730\"\n\t\"installdir\"\t\t\"Counter-Strike Global Offensive\"\n}\n",
-                     &root, &error));
+    REQUIRE(ParseVdf(
+        "\"AppState\"\n{\n\t\"appid\"\t\t\"730\"\n\t\"installdir\"\t\t\"Counter-Strike Global Offensive\"\n}\n", &root,
+        &error));
     const VdfNode* state = FindVdfChild(root, "appstate");
     REQUIRE(state != nullptr);
     const VdfNode* folder = FindVdfChild(*state, "InstallDir");
@@ -91,8 +93,8 @@ TEST_CASE("appmanifest installdir and broken VDF") {
 }
 
 TEST_CASE("command lines split like the MSVC runtime") {
-    std::vector<std::wstring> arguments =
-        SplitCommandLine(L"\"C:\\Program Files\\cs2.exe\" -insecure +playdemo \"C:\\my demos\\a.dem\" a\\\\\"b c\" d\\e");
+    std::vector<std::wstring> arguments = SplitCommandLine(
+        L"\"C:\\Program Files\\cs2.exe\" -insecure +playdemo \"C:\\my demos\\a.dem\" a\\\\\"b c\" d\\e");
     REQUIRE(arguments.size() == 6);
     CHECK(arguments[0] == L"C:\\Program Files\\cs2.exe");
     CHECK(arguments[1] == L"-insecure");
@@ -102,8 +104,8 @@ TEST_CASE("command lines split like the MSVC runtime") {
 }
 
 TEST_CASE("quoting round-trips through splitting") {
-    std::vector<std::wstring> samples = {L"plain", L"with space", L"", L"quote\"inside", L"trailing\\",
-                                         L"C:\\path with\\slash\\", L"back\\\\\"slash"};
+    std::vector<std::wstring> samples = {
+        L"plain", L"with space", L"", L"quote\"inside", L"trailing\\", L"C:\\path with\\slash\\", L"back\\\\\"slash"};
     std::wstring commandLine = L"prog.exe";
     for (const std::wstring& sample : samples) {
         commandLine += L" " + QuoteArgument(sample);
@@ -163,9 +165,15 @@ TEST_CASE("history cache: one file per demo version, the newest few kept") {
 
     const uint64_t hour = 36000000000ULL;
     std::vector<HistoryCacheEntry> entries = {
-        {L"a-1.hudhist", 10 * hour}, {L"b-2.hudhist", 20 * hour}, {L"c-3.hudhist", 30 * hour},
-        {L"d-4.hudhist", 40 * hour}, {L"e-5.hudhist", 50 * hour}, {L"f-6.hudhist", 60 * hour},
-        {L"old.hudhist.partial", 59 * hour}, {L"new.hudhist.partial", 61 * hour - 1}, {L"notes.txt", 1},
+        {L"a-1.hudhist", 10 * hour},
+        {L"b-2.hudhist", 20 * hour},
+        {L"c-3.hudhist", 30 * hour},
+        {L"d-4.hudhist", 40 * hour},
+        {L"e-5.hudhist", 50 * hour},
+        {L"f-6.hudhist", 60 * hour},
+        {L"old.hudhist.partial", 59 * hour},
+        {L"new.hudhist.partial", 61 * hour - 1},
+        {L"notes.txt", 1},
     };
     // Keep 3: the one in use (the oldest here) and the two newest others.
     std::vector<std::wstring> removed = HistoryFilesToRemove(entries, 3, L"a-1.hudhist", 61 * hour);

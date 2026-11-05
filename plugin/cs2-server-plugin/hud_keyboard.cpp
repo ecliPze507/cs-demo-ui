@@ -13,8 +13,8 @@ static void OnHudKeyboardChanged(CConVar<bool>* convar, CSplitScreenSlot slot, c
 }
 
 static CConVar<bool> hud_keyboard("hud_keyboard", FCVAR_RELEASE,
-                                  "Draws the keys panel (the keys held right now), 0 to hide it, 1 to show it.",
-                                  true, OnHudKeyboardChanged);
+                                  "Draws the keys panel (the keys held right now), 0 to hide it, 1 to show it.", true,
+                                  OnHudKeyboardChanged);
 
 static void OnHudKeyLanesChanged(CConVar<bool>* convar, CSplitScreenSlot slot, const bool* newValue,
                                  const bool* oldValue) {
@@ -56,9 +56,9 @@ static void OnHudKeysPosChanged(CConVar<Vector2D>* convar, CSplitScreenSlot slot
     }
 }
 
-static CConVar<Vector2D> hud_keys_pos("hud_keys_pos", FCVAR_RELEASE,
-                                      "Position of the HUD keys panel as fractions of the screen size, \"x y\" from 0 0 "
-                                      "(top left) to 1 1 (bottom right). -1 -1 (the default): docked under the main "
-                                      "panel, following it.",
-                                      Vector2D(-1.f, -1.f), true, Vector2D(-1.f, -1.f), true, Vector2D(1.f, 1.f),
-                                      OnHudKeysPosChanged);
+static CConVar<Vector2D> hud_keys_pos(
+    "hud_keys_pos", FCVAR_RELEASE,
+    "Position of the HUD keys panel as fractions of the screen size, \"x y\" from 0 0 "
+    "(top left) to 1 1 (bottom right). -1 -1 (the default): docked under the main "
+    "panel, following it.",
+    Vector2D(-1.f, -1.f), true, Vector2D(-1.f, -1.f), true, Vector2D(1.f, 1.f), OnHudKeysPosChanged);

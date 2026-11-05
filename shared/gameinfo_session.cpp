@@ -6,9 +6,9 @@
 namespace {
 
 struct Line {
-    size_t start;  // offset of the first byte
-    size_t end;    // offset after the line ending
-    std::string text;  // without the line ending
+    size_t start;        // offset of the first byte
+    size_t end;          // offset after the line ending
+    std::string text;    // without the line ending
     std::string ending;  // "\r\n", "\n" or "" (last line)
 };
 
@@ -96,8 +96,7 @@ bool PointsAt(const std::string& text, const std::string& folder) {
 }
 
 bool IsSessionLine(const std::string& text) {
-    return text.find(kSessionMarker) != std::string::npos ||
-           PointsAt(text, std::string("csgo/") + kSessionFolder);
+    return text.find(kSessionMarker) != std::string::npos || PointsAt(text, std::string("csgo/") + kSessionFolder);
 }
 
 bool IsValidSessionId(const std::string& id) {

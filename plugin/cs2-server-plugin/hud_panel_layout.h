@@ -41,12 +41,12 @@ struct HudPanelOptions {
 struct HudPanelGeometry {
     float width = 0.f;
     float height = 0.f;
-    float right = 0.f;     // the edge every right-aligned line ends at
-    float plotLeft = 0.f;  // where the graph, the lanes and the time axis start
-    float barLeft = 0.f;   // the speed bar keeps its original length at the right
-    int windowTicks = 0;   // ticks across the graph, newest at the right edge
+    float right = 0.f;          // the edge every right-aligned line ends at
+    float plotLeft = 0.f;       // where the graph, the lanes and the time axis start
+    float barLeft = 0.f;        // the speed bar keeps its original length at the right
+    int windowTicks = 0;        // ticks across the graph, newest at the right edge
     float windowSeconds = 0.f;  // windowTicks in seconds: 2 by default
-    float tickStep = 0.f;  // between two ticks on the graph
+    float tickStep = 0.f;       // between two ticks on the graph
     float graphTop = 0.f;
     float graphBottom = 0.f;
     bool hasLanes = false;

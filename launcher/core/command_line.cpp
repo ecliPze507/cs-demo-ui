@@ -71,8 +71,7 @@ std::vector<std::wstring> SplitCommandLine(const std::wstring& commandLine) {
 }
 
 std::wstring QuoteArgument(const std::wstring& argument, bool forceQuotes) {
-    bool needsQuotes = forceQuotes || argument.empty() ||
-                       argument.find_first_of(L" \t\n\v\"") != std::wstring::npos;
+    bool needsQuotes = forceQuotes || argument.empty() || argument.find_first_of(L" \t\n\v\"") != std::wstring::npos;
     if (!needsQuotes) {
         return argument;
     }

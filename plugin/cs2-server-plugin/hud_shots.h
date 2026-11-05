@@ -37,7 +37,7 @@ constexpr int kHudCountedWeapons = 4;
 
 // Turns the magazine count, seen at each network update, into shots.
 class HudShotDetector {
-public:
+   public:
     // pawnIndex and weapon identify whose magazine this is (weapon: the active weapon's entity handle). Returns the
     // shots fired since the previous update; 0 after a switch of player or weapon, a reload, or a jump in ticks.
     // hasLastShotTime false: the field isn't readable, the magazine alone counts.
@@ -53,7 +53,7 @@ public:
     // (HudShotUpdate).
     float PreviousShotTime() const { return previousShotTime_; }
 
-private:
+   private:
     bool hasBaseline_ = false;
     int tick_ = 0;
     int pawnIndex_ = 0;
@@ -197,7 +197,7 @@ struct HudStateSample {
 constexpr int kHudStateHistory = 4;
 
 class HudStateHistory {
-public:
+   public:
     // A reading on the newest tick again replaces it; one a few ticks back (TrueView) is skipped, one further back (a
     // seek) starts over; invalid ones are skipped.
     void Push(const HudStateSample& sample);
@@ -211,7 +211,7 @@ public:
     // while the last shot time's tick is one before them there (and exact only when updates skip ticks).
     bool IsTickByTick() const;
 
-private:
+   private:
     HudStateSample samples_[kHudStateHistory] = {};
     int count_ = 0;
 };
@@ -236,7 +236,7 @@ constexpr int kHudTimingUnknown = -3;
 
 // Follows the spectated player tick by tick: the markers for the graph and the summary for the shot row.
 class HudShotTracker {
-public:
+   public:
     // Once per demo tick shown, in order. shots: shots seen since the previous call (HudShotDetector). hasThreshold
     // false (knife, grenade, Zeus, unknown weapon) ignores the shots: there's no accurate speed to compare with. A
     // repeated tick adds its shots to that tick. isOnGround: 1, 0 or -1 unknown; an unknown tick is never accurate,
@@ -260,8 +260,7 @@ public:
     // 0 is the oldest kept marker.
     const HudShotMarker& Marker(int i) const;
 
-
-private:
+   private:
     HudShotMarker markers_[kHudShotMarkers] = {};
     int markerStart_ = 0;
     int markerCount_ = 0;
@@ -273,7 +272,7 @@ private:
     int accurateSinceTick_ = -1;
     bool isAccurateSinceKnown_ = false;
     bool isAccurateSinceHit_ = false;  // the stretch began on a tick the player was hit
-    bool wasGroundUnknown_ = false;  // the previous tick's ground state wasn't known, or ticks were skipped
+    bool wasGroundUnknown_ = false;    // the previous tick's ground state wasn't known, or ticks were skipped
     void AddShots(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead);
 };
 

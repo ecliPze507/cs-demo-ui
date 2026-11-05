@@ -38,7 +38,7 @@ constexpr HudRgba kHudBorderlineColor = {236, 214, 72, 255};
 // What the panel's large word says. The panel and the logs both take it from here.
 enum class HudLiveState : uint8_t {
     NoPlayer,
-    NoLimit,   // a weapon without a threshold: "SPEED"
+    NoLimit,  // a weapon without a threshold: "SPEED"
     InAir,
     Accurate,    // on the ground, under the threshold (HudSpeedAccuracyFor)
     Moving,      // on the ground, over it
@@ -52,13 +52,11 @@ HudLiveState HudLiveStateFor(bool hasPlayer, bool showsThreshold, int isOnGround
 const char* HudLiveStateName(HudLiveState state);
 
 // A speed or limit as the panel prints it: whole units, rounded to the nearest.
-inline int HudShownUnits(float value) {
-    return (int)(value + 0.5f);
-}
+inline int HudShownUnits(float value) { return (int)(value + 0.5f); }
 
 // The line under the word: "12 under limit", "just under limit", "may be inaccurate" (borderline), "just over limit",
-// "3 over limit", or why there's no limit. N is the difference of the two numbers on screen (HudShownUnits), so the line
-// adds up with them. It agrees with the word: an accurate speed is never "over", a moving one never "under".
+// "3 over limit", or why there's no limit. N is the difference of the two numbers on screen (HudShownUnits), so the
+// line adds up with them. It agrees with the word: an accurate speed is never "over", a moving one never "under".
 void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, char* out, size_t size);
 
 // "AK-47" for "weapon_ak47". Unknown classes get the class name without the "weapon_" prefix.
@@ -74,11 +72,11 @@ constexpr int kHudHistoryTicks = 640;
 struct HudHistorySample {
     int tick;
     float speed;
-    float fraction;   // of the max speed at that tick, for the color
-    bool hasZone;     // false for weapons without a threshold
-    bool hasButtons;  // the key decoder had this player's buttons at that tick
-    int8_t isOnGround;  // 1, 0, or -1 unknown
-    uint64_t buttons;  // InputBitMask_t, for the panel's key lanes
+    float fraction;             // of the max speed at that tick, for the color
+    bool hasZone;               // false for weapons without a threshold
+    bool hasButtons;            // the key decoder had this player's buttons at that tick
+    int8_t isOnGround;          // 1, 0, or -1 unknown
+    uint64_t buttons;           // InputBitMask_t, for the panel's key lanes
     HudSpeedAccuracy accuracy;  // HudSpeedAccuracyFor at that tick, for the curve's color
     // False for a tick the game drew no frame on (measurement spec G13): only its keys are known, from the decoder.
     bool isDrawn;
@@ -90,7 +88,7 @@ struct HudHistorySample {
 constexpr HudRgba kHudHitColor = {255, 82, 140, 255};
 
 class HudSpeedHistory {
-public:
+   public:
     void Push(int tick, float speed, float fraction, bool hasZone, uint64_t buttons = 0, bool hasButtons = false,
               int isOnGround = 1, HudSpeedAccuracy accuracy = HudSpeedAccuracy::Moving, bool isHit = false);
     // A tick the game drew no frame on, before the next drawn one: its keys, no speed.
@@ -104,7 +102,7 @@ public:
     // The sample at this tick, NULL when that tick has none (not seen, or older than the window).
     const HudHistorySample* At(int tick) const;
 
-private:
+   private:
     void Store(const HudHistorySample& sample);
 
     HudHistorySample samples_[kHudHistoryTicks] = {};
@@ -123,13 +121,13 @@ private:
 constexpr float kHudSmoothMaxTimeScale = 0.5f;
 
 class HudTickClock {
-public:
+   public:
     // Once per frame. nowSeconds: a steady clock. Returns the fraction, 0 at the previous tick, 1 at this one.
     float Update(int tick, bool isPaused, float timeScale, double nowSeconds, float tickInterval);
     void Reset() { *this = HudTickClock(); }
     float Fraction() const { return fraction_; }
 
-private:
+   private:
     bool hasTick_ = false;
     int tick_ = 0;
     double lastNow_ = 0.0;
@@ -137,9 +135,7 @@ private:
     float fraction_ = 1.f;
 };
 
-inline float HudLerp(float from, float to, float fraction) {
-    return from + (to - from) * fraction;
-}
+inline float HudLerp(float from, float to, float fraction) { return from + (to - from) * fraction; }
 
 // The speed the panel draws: the blend of the tick before and this one, fraction clamped to [0, 1] (HudTickClock).
 // The number, word, distance and bar use it; the shot verdicts and timings stay on the tick.

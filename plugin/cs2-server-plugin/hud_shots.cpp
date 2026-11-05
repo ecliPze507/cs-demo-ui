@@ -52,9 +52,7 @@ int HudShotDetector::Update(int demoTick, int pawnIndex, uint32_t weapon, int cl
     return shots;
 }
 
-void HudShotDetector::Reset() {
-    hasBaseline_ = false;
-}
+void HudShotDetector::Reset() { hasBaseline_ = false; }
 
 HudShotDetector::Counted* HudShotDetector::FindCounted(uint32_t weapon) {
     for (int i = 0; i < countedCount_; i++) {
@@ -282,22 +280,22 @@ HudShotSpan HudShotSpanOf(const HudShotUpdate& update, int index, float tickInte
     bool hasCycleBounds = false;
     int readyTick = -1;  // the oldest shot's: the tick the gun could fire again after the shot before the update
     if (update.cycle > 0.f) {
-        DerivedTicks latest = Derive((double)update.newestTime - later * (double)update.cycle, update.newestTime,
-                                     interval);
+        DerivedTicks latest =
+            Derive((double)update.newestTime - later * (double)update.cycle, update.newestTime, interval);
         int sprayTick = latest.Earliest();
         // On a tick, the next is possible too (HudShotTickFromTime).
         int cycleLast = std::min(last, sprayTick + (latest.IsOnTick() ? 1 : 0));
         int cycleFirst = first;
         if (update.previousTime >= 0.f) {
-            int earliest = Derive((double)update.previousTime + (index + 1) * (double)update.cycle,
-                                  update.newestTime, interval)
-                               .Earliest();
+            int earliest =
+                Derive((double)update.previousTime + (index + 1) * (double)update.cycle, update.newestTime, interval)
+                    .Earliest();
             cycleFirst = std::max(cycleFirst, earliest);
             readyTick = index == 0 ? earliest : -1;
         }
         if (update.tickWithout >= 0) {
-            cycleFirst = std::max(cycleFirst,
-                                  update.tickWithout + 1 + (int)std::floor(index * (double)update.cycle / interval));
+            cycleFirst =
+                std::max(cycleFirst, update.tickWithout + 1 + (int)std::floor(index * (double)update.cycle / interval));
         }
         if (cycleFirst <= cycleLast && sprayTick >= cycleFirst) {
             first = cycleFirst;
@@ -468,13 +466,9 @@ bool HudStateHistory::IsTickByTick() const {
     return count_ >= 2 && samples_[count_ - 1].tick == samples_[count_ - 2].tick + 1;
 }
 
-void HudShotTracker::Clear() {
-    *this = HudShotTracker();
-}
+void HudShotTracker::Clear() { *this = HudShotTracker(); }
 
-const HudShotMarker& HudShotTracker::Marker(int i) const {
-    return markers_[(markerStart_ + i) % kHudShotMarkers];
-}
+const HudShotMarker& HudShotTracker::Marker(int i) const { return markers_[(markerStart_ + i) % kHudShotMarkers]; }
 
 void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char* out, size_t size) {
     if (size == 0) {
