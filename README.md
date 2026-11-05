@@ -14,6 +14,8 @@ In-game HUD for CS2 demo playback. For the spectated player it shows:
 2. Start Steam.
 3. Drag a `.dem` file onto `hud-launcher.exe`. Leave its window open: it removes the plugin when CS2 closes.
 
+The camera starts on you (the Steam account signed in) when you're in the demo, and comes back to you after a death or a seek; `--player <SteamID64>` or `player = …` in `hud-launcher.ini` follows someone else, `off` nobody; switching to another player while they're alive, or jumping to their shot, follows them instead. The launcher's window says what the HUD is doing while CS2 runs (including what a CS2 update left it unable to read), and when CS2 closes it sums up the player's first shots in the whole demo with one thing to practise, pooled with their last demos in `%LOCALAPPDATA%\cs-demo-ui\progress.csv`.
+
 **Recording:** `startmovie` leaves the panel out; use OBS with a Game Capture source. `startmovie` files are moved to `Videos\cs-demo-ui` before the plugin is removed (`recordings = <folder>` in `hud-launcher.ini` picks another).
 
 ## The panel
@@ -26,16 +28,17 @@ Right edge of the screen, styled like CS2's HUD. Drag to move.
 |---|---|---|
 | 1 | State | **ACCURATE**, **MOVING** or **IN AIR**, and speed in u/s. Green under the limit, amber over, red near full speed or in the air. |
 | 2 | Distance | "27 under limit" / "48 over limit", a speed bar, weapon and limit ("AK-47 · limit 73"). Limit = 34% of the weapon's current max speed. |
-| 3 | Last shot | Verdict and timing of the latest burst's first shot: "stopped 47 ms before", "31 ms too early", "no stop within 0.5 s". Pink **tagged** when a hit slowed the player, not their own stop. |
+| 3 | Last shot | The latest burst's first shot, its timing in large type in the verdict's colour: "stopped 47 ms before", "31 ms too early", "no stop within 0.5 s". Pink **tagged** when a hit slowed the player, not their own stop. The verdict word shows until the timing is known, and in the air. |
 | 4 | Graph | The last 2 s (up to 10 s) of speed against the limit, with shots, hits and lanes for W, A, S, D, walk and duck. |
 | 5 | Keys panel | Keys and mouse buttons held now. Docked under the panel until dragged. |
 
-**Controls** show only while the mouse cursor does, so recordings leave them out: **back/forward 2 s** (jump and keep playing), **KEYS** (fold the lanes), and the grip on the left edge (stretch the graph to 10 s). Settings and console commands: [guide](docs/how-to-use.md#adjust-the-panel).
+**Controls** show only while the mouse cursor does, so recordings leave them out: **back/forward 2 s** (jump and keep playing, at 1x if faster), **◁ 4/17 ▷** (jump to the previous or next moving or airborne first shot of the player on screen, in the whole demo: plays the 1.5 s before at 1x and pauses 0.5 s after), **KEYS** (fold the lanes), and the grip on the left edge (stretch the graph to 10 s). Point at a shot on the graph to see its burst in the shot row; click it to replay it. Settings (`hud-launcher --settings`) and console commands: [guide](docs/how-to-use.md#adjust-the-panel).
 
 ### Details
 
 - **AT LIMIT** (yellow): within 0.05 u/s of the limit. The demo can't show which side the game's speed was on. Full-speed crouch-walking lands here; the game penalises it on about half the guns ([finding 33](docs/validation.md)).
-- **UNKNOWN** (grey): the ground state can't be read (a CS2 update renamed the field). No shot is judged.
+- **UNKNOWN** (grey): the ground state, or a scoped gun's scope, can't be read (a CS2 update renamed the field). No shot is judged.
+- **After a CS2 update** the panel says what it can't read instead of showing a wrong value: "hits off" or "off: shots, scope, hits" at the end of the top line, "limit ?" for a scoped gun, "can't read shots: CS2 update" in the shot row, "can't read players: CS2 update" when nothing can be read ([hud_fields.h](plugin/cs2-server-plugin/hud_fields.h)). Test runs fake it with `HUD_DEV_HIDE_FIELD` (`tools/testbench.ps1 -HideField`).
 - A shot is the magazine going down. A burst is shots < 250 ms apart. The shot row dims once the shot leaves the graph. Each shot is judged with the weapon and scope it was fired with (AWP and scout unscope on the firing tick; a weapon switch can land on it too).
 - Knives, grenades and the Zeus: speed only, against 250 u/s.
 - Every value is the demo's value for the tick on screen (15.6 ms at 64 ticks). Pause freezes the panel; slow motion stretches it.

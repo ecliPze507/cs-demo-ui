@@ -16,6 +16,18 @@ point you jump to, or a switch of player. The result is kept for the five
 newest demos (up to about 60 MB each) in %LOCALAPPDATA%\cs-demo-ui\history,
 so the same demo starts with it ready.
 
+The camera starts on you (the Steam account signed in) when you're in the
+demo. To follow someone else: hud-launcher match.dem --player <SteamID64>, or
+"player = <SteamID64>" in hud-launcher.ini ("player = off": nobody).
+
+With the mouse cursor out, the two arrows at the panel's top ("4/17" between
+them) jump between the moving or airborne first shots of the player on screen.
+
+When CS2 closes, the launcher's window sums up the player's first shots in
+the whole demo, with one thing to practise, and adds a row to
+%LOCALAPPDATA%\cs-demo-ui\progress.csv to compare demos. Panel settings:
+hud-launcher --settings (with CS2 closed).
+
 The HUD needs CS2's -insecure mode, which turns VAC off for that session; the
 launcher starts CS2 that way. Start CS2 from Steam as usual before playing on
 VAC servers again.

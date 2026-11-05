@@ -27,21 +27,39 @@ Nothing goes into CS2 by hand: the launcher adds the plugin when you start a dem
 2. Drag the `.dem` file onto `hud-launcher.exe`.
 3. A console window opens and CS2 starts the demo. **Leave the console window open** while you watch: it removes the plugin when CS2 closes.
 
-The console shows what the launcher did:
+The console window (titled "cs-demo-ui: keep this window open while CS2 runs") says what the launcher did, and what the HUD is doing in CS2:
 
 ```
-cs-demo-ui 1.1.0
+cs-demo-ui <version>
 CS2: C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive (from Steam)
+CS2 1.41.9.5: the version this release was checked on.
+The camera follows you (the Steam account signed in, 7656…) when you're in the demo ("player = off" in hud-launcher.ini turns it off).
+Panel settings: …\game\csgo\cfg\csdm_settings.json (…). Change them with CS2 closed: hud-launcher --settings opens the file.
 Installed the plugin for this session (…).
 Starting: "…\cs2.exe" -insecure -novid +playdemo "C:\demos\match.dem"
 CS2 is running (process 12345). Keep this window open: it removes the plugin when CS2 closes.
+Graph history ready after 15 s: a seek now shows the seconds before it.
+The HUD is running in CS2.
+The followed player is in this demo: the camera stays on them, also after a death or a seek. …
+Bad shots indexed for the whole demo: with the cursor out, ◁ ▷ at the panel's top step through the bad shots of the player on screen.
 CS2 closed. Cleaning up.
 Clean: no cs-demo-ui files or lines are left in C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive.
+HUD cost per frame: 81 µs drawing the panel, 62 µs reading the game (a frame at 144 fps is 6,944 µs); unreadable memory reads: 1.
+
+Your first shots in this demo (each burst's first, warmup left out):
+  45 first shots: 34 accurate (76%), 3 of them tagged, 6 too early (median 16 ms), 2 kept moving, 1 in the air, 1 at the limit, 1 moving with no stop seen
+  One thing to practise: 5 of your 9 moving first shots went mid counter-strafe, a median 16 ms too early. Wait a moment longer before you fire.
+  Your other demo: 61% accurate of 120 first shots.
+  Added to C:\Users\…\AppData\Local\cs-demo-ui\progress.csv.
 ```
 
 > **VAC is off for that session.** CS2 loads plugins only in `-insecure` mode, so you can't join VAC-secured servers. To play again, close CS2 and start it from Steam.
 
+**The camera starts on you.** When the Steam account signed in played in the demo, the camera goes to that player when the demo starts, and back to them after they die (at the next round) or after a seek. Switch to someone else with CS2's controls while that player is alive, or jump to someone else's shot with ◁ ▷ or a click on the graph, and the camera follows the new one instead. To follow someone else from the start, add their SteamID64 (17 digits): `hud-launcher match.dem --player 76561198246607476`, or `player = 76561198246607476` in `hud-launcher.ini`. `player = off` leaves the camera to CS2.
+
 Use CS2's demo controls at the bottom of the screen for pause, speed, rounds and which player to follow. The panel shows the player you're spectating.
+
+**When CS2 closes,** the console sums up the followed player's first shots in the whole demo (by the panel's own rules, warmup left out), names the one habit behind most of the moving ones, and adds a row to `progress.csv` in `%LOCALAPPDATA%\cs-demo-ui` (watching the same demo again replaces its row). Compare demos pooled, as the console does: one demo's 40 or 50 first shots swing by about 14 points on their own.
 
 Pausing keeps the graph. If you paused in slow motion (0.1x, 0.25x or 0.5x), playback resumes at that speed instead of CS2's usual 1x. For 1x, pick 1x on the speed bar while the demo plays.
 
@@ -55,7 +73,7 @@ Pausing keeps the graph. If you paused in slow motion (0.1x, 0.25x or 0.5x), pla
 |---|---|---|
 | 1 | **State and speed** | Can the player shoot accurately now: **ACCURATE** (green), **MOVING** (amber, red near full speed) or **IN AIR** (red). Next to it: speed in units per second. |
 | 2 | **Distance to the limit** | "63 under limit" or "48 over limit", and a bar of speed against the weapon's top speed with the limit marked (77 here). Top corner: weapon and limit ("M4A4 · limit 77"). The limit is 34% of the weapon's current top speed. |
-| 3 | **The last shot** | Was the burst's first shot accurate, and how was it timed: "stopped 31 ms before" (good), "94 ms too early" (fired before slowing down) or "no stop within 0.5 s". Pink "tagged 47 ms before": the player was slow only because they had just been hit, not from their own counter-strafe. Below: speed at the shot, shots in the burst, how long ago. |
+| 3 | **The last shot** | Was the burst's first shot accurate, and how was it timed, in large type in the verdict's colour: ✓ "stopped 31 ms before" (green, good), ✕ "94 ms too early" (amber, fired before slowing down) or ✕ "no stop within 0.5 s". Pink "tagged 47 ms before": the player was slow only because they had just been hit, not from their own counter-strafe. Until the timing is known the row names the verdict instead (✕ MOVING), and a shot in the air always does (IN AIR). Below: speed at the shot, shots in the burst, how long ago. |
 | 4 | **The last seconds** | Speed over time, newest on the right, with the dashed limit line: 2 seconds, up to 10 if you stretch the panel. Shots: green dot (accurate), yellow "=" (at the limit), amber cross (moving), red chevron (in the air). Below: a lane each for W, A, S, D, walk and duck shows when it was held (can be folded away). Shaded band: the gap between a shot and the moment the player became accurate. Pink drop with an impact mark: a hit (damage slows a player in CS2). |
 | 5 | **Keys panel** | Keys and mouse buttons held now: W on top, A S D under it, WALK DUCK JUMP at the bottom, mouse buttons on the right. Held keys light up green. It sits under the main panel until you drag it elsewhere. |
 
@@ -66,12 +84,13 @@ The controls (two buttons at the top left, **KEYS**, the short bar on the left e
 | Mid-strafe | Shot fired too early | Clean counter-strafe |
 |---|---|---|
 | ![Panel showing MOVING at 152 u/s, 75 over the limit](images/how-to-use/panel-moving.png) | ![Panel showing the last shot as MOVING, 94 ms too early](images/how-to-use/panel-too-early.png) | ![Panel showing the last shot as ACCURATE, stopped 31 ms before](images/how-to-use/panel-accurate.png) |
-| b1t just fired at 209 u/s and is still moving at 152. The shot is the amber cross at the graph's right; the shot row says **MOVING**. | 0.14 s later he's below the limit, so the shot row shows how early the shot was (94 ms). The shaded band is that gap. | Eight seconds later, Galil: he fired 31 ms after dropping under the limit. He's moving again; the shot row keeps the verdict. |
+| b1t just fired at 209 u/s and is still moving at 152. The shot is the amber cross at the graph's right; the shot row says **✕ MOVING** until he slows down. | 0.14 s later he's below the limit, so the shot row shows how early the shot was: **✕ 94 ms too early**. The shaded band is that gap. | Eight seconds later, Galil: he fired 31 ms after dropping under the limit. He's moving again; the shot row keeps the verdict. |
 
 ### Good to know
 
 - **AT LIMIT** (yellow): speed within 0.05 u/s of the limit. A demo can't show which side of the limit the game's own speed was on, so the shot "may be inaccurate".
-- **UNKNOWN** (grey): the panel couldn't read whether the player was on the ground (can happen after a CS2 update). Shots aren't judged until a new version can read it.
+- **UNKNOWN** (grey): the panel couldn't read whether the player was on the ground, or whether a scoped gun was scoped (can happen after a CS2 update). Shots aren't judged until a new version can read it; the shot row says which ("ground state unknown", "scope unknown").
+- **After a CS2 update** the panel says what it can't read rather than show a wrong number: the top line ends with "hits off" or "off: shots, scope, hits", a scoped gun's limit reads "limit ?", the shot row "can't read shots: CS2 update", and with nothing readable the top line says "can't read players: CS2 update". The console says the same in words. Look for a newer cs-demo-ui.
 - Knives, grenades and the Zeus have no accuracy limit: speed only.
 - Times are in demo ticks (15.6 ms each). Every value comes from the demo tick on screen: pausing freezes it, slow motion stretches it.
 - At 2x or 4x CS2 skips ticks, and a shot that can't be proven reads "tick skipped, play slower". Judge shots at 1x or slower.
@@ -88,13 +107,15 @@ The panel's own controls show only while the mouse cursor does (e.g. with CS2's 
 
 ![The panel under the mouse, with its outline, and its controls marked A, B and C](images/how-to-use/panel-controls.png)
 
-- **A: replay 2 seconds.** Left button: back 2 seconds; right: forward 2 seconds. Both keep the demo playing, or start it if paused. After a jump, as after any seek or switch of player, the graph still shows the seconds before it. (The launcher reads the demo for this while CS2 starts; the first seconds of watching line it up.)
+- **A: replay 2 seconds.** Left button: back 2 seconds; right: forward 2 seconds. Both keep the demo playing, or start it if paused, at 1x if it was faster (at 2x or 4x shots can't be judged). After a jump, as after any seek or switch of player, the graph still shows the seconds before it. (The launcher reads the demo for this while CS2 starts; the first seconds of watching line it up.)
+- **◁ 4/17 ▷: jump between bad shots.** The player on screen's first shots of a burst that went moving or in the air, in the whole demo (warmup left out): 4 of 17 here. ▷ goes to the next, ◁ to the one before. Each jump plays the 1.5 seconds before the shot at 1x and pauses half a second after it, when its timing is known; while paused there, the shot row stays on that shot even if the player fired again. Greyed: the demo's history isn't read or lined up yet, or there's none that way.
+- **Point at a shot on the graph** to see that burst in the shot row and the shaded band, with a ring round its mark; **click it** to replay it the same way.
 - **B: fold the key lanes.** Click **KEYS** to hide the lanes under the graph (the panel gets shorter); click again to show them. Saved.
 - **C: show more time.** Drag the short bar on the left edge to the left to stretch the graph and key lanes, up to 10 seconds; drag back for less. While you drag, the edge lights up and the panel shows the seconds. The rest of the panel stays put. Saved.
 
 ![The panel stretched to show 6 seconds, while its edge is being dragged](images/how-to-use/panel-stretched.png)
 
-**Settings file:** with CS2 closed, edit `csdm_settings.json` in `game\csgo\cfg` in your CS2 folder, e.g.:
+**Settings file:** with CS2 closed, run `hud-launcher --settings` to open it in Notepad, or edit `csdm_settings.json` in `game\csgo\cfg` in your CS2 folder, e.g.:
 
 ```
 C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\cfg\csdm_settings.json
@@ -137,7 +158,7 @@ If the launcher refuses to start, its console says why:
 hud-launcher --restore
 ```
 
-**No panel:** check that `csdm_buttons_overlay` isn't `false` in `csdm_settings.json` (see [Adjust the panel](#adjust-the-panel)). After a CS2 update, the plugin may need an update too.
+**No panel:** check that `csdm_buttons_overlay` isn't `false` in `csdm_settings.json` (see [Adjust the panel](#adjust-the-panel)). After a CS2 update, the plugin may need an update too: the console's second line says when CS2 is newer than the version a release was checked on, and while CS2 runs it says what the HUD can't read.
 
 `hud-launcher --help` lists every option.
 

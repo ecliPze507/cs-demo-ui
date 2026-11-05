@@ -118,8 +118,8 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 - **Source:** `HudShotTracker` ([`hud_shots.cpp`](../plugin/cs2-server-plugin/hud_shots.cpp)).
 - **Tolerance:** exact, in ticks.
 - **Checked:** "shot timing" and "timing text". The log carries the shot row's `burst_tick`, `timing_ticks`, `timing_text`. The comparison works out the ticks from the reference alone (from its own shot tick), and the text from the ticks with a separate Python formatter. 15 of 15 bursts on the exact tick (validation.md), after finding 13.
-- **One formatter:** the graph's label and the shot row both use `HudFormatShotTiming` (G10, fixed).
-- **"tagged":** an accurate shot whose accurate stretch began on a tick the player was hit (16) says "tagged 47 ms before": the hit cut the speed under the limit, the player didn't stop. Pink; its graph band is pink with no label (the user's call). Checked by "hit stop": the log's `burst_by_hit` against whether the reference's own stretch starts on a drop of its modifier; the text by "timing text".
+- **One formatter:** the shot row uses `HudFormatShotTiming` (G10, fixed). The graph's band carried the same text as a label until the UX pass (5 Nov 2026); it has none now, so the shot row is the only place the timing is written. The row leads with it, large and in the verdict's colour, and leaves out the verdict word when the timing says it ("stopped …", "… too early", "no stop within 0.5 s"; IN AIR keeps its word).
+- **"tagged":** an accurate shot whose accurate stretch began on a tick the player was hit (16) says "tagged 47 ms before": the hit cut the speed under the limit, the player didn't stop. Pink; its graph band is pink. Checked by "hit stop": the log's `burst_by_hit` against whether the reference's own stretch starts on a drop of its modifier; the text by "timing text".
 
 ### 13. Shot details
 
