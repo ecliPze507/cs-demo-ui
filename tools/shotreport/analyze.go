@@ -14,6 +14,7 @@ type sample struct {
 	// Horizontal speed in units per second.
 	speed    float64
 	onGround bool
+	crouched bool // FL_DUCKING: the gun recovers at its crouched rate (recovery.go)
 	team     int
 	// Bit i: the player in track i had this player spotted (m_bSpottedByMask, the radar's). Informational only: in
 	// the M4 corpus a third of the hits landed on enemies it never marked as spotted, so it's no visibility test.
@@ -133,8 +134,8 @@ const (
 // timing holds the tick counts the analysis uses, from durations at the demo's tick rate.
 type timing struct {
 	tickRate float64
-	// Shots less than this far apart form one burst (the HUD's kHudBurstGapTicks, 250 ms).
-	burstGap int
+	// Without the gun's data, shots less than this far apart form one burst (kHudFallbackBurstGapTicks, 250 ms).
+	fallbackBurstGap int
 	// A moving shot waits this long for the player to stop (kHudLateStopTicks, 0.5 s).
 	lateStop int
 	// Shots between the same two players further apart than this start a new duel (2 s).
@@ -148,7 +149,8 @@ func newTiming(tickRate float64) timing {
 		tickRate = 64
 	}
 	ticks := func(seconds float64) int { return int(math.Round(seconds * tickRate)) }
-	return timing{tickRate: tickRate, burstGap: ticks(0.25), lateStop: ticks(0.5), duelGap: ticks(2), hitWindow: 2}
+	return timing{tickRate: tickRate, fallbackBurstGap: ticks(0.25), lateStop: ticks(0.5), duelGap: ticks(2),
+		hitWindow: 2}
 }
 
 func (t timing) ms(ticks int) float64 {
@@ -196,6 +198,7 @@ type shot struct {
 	slot          int // the shooter's controller entity index at the shot (spec_player)
 	team          int
 	weapon        *weaponSpeed
+	weaponMode    int // m_weaponMode, 0 or 1; for the burst rule's cycle
 	scoped        bool
 	maxSpeed      float64
 	threshold     float64
@@ -289,9 +292,11 @@ func analyzeShot(t *track, sh *shot, tm timing) {
 	// The player died, or the demo ended, before stopping or running out the wait.
 }
 
-// assignBursts numbers each player's shots into bursts. shots must be in tick order.
-func assignBursts(shots []*shot, tm timing) {
+// assignBursts numbers each player's shots into bursts, by the burst rule (recovery.go), the stance from the shooter's
+// track. shots must be in tick order.
+func assignBursts(shots []*shot, tracks []*track, tm timing) {
 	last := map[int]*shot{}
+	clocks := map[int]*recoveryClock{}
 	burst := 0
 	for _, sh := range shots {
 		previous := last[sh.player]
@@ -299,7 +304,24 @@ func assignBursts(shots []*shot, tm timing) {
 		if previous != nil {
 			sh.ticksSincePrevious = sh.tick - previous.tick
 		}
-		if previous == nil || sh.tick-previous.tick > tm.burstGap {
+		clock := clocks[sh.player]
+		if clock == nil {
+			clock = &recoveryClock{}
+			clocks[sh.player] = clock
+		}
+		var t *track
+		if sh.player >= 0 && sh.player < len(tracks) {
+			t = tracks[sh.player]
+		}
+		crouched := func(tick int) bool {
+			if t == nil {
+				return false
+			}
+			i := t.at(tick)
+			return i >= 0 && t.samples[i].tick == tick && t.samples[i].crouched
+		}
+		start := clock.shot(sh.tick, sh.weapon, sh.weaponMode, 1, 1/tm.tickRate, tm.fallbackBurstGap, crouched)
+		if previous == nil || start != burstContinues {
 			burst++
 			sh.burst, sh.burstShot = burst, 1
 		} else {

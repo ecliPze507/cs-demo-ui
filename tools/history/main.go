@@ -7,7 +7,8 @@
 // It reads the same fields the plugin reads from the game, so the graph drawn from the file matches the one drawn
 // while watching: the pawn's networked velocity (the demo's m_vecVelocity, which the game decodes into the
 // m_vecServerVelocity the plugin reads), m_hGroundEntity, m_lifeState and m_bIsScoped, the active weapon's item
-// definition index and m_weaponMode, the keys of the user command the server ran on the tick, and whether the pawn's
+// definition index and m_weaponMode, the pawn's FL_DUCKING (m_fFlags), the keys of the user command the server ran on
+// the tick, and whether the pawn's
 // m_flVelocityModifier dropped since the tick before (a hit, hud_hits.h in the plugin). The plugin turns
 // those into speed, limit and colours with its own code, so the HUD's rules live in one place. Shots are the server's weapon_fire game
 // events, or the weapons' m_fLastShotTime changes when a demo has no such events, without clicks on an empty
@@ -205,6 +206,10 @@ func recordOf(player *common.Player, hasButtons bool) record {
 	}
 	if scoped, ok := boolProperty(pawn, "m_bIsScoped"); ok {
 		r.isScoped = triOf(scoped, true)
+	}
+	// FL_DUCKING, which the game times a gun's recovery by (ReadIsCrouched in the plugin).
+	if flags, ok := intProperty(pawn, "m_fFlags"); ok {
+		r.isCrouched = triOf(flags&flDucking != 0, true)
 	}
 
 	if weapon := player.ActiveWeapon(); weapon != nil && weapon.Entity != nil {
@@ -529,7 +534,8 @@ func writeCSV(path string, header fileHeader, players []playerEntry, rows [][]re
 	}
 	w := csv.NewWriter(file)
 	w.Write([]string{"tick", "steamid", "controller", "present", "alive", "has_velocity", "vx", "vy", "speed",
-		"has_buttons", "buttons", "item_def", "pawn", "on_ground", "scoped", "weapon_mode", "shots", "has_modifier", "hit", "in_match"})
+		"has_buttons", "buttons", "item_def", "pawn", "on_ground", "scoped", "weapon_mode", "shots", "has_modifier", "hit", "in_match",
+		"crouched"})
 	tri := func(t triState) string {
 		switch t {
 		case yes:
@@ -553,7 +559,7 @@ func writeCSV(path string, header fileHeader, players []playerEntry, rows [][]re
 				strconv.FormatFloat(float64(float32(speed)), 'f', 4, 32), flag(r, recordHasButtons),
 				strconv.FormatUint(r.buttons, 10), strconv.Itoa(int(r.itemDef)), strconv.Itoa(int(r.pawnIndex)),
 				tri(r.onGround), tri(r.isScoped), tri(r.weaponMode), strconv.Itoa(int(r.shots)),
-				flag(r, recordHasModifier), flag(r, recordHit), flag(r, recordInMatch),
+				flag(r, recordHasModifier), flag(r, recordHit), flag(r, recordInMatch), tri(r.isCrouched),
 			})
 		}
 	}

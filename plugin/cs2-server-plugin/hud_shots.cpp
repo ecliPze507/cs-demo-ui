@@ -120,8 +120,9 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
 }
 
 void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThreshold, int isOnGround, int shots,
-                            HudShotLimit shotLimit, bool isHit) {
+                            HudShotLimit shotLimit, bool isHit, HudRecoveryInput recovery) {
     if (tick != lastTick_) {
+        recovery_.Note(tick, recovery.isCrouched);
         bool isGroundUnknown = hasThreshold && isOnGround < 0;
         // A borderline tick isn't accurate: the stretch starts once the speed is clearly under the threshold.
         bool isAccurate =
@@ -156,13 +157,14 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
     }
     HudShotVerdict verdict =
         shotLimit.isUnknown ? HudShotVerdict::Unknown : HudShotVerdictFor(speed, shotLimit.threshold, isOnGround);
-    AddShots(tick, speed, shotLimit.threshold, verdict, shots, true, shotLimit.isUnknown);
+    AddShots(tick, speed, shotLimit.threshold, verdict, shots, true, shotLimit.isUnknown, recovery.itemDef,
+             recovery.weaponMode);
 }
 
-void HudShotTracker::AddShot(int tick, float speed, float threshold, HudShotVerdict verdict, int shots,
-                             bool isTickRead) {
+void HudShotTracker::AddShot(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead,
+                             uint16_t itemDef, int weaponMode) {
     if (shots > 0) {
-        AddShots(tick, speed, threshold, verdict, shots, isTickRead);
+        AddShots(tick, speed, threshold, verdict, shots, isTickRead, false, itemDef, weaponMode);
     }
 }
 
@@ -175,7 +177,7 @@ void HudShotTracker::MarkGap() {
 }
 
 void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVerdict verdict, int shots,
-                              bool isTickRead, bool isLimitUnknown) {
+                              bool isTickRead, bool isLimitUnknown, uint16_t itemDef, int weaponMode) {
     for (int i = 0; i < shots; i++) {
         int index = (markerStart_ + markerCount_) % kHudShotMarkers;
         if (markerCount_ < kHudShotMarkers) {
@@ -186,7 +188,10 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
         markers_[index] = {tick, speed, verdict};
     }
 
-    bool isNewBurst = !summary_.hasShot || tick - lastShotTick_ > kHudBurstGapTicks;
+    const HudWeaponSpeed* weapon = itemDef != 0 ? FindHudWeapon(itemDef) : nullptr;
+    HudBurstStart start = recovery_.Shot(tick, weapon, weaponMode, shots, tickInterval_);
+    lastShotStart_ = start;
+    bool isNewBurst = !summary_.hasShot || start != HudBurstStart::Continues;
     lastShotTick_ = tick;
     if (!isNewBurst) {
         summary_.burstShots += shots;
@@ -478,7 +483,11 @@ bool HudStateHistory::IsTickByTick() const {
     return count_ >= 2 && samples_[count_ - 1].tick == samples_[count_ - 2].tick + 1;
 }
 
-void HudShotTracker::Clear() { *this = HudShotTracker(); }
+void HudShotTracker::Clear() {
+    float tickInterval = tickInterval_;
+    *this = HudShotTracker();
+    tickInterval_ = tickInterval;
+}
 
 const HudShotMarker& HudShotTracker::Marker(int i) const { return markers_[(markerStart_ + i) % kHudShotMarkers]; }
 

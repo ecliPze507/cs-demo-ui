@@ -88,7 +88,7 @@
         "smokegrenade: drop": 3,
         "world (fall): no drop": 1
       },
-      "accurate_first_shots": 565,
+      "accurate_first_shots": 570,
       "tagged_first_shots": 27
     },
     {
@@ -139,7 +139,7 @@
         "world (fall): already slowed": 1,
         "world (fall): no drop": 8
       },
-      "accurate_first_shots": 467,
+      "accurate_first_shots": 469,
       "tagged_first_shots": 23
     },
     {
@@ -194,7 +194,7 @@
         "smokegrenade: drop": 6,
         "world (fall): no drop": 2
       },
-      "accurate_first_shots": 492,
+      "accurate_first_shots": 495,
       "tagged_first_shots": 40
     },
     {
@@ -242,7 +242,7 @@
         "smokegrenade: drop": 8,
         "world (fall): no drop": 2
       },
-      "accurate_first_shots": 511,
+      "accurate_first_shots": 507,
       "tagged_first_shots": 36
     },
     {
@@ -287,7 +287,7 @@
         "planted_c4: no drop": 13,
         "smokegrenade: drop": 8
       },
-      "accurate_first_shots": 446,
+      "accurate_first_shots": 453,
       "tagged_first_shots": 35
     },
     {
@@ -335,7 +335,7 @@
         "smokegrenade: drop": 3,
         "world (fall): no drop": 5
       },
-      "accurate_first_shots": 481,
+      "accurate_first_shots": 483,
       "tagged_first_shots": 31
     },
     {
@@ -381,7 +381,7 @@
         "smokegrenade: drop": 8,
         "world (fall): no drop": 7
       },
-      "accurate_first_shots": 472,
+      "accurate_first_shots": 470,
       "tagged_first_shots": 38
     },
     {
@@ -499,7 +499,7 @@
         "planted_c4: fatal": 2,
         "world (fall): no drop": 2
       },
-      "accurate_first_shots": 530,
+      "accurate_first_shots": 533,
       "tagged_first_shots": 37
     },
     {
@@ -604,7 +604,7 @@
         "smokegrenade: drop": 5,
         "world (fall): no drop": 2
       },
-      "accurate_first_shots": 411,
+      "accurate_first_shots": 412,
       "tagged_first_shots": 37
     },
     {
@@ -657,7 +657,7 @@
         "smokegrenade: drop": 1,
         "world (fall): no drop": 2
       },
-      "accurate_first_shots": 447,
+      "accurate_first_shots": 449,
       "tagged_first_shots": 25
     },
     {
@@ -700,8 +700,8 @@
         "molotov: drop": 1,
         "smokegrenade: drop": 5
       },
-      "accurate_first_shots": 690,
-      "tagged_first_shots": 36
+      "accurate_first_shots": 689,
+      "tagged_first_shots": 34
     },
     {
       "demo": "natus-vincere-vs-falcons-m1-ancient",
@@ -742,8 +742,8 @@
         "planted_c4: fatal": 1,
         "smokegrenade: drop": 1
       },
-      "accurate_first_shots": 235,
-      "tagged_first_shots": 16
+      "accurate_first_shots": 237,
+      "tagged_first_shots": 18
     },
     {
       "demo": "natus-vincere-vs-falcons-m2-mirage",
@@ -784,7 +784,7 @@
         "planted_c4: no drop": 2,
         "smokegrenade: drop": 6
       },
-      "accurate_first_shots": 482,
+      "accurate_first_shots": 484,
       "tagged_first_shots": 25
     }
   ]

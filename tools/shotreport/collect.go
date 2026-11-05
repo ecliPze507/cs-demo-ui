@@ -308,6 +308,10 @@ func (c *collector) completeShot(p pendingShot) {
 		weaponEntity = p.weapon.Entity
 	}
 	eye, _ := p.shooter.PositionEyes()
+	weaponMode := 0
+	if mode, ok := intProperty(weaponEntity, "m_weaponMode"); ok && mode == 1 {
+		weaponMode = 1
+	}
 	c.data.shots = append(c.data.shots, &shot{
 		tick:            p.tick,
 		round:           c.round,
@@ -317,6 +321,7 @@ func (c *collector) completeShot(p pendingShot) {
 		slot:            p.shooter.EntityID,
 		team:            int(p.shooter.Team),
 		weapon:          w,
+		weaponMode:      weaponMode,
 		scoped:          scoped,
 		maxSpeed:        maxSpeed,
 		threshold:       accuracyThreshold(maxSpeed),
@@ -369,6 +374,7 @@ func (c *collector) recordTick(tick int, players []*common.Player) {
 			tick:      tick,
 			speed:     math.Hypot(velocity.X, velocity.Y),
 			onGround:  !p.IsAirborne(),
+			crouched:  p.IsDucking(),
 			team:      int(p.Team),
 			spottedBy: spottedBy,
 			eye:       [3]float32{float32(eye.X), float32(eye.Y), float32(eye.Z)},

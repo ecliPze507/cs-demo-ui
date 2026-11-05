@@ -36,6 +36,7 @@
     X(HUD_NEXT_ATTACK_TICK, "CBasePlayerWeapon", "m_nNextPrimaryAttackTick", true)        \
     X(HUD_NEXT_ATTACK_RATIO, "CBasePlayerWeapon", "m_flNextPrimaryAttackTickRatio", true) \
     X(HUD_GROUND_ENTITY, "CBaseEntity", "m_hGroundEntity", true)                          \
+    X(HUD_FLAGS, "CBaseEntity", "m_fFlags", true)                                         \
     X(HUD_GAME_RULES, "CCSGameRulesProxy", "m_pGameRules", true)                          \
     X(HUD_ROUND_START_COUNT, "CCSGameRules", "m_nRoundStartCount", true)                  \
     X(HUD_TOTAL_ROUNDS_PLAYED, "CCSGameRules", "m_totalRoundsPlayed", true)               \

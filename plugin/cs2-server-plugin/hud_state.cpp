@@ -133,6 +133,8 @@ struct OtherPlayer {
     HudStateHistory states;
     // Spectated at the last network update: the shot row has its shots (CountOtherPlayersShots).
     bool isSpectated = false;
+    // The burst rule for the first-shot tally: their gun's recovery from each shot (hud_recovery.h).
+    HudRecoveryClock recovery;
 };
 
 // The spectated player's shots on ticks the game never read, or after skipped ticks (measurement spec G15), from the
@@ -180,6 +182,8 @@ static OtherPlayer otherPlayers[maxPlayerSlots];
 // The spectated player's limit on the last tick drawn, for the next tick's shots (PublishPanel).
 static HudShotLimit lastTickLimit;
 static int lastTickLimitTick = -1;
+// And its gun, for the next tick's shots' burst rule; itemDef 0: none kept (a restore), the tick's own is taken.
+static HudRecoveryInput lastTickRecovery;
 // The game's round counter and warmup flag (ReadRound), -1 while unknown.
 static int currentRound = -1;
 static bool isWarmup = false;
@@ -196,6 +200,8 @@ struct PendingOtherShot {
     HudShotVerdict verdict;
     int ticksBefore = 0;  // the shot's tick before the update's newest (G15)
     int shotTick = -1;    // from the last shot time, in the simulation time's numbering; -1 unknown
+    HudBurstStart start = HudBurstStart::Unknown;  // the burst rule's (OtherPlayer::recovery)
+    int windowTicks = kHudFallbackBurstGapTicks;   // HudRecoveryWindowTicks of the gun
 };
 static std::vector<PendingOtherShot> pendingOtherShots;
 static int otherShotsFrameTick = -1;
@@ -419,6 +425,7 @@ struct PawnReading {
     float velocityModifier = 0.f;
     int velocityModifierTick = -1;  // the tick of the state it came from (simulation time), -1 unknown
     int isOnGround = -1;
+    int isCrouched = -1;
 
     int weaponDefinitionIndex = -1;
     const char* designerName = NULL;
@@ -444,6 +451,8 @@ static int networkWeaponPawnIndex = 0;
 static CEntityHandle networkWeaponHandle;
 static int networkGroundPawnIndex = 0;
 static bool networkIsOnGround = false;
+static int networkCrouchPawnIndex = 0;
+static bool networkIsCrouched = false;
 // The spectated pawn's velocity modifier, as the demo sent it: read at frame start, TrueView's re-simulation had it a
 // tick early or late on 1% of ticks (hud_hits.h).
 static int networkModifierPawnIndex = 0;
@@ -462,6 +471,17 @@ static int ReadIsOnGround(const uint8_t* pawn) {
         return -1;
     }
     return groundEntity.IsValid() ? 1 : 0;
+}
+
+// Crouched for the gun's recovery: the pawn's FL_DUCKING, the tick's own, as the game times recovery by it (of the
+// ticks it changed on, 4,358 decayed at the rate it gives and 3 at the tick before's, docs/validation.md finding 39).
+constexpr uint32_t kFlDucking = 1u << 1;
+static int ReadIsCrouched(const uint8_t* pawn) {
+    uint32_t flags = 0;
+    if (!ReadField(pawn, FIELD_HUD_FLAGS, &flags)) {
+        return -1;
+    }
+    return (flags & kFlDucking) != 0 ? 1 : 0;
 }
 
 static void ReadWeaponAt(uint8_t* entitySystem, CEntityHandle weaponHandle, PawnReading* reading);
@@ -563,6 +583,11 @@ static bool ReadPawn(uint8_t* entitySystem, const CEntityIdentity* controller, P
     if (reading->pawnIndex != 0 && reading->pawnIndex == networkGroundPawnIndex) {
         reading->isOnGround = networkIsOnGround ? 1 : 0;
     }
+    // As the demo sent it, like the ground state: TrueView re-simulates the spectated pawn's crouch too.
+    reading->isCrouched = ReadIsCrouched(reading->pawn);
+    if (reading->pawnIndex != 0 && reading->pawnIndex == networkCrouchPawnIndex) {
+        reading->isCrouched = networkIsCrouched ? 1 : 0;
+    }
     if (reading->pawnIndex != 0 && reading->pawnIndex == networkModifierPawnIndex) {
         reading->hasVelocityModifier = true;
         reading->velocityModifier = networkModifier;
@@ -599,6 +624,7 @@ static WeaponLimit LimitOf(const PawnReading& reading) {
 
 static void ApplyWeapon(const PawnReading& reading) {
     snapshot.weaponDefinitionIndex = reading.weaponDefinitionIndex;
+    snapshot.weaponItemDef = reading.weapon != NULL ? reading.weapon->itemDefinitionIndex : 0;
     snapshot.weaponMode = reading.weaponMode;
     snapshot.hasAccuracyPenalty = reading.hasAccuracyPenalty;
     snapshot.accuracyPenalty = reading.accuracyPenalty;
@@ -752,6 +778,7 @@ static bool UpdateSpectated(uint8_t* entitySystem, int tick) {
     snapshot.velocityModifier = reading.velocityModifier;
     snapshot.velocityModifierTick = reading.velocityModifierTick;
     snapshot.isOnGround = reading.isOnGround;
+    snapshot.isCrouched = reading.isCrouched;
 
     HudVelocityInput input;
     input.tick = tick;
@@ -951,6 +978,7 @@ static void HandleSeek(int tick) {
     spectatedRollbackTick = -1;
     for (OtherPlayer& other : otherPlayers) {
         other.states.Clear();
+        other.recovery.Clear();  // the shots before the seek aren't the ones before the next
     }
     firstShotTally.Break();
     steadyLead.Clear();
@@ -1036,6 +1064,7 @@ static void RestoreGraph(int tick) {
         panelFrame.speed = result.last.sample.speed;
         lastTickLimit = result.last.limit;
         lastTickLimitTick = tick - 1;
+        lastTickRecovery = HudRecoveryInput();
     }
     double microseconds = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
     if (result.liveTicks + result.fileTicks > 0) {
@@ -1565,13 +1594,24 @@ static void PublishPanel(int tick) {
     panelFrame.isOnGround = judgedGround;
     // This tick's shots are judged by the limit of the tick drawn before (HudShotLimit), when it's recent enough.
     HudShotLimit tickLimit = {panelFrame.showsThreshold, snapshot.threshold, panelFrame.isLimitUnknown};
+    // And put in bursts by that gun's recovery, at this tick's stance (hud_recovery.h).
+    HudRecoveryInput tickRecovery;
+    tickRecovery.itemDef = snapshot.weaponItemDef;
+    tickRecovery.weaponMode = (int8_t)(snapshot.weaponMode == 1 ? 1 : 0);
+    tickRecovery.isCrouched = (int8_t)snapshot.isCrouched;
     if (tick != lastTickLimitTick) {
         bool isRecent =
             lastTickLimitTick >= 0 && tick > lastTickLimitTick && tick - lastTickLimitTick <= kHudMaxShotUpdateTicks;
         snapshot.shotLimit = isRecent ? lastTickLimit : tickLimit;
+        snapshot.shotRecovery = isRecent && lastTickRecovery.itemDef != 0 ? lastTickRecovery : tickRecovery;
+        snapshot.shotRecovery.isCrouched = tickRecovery.isCrouched;
         lastTickLimit = tickLimit;
+        lastTickRecovery = tickRecovery;
         lastTickLimitTick = tick;
     }
+    const HudWeaponSpeed* shotWeapon =
+        snapshot.shotRecovery.itemDef != 0 ? FindHudWeapon(snapshot.shotRecovery.itemDef) : nullptr;
+    int shotWindowTicks = HudRecoveryWindowTicks(shotWeapon, tickInterval);
     // A hit: the velocity modifier dropped since the tick before (hud_hits.h). The graph marks it, and an accurate
     // stretch that starts on it is the hit's, not the player's stop.
     snapshot.isHit = hitDetector.Update(tick, snapshot.pawnIndex, snapshot.isAlive, snapshot.hasVelocityModifier,
@@ -1588,6 +1628,7 @@ static void PublishPanel(int tick) {
             record->timeScale = snapshot.isSkipping ? 0.f : snapshot.timeScale;
             record->shownTick = shownTick;
             record->limit = tickLimit;
+            record->gun = tickRecovery;
         }
     }
     if (frameSpectatedGap) {
@@ -1596,8 +1637,9 @@ static void PublishPanel(int tick) {
         gap.kind = HudTrackerCallKind::Gap;
         RetainCall(tick, gap);
     }
+    shotTracker.SetTickInterval(tickInterval);
     shotTracker.Update(tick, snapshot.velocity.speed, snapshot.threshold, panelFrame.showsThreshold, judgedGround,
-                       shots, snapshot.shotLimit, snapshot.isHit);
+                       shots, snapshot.shotLimit, snapshot.isHit, snapshot.shotRecovery);
     HudTrackerCall update;
     update.kind = HudTrackerCallKind::Update;
     update.tick = tick;
@@ -1608,6 +1650,7 @@ static void PublishPanel(int tick) {
     update.shots = shots;
     update.shotLimit = snapshot.shotLimit;
     update.isHit = snapshot.isHit;
+    update.recovery = snapshot.shotRecovery;
     RetainCall(tick, update);
     panelFrame.shots = shotTracker;
     uint64_t player = PlayerKey(snapshot.steamId, snapshot.controllerIndex);
@@ -1615,7 +1658,8 @@ static void PublishPanel(int tick) {
         HudShotVerdict verdict = HudShotVerdictFor(snapshot.velocity.speed, snapshot.shotLimit.threshold, judgedGround);
         int shotTick = frameShotSimulationTime >= 0.f ? (int)std::lround(frameShotSimulationTime / tickInterval) : -1;
         int tallyTick = TallyTick(shotTick, tick);
-        HudTallyRecord record = firstShotTally.Record(player, tallyTick, currentRound, verdict, true);
+        HudTallyRecord record = firstShotTally.Record(player, tallyTick, currentRound, verdict, true,
+                                                      shotTracker.LastShotStart(), shotWindowTicks);
         HudShotRow row;
         row.tick = tallyTick;
         row.steamId = snapshot.steamId;
@@ -1658,7 +1702,7 @@ static void PublishPanel(int tick) {
     if (!isRepeatFrame) {
         for (const UnreadShot& unread : heldUnreadShots) {
             shotTracker.AddShot(unread.tick, unread.speed, unread.threshold, unread.verdict, unread.shots,
-                                unread.isTickRead);
+                                unread.isTickRead, snapshot.shotRecovery.itemDef, snapshot.shotRecovery.weaponMode);
             HudTrackerCall added;
             added.kind = HudTrackerCallKind::AddShot;
             added.tick = unread.tick;
@@ -1667,9 +1711,11 @@ static void PublishPanel(int tick) {
             added.verdict = unread.verdict;
             added.shots = unread.shots;
             added.isTickRead = unread.isTickRead;
+            added.recovery = snapshot.shotRecovery;
             RetainCall(tick, added);
             int tallyTick = TallyTick((int)std::lround(unread.simulationTime / tickInterval), unread.tick);
-            HudTallyRecord record = firstShotTally.Record(player, tallyTick, currentRound, unread.verdict, true);
+            HudTallyRecord record = firstShotTally.Record(player, tallyTick, currentRound, unread.verdict, true,
+                                                          shotTracker.LastShotStart(), shotWindowTicks);
             listShot(unread.tick, unread.verdict, unread.shots);
             HudShotRow row;
             row.tick = tallyTick;
@@ -1907,6 +1953,7 @@ static HudStateSample ReadStateSample(uint8_t* entitySystem, const uint8_t* pawn
     sample.tick = (int)std::lround(simulationTime / tickInterval);
     sample.speed = std::sqrt(velocity[0] * velocity[0] + velocity[1] * velocity[1]);
     sample.isOnGround = ReadIsOnGround(pawn);
+    sample.isCrouched = ReadIsCrouched(pawn);
     PawnReading reading;
     reading.pawn = pawn;
     ReadWeaponAt(entitySystem, weapon, &reading);
@@ -2142,6 +2189,13 @@ static void CountOtherPlayersShots(uint8_t* entitySystem) {
         const HudStateSample* previous = other.states.Newest();
         int tickWithout = previous != NULL && previousWeapon == firedWeapon ? previous->tick : -1;
         other.states.Push(ReadStateSample(entitySystem, pawn, weaponHandle));
+        // The burst rule's clock: the shots of a spectated stretch go through the shot row's, and fast-forwarding
+        // drops them, so after either the clock starts over.
+        if (isSkipping || !keepsShots) {
+            other.recovery.Clear();
+        } else if (const HudStateSample* sampled = other.states.Newest()) {
+            other.recovery.Note(sampled->tick, sampled->isCrouched);
+        }
         if (shots <= 0 || isSkipping || !keepsShots) {
             continue;
         }
@@ -2220,6 +2274,10 @@ static void CountOtherPlayersShots(uint8_t* entitySystem) {
             pending.row.lastShotTime = shot.lastShotTime;
             pending.row.simulationTime = reading.hasSimulationTime ? reading.simulationTime : -1.f;
             pending.shotTick = shot.span.tick;
+            int clockTick = shot.span.tick >= 0 ? shot.span.tick : newest != NULL ? newest->tick : tick;
+            pending.start =
+                other.recovery.Shot(clockTick, fired.weapon, fired.weaponMode == 1 ? 1 : 0, shot.shots, tickInterval);
+            pending.windowTicks = HudRecoveryWindowTicks(fired.weapon, tickInterval);
             pendingOtherShots.push_back(pending);
         }
     }
@@ -2245,7 +2303,8 @@ static void RecordOtherPlayersShots(uint8_t* entitySystem, int tick) {
             pending.ticksBefore = frameShownTick - pending.shotTick;
         }
         int tallyTick = TallyTick(pending.shotTick, tick - pending.ticksBefore);
-        HudTallyRecord record = firstShotTally.Record(pending.player, tallyTick, currentRound, pending.verdict, false);
+        HudTallyRecord record = firstShotTally.Record(pending.player, tallyTick, currentRound, pending.verdict, false,
+                                                      pending.start, pending.windowTicks);
         pending.row.tick = tallyTick;
         pending.row.round = currentRound;
         pending.row.record = record == HudTallyRecord::Added ? "added" : "duplicate";
@@ -2328,6 +2387,9 @@ static void UpdateOnNetwork() {
     int isOnGround = pawn != NULL ? ReadIsOnGround(pawn) : -1;
     networkGroundPawnIndex = isOnGround != -1 ? snapshot.pawnIndex : 0;
     networkIsOnGround = isOnGround == 1;
+    int isCrouched = pawn != NULL ? ReadIsCrouched(pawn) : -1;
+    networkCrouchPawnIndex = isCrouched != -1 ? snapshot.pawnIndex : 0;
+    networkIsCrouched = isCrouched == 1;
     float modifier = 1.f;
     bool hasModifier = pawn != NULL && ReadField(pawn, FIELD_HUD_VELOCITY_MODIFIER, &modifier);
     networkModifierPawnIndex = hasModifier ? snapshot.pawnIndex : 0;
@@ -2352,6 +2414,7 @@ static void UpdateHud() {
     if (!isPlayingDemo) {
         networkWeaponPawnIndex = 0;
         networkGroundPawnIndex = 0;
+        networkCrouchPawnIndex = 0;
         networkModifierPawnIndex = 0;
         hitDetector.Reset();
         shotDetector.Reset();

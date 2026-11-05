@@ -58,10 +58,14 @@ struct HudSnapshot {
     bool hasButtons = false;  // buttons is real input, not a default 0 (see hud_keys.h)
     int keysTick = -1;        // the server tick whose keys buttons holds, -1 when the tick on screen isn't known
 
-    int isOnGround = -1;      // m_hGroundEntity set; -1 unknown
-    int shots = 0;            // shots seen since the previous frame (hud_shots.h)
-    HudShotLimit shotLimit;   // what this tick's shots are judged by: the limit of the tick before (hud_shots.h)
-    char shotList[128] = {};  // the shots the panel took this frame, "tick:verdict " each, for the logs (G15)
+    int isOnGround = -1;     // m_hGroundEntity set; -1 unknown
+    int isCrouched = -1;     // FL_DUCKING in m_fFlags, as the demo sent it; -1 unknown (hud_recovery.h)
+    int shots = 0;           // shots seen since the previous frame (hud_shots.h)
+    HudShotLimit shotLimit;  // what this tick's shots are judged by: the limit of the tick before (hud_shots.h)
+    // And put in bursts by: the gun of the tick before, this tick's stance (HudRecoveryInput).
+    HudRecoveryInput shotRecovery;
+    uint16_t weaponItemDef = 0;  // the item definition index of the weapon's table row, 0 none: the burst rule's gun
+    char shotList[128] = {};     // the shots the panel took this frame, "tick:verdict " each, for the logs (G15)
 
     // What the panel shows after this frame, for the logs (filled by the panel update, measurement spec G3, G4).
     int burstTick = -1;  // the shot row's shot, the latest burst's first; -1 none

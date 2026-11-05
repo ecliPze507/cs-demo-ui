@@ -30,20 +30,28 @@ void HudSteadyLead::Add(int lead) {
     }
 }
 
-HudTallyRecord HudFirstShotTally::Record(uint64_t player, int tick, int round, HudShotVerdict verdict, bool isWatched) {
+HudTallyRecord HudFirstShotTally::Record(uint64_t player, int tick, int round, HudShotVerdict verdict, bool isWatched,
+                                         HudBurstStart start, int windowTicks) {
     std::vector<Shot>& shots = shots_[player];
     auto it = std::lower_bound(shots.begin(), shots.end(), tick - kHudSameShotTicks,
                                [](const Shot& shot, int value) { return shot.tick < value; });
     if (it != shots.end() && it->tick <= tick + kHudSameShotTicks) {
+        // Seen again (a seek back): a known start takes the place of an unknown one, the first reading having begun
+        // too close before it.
+        if (it->start == HudBurstStart::Unknown && start != HudBurstStart::Unknown) {
+            it->start = start;
+            it->windowTicks = windowTicks;
+        }
         if (!isWatched || it->isWatched) {
             return HudTallyRecord::Duplicate;
         }
-        *it = {tick, round, verdict, true};
+        HudBurstStart kept = start != HudBurstStart::Unknown ? start : it->start;
+        *it = {tick, round, verdict, true, kept, windowTicks};
         // The tick moved by up to kHudSameShotTicks: keep the order if a neighbour was that close.
         std::sort(shots.begin(), shots.end(), [](const Shot& a, const Shot& b) { return a.tick < b.tick; });
         return HudTallyRecord::Replaced;
     }
-    shots.insert(it, {tick, round, verdict, isWatched});
+    shots.insert(it, {tick, round, verdict, isWatched, start, windowTicks});
     return HudTallyRecord::Added;
 }
 
@@ -126,12 +134,18 @@ HudFirstShotCounts HudFirstShotTally::Count(uint64_t player, int tick, int round
         if (shot.tick > tick) {
             break;
         }
-        bool isNewBurst =
-            previous == nullptr || shot.tick - previous->tick > kHudBurstGapTicks || shot.round != previous->round;
+        bool isNewBurst;
+        if (previous == nullptr || shot.round != previous->round) {
+            isNewBurst = true;
+        } else if (shot.start != HudBurstStart::Unknown) {
+            isNewBurst = shot.start == HudBurstStart::Starts;
+        } else {
+            isNewBurst = shot.tick - previous->tick > shot.windowTicks;
+        }
         previous = &shot;
-        // A first shot counts only when the stretch before it was watched: else an earlier shot of the same burst may
-        // have gone unseen.
-        if (!isNewBurst || !IsWatched(shot.tick - kHudBurstGapTicks, shot.tick)) {
+        // A first shot counts only when the stretch before it, as long as the gun can take to recover, was watched:
+        // else an earlier shot of the same burst may have gone unseen.
+        if (!isNewBurst || !IsWatched(shot.tick - shot.windowTicks, shot.tick)) {
             continue;
         }
 

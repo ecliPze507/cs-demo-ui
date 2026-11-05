@@ -78,6 +78,8 @@ import bisect
 import csv
 import json
 import math
+import re
+import struct
 import sys
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -133,9 +135,8 @@ ACCURACY_FRACTION = 0.34
 LIMIT_TOLERANCE = 0.01  # u/s between the HUD's threshold and the reference's
 DEFAULT_LIMITS = Path(__file__).resolve().parent.parent / "validation" / "weapon_speeds.json"
 SHOT_TOLERANCE = 2  # ticks between a HUD shot and the reference's
-# Shot timing, as in hud_shots.h: a burst is shots up to BURST_GAP_TICKS apart; a moving shot waits LATE_STOP_TICKS for
-# the player to become accurate.
-BURST_GAP_TICKS = 16
+# Shot timing, as in hud_shots.h: a moving shot waits LATE_STOP_TICKS for the player to become accurate. Bursts: the
+# burst rule (RecoveryClock).
 LATE_STOP_TICKS = 32
 TIMING_PENDING, KEPT_MOVING, TIMING_UNKNOWN = -1, -2, -3
 TICK_INTERVAL = 1 / 64
@@ -154,6 +155,130 @@ WATCH_GAP_TICKS = 32  # the first-shot tally's watched stretches: frames at most
 ROUND_TOLERANCE = 2  # ticks between the HUD's round counter changing and the reference's round start
 HIT_MIN_DROP = 0.001  # the modifier falling less than this isn't a hit (kHudHitMinDrop)
 HIT_CAUSE_TICKS = 3  # a hit's player_hurt is at most this many ticks before the drop (tools/measure_hits.py)
+
+
+# The burst rule, as in hud_recovery.h: a shot starts a new burst once the gun has recovered from the one before it.
+# The firing inaccuracy falls by a factor of 10 every recovery time: standing or crouched (the tick's FL_DUCKING, the
+# reference's "ducking"), moved to the final one as the recoil index of the tick before, rounded down, goes between the
+# transition's bullets. The index goes up by 1 a shot and, a tick after the gun could fire again, falls to a hundredth
+# a second. Worked out from the shots, as the HUD does: the reference's own index agreed on 99.94% of 38,197 shots
+# (docs/validation.md, finding 39). The recovery times are the HUD's table, the game's weapon data.
+FALLBACK_BURST_GAP_TICKS = 16  # kHudFallbackBurstGapTicks: without the gun's data, shots 250 ms apart
+RECOIL_INDEX_DECAY_PER_SECOND = 2 * math.log(10)
+WEAPON_TABLE = Path(__file__).resolve().parent.parent / "plugin" / "cs2-server-plugin" / "hud_weapon_speeds.generated.h"
+_ROW = re.compile(r'\{(\d+), "(\w+)", [0-9.]+f, [0-9.]+f, HudWeaponCategory::\w+,\s*'
+                  r"\{([0-9.]+)f, ([0-9.]+)f, ([0-9.]+)f, ([0-9.]+)f, (\d+), (\d+)\},\s*\{([0-9.]+)f, ([0-9.]+)f\}\}")
+
+
+def float32(value):
+    """The value as a C++ float holds it."""
+    return struct.unpack("f", struct.pack("f", value))[0]
+
+
+_WEAPON_TABLES = {}
+
+
+def load_weapon_recovery(path=WEAPON_TABLE):
+    """{item definition index: {stand, stand_final, crouch, crouch_final, start, end, cycle: (primary, secondary)}}.
+    Read once per path: the same dicts each time, so a gun is told apart by identity, as the HUD's table rows."""
+    if str(path) in _WEAPON_TABLES:
+        return _WEAPON_TABLES[str(path)]
+    weapons = _WEAPON_TABLES[str(path)] = {}
+    for m in _ROW.finditer(Path(path).read_text(encoding="utf-8")):
+        weapons[int(m.group(1))] = {
+            "name": m.group(2), "stand": float32(float(m.group(3))), "stand_final": float32(float(m.group(4))),
+            "crouch": float32(float(m.group(5))), "crouch_final": float32(float(m.group(6))),
+            "start": int(m.group(7)), "end": int(m.group(8)),
+            "cycle": (float32(float(m.group(9))), float32(float(m.group(10))))}
+    return weapons
+
+
+def recovery_time(weapon, crouched, index_floor):
+    """HudRecoveryTimeFor."""
+    plain = weapon["crouch"] if crouched else weapon["stand"]
+    final = weapon["crouch_final"] if crouched else weapon["stand_final"]
+    start, end = weapon["start"], weapon["end"]
+    if end <= start:
+        share = 1.0 if index_floor >= end else 0.0
+    else:
+        share = float32(min(max((index_floor - start) / (end - start), 0.0), 1.0))
+    return float32(plain + float32(float32(final - plain) * share))
+
+
+def recovery_window_ticks(weapon, interval=None):
+    """HudRecoveryWindowTicks: the longest the gun can take to recover, in ticks."""
+    if weapon is None:
+        return FALLBACK_BURST_GAP_TICKS
+    interval = interval or TICK_INTERVAL
+    longest = max(weapon["stand"], weapon["stand_final"], weapon["crouch"], weapon["crouch_final"])
+    return max(1, math.ceil(longest / interval - 1e-6))
+
+
+class RecoveryClock:
+    """HudRecoveryClock::Shot, for one player: "unknown" (the first shot), "starts" or "continues"."""
+
+    def __init__(self):
+        self.has_shot = False
+        self.last_tick = 0
+        self.weapon = None
+        self.mode = 0
+        self.index = 0.0
+
+    def copy(self):
+        other = RecoveryClock()
+        other.__dict__.update(self.__dict__)
+        return other
+
+    def shot(self, tick, weapon, mode, crouched_at, shots=1, interval=None):
+        interval = interval or TICK_INTERVAL
+        if self.has_shot and tick <= self.last_tick:
+            self.index = float32(self.index + shots)
+            return "continues"
+        decay = math.exp(-RECOIL_INDEX_DECAY_PER_SECOND * interval)
+        index = 0.0
+        if not self.has_shot:
+            start = "unknown"
+        elif weapon is not self.weapon:
+            start = "starts"
+        elif weapon is None:
+            start = "starts" if tick - self.last_tick > FALLBACK_BURST_GAP_TICKS else "continues"
+        else:
+            cycle = self.weapon["cycle"][1 if self.mode == 1 else 0]
+            delay = math.floor(cycle / interval + 1.0)
+            gap = tick - self.last_tick
+            progress, recovered, index = 0.0, False, self.index
+            for g in range(1, gap + 1):
+                time = recovery_time(self.weapon, crouched_at(self.last_tick + g), math.floor(index))
+                progress += interval / time if time > 0 else 1.0
+                if g > delay:
+                    index *= decay
+                if not recovered and progress >= 1.0 - 1e-9:
+                    recovered = True
+                if recovered and g > delay:
+                    index *= decay ** (gap - g)
+                    break
+            start = "starts" if recovered else "continues"
+        self.index = float32((index if weapon is self.weapon else 0.0) + shots)
+        self.has_shot, self.last_tick, self.mode, self.weapon = True, tick, mode, weapon
+        return start
+
+
+def reference_burst_starts(reference, steamid, shot_ticks, weapons):
+    """{server tick: (start, window ticks, {starts or continues if the tick were one off})} for one player's shots,
+    by the burst rule over the reference's stance and guns. The gun is the tick before's, as the HUD's."""
+    def crouched_at(tick):
+        row = reference.get(steamid, tick)
+        return row is not None and row.ducking
+
+    clock = RecoveryClock()
+    out = {}
+    for tick in shot_ticks:
+        row = reference.get(steamid, tick - 1) or reference.get(steamid, tick)
+        weapon = weapons.get(int(row.weapon_def)) if row is not None and row.weapon_def.isdigit() else None
+        mode = 1 if row is not None and row.weapon_mode == "1" else 0
+        nearby = {clock.copy().shot(tick + d, weapon, mode, crouched_at) for d in (-JITTER, JITTER)}
+        out[tick] = (clock.shot(tick, weapon, mode, crouched_at), recovery_window_ticks(weapon), nearby)
+    return out
 
 
 class Reference:
@@ -185,7 +310,7 @@ class Reference:
 
 class ReferenceRow:
     __slots__ = ("alive", "speed", "weapon_def", "weapon_mode", "buttons", "scoped", "airborne", "freezetime",
-                 "modifier")
+                 "modifier", "ducking")
 
     def __init__(self, f, column):
         self.alive = f[column["alive"]] == "1"
@@ -200,6 +325,8 @@ class ReferenceRow:
         # m_flVelocityModifier, in references written since 5 Nov 2026.
         value = f[column["velocity_modifier"]] if "velocity_modifier" in column else ""
         self.modifier = float(value) if value else None
+        # FL_DUCKING (demoinfocs' IsDucking): the gun recovers at its crouched rate.
+        self.ducking = f[column["ducking"]] == "1" if "ducking" in column else False
 
 
 def load_limits(path):
@@ -885,29 +1012,33 @@ def compare_tally_shots(shot_rows, stretches, reference, shots, offset, limits, 
                                                    f"({r['source']}), reference {verdicts.pop()} at {ref.speed:.1f}")
 
 
-def expected_bursts(reference, steamid, shot_ticks, starts, stretches, offset, limits, unknown_ticks=()):
+def expected_bursts(reference, steamid, shot_ticks, starts, stretches, offset, limits, unknown_ticks=(),
+                    weapons=None):
     """The bursts the tally should count for one player from the reference alone, in demo ticks:
     [(first tick, round index, possible verdicts, possible "counts" values)].
 
-    A burst is shots up to BURST_GAP_TICKS apart in one round (round index: the last reference round start at or
-    before the shot). It counts when the BURST_GAP_TICKS before its first shot were watched. Where the HUD's tick may
-    differ by a tick from the reference's (a gap of exactly the burst gap, a watched stretch beginning right there),
-    either answer is allowed. unknown_ticks: demo ticks where the tally judged this player's shot "unknown" (ground
-    state or speed not known, G5): such a first shot isn't counted."""
+    A burst is shots in one round (round index: the last reference round start at or before the shot) fired before
+    the gun recovered from the one before (the burst rule, RecoveryClock). It counts when the gun's window before its
+    first shot (recovery_window_ticks) was watched. Where the HUD's tick may differ by a tick from the reference's (a
+    shot a tick from recovering, a watched stretch beginning right there), either answer is allowed. unknown_ticks:
+    demo ticks where the tally judged this player's shot "unknown" (ground state or speed not known, G5): such a first
+    shot isn't counted. weapons: load_weapon_recovery()."""
+    weapons = load_weapon_recovery() if weapons is None else weapons
+    rule = reference_burst_starts(reference, steamid, shot_ticks, weapons)
     bursts = []
     previous = None
     for server_tick in shot_ticks:
         tick = server_tick - offset
         round_index = bisect.bisect_right(starts, tick) - 1
-        gap = None if previous is None else tick - previous[0]
         same_round = previous is not None and previous[1] == round_index
         previous = (tick, round_index)
-        if same_round and gap <= BURST_GAP_TICKS - JITTER:
+        start, window, nearby = rule[server_tick]
+        if same_round and start == "continues" and "starts" not in nearby:
             continue
-        maybe_continuation = same_round and gap <= BURST_GAP_TICKS + JITTER
+        maybe_continuation = same_round and (start == "continues" or "continues" in nearby)
         verdicts = reference_verdicts(reference, steamid, server_tick, limits) or {"accurate", "borderline", "moving",
                                                                                     "in_air"}
-        counted = {is_watched(stretches, tick - BURST_GAP_TICKS + d, tick) for d in (-JITTER, 0, JITTER)}
+        counted = {is_watched(stretches, tick - window + d, tick) for d in (-JITTER, 0, JITTER)}
         if maybe_continuation:
             counted.add(False)
         if any(abs(u - tick) <= SHOT_TOLERANCE for u in unknown_ticks):

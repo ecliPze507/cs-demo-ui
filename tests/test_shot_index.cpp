@@ -94,7 +94,7 @@ TEST_CASE("burst index: the same bursts as a live tracker given the same frames"
     HudShotLimit previous;
     bool hasPrevious = false;
     unsigned seed = 7;
-    for (int tick = 0; tick < 6000; tick++) {
+    for (int tick = 0; tick < 8000; tick++) {
         seed = seed * 1103515245u + 12345u;
         float speed = (float)((seed >> 8) % 230);
         int shots = ((seed >> 20) % 23) == 0 ? 1 : 0;
@@ -103,7 +103,9 @@ TEST_CASE("burst index: the same bursts as a live tracker given the same frames"
         indexer.Add(r, tick);
         float threshold = GetHudAccuracyThreshold(215.f);
         HudShotLimit limit = {true, threshold};
-        live.Update(tick, speed, threshold, true, ground, shots, hasPrevious ? previous : limit);
+        HudRecoveryInput ak;
+        ak.itemDef = 7;  // the burst rule by the AK-47's recovery, as the file's records give it
+        live.Update(tick, speed, threshold, true, ground, shots, hasPrevious ? previous : limit, false, ak);
         previous = limit;
         hasPrevious = true;
         if (live.Summary().hasShot && (liveBursts.empty() || liveBursts.back() != live.Summary().tick)) {
@@ -250,8 +252,10 @@ TEST_CASE("bad shot landing: the shot landed on is kept through the seek's pass 
 
 TEST_CASE("shot tracker: an older burst is still there for the graph's hover") {
     HudShotTracker tracker;
-    // Bursts 30 ticks apart, each a moving shot that stops 2 ticks later.
-    for (int burst = 0; burst < 50; burst++) {
+    // Bursts 30 ticks apart, each a moving shot that stops 2 ticks later: more than are kept.
+    const int bursts = kHudKeptBursts + 10;
+    const int latest = bursts - 1;
+    for (int burst = 0; burst < bursts; burst++) {
         int shot = 100 + burst * 30;
         for (int t = shot - 10; t < shot; t++) {
             tracker.Update(t, 200.f, 73.1f, true, 1, 0);
@@ -261,17 +265,17 @@ TEST_CASE("shot tracker: an older burst is still there for the graph's hover") {
         tracker.Update(shot + 2, 10.f, 73.1f, true, 1, 0);
     }
     // The latest, from its first shot on.
-    REQUIRE(tracker.BurstAt(100 + 49 * 30) != nullptr);
-    CHECK(tracker.BurstAt(100 + 49 * 30) == &tracker.Summary());
+    REQUIRE(tracker.BurstAt(100 + latest * 30) != nullptr);
+    CHECK(tracker.BurstAt(100 + latest * 30) == &tracker.Summary());
     // One before: as it stood when the next began, its timing final.
-    const HudShotSummary* older = tracker.BurstAt(100 + 45 * 30 + 1);
+    const HudShotSummary* older = tracker.BurstAt(100 + (latest - 4) * 30 + 1);
     REQUIRE(older != nullptr);
-    CHECK(older->tick == 100 + 45 * 30);
+    CHECK(older->tick == 100 + (latest - 4) * 30);
     CHECK(older->verdict == HudShotVerdict::Moving);
     CHECK(older->ticksUntilAccurate == 2);
     // kHudKeptBursts before the latest are kept; older ones and ticks before any burst give none.
-    CHECK(tracker.BurstAt(100 + (49 - kHudKeptBursts) * 30) != nullptr);
-    CHECK(tracker.BurstAt(100 + (48 - kHudKeptBursts) * 30) == nullptr);
+    CHECK(tracker.BurstAt(100 + (latest - kHudKeptBursts) * 30) != nullptr);
+    CHECK(tracker.BurstAt(100 + (latest - kHudKeptBursts - 1) * 30) == nullptr);
     CHECK(tracker.BurstAt(50) == nullptr);
     HudShotTracker empty;
     CHECK(empty.BurstAt(100) == nullptr);

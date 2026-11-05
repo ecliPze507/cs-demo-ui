@@ -33,6 +33,7 @@ struct HudTrackerCall {
     bool isHit = false;                                 // Update: the player was hit on this tick (hud_hits.h)
     HudShotVerdict verdict = HudShotVerdict::Accurate;  // AddShot
     bool isTickRead = true;                             // AddShot
+    HudRecoveryInput recovery;                          // the burst rule's gun (both) and stance (Update)
 };
 
 // The calls one tick can hold. A tick has one Update with an effect (later ones on the same tick without shots change
@@ -58,6 +59,9 @@ struct HudTickRecord {
     int shownTick = -1;
     // The tick's own limit: the next tick's shots are judged by it (HudShotLimit).
     HudShotLimit limit;
+    // And its own gun and stance: the next tick's shots go in bursts by that gun (a switch on the shot's tick: 15 of
+    // 9,630 bursts in the corpus split mid-spray without it).
+    HudRecoveryInput gun;
 };
 
 // Adds a call to the record, leaving out the ones that change nothing: an Update without shots on a tick already
@@ -87,9 +91,9 @@ class HudRetention {
 };
 
 // The record a live frame would have made from the file's state of a tick: speed, limit, colours, verdicts by the
-// HUD's own rules. previousLimit: the tick before's limit, for the shots (nullptr: none, the tick's own).
+// HUD's own rules. previousLimit and previousGun: the tick before's, for the shots (nullptr: none, the tick's own).
 HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player,
-                                const HudShotLimit* previousLimit);
+                                const HudShotLimit* previousLimit, const HudRecoveryInput* previousGun = nullptr);
 
 // The file's speed of a tick, as the speed tracker works it out from the networked velocity.
 float HudFileSpeed(const HudFileRecord& file);

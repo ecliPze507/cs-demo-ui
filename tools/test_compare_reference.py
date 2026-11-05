@@ -476,7 +476,8 @@ class TimingAndGlideTest(unittest.TestCase):
         from types import SimpleNamespace
         modifiers = modifiers or {}
         rows = {(steamid, t): SimpleNamespace(alive=True, speed=v, weapon_def="7", weapon_mode="0", scoped=False,
-                                              airborne=t in airborne, buttons=0, modifier=modifiers.get(t, 1.0))
+                                              airborne=t in airborne, buttons=0, modifier=modifiers.get(t, 1.0),
+                                              ducking=False)
                 for t, v in speeds.items()}
         return compare_reference.Reference(rows)
 
@@ -634,12 +635,12 @@ class TallyAndRoundTest(unittest.TestCase):
 
     LIMITS = {("7", "0", False): 73.1}
 
-    def reference(self, speeds, airborne=(), buttons=None, steamid=STEAMID, freezetime=()):
+    def reference(self, speeds, airborne=(), buttons=None, steamid=STEAMID, freezetime=(), ducking=(), weapon="7"):
         from types import SimpleNamespace
         return compare_reference.Reference({
-            (steamid, t): SimpleNamespace(alive=True, speed=v, weapon_def="7", weapon_mode="0", scoped=False,
+            (steamid, t): SimpleNamespace(alive=True, speed=v, weapon_def=weapon, weapon_mode="0", scoped=False,
                                           airborne=t in airborne, buttons=(buttons or {}).get(t, 0),
-                                          freezetime=t in freezetime)
+                                          freezetime=t in freezetime, ducking=t in ducking)
             for t, v in speeds.items()})
 
     def tallies(self):
@@ -760,6 +761,48 @@ class TallyAndRoundTest(unittest.TestCase):
         tallies, mismatches = self.tallies()
         compare_reference.compare_first_shots(rows, reference, shots, [0, 1000], 0, self.LIMITS, tallies, mismatches)
         self.assertLess(tallies["first shots"].ok, tallies["first shots"].total)
+
+    def test_bursts_go_by_the_guns_recovery(self):
+        # AK-47 taps 20 ticks apart: one burst standing (it needs 24), two crouched (20). Watched from 900 on.
+        reference = self.reference({t: 10.0 for t in range(800, 1400)})
+        stretches = [(900, 1400)]
+        taps = [1000, 1020, 1100]
+        bursts = compare_reference.expected_bursts(reference, STEAMID, taps, [0], stretches, 0, self.LIMITS)
+        self.assertEqual([b[0] for b in bursts], [1000, 1100])
+        crouched = self.reference({t: 10.0 for t in range(800, 1400)}, ducking=range(800, 1400))
+        bursts = compare_reference.expected_bursts(crouched, STEAMID, taps, [0], stretches, 0, self.LIMITS)
+        self.assertEqual([b[0] for b in bursts], [1000, 1020, 1100])
+        # A tick from recovering either way: a tap 24 after, or 23, may be the HUD's next burst or not.
+        bursts = compare_reference.expected_bursts(reference, STEAMID, [1000, 1024], [0], stretches, 0, self.LIMITS)
+        self.assertEqual([(b[0], b[3]) for b in bursts], [(1000, {True}), (1024, {True, False})])
+        bursts = compare_reference.expected_bursts(reference, STEAMID, [1000, 1023], [0], stretches, 0, self.LIMITS)
+        self.assertEqual([(b[0], b[3]) for b in bursts], [(1000, {True}), (1023, {True, False})])
+        bursts = compare_reference.expected_bursts(reference, STEAMID, [1000, 1022], [0], stretches, 0, self.LIMITS)
+        self.assertEqual([b[0] for b in bursts], [1000])
+        # Counted once the gun's whole window (33 ticks for the AK-47) before it was watched.
+        bursts = compare_reference.expected_bursts(reference, STEAMID, [920, 1000], [0], stretches, 0, self.LIMITS)
+        self.assertEqual([(b[0], b[3]) for b in bursts], [(920, {False}), (1000, {True})])
+
+    def test_the_recovery_clock_matches_the_huds(self):
+        # The ticks of tests/test_recovery.cpp.
+        weapons = compare_reference.load_weapon_recovery()
+        ak, deagle = weapons[7], weapons[1]
+        standing, crouched = (lambda t: False), (lambda t: True)
+
+        def starts(ticks, crouched_at=standing, guns=None):
+            clock = compare_reference.RecoveryClock()
+            return [clock.shot(t, (guns or [ak] * len(ticks))[i], 0, crouched_at) for i, t in enumerate(ticks)]
+
+        self.assertEqual(starts([100, 123, 147]), ["unknown", "continues", "starts"])
+        self.assertEqual(starts([10, 29, 49], crouched), ["unknown", "continues", "starts"])
+        self.assertEqual(starts([10, 61, 113], guns=[deagle] * 3), ["unknown", "continues", "starts"])
+        spray = [300, 306, 313, 319, 326, 332, 338, 345, 351, 358]
+        self.assertEqual(starts(spray + [387])[-1], "continues")
+        self.assertEqual(starts(spray + [388])[-1], "starts")
+        self.assertEqual(starts([100, 105], guns=[ak, deagle])[-1], "starts")
+        self.assertEqual(starts([10, 26, 43], guns=[None] * 3), ["unknown", "continues", "starts"])
+        self.assertEqual(compare_reference.recovery_window_ticks(ak), 33)
+        self.assertEqual(compare_reference.recovery_window_ticks(deagle), 52)
 
     def test_the_first_shot_count_is_read_at_the_tick_shown(self):
         # A burst at 1100; at 4x a stall leaves the state on screen 5 ticks behind the demo's counter, from 1101 to

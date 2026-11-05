@@ -175,15 +175,17 @@ func TestInAirShot(t *testing.T) {
 }
 
 func TestBursts(t *testing.T) {
+	// By the AK-47's recovery: after three shots a cycle apart it needs 25 ticks, after a fourth 24. So 29, 17 ticks
+	// after 12, goes on the burst the 250 ms rule split there, and 53 starts one.
 	var shots []*shot
-	for _, tick := range []int{0, 6, 12, 29, 31, 100} { // 12 to 29: 17 ticks, over the 16-tick gap
+	for _, tick := range []int{0, 6, 12, 29, 53, 100} {
 		shots = append(shots, akShot(tick))
 	}
 	other := akShot(13)
 	other.player = 1
 	shots = append(shots[:3], append([]*shot{other}, shots[3:]...)...)
-	assignBursts(shots, tm64)
-	want := map[int][2]int{0: {1, 1}, 6: {1, 2}, 12: {1, 3}, 29: {3, 1}, 31: {3, 2}, 100: {4, 1}}
+	assignBursts(shots, []*track{{}, {}}, tm64)
+	want := map[int][2]int{0: {1, 1}, 6: {1, 2}, 12: {1, 3}, 29: {1, 4}, 53: {3, 1}, 100: {4, 1}}
 	for _, sh := range shots {
 		if sh.player == 1 {
 			if sh.burstShot != 1 || sh.burst != 2 {
@@ -195,6 +197,54 @@ func TestBursts(t *testing.T) {
 			t.Errorf("tick %d: burst %v, want %v", sh.tick, got, want[sh.tick])
 		}
 	}
+}
+
+// The same ticks as tests/test_recovery.cpp, so the two languages can't drift apart.
+func TestBurstRecovery(t *testing.T) {
+	firstShots := func(ticks []int, crouched bool, weapons ...*weaponSpeed) []int {
+		tr := &track{}
+		for tick := -10; tick <= 200; tick++ {
+			tr.samples = append(tr.samples, sample{tick: tick, crouched: crouched})
+		}
+		var shots []*shot
+		for i, tick := range ticks {
+			sh := akShot(tick)
+			if i < len(weapons) {
+				sh.weapon = weapons[i]
+			}
+			shots = append(shots, sh)
+		}
+		assignBursts(shots, []*track{tr}, tm64)
+		var firsts []int
+		for _, sh := range shots {
+			if sh.burstShot == 1 {
+				firsts = append(firsts, sh.tick)
+			}
+		}
+		return firsts
+	}
+	check := func(name string, got, want []int) {
+		t.Helper()
+		if len(got) != len(want) {
+			t.Errorf("%s: first shots %v, want %v", name, got, want)
+			return
+		}
+		for i := range got {
+			if got[i] != want[i] {
+				t.Errorf("%s: first shots %v, want %v", name, got, want)
+				return
+			}
+		}
+	}
+	check("AK tap, standing: 0.368 s is 23.6 ticks", firstShots([]int{0, 23, 47}, false), []int{0, 47})
+	check("AK tap, crouched: 0.305 s", firstShots([]int{0, 19, 39}, true), []int{0, 39})
+	spray := []int{0, 6, 13, 19, 26, 32, 38, 45, 51, 58}
+	check("after ten AK shots: 30 ticks", firstShots(append(append([]int{}, spray...), 58+29, 58+29+30), false),
+		[]int{0, 58 + 29 + 30})
+	deagle := findWeapon(1)
+	check("Deagle: 52 ticks", firstShots([]int{0, 51, 103}, false, deagle, deagle, deagle), []int{0, 103})
+	check("another gun", firstShots([]int{0, 5}, false, ak(), deagle), []int{0, 5})
+	check("no data: 250 ms", firstShots([]int{0, 16, 33}, false, nil, nil, nil), []int{0, 33})
 }
 
 func TestHitsAndKills(t *testing.T) {

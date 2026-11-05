@@ -104,6 +104,8 @@ def measure(job):
     modifier_at = defaultdict(dict)      # steamid -> tick -> modifier, below 1 or the tick after
     accurate = defaultdict(dict)         # steamid -> tick -> True/False/None (HUD rule, own limit)
     alive_at = defaultdict(dict)
+    ducking_at = defaultdict(dict)       # steamid -> tick -> FL_DUCKING, for the burst rule
+    gun_at = defaultdict(dict)           # steamid -> tick -> (weapon_def, weapon_mode)
     cap = Counter()
     cap_worst = []
     cut = Counter()
@@ -113,7 +115,7 @@ def measure(job):
         if "velocity_modifier" not in column:
             raise SystemExit(f"{name}.reference.csv: written before the velocity_modifier column; re-run tools/reference")
         c = {n: column[n] for n in ("tick", "steamid", "alive", "speed", "weapon_def", "weapon_mode", "is_scoped",
-                                     "airborne", "velocity_modifier", "velocity_prop")}
+                                     "airborne", "velocity_modifier", "velocity_prop", "ducking")}
         for f in reader:
             tick = int(f[c["tick"]])
             steamid = f[c["steamid"]]
@@ -125,6 +127,8 @@ def measure(job):
             is_networked = f[c["velocity_prop"]] == "1" and not is_old
             limit = limits.get(key)
             alive_at[steamid][tick] = alive
+            ducking_at[steamid][tick] = f[c["ducking"]] == "1"
+            gun_at[steamid][tick] = (f[c["weapon_def"]], f[c["weapon_mode"]])
             accurate[steamid][tick] = (None if limit is None else
                                        alive and not airborne and cr.speed_accuracy(speed, limit) == "accurate")
             p = previous.get(steamid)
@@ -194,11 +198,16 @@ def measure(job):
     # 4. Accurate first shots
     first = Counter()
     examples = []
+    weapons = cr.load_weapon_recovery()
     for steamid, ticks in shots.items():
-        last = None
+        clock = cr.RecoveryClock()
         for tick in ticks:
-            is_first = last is None or tick - last > cr.BURST_GAP_TICKS
-            last = tick
+            # The burst rule (cr.RecoveryClock), by the gun of the tick before.
+            gun = gun_at[steamid].get(tick - 1) or gun_at[steamid].get(tick) or ("", "")
+            weapon = weapons.get(int(gun[0])) if gun[0].isdigit() else None
+            start = clock.shot(tick, weapon, 1 if gun[1] == "1" else 0,
+                               lambda t, s=steamid: ducking_at[s].get(t, False))
+            is_first = start != "continues"
             if not is_first:
                 continue
             state = accurate[steamid]

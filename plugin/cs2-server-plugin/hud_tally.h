@@ -9,8 +9,8 @@
 
 // First shots per round and per player (measurement spec G12). Every player's gun shots are kept for the whole demo,
 // so the count survives seeks and switches of player, and a shot watched twice counts once. A burst is one player's
-// shots less than kHudBurstGapTicks apart in one round; its first shot's verdict is what counts. Pure, so the unit
-// tests use it.
+// shots in one round, each fired before the gun recovered from the one before (hud_recovery.h); its first shot's
+// verdict is what counts. Pure, so the unit tests use it.
 
 // One player's shots this close are the same shot seen twice: the shot row and the reading of the other players can
 // put it a tick apart (hud_state.cpp). The fastest guns fire about 4 ticks apart.
@@ -69,8 +69,12 @@ class HudFirstShotTally {
     // One player's shot, or several on one tick (only a burst's first matters), on the demo's tick counter: the shot's
     // own tick through the steady lead (HudSteadyLead). round: the game's round counter, -1 unknown. isWatched: from
     // the shot row (the spectated player, the panel's own verdict), which replaces a background reading of the same
-    // shot; a background reading replaces nothing.
-    HudTallyRecord Record(uint64_t player, int tick, int round, HudShotVerdict verdict, bool isWatched);
+    // shot; a background reading replaces nothing. start: whether the gun had recovered from the player's shot before
+    // (HudRecoveryClock); windowTicks: the longest the gun can take to (HudRecoveryWindowTicks). An unknown start
+    // falls back to the shot before kept here, a new burst when it's more than the window before; a known one takes
+    // the place of an unknown one of the same shot.
+    HudTallyRecord Record(uint64_t player, int tick, int round, HudShotVerdict verdict, bool isWatched,
+                          HudBurstStart start = HudBurstStart::Unknown, int windowTicks = kHudFallbackBurstGapTicks);
     // Once per frame while the demo plays, not fast-forwarding: the tick and round on screen. The ticks since the
     // previous call count as watched when they follow on (no seek), and a change of round between the two calls is
     // where that round began. isFreezePeriod: the round's freeze time, when nobody can shoot, so watching from there
@@ -90,6 +94,8 @@ class HudFirstShotTally {
         int round;
         HudShotVerdict verdict;
         bool isWatched;
+        HudBurstStart start;
+        int windowTicks;
     };
     void AddWatched(int from, int to);
 

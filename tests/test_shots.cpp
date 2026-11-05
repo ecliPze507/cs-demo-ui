@@ -200,9 +200,9 @@ TEST_CASE("Tracker: a borderline shot has no timing, and borderline ticks aren't
     CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingUnknown);
     // The accurate stretch starts when the speed is clearly under, not while it was borderline.
     Run(tracker, 31, 33, 40.f);
-    tracker.Update(34 + kHudBurstGapTicks, 30.f, 70.f, true, true, 1);
+    tracker.Update(34 + kHudFallbackBurstGapTicks, 30.f, 70.f, true, true, 1);
     CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
-    CHECK(tracker.Summary().ticksAccurateBefore == 3 + kHudBurstGapTicks);
+    CHECK(tracker.Summary().ticksAccurateBefore == 3 + kHudFallbackBurstGapTicks);
 
     // A moving shot whose player slows only to the threshold never stops.
     HudShotTracker late;
@@ -235,9 +235,9 @@ TEST_CASE("Tracker: shots close together are one burst, described by its first s
     CHECK(tracker.MarkerCount() == 3);
     CHECK(tracker.Marker(2).verdict == HudShotVerdict::Moving);
 
-    // A pause longer than kHudBurstGapTicks starts a new one.
-    tracker.Update(23 + kHudBurstGapTicks + 1, 150.f, 70.f, true, true, 1);
-    CHECK(tracker.Summary().tick == 23 + kHudBurstGapTicks + 1);
+    // Without the gun (no item definition index), a pause longer than 250 ms starts a new one (the fallback rule).
+    tracker.Update(23 + kHudFallbackBurstGapTicks + 1, 150.f, 70.f, true, true, 1);
+    CHECK(tracker.Summary().tick == 23 + kHudFallbackBurstGapTicks + 1);
     CHECK(tracker.Summary().burstShots == 1);
     CHECK(tracker.Summary().verdict == HudShotVerdict::Moving);
 }

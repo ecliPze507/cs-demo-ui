@@ -39,10 +39,11 @@ void HudReplayRecord(const HudTickRecord& record, HudSpeedHistory* history, HudS
                 break;
             case HudTrackerCallKind::Update:
                 tracker->Update(call.tick, call.speed, call.threshold, call.hasThreshold, call.isOnGround, call.shots,
-                                call.shotLimit, call.isHit);
+                                call.shotLimit, call.isHit, call.recovery);
                 break;
             case HudTrackerCallKind::AddShot:
-                tracker->AddShot(call.tick, call.speed, call.threshold, call.verdict, call.shots, call.isTickRead);
+                tracker->AddShot(call.tick, call.speed, call.threshold, call.verdict, call.shots, call.isTickRead,
+                                 call.recovery.itemDef, call.recovery.weaponMode);
                 break;
         }
     }
@@ -84,7 +85,7 @@ float HudFileSpeed(const HudFileRecord& file) {
 }
 
 HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player,
-                                const HudShotLimit* previousLimit) {
+                                const HudShotLimit* previousLimit, const HudRecoveryInput* previousGun) {
     HudTickRecord record;
     record.tick = demoTick;
     record.player = player;
@@ -126,6 +127,12 @@ HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_
     update.shots = file.shots;
     update.isHit = file.isHit;
     update.shotLimit = previousLimit != nullptr ? *previousLimit : record.limit;
+    record.gun.itemDef = weapon != nullptr ? weapon->itemDefinitionIndex : 0;
+    record.gun.weaponMode = (int8_t)(file.weaponMode == 1 ? 1 : 0);
+    record.gun.isCrouched = (int8_t)file.isCrouched;
+    // As the live frame's (HudSnapshot::shotRecovery): the tick before's gun, this tick's stance.
+    update.recovery = previousGun != nullptr && previousGun->itemDef != 0 ? *previousGun : record.gun;
+    update.recovery.isCrouched = record.gun.isCrouched;
     record.calls[0] = update;
     record.callCount = 1;
     return record;
@@ -308,9 +315,15 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
 
     for (size_t i = picked.size(); i-- > 0;) {
         HudTickRecord& record = picked[i];
-        // The file's shots are judged by the limit of the tick before, as live ones (HudShotLimit).
+        // The file's shots are judged by the limit of the tick before, and put in bursts by its gun, as live ones
+        // (HudShotLimit, HudRecoveryInput).
         if (record.isFromFile && i + 1 < picked.size() && picked[i + 1].tick == record.tick - 1) {
             record.calls[0].shotLimit = picked[i + 1].limit;
+            if (picked[i + 1].gun.itemDef != 0) {
+                int8_t isCrouched = record.calls[0].recovery.isCrouched;
+                record.calls[0].recovery = picked[i + 1].gun;
+                record.calls[0].recovery.isCrouched = isCrouched;
+            }
         }
         HudReplayRecord(record, history, tracker);
     }

@@ -45,15 +45,29 @@ class RulesInSync(unittest.TestCase):
             self.assertEqual(cpp_constant(hud, cpp_name), go_constant(go, go_name), cpp_name)
 
     def test_shot_timing_rules(self):
-        hud, go = read(PLUGIN / "hud_shots.h"), read(REPORT / "analyze.go")
-        for cpp_name, field in [("kHudBurstGapTicks", "burstGap"), ("kHudLateStopTicks", "lateStop")]:
+        hud = read(PLUGIN / "hud_shots.h") + read(PLUGIN / "hud_recovery.h")
+        go = read(REPORT / "analyze.go")
+        for cpp_name, field in [("kHudFallbackBurstGapTicks", "fallbackBurstGap"), ("kHudLateStopTicks", "lateStop")]:
             self.assertEqual(cpp_constant(hud, cpp_name), go_seconds(go, field) * HUD_TICK_RATE, cpp_name)
 
+    def test_burst_rule(self):
+        # The recoil index's decay; the rest of the rule is checked tick for tick by the tests of both
+        # (tests/test_recovery.cpp, tools/shotreport/analyze_test.go TestBurstRecovery).
+        cpp, go = read(PLUGIN / "hud_recovery.cpp"), read(REPORT / "recovery.go")
+        self.assertEqual(cpp_constant(cpp, "kRecoilIndexDecayPerSecond"),
+                         go_constant(go, "const recoilIndexDecayPerSecond"))
+
     def test_weapon_tables(self):
-        cpp_rows = re.findall(r'\{(\d+), "(\w+)", ([0-9.]+)f, ([0-9.]+)f, HudWeaponCategory::(\w+)\}',
-                              read(PLUGIN / "hud_weapon_speeds.generated.h"))
-        go_rows = re.findall(r'\{(\d+), "(\w+)", ([0-9.]+), ([0-9.]+), category(\w+)\}',
-                             read(REPORT / "weapons_generated.go"))
+        number = r"([0-9.]+)"
+        cpp_rows = re.findall(
+            rf'\{{(\d+), "(\w+)", {number}f, {number}f, HudWeaponCategory::(\w+),\s*'
+            rf"\{{{number}f, {number}f, {number}f, {number}f, (\d+), (\d+)\}},\s*\{{{number}f, {number}f\}}\}}",
+            read(PLUGIN / "hud_weapon_speeds.generated.h"))
+        go_rows = re.findall(
+            rf'\{{(\d+), "(\w+)", {number}, {number}, category(\w+), '
+            rf"weaponRecovery\{{{number}, {number}, {number}, {number}, (\d+), (\d+)\}}, "
+            rf"\[2\]float64\{{{number}, {number}\}}\}}",
+            read(REPORT / "weapons_generated.go"))
         self.assertGreater(len(cpp_rows), 30)
         self.assertEqual(cpp_rows, go_rows, "regenerate both with tools/gen_weapon_speeds.py")
 

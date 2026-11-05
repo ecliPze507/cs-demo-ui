@@ -249,7 +249,7 @@ input[type=number] { width: 72px; }
         between ticks (sub-tick), so which side the shot was on can't be told.</li>
       <li><b>Snipers</b> drop out of the scope on the tick they fire, so a sniper shot is judged by the scope state of
         the tick before.</li>
-      <li><b>Bursts</b>: shots less than 250 ms apart. <b>Duels</b>: shots between two enemies (the one hit, else the enemy
+      <li><b>Bursts</b>: shots fired before the gun recovered from the one before (CS2's recovery time: 0.37 s for an AK-47 tap, longer after a spray). <b>Duels</b>: shots between two enemies (the one hit, else the enemy
         nearest the crosshair) no more than 2 s apart, kept only when one of them hurt or killed the other. A kill ends the
         duel.</li>
       <li>The demo has no map geometry: a shot at a wall with an enemy behind it can count as aimed at them, which is

@@ -71,12 +71,15 @@ func (c weaponCategory) isGun() bool {
 	}
 }
 
+// weaponSpeed is a row of the game's weapon data: max speeds, recovery (recovery.go) and cycle per weapon mode.
 type weaponSpeed struct {
 	itemDefinitionIndex int
 	className           string
 	maxSpeedUnscoped    float64
 	maxSpeedScoped      float64
 	category            weaponCategory
+	recovery            weaponRecovery
+	cycle               [2]float64
 }
 
 // findWeapon looks a weapon up by item definition index; nil when the table doesn't have it.

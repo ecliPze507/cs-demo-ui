@@ -93,7 +93,8 @@ std::vector<uint8_t> FileBytes(int firstTick, int tickCount, const std::vector<T
             out[at + 20] = (uint8_t)((r.isPresent ? 1 : 0) | (r.isAlive ? 2 : 0) | (r.hasVelocity ? 4 : 0) |
                                      (r.hasButtons ? 8 : 0) | (r.hasModifier ? 16 : 0) | (r.isHit ? 32 : 0) |
                                      (r.isInMatch ? 64 : 0));
-            out[at + 21] = (uint8_t)(Tri(r.isOnGround) | Tri(r.isScoped) << 2 | Tri(r.weaponMode) << 4);
+            out[at + 21] =
+                (uint8_t)(Tri(r.isOnGround) | Tri(r.isScoped) << 2 | Tri(r.weaponMode) << 4 | Tri(r.isCrouched) << 6);
             out[at + 22] = (uint8_t)r.shots;
         }
     }
@@ -181,6 +182,7 @@ TEST_CASE("history file: reads back what the generator's layout holds") {
         a.buttons = 0x8 | (uint64_t)1 << 33;
         a.hasModifier = t > 0;
         a.isHit = t == 7;
+        a.isCrouched = t % 2;
         players[0].records.push_back(a);
         HudFileRecord b = Moving(0.f, 0.f, 9, 200);
         b.isScoped = 1;
@@ -226,6 +228,8 @@ TEST_CASE("history file: reads back what the generator's layout holds") {
     CHECK(out[2].hasModifier);
     CHECK(out[2].isHit);
     CHECK_FALSE(out[1].isHit);
+    CHECK(out[2].isCrouched == 1);
+    CHECK(out[1].isCrouched == 0);
 
     // Clipped to the file: ticks outside it aren't present.
     REQUIRE(file.Read(1, 995, 1001, &out));
@@ -237,6 +241,7 @@ TEST_CASE("history file: reads back what the generator's layout holds") {
     CHECK(out[5].weaponMode == 1);
     CHECK(out[5].isOnGround == -1);
     CHECK(out[6].isOnGround == 0);
+    CHECK(out[6].isCrouched == -1);
     CHECK_FALSE(out[6].hasButtons);
     REQUIRE(file.Read(0, 2000, 2010, &out));
     CHECK_FALSE(out[0].isPresent);
@@ -557,15 +562,19 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
     std::vector<HudFileRecord> records;
     REQUIRE(file.Read(0, 2800 - kHudReplayTicks, 2799, &records));
     HudShotLimit previous;
+    HudRecoveryInput previousGun;
     for (size_t i = 0; i < records.size(); i++) {
         int demoTick = 2801 - kHudReplayTicks + (int)i;
-        HudTickRecord record = HudRecordFromFile(records[i], demoTick, request.player, i > 0 ? &previous : nullptr);
+        HudTickRecord record = HudRecordFromFile(records[i], demoTick, request.player, i > 0 ? &previous : nullptr,
+                                                 i > 0 ? &previousGun : nullptr);
         previous = record.limit;
+        previousGun = record.gun;
         const HudTrackerCall& u = record.calls[0];
         expected.Push(demoTick, record.sample.speed, record.sample.fraction, record.sample.hasZone,
                       record.sample.buttons, record.sample.hasButtons, record.sample.isOnGround,
                       record.sample.accuracy);
-        expectedTracker.Update(u.tick, u.speed, u.threshold, u.hasThreshold, u.isOnGround, u.shots, u.shotLimit);
+        expectedTracker.Update(u.tick, u.speed, u.threshold, u.hasThreshold, u.isOnGround, u.shots, u.shotLimit,
+                               u.isHit, u.recovery);
     }
     CheckSameHistory(history, expected, 2800 - kHudHistoryTicks, 2800);
     CheckSameTracker(tracker, expectedTracker);

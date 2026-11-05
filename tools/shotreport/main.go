@@ -26,7 +26,7 @@ import (
 )
 
 // formatVersion changes whenever a column or a rule changes, so tools/shot_report.py knows to rebuild old tables.
-const formatVersion = 3
+const formatVersion = 4
 
 func main() {
 	outDir := flag.String("out", "", "folder for the tables")
@@ -107,7 +107,7 @@ func analyze(data *demoData) *result {
 		analyzeShot(data.tracks[sh.player], sh, tm)
 		findCandidates(sh, data.tracks)
 	}
-	assignBursts(shots, tm)
+	assignBursts(shots, data.tracks, tm)
 	hits := matchHits(shots, data.hurts, data.deaths, tm)
 	pickTargets(shots)
 	duels := buildDuels(shots, data.deaths, data.roundEnds, tm)

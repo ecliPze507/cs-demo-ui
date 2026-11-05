@@ -15,7 +15,7 @@ func TestFileLayout(t *testing.T) {
 		{steamID: 0, controllerIndex: 3, name: "BOT Kurt with a name far too long to fit in forty-eight bytes"}}
 	a := record{vx: -144.3, vy: 5.98, buttons: 0x8 | 1<<33, itemDef: 7, pawnIndex: 104,
 		flags: recordPresent | recordAlive | recordHasVelocity | recordHasButtons, onGround: yes, isScoped: no,
-		weaponMode: unknown, shots: 2}
+		weaponMode: unknown, isCrouched: yes, shots: 2}
 	rows := [][]record{{a, {}, a}, {{}, a, {}}}
 
 	var out bytes.Buffer
@@ -64,7 +64,7 @@ func TestFileLayout(t *testing.T) {
 	if got != a {
 		t.Errorf("record read back as %+v, want %+v", got, a)
 	}
-	if data[at+21] != 2|1<<2|0<<4 {
+	if data[at+21] != 2|1<<2|0<<4|2<<6 {
 		t.Errorf("state byte %08b", data[at+21])
 	}
 	if empty := decodeRecord(data[at-recordSize : at]); empty != (record{}) {

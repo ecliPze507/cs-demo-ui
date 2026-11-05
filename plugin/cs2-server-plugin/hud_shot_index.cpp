@@ -115,11 +115,13 @@ void HudBurstIndexer::Add(const HudFileRecord& record, int tick) {
     recent.speed = HudFileSpeed(record);
 
     // The record a live frame would have made, its shots judged by the tick before's limit (HudShotLimit).
-    HudTickRecord made = HudRecordFromFile(record, tick, 0, hasPrevious_ ? &previousLimit_ : nullptr);
+    HudTickRecord made = HudRecordFromFile(record, tick, 0, hasPrevious_ ? &previousLimit_ : nullptr,
+                                           hasPrevious_ ? &previousGun_ : nullptr);
     const HudTrackerCall& call = made.calls[0];
     tracker_.Update(call.tick, call.speed, call.threshold, call.hasThreshold, call.isOnGround, call.shots,
-                    call.shotLimit, call.isHit);
+                    call.shotLimit, call.isHit, call.recovery);
     previousLimit_ = made.limit;
+    previousGun_ = made.gun;
     hasPrevious_ = true;
     previousTick_ = tick;
 
@@ -155,6 +157,9 @@ bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndex
     // In chunks: a 66-minute map is 252,000 ticks, 6 MB of one player's records.
     constexpr int kChunkTicks = 8192;
     HudBurstIndexer indexer;
+    if (file.TickInterval() > 0.f) {
+        indexer.SetTickInterval(file.TickInterval());
+    }
     std::vector<HudFileRecord> records;
     for (int from = file.FirstTick(); from <= file.LastTick(); from += kChunkTicks) {
         int to = std::min(from + kChunkTicks - 1, file.LastTick());

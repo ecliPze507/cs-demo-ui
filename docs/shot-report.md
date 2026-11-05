@@ -92,7 +92,7 @@ The ticks are the server's, a few behind the demo's own count; the lead-in cover
   judged against the shot's own weapon.
 - **Speed bands** for shots over the line: `to_walk` (up to 52% of max speed, shift-walking speed), `fast` (to 95%),
   `full` (95% and over, where movement inaccuracy peaks), `in_air`. Others: `under_line`, `at_limit`.
-- **Bursts**: shots less than 250 ms apart (the HUD's rule). Charts count each burst's first shot: later shots miss from
+- **Bursts**: shots fired before the gun recovered from the one before (the HUD's rule: CS2's recovery time, standing or crouched, longer late in a spray; 0.37 s for an AK-47 tap). Charts count each burst's first shot: later shots miss from
   recoil whatever the speed.
 - **Hits**: the gun's `player_hurt` events, given to the attacker's shot on the same tick (every hurt in the test corpus
   lined up on the same tick).

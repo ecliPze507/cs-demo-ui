@@ -30,7 +30,7 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 | 11 | Shot verdict (ACCURATE, MOVING, IN AIR, UNKNOWN) | Reference speed against its own limit of the tick before | Independent; 0.34 shared (G2, G6) |
 | 12 | Shot timing ("stopped 47 ms before", "tagged 47 ms before", "31 ms too early") | Reference's own speed, limit and ground flag; "tagged" from its velocity modifier | Independent; 0.34 shared (G2) |
 | 13 | Shot details (speed at the shot, "1st of 4", "1.2 s ago") | Nothing | **Not checked** |
-| 14 | First shots ("3/4 round · 21/30 demo", "partial", the 12 squares) | Reference shots, verdicts and round starts, over the stretches watched | Independent; 0.34 shared (G2) |
+| 14 | First shots ("3/4 round · 21/30 demo", "partial", the 12 squares) | Reference shots, verdicts, stance and round starts, over the stretches watched | Independent; 0.34 and the recovery times shared (G2, G6) |
 | 15 | Slow-motion glide (speed between two ticks) | Reference speeds of the two ticks, per frame | Independent |
 | 16 | Hit marks (impact burst and pink drop on the graph) | Reference `m_flVelocityModifier` and the server's `player_hurt` events | Independent; the HUD doesn't read the events |
 
@@ -124,13 +124,13 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 ### 13. Shot details
 
 - **Means:** speed at the burst's first shot, shots in the burst, and how long ago.
-- **Source:** a burst is shots less than 16 ticks (250 ms) apart.
-- **Open:** a rifle takes longer than 250 ms to recover from a spray, so a burst's "first shot" may not be a fresh first shot (G6).
+- **Source:** a burst is shots fired before the gun recovered from the one before ([`hud_recovery.h`](../plugin/cs2-server-plugin/hud_recovery.h)), so its first shot is a fresh one: CS2's own recovery, from the game's weapon data. After a shot the firing inaccuracy falls by a factor of 10 every recovery time: standing or crouched (the tick's `FL_DUCKING`), and the slower final time late in a spray (by the recoil index, worked out from the shots). An AK-47 tap recovers in 24 ticks standing (0.37 s), 20 crouched, 30 after ten shots; a Desert Eagle in 52 (0.81 s). A gun not in the table: 250 ms, the rule before. Checked against the demos' own firing penalty (`m_fAccuracyPenalty`, validation.md finding 39), which a CS2 update could change: the weapon table is regenerated nightly, the rule isn't.
+- **Stance:** the pawn's `m_fFlags`, read at the network update like the ground state (TrueView re-simulates it). Missing after a CS2 update, every tick counts as standing (logged with the other fields, no panel note): 99.7% of the corpus's burst calls stay the same.
 
 ### 14. First shots
 
 - **Means:** the spectated player's accurate first shots out of all their bursts: this round ("3/4 round"), the demo so far ("21/30 demo"), and the verdicts of their last 12 bursts.
-- **Source:** [`hud_tally.h`](../plugin/cs2-server-plugin/hud_tally.h). Every player's shots are kept for the whole demo (the spectated one's from the shot row, everyone else's read at each network update), so switching players or seeking back keeps them, and a shot watched twice counts once. Rounds from the game rules' `m_nRoundStartCount`. A burst counts only when the 250 ms before its first shot were watched. Counts go up to the tick shown.
+- **Source:** [`hud_tally.h`](../plugin/cs2-server-plugin/hud_tally.h). Every player's shots are kept for the whole demo (the spectated one's from the shot row, everyone else's read at each network update), so switching players or seeking back keeps them, and a shot watched twice counts once. Rounds from the game rules' `m_nRoundStartCount`. Each shot carries whether it starts a burst, from a recovery clock per player fed at every network update; the first shot after a seek, a switch of player or fast-forwarding has no shot before it on that clock and goes by the shot kept before it, a new burst when that's further back than the gun can take to recover. A burst counts only when that long before its first shot was watched (0.51 s for an AK-47). Counts go up to the tick shown.
 - **"partial":** part of the round up to the tick shown wasn't watched (a seek past it, fast-forward), so bursts may be missing. Watching from the round's start, or from inside its freeze time, is complete.
 - **Checked:** "first shots" (validation.md); every player's shots by "tally found", "tally real", "tally verdict" and "tally speed"; the round counter by "round".
 - **Fast playback:** shots on ticks the game didn't read count only with a proven verdict (G15); the count was 98.75% right at 4x, accepted.
@@ -158,7 +158,7 @@ Ordered by how much they could hide. "Offline": doesn't need CS2.
 | G3 | ~~Shot timing isn't logged or checked~~ | **Closed 3 Nov 2026.** Logged and checked; found and fixed every burst being a tick off (finding 13). Left: frame rates well under 64 fps | Done |
 | G4 | ~~The slow-motion glide isn't logged, and its check predates it~~ | **Closed 3 Nov 2026.** Per-frame log and the "glide" check, 100% at 0.1x | Done |
 | G5 | ~~An unknown ground flag counts as on the ground~~ | **Closed 4 Nov 2026.** Word, line and verdicts say UNKNOWN; checked in game with the flag forced unknown | Done |
-| G6 | The verdict judges speed only | Decide: rename it ("speed OK"), or also use `m_fAccuracyPenalty` and recoil recovery, checked against G2's spread | Decision |
+| G6 | The verdict judges speed only | **Bursts done 5 Nov 2026:** a burst's first shot is a fresh one, by the gun's own recovery (13, finding 39). Left to decide: rename the verdict ("speed OK"), or also judge the landing penalty (finding 34), checked against G2's spread | Decision |
 | G7 | Ladders read as IN AIR | Find ladder ticks in the corpus (move type in the reference); decide what to show | Offline |
 | G8 | Shots and verdicts are covered for few weapons and situations | Coverage table from the reference: ticks and shots per weapon, mode and situation, flagging thin ones | Offline |
 | G9 | Ticks and shots next to a crossing are left out of the checks | Score them separately, at the same-tick standard | Offline |

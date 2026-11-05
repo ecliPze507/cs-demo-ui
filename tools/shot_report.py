@@ -44,7 +44,7 @@ ROOT = Path(__file__).resolve().parent.parent
 GO_SOURCE = ROOT / "tools" / "shotreport"
 GO_BINARY = ROOT / "out" / "shotreport" / ("shotreport.exe" if os.name == "nt" else "shotreport")
 TEMPLATE = Path(__file__).resolve().parent / "shot_report_template.html"
-FORMAT_VERSION = 3  # tools/shotreport/main.go formatVersion
+FORMAT_VERSION = 4  # tools/shotreport/main.go formatVersion
 
 # Weapon filters, in the order the page offers them. Rifles first: they're what the AD-AD debate is about.
 FILTERS = [

@@ -67,6 +67,7 @@ HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes, uint32_t version) {
     record.isOnGround = TriState(state & 3);
     record.isScoped = TriState(state >> 2 & 3);
     record.weaponMode = TriState(state >> 4 & 3);
+    record.isCrouched = version >= 4 ? TriState(state >> 6 & 3) : -1;
     record.shots = bytes[22];
     return record;
 }

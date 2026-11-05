@@ -14,8 +14,9 @@
 // The file's ticks are the parser's, a few ticks from the demo's own (HudAlignHistoryFile finds by how much).
 
 // Version 2 added the hit flag (the velocity modifier dropped on the tick, hud_hits.h), version 3 the match flag
-// (isInMatch). Version 1 and 2 files still read: without hits, and every tick in the match.
-constexpr uint32_t kHudHistoryFileVersion = 3;
+// (isInMatch), version 4 the stance (isCrouched, for the burst rule). Older files still read: without hits, every tick
+// in the match, the stance unknown (standing recovery times).
+constexpr uint32_t kHudHistoryFileVersion = 4;
 constexpr uint32_t kHudHistoryFileOldestVersion = 1;
 // Header flags.
 constexpr uint32_t kHudHistoryShotsFromGameEvents = 1u << 0;
@@ -41,6 +42,7 @@ struct HudFileRecord {
     // before it count every tick). The bad-shot steps and the launcher's summary leave the rest out, as the shot
     // report does (tools/shotreport).
     bool isInMatch = true;
+    int isCrouched = -1;  // the pawn's FL_DUCKING (version 4): 1, 0, -1 unknown
 };
 
 constexpr int kHudHistoryRecordSize = 24;

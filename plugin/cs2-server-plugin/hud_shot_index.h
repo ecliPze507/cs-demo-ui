@@ -64,12 +64,15 @@ class HudBurstIndexer {
    public:
     void Add(const HudFileRecord& record, int tick);
     const std::vector<HudIndexedBurst>& Bursts() const { return bursts_; }
+    // The file's tick length, for the burst rule (HudShotTracker::SetTickInterval).
+    void SetTickInterval(float tickInterval) { tracker_.SetTickInterval(tickInterval); }
 
    private:
     void Restart();
 
     HudShotTracker tracker_;
     HudShotLimit previousLimit_;
+    HudRecoveryInput previousGun_;
     bool hasPrevious_ = false;
     int previousTick_ = 0;
     int pawn_ = -1;

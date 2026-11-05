@@ -17,7 +17,7 @@ import (
 //	records  playerCount x tickCount records of recordSize bytes, player by player, tick by tick from firstTick
 const (
 	fileMagic       = "HUDHIST\x00"
-	fileVersion     = 3 // 2: the hit flags (recordHasModifier, recordHit); 3: recordInMatch. The plugin still reads 1, 2
+	fileVersion     = 4 // 2: the hit flags (recordHasModifier, recordHit); 3: recordInMatch; 4: isCrouched. The plugin still reads 1 to 3
 	headerSize      = 96
 	playerEntrySize = 64
 	recordSize      = 24
@@ -46,6 +46,9 @@ const (
 
 // hitMinDrop is kHudHitMinDrop in the plugin: a smaller fall of the modifier isn't a hit.
 const hitMinDrop = 0.001
+
+// flDucking is FL_DUCKING in the pawn's m_fFlags (kFlDucking in the plugin).
+const flDucking = 1 << 1
 
 // A tri-state value packed into 2 bits: 0 unknown, 1 false, 2 true.
 type triState uint8
@@ -93,6 +96,7 @@ type record struct {
 	onGround   triState // m_hGroundEntity set
 	isScoped   triState // the pawn's m_bIsScoped
 	weaponMode triState // the active weapon's m_weaponMode: no = 0 (primary), yes = 1 (secondary)
+	isCrouched triState // the pawn's FL_DUCKING in m_fFlags: the plugin's burst rule times recovery by it (hud_recovery.h)
 	shots      uint8    // gun shots fired on this tick
 }
 
@@ -103,7 +107,7 @@ func (r record) encode(out []byte) {
 	binary.LittleEndian.PutUint16(out[16:], r.itemDef)
 	binary.LittleEndian.PutUint16(out[18:], r.pawnIndex)
 	out[20] = r.flags
-	out[21] = uint8(r.onGround) | uint8(r.isScoped)<<2 | uint8(r.weaponMode)<<4
+	out[21] = uint8(r.onGround) | uint8(r.isScoped)<<2 | uint8(r.weaponMode)<<4 | uint8(r.isCrouched)<<6
 	out[22] = r.shots
 	out[23] = 0
 }
@@ -120,6 +124,7 @@ func decodeRecord(in []byte) record {
 		onGround:   triState(state & 3),
 		isScoped:   triState(state >> 2 & 3),
 		weaponMode: triState(state >> 4 & 3),
+		isCrouched: triState(state >> 6 & 3),
 		shots:      in[22],
 	}
 }
