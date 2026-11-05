@@ -39,7 +39,7 @@ void HudReplayRecord(const HudTickRecord& record, HudSpeedHistory* history, HudS
                 break;
             case HudTrackerCallKind::Update:
                 tracker->Update(call.tick, call.speed, call.threshold, call.hasThreshold, call.isOnGround, call.shots,
-                                call.shotLimit);
+                                call.shotLimit, call.isHit);
                 break;
             case HudTrackerCallKind::AddShot:
                 tracker->AddShot(call.tick, call.speed, call.threshold, call.verdict, call.shots, call.isTickRead);
@@ -114,7 +114,7 @@ HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_
     record.hasSample = true;
     record.sample = {demoTick, speed,      HudBarFraction(speed, maxSpeed),
                      showsThreshold, file.hasButtons, isOnGround,
-                     buttons,  HudSpeedAccuracyFor(speed, threshold), true};
+                     buttons,  HudSpeedAccuracyFor(speed, threshold), true, file.isHit};
 
     HudTrackerCall update;
     update.kind = HudTrackerCallKind::Update;
@@ -124,6 +124,7 @@ HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_
     update.hasThreshold = showsThreshold;
     update.isOnGround = isOnGround;
     update.shots = file.shots;
+    update.isHit = file.isHit;
     update.shotLimit = previousLimit != nullptr ? *previousLimit : record.limit;
     record.calls[0] = update;
     record.callCount = 1;

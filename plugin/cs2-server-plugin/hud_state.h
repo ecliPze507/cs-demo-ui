@@ -49,7 +49,9 @@ struct HudSnapshot {
     bool hasAccuracyPenalty = false;
     float accuracyPenalty = 0.f;
     bool hasVelocityModifier = false;
-    float velocityModifier = 0.f;
+    float velocityModifier = 0.f;  // as the last network update left it, when it was for this pawn (hud_hits.h)
+    int velocityModifierTick = -1;  // the tick of that reading's state (its simulation time), -1 unknown
+    bool isHit = false;            // it dropped on this tick: the player was hit (HudHitDetector)
 
     uint64_t buttons = 0;
     bool hasButtons = false;  // buttons is real input, not a default 0 (see hud_keys.h)
@@ -67,6 +69,7 @@ struct HudSnapshot {
     // or kHudKeptMoving.
     int timingTicks = -1;
     char timingText[48] = {};  // HudFormatShotTiming, as drawn
+    bool isBurstStopFromHit = false;  // the shot row's accurate shot: the stop was a hit's ("tagged")
     float previousSpeed = 0.f;  // slow motion: the speed of the tick before
     float tickFraction = 1.f;   // and how far playback is from it to this tick (HudTickClock)
     float drawnSpeed = 0.f;     // HudDrawnSpeed: the number, word, distance and bar

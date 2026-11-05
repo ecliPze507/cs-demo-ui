@@ -30,6 +30,7 @@ struct HudTrackerCall {
     int8_t isOnGround = -1;     // Update
     int shots = 0;
     HudShotLimit shotLimit;                              // Update
+    bool isHit = false;                                  // Update: the player was hit on this tick (hud_hits.h)
     HudShotVerdict verdict = HudShotVerdict::Accurate;  // AddShot
     bool isTickRead = true;                              // AddShot
 };

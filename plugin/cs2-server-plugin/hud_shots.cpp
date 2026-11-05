@@ -122,7 +122,7 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
 }
 
 void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThreshold, int isOnGround, int shots,
-                            HudShotLimit shotLimit) {
+                            HudShotLimit shotLimit, bool isHit) {
     if (tick != lastTick_) {
         bool isGroundUnknown = hasThreshold && isOnGround < 0;
         // A borderline tick isn't accurate: the stretch starts once the speed is clearly under the threshold.
@@ -134,6 +134,9 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
             accurateSinceTick_ = tick;
             // After a tick of unknown ground state, the stretch may have begun earlier.
             isAccurateSinceKnown_ = lastTick_ != -1 && !wasGroundUnknown_;
+            // The hit cut the speed on this very tick: it was over the limit on the tick before, and the game caps it
+            // at modifier x max speed from the hit's tick on (hud_hits.h). A stop a tick later is the player's.
+            isAccurateSinceHit_ = isHit;
         }
         wasGroundUnknown_ = isGroundUnknown;
 
@@ -202,6 +205,7 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
         summary_.ticksUntilAccurate = kHudTimingUnknown;
     } else if (verdict == HudShotVerdict::Accurate) {
         summary_.ticksAccurateBefore = isAccurateSinceKnown_ ? tick - accurateSinceTick_ : -1;
+        summary_.isStopFromHit = isAccurateSinceKnown_ && isAccurateSinceHit_;
     } else if (verdict == HudShotVerdict::Unknown || verdict == HudShotVerdict::Borderline) {
         summary_.ticksUntilAccurate = kHudTimingUnknown;
     } else {
@@ -489,12 +493,14 @@ void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char
         if (ticks < 0) {
             return;
         }
+        // "tagged": the CS word for a hit slowing a player. The hit stopped them, not their keys.
+        const char* how = summary.isStopFromHit ? "tagged" : "stopped";
         if (ticks == 0) {
-            snprintf(out, size, "stopped just before");
+            snprintf(out, size, "%s just before", how);
         } else if (milliseconds(ticks) >= 1000) {
-            snprintf(out, size, "stopped %.1f s before", ticks * interval);
+            snprintf(out, size, "%s %.1f s before", how, ticks * interval);
         } else {
-            snprintf(out, size, "stopped %d ms before", milliseconds(ticks));
+            snprintf(out, size, "%s %d ms before", how, milliseconds(ticks));
         }
         return;
     }

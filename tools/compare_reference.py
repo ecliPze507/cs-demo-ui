@@ -23,7 +23,14 @@ tick and checked against the pass criteria:
                  from a change (borderline: within THRESHOLD_SLACK of the threshold either way, finding 33)
   shot timing    the shot row's ticks (how long the player had been accurate, or until they were) are within 1 tick
                  of the reference's, for >= 99% of bursts whose verdict agrees
-  timing text    the shot row's text is what its ticks should read, on 100% of bursts
+  timing text    the shot row's text is what its ticks should read, on 100% of bursts ("tagged" when burst_by_hit)
+  hits real      every tick the HUD marks a hit (is_hit) has the reference's m_flVelocityModifier dropping on it, within
+                 a tick (hud_hits.h)
+  hits found     every drop of the reference's modifier on a tick the log checks is marked by the HUD, within a tick
+  hit cause      every hit the HUD marks has a player_hurt game event for that player 0 to 3 ticks before it, within a
+                 tick (--hurts, tools/reference -hurts): the server's own record of damage, which the HUD never reads
+  hit stop       an accurate burst's stop is called a hit's ("tagged") exactly when the reference's accurate stretch
+                 before the shot starts on a drop of its modifier, on 100% of bursts whose shot timing agrees
   panel text     the word and the line under it follow from the speed, limit and ground state shown, on 100% of ticks
   glide          in slow motion, every frame's speed lies between the reference's speeds of the tick before and the
                  tick shown, and the word agrees with it (hud-frames.csv, found next to each log as <log>.frames.csv)
@@ -101,6 +108,10 @@ CHECKS = {
     "shot verdict": 0.99,
     "shot timing": 0.99,
     "timing text": 1.0,
+    "hits real": 1.0,
+    "hits found": 1.0,
+    "hit cause": 1.0,
+    "hit stop": 1.0,
     "panel text": 1.0,
     "glide": 1.0,
     "filled keys": 0.99,
@@ -141,6 +152,8 @@ ALIVE_TICKS = 16  # alive for this long before a tick counts (spawn teleports)
 SEEK_TICKS = 64  # a jump in the game log larger than this is a seek
 WATCH_GAP_TICKS = 32  # the first-shot tally's watched stretches: frames at most this far apart (kHudMaxTickJump)
 ROUND_TOLERANCE = 2  # ticks between the HUD's round counter changing and the reference's round start
+HIT_MIN_DROP = 0.001  # the modifier falling less than this isn't a hit (kHudHitMinDrop)
+HIT_CAUSE_TICKS = 3  # a hit's player_hurt is at most this many ticks before the drop (tools/measure_hits.py)
 
 
 class Reference:
@@ -171,7 +184,8 @@ class Reference:
 
 
 class ReferenceRow:
-    __slots__ = ("alive", "speed", "weapon_def", "weapon_mode", "buttons", "scoped", "airborne", "freezetime")
+    __slots__ = ("alive", "speed", "weapon_def", "weapon_mode", "buttons", "scoped", "airborne", "freezetime",
+                 "modifier")
 
     def __init__(self, f, column):
         self.alive = f[column["alive"]] == "1"
@@ -183,6 +197,9 @@ class ReferenceRow:
         # None in references written before the column existed.
         self.airborne = f[column["airborne"]] == "1" if "airborne" in column else None
         self.freezetime = f[column["freezetime"]] == "1" if "freezetime" in column else None
+        # m_flVelocityModifier, in references written since 5 Nov 2026.
+        value = f[column["velocity_modifier"]] if "velocity_modifier" in column else ""
+        self.modifier = float(value) if value else None
 
 
 def load_limits(path):
@@ -212,6 +229,27 @@ def reference_shot_verdict(reference, steamid, tick, limits):
     if ref is None or ref.airborne is None or limit is None:
         return None
     return reference_verdict(ref, limit)
+
+
+def reference_hit(reference, steamid, tick):
+    """True when the reference's velocity modifier drops on this tick (a hit, hud_hits.h), alive on it and the tick
+    before; None when it can't tell."""
+    now, before = reference.get(steamid, tick), reference.get(steamid, tick - 1)
+    if now is None or before is None or now.modifier is None or before.modifier is None:
+        return None
+    return now.alive and before.alive and now.modifier < before.modifier - HIT_MIN_DROP
+
+
+def load_hurts(path, wanted):
+    """{steamid: [server tick, ...]} of the player_hurt game events (tools/reference -hurts)."""
+    hurts = defaultdict(list)
+    with open(path, newline="", encoding="utf-8") as handle:
+        for r in csv.DictReader(handle):
+            span = wanted.get(r["steamid"])
+            tick = int(r["tick"])
+            if span is not None and span[0] <= tick <= span[1]:
+                hurts[r["steamid"]].append(tick)
+    return {steamid: sorted(ticks) for steamid, ticks in hurts.items()}
 
 
 def load_shots(path, wanted):
@@ -441,19 +479,21 @@ def reference_timing(reference, steamid, tick, verdict, limits):
     return KEPT_MOVING
 
 
-def timing_text(verdict, ticks, interval=TICK_INTERVAL):
-    """What the shot row should say for its ticks: a port of HudFormatShotTiming (hud_shots.cpp)."""
+def timing_text(verdict, ticks, interval=TICK_INTERVAL, tagged=False):
+    """What the shot row should say for its ticks: a port of HudFormatShotTiming (hud_shots.cpp). tagged: the stop was
+    a hit's (HudShotSummary::isStopFromHit)."""
     def milliseconds(t):
         return math.floor(t * interval * 1000 + 0.5)
 
     if verdict == "accurate":
+        how = "tagged" if tagged else "stopped"
         if ticks < 0:
             return ""
         if ticks == 0:
-            return "stopped just before"
+            return f"{how} just before"
         if milliseconds(ticks) >= 1000:
-            return f"stopped {ticks * interval:.1f} s before"
-        return f"stopped {milliseconds(ticks)} ms before"
+            return f"{how} {ticks * interval:.1f} s before"
+        return f"{how} {milliseconds(ticks)} ms before"
     if verdict in ("unknown", "borderline"):
         return ""
     if ticks == KEPT_MOVING:
@@ -520,7 +560,8 @@ def compare_timing(rows, reference, offset, shots, limits, tallies, mismatches):
             # the frame that took it, as the row's shots (add_shown_ticks).
             bursts[key] = {"counted": r["paused"] == "0" and r["skipping"] == "0" and r["settled"],
                            "shift": r.get("shift", 0)}
-        bursts[key].update(verdict=r["burst_verdict"], ticks=int(r["timing_ticks"]), text=r["timing_text"])
+        bursts[key].update(verdict=r["burst_verdict"], ticks=int(r["timing_ticks"]), text=r["timing_text"],
+                           by_hit=r.get("burst_by_hit") == "1")
 
     for (steamid, demo_tick), b in sorted(bursts.items()):
         if not b["counted"]:
@@ -528,7 +569,7 @@ def compare_timing(rows, reference, offset, shots, limits, tallies, mismatches):
         verdict, ticks = b["verdict"], b["ticks"]
         pending = verdict != "accurate" and ticks == TIMING_PENDING
         if not pending:
-            expected = timing_text(verdict, ticks)
+            expected = timing_text(verdict, ticks, tagged=b["by_hit"])
             ok = b["text"] == expected
             tallies["timing text"].add(ok, ok)
             if not ok and len(mismatches["timing text"]) < 10:
@@ -562,6 +603,16 @@ def compare_timing(rows, reference, offset, shots, limits, tallies, mismatches):
         if not ok and len(mismatches["shot timing"]) < 10:
             mismatches["shot timing"].append(f"server tick {tick}: HUD {verdict} {ticks} ticks ('{b['text']}'), "
                                              f"reference {expected} (its shot on {ref_tick})")
+        # Whose stop: the reference's accurate stretch starts on a drop of its modifier (a hit) or not.
+        if ok and verdict == "accurate" and expected >= 0 and "burst_by_hit" in rows[0]:
+            ref_by_hit = reference_hit(reference, steamid, ref_tick - expected)
+            if ref_by_hit is not None:
+                same = b["by_hit"] == ref_by_hit
+                tallies["hit stop"].add(same, same)
+                if not same and len(mismatches["hit stop"]) < 10:
+                    mismatches["hit stop"].append(
+                        f"server tick {tick}: HUD '{b['text']}', reference stretch from {ref_tick - expected} "
+                        f"{'starts' if ref_by_hit else 'does not start'} on a hit")
 
 
 def compare_glide(frames, settled_ticks, reference, offset, limits, tallies, mismatches):
@@ -1029,10 +1080,10 @@ def compare_shots(shot_rows, eligible_ticks, reference, shots, tallies, mismatch
                 )
 
 
-def compare(rows, reference, offset, key_offset, shots=None, limits=None):
+def compare(rows, reference, offset, key_offset, shots=None, limits=None, hurts=None):
     """Tallies every check for one log. key_offset None skips the keys; shots None skips the shot checks. limits: the
     reference's own thresholds (load_limits); None judges the reference with the HUD's threshold and skips the limit
-    check."""
+    check. hurts: the player_hurt events (load_hurts); None skips the hit cause check."""
     tallies = {name: Tally() for name in CHECKS}
     unmeasured = {"ticks": 0, "shots": 0, "unknown": 0}
     scope = Tally()
@@ -1043,6 +1094,9 @@ def compare(rows, reference, offset, key_offset, shots=None, limits=None):
     shot_rows = defaultdict(list)
     eligible_ticks = defaultdict(dict)
     eligible = 0
+    has_hits = bool(rows) and "is_hit" in rows[0]
+    game_hits = set()      # (steamid, server tick) the HUD marked
+    reference_drops = []   # (steamid, server tick) of the reference's drops on ticks the log checks
 
     for r in rows:
         if r["paused"] != "0" or r["skipping"] != "0" or r["alive"] != "1" or not r["settled"]:
@@ -1086,6 +1140,26 @@ def compare(rows, reference, offset, key_offset, shots=None, limits=None):
         ):
             continue
         eligible += 1
+
+        if has_hits and reference_hit(reference, steamid, tick) is not None:
+            if r["is_hit"] == "1":
+                game_hits.add((steamid, tick))
+                near_drops = [reference_hit(reference, steamid, tick + d) for d in range(-JITTER, JITTER + 1)]
+                ok = any(near_drops)
+                tallies["hits real"].add(ok, bool(reference_hit(reference, steamid, tick)))
+                if not ok and len(mismatches["hits real"]) < 10:
+                    mismatches["hits real"].append(f"tick {r['tick']} (server {tick}): HUD hit, no drop of the "
+                                                   f"reference's modifier within {JITTER}")
+                if hurts is not None:
+                    events = hurts.get(steamid, [])
+                    ok = any(tick - HIT_CAUSE_TICKS - JITTER <= t <= tick + JITTER for t in events)
+                    strict = any(tick - HIT_CAUSE_TICKS <= t <= tick for t in events)
+                    tallies["hit cause"].add(ok, strict)
+                    if not ok and len(mismatches["hit cause"]) < 10:
+                        mismatches["hit cause"].append(f"tick {r['tick']} (server {tick}): HUD hit, no player_hurt "
+                                                       f"0-{HIT_CAUSE_TICKS} ticks before")
+            if reference_hit(reference, steamid, tick):
+                reference_drops.append((steamid, tick))
 
         near = window(reference, steamid, tick, JITTER)
         game_speed = float(r["speed"])
@@ -1176,6 +1250,12 @@ def compare(rows, reference, offset, key_offset, shots=None, limits=None):
                 bool(key_ref.buttons & bit) == game_bit,
             )
 
+    for steamid, tick in reference_drops:
+        ok = any((steamid, tick + d) in game_hits for d in range(-JITTER, JITTER + 1))
+        tallies["hits found"].add(ok, (steamid, tick) in game_hits)
+        if not ok and len(mismatches["hits found"]) < 10:
+            mismatches["hits found"].append(f"server tick {tick}: the reference's modifier drops, no HUD hit within "
+                                            f"{JITTER}")
     if has_shots:
         compare_shots(shot_rows, eligible_ticks, reference, shots, tallies, mismatches, limits, unmeasured)
     if rows and "burst_tick" in rows[0] and limits is not None:
@@ -1248,6 +1328,7 @@ def main(argv=None):
     parser.add_argument("--limits", type=Path, default=DEFAULT_LIMITS,
                         help="measured max speeds (tools/measure_weapon_speeds.py --json)")
     parser.add_argument("--rounds", type=Path, help="the reference's round starts (tools/reference -rounds)")
+    parser.add_argument("--hurts", type=Path, help="the reference's player_hurt events (tools/reference -hurts)")
     args = parser.parse_args(argv)
     limits = load_limits(args.limits)
 
@@ -1277,6 +1358,7 @@ def main(argv=None):
               f"{'weapon_fire game events' if source == 'game_event' else 'm_fLastShotTime changes'}")
 
     rounds = load_rounds(args.rounds) if args.rounds else None
+    hurts = load_hurts(args.hurts, wanted) if args.hurts else None
     totals = {name: Tally() for name in CHECKS}
     total_scope = Tally()
     total_unmeasured = defaultdict(int)
@@ -1293,7 +1375,7 @@ def main(argv=None):
 
         key_offset = find_key_offset(rows, reference, offset)
         lead = None if key_offset is None else key_offset - offset
-        result = compare(rows, reference, offset, key_offset, shots, limits)
+        result = compare(rows, reference, offset, key_offset, shots, limits, hurts)
         frames_path = path.with_name(path.stem + ".frames.csv")
         if frames_path.exists():
             settled = {r["tick"] for r in rows if r["settled"]}

@@ -17,6 +17,7 @@
 #include "hud_csv.h"
 #include "hud_history_file.h"
 #include "hud_history_store.h"
+#include "hud_hits.h"
 #include "hud_keys.h"
 #include "hud_memory_probe.h"
 #include "hud_panel.h"
@@ -87,6 +88,7 @@ static uint64_t historySteamId = 0;
 static int historyPawnIndex = 0;
 static HudShotDetector shotDetector;
 static HudShotTracker shotTracker;
+static HudHitDetector hitDetector;
 // Shots counted at network updates since the last frame start (HudOnNetworkUpdate).
 static int pendingShots = 0;
 // G15 probe: their weapon's last shot time and the pawn's simulation time at that update.
@@ -387,6 +389,7 @@ struct PawnReading {
     int isScoped = -1;
     bool hasVelocityModifier = false;
     float velocityModifier = 0.f;
+    int velocityModifierTick = -1;  // the tick of the state it came from (simulation time), -1 unknown
     int isOnGround = -1;
 
     int weaponDefinitionIndex = -1;
@@ -413,6 +416,11 @@ static int networkWeaponPawnIndex = 0;
 static CEntityHandle networkWeaponHandle;
 static int networkGroundPawnIndex = 0;
 static bool networkIsOnGround = false;
+// The spectated pawn's velocity modifier, as the demo sent it: read at frame start, TrueView's re-simulation had it a
+// tick early or late on 1% of ticks (hud_hits.h).
+static int networkModifierPawnIndex = 0;
+static float networkModifier = 1.f;
+static int networkModifierTick = -1;  // the tick of the reading's own state: TrueView hands some over ahead (hud_hits.h)
 // The spectated player's newest simulation tick at the network updates, and the last one where it went back a few
 // ticks: TrueView running their state ahead of the tick on screen and back (CountShots). While it does, their ground
 // state comes from their vertical speed (UpdateSpectated).
@@ -526,6 +534,11 @@ static bool ReadPawn(uint8_t* entitySystem, const CEntityIdentity* controller, P
     reading->isOnGround = ReadIsOnGround(reading->pawn);
     if (reading->pawnIndex != 0 && reading->pawnIndex == networkGroundPawnIndex) {
         reading->isOnGround = networkIsOnGround ? 1 : 0;
+    }
+    if (reading->pawnIndex != 0 && reading->pawnIndex == networkModifierPawnIndex) {
+        reading->hasVelocityModifier = true;
+        reading->velocityModifier = networkModifier;
+        reading->velocityModifierTick = networkModifierTick;
     }
 
     ReadWeapon(entitySystem, reading);
@@ -705,6 +718,7 @@ static bool UpdateSpectated(uint8_t* entitySystem, int tick) {
     snapshot.isScoped = reading.isScoped;
     snapshot.hasVelocityModifier = reading.hasVelocityModifier;
     snapshot.velocityModifier = reading.velocityModifier;
+    snapshot.velocityModifierTick = reading.velocityModifierTick;
     snapshot.isOnGround = reading.isOnGround;
 
     HudVelocityInput input;
@@ -1109,6 +1123,7 @@ static void NoteShownForLogs() {
     snapshot.burstVerdict = shot.verdict;
     snapshot.timingTicks =
         shot.verdict == HudShotVerdict::Accurate ? shot.ticksAccurateBefore : shot.ticksUntilAccurate;
+    snapshot.isBurstStopFromHit = shot.hasShot && shot.isStopFromHit;
     HudFormatShotTiming(shot, panelFrame.tickInterval, snapshot.timingText, sizeof(snapshot.timingText));
     snapshot.previousSpeed = panelFrame.previousSpeed;
     snapshot.tickFraction = panelFrame.tickFraction;
@@ -1221,10 +1236,14 @@ static void PublishPanel(int tick) {
         lastTickLimit = tickLimit;
         lastTickLimitTick = tick;
     }
+    // A hit: the velocity modifier dropped since the tick before (hud_hits.h). The graph marks it, and an accurate
+    // stretch that starts on it is the hit's, not the player's stop.
+    snapshot.isHit = hitDetector.Update(tick, snapshot.pawnIndex, snapshot.isAlive, snapshot.hasVelocityModifier,
+                                        snapshot.velocityModifier, snapshot.velocityModifierTick, tickInterval);
     float fraction = HudBarFraction(snapshot.velocity.speed, snapshot.maxSpeed);
     panelFrame.history.Push(tick, snapshot.velocity.speed, fraction, panelFrame.showsThreshold, snapshot.buttons,
                             snapshot.hasButtons, panelFrame.isOnGround,
-                            HudSpeedAccuracyFor(snapshot.velocity.speed, snapshot.threshold));
+                            HudSpeedAccuracyFor(snapshot.velocity.speed, snapshot.threshold), snapshot.isHit);
     // Kept for a later seek back or a switch back to this player (hud_history_store.h), with the shot tracker's calls.
     if (HudTickRecord* record = RetainSample(tick)) {
         // From the tick's first frame, as its sample (HudSpeedHistory::Store).
@@ -1242,7 +1261,7 @@ static void PublishPanel(int tick) {
         RetainCall(tick, gap);
     }
     shotTracker.Update(tick, snapshot.velocity.speed, snapshot.threshold, panelFrame.showsThreshold,
-                       snapshot.isOnGround, shots, snapshot.shotLimit);
+                       snapshot.isOnGround, shots, snapshot.shotLimit, snapshot.isHit);
     HudTrackerCall update;
     update.kind = HudTrackerCallKind::Update;
     update.tick = tick;
@@ -1252,6 +1271,7 @@ static void PublishPanel(int tick) {
     update.isOnGround = (int8_t)snapshot.isOnGround;
     update.shots = shots;
     update.shotLimit = snapshot.shotLimit;
+    update.isHit = snapshot.isHit;
     RetainCall(tick, update);
     panelFrame.shots = shotTracker;
     uint64_t player = PlayerKey(snapshot.steamId, snapshot.controllerIndex);
@@ -1968,6 +1988,14 @@ static void UpdateOnNetwork() {
     int isOnGround = pawn != NULL ? ReadIsOnGround(pawn) : -1;
     networkGroundPawnIndex = isOnGround != -1 ? snapshot.pawnIndex : 0;
     networkIsOnGround = isOnGround == 1;
+    float modifier = 1.f;
+    bool hasModifier = pawn != NULL && ReadField(pawn, FIELD_HUD_VELOCITY_MODIFIER, &modifier);
+    networkModifierPawnIndex = hasModifier ? snapshot.pawnIndex : 0;
+    networkModifier = modifier;
+    float modifierTime = 0.f;
+    networkModifierTick = pawn != NULL && ReadField(pawn, FIELD_HUD_SIMULATION_TIME, &modifierTime)
+                              ? (int)std::lround(modifierTime / tickInterval)
+                              : -1;
 }
 
 void HudOnNetworkUpdate() {
@@ -1984,6 +2012,8 @@ static void UpdateHud() {
     if (!isPlayingDemo) {
         networkWeaponPawnIndex = 0;
         networkGroundPawnIndex = 0;
+        networkModifierPawnIndex = 0;
+        hitDetector.Reset();
         shotDetector.Reset();
         pendingShots = 0;
         if (wasPlayingDemo) {

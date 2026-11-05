@@ -17,7 +17,7 @@ import (
 //	records  playerCount x tickCount records of recordSize bytes, player by player, tick by tick from firstTick
 const (
 	fileMagic       = "HUDHIST\x00"
-	fileVersion     = 1
+	fileVersion     = 2 // 2: the hit flags (recordHasModifier, recordHit); the plugin still reads 1
 	headerSize      = 96
 	playerEntrySize = 64
 	recordSize      = 24
@@ -37,7 +37,12 @@ const (
 	recordAlive       = 1 << 1 // the pawn's m_lifeState is 0
 	recordHasVelocity = 1 << 2 // m_vecServerVelocity was read
 	recordHasButtons  = 1 << 3 // the demo had sent this player's keys by this tick
+	recordHasModifier = 1 << 4 // m_flVelocityModifier was read on this tick and the one before, alive on both
+	recordHit         = 1 << 5 // it dropped since the tick before: the player was hit (hud_hits.h)
 )
+
+// hitMinDrop is kHudHitMinDrop in the plugin: a smaller fall of the modifier isn't a hit.
+const hitMinDrop = 0.001
 
 // A tri-state value packed into 2 bits: 0 unknown, 1 false, 2 true.
 type triState uint8

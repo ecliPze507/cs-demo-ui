@@ -67,6 +67,7 @@ struct Row {
     int isOnGround = 1;  // -1 unknown
     int shots = 0;
     int round = -1;  // the game's round counter, when the log has it
+    bool isHit = false;  // the HUD marked a hit on this tick (hud_hits.h), when the log has it
 };
 
 std::vector<std::string> Split(const std::string& line) {
@@ -142,6 +143,9 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
         if (column.find("round") != column.end()) {
             row.round = atoi(get("round").c_str());
         }
+        if (column.find("is_hit") != column.end()) {
+            row.isHit = get("is_hit") == "1";
+        }
         rows->push_back(row);
     }
     return !rows->empty();
@@ -210,8 +214,9 @@ struct Publisher {
         frame.isOnGround = row.isOnGround;
         float fraction = HudBarFraction(row.speed, row.maxSpeed);
         frame.history.Push(row.tick, row.speed, fraction, frame.showsThreshold, row.buttons, row.hasButtons,
-                           row.isOnGround, HudSpeedAccuracyFor(row.speed, row.threshold));
-        tracker.Update(row.tick, row.speed, row.threshold, frame.showsThreshold, row.isOnGround, row.shots);
+                           row.isOnGround, HudSpeedAccuracyFor(row.speed, row.threshold), row.isHit);
+        tracker.Update(row.tick, row.speed, row.threshold, frame.showsThreshold, row.isOnGround, row.shots,
+                       {frame.showsThreshold, row.threshold}, row.isHit);
         frame.shots = tracker;
         if (row.shots > 0 && frame.showsThreshold) {
             tally.Record(row.steamId, row.tick, row.round, HudShotVerdictFor(row.speed, row.threshold, row.isOnGround),

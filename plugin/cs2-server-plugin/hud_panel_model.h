@@ -82,12 +82,17 @@ struct HudHistorySample {
     HudSpeedAccuracy accuracy;  // HudSpeedAccuracyFor at that tick, for the curve's color
     // False for a tick the game drew no frame on (measurement spec G13): only its keys are known, from the decoder.
     bool isDrawn;
+    // The player was hit on this tick: the velocity modifier dropped, and with it the speed (hud_hits.h).
+    bool isHit;
 };
+
+// A hit on the graph and the shot row: a pink red, apart from the red of full inaccuracy and the air.
+constexpr HudRgba kHudHitColor = {255, 82, 140, 255};
 
 class HudSpeedHistory {
 public:
     void Push(int tick, float speed, float fraction, bool hasZone, uint64_t buttons = 0, bool hasButtons = false,
-              int isOnGround = 1, HudSpeedAccuracy accuracy = HudSpeedAccuracy::Moving);
+              int isOnGround = 1, HudSpeedAccuracy accuracy = HudSpeedAccuracy::Moving, bool isHit = false);
     // A tick the game drew no frame on, before the next drawn one: its keys, no speed.
     void PushUndrawn(int tick, uint64_t buttons, bool hasButtons);
     // A sample as At returns it, from a replay (hud_history_store.h).

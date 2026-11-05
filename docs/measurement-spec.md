@@ -28,10 +28,11 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 | 9 | Key lanes (W, A, S, D, WALK, DUCK) and the keyboard row | Reference user commands | Independent |
 | 10 | Shot markers | Reference `weapon_fire` events | Independent |
 | 11 | Shot verdict (ACCURATE, MOVING, IN AIR, UNKNOWN) | Reference speed against its own limit of the tick before | Independent; 0.34 shared (G2, G6) |
-| 12 | Shot timing ("stopped 47 ms before", "31 ms too early") | Worked out from the reference's own speed, limit and ground flag | Independent; 0.34 shared (G2) |
+| 12 | Shot timing ("stopped 47 ms before", "tagged 47 ms before", "31 ms too early") | Worked out from the reference's own speed, limit and ground flag; "tagged" from its velocity modifier | Independent; 0.34 shared (G2) |
 | 13 | Shot details (speed at the shot, "1st of 4", "1.2 s ago") | Nothing | **Not checked** |
 | 14 | First shots ("3/4 round · 21/30 demo", "partial", the 12 squares) | Reference shots, verdicts and round starts, over the stretches watched | Independent; 0.34 shared (G2) |
 | 15 | Slow-motion glide (speed between two ticks) | Reference speeds of the two ticks, per frame | Independent |
+| 16 | Hit marks (the impact burst and pink drop on the graph) | Reference `m_flVelocityModifier`, and the server's `player_hurt` events | Independent; the events aren't read by the HUD at all |
 
 ## Each value
 
@@ -113,6 +114,7 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 - **Tolerance:** exact, in ticks.
 - **Checked:** "shot timing" and "timing text". The log carries the shot row's ticks and text (`burst_tick`, `timing_ticks`, `timing_text`). The comparison works the ticks out from the reference alone, from the reference's own shot tick, and the text from the ticks with a separate Python version of the formatter. 15 of 15 bursts on the exact tick (validation.md), after finding 13.
 - **One formatter:** the graph's label and the shot row both use `HudFormatShotTiming` (G10, fixed; the label used to say "31 ms early" and "stopped 1500 ms before").
+- **"tagged":** an accurate shot whose accurate stretch began on a tick the player was hit (16) says "tagged 47 ms before": the hit cut the speed under the limit, the player didn't stop. Pink, and the graph's band for it is pink with no label (the user's call). Checked by "hit stop": the log's `burst_by_hit` against whether the reference's own stretch starts on a drop of its modifier; the text by "timing text".
 
 ### 13. Shot details
 
@@ -132,6 +134,13 @@ What each thing on the panel means, where the HUD gets it, what checks it, and h
 
 - **Means:** below 0.5x, the number, word and bar glide from the previous tick's speed to this one's, like the game's own view (`598f195`).
 - **Checked:** "glide": `hud-frames.csv` has a row per frame in slow motion with the drawn speed, word and line. Every frame's speed lies between the reference's speeds of the tick before and the tick shown, and the word and line follow from it: 9,978 of 9,978 frames at 0.1x. The word and the line under it follow the blended speed. A blend of two speeds under the limit is under it too, so the word only changes between two ticks that are on different sides of the limit.
+
+### 16. Hit marks
+
+- **Means:** the spectated player was hit on this tick, and the hit cut their speed ("tagging"). The graph draws the drop into that tick in pink with a small impact burst on it.
+- **Source:** the pawn's `m_flVelocityModifier`, read when a network update ends ([`hud_hits.h`](../plugin/cs2-server-plugin/hud_hits.h)): a hit sets it between 0.2 and 0.9, the speed is capped at that fraction of the weapon's max speed, and it recovers 0.00625 a tick. A tick is a hit when it's lower than on the tick before.
+- **Why this field:** over the corpus (validation.md, finding 37), every drop of it follows a `player_hurt` event for that player by 0 to 2 ticks, and the speed is cut on the drop's own tick. The damage itself (`m_iHealth`, `m_flTimeOfLastInjury`, the event) comes 2 ticks before the cut, and fire, falls and the bomb hurt without slowing. The drop is the slowdown.
+- **Checked:** "hits real", "hits found" (every HUD hit is a reference drop and the other way round, within a tick) and "hit cause" (every HUD hit has a `player_hurt` 0 to 3 ticks before, from `tools/reference -hurts`). After a seek, the graph's hits come from the history file's hit flag (version 2), checked against the reference: the file's hits are the reference's drops, tick for tick, on both demos tested. In game (validation.md, finding 37): 22 of 22 hits on their tick, each with its `player_hurt`, at 1x and 0.25x; after a seek, the rebuilt graph's hits on the reference's 4 ticks.
 
 ## Gaps
 

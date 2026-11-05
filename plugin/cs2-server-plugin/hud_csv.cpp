@@ -99,7 +99,7 @@ static bool OpenFile() {
         "shows_threshold,above_threshold,accuracy_penalty,velocity_modifier,buttons,network_position,buttons_valid,"
         "demo_predict,keys_tick,on_ground,shots,shot_verdict,burst_tick,burst_verdict,timing_ticks,timing_text,"
         "live_state,distance_text,round,round_accurate,round_total,demo_accurate,demo_total,partial_round,warmup,"
-        "shot_threshold,shot_ticks\n",
+        "shot_threshold,shot_ticks,is_hit,burst_by_hit,modifier_tick\n",
         file);
     Log("HUD CSV: writing %s", kCsvFileName);
     return true;
@@ -199,7 +199,10 @@ void HudCsvWriteRow(const HudSnapshot& s) {
             counts.demoTotal, counts.isPartialRound, counts.isWarmup);
     WriteOptionalFloat(s.shotLimit.hasThreshold, s.shotLimit.threshold);
     // Each shot the panel took on this frame, on its own tick (G15): "tick:verdict" separated by spaces.
-    fprintf(file, ",%s%s\n", unwrittenShotList, s.shotList);
+    fprintf(file, ",%s%s", unwrittenShotList, s.shotList);
+    // A hit on this tick (the velocity modifier dropped, hud_hits.h), and whether the shot row's stop was one.
+    // And the tick of the modifier reading's own state (hud_hits.h): TrueView hands some over ahead of the tick shown.
+    fprintf(file, ",%d,%d,%d\n", s.isHit, s.isBurstStopFromHit, s.velocityModifierTick);
     unwrittenShotList[0] = '\0';
 
     if (++rowsSinceFlush >= kFlushEveryRows) {
@@ -363,7 +366,7 @@ void HudCsvWriteGraphDump(const char* reason, int frameTick, uint64_t steamId, c
             return;
         }
         fputs("dump,reason,frame_tick,steamid,kind,tick,speed,fraction,has_zone,has_buttons,on_ground,buttons,accuracy,"
-              "drawn,verdict,threshold,burst_shots,accurate_before,until_accurate,tick_read\n",
+              "drawn,verdict,threshold,burst_shots,accurate_before,until_accurate,tick_read,hit,by_hit\n",
               graphFile);
         Log("HUD CSV: writing %s", kGraphFileName);
     }
@@ -378,21 +381,23 @@ void HudCsvWriteGraphDump(const char* reason, int frameTick, uint64_t steamId, c
             if (sample == NULL) {
                 continue;
             }
-            fprintf(graphFile, "%d,%s,%d,%llu,sample,%d,%.9g,%.9g,%d,%d,%d,%llu,%d,%d,,,,,,\n", dump, reason, frameTick,
-                    player, sample->tick, sample->speed, sample->fraction, sample->hasZone, sample->hasButtons,
-                    sample->isOnGround, (unsigned long long)sample->buttons, (int)sample->accuracy, sample->isDrawn);
+            fprintf(graphFile, "%d,%s,%d,%llu,sample,%d,%.9g,%.9g,%d,%d,%d,%llu,%d,%d,,,,,,,%d,\n", dump, reason,
+                    frameTick, player, sample->tick, sample->speed, sample->fraction, sample->hasZone,
+                    sample->hasButtons, sample->isOnGround, (unsigned long long)sample->buttons, (int)sample->accuracy,
+                    sample->isDrawn, sample->isHit);
         }
     }
     for (int i = 0; i < tracker.MarkerCount(); i++) {
         const HudShotMarker& marker = tracker.Marker(i);
-        fprintf(graphFile, "%d,%s,%d,%llu,marker,%d,%.9g,,,,,,,,%s,,,,,\n", dump, reason, frameTick, player, marker.tick,
+        fprintf(graphFile, "%d,%s,%d,%llu,marker,%d,%.9g,,,,,,,,%s,,,,,,,\n", dump, reason, frameTick, player, marker.tick,
                 marker.speed, HudShotVerdictName(marker.verdict));
     }
     const HudShotSummary& summary = tracker.Summary();
     if (summary.hasShot) {
-        fprintf(graphFile, "%d,%s,%d,%llu,summary,%d,%.9g,,,,,,,,%s,%.9g,%d,%d,%d,%d\n", dump, reason, frameTick, player,
-                summary.tick, summary.speed, HudShotVerdictName(summary.verdict), summary.threshold, summary.burstShots,
-                summary.ticksAccurateBefore, summary.ticksUntilAccurate, summary.isTickRead);
+        fprintf(graphFile, "%d,%s,%d,%llu,summary,%d,%.9g,,,,,,,,%s,%.9g,%d,%d,%d,%d,,%d\n", dump, reason, frameTick,
+                player, summary.tick, summary.speed, HudShotVerdictName(summary.verdict), summary.threshold,
+                summary.burstShots, summary.ticksAccurateBefore, summary.ticksUntilAccurate, summary.isTickRead,
+                summary.isStopFromHit);
     }
     fflush(graphFile);
 }

@@ -25,8 +25,8 @@ param(
     [string[]]$GameArgs = @(),
     # Console commands run after each segment's seek, e.g. 'demo_timescale 0.1' (slow motion).
     [string]$AfterSeek = '',
-    # The reference CSV; written by out\reference\reference.exe when it doesn't exist yet, with the shots next to it
-    # (<name>.shots.csv).
+    # The reference CSV; written by out\reference\reference.exe when it doesn't exist yet, with the shots and the
+    # player_hurt events next to it (<name>.shots.csv, <name>.hurts.csv).
     [string]$Reference = '',
     # Reads every ground state as unknown (testbench.ps1 -ForceGroundUnknown, measurement spec G5).
     [switch]$ForceGroundUnknown
@@ -42,11 +42,12 @@ $name = [IO.Path]::GetFileNameWithoutExtension($Demo)
 
 if (-not $Reference) { $Reference = Join-Path $OutDir "$name.reference.csv" }
 $shots = [IO.Path]::ChangeExtension($Reference, $null).TrimEnd('.') -replace '\.reference$', ''
+$hurts = "$shots.hurts.csv"
 $shots = "$shots.shots.csv"
-if (-not (Test-Path $Reference) -or -not (Test-Path $shots)) {
+if (-not (Test-Path $Reference) -or -not (Test-Path $shots) -or -not (Test-Path $hurts)) {
     $tool = Join-Path $root 'out\reference\reference.exe'
     if (-not (Test-Path $tool)) { throw "Build the reference tool first: go build -o out\reference\reference.exe .\tools\reference" }
-    & $tool -demo $Demo -out $Reference -shots $shots
+    & $tool -demo $Demo -out $Reference -shots $shots -hurts $hurts
     if ($LASTEXITCODE) { throw "reference.exe failed for $Demo" }
 }
 # The round starts (<name>.rounds.csv), for the round and first-shot checks (G12).
@@ -101,7 +102,8 @@ foreach ($segment in $Segments) {
 }
 
 $report = Join-Path $OutDir 'report.txt'
-$compare = @($Reference) + $logs + @('--shots', $shots, '--rounds', $rounds, '--json', (Join-Path $OutDir 'summary.json'))
+$compare = @($Reference) + $logs + @('--shots', $shots, '--rounds', $rounds, '--hurts', $hurts,
+    '--json', (Join-Path $OutDir 'summary.json'))
 & python -I (Join-Path $PSScriptRoot 'compare_reference.py') @compare |
     Tee-Object -FilePath $report
 exit $LASTEXITCODE

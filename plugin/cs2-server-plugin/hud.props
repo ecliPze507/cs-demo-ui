@@ -75,6 +75,7 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_tally.cpp" />
     <!-- CS2's pause and play quirks: the pause's tick step back, the play button's 1x. -->
     <ClCompile Include="hud_playback.cpp" />
+    <ClCompile Include="hud_hits.cpp" />
     <!-- The graph after a seek: what was watched, and the history file tools/history writes (hud_history_store.h). -->
     <ClCompile Include="hud_history_file.cpp" />
     <ClCompile Include="hud_history_store.cpp" />

@@ -116,6 +116,9 @@ struct HudShotSummary {
     // Accurate shot: ticks since the player became accurate (on the ground, under the threshold); -1 when that was
     // before tracking started.
     int ticksAccurateBefore = -1;
+    // Accurate shot: the player became accurate on a tick they were hit (hud_hits.h), so the stop was the hit's, not
+    // theirs: the speed went under the limit the moment the hit cut it. "tagged 219 ms before".
+    bool isStopFromHit = false;
     // Moving or airborne shot: ticks until the player became accurate; kHudTimingPending until then, kHudKeptMoving
     // after kHudLateStopTicks. A borderline shot has none (kHudTimingUnknown).
     int ticksUntilAccurate = -1;
@@ -239,9 +242,10 @@ public:
     // repeated tick adds its shots to that tick. isOnGround: 1, 0 or -1 unknown; an unknown tick is never accurate,
     // and the next accurate stretch's start counts as unknown.
     void Update(int tick, float speed, float threshold, bool hasThreshold, int isOnGround, int shots);
-    // The same, with the shots judged by shotLimit instead of this tick's threshold.
+    // The same, with the shots judged by shotLimit instead of this tick's threshold. isHit: the player was hit on this
+    // tick (HudHitDetector); an accurate stretch that starts on it is the hit's (HudShotSummary::isStopFromHit).
     void Update(int tick, float speed, float threshold, bool hasThreshold, int isOnGround, int shots,
-                HudShotLimit shotLimit);
+                HudShotLimit shotLimit, bool isHit = false);
     // A shot whose tick and verdict were worked out from the readings around it (HudShotVerdictBetween). isTickRead
     // false: the game never read its tick, so its timing isn't known; speed is the reading after it.
     void AddShot(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead);
@@ -268,10 +272,12 @@ private:
     // stretch began before tracking did.
     int accurateSinceTick_ = -1;
     bool isAccurateSinceKnown_ = false;
+    bool isAccurateSinceHit_ = false;  // the stretch began on a tick the player was hit
     bool wasGroundUnknown_ = false;  // the previous tick's ground state wasn't known, or ticks were skipped
     void AddShots(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead);
 };
 
-// The shot row's timing text, e.g. "stopped 47 ms before", "31 ms too early", "no stop within 0.5 s". Empty while it
-// isn't known yet, or when it can't be (accurate since before tracking started).
+// The shot row's timing text, e.g. "stopped 47 ms before", "tagged 47 ms before" (the stop was a hit's), "31 ms too
+// early", "no stop within 0.5 s". Empty while it isn't known yet, or when it can't be (accurate since before tracking
+// started).
 void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char* out, size_t size);

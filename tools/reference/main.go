@@ -18,6 +18,10 @@
 // Both also come for a click on an empty magazine (an AWP fired 14 ticks apart, 4 Nov 2026): "dry" is 1 when the
 // magazine was empty at the end of the tick before and still is at the end of this one, so no bullet left the gun.
 //
+// -hurts writes every player_hurt game event: the server's own record of damage, with the tick it arrived on. The HUD
+// marks a hit where the pawn's m_flVelocityModifier drops ("velocity_modifier" in the main CSV); the events say what
+// caused each drop, from data the HUD doesn't read.
+//
 // -rounds writes the tick of every round start, as demoinfocs' RoundStart event raises it (the round_start game event,
 // or m_eRoundWinReason going back to "in progress"): the HUD counts rounds by m_nRoundStartCount instead.
 package main
@@ -45,7 +49,7 @@ var header = []string{
 	"tick", "frame", "steamid", "name", "team", "alive",
 	"x", "y", "z", "vx", "vy", "vz", "speed", "velocity_prop",
 	"weapon_def", "weapon_class", "weapon_mode", "is_scoped", "accuracy_penalty",
-	"buttons", "ducking", "walking", "freezetime", "airborne",
+	"buttons", "ducking", "walking", "freezetime", "airborne", "velocity_modifier",
 }
 
 func main() {
@@ -55,13 +59,14 @@ func main() {
 		"was executed on, to this CSV (full user command parsing, about twice as slow)")
 	shotsPath := flag.String("shots", "", "also write every gun shot to this CSV")
 	roundsPath := flag.String("rounds", "", "also write every round start to this CSV")
+	hurtsPath := flag.String("hurts", "", "also write every player_hurt game event to this CSV")
 	flag.Parse()
 	if *demoPath == "" || *outPath == "" {
 		flag.Usage()
 		os.Exit(2)
 	}
 
-	if err := run(*demoPath, *outPath, *commandsPath, *shotsPath, *roundsPath); err != nil {
+	if err := run(*demoPath, *outPath, *commandsPath, *shotsPath, *roundsPath, *hurtsPath); err != nil {
 		fmt.Fprintln(os.Stderr, "reference:", err)
 		os.Exit(1)
 	}
@@ -194,7 +199,7 @@ func registerShots(parser *demoinfocs.Parser, shots *csvFile, writeErr *error) m
 	return counts
 }
 
-func run(demoPath, outPath, commandsPath, shotsPath, roundsPath string) (err error) {
+func run(demoPath, outPath, commandsPath, shotsPath, roundsPath, hurtsPath string) (err error) {
 	in, err := os.Open(demoPath)
 	if err != nil {
 		return err
@@ -273,6 +278,37 @@ func run(demoPath, outPath, commandsPath, shotsPath, roundsPath string) (err err
 		})
 	}
 
+	hurtRows := 0
+	if hurtsPath != "" {
+		hurts, createErr := createCSV(hurtsPath, []string{"tick", "steamid", "attacker", "weapon", "health_damage",
+			"armor_damage", "health", "hitgroup"})
+		if createErr != nil {
+			return createErr
+		}
+		defer func() { err = errors.Join(err, hurts.Close()) }()
+
+		parser.RegisterEventHandler(func(e events.PlayerHurt) {
+			if e.Player == nil || e.Player.SteamID64 == 0 || writeErr != nil {
+				return
+			}
+			attacker := ""
+			if e.Attacker != nil {
+				attacker = strconv.FormatUint(e.Attacker.SteamID64, 10)
+			}
+			writeErr = hurts.Write([]string{
+				strconv.Itoa(parser.GameState().IngameTick()),
+				strconv.FormatUint(e.Player.SteamID64, 10),
+				attacker,
+				e.WeaponString,
+				strconv.Itoa(e.HealthDamage),
+				strconv.Itoa(e.ArmorDamage),
+				strconv.Itoa(e.Health),
+				strconv.Itoa(int(e.HitGroup)),
+			})
+			hurtRows++
+		})
+	}
+
 	var fileHeader *msg.CDemoFileHeader
 	parser.RegisterNetMessageHandler(func(m *msg.CDemoFileHeader) {
 		fileHeader = m
@@ -327,6 +363,9 @@ func run(demoPath, outPath, commandsPath, shotsPath, roundsPath string) (err err
 	}
 	if roundsPath != "" {
 		fmt.Printf(", %d round starts", roundRows)
+	}
+	if hurtsPath != "" {
+		fmt.Printf(", %d player_hurt events", hurtRows)
 	}
 	if parseErr != nil {
 		fmt.Print(" (demo ends abruptly)")
@@ -397,6 +436,8 @@ func playerRow(player *common.Player, tick, frame int, freezetime bool) ([]strin
 		boolText(player.IsWalking()),
 		boolText(freezetime),
 		boolText(player.IsAirborne()),
+		// Six decimals: the modifier recovers 0.00625 a tick, and the HUD marks a hit where it drops (hud_hits.h).
+		propertyTextPrecise(pawn, "m_flVelocityModifier"),
 	}, true
 }
 
@@ -415,6 +456,18 @@ func propertyText(entity *sendtables.Entity, name string) string {
 	default:
 		return fmt.Sprint(v)
 	}
+}
+
+// propertyTextPrecise is propertyText for a float that needs more than 3 decimals.
+func propertyTextPrecise(entity *sendtables.Entity, name string) string {
+	value, ok := entity.PropertyValue(name)
+	if !ok || value.Any == nil {
+		return ""
+	}
+	if v, isFloat := value.Any.(float32); isFloat {
+		return strconv.FormatFloat(float64(v), 'f', 6, 64)
+	}
+	return propertyText(entity, name)
 }
 
 func float(v float64) string {

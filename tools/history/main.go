@@ -7,7 +7,8 @@
 // It reads the same fields the plugin reads from the game, so the graph drawn from the file matches the one drawn
 // while watching: the pawn's networked velocity (the demo's m_vecVelocity, which the game decodes into the
 // m_vecServerVelocity the plugin reads), m_hGroundEntity, m_lifeState and m_bIsScoped, the active weapon's item
-// definition index and m_weaponMode, and the keys of the user command the server ran on the tick. The plugin turns
+// definition index and m_weaponMode, the keys of the user command the server ran on the tick, and whether the pawn's
+// m_flVelocityModifier dropped since the tick before (a hit, hud_hits.h in the plugin). The plugin turns
 // those into speed, limit and colours with its own code, so the HUD's rules live in one place. Shots are the server's weapon_fire game
 // events, or the weapons' m_fLastShotTime changes when a demo has no such events, without clicks on an empty
 // magazine, as in tools/reference.
@@ -67,6 +68,11 @@ type track struct {
 	gameEventShots []uint8
 	lastShotShots  []uint8
 	hasButtons     bool
+	// The velocity modifier on the last tick read, for the hit flag: a drop since the tick before.
+	hasModifier  bool
+	modifier     float32
+	modifierTick int
+	modifierPawn uint16
 }
 
 type collector struct {
@@ -281,7 +287,9 @@ func (c *collector) onFrameDone() {
 			}
 			t := c.trackOf(player)
 			i := t.index(tick, c.firstTick)
-			t.records[i] = recordOf(player, t.hasButtons)
+			r := recordOf(player, t.hasButtons)
+			t.noteModifier(player, tick, &r)
+			t.records[i] = r
 			if player.Name != "" {
 				t.entry.name = player.Name
 			}
@@ -296,6 +304,27 @@ func (c *collector) onFrameDone() {
 			delete(c.lastClip, key)
 		}
 	}
+}
+
+// noteModifier sets the record's hit flags from the pawn's m_flVelocityModifier and the one of the tick before, as the
+// plugin's HudHitDetector does live: a hit is a drop of more than hitMinDrop, alive on both ticks, same pawn.
+func (t *track) noteModifier(player *common.Player, tick int, r *record) {
+	pawn := player.PlayerPawnEntity()
+	modifier, ok := float32(0), false
+	if pawn != nil && r.flags&recordAlive != 0 {
+		modifier, ok = floatProperty(pawn, "m_flVelocityModifier")
+	}
+	if !ok {
+		t.hasModifier = false
+		return
+	}
+	if t.hasModifier && t.modifierTick == tick-1 && t.modifierPawn == r.pawnIndex {
+		r.flags |= recordHasModifier
+		if modifier < t.modifier-hitMinDrop {
+			r.flags |= recordHit
+		}
+	}
+	t.hasModifier, t.modifier, t.modifierTick, t.modifierPawn = true, modifier, tick, r.pawnIndex
 }
 
 func printProperties(parser *demoinfocs.Parser) bool {
@@ -489,7 +518,7 @@ func writeCSV(path string, header fileHeader, players []playerEntry, rows [][]re
 	}
 	w := csv.NewWriter(file)
 	w.Write([]string{"tick", "steamid", "controller", "present", "alive", "has_velocity", "vx", "vy", "speed",
-		"has_buttons", "buttons", "item_def", "pawn", "on_ground", "scoped", "weapon_mode", "shots"})
+		"has_buttons", "buttons", "item_def", "pawn", "on_ground", "scoped", "weapon_mode", "shots", "has_modifier", "hit"})
 	tri := func(t triState) string {
 		switch t {
 		case yes:
@@ -513,6 +542,7 @@ func writeCSV(path string, header fileHeader, players []playerEntry, rows [][]re
 				strconv.FormatFloat(float64(float32(speed)), 'f', 4, 32), flag(r, recordHasButtons),
 				strconv.FormatUint(r.buttons, 10), strconv.Itoa(int(r.itemDef)), strconv.Itoa(int(r.pawnIndex)),
 				tri(r.onGround), tri(r.isScoped), tri(r.weaponMode), strconv.Itoa(int(r.shots)),
+				flag(r, recordHasModifier), flag(r, recordHit),
 			})
 		}
 	}

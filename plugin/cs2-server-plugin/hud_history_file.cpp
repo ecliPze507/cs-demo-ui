@@ -62,6 +62,8 @@ HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes) {
     record.isAlive = (flags & 2) != 0;
     record.hasVelocity = (flags & 4) != 0;
     record.hasButtons = (flags & 8) != 0;
+    record.hasModifier = (flags & 16) != 0;
+    record.isHit = (flags & 32) != 0;
     record.vx = F32(bytes);
     record.vy = F32(bytes + 4);
     record.buttons = U64(bytes + 8);
@@ -114,7 +116,8 @@ bool HudHistoryFile::Open(const char* path, std::string* error) {
     if (memcmp(header, kMagic, sizeof(kMagic)) != 0) {
         return fail("not a history file");
     }
-    if (U32(header + 8) != kHudHistoryFileVersion) {
+    uint32_t version = U32(header + 8);
+    if (version < kHudHistoryFileOldestVersion || version > kHudHistoryFileVersion) {
         return fail("another version of the history file");
     }
     headerSize_ = U32(header + 12);

@@ -1,0 +1,791 @@
+{
+  "about": "Hits (tagging) measured from demos by tools/measure_hits.py: what drops the velocity modifier, what it does to the speed, and how often an accurate first shot's stop was a hit's. See docs/validation.md, finding 37.",
+  "demos": [
+    {
+      "demo": "faceit1",
+      "category": "faceit",
+      "networked_velocity": true,
+      "drops": 275,
+      "drops_with_hurt": 275,
+      "drops_without_hurt": [],
+      "lag": {
+        "1": 3,
+        "2": 272
+      },
+      "drops_by_cause": {
+        "gun": 222,
+        "hegrenade": 37,
+        "knife": 16
+      },
+      "cap": {
+        "ticks": 11907,
+        "at or under": 11907,
+        "no measured max speed": 22
+      },
+      "cut": {
+        "cut on the drop tick": 126
+      },
+      "cap_over_examples": [],
+      "hurts": {
+        "gun: already slowed": 1,
+        "gun: drop": 224,
+        "gun: fatal": 99,
+        "hegrenade: drop": 37,
+        "hegrenade: fatal": 2,
+        "hegrenade: no drop": 1,
+        "inferno: already slowed": 2,
+        "inferno: no drop": 22,
+        "knife: drop": 16,
+        "knife: fatal": 11,
+        "planted_c4: fatal": 1,
+        "planted_c4: no drop": 1,
+        "taser: fatal": 1,
+        "world (fall): already slowed": 1,
+        "world (fall): no drop": 3
+      },
+      "accurate_first_shots": 299,
+      "tagged_first_shots": 21
+    },
+    {
+      "demo": "faceit2",
+      "category": "faceit",
+      "networked_velocity": true,
+      "drops": 337,
+      "drops_with_hurt": 337,
+      "drops_without_hurt": [],
+      "lag": {
+        "1": 2,
+        "2": 335
+      },
+      "drops_by_cause": {
+        "gun": 270,
+        "knife": 9,
+        "hegrenade": 54,
+        "smokegrenade": 3,
+        "decoy": 1
+      },
+      "cap": {
+        "ticks": 14827,
+        "at or under": 14827
+      },
+      "cut": {
+        "cut on the drop tick": 162
+      },
+      "cap_over_examples": [],
+      "hurts": {
+        "decoy: drop": 1,
+        "gun: already slowed": 1,
+        "gun: died within 3 ticks": 2,
+        "gun: drop": 270,
+        "gun: fatal": 130,
+        "hegrenade: drop": 54,
+        "inferno: already slowed": 7,
+        "inferno: fatal": 2,
+        "inferno: no drop": 54,
+        "knife: drop": 9,
+        "knife: fatal": 6,
+        "planted_c4: no drop": 2,
+        "smokegrenade: drop": 3,
+        "world (fall): no drop": 1
+      },
+      "accurate_first_shots": 565,
+      "tagged_first_shots": 27
+    },
+    {
+      "demo": "faceit3",
+      "category": "faceit",
+      "networked_velocity": true,
+      "drops": 370,
+      "drops_with_hurt": 370,
+      "drops_without_hurt": [],
+      "lag": {
+        "0": 1,
+        "1": 2,
+        "2": 367
+      },
+      "drops_by_cause": {
+        "gun": 309,
+        "hegrenade": 42,
+        "knife": 15,
+        "inferno": 1,
+        "smokegrenade": 3
+      },
+      "cap": {
+        "ticks": 16304,
+        "at or under": 16304,
+        "no measured max speed": 80
+      },
+      "cut": {
+        "cut on the drop tick": 151
+      },
+      "cap_over_examples": [],
+      "hurts": {
+        "gun: already slowed": 2,
+        "gun: died within 3 ticks": 1,
+        "gun: drop": 310,
+        "gun: fatal": 165,
+        "hegrenade: drop": 43,
+        "hegrenade: fatal": 3,
+        "hegrenade: no drop": 1,
+        "inferno: already slowed": 8,
+        "inferno: died within 3 ticks": 1,
+        "inferno: drop": 1,
+        "inferno: fatal": 2,
+        "inferno: no drop": 38,
+        "knife: drop": 15,
+        "knife: fatal": 10,
+        "planted_c4: no drop": 2,
+        "smokegrenade: drop": 3,
+        "world (fall): already slowed": 1,
+        "world (fall): no drop": 8
+      },
+      "accurate_first_shots": 467,
+      "tagged_first_shots": 23
+    },
+    {
+      "demo": "faceit4",
+      "category": "faceit",
+      "networked_velocity": true,
+      "drops": 385,
+      "drops_with_hurt": 385,
+      "drops_without_hurt": [],
+      "lag": {
+        "1": 1,
+        "2": 384
+      },
+      "drops_by_cause": {
+        "gun": 338,
+        "hegrenade": 22,
+        "knife": 18,
+        "smokegrenade": 6,
+        "flashbang": 1
+      },
+      "cap": {
+        "ticks": 14100,
+        "at or under": 14099,
+        "over": 1
+      },
+      "cut": {
+        "cut on the drop tick": 173,
+        "not yet": 1
+      },
+      "cap_over_examples": [
+        [
+          2229,
+          "76561198174708985",
+          93.78,
+          71.562
+        ]
+      ],
+      "hurts": {
+        "flashbang: drop": 1,
+        "gun: already slowed": 2,
+        "gun: died within 3 ticks": 3,
+        "gun: drop": 340,
+        "gun: fatal": 133,
+        "hegrenade: drop": 23,
+        "hegrenade: fatal": 1,
+        "hegrenade: no drop": 3,
+        "inferno: already slowed": 1,
+        "inferno: drop": 1,
+        "inferno: no drop": 20,
+        "knife: drop": 18,
+        "knife: fatal": 8,
+        "smokegrenade: drop": 6,
+        "world (fall): no drop": 2
+      },
+      "accurate_first_shots": 492,
+      "tagged_first_shots": 40
+    },
+    {
+      "demo": "faceit5",
+      "category": "faceit",
+      "networked_velocity": true,
+      "drops": 406,
+      "drops_with_hurt": 406,
+      "drops_without_hurt": [],
+      "lag": {
+        "1": 5,
+        "2": 401
+      },
+      "drops_by_cause": {
+        "gun": 344,
+        "knife": 11,
+        "hegrenade": 41,
+        "molotov": 2,
+        "smokegrenade": 8
+      },
+      "cap": {
+        "ticks": 16482,
+        "at or under": 16482
+      },
+      "cut": {
+        "cut on the drop tick": 176
+      },
+      "cap_over_examples": [],
+      "hurts": {
+        "gun: already slowed": 3,
+        "gun: died within 3 ticks": 1,
+        "gun: drop": 344,
+        "gun: fatal": 150,
+        "hegrenade: already slowed": 1,
+        "hegrenade: drop": 41,
+        "hegrenade: fatal": 1,
+        "hegrenade: no drop": 2,
+        "inferno: already slowed": 3,
+        "inferno: fatal": 1,
+        "inferno: no drop": 70,
+        "knife: drop": 11,
+        "knife: fatal": 6,
+        "molotov: drop": 2,
+        "planted_c4: no drop": 1,
+        "smokegrenade: drop": 8,
+        "world (fall): no drop": 2
+      },
+      "accurate_first_shots": 511,
+      "tagged_first_shots": 36
+    },
+    {
+      "demo": "furia-vs-natus-vincere-m1-ancient",
+      "category": "pro",
+      "networked_velocity": true,
+      "drops": 472,
+      "drops_with_hurt": 472,
+      "drops_without_hurt": [],
+      "lag": {
+        "0": 3,
+        "1": 5,
+        "2": 464
+      },
+      "drops_by_cause": {
+        "gun": 392,
+        "smokegrenade": 8,
+        "hegrenade": 67,
+        "molotov": 5
+      },
+      "cap": {
+        "ticks": 17314,
+        "at or under": 17314
+      },
+      "cut": {
+        "cut on the drop tick": 236
+      },
+      "cap_over_examples": [],
+      "hurts": {
+        "gun: already slowed": 3,
+        "gun: died within 3 ticks": 2,
+        "gun: drop": 396,
+        "gun: fatal": 181,
+        "hegrenade: drop": 67,
+        "hegrenade: fatal": 2,
+        "hegrenade: no drop": 3,
+        "inferno: already slowed": 22,
+        "inferno: fatal": 1,
+        "inferno: no drop": 92,
+        "molotov: drop": 5,
+        "planted_c4: fatal": 1,
+        "planted_c4: no drop": 13,
+        "smokegrenade: drop": 8
+      },
+      "accurate_first_shots": 446,
+      "tagged_first_shots": 35
+    },
+    {
+      "demo": "furia-vs-natus-vincere-m2-nuke",
+      "category": "pro",
+      "networked_velocity": true,
+      "drops": 443,
+      "drops_with_hurt": 443,
+      "drops_without_hurt": [],
+      "lag": {
+        "1": 3,
+        "2": 440
+      },
+      "drops_by_cause": {
+        "gun": 381,
+        "hegrenade": 51,
+        "molotov": 4,
+        "inferno": 2,
+        "smokegrenade": 3,
+        "flashbang": 2
+      },
+      "cap": {
+        "ticks": 17177,
+        "at or under": 17177
+      },
+      "cut": {
+        "cut on the drop tick": 185
+      },
+      "cap_over_examples": [],
+      "hurts": {
+        "flashbang: drop": 2,
+        "gun: already slowed": 5,
+        "gun: died within 3 ticks": 1,
+        "gun: drop": 385,
+        "gun: fatal": 179,
+        "hegrenade: drop": 51,
+        "hegrenade: fatal": 2,
+        "hegrenade: no drop": 4,
+        "inferno: already slowed": 23,
+        "inferno: drop": 3,
+        "inferno: no drop": 120,
+        "molotov: drop": 4,
+        "planted_c4: fatal": 1,
+        "planted_c4: no drop": 4,
+        "smokegrenade: drop": 3,
+        "world (fall): no drop": 5
+      },
+      "accurate_first_shots": 481,
+      "tagged_first_shots": 31
+    },
+    {
+      "demo": "furia-vs-natus-vincere-m3-cache",
+      "category": "pro",
+      "networked_velocity": true,
+      "drops": 394,
+      "drops_with_hurt": 394,
+      "drops_without_hurt": [],
+      "lag": {
+        "1": 1,
+        "2": 393
+      },
+      "drops_by_cause": {
+        "gun": 343,
+        "smokegrenade": 8,
+        "hegrenade": 40,
+        "molotov": 3
+      },
+      "cap": {
+        "ticks": 14063,
+        "at or under": 14063
+      },
+      "cut": {
+        "cut on the drop tick": 184
+      },
+      "cap_over_examples": [],
+      "hurts": {
+        "gun: already slowed": 1,
+        "gun: died within 3 ticks": 2,
+        "gun: drop": 343,
+        "gun: fatal": 160,
+        "hegrenade: drop": 40,
+        "hegrenade: fatal": 1,
+        "hegrenade: no drop": 4,
+        "inferno: already slowed": 12,
+        "inferno: died within 3 ticks": 1,
+        "inferno: fatal": 1,
+        "inferno: no drop": 116,
+        "molotov: drop": 3,
+        "planted_c4: fatal": 1,
+        "planted_c4: no drop": 2,
+        "smokegrenade: drop": 8,
+        "world (fall): no drop": 7
+      },
+      "accurate_first_shots": 472,
+      "tagged_first_shots": 38
+    },
+    {
+      "demo": "g2-vs-natus-vincere-m1-mirage",
+      "category": "pro",
+      "networked_velocity": false,
+      "drops": 338,
+      "drops_with_hurt": 338,
+      "drops_without_hurt": [],
+      "lag": {
+        "0": 1,
+        "1": 292,
+        "2": 45
+      },
+      "drops_by_cause": {
+        "gun": 302,
+        "hegrenade": 33,
+        "molotov": 1,
+        "smokegrenade": 2
+      },
+      "cap": {
+        "no networked velocity": 15282
+      },
+      "cut": {},
+      "cap_over_examples": [],
+      "hurts": {
+        "gun: already slowed": 5,
+        "gun: died within 3 ticks": 5,
+        "gun: drop": 308,
+        "gun: fatal": 135,
+        "hegrenade: drop": 34,
+        "hegrenade: fatal": 1,
+        "hegrenade: no drop": 4,
+        "inferno: already slowed": 5,
+        "inferno: drop": 1,
+        "inferno: no drop": 61,
+        "molotov: drop": 1,
+        "smokegrenade: drop": 2,
+        "world (fall): no drop": 17
+      },
+      "accurate_first_shots": 0,
+      "tagged_first_shots": 0
+    },
+    {
+      "demo": "g2-vs-natus-vincere-m2-ancient",
+      "category": "pro",
+      "networked_velocity": false,
+      "drops": 321,
+      "drops_with_hurt": 321,
+      "drops_without_hurt": [],
+      "lag": {
+        "0": 2,
+        "1": 273,
+        "2": 46
+      },
+      "drops_by_cause": {
+        "gun": 276,
+        "smokegrenade": 6,
+        "hegrenade": 35,
+        "molotov": 4
+      },
+      "cap": {
+        "no networked velocity": 12948
+      },
+      "cut": {},
+      "cap_over_examples": [],
+      "hurts": {
+        "gun: already slowed": 5,
+        "gun: died within 3 ticks": 2,
+        "gun: drop": 279,
+        "gun: fatal": 130,
+        "hegrenade: drop": 35,
+        "hegrenade: no drop": 4,
+        "inferno: already slowed": 4,
+        "inferno: no drop": 27,
+        "molotov: drop": 4,
+        "smokegrenade: drop": 6,
+        "world (fall): fatal": 2,
+        "world (fall): no drop": 6
+      },
+      "accurate_first_shots": 0,
+      "tagged_first_shots": 0
+    },
+    {
+      "demo": "MM_1",
+      "category": "matchmaking",
+      "networked_velocity": true,
+      "drops": 328,
+      "drops_with_hurt": 328,
+      "drops_without_hurt": [],
+      "lag": {
+        "1": 4,
+        "2": 324
+      },
+      "drops_by_cause": {
+        "gun": 307,
+        "hegrenade": 21
+      },
+      "cap": {
+        "ticks": 16515,
+        "at or under": 16515
+      },
+      "cut": {
+        "cut on the drop tick": 174
+      },
+      "cap_over_examples": [],
+      "hurts": {
+        "gun: already slowed": 1,
+        "gun: drop": 314,
+        "gun: fatal": 119,
+        "hegrenade: drop": 21,
+        "hegrenade: fatal": 2,
+        "hegrenade: no drop": 1,
+        "inferno: no drop": 7,
+        "planted_c4: fatal": 2,
+        "world (fall): no drop": 2
+      },
+      "accurate_first_shots": 530,
+      "tagged_first_shots": 37
+    },
+    {
+      "demo": "MM_2",
+      "category": "matchmaking",
+      "networked_velocity": true,
+      "drops": 431,
+      "drops_with_hurt": 431,
+      "drops_without_hurt": [],
+      "lag": {
+        "1": 4,
+        "2": 427
+      },
+      "drops_by_cause": {
+        "gun": 377,
+        "hegrenade": 46,
+        "smokegrenade": 2,
+        "molotov": 3,
+        "knife": 1,
+        "inferno": 1,
+        "flashbang": 1
+      },
+      "cap": {
+        "ticks": 18701,
+        "at or under": 18700,
+        "over": 1
+      },
+      "cut": {
+        "cut on the drop tick": 235,
+        "not yet": 1
+      },
+      "cap_over_examples": [
+        [
+          24542,
+          "76561199524889986",
+          60.215,
+          58.501
+        ]
+      ],
+      "hurts": {
+        "flashbang: drop": 1,
+        "gun: already slowed": 1,
+        "gun: died within 3 ticks": 1,
+        "gun: drop": 378,
+        "gun: fatal": 164,
+        "hegrenade: drop": 48,
+        "hegrenade: fatal": 6,
+        "hegrenade: no drop": 3,
+        "inferno: already slowed": 23,
+        "inferno: drop": 1,
+        "inferno: fatal": 1,
+        "inferno: no drop": 43,
+        "knife: drop": 1,
+        "molotov: drop": 3,
+        "planted_c4: fatal": 2,
+        "smokegrenade: drop": 2
+      },
+      "accurate_first_shots": 428,
+      "tagged_first_shots": 33
+    },
+    {
+      "demo": "MM_3",
+      "category": "matchmaking",
+      "networked_velocity": true,
+      "drops": 360,
+      "drops_with_hurt": 360,
+      "drops_without_hurt": [],
+      "lag": {
+        "0": 1,
+        "1": 2,
+        "2": 357
+      },
+      "drops_by_cause": {
+        "gun": 320,
+        "hegrenade": 31,
+        "molotov": 3,
+        "smokegrenade": 5,
+        "flashbang": 1
+      },
+      "cap": {
+        "ticks": 14489,
+        "at or under": 14489
+      },
+      "cut": {
+        "cut on the drop tick": 175
+      },
+      "cap_over_examples": [],
+      "hurts": {
+        "flashbang: drop": 1,
+        "gun: already slowed": 3,
+        "gun: died within 3 ticks": 2,
+        "gun: drop": 320,
+        "gun: fatal": 133,
+        "hegrenade: drop": 32,
+        "hegrenade: fatal": 2,
+        "hegrenade: no drop": 1,
+        "inferno: already slowed": 4,
+        "inferno: no drop": 63,
+        "knife: fatal": 1,
+        "molotov: drop": 3,
+        "planted_c4: fatal": 1,
+        "smokegrenade: drop": 5,
+        "world (fall): no drop": 2
+      },
+      "accurate_first_shots": 411,
+      "tagged_first_shots": 37
+    },
+    {
+      "demo": "MM_4",
+      "category": "matchmaking",
+      "networked_velocity": true,
+      "drops": 340,
+      "drops_with_hurt": 340,
+      "drops_without_hurt": [],
+      "lag": {
+        "0": 1,
+        "1": 1,
+        "2": 338
+      },
+      "drops_by_cause": {
+        "gun": 314,
+        "hegrenade": 19,
+        "smokegrenade": 1,
+        "molotov": 4,
+        "flashbang": 1,
+        "inferno": 1
+      },
+      "cap": {
+        "ticks": 13478,
+        "at or under": 13478,
+        "no measured max speed": 318
+      },
+      "cut": {
+        "cut on the drop tick": 154
+      },
+      "cap_over_examples": [],
+      "hurts": {
+        "flashbang: drop": 1,
+        "gun: died within 3 ticks": 1,
+        "gun: drop": 317,
+        "gun: fatal": 139,
+        "gun: no drop": 1,
+        "hegrenade: already slowed": 1,
+        "hegrenade: drop": 20,
+        "hegrenade: fatal": 5,
+        "hegrenade: no drop": 1,
+        "inferno: already slowed": 6,
+        "inferno: drop": 1,
+        "inferno: fatal": 1,
+        "inferno: no drop": 77,
+        "knife: fatal": 1,
+        "molotov: drop": 4,
+        "planted_c4: fatal": 1,
+        "planted_c4: no drop": 2,
+        "smokegrenade: drop": 1,
+        "world (fall): no drop": 2
+      },
+      "accurate_first_shots": 447,
+      "tagged_first_shots": 25
+    },
+    {
+      "demo": "MM_5",
+      "category": "matchmaking",
+      "networked_velocity": true,
+      "drops": 539,
+      "drops_with_hurt": 539,
+      "drops_without_hurt": [],
+      "lag": {
+        "1": 1,
+        "2": 538
+      },
+      "drops_by_cause": {
+        "gun": 480,
+        "hegrenade": 53,
+        "smokegrenade": 5,
+        "molotov": 1
+      },
+      "cap": {
+        "ticks": 23702,
+        "at or under": 23702,
+        "no measured max speed": 73
+      },
+      "cut": {
+        "cut on the drop tick": 233
+      },
+      "cap_over_examples": [],
+      "hurts": {
+        "gun: already slowed": 3,
+        "gun: died within 3 ticks": 9,
+        "gun: drop": 488,
+        "gun: fatal": 169,
+        "hegrenade: already slowed": 1,
+        "hegrenade: drop": 53,
+        "hegrenade: fatal": 3,
+        "hegrenade: no drop": 5,
+        "inferno: already slowed": 7,
+        "inferno: no drop": 41,
+        "molotov: drop": 1,
+        "smokegrenade: drop": 5
+      },
+      "accurate_first_shots": 690,
+      "tagged_first_shots": 36
+    },
+    {
+      "demo": "natus-vincere-vs-falcons-m1-ancient",
+      "category": "pro",
+      "networked_velocity": true,
+      "drops": 300,
+      "drops_with_hurt": 300,
+      "drops_without_hurt": [],
+      "lag": {
+        "1": 1,
+        "2": 299
+      },
+      "drops_by_cause": {
+        "gun": 264,
+        "hegrenade": 34,
+        "smokegrenade": 1,
+        "flashbang": 1
+      },
+      "cap": {
+        "ticks": 9201,
+        "at or under": 9201
+      },
+      "cut": {
+        "cut on the drop tick": 128
+      },
+      "cap_over_examples": [],
+      "hurts": {
+        "flashbang: drop": 1,
+        "gun: already slowed": 1,
+        "gun: died within 3 ticks": 1,
+        "gun: drop": 264,
+        "gun: fatal": 117,
+        "hegrenade: drop": 35,
+        "hegrenade: no drop": 2,
+        "inferno: already slowed": 6,
+        "inferno: died within 3 ticks": 1,
+        "inferno: no drop": 42,
+        "planted_c4: fatal": 1,
+        "smokegrenade: drop": 1
+      },
+      "accurate_first_shots": 235,
+      "tagged_first_shots": 16
+    },
+    {
+      "demo": "natus-vincere-vs-falcons-m2-mirage",
+      "category": "pro",
+      "networked_velocity": true,
+      "drops": 402,
+      "drops_with_hurt": 402,
+      "drops_without_hurt": [],
+      "lag": {
+        "2": 402
+      },
+      "drops_by_cause": {
+        "gun": 366,
+        "hegrenade": 27,
+        "smokegrenade": 6,
+        "molotov": 3
+      },
+      "cap": {
+        "ticks": 14472,
+        "at or under": 14472
+      },
+      "cut": {
+        "cut on the drop tick": 148
+      },
+      "cap_over_examples": [],
+      "hurts": {
+        "gun: already slowed": 6,
+        "gun: died within 3 ticks": 2,
+        "gun: drop": 366,
+        "gun: fatal": 164,
+        "hegrenade: drop": 27,
+        "hegrenade: fatal": 2,
+        "hegrenade: no drop": 1,
+        "inferno: already slowed": 11,
+        "inferno: fatal": 1,
+        "inferno: no drop": 53,
+        "molotov: drop": 3,
+        "planted_c4: no drop": 2,
+        "smokegrenade: drop": 6
+      },
+      "accurate_first_shots": 482,
+      "tagged_first_shots": 25
+    }
+  ]
+}

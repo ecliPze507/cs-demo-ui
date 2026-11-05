@@ -60,10 +60,11 @@ std::string TempPath(const char* name) {
     return std::string(dir != nullptr ? dir : ".") + "/" + name;
 }
 
-std::vector<uint8_t> FileBytes(int firstTick, int tickCount, const std::vector<TestPlayer>& players) {
+std::vector<uint8_t> FileBytes(int firstTick, int tickCount, const std::vector<TestPlayer>& players,
+                               uint32_t version = kHudHistoryFileVersion) {
     std::vector<uint8_t> out(96 + players.size() * 64 + players.size() * (size_t)tickCount * 24);
     memcpy(out.data(), "HUDHIST\0", 8);
-    Put32(out, 8, 1);
+    Put32(out, 8, version);
     Put32(out, 12, 96);
     Put32(out, 16, 64);
     Put32(out, 20, 24);
@@ -91,7 +92,7 @@ std::vector<uint8_t> FileBytes(int firstTick, int tickCount, const std::vector<T
             Put16(out, at + 16, r.itemDef);
             Put16(out, at + 18, r.pawnIndex);
             out[at + 20] = (uint8_t)((r.isPresent ? 1 : 0) | (r.isAlive ? 2 : 0) | (r.hasVelocity ? 4 : 0) |
-                                     (r.hasButtons ? 8 : 0));
+                                     (r.hasButtons ? 8 : 0) | (r.hasModifier ? 16 : 0) | (r.isHit ? 32 : 0));
             out[at + 21] = (uint8_t)(Tri(r.isOnGround) | Tri(r.isScoped) << 2 | Tri(r.weaponMode) << 4);
             out[at + 22] = (uint8_t)r.shots;
         }
@@ -135,6 +136,7 @@ void CheckSameSample(const HudHistorySample& a, const HudHistorySample& b) {
     CHECK(a.buttons == b.buttons);
     CHECK(a.accuracy == b.accuracy);
     CHECK(a.isDrawn == b.isDrawn);
+    CHECK(a.isHit == b.isHit);
 }
 
 void CheckSameTracker(const HudShotTracker& a, const HudShotTracker& b) {
@@ -155,6 +157,7 @@ void CheckSameTracker(const HudShotTracker& a, const HudShotTracker& b) {
     CHECK(x.ticksAccurateBefore == y.ticksAccurateBefore);
     CHECK(x.ticksUntilAccurate == y.ticksUntilAccurate);
     CHECK(x.isTickRead == y.isTickRead);
+    CHECK(x.isStopFromHit == y.isStopFromHit);
 }
 
 void CheckSameHistory(const HudSpeedHistory& a, const HudSpeedHistory& b, int from, int to) {
@@ -176,6 +179,8 @@ TEST_CASE("history file: reads back what the generator's layout holds") {
         HudFileRecord a = Moving(100.f + t, -20.f);
         a.shots = t == 7 ? 2 : 0;
         a.buttons = 0x8 | (uint64_t)1 << 33;
+        a.hasModifier = t > 0;
+        a.isHit = t == 7;
         players[0].records.push_back(a);
         HudFileRecord b = Moving(0.f, 0.f, 9, 200);
         b.isScoped = 1;
@@ -218,6 +223,9 @@ TEST_CASE("history file: reads back what the generator's layout holds") {
     CHECK(out[2].isOnGround == 1);
     CHECK(out[2].isScoped == 0);
     CHECK(out[2].weaponMode == 0);
+    CHECK(out[2].hasModifier);
+    CHECK(out[2].isHit);
+    CHECK_FALSE(out[1].isHit);
 
     // Clipped to the file: ticks outside it aren't present.
     REQUIRE(file.Read(1, 995, 1001, &out));
@@ -254,10 +262,17 @@ TEST_CASE("history file: refuses what isn't a whole file of this version") {
     CHECK(error == "not a history file");
 
     std::vector<uint8_t> version = good;
-    version[8] = 2;
+    version[8] = (uint8_t)(kHudHistoryFileVersion + 1);
     path = WriteFile("hud_test_version.hudhist", version);
     CHECK_FALSE(file.Open(path.c_str(), &error));
     CHECK(error == "another version of the history file");
+
+    // Version 1, from before the hit flags: still read, without hits.
+    std::vector<uint8_t> old = FileBytes(0, 10, players, 1);
+    path = WriteFile("hud_test_version1.hudhist", old);
+    CHECK(file.Open(path.c_str(), &error));
+    file.Close();
+    std::remove(path.c_str());
 
     CHECK_FALSE(file.Open(TempPath("hud_test_none.hudhist").c_str(), &error));
     CHECK(error == "can't be opened");

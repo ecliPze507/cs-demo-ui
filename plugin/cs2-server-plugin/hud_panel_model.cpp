@@ -199,13 +199,13 @@ void HudSpeedHistory::Clear() {
 }
 
 void HudSpeedHistory::Push(int tick, float speed, float fraction, bool hasZone, uint64_t buttons, bool hasButtons,
-                           int isOnGround, HudSpeedAccuracy accuracy) {
+                           int isOnGround, HudSpeedAccuracy accuracy, bool isHit) {
     Store({tick, speed, fraction, hasZone, hasButtons, (int8_t)(isOnGround < 0 ? -1 : isOnGround > 0), buttons,
-           accuracy, true});
+           accuracy, true, isHit});
 }
 
 void HudSpeedHistory::PushUndrawn(int tick, uint64_t buttons, bool hasButtons) {
-    Store({tick, 0.f, 0.f, false, hasButtons, -1, buttons, HudSpeedAccuracy::Moving, false});
+    Store({tick, 0.f, 0.f, false, hasButtons, -1, buttons, HudSpeedAccuracy::Moving, false, false});
 }
 
 void HudSpeedHistory::Store(const HudHistorySample& sample) {

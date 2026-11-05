@@ -68,13 +68,33 @@ def write_shots(path, ticks=SHOT_TICKS):
             w.writerow([tick, STEAMID, "last_shot_time", "AK-47"])
 
 
-def write_reference(path, first=900, last=1500):
+# Hits: the velocity modifier drops to 0.3 on these server ticks and recovers 0.00625 a tick (hud_hits.h).
+HIT_TICKS = [1050, 1250]
+
+
+def modifier_at(tick):
+    since = [tick - t for t in HIT_TICKS if t <= tick]
+    if not since:
+        return 1.0
+    return min(1.0, 0.3 + 0.00625 * min(since))
+
+
+def write_reference(path, first=900, last=1500, with_modifier=False):
     with open(path, "w", newline="", encoding="utf-8") as handle:
         w = csv.writer(handle)
-        w.writerow(REFERENCE_HEADER)
+        w.writerow(REFERENCE_HEADER + (["velocity_modifier"] if with_modifier else []))
         for tick in range(first, last):
             w.writerow([tick, tick + 30, STEAMID, "p", 2, 1, 0, 0, 0, speed_at(tick), 0, 0, f"{speed_at(tick):.3f}", 1,
-                        weapon_at(tick), "CAK47", 0, 0, 0, buttons_at(tick), 0, 0, 0, int(airborne_at(tick))])
+                        weapon_at(tick), "CAK47", 0, 0, 0, buttons_at(tick), 0, 0, 0, int(airborne_at(tick))]
+                       + ([f"{modifier_at(tick):.6f}"] if with_modifier else []))
+
+
+def write_hurts(path, ticks):
+    with open(path, "w", newline="", encoding="utf-8") as handle:
+        w = csv.writer(handle)
+        w.writerow(["tick", "steamid", "attacker", "weapon", "health_damage", "armor_damage", "health", "hitgroup"])
+        for tick in ticks:
+            w.writerow([tick, STEAMID, "76561198000000002", "ak47", 27, 4, 73, 2])
 
 
 def write_limits(path, speeds=None):
@@ -86,11 +106,12 @@ def write_limits(path, speeds=None):
 
 
 def write_game(path, offset=-2, key_lead=0, speed_error=None, spike_tick=None, weapon_error_tick=None,
-               shot_ticks=SHOT_TICKS, verdict_errors=(), ground_error_ticks=(), threshold=THRESHOLD):
-    """Game rows for demo ticks 1000..1399: server tick = demo tick + offset; keys key_lead ticks ahead of it."""
+               shot_ticks=SHOT_TICKS, verdict_errors=(), ground_error_ticks=(), threshold=THRESHOLD, hit_ticks=None):
+    """Game rows for demo ticks 1000..1399: server tick = demo tick + offset; keys key_lead ticks ahead of it.
+    hit_ticks: the server ticks the HUD marks a hit on (an is_hit column); None: a log from before the column."""
     with open(path, "w", newline="", encoding="utf-8") as handle:
         w = csv.writer(handle)
-        w.writerow(GAME_HEADER)
+        w.writerow(GAME_HEADER + (["is_hit"] if hit_ticks is not None else []))
         for demo_tick in range(1000, 1400):
             server_tick = demo_tick + offset
             speed = speed_at(server_tick)
@@ -109,12 +130,14 @@ def write_game(path, offset=-2, key_lead=0, speed_error=None, spike_tick=None, w
             if server_tick in ground_error_ticks:
                 on_ground = not on_ground
             w.writerow([demo_tick, 0, "1.000", 0, STEAMID, 1, f"{speed:.3f}", "networked", weapon, 0, threshold, 1,
-                        int(is_above(speed)), buttons_at(server_tick + key_lead), 1, int(on_ground), shots, verdict])
+                        int(is_above(speed)), buttons_at(server_tick + key_lead), 1, int(on_ground), shots, verdict]
+                       + ([int(server_tick in hit_ticks)] if hit_ticks is not None else []))
 
 
-def run(reference, game, shots=None, limits=None):
+def run(reference, game, shots=None, limits=None, hurts=None):
     output = io.StringIO()
     arguments = [str(reference), str(game)] + (["--shots", str(shots)] if shots else [])
+    arguments += ["--hurts", str(hurts)] if hurts else []
     arguments += ["--limits", str(limits if limits else Path(reference).parent / "limits.json")]
     with redirect_stdout(output):
         code = compare_reference.main(arguments)
@@ -388,22 +411,82 @@ class CompareReferenceTest(unittest.TestCase):
 
 
 
+class HitTest(unittest.TestCase):
+    """The hits real, hits found and hit cause checks (hud_hits.h) on a log and reference with two hits."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.reference = self.folder / "ref.csv"
+        self.game = self.folder / "game.csv"
+        self.hurts = self.folder / "hurts.csv"
+        write_reference(self.reference, with_modifier=True)
+        write_limits(self.folder / "limits.json")
+        write_hurts(self.hurts, [t - 2 for t in HIT_TICKS])
+
+    def check(self, output, name):
+        line = next(line for line in output.splitlines() if line.strip().startswith(name))
+        return line.split()[len(name.split())]
+
+    def test_hits_on_the_drops_with_their_damage_pass(self):
+        write_game(self.game, hit_ticks=HIT_TICKS)
+        code, output = run(self.reference, self.game, hurts=self.hurts)
+        self.assertEqual(code, 0, output)
+        for name in ("hits real", "hits found", "hit cause"):
+            self.assertEqual(self.check(output, name), "PASS", f"{name}\n{output}")
+        self.assertIn("hits found    PASS    100.00% of      2", output)
+
+    def test_a_missed_hit_or_one_without_a_drop_fails(self):
+        write_game(self.game, hit_ticks=[1050])
+        code, output = run(self.reference, self.game, hurts=self.hurts)
+        self.assertEqual(code, 1)
+        self.assertEqual(self.check(output, "hits found"), "FAIL", output)
+        self.assertIn("server tick 1250: the reference's modifier drops", output)
+
+        write_game(self.game, hit_ticks=HIT_TICKS + [1100])
+        code, output = run(self.reference, self.game, hurts=self.hurts)
+        self.assertEqual(self.check(output, "hits real"), "FAIL", output)
+        self.assertEqual(self.check(output, "hits found"), "PASS", output)
+
+    def test_a_hit_a_tick_off_passes_but_isnt_strict(self):
+        write_game(self.game, hit_ticks=[t + 1 for t in HIT_TICKS])
+        code, output = run(self.reference, self.game, hurts=self.hurts)
+        self.assertEqual(self.check(output, "hits real"), "PASS", output)
+        self.assertIn("(same tick only   0.00%)", next(line for line in output.splitlines() if "hits real" in line))
+
+    def test_a_hit_without_damage_before_it_fails_the_cause(self):
+        write_hurts(self.hurts, [1050 - 2])
+        write_game(self.game, hit_ticks=HIT_TICKS)
+        code, output = run(self.reference, self.game, hurts=self.hurts)
+        self.assertEqual(self.check(output, "hit cause"), "FAIL", output)
+        self.assertEqual(self.check(output, "hits real"), "PASS", output)
+
+    def test_logs_and_references_from_before_hits_have_no_data(self):
+        write_game(self.game)
+        code, output = run(self.reference, self.game, hurts=self.hurts)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.check(output, "hits found"), "no", output)
+
+
 class TimingAndGlideTest(unittest.TestCase):
     """The shot timing, timing text, panel text and glide checks, on hand-made rows."""
 
     LIMITS = {("7", "0", False): 73.1}
 
-    def reference(self, speeds, steamid=STEAMID, airborne=()):
+    def reference(self, speeds, steamid=STEAMID, airborne=(), modifiers=None):
         from types import SimpleNamespace
+        modifiers = modifiers or {}
         rows = {(steamid, t): SimpleNamespace(alive=True, speed=v, weapon_def="7", weapon_mode="0", scoped=False,
-                                              airborne=t in airborne, buttons=0)
+                                              airborne=t in airborne, buttons=0, modifier=modifiers.get(t, 1.0))
                 for t, v in speeds.items()}
         return compare_reference.Reference(rows)
 
-    def burst_rows(self, burst_tick, verdict, ticks, text=None):
-        text = compare_reference.timing_text(verdict, ticks) if text is None else text
-        return [{"steamid": STEAMID, "burst_tick": str(burst_tick), "burst_verdict": verdict,
-                 "timing_ticks": str(ticks), "timing_text": text, "paused": "0", "skipping": "0", "settled": True}]
+    def burst_rows(self, burst_tick, verdict, ticks, text=None, by_hit=None):
+        text = compare_reference.timing_text(verdict, ticks, tagged=bool(by_hit)) if text is None else text
+        row = {"steamid": STEAMID, "burst_tick": str(burst_tick), "burst_verdict": verdict,
+               "timing_ticks": str(ticks), "timing_text": text, "paused": "0", "skipping": "0", "settled": True}
+        if by_hit is not None:
+            row["burst_by_hit"] = "1" if by_hit else "0"
+        return [row]
 
     def run_timing(self, reference, rows, shots, offset=0):
         tallies = {name: compare_reference.Tally() for name in compare_reference.CHECKS}
@@ -422,6 +505,30 @@ class TimingAndGlideTest(unittest.TestCase):
         self.assertEqual(text("moving", 2), "31 ms too early")
         self.assertEqual(text("in_air", -2), "no stop within 0.5 s")
         self.assertEqual(text("borderline", -3), "")
+        # A stop that was a hit's (test_hits.cpp).
+        self.assertEqual(text("accurate", 14, tagged=True), "tagged 219 ms before")
+        self.assertEqual(text("accurate", 0, tagged=True), "tagged just before")
+        self.assertEqual(text("accurate", 96, tagged=True), "tagged 1.5 s before")
+
+    def test_a_stop_is_the_hits_exactly_when_the_reference_stretch_starts_on_a_drop(self):
+        # Running until 150, where a hit cuts the speed to 60 (under 73.1): the stretch from 150 is the hit's.
+        speeds = {t: (200.0 if t < 150 else 60.0) for t in range(0, 300)}
+        modifiers = {t: (1.0 if t < 150 else 0.3 + 0.00625 * (t - 150)) for t in range(0, 300)}
+        reference = self.reference(speeds, modifiers=modifiers)
+        tallies, _ = self.run_timing(reference, self.burst_rows(164, "accurate", 14, by_hit=True), [164])
+        self.assertEqual((tallies["hit stop"].total, tallies["hit stop"].ok), (1, 1))
+        self.assertEqual(tallies["timing text"].ok, 1)
+        tallies, mismatches = self.run_timing(reference, self.burst_rows(164, "accurate", 14, by_hit=False), [164])
+        self.assertEqual((tallies["hit stop"].total, tallies["hit stop"].ok), (1, 0))
+        self.assertIn("starts on a hit", mismatches["hit stop"][0])
+        # The text must say "tagged" when the log says the stop was a hit's.
+        tallies, _ = self.run_timing(reference, self.burst_rows(164, "accurate", 14, text="stopped 219 ms before",
+                                                                by_hit=True), [164])
+        self.assertEqual(tallies["timing text"].ok, 0)
+        # No hit: the player's own stop, and "tagged" would be wrong.
+        reference = self.reference(speeds)
+        tallies, _ = self.run_timing(reference, self.burst_rows(164, "accurate", 14, by_hit=True), [164])
+        self.assertEqual((tallies["hit stop"].total, tallies["hit stop"].ok), (1, 0))
 
     def test_the_panel_text_port_matches_the_huds(self):
         # The cases of test_panel_model.cpp's "Distance to the limit agrees with the word".

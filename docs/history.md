@@ -19,7 +19,7 @@ When the file is there and lined up, it's taken first. Watched ticks fill only t
 - the keys of the user command the server ran on the tick;
 - the gun shots of the tick, the server's `weapon_fire` events without clicks on an empty magazine, as in `tools/reference`.
 
-It stores them raw, 24 bytes per player and tick ([`format.go`](../tools/history/format.go), [`hud_history_file.h`](../plugin/cs2-server-plugin/hud_history_file.h)), 60 MB for a 66-minute HLTV map (10 players, 252,000 ticks). The plugin works out speed, limit, colours and verdicts with its own code (`HudRecordFromFile`), so the HUD's rules stay in one place. It reads only the stretch a seek needs, 1,280 ticks of one player (30 KB).
+It stores them raw, 24 bytes per player and tick (version 2 since 5 Nov 2026: two flag bits for hits, whether the velocity modifier was read on the tick and the one before and whether it dropped, [`hud_hits.h`](../plugin/cs2-server-plugin/hud_hits.h); the plugin still reads version 1 files, without hits) ([`format.go`](../tools/history/format.go), [`hud_history_file.h`](../plugin/cs2-server-plugin/hud_history_file.h)), 60 MB for a 66-minute HLTV map (10 players, 252,000 ticks). The plugin works out speed, limit, colours and verdicts with its own code (`HudRecordFromFile`), so the HUD's rules stay in one place. It reads only the stretch a seek needs, 1,280 ticks of one player (30 KB).
 
 The launcher keeps the files in `%LOCALAPPDATA%\cs-demo-ui\history`, named after the demo, its size and date and the reader's SHA-256, so the same demo starts with its file ready and a new release's reader writes its own. The newest five stay; older ones go.
 

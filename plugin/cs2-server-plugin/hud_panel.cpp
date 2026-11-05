@@ -263,6 +263,26 @@ static void DrawShotMark(ImDrawList* drawList, HudShotVerdict verdict, ImVec2 ce
     DrawIcon(drawList, IconFor(verdict), center, 4.f * s, color, 2.f * s);
 }
 
+// A hit on the graph (hud_hits.h): a small impact burst, eight rays round a dot, outlined like the shot marks.
+static void DrawHitMark(ImDrawList* drawList, ImVec2 c, float s) {
+    constexpr int kRays = 8;
+    ImU32 outline = Col(kBlack, 0.85f);
+    ImU32 color = Col(kHudHitColor);
+    for (int pass = 0; pass < 2; pass++) {
+        ImU32 ink = pass == 0 ? outline : color;
+        float thickness = (pass == 0 ? 3.2f : 1.6f) * s;
+        for (int i = 0; i < kRays; i++) {
+            float angle = i * (2.f * 3.14159265f / kRays) + 3.14159265f / kRays;
+            float inner = 2.6f * s;
+            float outer = (i % 2 == 0 ? 6.2f : 4.6f) * s;
+            ImVec2 direction = ImVec2(std::cos(angle), std::sin(angle));
+            drawList->AddLine(ImVec2(c.x + direction.x * inner, c.y + direction.y * inner),
+                              ImVec2(c.x + direction.x * outer, c.y + direction.y * outer), ink, thickness);
+        }
+        drawList->AddCircleFilled(c, (pass == 0 ? 2.4f : 1.5f) * s, ink);
+    }
+}
+
 // --- What the panel says ----------------------------------------------------------------------------------------
 
 using LiveState = HudLiveState;
@@ -496,7 +516,8 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     auto xForTick = [&](int tick) { return x1 + shift - (newest - tick) * step; };
 
     // The last shot's gap to accuracy: a band from the shot to the tick they became accurate, through the graph and
-    // the lanes, labelled on a leader at the top. Readable even when the gap is a single tick.
+    // the lanes, labelled on a leader at the top (unless the stop was a hit's). Readable even when the gap is a single
+    // tick.
     const HudShotSummary& shot = frame.shots.Summary();
     int accurateTick = shot.hasShot ? AccurateTickOf(shot) : -1;
     if (accurateTick >= 0 && newest - shot.tick < window && newest - accurateTick < window &&
@@ -508,20 +529,26 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
             a = middle - 1.5f * s;
             b = middle + 1.5f * s;
         }
-        HudRgba color = VerdictColor(shot.verdict);
+        // A stop that was a hit's ("tagged"): the hit's colour, not the accurate green, and no label: the impact mark
+        // and the pink drop say it on the graph, the shot row in words (user's call, 5 Nov 2026).
+        bool isTagged = shot.isStopFromHit && shot.verdict == HudShotVerdict::Accurate;
+        HudRgba color = isTagged ? kHudHitColor : VerdictColor(shot.verdict);
         drawList->AddRectFilled(ImVec2(a, top), ImVec2(b, plotBottom), Col(color, b - a > 6.f * s ? 0.22f : 0.4f));
-        // The same text as the shot row (one formatter, measurement spec G10).
-        char label[48];
-        HudFormatShotTiming(shot, frame.tickInterval, label, sizeof(label));
-        TextStyle style = {HudSemiBoldFont(), 12.f * s, 0.3f * s, true};
-        float width = TextWidth(style.font, style.size, label, style.tracking);
-        bool isOnLeft = b + 8.f * s + width > x1;
-        float labelX = isOnLeft ? a - 8.f * s - width : b + 8.f * s;
-        float baseline = top + 9.f * s;
-        float leaderFrom = isOnLeft ? labelX + width + 2.f * s : b;
-        float leaderTo = isOnLeft ? a : labelX - 2.f * s;
-        drawList->AddRectFilled(ImVec2(leaderFrom, baseline - 4.f * s), ImVec2(leaderTo, baseline - 3.f * s), Col(color));
-        DrawLabel(drawList, style, labelX, baseline, Col(color), label, Align::Left, s);
+        if (!isTagged) {
+            // The same text as the shot row (one formatter, measurement spec G10).
+            char label[48];
+            HudFormatShotTiming(shot, frame.tickInterval, label, sizeof(label));
+            TextStyle style = {HudSemiBoldFont(), 12.f * s, 0.3f * s, true};
+            float width = TextWidth(style.font, style.size, label, style.tracking);
+            bool isOnLeft = b + 8.f * s + width > x1;
+            float labelX = isOnLeft ? a - 8.f * s - width : b + 8.f * s;
+            float baseline = top + 9.f * s;
+            float leaderFrom = isOnLeft ? labelX + width + 2.f * s : b;
+            float leaderTo = isOnLeft ? a : labelX - 2.f * s;
+            drawList->AddRectFilled(ImVec2(leaderFrom, baseline - 4.f * s), ImVec2(leaderTo, baseline - 3.f * s),
+                                    Col(color));
+            DrawLabel(drawList, style, labelX, baseline, Col(color), label, Align::Left, s);
+        }
     }
 
     // Ticks the game drew no frame on (measurement spec G13): a faint mark under the graph. Their keys come from the
@@ -614,7 +641,10 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
             continue;
         }
         ImU32 color = Col(kInk);
-        if (sample->hasZone && sample->isOnGround < 0) {
+        if (sample->isHit) {
+            // The drop into a hit's tick: the hit cut the speed, the player didn't stop (hud_hits.h).
+            color = Col(kHudHitColor);
+        } else if (sample->hasZone && sample->isOnGround < 0) {
             color = Col(kHudNeutralColor);
         } else if (sample->hasZone && sample->isOnGround == 0) {
             color = Col(HudZoneColor(1.f));
@@ -636,6 +666,22 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     }
     if (pointCount > 1) {
         drawList->AddPolyline(points, pointCount, runColor, 0, 1.8f * s);
+    }
+
+    // Hits: an impact mark on the drop itself, halfway down the cut (at the point when standing still, nothing cut),
+    // clear of the shot gap's label along the graph's top.
+    for (int age = window - 1; age >= 0; age--) {
+        const HudHistorySample* sample = drawnAt(newest - age);
+        if (sample == nullptr || !sample->isHit) {
+            continue;
+        }
+        float x = x1 + shift - age * step;
+        const HudHistorySample* before = drawnAt(newest - age - 1);
+        ImVec2 center = ImVec2(x, yFor(sample->speed));
+        if (before != nullptr) {
+            center = ImVec2(x - step * 0.5f, (yFor(before->speed) + yFor(sample->speed)) * 0.5f);
+        }
+        DrawHitMark(drawList, center, s);
     }
 
     // Shots: a guide down through the lanes, then the mark.
@@ -686,8 +732,10 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
             snprintf(timing, sizeof(timing), "\xE2\x80\x94");
         }
         float right = g.X(g.p.right);
+        // "tagged ...": in the hit's colour, as its band on the graph.
+        bool isTagged = shot.isStopFromHit && shot.verdict == HudShotVerdict::Accurate;
         float timingWidth = DrawLabel(drawList, {HudBoldFont(), 15.f * s, 0.3f * s, true}, right, top + 15.f * s,
-                                     Col(kInk, alpha), timing, Align::Right, s);
+                                     Col(isTagged ? kHudHitColor : kInk, alpha), timing, Align::Right, s);
         float wordRight = right - timingWidth - 12.f * s;
         float wordWidth = DrawLabel(drawList, {HudBoldFont(), 15.f * s, 1.5f * s, true}, wordRight, top + 15.f * s,
                                    Col(color, alpha), VerdictWord(shot.verdict), Align::Right, s);

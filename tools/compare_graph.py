@@ -31,10 +31,11 @@ import sys
 from collections import Counter, defaultdict
 
 HISTORY_TICKS = 640  # kHudHistoryTicks
-SAMPLE_FIELDS = ["speed", "fraction", "has_zone", "has_buttons", "on_ground", "buttons", "accuracy", "drawn"]
+# hit and by_hit: dumps since 5 Nov 2026 (hud_hits.h); an older dump has neither, which compares equal.
+SAMPLE_FIELDS = ["speed", "fraction", "has_zone", "has_buttons", "on_ground", "buttons", "accuracy", "drawn", "hit"]
 FLOAT_FIELDS = {"speed", "fraction", "threshold"}
 SUMMARY_FIELDS = ["tick", "speed", "verdict", "threshold", "burst_shots", "accurate_before", "until_accurate",
-                  "tick_read"]
+                  "tick_read", "by_hit"]
 
 
 def float_bits(text):
@@ -129,10 +130,10 @@ def compare_dump(watched, rebuilt):
         if r is None:
             result["missing"] += 1
             continue
-        differing = [field for field in SAMPLE_FIELDS if not same(field, w[field], r[field])]
+        differing = [field for field in SAMPLE_FIELDS if not same(field, w.get(field), r.get(field))]
         if differing:
             result["fields"].update(differing)
-            result["differences"].append({"tick": tick, "fields": {f: (w[f], r[f]) for f in differing}})
+            result["differences"].append({"tick": tick, "fields": {f: (w.get(f), r.get(f)) for f in differing}})
         else:
             result["identical"] += 1
     if rebuilt_last != last + shift:
@@ -155,11 +156,11 @@ def compare_dump(watched, rebuilt):
         result["summary_difference"] = {"watched": w_summary is not None, "rebuilt": r_summary is not None}
     elif w_summary is not None:
         r_summary = {**r_summary, "tick": str(int(r_summary["tick"]) - shift)}
-        differing = [f for f in SUMMARY_FIELDS if not same(f, w_summary[f], r_summary[f])]
+        differing = [f for f in SUMMARY_FIELDS if not same(f, w_summary.get(f), r_summary.get(f))]
         result["summary_identical"] = not differing
         if differing:
-            result["summary_difference"] = {f: (w_summary[f], r_summary[f]) for f in differing}
-    result["summary"] = None if w_summary is None else {f: w_summary[f] for f in SUMMARY_FIELDS}
+            result["summary_difference"] = {f: (w_summary.get(f), r_summary.get(f)) for f in differing}
+    result["summary"] = None if w_summary is None else {f: w_summary.get(f) for f in SUMMARY_FIELDS}
     return result
 
 
