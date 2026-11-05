@@ -1,7 +1,8 @@
 name: weapons
 
 # Nightly: regenerates the weapon speed table from SteamDatabase/GameTracking-CS2 and proposes any change on the
-# weapons/update branch. Only data at least 3 days old is used, and only a change to the table itself counts.
+# weapons/update branch. Only data at least 3 days old is used, and only a change to the table itself counts. The
+# generator writes the same rows to tools/shotreport/weapons_generated.go, which the commit below picks up with it.
 #
 # The pull request needs "Allow GitHub Actions to create and approve pull requests" (Settings > Actions > General).
 # Without it, an issue links the branch instead.

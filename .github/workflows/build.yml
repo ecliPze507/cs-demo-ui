@@ -113,8 +113,9 @@ jobs:
           & $env:MSBUILD tools\hud_preview\hud_preview.vcxproj -p:Configuration=Release -p:Platform=x64 -m -v:minimal -nologo
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      # M4 validation tools: the comparison script's own tests, and the reference parser still builds against its
-      # pinned demoinfocs-golang (go.sum). Neither ships in a release.
+      # Demo tools: the Python scripts' tests (comparison, shot report), the reference parser and the shot report
+      # still build against their pinned demoinfocs-golang (go.sum), and the shot report's tests. None ships in a
+      # release.
       - name: Test the comparison script
         if: matrix.flavour == 'hud'
         run: |
@@ -131,6 +132,19 @@ jobs:
           go vet .
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           go build -o ..\..\out\reference\reference.exe .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Test the shot report
+        if: matrix.flavour == 'hud'
+        working-directory: tools/shotreport
+        env:
+          GOFLAGS: -mod=readonly
+        run: |
+          go vet .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go test .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go build -o ..\..\out\shotreport\shotreport.exe .
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Upload plugin and symbols

@@ -70,6 +70,7 @@ out/tests-Release/hud_tests.exe
 - **[`tools/launcher_safety.ps1`](tools/launcher_safety.ps1)** runs the launcher's safety tests S1–S3 against that copy.
 - **Graph history:** [`tools/history`](tools/history/main.go) builds `hud-history.exe`, which reads a demo into the file the plugin fills the graph from after a seek; the launcher runs it. `tools/compare_graph.py` checks a graph rebuilt after a seek against the one watching left ([docs/history.md](docs/history.md)).
 - **Validation (M4):** [`docs/validation.md`](docs/validation.md) checks the HUD's per-tick log against an independent parser (`tools/reference`, demoinfocs-golang) on the demos listed in [`validation/corpus.json`](validation/corpus.json).
+- **Shot report:** [`docs/shot-report.md`](docs/shot-report.md). `python -I tools/shot_report.py manifest.json` reads a set of demos with the HUD's rules and writes, for every gun shot and duel, whether the shooter was over the accuracy line, how early, and who won, with summary tables and a page of charts comparing groups of demos (skill levels) and named players. `tools/watch_list.py` turns a player's chosen duels into a playlist the plugin plays with the HUD on screen.
 
 ## Releasing
 
