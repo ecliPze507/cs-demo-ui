@@ -42,7 +42,13 @@ param(
     # Extra launch options, before +playdemo, e.g. '+cl_demo_predict','0' for test T3.
     [string[]]$GameArgs = @(),
     # Another plugin build than out\plugin-<Flavour>-Release, e.g. a released server.dll for a before/after comparison.
-    [string]$Dll = ''
+    [string]$Dll = '',
+    # The history file (tools/history) the plugin fills the graph from after a seek, as the launcher passes it
+    # (HUD_HISTORY_FILE). Without it, a seek only gets back what was watched.
+    [string]$HistoryFile = '',
+    # Ticks to write the whole graph on, to hud-graph.csv (HUD_DEV_GRAPH_DUMPS, e.g. "129780:8,130300:8"); the graph is
+    # also written after every rebuild. -Csv only.
+    [string]$GraphDumps = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -174,12 +180,15 @@ for ($run = 1; $run -le $Runs; $run++) {
     $framesPath = Join-Path (Split-Path $exe) 'hud-frames.csv'
     $undrawnPath = Join-Path (Split-Path $exe) 'hud-undrawn.csv'
     $shotsPath = Join-Path (Split-Path $exe) 'hud-shots.csv'
-    Remove-Item $csvPath, $probePath, $framesPath, $undrawnPath, $shotsPath -ErrorAction SilentlyContinue
+    $graphPath = Join-Path (Split-Path $exe) 'hud-graph.csv'
+    Remove-Item $csvPath, $probePath, $framesPath, $undrawnPath, $shotsPath, $graphPath -ErrorAction SilentlyContinue
     # Inherited by the game process only for this launch.
     $env:HUD_CSV = if ($Csv) { '1' } else { '' }
     $env:HUD_DEV_EXEC = $Exec
     $env:HUD_DEV_FORCE_DELTA = if ($ForceDelta) { '1' } else { '' }
     $env:HUD_DEV_FORCE_GROUND_UNKNOWN = if ($ForceGroundUnknown) { '1' } else { '' }
+    $env:HUD_HISTORY_FILE = if ($HistoryFile) { (Resolve-Path $HistoryFile).Path } else { '' }
+    $env:HUD_DEV_GRAPH_DUMPS = $GraphDumps
 
     $start = Get-Date
     Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -ArgumentList (@('-insecure', '-novid', '-sw', '-width', "$Width", '-height', "$Height", '+engine_no_focus_sleep', '0') + $GameArgs + @('+playdemo', "`"$Demo`""))
@@ -201,7 +210,7 @@ for ($run = 1; $run -le $Runs; $run++) {
         }
         Start-Sleep -Milliseconds 500
     }
-    Remove-Item Env:HUD_CSV, Env:HUD_DEV_EXEC, Env:HUD_DEV_FORCE_DELTA, Env:HUD_DEV_FORCE_GROUND_UNKNOWN -ErrorAction SilentlyContinue
+    Remove-Item Env:HUD_CSV, Env:HUD_DEV_EXEC, Env:HUD_DEV_FORCE_DELTA, Env:HUD_DEV_FORCE_GROUND_UNKNOWN, Env:HUD_HISTORY_FILE, Env:HUD_DEV_GRAPH_DUMPS -ErrorAction SilentlyContinue
     if ($PlaySeconds -gt 0 -and $started) {
         $until = (Get-Date).AddSeconds($PlaySeconds)
         while ((Get-Date) -lt $until -and (Get-TestCs2)) { Start-Sleep 1 }
@@ -223,6 +232,7 @@ for ($run = 1; $run -le $Runs; $run++) {
     if (Test-Path $framesPath) { Move-Item $framesPath (Join-Path $GameRoot "testbench-run$run-frames.csv") -Force }
     if (Test-Path $undrawnPath) { Move-Item $undrawnPath (Join-Path $GameRoot "testbench-run$run-undrawn.csv") -Force }
     if (Test-Path $shotsPath) { Move-Item $shotsPath (Join-Path $GameRoot "testbench-run$run-shots.csv") -Force }
+    if (Test-Path $graphPath) { Move-Item $graphPath (Join-Path $GameRoot "testbench-run$run-graph.csv") -Force }
     $line = "run $run`: hooked=$([bool]$hooked) firstFrame=$firstFrame after=${hooked}s playback=$([bool]$started) alive=$alive clean=$clean"
     $line
     $results += [pscustomobject]@{ Hooked = [bool]$hooked; Played = [bool]$started; Alive = $alive; Clean = $clean }

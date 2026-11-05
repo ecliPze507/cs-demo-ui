@@ -1,8 +1,10 @@
 <#
 .SYNOPSIS
-  Packages a release from out\launcher-Release (build the plugin, then the launcher with -p:HudVersion=<version>):
+  Packages a release from out\launcher-Release (build the plugin, then tools\history\build.ps1, then the launcher with
+  -p:HudVersion=<version>):
 
-    dist\cs-demo-ui-<version>-windows-x64.zip   hud-launcher.exe, server.dll, README.txt, THIRD-PARTY-NOTICES.md
+    dist\cs-demo-ui-<version>-windows-x64.zip   hud-launcher.exe, server.dll, hud-history.exe, README.txt,
+                                                THIRD-PARTY-NOTICES.md, LICENSE
     dist\cs-demo-ui-<version>-symbols.zip       the PDBs, for crash reports
     dist\cs-demo-ui-<version>.cdx.json          CycloneDX SBOM of the third-party code inside
     dist\SHA256SUMS.txt                         sha256sum format
@@ -32,16 +34,19 @@ Add-Type -AssemblyName System.IO.Compression
 $build = Join-Path $root 'out\launcher-Release'
 $exe = Join-Path $build 'hud-launcher.exe'
 $dll = Join-Path $build 'server.dll'
-foreach ($file in $exe, $dll, (Join-Path $build 'hud-launcher.pdb'), (Join-Path $root 'out\plugin-hud-Release\server.pdb')) {
-    if (-not (Test-Path $file)) { throw "$file is missing: build the plugin and the launcher first" }
+$history = Join-Path $build 'hud-history.exe'
+foreach ($file in $exe, $dll, $history, (Join-Path $build 'hud-launcher.pdb'), (Join-Path $root 'out\plugin-hud-Release\server.pdb')) {
+    if (-not (Test-Path $file)) { throw "$file is missing: build the plugin, tools\history\build.ps1 and the launcher first" }
 }
 
-# The launcher must carry this version and accept exactly this server.dll.
+# The launcher must carry this version and accept exactly this server.dll and hud-history.exe.
 $dllHash = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLower()
 $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
+$historyHash = (Get-FileHash $history -Algorithm SHA256).Hash.ToLower()
 $reported = (& $exe --version) -join "`n"
 if ($reported -notmatch "(?m)^cs-demo-ui $([regex]::Escape($Version))$") { throw "hud-launcher.exe reports '$reported', not version $Version" }
-if ($reported -notmatch $dllHash) { throw "hud-launcher.exe doesn't accept the server.dll next to it" }
+if ($reported -notmatch "server\.dll with SHA-256 $dllHash") { throw "hud-launcher.exe doesn't accept the server.dll next to it" }
+if ($reported -notmatch "hud-history\.exe with SHA-256 $historyHash") { throw "hud-launcher.exe doesn't run the hud-history.exe next to it" }
 
 # Fixed timestamp for zip entries: the commit's (zip times have 2 s resolution and start in 1980).
 $commit = (git -C $root rev-parse HEAD).Trim()
@@ -90,6 +95,7 @@ $name = "cs-demo-ui-$Version"
 $package = @{
     'hud-launcher.exe'       = $exe
     'server.dll'             = $dll
+    'hud-history.exe'        = $history
     'README.txt'             = (Join-Path $stage 'README.txt')
     'THIRD-PARTY-NOTICES.md' = (Join-Path $root 'THIRD-PARTY-NOTICES.md')
 }
@@ -122,6 +128,12 @@ $sdk = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\Lib" -Directory 
 $image = if ($env:ImageOS) { "$env:ImageOS $env:ImageVersion" } else { 'not a GitHub runner' }
 $weapons = [regex]::Match((Get-Content (Join-Path $root 'plugin\cs2-server-plugin\hud_weapon_speeds.generated.h') -Raw),
     'kHudWeaponDataSource = "([^"]+)"').Groups[1].Value
+# The Go that built hud-history.exe, from its own build info.
+$goVersion = 'unknown'
+if (Get-Command go -ErrorAction SilentlyContinue) {
+    $line = (& go version $history) -join ''
+    if ($line -match ': (go\S+)$') { $goVersion = $Matches[1] }
+}
 
 $notes = @(
     "Unzip **$name-windows-x64.zip**, start Steam, and drag a ``.dem`` file onto ``hud-launcher.exe``. Keep its window open while you watch; it removes the plugin when CS2 closes. ``README.txt`` inside has the details."
@@ -130,6 +142,7 @@ $notes = @(
     ''
     "- ``server.dll``: ``$dllHash``"
     "- ``hud-launcher.exe``: ``$exeHash``"
+    "- ``hud-history.exe``: ``$historyHash``"
     '- Every file on this page: `SHA256SUMS.txt`'
     ''
 )
@@ -148,7 +161,7 @@ $notes += @(
     ''
     "- Commit ``$commit``"
     "- Runner image: $image"
-    "- MSVC $msvc, Windows SDK $sdk"
+    "- MSVC $msvc, Windows SDK $sdk, Go $($goVersion -replace '^go', '') (hud-history.exe)"
     "- Weapon data: $weapons"
     ''
     'The build runs twice, in two folders, and both must give identical binaries. See [docs/code-signing.md](https://github.com/kauffinger/cs-demo-ui/blob/main/docs/code-signing.md).'

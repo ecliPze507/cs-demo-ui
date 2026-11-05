@@ -58,6 +58,14 @@ void HudCsvWriteShotRow(const HudShotRow& row);
 void HudCsvWriteUndrawnRow(int tick, uint64_t steamId, int keysTick, bool hasButtons, uint64_t buttons);
 
 void HudCsvWriteFrameRow(const HudSnapshot& snapshot);
+// The whole graph and shot tracker as the panel draws them on this frame, to hud-graph.csv: one row per tick of the
+// graph, per shot marker, and the last burst. reason: "restore" (just rebuilt after a seek or a switch of player,
+// hud_history_store.h) or "tick" (a tick HUD_DEV_GRAPH_DUMPS asks for). For checking a rebuilt graph against the one
+// watching left (tools/compare_graph.py).
+class HudSpeedHistory;
+class HudShotTracker;
+void HudCsvWriteGraphDump(const char* reason, int frameTick, uint64_t steamId, const HudSpeedHistory& history,
+                          const HudShotTracker& tracker);
 // True once per new tick while logging: the caller then writes that tick's probe rows.
 bool HudCsvIsProbing(int tick);
 void HudCsvWriteProbeRow(const HudProbeRow& row);

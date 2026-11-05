@@ -4,13 +4,17 @@
   python -I tools/third_party.py notices           # writes THIRD-PARTY-NOTICES.md
   python -I tools/third_party.py notices --check   # fails if THIRD-PARTY-NOTICES.md is out of date (CI)
   python -I tools/third_party.py sbom --version 1.0.0 --output dist/cs-demo-ui.cdx.json   # CycloneDX 1.6 SBOM
+  python -I tools/third_party.py go-check out/history/hud-history.exe   # the Go modules below are what it links (CI)
 
-Versions come from git (submodule commits, HEAD), licence texts from the files in the checkout. Standard library only.
-After a `git subtree pull` of the plugin, update UPSTREAM_COMMIT below.
+Versions come from git (submodule commits, HEAD) and from tools/history/go.mod, licence texts from the files in the
+checkout (the Go modules' copies in tools/history/licences, which go-check compares with the module cache). Standard
+library only. After a `git subtree pull` of the plugin, update UPSTREAM_COMMIT below; after a change to
+tools/history/go.mod, update GO_MODULES and the licence copies.
 """
 
 import argparse
 import json
+import os
 import subprocess
 import sys
 import uuid
@@ -19,12 +23,18 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 NOTICES = ROOT / "THIRD-PARTY-NOTICES.md"
 DEPS = "plugin/cs2-server-plugin/deps"
+HISTORY = ROOT / "tools" / "history"
+GO_LICENCES = "tools/history/licences"
 
 # CS Demo Manager commit the plugin/ subtree was imported from (see UPSTREAM.md).
 UPSTREAM_COMMIT = "01f655f20141d366e07a5869f84554df3a61c64a"
 
-# Everything compiled or linked into server.dll or hud-launcher.exe. The MSVC runtime, linked statically, needs no
-# notice.
+# The Go toolchain tools/history/build.ps1 pins, and the module it builds without its network code.
+GO_TOOLCHAIN = "go1.27.3"
+GO_PATCHED = ("github.com/markus-wa/demoinfocs-golang/v6", "../../out/obj/history/demoinfocs-golang")
+
+# Everything compiled or linked into server.dll, hud-launcher.exe or hud-history.exe. The MSVC runtime, linked
+# statically, needs no notice.
 COMPONENTS = [
     {
         "ref": "cs-demo-manager-plugin",
@@ -93,9 +103,71 @@ COMPONENTS = [
     },
 ]
 
+
+def go_module(ref, name, supplier, module, version, repo, licence, licence_file, module_licence, about):
+    return {
+        "ref": ref,
+        "name": name,
+        "supplier": supplier,
+        "module": module,
+        "version": version,
+        "repo": repo,
+        "licence": licence,
+        "licence_file": f"{GO_LICENCES}/{licence_file}",
+        "module_licence": module_licence,
+        "about": about,
+        "purl": f"pkg:golang/{module}@{version}",
+    }
+
+
+# What hud-history.exe links: exactly the modules `go version -m` lists for it (go-check), and Go itself.
+GO_MODULES = [
+    go_module("demoinfocs-golang", "demoinfocs-golang", "Markus Walther", "github.com/markus-wa/demoinfocs-golang/v6",
+              "v6.0.0-rc.1", "markus-wa/demoinfocs-golang", "MIT", "demoinfocs-golang.txt", "LICENSE.md",
+              "Reads the demo, in hud-history.exe. Built without its live CSTV broadcast reader, its only network code "
+              "(`tools/history/build.ps1` leaves out the one line of `pkg/demoinfocs/parser.go` that refers to it)."),
+    go_module("go-unassert", "go-unassert", "Markus Walther", "github.com/markus-wa/go-unassert", "v0.1.3",
+              "markus-wa/go-unassert", "MIT", "go-unassert.txt", "LICENSE.md",
+              "Used by demoinfocs-golang, in hud-history.exe."),
+    go_module("gobitread", "gobitread", "Markus Walther", "github.com/markus-wa/gobitread", "v0.2.5",
+              "markus-wa/gobitread", "MIT", "gobitread.txt", "LICENSE.md",
+              "Used by demoinfocs-golang, in hud-history.exe."),
+    go_module("godispatch", "godispatch", "Markus Walther", "github.com/markus-wa/godispatch", "v1.5.1",
+              "markus-wa/godispatch", "MIT", "godispatch.txt", "LICENSE.md",
+              "Used by demoinfocs-golang, in hud-history.exe."),
+    go_module("ice-cipher-go", "ice-cipher-go", "Markus Walther", "github.com/markus-wa/ice-cipher-go", "v1.0.0",
+              "markus-wa/ice-cipher-go", "MIT", "ice-cipher-go.txt", "LICENSE.md",
+              "Used by demoinfocs-golang, in hud-history.exe."),
+    go_module("quickhull-go", "quickhull-go", "Markus Walther", "github.com/markus-wa/quickhull-go/v2", "v2.2.0",
+              "markus-wa/quickhull-go", "MIT", "quickhull-go.txt", "LICENSE.md",
+              "Used by demoinfocs-golang, in hud-history.exe."),
+    go_module("golang-geo", "S2 geometry library in Go (golang/geo)", "Google", "github.com/golang/geo",
+              "v0.0.0-20230421003525-6adc56603217", "golang/geo", "Apache-2.0", "geo.txt", "LICENSE",
+              "Vector types used by demoinfocs-golang, in hud-history.exe."),
+    go_module("golang-snappy", "Snappy compression in Go (golang/snappy)", "The Snappy-Go Authors",
+              "github.com/golang/snappy", "v1.0.0", "golang/snappy", "BSD-3-Clause", "snappy.txt", "LICENSE",
+              "Decompresses demo data for demoinfocs-golang, in hud-history.exe."),
+    go_module("protobuf-go", "Go Protocol Buffers", "The Go Authors", "google.golang.org/protobuf", "v1.36.12",
+              "protocolbuffers/protobuf-go", "BSD-3-Clause", "protobuf-go.txt", "LICENSE",
+              "Decodes demo messages for demoinfocs-golang, in hud-history.exe."),
+]
+GO_STDLIB = {
+    "ref": "go-stdlib",
+    "name": "Go standard library and runtime",
+    "supplier": "The Go Authors",
+    "version": GO_TOOLCHAIN,
+    "repo": "golang/go",
+    "licence": "BSD-3-Clause",
+    "licence_file": f"{GO_LICENCES}/go.txt",
+    "about": f"Compiled into hud-history.exe ({GO_TOOLCHAIN}).",
+    "purl": f"pkg:golang/stdlib@{GO_TOOLCHAIN.removeprefix('go')}",
+}
+COMPONENTS += GO_MODULES + [GO_STDLIB]
+
 NOT_INCLUDED = (
     "Not in the release binaries: easywsclient (CS Demo Manager's WebSocket client, compiled out of this build so the "
-    "plugin opens no sockets) and doctest (unit tests only)."
+    "plugin opens no sockets), demoinfocs-golang's live CSTV broadcast reader (`pkg/demoinfocs/cstv`, an HTTP client, "
+    "left out of hud-history.exe's build so it has no network code) and doctest (unit tests only)."
 )
 
 
@@ -120,8 +192,8 @@ def make_notices() -> str:
     lines = [
         "# Third-party notices",
         "",
-        "cs-demo-ui's release binaries, `server.dll` and `hud-launcher.exe`, contain code from these projects, under "
-        "these terms.",
+        "cs-demo-ui's release binaries, `server.dll`, `hud-launcher.exe` and `hud-history.exe`, contain code from these "
+        "projects, under these terms.",
         "",
         "Generated by `tools/third_party.py notices`; don't edit by hand.",
         "",
@@ -131,7 +203,9 @@ def make_notices() -> str:
         commit = commit_of(component)
         version = component.get("version")
         pinned = f"version {version}" if version else f"commit `{commit}`"
-        lines += [f"## {component['name']}", "", f"- Source: {source}, {pinned}", f"- {component['about']}"]
+        if "module" in component:
+            pinned = f"Go module `{component['module']}`, {pinned}"
+        lines +=[f"## {component['name']}", "", f"- Source: {source}, {pinned}", f"- {component['about']}"]
         if component["licence"]:
             text = (ROOT / component["licence_file"]).read_text(encoding="utf-8").strip()
             lines += [f"- Licence: {component['licence']}", "", "```text", text, "```", ""]
@@ -161,7 +235,9 @@ def make_sbom(version: str) -> dict:
             "externalReferences": [{"type": "vcs", "url": f"https://github.com/{component['repo']}"}],
             "description": component["about"],
         }
-        if commit:
+        if "purl" in component:
+            entry["purl"] = component["purl"]
+        elif commit:
             entry["purl"] = f"pkg:github/{component['repo']}@{commit}"
         components.append(entry)
     return {
@@ -188,6 +264,64 @@ def make_sbom(version: str) -> dict:
     }
 
 
+def go(*args: str) -> str:
+    env = dict(os.environ, GOTOOLCHAIN=GO_TOOLCHAIN, GOFLAGS="-mod=readonly")
+    return subprocess.run(["go", *args], cwd=HISTORY, env=env, check=True, capture_output=True, text=True).stdout
+
+
+def same_text(a: Path, b: Path) -> bool:
+    return a.read_text(encoding="utf-8").strip() == b.read_text(encoding="utf-8").strip()
+
+
+def go_check(binary: Path) -> list:
+    """What's wrong between hud-history.exe's build info, GO_MODULES and the licence copies: nothing when empty."""
+    problems = []
+    try:
+        info = go("version", "-m", str(binary.resolve())).splitlines()
+    except subprocess.CalledProcessError as error:
+        return [f"no Go build info in {binary}: {error.stderr.strip() or error.stdout.strip()}"]
+    toolchain = info[0].rsplit(": ", 1)[-1].strip()
+    if toolchain != GO_TOOLCHAIN:
+        problems.append(f"built with {toolchain}, not {GO_TOOLCHAIN}")
+    linked, replaced, settings = {}, {}, {}
+    last = None
+    for line in info[1:]:
+        fields = line.strip().split("\t")
+        if fields[0] == "dep":
+            linked[fields[1]] = fields[2]
+            last = fields[1]
+        elif fields[0] == "=>":
+            replaced[last] = fields[1]
+        elif fields[0] == "build" and "=" in fields[1]:
+            key, _, value = fields[1].partition("=")
+            settings[key] = value
+    expected = {c["module"]: c["version"] for c in GO_MODULES}
+    for module in sorted(set(linked) | set(expected)):
+        if linked.get(module) != expected.get(module):
+            problems.append(f"{module}: linked {linked.get(module, 'no')}, listed {expected.get(module, 'no')}")
+    if replaced != dict([GO_PATCHED]):
+        problems.append(f"replaced modules {replaced}, expected only {dict([GO_PATCHED])}")
+    for key, value in {"-trimpath": "true", "CGO_ENABLED": "0", "GOOS": "windows", "GOARCH": "amd64"}.items():
+        if settings.get(key) != value:
+            problems.append(f"build setting {key}={settings.get(key)}, expected {value}")
+
+    # The licence copies are the modules' own, as go.sum pins them (the module cache, after `go mod verify`).
+    folders = {}
+    for line in go("list", "-m", "-f", "{{.Path}}\t{{.Version}}\t{{.Dir}}", "all").splitlines():
+        path, version, folder = (line.split("\t") + ["", ""])[:3]
+        folders[(path, version)] = folder
+    for component in GO_MODULES:
+        folder = folders.get((component["module"], component["version"]))
+        if not folder:
+            problems.append(f"{component['module']} {component['version']} isn't in the module cache: build first")
+        elif not same_text(Path(folder) / component["module_licence"], ROOT / component["licence_file"]):
+            problems.append(f"{component['licence_file']} isn't {component['module']}'s {component['module_licence']}")
+    goroot = Path(go("env", "GOROOT").strip())
+    if not same_text(goroot / "LICENSE", ROOT / GO_STDLIB["licence_file"]):
+        problems.append(f"{GO_STDLIB['licence_file']} isn't {goroot / 'LICENSE'}")
+    return problems
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -196,7 +330,18 @@ def main() -> int:
     sbom = commands.add_parser("sbom", help="write a CycloneDX SBOM")
     sbom.add_argument("--version", required=True)
     sbom.add_argument("--output", type=Path, required=True)
+    check = commands.add_parser("go-check", help="check hud-history.exe links exactly the Go modules listed")
+    check.add_argument("binary", type=Path)
     args = parser.parse_args()
+
+    if args.command == "go-check":
+        problems = go_check(args.binary)
+        for problem in problems:
+            print(f"go-check: {problem}")
+        if not problems:
+            print(f"{args.binary} links exactly the {len(GO_MODULES)} Go modules listed, built with {GO_TOOLCHAIN}; "
+                  "the licence copies match")
+        return 1 if problems else 0
 
     if args.command == "notices":
         text = make_notices()

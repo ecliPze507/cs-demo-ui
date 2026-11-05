@@ -81,10 +81,17 @@ TEST_CASE("History: skipped ticks are empty, not samples from a window ago") {
 
 TEST_CASE("History: pause repeats a tick, seeks clear") {
     HudSpeedHistory history;
-    history.Push(100, 10.f, 0.f, true);
-    history.Push(100, 20.f, 0.f, true);
+    // The tick's first frame stays: a later frame on it can hold the next tick's keys already.
+    history.Push(100, 10.f, 0.f, true, 0x8, true);
+    history.Push(100, 10.f, 0.f, true, 0x208, true);
     REQUIRE(history.At(100) != nullptr);
-    CHECK(history.At(100)->speed == 20.f);
+    CHECK(history.At(100)->buttons == 0x8);
+    // A tick filled in without a frame (keys only) is replaced once it's drawn.
+    history.PushUndrawn(101, 0x8, true);
+    history.Push(101, 20.f, 0.f, true, 0x208, true);
+    REQUIRE(history.At(101) != nullptr);
+    CHECK(history.At(101)->isDrawn);
+    CHECK(history.At(101)->speed == 20.f);
 
     history.Push(90, 5.f, 0.f, true);
     CHECK(history.At(100) == nullptr);

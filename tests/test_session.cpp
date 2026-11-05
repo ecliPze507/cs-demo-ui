@@ -378,3 +378,39 @@ TEST_CASE("installing twice without cleaning up is refused") {
     std::string error;
     CHECK_FALSE(InstallSession(f.paths, f.plugin, f.pluginHash, f.env, &session, &error));
 }
+
+TEST_CASE("an executable starts only with the SHA-256 the launcher was built with") {
+    Fixture fixture;
+    wchar_t system[MAX_PATH] = {};
+    REQUIRE(GetSystemDirectoryW(system, MAX_PATH) > 0);
+    std::wstring tool = fixture.base + L"\\hud-history.exe";
+    REQUIRE(CopyFileW((std::wstring(system) + L"\\cmd.exe").c_str(), tool.c_str(), TRUE));
+    std::string hash = Sha256Hex(ReadFile(tool));
+    std::string upper = hash;
+    for (char& c : upper) {
+        c = (char)toupper((unsigned char)c);
+    }
+
+    // The right hash, in either case: it runs, although the file is held open while it starts.
+    PROCESS_INFORMATION process = {};
+    std::string error;
+    REQUIRE_MESSAGE(StartVerifiedProcess(tool, upper, L"hud-history.exe /c exit 7", CREATE_NO_WINDOW, fixture.base,
+                                         &process, &error),
+                    error);
+    CHECK(WaitForSingleObject(process.hProcess, 10000) == WAIT_OBJECT_0);
+    DWORD code = 0;
+    GetExitCodeProcess(process.hProcess, &code);
+    CHECK(code == 7);
+    CloseHandle(process.hProcess);
+    CloseHandle(process.hThread);
+
+    // Any other: refused, with both hashes named, and nothing starts.
+    process = {};
+    CHECK_FALSE(StartVerifiedProcess(tool, std::string(64, '0'), L"hud-history.exe /c exit 7", CREATE_NO_WINDOW,
+                                     fixture.base, &process, &error));
+    CHECK(error.find("has SHA-256 " + hash + ", not " + std::string(64, '0')) != std::string::npos);
+    CHECK(process.hProcess == nullptr);
+    CHECK_FALSE(StartVerifiedProcess(fixture.base + L"\\missing.exe", hash, L"missing.exe", CREATE_NO_WINDOW,
+                                     fixture.base, &process, &error));
+    CHECK(error.find("can't open") != std::string::npos);
+}

@@ -67,11 +67,14 @@
     <ClCompile Include="test_shots.cpp" />
     <ClCompile Include="test_tally.cpp" />
     <ClCompile Include="test_playback.cpp" />
+    <ClCompile Include="test_history.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_layout.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_shots.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_tally.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_playback.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_history_file.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_history_store.cpp" />
     <!-- Plugin units with no SDK dependency. -->
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_velocity.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_weapon.cpp" />
@@ -80,6 +83,7 @@
     <ClCompile Include="..\shared\gameinfo_session.cpp" />
     <ClCompile Include="..\launcher\core\command_line.cpp" />
     <ClCompile Include="..\launcher\core\config.cpp" />
+    <ClCompile Include="..\launcher\core\history_cache.cpp" />
     <ClCompile Include="..\launcher\core\journal.cpp" />
     <ClCompile Include="..\launcher\core\vdf.cpp" />
     <ClCompile Include="..\launcher\src\session.cpp" />

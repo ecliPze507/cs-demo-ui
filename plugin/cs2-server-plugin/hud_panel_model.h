@@ -66,7 +66,9 @@ const char* HudWeaponDisplayName(const char* className);
 
 // The speed of the last 640 demo ticks (10 s at 64 ticks), keyed by tick so the graph stretches in slow motion and
 // freezes on pause. The graph shows the newest 128 of them by default and up to all of them when stretched
-// (hud_panel_layout.h). A tick going back or jumping forward (a seek) clears it; a repeated tick replaces its sample.
+// (hud_panel_layout.h). A tick going back or jumping forward (a seek) clears it; a repeated tick keeps its first
+// frame's sample (HudSpeedHistory::Store).
+// After a seek or a switch of player, hud_history_store.h fills it again with the ticks before the one shown.
 constexpr int kHudHistoryTicks = 640;
 
 struct HudHistorySample {
@@ -88,6 +90,8 @@ public:
               int isOnGround = 1, HudSpeedAccuracy accuracy = HudSpeedAccuracy::Moving);
     // A tick the game drew no frame on, before the next drawn one: its keys, no speed.
     void PushUndrawn(int tick, uint64_t buttons, bool hasButtons);
+    // A sample as At returns it, from a replay (hud_history_store.h).
+    void Put(const HudHistorySample& sample) { Store(sample); }
     void Clear();
 
     bool IsEmpty() const { return newestTick_ < 0; }

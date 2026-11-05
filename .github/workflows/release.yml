@@ -71,6 +71,8 @@ jobs:
           "MSBUILD=$msbuild" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "VS_INSTALL=$vs" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
+      # hud-history.exe: build.ps1 pins Go (GOTOOLCHAIN) and leaves out the parser's network code. It's built before the
+      # launcher, which embeds its SHA-256.
       - name: Build
         env:
           VERSION: ${{ steps.version.outputs.version }}
@@ -78,6 +80,7 @@ jobs:
           foreach ($tree in 'a', 'second\build\copy') {
             & $env:MSBUILD "$tree\plugin\cs2-server-plugin.sln" -p:Configuration=Release -p:Platform=x64 -m -v:minimal -nologo
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & "$tree\tools\history\build.ps1"
             & $env:MSBUILD "$tree\launcher\launcher.vcxproj" -p:Configuration=Release -p:Platform=x64 "-p:HudVersion=$env:VERSION" -m -v:minimal -nologo
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -85,7 +88,7 @@ jobs:
       - name: Check both builds match
         run: |
           $mismatch = $false
-          foreach ($file in 'plugin-hud-Release\server.dll', 'launcher-Release\hud-launcher.exe') {
+          foreach ($file in 'plugin-hud-Release\server.dll', 'history\hud-history.exe', 'launcher-Release\hud-launcher.exe') {
             $first = (Get-FileHash "a\out\$file").Hash
             $second = (Get-FileHash "second\build\copy\out\$file").Hash
             "$file`n  $first`n  $second"
@@ -101,12 +104,24 @@ jobs:
           & out\tests-Release\hud_tests.exe
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      # Safety invariant: neither binary opens a socket, so neither may link a networking library.
+      - name: Test the history reader
+        working-directory: a/tools/history
+        env:
+          GOFLAGS: -mod=readonly
+          GOTOOLCHAIN: go1.27.3
+        run: |
+          go vet .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go test .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      # Safety invariant: no binary opens a socket, so none may link a networking library. For hud-history.exe,
+      # build.ps1 has also checked that no Go net package is in it.
       - name: Check imports
         working-directory: a
         run: |
           $dumpbin = Get-ChildItem "$env:VS_INSTALL\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
-          foreach ($binary in 'out\plugin-hud-Release\server.dll', 'out\launcher-Release\hud-launcher.exe') {
+          foreach ($binary in 'out\plugin-hud-Release\server.dll', 'out\launcher-Release\hud-launcher.exe', 'out\launcher-Release\hud-history.exe') {
             $deps = & $dumpbin.FullName /nologo /dependents $binary
             $deps
             if ($deps -match '(?i)ws2_32|wsock32|winhttp|wininet|urlmon') { throw "$binary links a networking library" }
@@ -120,6 +135,8 @@ jobs:
         run: |
           python -I tools\third_party.py notices --check
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -I tools\third_party.py go-check out\launcher-Release\hud-history.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $attested = $env:ATTESTED -eq 'true'
           & tools\package_release.ps1 -Version $env:VERSION -Out "$env:GITHUB_WORKSPACE\dist" -NotesPath "$env:GITHUB_WORKSPACE\release-notes.md" -Attested:$attested
 
@@ -131,6 +148,7 @@ jobs:
             dist/*.zip
             a/out/plugin-hud-Release/server.dll
             a/out/launcher-Release/hud-launcher.exe
+            a/out/launcher-Release/hud-history.exe
 
       - name: Attest SBOM
         if: ${{ !github.event.repository.private }}
@@ -141,6 +159,7 @@ jobs:
             dist/cs-demo-ui-${{ steps.version.outputs.version }}-windows-x64.zip
             a/out/plugin-hud-Release/server.dll
             a/out/launcher-Release/hud-launcher.exe
+            a/out/launcher-Release/hud-history.exe
 
       - name: Keep the files with the run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

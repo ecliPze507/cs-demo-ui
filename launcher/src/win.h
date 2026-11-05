@@ -51,6 +51,11 @@ std::wstring ExecutableFolder();
 // SHA-256 as lower-case hex.
 std::string Sha256Hex(const std::string& bytes);
 bool Sha256File(const std::wstring& path, std::string* hex, std::string* error);
+// Starts the executable at path only if its SHA-256 is expectedSha256. The file is held open against writes, renames
+// and deletes from the hash until the process has started, so the file checked is the one that runs.
+bool StartVerifiedProcess(const std::wstring& path, const std::string& expectedSha256, const std::wstring& commandLine,
+                          DWORD creationFlags, const std::wstring& workingFolder, PROCESS_INFORMATION* process,
+                          std::string* error);
 
 // Processes
 struct ProcessInfo {

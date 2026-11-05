@@ -15,6 +15,8 @@
 #include "entity2/entityidentity.h"
 #include "entity_system.h"
 #include "hud_csv.h"
+#include "hud_history_file.h"
+#include "hud_history_store.h"
 #include "hud_keys.h"
 #include "hud_memory_probe.h"
 #include "hud_panel.h"
@@ -191,6 +193,41 @@ static int otherShotsFrameTick = -1;
 // A bot's Steam ID is 0, so bots are told apart by their slot.
 static uint64_t PlayerKey(uint64_t steamId, int controllerIndex) {
     return steamId != 0 ? steamId : 0xB0700000000ULL | (uint64_t)controllerIndex;
+}
+
+// The graph after a seek or a switch of player (hud_history_store.h): what the panel took live, kept across seeks,
+// and the history file the launcher has written for this demo, once it lines up with what the game shows.
+// The retention is heap-allocated: a large static the compiler put in read-only data crashed the game (finding 12).
+static HudRetention* retention = NULL;
+// Goes up whenever the graph starts over (a seek, another player), so a tick watched again replaces its record.
+static uint32_t retentionPass = 1;
+static bool isGraphRestorePending = true;
+static bool wasGraphRestoredThisFrame = false;
+static HudHistoryFile historyFile;
+static int historyFilePollFrames = 0;
+static bool hasReadHistoryFilePath = false;
+static std::string historyFilePath;
+static std::string historyFileError;
+// How the file lines up with the shown ticks, worked out from the live ticks kept (HudAlignHistoryFile), and the tick
+// it was last tried on.
+static HudAlignment historyAlignment;
+static int historyAlignmentTick = -1;
+static bool hasLoggedAlignmentFailure = false;
+// Test runs: HUD_DEV_GRAPH_DUMPS="129780:8,131000:8" writes the graph to hud-graph.csv on the first frame of each of
+// those ticks and the 7 after (HudCsvWriteGraphDump), to compare a graph rebuilt after a seek with the one watching
+// left at the same tick.
+struct GraphDumpRange {
+    int first;
+    int count;
+};
+static std::vector<GraphDumpRange> graphDumpRanges;
+static bool hasReadGraphDumps = false;
+static int lastGraphDumpTick = -1;
+
+// The graph starts over: rebuild it from what's known about the ticks before (RestoreGraph) on the next frame watched.
+static void RequestGraphRestore() {
+    retentionPass++;
+    isGraphRestorePending = true;
 }
 
 template <typename T>
@@ -850,6 +887,7 @@ static void HandleSeek(int tick) {
     }
 
     panelFrame.history.Clear();
+    RequestGraphRestore();
     // The magazine jumps with the rest of the state: the detector starts over on the tick jump, and anything counted
     // during the seek isn't a shot.
     shotTracker.Clear();
@@ -867,6 +905,200 @@ static void HandleSeek(int tick) {
     firstShotTally.Break();
     steadyLead.Clear();
     Log("HUD: seek to tick %d", tick);
+}
+
+// The live record of a tick of the spectated player, in this pass (hud_history_store.h). None while fast-forwarding
+// through a seek: those frames skip ticks and drop their shots (UpdateHud), and kept, they'd replace the watched
+// records of the ticks they pass.
+static HudTickRecord* LiveRecord(int recordTick) {
+    if (recordTick < 0 || snapshot.isSkipping) {
+        return NULL;
+    }
+    if (retention == NULL) {
+        retention = new HudRetention();
+    }
+    return &retention->Live(recordTick, PlayerKey(snapshot.steamId, snapshot.controllerIndex), snapshot.pawnIndex,
+                            retentionPass);
+}
+
+// Keeps a tick's sample as the graph now holds it.
+static HudTickRecord* RetainSample(int sampleTick) {
+    const HudHistorySample* sample = panelFrame.history.At(sampleTick);
+    HudTickRecord* record = sample != NULL ? LiveRecord(sampleTick) : NULL;
+    if (record != NULL) {
+        record->hasSample = true;
+        record->sample = *sample;
+    }
+    return record;
+}
+
+// Keeps a call made to the shot tracker on this frame, in the record of the frame's tick.
+static void RetainCall(int recordTick, const HudTrackerCall& call) {
+    HudTickRecord* record = LiveRecord(recordTick);
+    if (record != NULL) {
+        HudRecordCall(record, call);
+    }
+}
+
+// The history file's tick for this frame's demo tick, as an offset: the file lines up with the shown ticks, and the
+// shown tick runs a steady number of ticks ahead of the demo's at this playback speed (HudShownLead), else this
+// frame's. False until the file has lined up (UpdateHistoryFile).
+static bool HistoryFileOffset(int tick, int* offset, int* lead) {
+    if (!historyFile.IsOpen() || !historyAlignment.isLinedUp || retention == NULL) {
+        return false;
+    }
+    if (!HudShownLead(*retention, snapshot.timeScale, lead)) {
+        if (shownTick < 0) {
+            return false;
+        }
+        *lead = shownTick - tick;
+    }
+    *offset = *lead + historyAlignment.shownOffset;
+    return true;
+}
+// Rebuilds the graph and the shot row from the ticks before this one (HudRestoreGraph), then sets the panel up as if
+// the tick before had just been drawn: the slow-motion blend starts from its speed, and this tick's shots are judged
+// by its limit.
+static void RestoreGraph(int tick) {
+    auto start = std::chrono::steady_clock::now();
+    HudRestoreRequest request;
+    request.tick = tick;
+    request.player = PlayerKey(snapshot.steamId, snapshot.controllerIndex);
+    request.steamId = snapshot.steamId;
+    request.controllerIndex = snapshot.controllerIndex;
+    request.pawnIndex = snapshot.pawnIndex;
+    request.retention = retention;
+    int offset = 0;
+    int lead = 0;
+    if (HistoryFileOffset(tick, &offset, &lead)) {
+        request.file = &historyFile;
+        request.fileOffset = offset;
+    }
+    HudRestoreResult result = HudRestoreGraph(request, &panelFrame.history, &shotTracker);
+    wasGraphRestoredThisFrame = true;
+    // What was rebuilt, before this frame's own tick goes in: right after a seek the game can show the tick before's
+    // state for a frame, and at 4x one update brings several ticks' shots. Its newest tick is tick - 1.
+    if (HudCsvIsEnabled()) {
+        HudCsvWriteGraphDump("restore", tick - 1, snapshot.steamId, panelFrame.history, shotTracker);
+    }
+    if (result.hasLast && result.last.sample.isDrawn) {
+        panelTick = tick - 1;
+        panelFrame.speed = result.last.sample.speed;
+        lastTickLimit = result.last.limit;
+        lastTickLimitTick = tick - 1;
+    }
+    double microseconds =
+        std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
+    if (result.liveTicks + result.fileTicks > 0) {
+        Log("HUD: graph restored at tick %d (%gx): %d ticks kept from watching, %d from the history file (file tick = "
+            "demo tick %+d, shown %+d ahead), from tick %d, %d shot markers, %.0f us",
+            tick, snapshot.timeScale, result.liveTicks, result.fileTicks, offset, lead, result.firstTick, result.shots,
+            microseconds);
+    } else {
+        Log("HUD: graph starts at tick %d: nothing known before it%s", tick,
+            historyFile.IsOpen() && request.file == NULL ? " (history file not lined up yet)" : "");
+    }
+}
+
+// Opens the history file the launcher names in HUD_HISTORY_FILE once it's there (it's written while the game starts),
+// then lines it up with the live ticks at the current playback speed, once a second until it does.
+static void UpdateHistoryFile(int tick) {
+    if (!hasReadHistoryFilePath) {
+        hasReadHistoryFilePath = true;
+        const char* path = getenv("HUD_HISTORY_FILE");
+        historyFilePath = path != NULL ? path : "";
+        if (!historyFilePath.empty()) {
+            Log("HUD: history file expected at %s", historyFilePath.c_str());
+        }
+    }
+    if (historyFilePath.empty()) {
+        return;
+    }
+    if (!historyFile.IsOpen()) {
+        if (++historyFilePollFrames < 64) {
+            return;
+        }
+        historyFilePollFrames = 0;
+        std::string error;
+        if (!historyFile.Open(historyFilePath.c_str(), &error)) {
+            // Not written yet is the usual case while the game starts.
+            if (error != historyFileError && error != "can't be opened") {
+                Log("HUD: history file not used: %s", error.c_str());
+            }
+            historyFileError = error;
+            return;
+        }
+        Log("HUD: history file loaded: %s, %d players, ticks %d to %d, %s shots", historyFile.MapName().c_str(),
+            historyFile.PlayerCount(), historyFile.FirstTick(), historyFile.LastTick(),
+            (historyFile.Flags() & kHudHistoryShotsFromGameEvents) != 0 ? "game event" : "last shot time");
+        historyAlignmentTick = -1;
+    }
+
+    // Once a second until it lines up; then that holds at any playback speed.
+    if (historyAlignment.isLinedUp || snapshot.isSkipping || snapshot.isPaused || retention == NULL ||
+        (historyAlignmentTick != -1 && tick >= historyAlignmentTick && tick - historyAlignmentTick < 64)) {
+        return;
+    }
+    historyAlignmentTick = tick;
+    historyAlignment = HudAlignHistoryFile(*retention, historyFile);
+    if (historyAlignment.isLinedUp) {
+        Log("HUD: history file lines up at shown tick %+d: %d of %d moving ticks match within %g u/s, %d bit for bit; "
+            "next best offset %d",
+            historyAlignment.shownOffset, historyAlignment.matched, historyAlignment.compared, kHudAlignTolerance,
+            historyAlignment.exact, historyAlignment.secondBest);
+        // What's on screen started before the file could be used: fill in what came before it.
+        isGraphRestorePending = true;
+    } else if (historyAlignment.compared >= 4 * kHudAlignMinTicks && !hasLoggedAlignmentFailure) {
+        hasLoggedAlignmentFailure = true;
+        Log("HUD: history file doesn't line up with this demo: at best shown tick %+d, %d of %d moving ticks match",
+            historyAlignment.shownOffset, historyAlignment.matched, historyAlignment.compared);
+    }
+}
+// Test runs only (HUD_DEV_GRAPH_DUMPS): a tick to write the graph on.
+static bool IsGraphDumpTick(int tick) {
+    if (!hasReadGraphDumps) {
+        hasReadGraphDumps = true;
+        const char* value = getenv("HUD_DEV_GRAPH_DUMPS");
+        std::string all = value != NULL ? value : "";
+        size_t start = 0;
+        while (start < all.size()) {
+            size_t end = all.find(',', start);
+            std::string item = all.substr(start, end == std::string::npos ? std::string::npos : end - start);
+            int first = 0;
+            int count = 8;
+            if (sscanf(item.c_str(), "%d:%d", &first, &count) >= 1 && count > 0) {
+                graphDumpRanges.push_back({first, count});
+            }
+            if (end == std::string::npos) {
+                break;
+            }
+            start = end + 1;
+        }
+        if (!graphDumpRanges.empty()) {
+            Log("HUD: graph dumps asked for at %d ticks", (int)graphDumpRanges.size());
+        }
+    }
+    for (const GraphDumpRange& range : graphDumpRanges) {
+        if (tick >= range.first && tick < range.first + range.count) {
+            return true;
+        }
+    }
+    return false;
+}
+
+// The graph as published this frame, to hud-graph.csv: on a frame it was rebuilt on (RestoreGraph wrote the rebuilt
+// part before), and on the ticks HUD_DEV_GRAPH_DUMPS asks for (the first frame of each).
+static void DumpGraph(int tick) {
+    if (!HudCsvIsEnabled()) {
+        return;
+    }
+    bool isAsked = tick != lastGraphDumpTick && IsGraphDumpTick(tick);
+    if (!wasGraphRestoredThisFrame && !isAsked) {
+        return;
+    }
+    lastGraphDumpTick = tick;
+    HudCsvWriteGraphDump(wasGraphRestoredThisFrame ? "after-restore" : "tick", tick, snapshot.steamId,
+                         panelFrame.history, panelFrame.shots);
 }
 
 // The logs' copy of what the panel shows (HudSnapshot's last block), from the frame about to be published and with the
@@ -889,12 +1121,16 @@ static void NoteShownForLogs() {
 
 static void PublishPanel(int tick) {
     panelFrame.hasPlayer = snapshot.isValid;
+    wasGraphRestoredThisFrame = false;
     if (!snapshot.isValid) {
         panelFrame.history.Clear();
         shotTracker.Clear();
         panelFrame.shots.Clear();
         heldShots = 0;
         historySteamId = 0;
+        if (!isGraphRestorePending) {
+            RequestGraphRestore();
+        }
         HudPublishPanelFrame(panelFrame);
         return;
     }
@@ -910,6 +1146,13 @@ static void PublishPanel(int tick) {
         historySteamId = snapshot.steamId;
         historyPawnIndex = snapshot.pawnIndex;
         panelTick = -1;
+        RequestGraphRestore();
+    }
+    // After a seek or a switch of player, the graph and the shot row start from the ticks before this one, once the
+    // game has stopped fast-forwarding to it (hud_history_store.h).
+    if (isGraphRestorePending && !snapshot.isSkipping) {
+        isGraphRestorePending = false;
+        RestoreGraph(tick);
     }
 
     // Shots seen on a frame that repeats its tick belong to the next tick: the network update that showed them also
@@ -944,6 +1187,7 @@ static void PublishPanel(int tick) {
                 buttons = 0;
             }
             panelFrame.history.PushUndrawn(undrawn, buttons, hasButtons);
+            RetainSample(undrawn);
             HudCsvWriteUndrawnRow(undrawn, snapshot.steamId, keysTick, hasButtons, buttons);
         }
     }
@@ -981,11 +1225,34 @@ static void PublishPanel(int tick) {
     panelFrame.history.Push(tick, snapshot.velocity.speed, fraction, panelFrame.showsThreshold, snapshot.buttons,
                             snapshot.hasButtons, panelFrame.isOnGround,
                             HudSpeedAccuracyFor(snapshot.velocity.speed, snapshot.threshold));
+    // Kept for a later seek back or a switch back to this player (hud_history_store.h), with the shot tracker's calls.
+    if (HudTickRecord* record = RetainSample(tick)) {
+        // From the tick's first frame, as its sample (HudSpeedHistory::Store).
+        if (record->shownTick < 0) {
+            record->isNetworked = panelFrame.isSpeedNetworked;
+            record->timeScale = snapshot.isSkipping ? 0.f : snapshot.timeScale;
+            record->shownTick = shownTick;
+            record->limit = tickLimit;
+        }
+    }
     if (frameSpectatedGap) {
         shotTracker.MarkGap();
+        HudTrackerCall gap;
+        gap.kind = HudTrackerCallKind::Gap;
+        RetainCall(tick, gap);
     }
     shotTracker.Update(tick, snapshot.velocity.speed, snapshot.threshold, panelFrame.showsThreshold,
                        snapshot.isOnGround, shots, snapshot.shotLimit);
+    HudTrackerCall update;
+    update.kind = HudTrackerCallKind::Update;
+    update.tick = tick;
+    update.speed = snapshot.velocity.speed;
+    update.threshold = snapshot.threshold;
+    update.hasThreshold = panelFrame.showsThreshold;
+    update.isOnGround = (int8_t)snapshot.isOnGround;
+    update.shots = shots;
+    update.shotLimit = snapshot.shotLimit;
+    RetainCall(tick, update);
     panelFrame.shots = shotTracker;
     uint64_t player = PlayerKey(snapshot.steamId, snapshot.controllerIndex);
     if (shots > 0 && snapshot.shotLimit.hasThreshold) {
@@ -1033,6 +1300,15 @@ static void PublishPanel(int tick) {
         for (const UnreadShot& unread : heldUnreadShots) {
             shotTracker.AddShot(unread.tick, unread.speed, unread.threshold, unread.verdict, unread.shots,
                                 unread.isTickRead);
+            HudTrackerCall added;
+            added.kind = HudTrackerCallKind::AddShot;
+            added.tick = unread.tick;
+            added.speed = unread.speed;
+            added.threshold = unread.threshold;
+            added.verdict = unread.verdict;
+            added.shots = unread.shots;
+            added.isTickRead = unread.isTickRead;
+            RetainCall(tick, added);
             int tallyTick = TallyTick((int)std::lround(unread.simulationTime / tickInterval), unread.tick);
             HudTallyRecord record = firstShotTally.Record(player, tallyTick, currentRound, unread.verdict, true);
             listShot(unread.tick, unread.verdict, unread.shots);
@@ -1063,6 +1339,7 @@ static void PublishPanel(int tick) {
     panelFrame.tickInterval = tickInterval;
     panelFrame.tickFraction = tickClock.Fraction();
     NoteShownForLogs();
+    DumpGraph(tick);
     HudPublishPanelFrame(panelFrame);
 }
 
@@ -1724,6 +2001,14 @@ static void UpdateHud() {
             framesSinceGameRulesSearch = kGameRulesSearchFrames;
             hasLoggedRound = false;
             isNetworkedVelocityTrusted = false;
+            // Another demo may follow: nothing kept or lined up belongs to it.
+            if (retention != NULL) {
+                retention->Clear();
+            }
+            RequestGraphRestore();
+            historyAlignment = HudAlignment();
+            historyAlignmentTick = -1;
+            hasLoggedAlignmentFailure = false;
             HudKeysReset();
             HudCsvOnDemoStopped();
         }
@@ -1848,6 +2133,7 @@ static void UpdateHud() {
 
     {
         SectionTimer timer{SectionPublish};
+        UpdateHistoryFile(tick);
         PublishPanel(tick);
     }
     // After the panel update, so the logs carry what the panel shows for this frame.

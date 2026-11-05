@@ -9,6 +9,7 @@
 
 #include "command_line.h"
 #include "config.h"
+#include "history_cache.h"
 #include "plugin_hash.generated.h"
 #include "session.h"
 #include "vdf.h"
@@ -34,7 +35,7 @@ void PrintUsage() {
         "  --game <folder>  The CS2 folder, the one holding game\\bin\\win64\\cs2.exe. Default: \"game\" in\n"
         "                   hud-launcher.ini next to the launcher, else the one Steam installed.\n"
         "  --restore        Only remove what an earlier session left behind, then exit.\n"
-        "  --version        Print the SHA-256 of the server.dll this launcher accepts.\n"
+        "  --version        Print the SHA-256 of the server.dll and hud-history.exe this launcher accepts.\n"
         "  -- ...           More CS2 launch options, e.g. -- -sw -width 1280 -height 720\n"
         "\n"
         "Recordings made with startmovie are moved to Videos\\cs-demo-ui when CS2 closes (\"recordings\" in\n"
@@ -332,16 +333,128 @@ bool LaunchGame(const GamePaths& paths, const std::wstring& demo, const std::vec
     return true;
 }
 
+// The graph's history (docs/history.md): hud-history.exe, next to the launcher, reads the demo while CS2 starts and
+// writes every player's state on every tick to a file the plugin reads (HUD_HISTORY_FILE). After a seek, the graph
+// then shows the seconds before it. Without the tool the HUD works as before: after a seek, the graph shows only what
+// was watched.
+constexpr size_t kHistoryFilesKept = 5;
+
+struct HistoryJob {
+    HANDLE process = nullptr;
+    std::wstring file;
+    ULONGLONG started = 0;
+};
+
+bool ReadFileTimeAndSize(const std::wstring& path, uint64_t* size, uint64_t* lastWrite) {
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) {
+        return false;
+    }
+    *size = (uint64_t)data.nFileSizeHigh << 32 | data.nFileSizeLow;
+    *lastWrite = (uint64_t)data.ftLastWriteTime.dwHighDateTime << 32 | data.ftLastWriteTime.dwLowDateTime;
+    return true;
+}
+
+// Picks the demo's history file in %LOCALAPPDATA%\cs-demo-ui\history, names it to CS2 (it inherits HUD_HISTORY_FILE),
+// and starts hud-history.exe on it unless an earlier session left it there. Older files go: the newest few stay. Like
+// server.dll, hud-history.exe runs only if it's the one this launcher was built with (HUD_HISTORY_SHA256).
+HistoryJob StartHistory(const std::wstring& demo, const std::wstring& localAppData) {
+    HistoryJob job;
+    std::wstring folder = ExecutableFolder();
+    std::wstring tool = folder + L"\\hud-history.exe";
+    if (!FileExists(tool)) {
+        Say("hud-history.exe isn't next to hud-launcher.exe: after a seek, the graph shows only what was watched.");
+        return job;
+    }
+    uint64_t size = 0;
+    uint64_t lastWrite = 0;
+    std::string error;
+    std::wstring cache = localAppData + L"\\cs-demo-ui\\history";
+    if (!ReadFileTimeAndSize(demo, &size, &lastWrite) || !CreateFolderTree(cache, &error)) {
+        Say("No graph history this time: " + (error.empty() ? std::string("the demo can't be read") : error));
+        return job;
+    }
+    std::wstring name = HistoryFileName(demo, size, lastWrite, HUD_HISTORY_SHA256);
+    job.file = cache + L"\\" + name;
+
+    std::vector<HistoryCacheEntry> entries;
+    for (const std::wstring& entry : ListFolder(cache)) {
+        uint64_t entrySize = 0;
+        uint64_t entryTime = 0;
+        if (ReadFileTimeAndSize(cache + L"\\" + entry, &entrySize, &entryTime)) {
+            entries.push_back({entry, entryTime});
+        }
+    }
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    uint64_t nowTime = (uint64_t)now.dwHighDateTime << 32 | now.dwLowDateTime;
+    for (const std::wstring& old : HistoryFilesToRemove(entries, kHistoryFilesKept, name, nowTime)) {
+        DeleteFileW((cache + L"\\" + old).c_str());
+    }
+
+    SetEnvironmentVariableW(L"HUD_HISTORY_FILE", job.file.c_str());
+    if (FileExists(job.file)) {
+        Say("Graph history: " + Narrow(name) + ", read in an earlier session.");
+        return job;
+    }
+    std::wstring commandLine = QuoteArgument(tool, true) + L" -demo " + QuoteArgument(demo, true) + L" -out " +
+                               QuoteArgument(job.file, true);
+    PROCESS_INFORMATION process = {};
+    // Below normal priority, so CS2 loads as fast as without it.
+    if (!StartVerifiedProcess(tool, HUD_HISTORY_SHA256, commandLine, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,
+                              folder, &process, &error)) {
+        SetEnvironmentVariableW(L"HUD_HISTORY_FILE", nullptr);
+        Say("No graph history this time: " + error);
+        return job;
+    }
+    CloseHandle(process.hThread);
+    job.process = process.hProcess;
+    job.started = GetTickCount64();
+    Say("Reading the demo for the graph's history while CS2 starts (hud-history.exe).");
+    return job;
+}
+
+// Says once the reading is done.
+void CheckHistory(HistoryJob* job) {
+    if (job->process == nullptr || WaitForSingleObject(job->process, 0) != WAIT_OBJECT_0) {
+        return;
+    }
+    DWORD code = 1;
+    GetExitCodeProcess(job->process, &code);
+    CloseHandle(job->process);
+    job->process = nullptr;
+    int seconds = (int)((GetTickCount64() - job->started + 500) / 1000);
+    if (code == 0 && FileExists(job->file)) {
+        Say("Graph history ready after " + std::to_string(seconds) + " s: a seek now shows the seconds before it.");
+    } else {
+        Say("hud-history.exe couldn't read the demo (exit code " + std::to_string(code) +
+            "): after a seek, the graph shows only what was watched.");
+    }
+}
+
+// Ends a reading still going when CS2 closes; its unfinished file goes.
+void StopHistory(HistoryJob* job) {
+    if (job->process == nullptr) {
+        return;
+    }
+    TerminateProcess(job->process, 1);
+    WaitForSingleObject(job->process, 5000);
+    CloseHandle(job->process);
+    job->process = nullptr;
+    DeleteFileW((job->file + L".partial").c_str());
+}
+
 enum class WatchEnd { Exited, Stopped, NotInsecure };
 
 // Waits until no cs2.exe from this folder runs any more. One started without -insecure (a relaunch through Steam,
 // say) is ended, and so is the session.
-WatchEnd WatchGame(const GamePaths& paths, HANDLE child, DWORD childPid) {
+WatchEnd WatchGame(const GamePaths& paths, HANDLE child, DWORD childPid, HistoryJob* history) {
     std::vector<DWORD> checked = {childPid};
     ULONGLONG quietSince = 0;
     while (true) {
         HANDLE handles[2] = {g_stopRequested, child};
         DWORD wait = WaitForMultipleObjects(child != nullptr ? 2 : 1, handles, FALSE, 1000);
+        CheckHistory(history);
         if (wait == WAIT_OBJECT_0) {
             if (child != nullptr) {
                 CloseHandle(child);
@@ -399,6 +512,7 @@ int Run(int argc, wchar_t** argv) {
     if (options.version) {
         Say("cs-demo-ui " HUD_VERSION);
         Say(std::string("hud-launcher accepts server.dll with SHA-256 ") + HUD_PLUGIN_SHA256);
+        Say(std::string("hud-launcher runs hud-history.exe with SHA-256 ") + HUD_HISTORY_SHA256);
         return 0;
     }
     Say("cs-demo-ui " HUD_VERSION);
@@ -468,16 +582,19 @@ int Run(int argc, wchar_t** argv) {
         return 1;
     }
 
+    HistoryJob history = StartHistory(demo, localAppData);
     PROCESS_INFORMATION process = {};
     if (!LaunchGame(paths, demo, options.extra, &process, &error)) {
         Say("Error: " + error);
+        StopHistory(&history);
         Restore(paths, env, 10);
         return 1;
     }
     Say("CS2 is running (process " + std::to_string(process.dwProcessId) +
         "). Keep this window open: it removes the plugin when CS2 closes.");
 
-    WatchEnd end = WatchGame(paths, process.hProcess, process.dwProcessId);
+    WatchEnd end = WatchGame(paths, process.hProcess, process.dwProcessId, &history);
+    StopHistory(&history);
     if (end == WatchEnd::Stopped) {
         Say("Stopping. CS2 keeps running.");
         CleanupResult result = CleanUpGameFolder(paths, env, 0);

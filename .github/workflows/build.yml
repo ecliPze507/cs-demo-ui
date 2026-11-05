@@ -53,7 +53,25 @@ jobs:
           & $env:MSBUILD plugin\cs2-server-plugin.sln -p:Configuration=Release -p:Platform=x64 -p:HudMinimal=${{ matrix.hud_minimal }} -m -v:minimal -nologo
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      # The launcher embeds the SHA-256 of this exact server.dll and accepts no other.
+      # The history reader ships next to the launcher: it reads a demo into the file the plugin fills the graph from
+      # after a seek (docs/history.md). build.ps1 pins Go, leaves out the parser's network code and checks no net
+      # package is left; go-check checks it links exactly the Go modules THIRD-PARTY-NOTICES.md lists.
+      - name: Build the history reader
+        if: matrix.flavour == 'hud'
+        working-directory: tools/history
+        env:
+          GOFLAGS: -mod=readonly
+          GOTOOLCHAIN: go1.27.3
+        run: |
+          go vet .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          go test .
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          & .\build.ps1
+          python -I ..\third_party.py go-check ..\..\out\history\hud-history.exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      # The launcher embeds the SHA-256 of this exact server.dll and hud-history.exe and accepts no others.
       - name: Build launcher
         if: matrix.flavour == 'hud'
         run: |
@@ -62,12 +80,12 @@ jobs:
           & out\launcher-Release\hud-launcher.exe --version
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
-      # Safety invariant: neither the plugin nor the launcher opens a socket, so neither may link a networking library.
+      # Safety invariant: none of the binaries opens a socket, so none may link a networking library.
       - name: Check imports
         if: matrix.flavour == 'hud'
         run: |
           $dumpbin = Get-ChildItem "$env:VS_INSTALL\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
-          foreach ($binary in 'out\plugin-hud-Release\server.dll', 'out\launcher-Release\hud-launcher.exe') {
+          foreach ($binary in 'out\plugin-hud-Release\server.dll', 'out\launcher-Release\hud-launcher.exe', 'out\launcher-Release\hud-history.exe') {
             $deps = & $dumpbin.FullName /nologo /dependents $binary
             $deps
             if ($deps -match '(?i)ws2_32|wsock32|winhttp|wininet|urlmon') { throw "$binary links a networking library" }
@@ -134,5 +152,6 @@ jobs:
             out/launcher-Release/hud-launcher.exe
             out/launcher-Release/hud-launcher.pdb
             out/launcher-Release/server.dll
+            out/launcher-Release/hud-history.exe
           if-no-files-found: error
           retention-days: 14

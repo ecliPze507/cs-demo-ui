@@ -6,6 +6,7 @@
 #include <tlhelp32.h>
 
 #include <algorithm>
+#include <cctype>
 
 #pragma comment(lib, "bcrypt.lib")
 #pragma comment(lib, "ole32.lib")    // CoTaskMemFree
@@ -44,16 +45,10 @@ std::string ErrorText(DWORD error) {
     return Narrow(text) + " (error " + std::to_string(error) + ")";
 }
 
-bool ReadFileBytes(const std::wstring& path, std::string* bytes, std::string* error) {
-    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-                              nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) {
-        *error = "can't open " + Narrow(path) + ": " + ErrorText(GetLastError());
-        return false;
-    }
+// Reads an open file from its start. Doesn't close it.
+static bool ReadOpenFile(HANDLE file, const std::wstring& path, std::string* bytes, std::string* error) {
     LARGE_INTEGER size = {};
     if (!GetFileSizeEx(file, &size) || size.QuadPart > 256LL * 1024 * 1024) {
-        CloseHandle(file);
         *error = "can't read the size of " + Narrow(path);
         return false;
     }
@@ -63,14 +58,24 @@ bool ReadFileBytes(const std::wstring& path, std::string* bytes, std::string* er
         DWORD read = 0;
         DWORD chunk = (DWORD)std::min<size_t>(bytes->size() - done, 1 << 20);
         if (!ReadFile(file, bytes->data() + done, chunk, &read, nullptr) || read == 0) {
-            CloseHandle(file);
             *error = "can't read " + Narrow(path) + ": " + ErrorText(GetLastError());
             return false;
         }
         done += read;
     }
-    CloseHandle(file);
     return true;
+}
+
+bool ReadFileBytes(const std::wstring& path, std::string* bytes, std::string* error) {
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                              nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        *error = "can't open " + Narrow(path) + ": " + ErrorText(GetLastError());
+        return false;
+    }
+    bool ok = ReadOpenFile(file, path, bytes, error);
+    CloseHandle(file);
+    return ok;
 }
 
 bool WriteFileAtomic(const std::wstring& path, const std::wstring& tempPath, const std::string& bytes,
@@ -303,6 +308,48 @@ bool Sha256File(const std::wstring& path, std::string* hex, std::string* error) 
     *hex = Sha256Hex(bytes);
     if (hex->empty()) {
         *error = "can't hash " + Narrow(path);
+        return false;
+    }
+    return true;
+}
+
+bool StartVerifiedProcess(const std::wstring& path, const std::string& expectedSha256, const std::wstring& commandLine,
+                          DWORD creationFlags, const std::wstring& workingFolder, PROCESS_INFORMATION* process,
+                          std::string* error) {
+    // Shared for reading only: nobody can write, replace, rename or delete the file while this handle is open, and
+    // starting it, which only reads, still works.
+    HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE) {
+        *error = "can't open " + Narrow(path) + ": " + ErrorText(GetLastError());
+        return false;
+    }
+    std::string bytes;
+    if (!ReadOpenFile(file, path, &bytes, error)) {
+        CloseHandle(file);
+        return false;
+    }
+    std::string hash = Sha256Hex(bytes);
+    std::string expected = expectedSha256;
+    for (char& c : expected) {
+        c = (char)tolower((unsigned char)c);
+    }
+    if (hash.empty() || hash != expected) {
+        CloseHandle(file);
+        *error = Narrow(path) + " has SHA-256 " + (hash.empty() ? std::string("(unknown)") : hash) + ", not " +
+                 expected + ". Use the files of one release together.";
+        return false;
+    }
+    std::vector<wchar_t> buffer(commandLine.begin(), commandLine.end());
+    buffer.push_back(L'\0');
+    STARTUPINFOW startup = {};
+    startup.cb = sizeof(startup);
+    bool started = CreateProcessW(path.c_str(), buffer.data(), nullptr, nullptr, FALSE, creationFlags, nullptr,
+                                  workingFolder.empty() ? nullptr : workingFolder.c_str(), &startup, process);
+    DWORD startError = GetLastError();
+    CloseHandle(file);
+    if (!started) {
+        *error = "can't start " + Narrow(path) + ": " + ErrorText(startError);
         return false;
     }
     return true;

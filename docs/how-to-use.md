@@ -86,7 +86,7 @@ While the mouse cursor is showing (with CS2's demo controls open, for example), 
 
 ![The panel under the mouse, with its outline, and its controls marked A, B and C](images/how-to-use/panel-controls.png)
 
-- **A: replay 2 seconds.** The left button jumps back 2 seconds and the right one forward 2 seconds. Both keep the demo playing, and both start it again if it was paused. A jump starts the graph afresh, like any skip in the demo.
+- **A: replay 2 seconds.** The left button jumps back 2 seconds and the right one forward 2 seconds. Both keep the demo playing, and both start it again if it was paused. After a jump the graph still shows the seconds before it, as after any skip in the demo or a switch of player. The launcher reads the demo for that while CS2 starts; the first seconds of watching line it up.
 - **B: fold the key lanes away.** Click **KEYS** to hide the lanes under the graph, and the panel gets shorter. Click it again to bring them back. This is saved for next time.
 - **C: show more time.** Drag the short bar on the panel's left edge to the left to stretch the graph and its key lanes, up to 10 seconds, and drag it back to show less. While you drag, the edge lights up and the panel says how many seconds it shows. The rest of the panel stays where it is, and the length is saved for next time.
 

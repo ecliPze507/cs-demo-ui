@@ -17,6 +17,7 @@ constexpr const char* kProbeFileName = "hud-players.csv";
 constexpr const char* kFramesFileName = "hud-frames.csv";
 constexpr const char* kUndrawnFileName = "hud-undrawn.csv";
 constexpr const char* kShotsFileName = "hud-shots.csv";
+constexpr const char* kGraphFileName = "hud-graph.csv";
 constexpr int kFlushEveryRows = 32;
 
 static bool isEnabled = false;
@@ -26,6 +27,8 @@ static FILE* probeFile = NULL;
 static FILE* framesFile = NULL;
 static FILE* undrawnFile = NULL;
 static FILE* shotsFile = NULL;
+static FILE* graphFile = NULL;
+static int graphDumps = 0;
 static int lastWrittenTick = -1;
 static int unwrittenShots = 0;
 static char unwrittenShotList[256] = {};
@@ -57,6 +60,10 @@ static void SetHudCsvEnabled(bool enabled) {
         if (shotsFile != NULL) {
             fclose(shotsFile);
             shotsFile = NULL;
+        }
+        if (graphFile != NULL) {
+            fclose(graphFile);
+            graphFile = NULL;
         }
         Log("HUD CSV: closed");
     }
@@ -339,4 +346,53 @@ void HudCsvOnDemoStopped() {
     if (shotsFile != NULL) {
         fflush(shotsFile);
     }
+    if (graphFile != NULL) {
+        fflush(graphFile);
+    }
+}
+
+void HudCsvWriteGraphDump(const char* reason, int frameTick, uint64_t steamId, const HudSpeedHistory& history,
+                          const HudShotTracker& tracker) {
+    if (!isEnabled) {
+        return;
+    }
+    if (graphFile == NULL) {
+        graphFile = fopen(kGraphFileName, "w");
+        if (graphFile == NULL) {
+            Log("HUD CSV: %s can't be opened", kGraphFileName);
+            return;
+        }
+        fputs("dump,reason,frame_tick,steamid,kind,tick,speed,fraction,has_zone,has_buttons,on_ground,buttons,accuracy,"
+              "drawn,verdict,threshold,burst_shots,accurate_before,until_accurate,tick_read\n",
+              graphFile);
+        Log("HUD CSV: writing %s", kGraphFileName);
+    }
+
+    // %.9g writes a float so it reads back bit for bit.
+    int dump = ++graphDumps;
+    unsigned long long player = (unsigned long long)steamId;
+    if (!history.IsEmpty()) {
+        int newest = history.NewestTick();
+        for (int tick = newest - kHudHistoryTicks + 1; tick <= newest; tick++) {
+            const HudHistorySample* sample = history.At(tick);
+            if (sample == NULL) {
+                continue;
+            }
+            fprintf(graphFile, "%d,%s,%d,%llu,sample,%d,%.9g,%.9g,%d,%d,%d,%llu,%d,%d,,,,,,\n", dump, reason, frameTick,
+                    player, sample->tick, sample->speed, sample->fraction, sample->hasZone, sample->hasButtons,
+                    sample->isOnGround, (unsigned long long)sample->buttons, (int)sample->accuracy, sample->isDrawn);
+        }
+    }
+    for (int i = 0; i < tracker.MarkerCount(); i++) {
+        const HudShotMarker& marker = tracker.Marker(i);
+        fprintf(graphFile, "%d,%s,%d,%llu,marker,%d,%.9g,,,,,,,,%s,,,,,\n", dump, reason, frameTick, player, marker.tick,
+                marker.speed, HudShotVerdictName(marker.verdict));
+    }
+    const HudShotSummary& summary = tracker.Summary();
+    if (summary.hasShot) {
+        fprintf(graphFile, "%d,%s,%d,%llu,summary,%d,%.9g,,,,,,,,%s,%.9g,%d,%d,%d,%d\n", dump, reason, frameTick, player,
+                summary.tick, summary.speed, HudShotVerdictName(summary.verdict), summary.threshold, summary.burstShots,
+                summary.ticksAccurateBefore, summary.ticksUntilAccurate, summary.isTickRead);
+    }
+    fflush(graphFile);
 }

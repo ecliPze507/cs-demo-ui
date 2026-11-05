@@ -3,6 +3,7 @@
 
 #include "command_line.h"
 #include "config.h"
+#include "history_cache.h"
 #include <doctest/doctest.h>
 #include "journal.h"
 #include "vdf.h"
@@ -136,4 +137,40 @@ TEST_CASE("hud-launcher.ini") {
     CHECK(values.size() == 1);
     CHECK(values["game"] == "D:\\cs2 copy");
     CHECK(ParseConfig("game=C:\\a\ngame = C:\\b\n")["game"] == "C:\\b");
+}
+
+TEST_CASE("history cache: one file per demo version, the newest few kept") {
+    const std::wstring demo = L"C:\\demos\\furia-vs-natus-vincere-m1-ancient.dem";
+    const std::string reader = "2989ded44360a1f1108d529cb1ed5396f2942e51092227be776047985ea70103";
+    std::wstring name = HistoryFileName(demo, 461318231, 1000, reader);
+    CHECK(name.size() == std::wstring(L"furia-vs-natus-vincere-m1-ancient-").size() + 16 + 8);
+    CHECK(name.rfind(L"furia-vs-natus-vincere-m1-ancient-", 0) == 0);
+    CHECK(name.substr(name.size() - 8) == L".hudhist");
+    // The same demo and reader, however they're written; another size, time, file or reader: another name.
+    CHECK(HistoryFileName(L"c:\\DEMOS\\furia-vs-natus-vincere-m1-ancient.dem", 461318231, 1000, reader) == name);
+    std::string upperReader = reader;
+    for (char& c : upperReader) {
+        c = (char)toupper((unsigned char)c);
+    }
+    CHECK(HistoryFileName(demo, 461318231, 1000, upperReader) == name);
+    CHECK(HistoryFileName(demo, 461318232, 1000, reader) != name);
+    CHECK(HistoryFileName(demo, 461318231, 1001, reader) != name);
+    CHECK(HistoryFileName(L"C:\\other\\furia-vs-natus-vincere-m1-ancient.dem", 461318231, 1000, reader) != name);
+    CHECK(HistoryFileName(demo, 461318231, 1000, std::string(64, '0')) != name);
+    // Odd characters become underscores; a bare name works.
+    CHECK(HistoryFileName(L"D:\\x\\my demo (1).DEM", 1, 1, reader).rfind(L"my_demo__1_-", 0) == 0);
+    CHECK(HistoryFileName(L"match.dem", 1, 1, reader).rfind(L"match-", 0) == 0);
+
+    const uint64_t hour = 36000000000ULL;
+    std::vector<HistoryCacheEntry> entries = {
+        {L"a-1.hudhist", 10 * hour}, {L"b-2.hudhist", 20 * hour}, {L"c-3.hudhist", 30 * hour},
+        {L"d-4.hudhist", 40 * hour}, {L"e-5.hudhist", 50 * hour}, {L"f-6.hudhist", 60 * hour},
+        {L"old.hudhist.partial", 59 * hour}, {L"new.hudhist.partial", 61 * hour - 1}, {L"notes.txt", 1},
+    };
+    // Keep 3: the one in use (the oldest here) and the two newest others.
+    std::vector<std::wstring> removed = HistoryFilesToRemove(entries, 3, L"a-1.hudhist", 61 * hour);
+    std::vector<std::wstring> expected = {L"old.hudhist.partial", L"b-2.hudhist", L"c-3.hudhist", L"d-4.hudhist"};
+    CHECK(removed == expected);
+    // Nothing to remove when there are few enough.
+    CHECK(HistoryFilesToRemove({{L"a-1.hudhist", 1}}, 5, L"z.hudhist", 2).empty());
 }

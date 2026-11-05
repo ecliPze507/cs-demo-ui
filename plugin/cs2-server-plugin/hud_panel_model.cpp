@@ -226,6 +226,13 @@ void HudSpeedHistory::Store(const HudHistorySample& sample) {
     }
 
     int slot = tick % kHudHistoryTicks;
+    // A tick drawn again keeps its first frame's sample. At 135 fps and up a tick gets 2 or 3 frames, and a later one
+    // can already hold the next tick's keys and weapon (that tick's network update arrived), never its speed: kept,
+    // the key lanes ran a tick early on 7% of ticks (docs/history.md). The first frame is the one hud-ticks.csv logs
+    // and the validation checks.
+    if (isFilled_[slot] && samples_[slot].tick == tick && samples_[slot].isDrawn && sample.isDrawn) {
+        return;
+    }
     samples_[slot] = sample;
     isFilled_[slot] = true;
     if (tick > newestTick_) {
