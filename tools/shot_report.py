@@ -44,7 +44,7 @@ ROOT = Path(__file__).resolve().parent.parent
 GO_SOURCE = ROOT / "tools" / "shotreport"
 GO_BINARY = ROOT / "out" / "shotreport" / ("shotreport.exe" if os.name == "nt" else "shotreport")
 TEMPLATE = Path(__file__).resolve().parent / "shot_report_template.html"
-FORMAT_VERSION = 4  # tools/shotreport/main.go formatVersion
+FORMAT_VERSION = 5  # tools/shotreport/main.go formatVersion
 
 # Weapon filters, in the order the page offers them. Rifles first: they're what the AD-AD debate is about.
 FILTERS = [
@@ -55,10 +55,15 @@ FILTERS = [
     ("sniper", "Snipers", {"sniper"}),
 ]
 
-# Where a shot sits: under the line, at the limit (within 0.05 u/s of it, where the demo can't show the side: the HUD's
-# AT LIMIT), borderline (the line was crossed during the shot's tick), or over it by speed.
-STATES = ["accurate", "at_limit", "borderline", "to_walk", "fast", "full", "in_air"]
+# Where a shot sits: accurate (the game's record shows no movement term), recovering (no movement term, but a fresh
+# landing, re-draw or scope penalty still on the gun: not accurate), or over the line by speed. Shots the record can't
+# judge (a landing tick without matchmaking's Extra, a demo without records) fall back on speed: at the limit (within
+# 0.05 u/s of the line, where the demo can't show the side: the HUD's AT LIMIT) or borderline (the line was crossed
+# during the shot's tick).
+STATES = ["accurate", "recovering", "at_limit", "borderline", "to_walk", "fast", "full", "in_air"]
 OVER = {"to_walk", "fast", "full", "in_air"}
+# Left out of the accuracy share: the shots the demo can't call.
+UNCALLED = {"at_limit", "borderline"}
 
 # "How early": milliseconds until the player got under the line, for clear over-the-line shots.
 EARLY_BINS = [(16, "1 tick"), (32, "2 ticks"), (47, "3 ticks"), (94, "4-6 ticks"), (188, "7-12 ticks"),
@@ -73,13 +78,16 @@ RESPONSE_BINS = [(125, "up to 125 ms"), (250, "126-250 ms"), (500, "251-500 ms")
                  (None, "over 1 s")]
 
 
-def shot_state(verdict, borderline, band):
-    """The STATES entry for a shot (or a duel's first shot), None without a verdict."""
+def shot_state(verdict, borderline, band, source=""):
+    """The STATES entry for a shot (or a duel's first shot), None without a verdict. source is verdict_source: a shot
+    the game's record judged ("fb") isn't borderline, since the record settles the side."""
     if not verdict:
         return None
     if verdict == "at_limit":
         return "at_limit"
-    if borderline == "1":
+    if verdict == "recovering":
+        return "recovering"
+    if borderline == "1" and source != "fb":
         return "borderline"
     if verdict == "accurate":
         return "accurate"
@@ -113,11 +121,13 @@ class Tally:
     def __init__(self):
         self.states = dict.fromkeys(STATES, 0)
         self.hits = dict.fromkeys(STATES, 0)
+        # Shots whose hit punch (aim punch from being shot) moved the bullet past the gun's spread cone, by state.
+        self.punched = dict.fromkeys(STATES, 0)
         self.early = dict.fromkeys(EARLY_LABELS, 0)
         self.early_ms = []
         self.early_unknown = 0
         # Duel openers: {state class: [won, decided]}
-        self.open = {"accurate": [0, 0], "at_limit": [0, 0], "borderline": [0, 0], "over": [0, 0]}
+        self.open = {"accurate": [0, 0], "recovering": [0, 0], "at_limit": [0, 0], "borderline": [0, 0], "over": [0, 0]}
         self.trade = {"moving_first": [0, 0], "accurate_first": [0, 0]}
         self.on_target = {label: [0, 0] for _, label in ON_TARGET_BINS}
         self.response = {label: [0, 0] for _, label in RESPONSE_BINS}
@@ -126,12 +136,14 @@ class Tally:
         self.duels_opened = 0
 
     def add_burst(self, row):
-        state = shot_state(row["verdict"], row["borderline"], row["band"])
+        state = shot_state(row["verdict"], row["borderline"], row["band"], row.get("verdict_source", ""))
         if state is None:
             return
         self.states[state] += 1
         if row["hit"] == "1":
             self.hits[state] += 1
+        if row.get("punched") == "1":
+            self.punched[state] += 1
         if state in OVER:
             label = early_label(row)
             if label is None:
@@ -144,7 +156,7 @@ class Tally:
     def add_first_shot(self, duel, side):
         """One side's first shot of a duel: on-target and response timing against its accuracy."""
         p = side + "_first_"
-        state = shot_state(duel[p + "verdict"], duel[p + "borderline"], duel[p + "band"])
+        state = shot_state(duel[p + "verdict"], duel[p + "borderline"], duel[p + "band"], duel.get(p + "verdict_source", ""))
         if state is None:
             return
         accurate = state == "accurate"
@@ -159,14 +171,16 @@ class Tally:
 
     def add_opener(self, duel):
         """The duel's first shot (player a) against who won."""
-        state = shot_state(duel["a_first_verdict"], duel["a_first_borderline"], duel["a_first_band"])
+        state = shot_state(duel["a_first_verdict"], duel["a_first_borderline"], duel["a_first_band"],
+                           duel.get("a_first_verdict_source", ""))
         if state is None or duel["winner"] not in ("a", "b"):
             return
         cell = self.open["over" if state in OVER else state]
         cell[0] += duel["winner"] == "a"
         cell[1] += 1
 
-        other = shot_state(duel["b_first_verdict"], duel["b_first_borderline"], duel["b_first_band"])
+        other = shot_state(duel["b_first_verdict"], duel["b_first_borderline"], duel["b_first_band"],
+                           duel.get("b_first_verdict_source", ""))
         if state in OVER and other == "accurate":
             self.trade["moving_first"][0] += duel["winner"] == "b"
             self.trade["moving_first"][1] += 1
@@ -177,6 +191,7 @@ class Tally:
     def summary(self):
         bursts = sum(self.states.values())
         over = sum(self.states[s] for s in OVER)
+        called = bursts - sum(self.states[s] for s in UNCALLED)
         known_early = sum(self.early.values())
 
         def rate(cell):
@@ -188,8 +203,14 @@ class Tally:
             "over_share": share(over, bursts),
             "at_limit_share": share(self.states["at_limit"], bursts),
             "borderline_share": share(self.states["borderline"], bursts),
+            "recovering_share": share(self.states["recovering"], bursts),
+            # First-shot accuracy: accurate among the shots the demo can call (recovering counts against it).
+            "accuracy": {"value": share(self.states["accurate"], called), "n": called},
+            "punched": {"n": self.punched["accurate"], "of": self.states["accurate"],
+                        "share": share(self.punched["accurate"], self.states["accurate"])},
             "hit_rate": {
                 "accurate": rate([self.hits["accurate"], self.states["accurate"]]),
+                "recovering": rate([self.hits["recovering"], self.states["recovering"]]),
                 "at_limit": rate([self.hits["at_limit"], self.states["at_limit"]]),
                 "borderline": rate([self.hits["borderline"], self.states["borderline"]]),
                 "over": rate([sum(self.hits[s] for s in OVER), over]),
@@ -269,6 +290,7 @@ def aggregate(bursts, duels, groups, players):
                 "group": group, "steamid": steamid, "name": name, "focus": focus.get(steamid, ""),
                 "bursts": summary["bursts"],
                 "accurate": summary["states"]["accurate"]["share"],
+                "recovering": summary["recovering_share"],
                 "at_limit": summary["at_limit_share"],
                 "borderline": summary["borderline_share"],
                 "over": summary["over_share"],
@@ -392,8 +414,9 @@ def flat_summary(stats):
     for key, label, _ in FILTERS:
         for row in stats[key]["rows"]:
             line = {"weapons": label, "row": row["label"], "kind": row["kind"], "first_shots": row["bursts"],
-                    "over_the_line": row["over_share"], "at_limit": row["at_limit_share"],
-                    "borderline": row["borderline_share"],
+                    "accuracy": row["accuracy"]["value"], "over_the_line": row["over_share"],
+                    "recovering": row["recovering_share"], "at_limit": row["at_limit_share"],
+                    "borderline": row["borderline_share"], "punched_of_accurate": row["punched"]["share"],
                     "early_median_ms": row["early_median_ms"]}
             for state in STATES:
                 line["share_" + state] = row["states"][state]["share"]
@@ -457,6 +480,8 @@ def main(argv=None):
             "rounds": sum(m["rounds"] for m in metas),
             "shots": sum(m["shots"] for m in metas),
             "duels": sum(m["duels"] for m in metas),
+            # Demos without the game's per-shot records, judged by speed alone.
+            "speed_only_demos": sum(m.get("shot_source") != "fire_bullets" for m in metas),
             "walk_speed_percent": statistics.median(walk) if walk else None,
             "weapon_data": metas[0]["weapon_data"] if metas else "",
         },

@@ -88,13 +88,28 @@ void HudBurstIndexer::Restart() {
     isLatestOpen_ = false;
 }
 
-void HudBurstIndexer::Add(const HudFileRecord& record, int tick) {
+void HudBurstIndexer::Add(const HudFileRecord& record, int tick, const HudFileShot* shot) {
     // A tick the file has nothing for the player on: the demo skipped it (a server hitch leaves a tick or two out for
     // everyone), or no velocity came. Live, the game never shows such a tick and the panel marks a gap: a burst goes on
     // across it, and the timing around it isn't known (MM_4 has them mid-spray: restarting there split 15 bursts, 5 Nov
     // 2026). So they're skipped here and the next tick sees the gap.
     if (!record.isPresent || (record.isAlive && !record.hasVelocity)) {
         return;
+    }
+    // A shot fired on the tick its shooter died (version 5: the game's record has it; 105 in the corpus, the shot
+    // report counts them): judged on that tick, with the stretch it belongs to, before the death ends it. Live, the
+    // HUD never sees these (the weapon is dropped in the same update).
+    if (!record.isAlive && shot != nullptr && shot->isShooterDying && record.shots > 0 && hasPrevious_ &&
+        tick == previousTick_ + 1 && (pawn_ == -1 || record.pawnIndex == pawn_)) {
+        // The tick before's ground, stance and speed: the dead pawn's flags are cleared on its death tick.
+        HudFileRecord dying = record;
+        dying.isAlive = true;
+        dying.hasVelocity = true;
+        dying.vx = previousRecord_.vx;
+        dying.vy = previousRecord_.vy;
+        dying.isOnGround = previousRecord_.isOnGround;
+        dying.isCrouched = previousRecord_.isCrouched;
+        AddJudged(dying, tick, shot);
     }
     // Dead, or another pawn: the stretch ends, as it does live and in a restore (HudRestoreGraph). A burst still
     // waiting for its stop keeps kHudTimingPending. So does a jump longer than a seek's (HandleSeek in hud_state.cpp).
@@ -107,6 +122,10 @@ void HudBurstIndexer::Add(const HudFileRecord& record, int tick) {
     if (!record.isAlive) {
         return;
     }
+    AddJudged(record, tick, shot);
+}
+
+void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const HudFileShot* shot) {
     pawn_ = record.pawnIndex;
     Recent& recent = recent_[((tick % kHudMoveKeysWindow) + kHudMoveKeysWindow) % kHudMoveKeysWindow];
     recent.tick = tick;
@@ -114,14 +133,22 @@ void HudBurstIndexer::Add(const HudFileRecord& record, int tick) {
     recent.keys = record.buttons;
     recent.speed = HudFileSpeed(record);
 
-    // The record a live frame would have made, its shots judged by the tick before's limit (HudShotLimit).
+    // The record a live frame would have made, its shots judged by the tick before's limit (HudShotLimit), and by the
+    // game's own record of them when the file has it.
+    HudShotGame game;
+    bool hasGame = shot != nullptr && record.shots > 0;
+    if (hasGame) {
+        bool isBefore = hasPrevious_ && previousTick_ == tick - 1;
+        game = HudJudgeFileShot(*shot, record, isBefore ? &previousRecord_ : nullptr, tickInterval_);
+    }
     HudTickRecord made = HudRecordFromFile(record, tick, 0, hasPrevious_ ? &previousLimit_ : nullptr,
-                                           hasPrevious_ ? &previousGun_ : nullptr);
+                                           hasPrevious_ ? &previousGun_ : nullptr, hasGame ? &game : nullptr);
     const HudTrackerCall& call = made.calls[0];
     tracker_.Update(call.tick, call.speed, call.threshold, call.hasThreshold, call.isOnGround, call.shots,
-                    call.shotLimit, call.isHit, call.recovery);
+                    call.shotLimit, call.isHit, call.recovery, call.hasGame ? &call.game : nullptr);
     previousLimit_ = made.limit;
     previousGun_ = made.gun;
+    previousRecord_ = record;
     hasPrevious_ = true;
     previousTick_ = tick;
 
@@ -147,6 +174,11 @@ void HudBurstIndexer::Add(const HudFileRecord& record, int tick) {
     burst.isStopFromHit = summary.isStopFromHit;
     burst.speed = summary.speed;
     burst.threshold = summary.threshold;
+    burst.isFromRecord = summary.isFromRecord;
+    burst.freshCause = summary.freshCause;
+    burst.freshTicks = summary.freshTicks;
+    burst.isPunched = summary.isPunched;
+    burst.punchDegrees = summary.punchDegrees;
 }
 
 bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndexedBurst>* out) {
@@ -167,7 +199,9 @@ bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndex
             return false;
         }
         for (size_t i = 0; i < records.size(); i++) {
-            indexer.Add(records[i], from + (int)i);
+            int tick = from + (int)i;
+            const HudFileShot* shot = records[i].shots > 0 ? file.ShotAt(player, tick) : nullptr;
+            indexer.Add(records[i], tick, shot);
         }
     }
     *out = indexer.Bursts();

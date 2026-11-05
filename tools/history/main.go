@@ -10,9 +10,14 @@
 // definition index and m_weaponMode, the pawn's FL_DUCKING (m_fFlags), the keys of the user command the server ran on
 // the tick, and whether the pawn's
 // m_flVelocityModifier dropped since the tick before (a hit, hud_hits.h in the plugin). The plugin turns
-// those into speed, limit and colours with its own code, so the HUD's rules live in one place. Shots are the server's weapon_fire game
-// events, or the weapons' m_fLastShotTime changes when a demo has no such events, without clicks on an empty
-// magazine, as in tools/reference.
+// those into speed, limit and colours with its own code, so the HUD's rules live in one place.
+//
+// Shots are the game's own record of each one, the server's FireBullets temp entity (CMsgTEFireBullets), on the tick
+// it arrived with: one per trigger pull, the shooter from its pawn handle, so shots fired on the tick the shooter died
+// and a Glock burst's second and third bullets count, and clicks on an empty magazine don't. The shot table after the
+// records keeps each record with the shooter's fields the HUD's rules judge it by (format.go). A demo without any
+// takes the server's weapon_fire game events, or the weapons' m_fLastShotTime changes when it has no such events,
+// without clicks on an empty magazine, as in tools/reference, and has no shot table.
 //
 // The file is written to <out>.partial and renamed to <out> once complete, so the plugin never reads half a file.
 package main
@@ -66,9 +71,10 @@ type track struct {
 	entry   playerEntry
 	records []record // by tick - firstTick
 	// Shots by tick - firstTick, from each source; the file takes one.
-	gameEventShots []uint8
-	lastShotShots  []uint8
-	hasButtons     bool
+	gameEventShots   []uint8
+	lastShotShots    []uint8
+	fireBulletsShots []uint8
+	hasButtons       bool
 	// The velocity modifier on the last tick read, for the hit flag: a drop since the tick before.
 	hasModifier  bool
 	modifier     float32
@@ -90,6 +96,10 @@ type collector struct {
 	counts   map[string]int
 	// A round's freeze time has ended outside warmup (recordInMatch).
 	isMatchStarted bool
+	// FireBullets records that arrived during the current frame, finished once its entity update is in; then every
+	// finished one, in arrival order.
+	pendingFireBullets []pendingFireBullets
+	fireBullets        []firedShot
 }
 
 type pendingShot struct {
@@ -97,6 +107,25 @@ type pendingShot struct {
 	player *common.Player
 	source string
 }
+
+// pendingFireBullets is a FireBullets record read on arrival, with the shooter's state of the tick before (the record
+// comes in the shot tick's packet, ahead of its entity update), waiting for the state after the shot.
+type pendingFireBullets struct {
+	key    uint64 // the shooter's playerKey
+	pawn   *sendtables.Entity
+	weapon *sendtables.Entity // the firing weapon, nil if not found
+	entry  shotEntry
+	// m_unpredictableBaseTick / 2 of the tick before, NaN unknown.
+	punchBaseBefore float64
+}
+
+type firedShot struct {
+	key   uint64
+	entry shotEntry
+}
+
+// handleIndexMask takes the entity index out of an entity handle.
+const handleIndexMask = 1<<14 - 1
 
 func (c *collector) trackOf(player *common.Player) *track {
 	key := playerKey(player.SteamID64, player.EntityID)
@@ -116,6 +145,7 @@ func (t *track) index(tick, firstTick int) int {
 		t.records = append(t.records, record{})
 		t.gameEventShots = append(t.gameEventShots, 0)
 		t.lastShotShots = append(t.lastShotShots, 0)
+		t.fireBulletsShots = append(t.fireBulletsShots, 0)
 	}
 	return i
 }
@@ -177,6 +207,24 @@ func boolProperty(entity *sendtables.Entity, name string) (bool, bool) {
 	return n != 0, isInt
 }
 
+// angleProperty reads a QAngle property (pitch, yaw, roll).
+func angleProperty(entity *sendtables.Entity, name string) ([3]float32, bool) {
+	value, ok := entity.PropertyValue(name)
+	if !ok || value.Any == nil {
+		return [3]float32{}, false
+	}
+	v, ok := value.Any.([3]float32)
+	return v, ok
+}
+
+func itemDefOf(entity *sendtables.Entity) (int64, bool) {
+	def, ok := intProperty(entity, "m_iItemDefinitionIndex")
+	if !ok {
+		def, ok = intProperty(entity, "m_AttributeManager.m_Item.m_iItemDefinitionIndex")
+	}
+	return def, ok
+}
+
 // recordOf reads one player's state, as the plugin's ReadPawn and ReadWeaponAt do.
 func recordOf(player *common.Player, hasButtons bool) record {
 	var r record
@@ -213,10 +261,7 @@ func recordOf(player *common.Player, hasButtons bool) record {
 	}
 
 	if weapon := player.ActiveWeapon(); weapon != nil && weapon.Entity != nil {
-		def, ok := intProperty(weapon.Entity, "m_iItemDefinitionIndex")
-		if !ok {
-			def, ok = intProperty(weapon.Entity, "m_AttributeManager.m_Item.m_iItemDefinitionIndex")
-		}
+		def, ok := itemDefOf(weapon.Entity)
 		if ok && def > 0 && def <= math.MaxUint16 {
 			r.itemDef = uint16(def)
 		}
@@ -240,6 +285,139 @@ func isGun(equipment common.EquipmentType) bool {
 		return true
 	default:
 		return false
+	}
+}
+
+// isFireBulletsGun says whether a FireBullets record with this item definition is a gun shot. Only guns send one
+// (no knife, Zeus or grenade in 48,850 corpus records); a definition the parser doesn't know counts, so a gun newer
+// than the parser isn't lost.
+func isFireBulletsGun(def uint32) bool {
+	equipment := common.EquipmentIndexMapping[uint64(def)]
+	return isGun(equipment) || equipment.Class() == common.EqClassUnknown
+}
+
+// onFireBullets takes the game's record of a gun shot. It arrives in the packet of the shot's tick ahead of that tick's
+// entity update, so the shooter's entities still hold the tick before: the firing penalty and the hit punch the shot
+// started from.
+func (c *collector) onFireBullets(m *msg.CMsgTEFireBullets) {
+	state := c.parser.GameState()
+	def := m.GetItemDefIndex()
+	if !isFireBulletsGun(def) || def > math.MaxUint16 {
+		c.counts["fire_bullets not a gun"]++
+		return
+	}
+	// The shooter from the record's pawn handle, which a pawn still holds on the tick its player dies.
+	player := state.Participants().FindByPawnHandle(uint64(m.GetPlayer()))
+	pawn := player.PlayerPawnEntity()
+	if player == nil || pawn == nil || pawn.ID() != int(m.GetPlayer()&handleIndexMask) ||
+		(player.SteamID64 == 0 && !player.IsBot) {
+		c.counts["fire_bullets without a shooter"]++
+		return
+	}
+
+	e := shotEntry{
+		tick: int32(state.IngameTick()), itemDef: uint16(def),
+		inaccuracy: m.GetInaccuracy(), spread: m.GetSpread(), recoilIndexBefore: unknownFloat,
+		inaccuracyMove: unknownFloat, inaccuracyAir: unknownFloat, penaltyBefore: unknownFloat, penaltyAfter: unknownFloat,
+		punchBefore: [3]float32{unknownFloat, unknownFloat, unknownFloat}, punchSinceBefore: unknownFloat,
+		punchAfter: [3]float32{unknownFloat, unknownFloat, unknownFloat}, punchSinceAfter: unknownFloat,
+		aimPunchPitch: unknownFloat, aimPunchYaw: unknownFloat,
+	}
+	if m.GetMode() == 1 {
+		e.flags |= shotModeSecondary
+	}
+	if extra := m.GetExtra(); extra != nil {
+		e.flags |= shotHasExtra
+		e.inaccuracyMove, e.inaccuracyAir = extra.GetInaccuracyMove(), extra.GetInaccuracyAir()
+		if punch := extra.GetAimPunch(); punch != nil {
+			e.aimPunchPitch, e.aimPunchYaw = punch.GetX(), punch.GetY()
+		}
+	}
+
+	// The firing weapon: the active one, which it is on every switch tick in the corpus, else the shooter's gun of the
+	// record's definition.
+	var weapon *sendtables.Entity
+	if active := player.ActiveWeapon(); active != nil && active.Entity != nil {
+		if d, ok := itemDefOf(active.Entity); ok && d == int64(def) {
+			weapon = active.Entity
+		}
+	}
+	for _, held := range player.Weapons() {
+		if weapon != nil {
+			break
+		}
+		if held != nil && held.Entity != nil {
+			if d, ok := itemDefOf(held.Entity); ok && d == int64(def) {
+				weapon = held.Entity
+			}
+		}
+	}
+	if weapon != nil {
+		if penalty, ok := floatProperty(weapon, "m_fAccuracyPenalty"); ok {
+			e.penaltyBefore = penalty
+		}
+		if index, ok := floatProperty(weapon, "m_flRecoilIndex"); ok {
+			e.recoilIndexBefore = index
+		}
+	} else {
+		c.counts["fire_bullets without the weapon"]++
+	}
+
+	pending := pendingFireBullets{key: playerKey(player.SteamID64, player.EntityID), pawn: pawn, weapon: weapon,
+		punchBaseBefore: math.NaN()}
+	if angle, ok := angleProperty(pawn, "m_pAimPunchServices.m_unpredictableBaseAngle"); ok {
+		if base, ok := intProperty(pawn, "m_pAimPunchServices.m_unpredictableBaseTick"); ok {
+			e.punchBefore, pending.punchBaseBefore = angle, float64(base)/2
+		}
+	}
+	pending.entry = e
+	c.trackOf(player)
+	c.pendingFireBullets = append(c.pendingFireBullets, pending)
+}
+
+// finishFireBullets completes a record with the shooter's state at the end of the shot's tick.
+func (c *collector) finishFireBullets(f pendingFireBullets) {
+	entities := c.parser.GameState().Entities()
+	e := f.entry
+	if f.weapon != nil && entities[f.weapon.ID()] == f.weapon {
+		if penalty, ok := floatProperty(f.weapon, "m_fAccuracyPenalty"); ok {
+			e.penaltyAfter = penalty
+		}
+	}
+	if entities[f.pawn.ID()] == f.pawn {
+		// The shot's attack time: the shot writes the predictable punch's base half a tick after itself.
+		attack := math.NaN()
+		base, okBase := intProperty(f.pawn, "m_pAimPunchServices.m_predictableBaseTick")
+		interp, okInterp := floatProperty(f.pawn, "m_pAimPunchServices.m_predictableBaseTickInterpAmount")
+		if okBase && okInterp && base > 0 {
+			attack = float64(base)/2 + float64(interp) - 0.5
+		}
+		e.punchSinceBefore = float32(attack - f.punchBaseBefore)
+		if angle, ok := angleProperty(f.pawn, "m_pAimPunchServices.m_unpredictableBaseAngle"); ok {
+			if punchBase, ok := intProperty(f.pawn, "m_pAimPunchServices.m_unpredictableBaseTick"); ok {
+				e.punchAfter, e.punchSinceAfter = angle, float32(attack-float64(punchBase)/2)
+			}
+		}
+		lifeState, okLife := intProperty(f.pawn, "m_lifeState")
+		health, okHealth := intProperty(f.pawn, "m_iHealth")
+		if (okLife && lifeState != 0) || (okHealth && health <= 0) {
+			e.flags |= shotShooterDied
+		}
+	}
+	if c.firstTick < 0 || int(e.tick) < c.firstTick {
+		c.counts["fire_bullets before the first tick"]++
+		return
+	}
+	t := c.tracks[f.key]
+	i := t.index(int(e.tick), c.firstTick)
+	if t.fireBulletsShots[i] == math.MaxUint8 {
+		c.counts["fire_bullets over 255 a tick"]++
+		return
+	}
+	t.fireBulletsShots[i]++
+	c.fireBullets = append(c.fireBullets, firedShot{f.key, e})
+	if e.flags&shotShooterDied != 0 {
+		c.counts["fire_bullets died"]++
 	}
 }
 
@@ -305,6 +483,11 @@ func (c *collector) onFrameDone() {
 			}
 		}
 	}
+
+	for _, f := range c.pendingFireBullets {
+		c.finishFireBullets(f)
+	}
+	c.pendingFireBullets = c.pendingFireBullets[:0]
 
 	for _, player := range state.Participants().Playing() {
 		key := playerKey(player.SteamID64, player.EntityID)
@@ -397,6 +580,7 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 		return nil
 	}
 
+	parser.RegisterNetMessageHandler(c.onFireBullets)
 	parser.RegisterEventHandler(func(e events.PlayerButtonsStateUpdate) {
 		if e.Player != nil {
 			c.trackOf(e.Player).hasButtons = true
@@ -460,34 +644,56 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 	if fileHeaderMessage != nil {
 		header.mapName = fileHeaderMessage.GetMapName()
 	}
-	useGameEvents := c.counts["game_event"] > 0
-	if useGameEvents {
+	useFireBullets := len(c.fireBullets) > 0
+	useGameEvents := !useFireBullets && c.counts["game_event"] > 0
+	switch {
+	case useFireBullets:
+		header.flags |= flagShotTable
+	case useGameEvents:
 		header.flags |= flagShotsFromGameEvents
 	}
 
 	players := make([]playerEntry, 0, len(c.order))
 	rows := make([][]record, 0, len(c.order))
+	playerIndex := map[uint64]uint32{}
 	for _, key := range c.order {
 		t := c.tracks[key]
 		t.index(c.lastTick, c.firstTick)
 		shots := t.lastShotShots
-		if useGameEvents {
+		switch {
+		case useFireBullets:
+			shots = t.fireBulletsShots
+		case useGameEvents:
 			shots = t.gameEventShots
 		}
 		for i := range t.records {
 			t.records[i].shots = shots[i]
 		}
+		playerIndex[key] = uint32(len(players))
 		players = append(players, t.entry)
 		rows = append(rows, t.records)
 	}
 	header.playerCount = uint32(len(players))
+	table := make([]shotEntry, 0, len(c.fireBullets))
+	for _, f := range c.fireBullets {
+		e := f.entry
+		e.playerIndex = playerIndex[f.key]
+		table = append(table, e)
+	}
+	// By tick and player; a player's shots on one tick in the order they arrived.
+	sort.SliceStable(table, func(i, j int) bool {
+		if table[i].tick != table[j].tick {
+			return table[i].tick < table[j].tick
+		}
+		return table[i].playerIndex < table[j].playerIndex
+	})
 
 	partial := outPath + ".partial"
 	out, err := os.Create(partial)
 	if err != nil {
 		return err
 	}
-	writeErr := writeFile(out, header, players, rows)
+	writeErr := writeFile(out, header, players, rows, table)
 	if closeErr := out.Close(); writeErr == nil {
 		writeErr = closeErr
 	}
@@ -506,14 +712,29 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 		return err
 	}
 
-	source := "m_fLastShotTime"
-	if useGameEvents {
-		source = "weapon_fire game events"
+	switch {
+	case useFireBullets:
+		fmt.Printf("%s: map %s, %d players, ticks %d to %d, %d shots from FireBullets records (%d fired on the tick "+
+			"the shooter died; %d weapon_fire game events, %d dry), %.1f s\n", demoPath, header.mapName, len(players),
+			c.firstTick, c.lastTick, len(table), c.counts["fire_bullets died"], c.counts["game_event"],
+			c.counts["game_event dry"], time.Since(started).Seconds())
+		for _, kind := range []string{"fire_bullets not a gun", "fire_bullets without a shooter",
+			"fire_bullets without the weapon", "fire_bullets before the first tick", "fire_bullets over 255 a tick"} {
+			if c.counts[kind] > 0 {
+				fmt.Printf("  %s: %d\n", kind, c.counts[kind])
+			}
+		}
+	default:
+		source := "m_fLastShotTime"
+		if useGameEvents {
+			source = "weapon_fire game events"
+		}
+		fmt.Printf("%s: map %s, %d players, ticks %d to %d, no FireBullets records: %d shots from %s (%d dry clicks "+
+			"left out), %.1f s\n", demoPath, header.mapName, len(players), c.firstTick, c.lastTick,
+			c.counts["game_event"]*boolInt(useGameEvents)+c.counts["last_shot_time"]*boolInt(!useGameEvents), source,
+			c.counts["game_event dry"]*boolInt(useGameEvents)+c.counts["last_shot_time dry"]*boolInt(!useGameEvents),
+			time.Since(started).Seconds())
 	}
-	fmt.Printf("%s: map %s, %d players, ticks %d to %d, %d shots from %s (%d dry clicks left out), %.1f s\n",
-		demoPath, header.mapName, len(players), c.firstTick, c.lastTick, c.counts["game_event"]*boolInt(useGameEvents)+
-			c.counts["last_shot_time"]*boolInt(!useGameEvents), source, c.counts["game_event dry"]*boolInt(useGameEvents)+
-			c.counts["last_shot_time dry"]*boolInt(!useGameEvents), time.Since(started).Seconds())
 	if parseErr != nil {
 		fmt.Println("  the demo ends abruptly")
 	}

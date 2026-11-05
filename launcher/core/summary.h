@@ -20,6 +20,9 @@ struct DemoSummary {
     int keptMoving = 0;   // "no stop within 0.5 s"
     int movingOther = 0;  // moving whose stop never came to be known (died first, a gap in the demo)
     int inAir = 0;
+    // Stopped, but fired with a fresh penalty still on the gun: a landing, a draw or a scope (hud_game_shot.h, Rule F).
+    // Not accurate, like moving.
+    int recovering = 0;
     int atLimit = 0;
     int unknown = 0;
     int medianTooEarlyMs = -1;

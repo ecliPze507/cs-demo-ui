@@ -47,7 +47,7 @@ Clean: no cs-demo-ui files or lines are left in C:\Program Files (x86)\Steam\ste
 HUD cost per frame: 81 µs drawing the panel, 62 µs reading the game (a frame at 144 fps is 6,944 µs); unreadable memory reads: 1.
 
 Your first shots in this demo (each burst's first, warmup left out):
-  45 first shots: 34 accurate (76%), 3 of them tagged, 6 too early (median 16 ms), 2 kept moving, 1 in the air, 1 at the limit, 1 moving with no stop seen
+  45 first shots: 34 accurate (76%), 3 of them tagged, 6 too early (median 16 ms), 2 kept moving, 1 in the air, 1 still recovering from a landing, draw or scope, 1 moving with no stop seen
   One thing to practise: 5 of your 9 moving first shots went mid counter-strafe, a median 16 ms too early. Wait a moment longer before you fire.
   Your other demo: 61% accurate of 120 first shots.
   Added to C:\Users\…\AppData\Local\cs-demo-ui\progress.csv.
@@ -108,7 +108,7 @@ The panel's own controls show only while the mouse cursor does (e.g. with CS2's 
 ![The panel under the mouse, with its outline, and its controls marked A, B and C](images/how-to-use/panel-controls.png)
 
 - **A: replay 2 seconds.** Left button: back 2 seconds; right: forward 2 seconds. Both keep the demo playing, or start it if paused, at 1x if it was faster (at 2x or 4x shots can't be judged). After a jump, as after any seek or switch of player, the graph still shows the seconds before it. (The launcher reads the demo for this while CS2 starts; the first seconds of watching line it up.)
-- **◁ 4/17 ▷: jump between bad shots.** The player on screen's first shots of a burst that went moving or in the air, in the whole demo (warmup left out): 4 of 17 here. ▷ goes to the next, ◁ to the one before. Each jump plays the 1.5 seconds before the shot at 1x and pauses half a second after it, when its timing is known; while paused there, the shot row stays on that shot even if the player fired again. Greyed: the demo's history isn't read or lined up yet, or there's none that way.
+- **◁ 4/17 ▷: jump between bad shots.** The player on screen's first shots of a burst that went moving, in the air or still recovering (from a landing, a re-draw or a scope change), in the whole demo (warmup left out): 4 of 17 here. ▷ goes to the next, ◁ to the one before. Each jump plays the 1.5 seconds before the shot at 1x and pauses half a second after it, when its timing is known; while paused there, the shot row stays on that shot even if the player fired again. Greyed: the demo's history isn't read or lined up yet, or there's none that way.
 - **Point at a shot on the graph** to see that burst in the shot row and the shaded band, with a ring round its mark; **click it** to replay it the same way.
 - **B: fold the key lanes.** Click **KEYS** to hide the lanes under the graph (the panel gets shorter); click again to show them. Saved.
 - **C: show more time.** Drag the short bar on the left edge to the left to stretch the graph and key lanes, up to 10 seconds; drag back for less. While you drag, the edge lights up and the panel shows the seconds. The rest of the panel stays put. Saved.

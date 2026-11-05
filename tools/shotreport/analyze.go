@@ -24,6 +24,14 @@ type sample struct {
 	feetZ float32
 	// Eye angles in degrees, as networked (m_angEyeAngles).
 	pitch, yaw float32
+	// The active weapon: its item definition index (0 for none), mode index (weaponSpeed.modeIndex) and firing
+	// penalty (m_fAccuracyPenalty), for the fresh-penalty rule and shots without the game's record.
+	item       int
+	mode       int8
+	penalty    float32
+	hasPenalty bool
+	// The pawn's entity index: a new one is a new life.
+	pawn int32
 }
 
 // view is the direction the player looked at the end of the tick.
@@ -57,6 +65,30 @@ type track struct {
 	slot int
 	// In tick order, one per tick alive; a gap means the player was dead or not in the demo.
 	samples []sample
+	// For each sample, which life of the player's it's in (sameLife); built on first use.
+	lives []int32
+}
+
+// lifeGapTicks is the HUD's kHudMaxTickJump: samples further apart than this, or of another pawn, are different
+// lives, as the HUD's clock restarts there (a death, a new pawn, a seek).
+const lifeGapTicks = 32
+
+// sameLife says whether the player was alive without a break from tick a to tick b (a <= b): the samples at or before
+// each are of the same life, and no further back than a break would be (a shot's tick can be its shooter's death tick,
+// without a sample).
+func (t *track) sameLife(a, b int) bool {
+	if t.lives == nil {
+		t.lives = make([]int32, len(t.samples))
+		for i := 1; i < len(t.samples); i++ {
+			t.lives[i] = t.lives[i-1]
+			if t.samples[i].tick-t.samples[i-1].tick > lifeGapTicks || t.samples[i].pawn != t.samples[i-1].pawn {
+				t.lives[i]++
+			}
+		}
+	}
+	i, j := t.at(a), t.at(b)
+	return i >= 0 && j >= 0 && t.lives[i] == t.lives[j] && a-t.samples[i].tick <= lifeGapTicks &&
+		b-t.samples[j].tick <= lifeGapTicks
 }
 
 // at is the index of the last sample at or before tick, -1 when there's none.
@@ -72,10 +104,13 @@ func (t *track) contiguous(i int) bool {
 type verdict int
 
 const (
-	verdictAccurate verdict = iota // on the ground, under the threshold by more than the slack
-	verdictMoving                  // on the ground, over it by more than the slack
+	verdictAccurate verdict = iota // on the ground, no movement term (by the speed rule: under the threshold by more than the slack)
+	verdictMoving                  // on the ground, a movement term (by the speed rule: over the threshold by more than the slack)
 	verdictInAir                   // airborne: inaccurate whatever the speed
-	verdictAtLimit                 // on the ground, within the slack of it: may or may not be inaccurate (the HUD's AT LIMIT)
+	verdictAtLimit                 // speed rule only: within the slack of the threshold, may or may not be inaccurate (the HUD's AT LIMIT)
+	// A burst's first shot without a movement term that still carried a fresh penalty: a landing, a re-draw or a scope
+	// change (Rule F, firebullets.go). Not accurate, like moving.
+	verdictRecovering
 )
 
 func (v verdict) String() string {
@@ -86,9 +121,16 @@ func (v verdict) String() string {
 		return "moving"
 	case verdictAtLimit:
 		return "at_limit"
+	case verdictRecovering:
+		return "recovering"
 	default:
 		return "in_air"
 	}
+}
+
+// overTheLine says whether the shot was fired moving or in the air: the shots with a "too early" timing.
+func (v verdict) overTheLine() bool {
+	return v == verdictMoving || v == verdictInAir
 }
 
 // verdictFor is HudShotVerdictFor.
@@ -111,7 +153,7 @@ func speedBand(v verdict, speed, maxSpeed float64) string {
 	switch {
 	case v == verdictInAir:
 		return "in_air"
-	case v == verdictAccurate:
+	case v == verdictAccurate || v == verdictRecovering:
 		return "under_line"
 	case v == verdictAtLimit:
 		return "at_limit"
@@ -199,26 +241,52 @@ type shot struct {
 	team          int
 	weapon        *weaponSpeed
 	weaponMode    int // m_weaponMode, 0 or 1; for the burst rule's cycle
-	scoped        bool
-	maxSpeed      float64
-	threshold     float64
-	ducking       bool
-	walking       bool
-	// m_fAccuracyPenalty of the weapon (shot recovery), as networked at the shot's tick.
+	// The mode the shot used, 0 or 1, for its inaccuracy (weaponSpeed.modeIndex): the record's (shotMode), else the
+	// limit's of the tick before.
+	modeIndex int
+	scoped    bool
+	maxSpeed  float64 // of the tick before (the limit the shot was fired with)
+	threshold float64
+	ducking   bool // FL_DUCKING on the shot's tick
+	walking   bool
+	// m_fAccuracyPenalty of the weapon (shot recovery), as networked at the shot's tick, after the shot.
 	accuracyPenalty float64
+	// The same field on the tick before (P1) and on the shot's tick (P_after), as the game's float, and the weapon's
+	// m_flRecoilIndex on the tick before.
+	penaltyBefore    float32
+	hasPenaltyBefore bool
+	penaltyAfter     float32
+	hasPenaltyAfter  bool
+	recoilBefore     float32
+	hasRecoilBefore  bool
 	// The shooter's eyes and view direction (a unit vector) at the shot's tick.
 	eye  [3]float64
 	view [3]float64
 
+	// The game's record of the shot, and the shooter's state around it.
+	fb gameRecord
+	// On the ground on the tick before the shot (the latest state the demo has before it).
+	groundBefore bool
+	punch        punchState
+	// The shooter died on the shot's tick. The track has no sample for it, and the dead pawn's flags (ground, stance)
+	// are cleared on it, so the tick before's state stands in.
+	diedThisTick bool
+
 	// From findCandidates.
 	candidates []candidate
 
-	// From analyzeShot.
+	// From analyzeShot and judgeShot (Rule V).
 	hasSample  bool
 	speed      float64
 	onGround   bool
 	verdict    verdict
+	source     verdictSource
 	borderline bool // the line was crossed between the previous tick and this one
+	// The game's movement term (Extra's, or worked out from the penalty), and the penalty the shot used.
+	moveTerm       float64
+	hasMoveTerm    bool
+	penaltyUsed    float64
+	hasPenaltyUsed bool
 	// Accurate shot: ticks since the player got under the line. Moving or airborne shot: ticks until they did.
 	ticksAccurateBefore int
 	ticksUntilAccurate  int
@@ -227,6 +295,20 @@ type shot struct {
 	burst              int
 	burstShot          int // 1 for a burst's first shot
 	ticksSincePrevious int
+	previous           *shot // the player's shot before, the one the recovery clock compared with
+
+	// From freshPenalty (Rule F): tested (an accurate burst's first shot), whether its penalty was down to a tenth,
+	// and for a recovering one the cause and how many ticks before the shot it was.
+	freshTested bool
+	recovered   bool
+	cause       freshCause
+	causeTicks  int
+
+	// From punchMark (Rule P).
+	hasPunch    bool
+	hitPunchDeg float64
+	coneDeg     float64
+	punched     bool
 
 	// From matchHits and pickTargets.
 	hits          []hurt
@@ -243,15 +325,17 @@ type shot struct {
 	duel int
 }
 
-// analyzeShot fills the shot's speed, verdict and timing from the shooter's track. The timing judges each tick
-// against the shot's own threshold: how long before the shot the player had been under this weapon's line, or how
-// long after it they got there. (The HUD uses each tick's weapon, which differs only around a weapon switch or scope.)
+// analyzeShot fills the shot's speed, verdict (judgeShot: the game's record where there is one, else the speed rule)
+// and timing from the shooter's track. The timing judges each tick against the shot's own threshold: how long before
+// the shot the player had been under this weapon's line, or how long after it they got there. (The HUD uses each
+// tick's weapon, which differs only around a weapon switch or scope.)
 func analyzeShot(t *track, sh *shot, tm timing) {
 	sh.ticksAccurateBefore, sh.ticksUntilAccurate = unknownTicks, unknownTicks
 	i := t.at(sh.tick)
 	// A player who fires and dies on the same tick has no sample for it: use the tick before.
 	if i < 0 || sh.tick-t.samples[i].tick > 1 {
 		sh.hasSample = false
+		judgeShot(sh, tm)
 		return
 	}
 	sh.hasSample = true
@@ -261,6 +345,7 @@ func analyzeShot(t *track, sh *shot, tm timing) {
 	if t.contiguous(i) {
 		sh.borderline = t.samples[i-1].accurateWith(sh.threshold) != (sh.verdict == verdictAccurate)
 	}
+	judgeShot(sh, tm)
 	if sh.verdict == verdictAtLimit {
 		return // no timing, as on the HUD: neither accurate nor not
 	}
@@ -321,6 +406,7 @@ func assignBursts(shots []*shot, tracks []*track, tm timing) {
 			return i >= 0 && t.samples[i].tick == tick && t.samples[i].crouched
 		}
 		start := clock.shot(sh.tick, sh.weapon, sh.weaponMode, 1, 1/tm.tickRate, tm.fallbackBurstGap, crouched)
+		sh.previous = previous
 		if previous == nil || start != burstContinues {
 			burst++
 			sh.burst, sh.burstShot = burst, 1

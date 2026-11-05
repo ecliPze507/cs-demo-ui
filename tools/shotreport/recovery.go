@@ -12,6 +12,10 @@ import "math"
 // recoilIndexDecayPerSecond is kRecoilIndexDecayPerSecond in hud_recovery.cpp: 2 ln 10.
 const recoilIndexDecayPerSecond = 4.605170185988091
 
+// recoveredProgress: the ticks' shares of their recovery times have added up to one, give or take float rounding (as
+// hud_recovery.cpp compares).
+const recoveredProgress = 1 - 1e-9
+
 // weaponRecovery is HudWeaponRecovery: seconds, from the game's weapon data (m_flRecoveryTime*).
 type weaponRecovery struct {
 	stand, standFinal, crouch, crouchFinal     float64
@@ -102,7 +106,7 @@ func (c *recoveryClock) shot(tick int, w *weaponSpeed, weaponMode, shots int, ti
 			if g > delay {
 				index *= decay
 			}
-			if !recovered && progress >= 1-1e-9 {
+			if !recovered && progress >= recoveredProgress {
 				recovered = true
 			}
 			if recovered && g > delay {

@@ -18,6 +18,15 @@
 // Both also come for a click on an empty magazine (an AWP fired 14 ticks apart, 4 Nov 2026): "dry" is 1 when the
 // magazine was empty at the end of the tick before and still is at the end of this one, so no bullet left the gun.
 //
+// A third source, "fire_bullets", is the game's own record of each shot: the server's FireBullets temp entity
+// (CMsgTEFireBullets), one per trigger pull, on the tick it arrived with (the shot's tick), the shooter from its pawn
+// handle. It has the shots the other two miss (fired on the tick the shooter died, a Glock burst's second and third
+// bullets) and no dry clicks. Its rows carry what the comparison judges the shot by (fbHeader): the record's
+// inaccuracy, spread, recoil index and Extra (matchmaking demos: the movement and air terms, the aim punch), the
+// firing weapon's m_fAccuracyPenalty at the end of the tick before and of the shot's tick, the shooter's ground,
+// stance and scope of both ticks, and the pawn's aim punch fields. The record arrives ahead of the tick's entity
+// update, so what is read on arrival is the tick before's.
+//
 // -hurts writes every player_hurt game event: the server's own record of damage, with the tick it arrived on. The HUD
 // marks a hit where the pawn's m_flVelocityModifier drops ("velocity_modifier" in the main CSV); the events say what
 // caused each drop, from data the HUD doesn't read.
@@ -39,6 +48,7 @@ import (
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
 	common "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/common"
+	constants "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/constants"
 	events "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/events"
 	msg "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/msg"
 	option "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
@@ -109,6 +119,85 @@ func isGun(equipment common.EquipmentType) bool {
 	}
 }
 
+// shotsHeader is the -shots CSV's; fbHeader's columns are filled on "fire_bullets" rows only.
+var shotsHeader = []string{"tick", "steamid", "source", "weapon", "dry"}
+
+// fbHeader: the FireBullets record's own values (item_def to aim_punch_yaw; NaN-free, empty when the record has no
+// Extra), then the shooter's at the end of the tick before ("before") and of the shot's tick ("after"): the firing
+// weapon's m_fAccuracyPenalty, on the ground (m_hGroundEntity set), FL_DUCKING (m_fFlags); the pawn's m_bIsScoped and
+// the weapon's m_weaponMode on both ticks (a sniper rifle drops its scope on the tick it fires); the weapon's
+// m_flRecoilIndex of the tick before (the record's recoil_index is that, or one tick's decay later when the shot
+// tick's own recovery ran first, which still went by the tick before's index); the hit punch, m_pAimPunchServices.m_unpredictableBaseAngle and m_unpredictableBaseTick (counted at
+// twice the tick rate) of both ticks; the shot tick's m_predictableBaseTick and m_predictableBaseTickInterpAmount (the
+// shot writes that base half a tick after its attack time); "died": the pawn is dead at the end of the shot's tick;
+// "pawn" and "deaths": the shooter's pawn entity index and scoreboard deaths (m_pActionTrackingServices.m_iDeaths)
+// on the tick before, which tell one life from the next.
+var fbHeader = []string{"item_def", "fb_mode", "inaccuracy", "spread", "recoil_index", "has_extra", "inaccuracy_move",
+	"inaccuracy_air", "aim_punch_pitch", "aim_punch_yaw",
+	"penalty_before", "penalty_after", "on_ground_before", "on_ground_after", "ducking_before", "ducking_after",
+	"scoped_before", "weapon_mode_before", "recoil_index_before", "scoped_after", "weapon_mode_after",
+	"punch_before_pitch", "punch_before_yaw", "punch_before_roll", "punch_base_tick_before",
+	"punch_after_pitch", "punch_after_yaw", "punch_after_roll", "punch_base_tick_after",
+	"predictable_base_tick_after", "predictable_interp_after", "died", "pawn", "deaths"}
+
+// fireBulletsState is one tick's state of a FireBullets record's shooter, as fbHeader's "before" and "after" columns.
+type fireBulletsState struct {
+	penalty, onGround, ducking, scoped, weaponMode, recoilIndex string
+	punch                                                       [3]string
+	punchBaseTick                                               string
+}
+
+func readFireBulletsState(pawn, weapon *sendtables.Entity) fireBulletsState {
+	var s fireBulletsState
+	if weapon != nil {
+		s.penalty = propertyFloat32(weapon, "m_fAccuracyPenalty")
+		s.weaponMode = propertyText(weapon, "m_weaponMode")
+		s.recoilIndex = propertyFloat32(weapon, "m_flRecoilIndex")
+	}
+	if ground, ok := intValue(pawn, "m_hGroundEntity"); ok {
+		s.onGround = boolText(uint64(ground) != constants.InvalidEntityHandleSource2)
+	}
+	if flags, ok := intValue(pawn, "m_fFlags"); ok {
+		s.ducking = boolText(common.PlayerFlags(flags).Ducking())
+	}
+	if scoped, ok := intValue(pawn, "m_bIsScoped"); ok {
+		s.scoped = boolText(scoped != 0)
+	}
+	if angle, ok := pawn.PropertyValue("m_pAimPunchServices.m_unpredictableBaseAngle"); ok {
+		if v, isAngle := angle.Any.([3]float32); isAngle {
+			for i := range v {
+				s.punch[i] = float32Text(v[i])
+			}
+			s.punchBaseTick = propertyText(pawn, "m_pAimPunchServices.m_unpredictableBaseTick")
+		}
+	}
+	return s
+}
+
+// itemDefinition is an entity's item definition index, -1 unknown.
+func itemDefinition(entity *sendtables.Entity) int64 {
+	for _, name := range []string{"m_iItemDefinitionIndex", "m_AttributeManager.m_Item.m_iItemDefinitionIndex"} {
+		if def, ok := intValue(entity, name); ok {
+			return def
+		}
+	}
+	return -1
+}
+
+// firingWeapon is the shooter's weapon of the record's item definition: the active one (on every weapon-switch tick
+// in the corpus), else another he holds; nil if none.
+func firingWeapon(player *common.Player, def int64) *sendtables.Entity {
+	if active := player.ActiveWeapon(); active != nil && active.Entity != nil && itemDefinition(active.Entity) == def {
+		return active.Entity
+	}
+	for _, held := range player.Weapons() {
+		if held != nil && held.Entity != nil && itemDefinition(held.Entity) == def {
+			return held.Entity
+		}
+	}
+	return nil
+}
+
 // registerShots writes each gun shot to shots and returns the counts per source. A shot is written at the end of its
 // frame, once the magazine's new value is known.
 func registerShots(parser *demoinfocs.Parser, shots *csvFile, writeErr *error) map[string]int {
@@ -120,6 +209,18 @@ func registerShots(parser *demoinfocs.Parser, shots *csvFile, writeErr *error) m
 		weapon string
 	}
 	var pending []pendingShot
+	// FireBullets records of the current frame: read on arrival (the tick before), written at the frame's end.
+	type pendingFireBullets struct {
+		tick         int
+		player       *common.Player
+		pawn, weapon *sendtables.Entity
+		weaponName   string
+		record       []string // fbHeader from item_def to aim_punch_yaw
+		before       fireBulletsState
+		life         []string // pawn, deaths
+	}
+	var pendingFB []pendingFireBullets
+	noFireBullets := make([]string, len(fbHeader))
 	// Each player's active weapon's magazine at the end of the previous frame, by Steam ID.
 	lastClip := map[uint64]int{}
 	clipOf := func(player *common.Player) (int, bool) {
@@ -146,19 +247,57 @@ func registerShots(parser *demoinfocs.Parser, shots *csvFile, writeErr *error) m
 			if seen && ok && before == 0 && now == 0 {
 				dry = "1"
 			}
-			*writeErr = shots.Write([]string{
+			*writeErr = shots.Write(append([]string{
 				strconv.Itoa(shot.tick),
 				strconv.FormatUint(shot.player.SteamID64, 10),
 				shot.source,
 				shot.weapon,
 				dry,
-			})
+			}, noFireBullets...))
 			counts[shot.source]++
 			if dry == "1" {
 				counts[shot.source+" dry"]++
 			}
 		}
 		pending = pending[:0]
+
+		entities := parser.GameState().Entities()
+		for _, shot := range pendingFB {
+			if *writeErr != nil {
+				return
+			}
+			var after fireBulletsState
+			predictableTick, predictableInterp, died := "", "", ""
+			if entities[shot.pawn.ID()] == shot.pawn {
+				weapon := shot.weapon
+				if weapon != nil && entities[weapon.ID()] != weapon {
+					weapon = nil
+				}
+				after = readFireBulletsState(shot.pawn, weapon)
+				predictableTick = propertyText(shot.pawn, "m_pAimPunchServices.m_predictableBaseTick")
+				predictableInterp = propertyFloat32(shot.pawn, "m_pAimPunchServices.m_predictableBaseTickInterpAmount")
+				lifeState, okLife := intValue(shot.pawn, "m_lifeState")
+				health, okHealth := intValue(shot.pawn, "m_iHealth")
+				died = boolText((okLife && lifeState != 0) || (okHealth && health <= 0))
+			}
+			b := shot.before
+			row := []string{strconv.Itoa(shot.tick), strconv.FormatUint(shot.player.SteamID64, 10), "fire_bullets",
+				shot.weaponName, "0"}
+			row = append(row, shot.record...)
+			row = append(row, b.penalty, after.penalty, b.onGround, after.onGround, b.ducking, after.ducking, b.scoped,
+				b.weaponMode, b.recoilIndex, after.scoped, after.weaponMode)
+			row = append(row, b.punch[:]...)
+			row = append(row, b.punchBaseTick)
+			row = append(row, after.punch[:]...)
+			row = append(row, after.punchBaseTick, predictableTick, predictableInterp, died)
+			row = append(row, shot.life...)
+			*writeErr = shots.Write(row)
+			counts["fire_bullets"]++
+			if died == "1" {
+				counts["fire_bullets died"]++
+			}
+		}
+		pendingFB = pendingFB[:0]
 		for _, player := range parser.GameState().Participants().Playing() {
 			if clip, ok := clipOf(player); ok {
 				lastClip[player.SteamID64] = clip
@@ -195,6 +334,45 @@ func registerShots(parser *demoinfocs.Parser, shots *csvFile, writeErr *error) m
 			player = parser.GameState().Participants().FindByPawnHandle(uint64(e.Data["userid_pawn"].GetValLong()))
 		}
 		write(player, "game_event", weapon)
+	})
+
+	parser.RegisterNetMessageHandler(func(m *msg.CMsgTEFireBullets) {
+		if *writeErr != nil {
+			return
+		}
+		def := int64(m.GetItemDefIndex())
+		equipment := common.EquipmentIndexMapping[uint64(def)]
+		// Only guns send one; a definition the parser doesn't know counts, so a newer gun isn't lost.
+		if !isGun(equipment) && equipment.Class() != common.EqClassUnknown {
+			counts["fire_bullets not a gun"]++
+			return
+		}
+		player := parser.GameState().Participants().FindByPawnHandle(uint64(m.GetPlayer()))
+		pawn := player.PlayerPawnEntity()
+		if player == nil || player.SteamID64 == 0 || pawn == nil {
+			counts["fire_bullets without a shooter"]++
+			return
+		}
+		record := []string{strconv.FormatInt(def, 10), strconv.Itoa(int(m.GetMode())), float32Text(m.GetInaccuracy()),
+			float32Text(m.GetSpread()), float32Text(m.GetRecoilIndex())}
+		if extra := m.GetExtra(); extra != nil {
+			punch := extra.GetAimPunch()
+			record = append(record, "1", float32Text(extra.GetInaccuracyMove()), float32Text(extra.GetInaccuracyAir()),
+				float32Text(punch.GetX()), float32Text(punch.GetY()))
+		} else {
+			record = append(record, "0", "", "", "", "")
+		}
+		weapon := firingWeapon(player, def)
+		if weapon == nil {
+			counts["fire_bullets without the weapon"]++
+		}
+		deaths := ""
+		if n, ok := intValue(player.Entity, "m_pActionTrackingServices.m_iDeaths"); ok {
+			deaths = strconv.FormatInt(n, 10)
+		}
+		pendingFB = append(pendingFB, pendingFireBullets{tick: parser.GameState().IngameTick(), player: player,
+			pawn: pawn, weapon: weapon, weaponName: equipment.String(), record: record,
+			before: readFireBulletsState(pawn, weapon), life: []string{strconv.Itoa(pawn.ID()), deaths}})
 	})
 	return counts
 }
@@ -248,7 +426,7 @@ func run(demoPath, outPath, commandsPath, shotsPath, roundsPath, hurtsPath strin
 
 	var shotCounts map[string]int
 	if shotsPath != "" {
-		shots, createErr := createCSV(shotsPath, []string{"tick", "steamid", "source", "weapon", "dry"})
+		shots, createErr := createCSV(shotsPath, append(append([]string{}, shotsHeader...), fbHeader...))
 		if createErr != nil {
 			return createErr
 		}
@@ -357,9 +535,16 @@ func run(demoPath, outPath, commandsPath, shotsPath, roundsPath, hurtsPath strin
 		fmt.Printf(", %d user commands", commandRows)
 	}
 	if shotsPath != "" {
-		fmt.Printf(", %d gun shots from m_fLastShotTime, %d weapon_fire game events (%d and %d on an empty magazine)",
+		fmt.Printf(", %d gun shots from m_fLastShotTime, %d weapon_fire game events (%d and %d on an empty magazine), "+
+			"%d FireBullets records (%d on the tick the shooter died)",
 			shotCounts["last_shot_time"], shotCounts["game_event"], shotCounts["last_shot_time dry"],
-			shotCounts["game_event dry"])
+			shotCounts["game_event dry"], shotCounts["fire_bullets"], shotCounts["fire_bullets died"])
+		for _, kind := range []string{"fire_bullets not a gun", "fire_bullets without a shooter",
+			"fire_bullets without the weapon"} {
+			if shotCounts[kind] > 0 {
+				fmt.Printf(", %s: %d", kind, shotCounts[kind])
+			}
+		}
 	}
 	if roundsPath != "" {
 		fmt.Printf(", %d round starts", roundRows)
@@ -466,6 +651,58 @@ func propertyTextPrecise(entity *sendtables.Entity, name string) string {
 	}
 	if v, isFloat := value.Any.(float32); isFloat {
 		return strconv.FormatFloat(float64(v), 'f', 6, 64)
+	}
+	return propertyText(entity, name)
+}
+
+// intValue reads an integer or boolean property, whatever its decoded type.
+func intValue(entity *sendtables.Entity, name string) (int64, bool) {
+	if entity == nil {
+		return 0, false
+	}
+	value, ok := entity.PropertyValue(name)
+	if !ok || value.Any == nil {
+		return 0, false
+	}
+	switch v := value.Any.(type) {
+	case int8:
+		return int64(v), true
+	case int16:
+		return int64(v), true
+	case int32:
+		return int64(v), true
+	case int64:
+		return v, true
+	case uint8:
+		return int64(v), true
+	case uint16:
+		return int64(v), true
+	case uint32:
+		return int64(v), true
+	case uint64:
+		return int64(v), true
+	case bool:
+		if v {
+			return 1, true
+		}
+		return 0, true
+	}
+	return 0, false
+}
+
+// float32Text is the shortest text that reads back as the same float32.
+func float32Text(v float32) string {
+	return strconv.FormatFloat(float64(v), 'g', -1, 32)
+}
+
+// propertyFloat32 is a float32 property at full precision, empty when the entity doesn't have it.
+func propertyFloat32(entity *sendtables.Entity, name string) string {
+	value, ok := entity.PropertyValue(name)
+	if !ok || value.Any == nil {
+		return ""
+	}
+	if v, isFloat := value.Any.(float32); isFloat {
+		return float32Text(v)
 	}
 	return propertyText(entity, name)
 }

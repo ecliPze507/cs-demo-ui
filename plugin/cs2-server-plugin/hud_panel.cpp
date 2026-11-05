@@ -102,6 +102,7 @@ static HudRgba VerdictColor(HudShotVerdict verdict) {
         case HudShotVerdict::Accurate:
             return HudZoneColor(0.f);
         case HudShotVerdict::Moving:
+        case HudShotVerdict::Recovering:  // a fresh penalty: inaccurate, like a shot on the move
             return HudZoneColor(0.5f);
         case HudShotVerdict::Unknown:
             return kHudNeutralColor;
@@ -212,11 +213,11 @@ static void AreaQuad(ImDrawList* drawList, ImVec2 left, ImVec2 right, float bott
 enum class Icon { Check, Cross, Up, Dash, Equal };
 
 static Icon IconFor(HudShotVerdict verdict) {
-    return verdict == HudShotVerdict::Accurate     ? Icon::Check
-           : verdict == HudShotVerdict::Moving     ? Icon::Cross
-           : verdict == HudShotVerdict::Unknown    ? Icon::Dash
-           : verdict == HudShotVerdict::Borderline ? Icon::Equal
-                                                   : Icon::Up;
+    return verdict == HudShotVerdict::Accurate                                          ? Icon::Check
+           : verdict == HudShotVerdict::Moving || verdict == HudShotVerdict::Recovering ? Icon::Cross
+           : verdict == HudShotVerdict::Unknown                                         ? Icon::Dash
+           : verdict == HudShotVerdict::Borderline                                      ? Icon::Equal
+                                                                                        : Icon::Up;
 }
 
 static void DrawIcon(ImDrawList* drawList, Icon icon, ImVec2 c, float r, ImU32 color, float thickness) {
@@ -321,6 +322,8 @@ static const char* VerdictWord(HudShotVerdict verdict) {
             return "UNKNOWN";
         case HudShotVerdict::Borderline:
             return "AT LIMIT";
+        case HudShotVerdict::Recovering:
+            return "RECOVERING";
         default:
             return "IN AIR";
     }
@@ -331,6 +334,10 @@ static const char* VerdictWord(HudShotVerdict verdict) {
 static int AccurateTickOf(const HudShotSummary& shot) {
     if (shot.verdict == HudShotVerdict::Accurate) {
         return shot.ticksAccurateBefore >= 0 ? shot.tick - shot.ticksAccurateBefore : -1;
+    }
+    // Recovering: the band runs from what put the fresh penalty on the gun (a landing, a draw, a scope) to the shot.
+    if (shot.verdict == HudShotVerdict::Recovering) {
+        return shot.freshTicks >= 0 ? shot.tick - shot.freshTicks : -1;
     }
     return shot.ticksUntilAccurate > 0 ? shot.tick + shot.ticksUntilAccurate : -1;
 }
@@ -807,8 +814,10 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         // (UX pass, 5 Nov 2026). Before, the live word at the top was the panel's loudest verdict and the shot's sat
         // here in small white type, so the eye met "ACCURATE" right after a missed shot. When the timing says the
         // verdict itself ("stopped 31 ms before", "94 ms too early", "no stop within 0.5 s") the word goes; in the air
-        // it stays, as "too early" alone reads like a counter-strafe.
-        bool isWordShown = !hasTiming || shot.verdict == HudShotVerdict::InAir;
+        // it stays, as "too early" alone reads like a counter-strafe; recovering too, as "landed 47 ms before" alone
+        // doesn't say the shot was off.
+        bool isWordShown =
+            !hasTiming || shot.verdict == HudShotVerdict::InAir || shot.verdict == HudShotVerdict::Recovering;
         float right = g.X(g.p.right);
         float baseline = top + 17.f * s;
         float textLeft = right;
@@ -847,8 +856,18 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         // A tick the game never read: the speed is the reading after the shot.
         snprintf(details, sizeof(details), "%s%d u/s  \xC2\xB7  %s  \xC2\xB7  %s", shot.isTickRead ? "" : "~",
                  HudShownUnits(shot.speed), burst, ago);
-        DrawLabel(drawList, {HudSemiBoldFont(), 12.5f * s, 0.3f * s, true}, right, top + 34.f * s,
-                  Col(kInk, kMuted * alpha), details, Align::Right, s);
+        TextStyle detailsStyle = {HudSemiBoldFont(), 12.5f * s, 0.3f * s, true};
+        float detailsRight = right;
+        // Rule P (hud_game_shot.h): the hit punch moved the bullet out of the gun's spread cone. Last on the line, in
+        // the hit's pink, as "tagged".
+        if (shot.isPunched) {
+            char punched[40];
+            snprintf(punched, sizeof(punched), "  \xC2\xB7  punched %.1f\xC2\xB0", shot.punchDegrees);
+            detailsRight -= DrawLabel(drawList, detailsStyle, right, top + 34.f * s, Col(kHudHitColor, alpha), punched,
+                                      Align::Right, s);
+        }
+        DrawLabel(drawList, detailsStyle, detailsRight, top + 34.f * s, Col(kInk, kMuted * alpha), details,
+                  Align::Right, s);
     } else if (frame.showsThreshold || frame.areShotsOff) {
         // Shots that can't be read (hud_fields.h) aren't "not yet".
         DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 0.3f * s, true}, g.X(g.p.right), top + 17.f * s,

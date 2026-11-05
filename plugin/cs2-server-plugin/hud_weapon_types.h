@@ -28,8 +28,18 @@ struct HudWeaponRecovery {
     uint8_t transitionEndBullet;
 };
 
-// A weapon from the game's weapon data: max speed (m_flMaxSpeed) per weapon mode, 0 unscoped, 1 scoped; recovery; and
-// cycle (m_flCycleTime), the seconds between shots, per weapon mode.
+// The gun's inaccuracy from the game's weapon data, per weapon mode (0 primary, 1 secondary): the floor its firing
+// penalty (m_fAccuracyPenalty) falls to standing and crouched (m_flInaccuracyStand, m_flInaccuracyCrouch), and what
+// one shot adds to it (m_flInaccuracyFire). Used to tell whether the gun had recovered when a burst began
+// (hud_game_shot.h).
+struct HudWeaponInaccuracy {
+    float stand[2];
+    float crouch[2];
+    float fire[2];
+};
+
+// A weapon from the game's weapon data: max speed (m_flMaxSpeed) per weapon mode, 0 unscoped, 1 scoped; recovery;
+// cycle (m_flCycleTime), the seconds between shots, per weapon mode; and inaccuracy.
 struct HudWeaponSpeed {
     uint16_t itemDefinitionIndex;
     const char* className;
@@ -38,4 +48,5 @@ struct HudWeaponSpeed {
     HudWeaponCategory category;
     HudWeaponRecovery recovery;
     float cycle[2];
+    HudWeaponInaccuracy inaccuracy;
 };

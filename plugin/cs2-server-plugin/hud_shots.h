@@ -78,16 +78,11 @@ class HudShotDetector {
     void NoteCounted(uint32_t weapon, float lastShotTime);
 };
 
-enum class HudShotVerdict : uint8_t {
-    Accurate,    // on the ground, under the weapon's accuracy threshold (HudSpeedAccuracyFor)
-    Moving,      // on the ground, over it
-    InAir,       // airborne: inaccurate whatever the speed
-    Unknown,     // the ground state couldn't be read: neither accurate nor not (measurement spec G5)
-    Borderline,  // on the ground, too close to the threshold to tell (finding 33): neither accurate nor not
-};
+// HudShotVerdict is in hud_game_shot.h, with the rules that judge a shot by the game's own record of it.
 
-// isOnGround: 1 on the ground, 0 in the air, -1 unknown.
+// The speed rule: isOnGround 1 on the ground, 0 in the air, -1 unknown.
 HudShotVerdict HudShotVerdictFor(float speed, float threshold, int isOnGround);
+// "accurate", "moving", "in_air", "unknown", "borderline", "recovering", for the logs.
 const char* HudShotVerdictName(HudShotVerdict verdict);
 
 // A burst is shots fired before the gun recovered from the one before (hud_recovery.h); the panel describes its first
@@ -135,6 +130,28 @@ struct HudShotSummary {
     // after a switch to a gun whose scope doesn't matter (in game, 5 Nov 2026: an AWP shot then a knife read "ground
     // state unknown").
     bool isLimitUnknown = false;
+    // The game's own record of the shot decided the verdict (Rule V, hud_game_shot.h): no AT LIMIT then.
+    bool isFromRecord = false;
+    // Recovering (Rule F): what put the fresh penalty on it, and how many ticks before the shot. "landed 47 ms before".
+    HudFreshCause freshCause = HudFreshCause::None;
+    int freshTicks = -1;
+    // Rule P: the hit punch moved the bullet this far (degrees), out of the spread cone when isPunched.
+    bool hasPunch = false;
+    bool isPunched = false;
+    float punchDegrees = 0.f;
+    float coneDegrees = 0.f;
+};
+
+// The last shots the tracker took, as it judged them (the first-shot tally and the logs take them from here).
+struct HudAddedShot {
+    int tick = -1;
+    HudShotVerdict verdict = HudShotVerdict::Accurate;
+    bool isFromRecord = false;  // Rule V decided it ("fb"), else the speed rule ("speed")
+    HudFreshCause freshCause = HudFreshCause::None;
+    int freshTicks = -1;
+    bool hasPunch = false;
+    bool isPunched = false;
+    float punchDegrees = 0.f;
 };
 
 // The limit a shot is judged by: the weapon's on the tick before the shot, as it was fired. A sniper rifle drops its
@@ -253,6 +270,9 @@ struct HudRecoveryInput {
     uint16_t itemDef = 0;    // the gun's item definition index; 0, or one not in the table: the fallback rule
     int8_t weaponMode = 0;   // m_weaponMode, for the gun's cycle
     int8_t isCrouched = -1;  // the pawn's FL_DUCKING: 1, 0, -1 unknown (counted as standing)
+    // The weapon held on the tick itself and its mode index, for Rule F's events (HudTickState): -1 not known.
+    uint16_t heldItemDef = 0;
+    int8_t heldModeIndex = -1;
 };
 
 // Follows the spectated player tick by tick: the markers for the graph and the summary for the shot row.
@@ -266,13 +286,16 @@ class HudShotTracker {
     // The same, with the shots judged by shotLimit instead of this tick's threshold. isHit: the player was hit on this
     // tick (HudHitDetector); an accurate stretch that starts on it is the hit's (HudShotSummary::isStopFromHit).
     // recovery: the gun and stance for the burst rule; without it (itemDef 0) shots 250 ms apart are a new burst.
+    // game: the shots' Rule V and P answer (hud_game_shot.h); its verdict, when the record decided it, replaces the
+    // speed rule's, and a burst's first shot gets Rule F (RECOVERING).
     void Update(int tick, float speed, float threshold, bool hasThreshold, int isOnGround, int shots,
-                HudShotLimit shotLimit, bool isHit = false, HudRecoveryInput recovery = {});
+                HudShotLimit shotLimit, bool isHit = false, HudRecoveryInput recovery = {},
+                const HudShotGame* game = nullptr);
     // A shot whose tick and verdict were worked out from the readings around it (HudShotVerdictBetween). isTickRead
     // false: the game never read its tick, so its timing isn't known; speed is the reading after it. itemDef and
     // weaponMode: the gun that fired (HudRecoveryInput).
     void AddShot(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead,
-                 uint16_t itemDef = 0, int weaponMode = 0);
+                 uint16_t itemDef = 0, int weaponMode = 0, const HudShotGame* game = nullptr);
     // The tick length the burst rule counts recovery in (the demo's); 1/64 s until set.
     void SetTickInterval(float tickInterval) { tickInterval_ = tickInterval; }
     // The game skipped ticks since the last Update: an accurate stretch's start, and a stop after a shot, are no
@@ -284,6 +307,8 @@ class HudShotTracker {
     const HudShotSummary& Summary() const { return summary_; }
     // Whether the last shots added started a burst, as the burst rule had it (Unknown: the first since Clear).
     HudBurstStart LastShotStart() const { return lastShotStart_; }
+    // The last shots added, with their verdict as judged (RECOVERING included).
+    const HudAddedShot& LastAdded() const { return lastAdded_; }
     int MarkerCount() const { return markerCount_; }
     // 0 is the oldest kept marker.
     const HudShotMarker& Marker(int i) const;
@@ -305,6 +330,7 @@ class HudShotTracker {
     float tickInterval_ = 1.f / 64.f;
     HudRecoveryClock recovery_;  // the burst rule
     HudBurstStart lastShotStart_ = HudBurstStart::Unknown;
+    HudAddedShot lastAdded_;
     // The first tick of the current accurate stretch; -1 while not accurate. isAccurateSinceKnown is false when the
     // stretch began before tracking did.
     int accurateSinceTick_ = -1;
@@ -312,7 +338,7 @@ class HudShotTracker {
     bool isAccurateSinceHit_ = false;  // the stretch began on a tick the player was hit
     bool wasGroundUnknown_ = false;    // the previous tick's ground state wasn't known, or ticks were skipped
     void AddShots(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead,
-                  bool isLimitUnknown, uint16_t itemDef, int weaponMode);
+                  bool isLimitUnknown, uint16_t itemDef, int weaponMode, const HudShotGame* game);
 };
 
 // The burst a jump to the shot on this tick landed on (◁ ▷ or a marker click, hud_shot_index.h), for the shot row while
@@ -324,6 +350,7 @@ constexpr int kHudLandedSlackTicks = 2;
 const HudShotSummary* HudLandedBurst(const HudShotTracker& tracker, int landedShotTick);
 
 // The shot row's timing text, e.g. "stopped 47 ms before", "tagged 47 ms before" (the stop was a hit's), "31 ms too
-// early", "no stop within 0.5 s". Empty while it isn't known yet, or when it can't be (accurate since before tracking
+// early", "no stop within 0.5 s"; recovering, what put the fresh penalty on it: "landed 47 ms before", "drew 31 ms
+// before", "scoped just before". Empty while it isn't known yet, or when it can't be (accurate since before tracking
 // started).
 void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char* out, size_t size);

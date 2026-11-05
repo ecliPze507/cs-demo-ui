@@ -191,11 +191,14 @@ TEST_CASE("launcher summary: the panel's verdicts counted, warmup left out, how 
     bursts.push_back(Burst(HudShotVerdict::Moving, kHudTimingPending, HudMoveKeys::Gliding));
     bursts.push_back(Burst(HudShotVerdict::InAir, kHudKeptMoving));
     bursts.push_back(Burst(HudShotVerdict::Borderline, kHudTimingUnknown));
+    bursts.push_back(Burst(HudShotVerdict::Recovering, kHudTimingUnknown));            // a fresh penalty: not accurate
     bursts.push_back(Burst(HudShotVerdict::Moving, 30, HudMoveKeys::Holding, false));  // warmup
 
     DemoSummary s = SummarizeBursts(bursts, 1.f / 64.f);
-    CHECK(s.firstShots == 13);
+    CHECK(s.firstShots == 14);
     CHECK(s.accurate == 6);
+    CHECK(s.recovering == 1);
+    CHECK(s.unknown == 0);
     CHECK(s.tagged == 1);
     CHECK(s.tooEarly == 3);
     CHECK(s.medianTooEarlyMs == 63);
@@ -211,8 +214,9 @@ TEST_CASE("launcher summary: the panel's verdicts counted, warmup left out, how 
     std::vector<std::string> lines = FormatSummary(s);
     REQUIRE(lines.size() == 3);
     CHECK(lines[1] ==
-          "  13 first shots: 6 accurate (46%), 1 of them tagged, 3 too early (median 63 ms), 1 kept "
-          "moving, 1 in the air, 1 at the limit, 1 moving with no stop seen");
+          "  14 first shots: 6 accurate (43%), 1 of them tagged, 3 too early (median 63 ms), 1 kept "
+          "moving, 1 in the air, 1 still recovering from a landing, draw or scope, 1 at the limit, 1 moving with no "
+          "stop seen");
     CHECK(lines[2] ==
           "  One thing to practise: 3 of your 5 moving first shots went mid counter-strafe, a median 63 "
           "ms too early. Wait a moment longer before you fire.");

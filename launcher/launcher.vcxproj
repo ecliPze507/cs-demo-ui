@@ -99,6 +99,7 @@
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_history_file.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_history_store.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_recovery.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_game_shot.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_shots.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_weapon.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_model.cpp" />

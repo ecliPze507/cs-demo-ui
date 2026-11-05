@@ -99,7 +99,8 @@ static bool OpenFile() {
         "shows_threshold,above_threshold,accuracy_penalty,velocity_modifier,buttons,network_position,buttons_valid,"
         "demo_predict,keys_tick,on_ground,shots,shot_verdict,burst_tick,burst_verdict,timing_ticks,timing_text,"
         "live_state,distance_text,round,round_accurate,round_total,demo_accurate,demo_total,partial_round,warmup,"
-        "shot_threshold,shot_ticks,is_hit,burst_by_hit,modifier_tick\n",
+        "shot_threshold,shot_ticks,is_hit,burst_by_hit,modifier_tick,shot_cause,shot_cause_ms,shot_punch_deg,"
+        "shot_punched,shot_source\n",
         file);
     Log("HUD CSV: writing %s", kCsvFileName);
     return true;
@@ -182,9 +183,11 @@ void HudCsvWriteRow(const HudSnapshot& s) {
         fputs(",", file);
     }
     fprintf(file, ",%d,%d,%d", s.keysTick, s.isOnGround, shots);
-    // The panel's verdict for those shots, by the limit they were fired with (the tick before's), for guns only.
+    // The panel's verdict for those shots, for guns only: as the shot row judged them (the game's record, or the speed
+    // rule by the limit they were fired with, the tick before's).
     const char* verdict =
-        shots > 0 && s.shotLimit.hasThreshold
+        s.hasShotAdded ? HudShotVerdictName(s.shotAdded.verdict)
+        : shots > 0 && s.shotLimit.hasThreshold
             ? HudShotVerdictName(HudShotVerdictFor(s.velocity.speed, s.shotLimit.threshold, s.isOnGround))
             : "";
     fprintf(file, ",%s", verdict);
@@ -200,7 +203,27 @@ void HudCsvWriteRow(const HudSnapshot& s) {
     fprintf(file, ",%s%s", unwrittenShotList, s.shotList);
     // A hit on this tick (the velocity modifier dropped, hud_hits.h), and whether the shot row's stop was one.
     // And the tick of the modifier reading's own state (hud_hits.h): TrueView hands some over ahead of the tick shown.
-    fprintf(file, ",%d,%d,%d\n", s.isHit, s.isBurstStopFromHit, s.velocityModifierTick);
+    fprintf(file, ",%d,%d,%d", s.isHit, s.isBurstStopFromHit, s.velocityModifierTick);
+    // Those shots by the game's own record (hud_game_shot.h): a recovering shot's cause and how long before it (ms),
+    // the hit punch's offset in degrees and whether it left the spread cone, and what decided the verdict (fb or
+    // speed). Empty without shots on the row.
+    if (s.hasShotAdded) {
+        const HudAddedShot& added = s.shotAdded;
+        fprintf(file, ",%s", HudFreshCauseName(added.freshCause));
+        if (s.shotCauseMs >= 0) {
+            fprintf(file, ",%d", s.shotCauseMs);
+        } else {
+            fputs(",", file);
+        }
+        if (added.hasPunch) {
+            fprintf(file, ",%.4f,%d", added.punchDegrees, added.isPunched);
+        } else {
+            fputs(",,", file);
+        }
+        fprintf(file, ",%s\n", added.isFromRecord ? "fb" : "speed");
+    } else {
+        fputs(",,,,,\n", file);
+    }
     unwrittenShotList[0] = '\0';
 
     if (++rowsSinceFlush >= kFlushEveryRows) {
@@ -250,7 +273,7 @@ void HudCsvWriteShotRow(const HudShotRow& row) {
         }
         fputs(
             "demo_tick,steamid,round,shots,speed,threshold,on_ground,verdict,source,record,last_shot_time,sim_time,"
-            "tick_read\n",
+            "tick_read,verdict_source,cause,facts\n",
             shotsFile);
         Log("HUD CSV: writing %s", kShotsFileName);
     }
@@ -259,7 +282,8 @@ void HudCsvWriteShotRow(const HudShotRow& row) {
     fprintf(shotsFile, ",%.4f,%d,%s,%s,%s", row.threshold, row.isOnGround, row.verdict, row.source, row.record);
     WriteOptionalFloatTo(shotsFile, row.lastShotTime >= 0.f, row.lastShotTime);
     WriteOptionalFloatTo(shotsFile, row.simulationTime >= 0.f, row.simulationTime);
-    fprintf(shotsFile, ",%d\n", row.isTickRead);
+    fprintf(shotsFile, ",%d,%s,%s,%s\n", row.isTickRead, row.verdictSource != nullptr ? row.verdictSource : "",
+            row.cause != nullptr ? row.cause : "", row.facts != nullptr ? row.facts : "");
     fflush(shotsFile);
 }
 

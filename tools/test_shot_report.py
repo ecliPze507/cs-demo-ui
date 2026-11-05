@@ -9,10 +9,10 @@ ME, YOU = "76561198000000001", "76561198000000002"
 
 
 def burst(group="G", steamid=ME, verdict="accurate", borderline="0", band="under_line", hit="0", category="rifle",
-          early="", kept="0"):
+          early="", kept="0", source="speed", punched=""):
     return {"group": group, "steamid": steamid, "name": "me" if steamid == ME else "you", "verdict": verdict,
             "borderline": borderline, "band": band, "hit": hit, "category": category, "ms_too_early": early,
-            "kept_moving": kept}
+            "kept_moving": kept, "verdict_source": source, "punched": punched}
 
 
 def duel(group="G", a=ME, b=YOU, a_state=("accurate", "0", "under_line"), b_state=("accurate", "0", "under_line"),
@@ -39,6 +39,16 @@ class States(unittest.TestCase):
         self.assertEqual(shot_report.shot_state("at_limit", "0", "at_limit"), "at_limit")
         self.assertEqual(shot_report.shot_state("at_limit", "1", "at_limit"), "at_limit")
         self.assertIsNone(shot_report.shot_state("", "0", ""))
+
+    def test_game_record_states(self):
+        # The game's record settles the side: no borderline for a shot it judged.
+        self.assertEqual(shot_report.shot_state("accurate", "1", "under_line", "fb"), "accurate")
+        self.assertEqual(shot_report.shot_state("moving", "1", "to_walk", "fb"), "to_walk")
+        self.assertEqual(shot_report.shot_state("accurate", "1", "under_line", "speed"), "borderline")
+        # Recovering: under the line, a fresh penalty still on the gun.
+        self.assertEqual(shot_report.shot_state("recovering", "0", "under_line", "fb"), "recovering")
+        self.assertEqual(shot_report.shot_state("recovering", "1", "under_line", "speed"), "recovering")
+        self.assertNotIn("recovering", shot_report.OVER)
 
     def test_bins(self):
         self.assertEqual(shot_report.bin_label(15.6, shot_report.EARLY_BINS), "1 tick")
@@ -118,6 +128,28 @@ class Aggregate(unittest.TestCase):
         self.assertEqual(players[ME]["focus"], "Me")
         self.assertEqual(players[ME]["duels"], 5)
         self.assertAlmostEqual(players[ME]["duel_win"], 2 / 5)
+
+    def test_recovering_and_punched(self):
+        bursts = [
+            burst(source="fb", punched="1"),
+            burst(source="fb", punched="0"),
+            burst(source="fb", borderline="1"),  # the record decided: accurate, not borderline
+            burst(verdict="recovering", source="fb", hit="1"),
+            burst(verdict="moving", band="fast", source="fb", punched="1"),
+            burst(verdict="at_limit", band="at_limit"),  # no record: left out of the accuracy
+        ]
+        g = next(r for r in shot_report.aggregate(bursts, [], ["G"], [])["rifle"]["rows"] if r["label"] == "G")
+        self.assertEqual(g["states"]["accurate"]["n"], 3)
+        self.assertEqual(g["states"]["recovering"]["n"], 1)
+        self.assertEqual(g["states"]["borderline"]["n"], 0)
+        # Recovering counts against accuracy like moving; at the limit is left out.
+        self.assertEqual(g["accuracy"], {"value": 0.6, "n": 5})
+        self.assertAlmostEqual(g["over_share"], round(1 / 6, 4))
+        self.assertAlmostEqual(g["recovering_share"], round(1 / 6, 4))
+        self.assertEqual(g["hit_rate"]["recovering"], {"value": 1.0, "n": 1})
+        # Punched: of the accurate first shots only.
+        self.assertEqual(g["punched"], {"n": 1, "of": 3, "share": round(1 / 3, 4)})
+        self.assertIn("recovering", g["open_win"])
 
     def test_render_keeps_the_json_inside_its_script(self):
         page = shot_report.render("<title>{{TITLE}}</title><script>{{DATA}}</script>",

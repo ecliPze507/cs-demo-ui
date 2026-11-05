@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include "hud_panel_model.h"
@@ -66,6 +67,11 @@ struct HudSnapshot {
     HudRecoveryInput shotRecovery;
     uint16_t weaponItemDef = 0;  // the item definition index of the weapon's table row, 0 none: the burst rule's gun
     char shotList[128] = {};     // the shots the panel took this frame, "tick:verdict " each, for the logs (G15)
+    // The shots the shot row took on this frame's tick, as it judged them (hud_game_shot.h): the verdict, whether the
+    // game's record decided it, a recovering shot's cause, the punch mark.
+    bool hasShotAdded = false;
+    HudAddedShot shotAdded;
+    int shotCauseMs = -1;
 
     // What the panel shows after this frame, for the logs (filled by the panel update, measurement spec G3, G4).
     int burstTick = -1;  // the shot row's shot, the latest burst's first; -1 none
@@ -91,6 +97,10 @@ void HudOnFrameStart();
 // Game thread, after FRAME_NET_UPDATE_POSTDATAUPDATE_END: notes the spectated player's weapon, ground state and shots
 // as the demo sent them, before TrueView's prediction can change them (see hud_state.cpp).
 void HudOnNetworkUpdate();
+
+// Game thread, where the engine unserializes a demo's messages (net_messages.cpp): a CMsgTEFireBullets, as its protobuf
+// bytes (hud_fire_bullets.h), kept for joining to the shot it records.
+void HudOnFireBulletsMessage(const uint8_t* bytes, size_t size);
 
 const HudSnapshot& GetHudSnapshot();
 

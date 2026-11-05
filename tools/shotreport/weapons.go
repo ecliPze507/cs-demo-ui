@@ -71,7 +71,14 @@ func (c weaponCategory) isGun() bool {
 	}
 }
 
-// weaponSpeed is a row of the game's weapon data: max speeds, recovery (recovery.go) and cycle per weapon mode.
+// weaponInaccuracy is HudWeaponInaccuracy: per weapon mode, the floor the firing penalty falls to standing and
+// crouched (m_flInaccuracyStand, m_flInaccuracyCrouch), and what one shot adds (m_flInaccuracyFire).
+type weaponInaccuracy struct {
+	stand, crouch, fire [2]float64
+}
+
+// weaponSpeed is a row of the game's weapon data: max speeds, recovery (recovery.go), cycle and inaccuracy per weapon
+// mode.
 type weaponSpeed struct {
 	itemDefinitionIndex int
 	className           string
@@ -80,6 +87,7 @@ type weaponSpeed struct {
 	category            weaponCategory
 	recovery            weaponRecovery
 	cycle               [2]float64
+	inaccuracy          weaponInaccuracy
 }
 
 // findWeapon looks a weapon up by item definition index; nil when the table doesn't have it.
@@ -103,6 +111,46 @@ func (w *weaponSpeed) maxSpeed(hasWeaponMode bool, weaponMode int, isScoped bool
 		return w.maxSpeedScoped, true
 	}
 	return w.maxSpeedUnscoped, false
+}
+
+// eliteItemDefinitionIndex is the Dual Berettas: their FireBullets mode is the hand that fired, and their inaccuracy
+// always uses the first mode's row.
+const eliteItemDefinitionIndex = 2
+
+// modeIndex is the weapon mode the limit and the inaccuracy table use, 0 or 1, by maxSpeed's rule (the HUD's
+// SelectHudWeaponModeIndex); 0 for the Dual Berettas.
+func (w *weaponSpeed) modeIndex(hasWeaponMode bool, weaponMode int, isScoped bool) int {
+	if w.itemDefinitionIndex == eliteItemDefinitionIndex {
+		return 0
+	}
+	if hasWeaponMode && weaponMode == 1 {
+		return 1
+	}
+	if w.maxSpeedScoped != w.maxSpeedUnscoped && isScoped {
+		return 1
+	}
+	return 0
+}
+
+// baseInaccuracy is the floor the firing penalty recovers to in mode k, standing or crouched, as the game's float.
+func (w *weaponSpeed) baseInaccuracy(crouched bool, k int) float64 {
+	k = clampMode(k)
+	if crouched {
+		return float64(float32(w.inaccuracy.crouch[k]))
+	}
+	return float64(float32(w.inaccuracy.stand[k]))
+}
+
+// fireInaccuracy is what one shot in mode k adds to the firing penalty.
+func (w *weaponSpeed) fireInaccuracy(k int) float64 {
+	return float64(float32(w.inaccuracy.fire[clampMode(k)]))
+}
+
+func clampMode(k int) int {
+	if k == 1 {
+		return 1
+	}
+	return 0
 }
 
 func accuracyThreshold(maxSpeed float64) float64 {

@@ -27,8 +27,8 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 | 8 | Speed graph | As 4, per tick | Independent, drawing not checked |
 | 9 | Key lanes (W, A, S, D, WALK, DUCK) and the keyboard row | Reference user commands | Independent |
 | 10 | Shot markers | Reference `weapon_fire` events | Independent |
-| 11 | Shot verdict (ACCURATE, MOVING, IN AIR, UNKNOWN) | Reference speed against its own limit of the tick before | Independent; 0.34 shared (G2, G6) |
-| 12 | Shot timing ("stopped 47 ms before", "tagged 47 ms before", "31 ms too early") | Reference's own speed, limit and ground flag; "tagged" from its velocity modifier | Independent; 0.34 shared (G2) |
+| 11 | Shot verdict (ACCURATE, MOVING, RECOVERING, IN AIR, AT LIMIT without a record, UNKNOWN) | The reference's own reading of the game's per-shot record and the gun's penalty; without a record, its speed against its own limit of the tick before | Independent; the game's own terms (finding 40) |
+| 12 | Shot timing ("stopped 47 ms before", "tagged 47 ms before", "31 ms too early", "landed 120 ms before"), "punched 1.4°" | Reference's own speed, limit and ground flag; "tagged" from its velocity modifier; the cause from its own events; "punched" from its own punch fields | Independent; 0.34 shared (G2) |
 | 13 | Shot details (speed at the shot, "1st of 4", "1.2 s ago") | Nothing | **Not checked** |
 | 14 | First shots ("3/4 round · 21/30 demo", "partial", the 12 squares) | Reference shots, verdicts, stance and round starts, over the stretches watched | Independent; 0.34 and the recovery times shared (G2, G6) |
 | 15 | Slow-motion glide (speed between two ticks) | Reference speeds of the two ticks, per frame | Independent |
@@ -102,13 +102,17 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 - **Means:** each gun shot the spectated player fired, on its tick.
 - **Source:** the active weapon's `m_iClip1` going down, read after the network update ([`hud_shots.h`](../plugin/cs2-server-plugin/hud_shots.h)).
 - **Tolerance:** at least 99% found and 99% real, within 2 ticks, paired one to one.
-- **Checked:** against `weapon_fire` game events, which the HUD doesn't use. Coverage: 15 segments, 274 shots (weapons not seen: G8).
+- **Checked:** against `weapon_fire` game events, which the HUD doesn't use. Coverage: 15 segments, 274 shots (weapons not seen: G8). Since 5 Nov 2026 the reference, the history file and the shot report take shots from the game's own records (validation.md, finding 40): that adds the shots fired on the tick the shooter died and Glock burst bullets 2 and 3, and drops empty-magazine clicks. The HUD adds a record no magazine drop matched once its tick has passed.
 
 ### 11. Shot verdict
 
-- **Means:** "fired on the ground at or below the limit". That's accurate **speed**, not an accurate **shot**: it leaves out unrecovered recoil, the penalty after landing (`m_fAccuracyPenalty`), and standing vs crouching (G6).
-- **Fast playback:** when the game skipped the shot's tick, the verdict comes from the readings around it only when they prove it; else UNKNOWN, "tick skipped, play slower" (G15).
-- **Source:** the rule of 5: speed and ground state at the shot's tick, limit of the tick before. That's the weapon and scope the shot was fired with: snipers drop the scope on the tick they fire, and a player can switch weapons on it (validation.md, finding 17).
+- **Means:** ACCURATE: the game added no movement inaccuracy to the shot, and, for a burst's first shot, the gun had recovered from any fresh penalty. MOVING: the game added movement inaccuracy. RECOVERING (5 Nov 2026): a burst's first shot without movement inaccuracy, fired while a landing, a re-draw or a scope change still held the gun over the line (below). IN AIR: not on the ground. It still leaves out what a burst's first shot can't have: spray recoil (bursts, 13) and crouching (a shot is never unrecovered for having crouched).
+- **Source (with the game's record, every corpus shot):** the shot's `CMsgTEFireBullets` record (validation.md, finding 40), joined to the shot by pawn and tick ([`hud_fire_bullets.h`](../plugin/cs2-server-plugin/hud_fire_bullets.h), rules in [`hud_game_shot.h`](../plugin/cs2-server-plugin/hud_game_shot.h)). Movement term: the record's `inaccuracy_move` on matchmaking demos; elsewhere its inaccuracy minus the gun's `m_fAccuracyPenalty` of the tick before (or that penalty one recovery tick on, when the shot tick's recovery ran first). Over 1e-6: MOVING. No AT LIMIT: the game answers what the demo's speed can't (finding 33).
+- **RECOVERING:** at a burst's first shot, the penalty the game used, over the gun's standing floor for its mode (`m_flInaccuracyStand`), is more than a tenth of what the shot before left (its penalty plus `m_flInaccuracyFire`, over its floor; without a shot before of the same gun in this life, one `m_flInaccuracyFire`), and a landing, a re-draw of the gun or a change of its mode lies after that shot and within 4 s. The shot row says "landed/drew/scoped N ms before", N from the latest such event.
+- **Without the record** (a demo without them; a landing tick without `Extra`): the rule of 5, AT LIMIT included.
+- **Facts:** from the history file's shot table once it lines up (exact, from the demo); before that, the ticks the HUD read. With TrueView those can put the spectated player's attack time a tick off, which only moves the punch size (validation.md, finding 42).
+- **Fast playback:** when the game skipped the shot's tick, the verdict comes from the readings around it only when they prove it; else UNKNOWN, "tick skipped, play slower" (G15). Facts the HUD didn't read leave the record unused, and the rule of 5 decides.
+- **Rule of 5:** speed and ground state at the shot's tick, limit of the tick before. That's the weapon and scope the shot was fired with: snipers drop the scope on the tick they fire, and a player can switch weapons on it (validation.md, finding 17).
 - **Tolerance:** at least 99% of paired shots, ignoring shots 1 tick from a change.
 - **Checked:** against the reference's own limit (3). The ignored shots are the close counter-strafes the HUD is for (G9).
 
@@ -120,6 +124,7 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 - **Checked:** "shot timing" and "timing text". The log carries the shot row's `burst_tick`, `timing_ticks`, `timing_text`. The comparison works out the ticks from the reference alone (from its own shot tick), and the text from the ticks with a separate Python formatter. 15 of 15 bursts on the exact tick (validation.md), after finding 13.
 - **One formatter:** the shot row uses `HudFormatShotTiming` (G10, fixed). The graph's band carried the same text as a label until the UX pass (5 Nov 2026); it has none now, so the shot row is the only place the timing is written. The row leads with it, large and in the verdict's colour, and leaves out the verdict word when the timing says it ("stopped …", "… too early", "no stop within 0.5 s"; IN AIR keeps its word).
 - **"tagged":** an accurate shot whose accurate stretch began on a tick the player was hit (16) says "tagged 47 ms before": the hit cut the speed under the limit, the player didn't stop. Pink; its graph band is pink. Checked by "hit stop": the log's `burst_by_hit` against whether the reference's own stretch starts on a drop of its modifier; the text by "timing text".
+- **"punched":** the details line adds "punched 1.4°" in the same pink when a hit's aim punch moved the bullet further than the gun's cone at that shot: twice the networked hit punch, decayed to the shot's attack time by the game's own rule, against atan(inaccuracy + spread) of the record (validation.md, finding 41). It doesn't change the verdict. Checked by "punch".
 
 ### 13. Shot details
 
@@ -132,7 +137,8 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 - **Means:** the spectated player's accurate first shots out of all their bursts: this round ("3/4 round"), the demo so far ("21/30 demo"), and the verdicts of their last 12 bursts.
 - **Source:** [`hud_tally.h`](../plugin/cs2-server-plugin/hud_tally.h). Every player's shots are kept for the whole demo (the spectated one's from the shot row, everyone else's read at each network update), so switching players or seeking back keeps them, and a shot watched twice counts once. Rounds from the game rules' `m_nRoundStartCount`. Each shot carries whether it starts a burst, from a recovery clock per player fed at every network update; the first shot after a seek, a switch of player or fast-forwarding has no shot before it on that clock and goes by the shot kept before it, a new burst when that's further back than the gun can take to recover. A burst counts only when that long before its first shot was watched (0.51 s for an AK-47). Counts go up to the tick shown.
 - **"partial":** part of the round up to the tick shown wasn't watched (a seek past it, fast-forward), so bursts may be missing. Watching from the round's start, or from inside its freeze time, is complete.
-- **Checked:** "first shots" (validation.md); every player's shots by "tally found", "tally real", "tally verdict" and "tally speed"; the round counter by "round".
+- **Counts:** ACCURATE first shots out of all first shots but UNKNOWN and AT LIMIT; RECOVERING counts against, like MOVING.
+- **Checked:** "first shots" (validation.md); every player's shots by "tally found", "tally real", "tally verdict" and "tally speed", the record and cause by "tally source" and "tally cause"; the round counter by "round".
 - **Fast playback:** shots on ticks the game didn't read count only with a proven verdict (G15); the count was 98.75% right at 4x, accepted.
 
 ### 15. Slow-motion glide
@@ -158,7 +164,7 @@ Ordered by how much they could hide. "Offline": doesn't need CS2.
 | G3 | ~~Shot timing isn't logged or checked~~ | **Closed 3 Nov 2026.** Logged and checked; found and fixed every burst being a tick off (finding 13). Left: frame rates well under 64 fps | Done |
 | G4 | ~~The slow-motion glide isn't logged, and its check predates it~~ | **Closed 3 Nov 2026.** Per-frame log and the "glide" check, 100% at 0.1x | Done |
 | G5 | ~~An unknown ground flag counts as on the ground~~ | **Closed 4 Nov 2026.** Word, line and verdicts say UNKNOWN; checked in game with the flag forced unknown | Done |
-| G6 | The verdict judges speed only | **Bursts done 5 Nov 2026:** a burst's first shot is a fresh one, by the gun's own recovery (13, finding 39). Left to decide: rename the verdict ("speed OK"), or also judge the landing penalty (finding 34), checked against G2's spread | Decision |
+| G6 | ~~The verdict judges speed only~~ | **Closed 5 Nov 2026:** a burst's first shot is a fresh one, by the gun's own recovery (13, finding 39); the verdict is the game's own movement term from its per-shot record, and a burst's first shot still held over the line by a landing, re-draw or scope change reads RECOVERING (11; findings 40, 42). The user chose this over a strict "best accuracy" verdict | Done |
 | G7 | Ladders read as IN AIR | Find ladder ticks in the corpus (move type in the reference); decide what to show | Offline |
 | G8 | Shots and verdicts are covered for few weapons and situations | Coverage table from the reference: ticks and shots per weapon, mode and situation, flagging thin ones | Offline |
 | G9 | Ticks and shots next to a crossing are left out of the checks | Score them separately, at the same-tick standard | Offline |

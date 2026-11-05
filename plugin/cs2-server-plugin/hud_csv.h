@@ -52,6 +52,13 @@ struct HudShotRow {
     float lastShotTime = -1.f;
     float simulationTime = -1.f;
     bool isTickRead = true;  // false: the game never read the shot's tick, the verdict is from the readings around it
+    // Appended columns verdict_source and cause (hud_game_shot.h): "fb" when the game's record decided the verdict,
+    // else "speed"; a recovering shot's cause ("landing", "drew", "scoped"), else empty.
+    const char* verdictSource = "";
+    const char* cause = "";
+    // Appended column facts (HudJudgeLiveShot): "file" (the history file's shot table), "extra" (the ticks read, with
+    // Extra's attack time for the punch), "live" (the ticks read).
+    const char* facts = "";
 };
 void HudCsvWriteShotRow(const HudShotRow& row);
 

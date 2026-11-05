@@ -74,6 +74,9 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_keyboard.cpp" />
     <!-- Shot feedback: shots from the magazine, their verdict and timing. -->
     <ClCompile Include="hud_recovery.cpp" />
+    <!-- Shots judged by the game's own record of each one (FireBullets): the verdict, fresh penalties, the punch mark. -->
+    <ClCompile Include="hud_game_shot.cpp" />
+    <ClCompile Include="hud_fire_bullets.cpp" />
     <ClCompile Include="hud_shots.cpp" />
     <ClCompile Include="hud_tally.cpp" />
     <!-- CS2's pause and play quirks: the pause's tick step back, the play button's 1x. -->

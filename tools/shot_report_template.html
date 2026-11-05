@@ -16,9 +16,11 @@
   --grid: #e1e0d9;
   --axis: #c3c2b7;
   --ring: rgba(11, 11, 11, 0.10);
-  /* Shot states: blue under the line, yellow at the limit (the HUD's AT LIMIT), gray borderline, then one red ramp
-     that gets heavier with speed. */
+  /* Shot states: blue under the line, violet recovering (under the line, a fresh penalty still on the gun), yellow at
+     the limit (the HUD's AT LIMIT), gray borderline, then one red ramp that gets heavier with speed. */
   --s-accurate: #2a78d6;
+  --s-recovering: #7b52c4;
+  --on-recovering: #ffffff;
   --s-at_limit: #d9a400;
   --on-at_limit: #0b0b0b;
   --s-borderline: #75746e;
@@ -43,6 +45,8 @@
     --axis: #383835;
     --ring: rgba(255, 255, 255, 0.10);
     --s-accurate: #3987e5;
+    --s-recovering: #a98bea;
+    --on-recovering: #0b0b0b;
     --s-at_limit: #e8b923;
     --s-borderline: #8a8983;
     --s-to_walk: #8c2626;
@@ -65,6 +69,8 @@
   --axis: #383835;
   --ring: rgba(255, 255, 255, 0.10);
   --s-accurate: #3987e5;
+  --s-recovering: #a98bea;
+  --on-recovering: #0b0b0b;
   --s-at_limit: #e8b923;
   --s-borderline: #8a8983;
   --s-to_walk: #8c2626;
@@ -170,18 +176,21 @@ input[type=number] { width: 72px; }
 
   <section class="card">
     <h2>Shots fired over the accuracy line</h2>
-    <p class="small">Share of first shots fired faster than the weapon's line (34% of its max speed) or in the air.
-      Shots at the limit, within 0.05 u/s of the line where the demo can't show which side the game's speed was on,
-      and borderline shots, where the line was crossed during the shot's own tick, are not counted here.</p>
+    <p class="small">Share of first shots fired with movement inaccuracy (by the game's own record of the shot: over
+      the weapon's line, 34% of its max speed) or in the air. Recovering shots, with no movement term but a fresh
+      landing, re-draw or scope penalty still on the gun, aren't counted here. A shot without the game's record (a
+      landing tick outside matchmaking, an old demo) is judged by speed: at the limit within 0.05 u/s of the line,
+      borderline when the line was crossed during its tick; neither is counted here.</p>
     <div class="tiles" id="tiles"></div>
   </section>
 
   <section class="card">
     <h2>Where first shots landed</h2>
-    <p class="small">Under the line, at the limit, borderline, or over it by how fast the shooter was moving, as a
-      share of the weapon's max speed.</p>
+    <p class="small">Under the line, recovering, at the limit, borderline, or over it by how fast the shooter was
+      moving, as a share of the weapon's max speed.</p>
     <div class="legend" id="state-legend"></div>
     <div id="stack"></div>
+    <p class="small" id="punched"></p>
     <details class="table-view"><summary>Table</summary><div class="scroll" id="stack-table"></div></details>
   </section>
 
@@ -241,12 +250,22 @@ input[type=number] { width: 72px; }
   <section class="card method">
     <h2>How it's measured</h2>
     <ul class="small">
+      <li><b>The game's own record</b>: every CS2 demo carries the server's record of each shot (FireBullets), with the
+        inaccuracy the bullet was fired with. Less the gun's firing penalty of the tick before, what's left is the
+        movement term (matchmaking demos carry the term itself): a shot with one is over the line, one without is
+        accurate. The shots are these records, including shots fired on the tick the shooter died and every bullet of a
+        Glock burst; clicks on an empty magazine aren't shots.</li>
       <li><b>The line</b> is 34% of the weapon's max speed (scoped speed when scoped), the speed below which movement adds
         no inaccuracy; crouch-walking moves at exactly it. Speeds are the server's, read from the demo at the end of each
         64-tick server tick. Shift-walking measured <span id="walk-fact"></span> of max speed in these demos, so a
         shift-walking shot is over the line.</li>
-      <li><b>Borderline</b>: the shooter crossed the line between the previous tick and the shot's tick. CS2 fires
-        between ticks (sub-tick), so which side the shot was on can't be told.</li>
+      <li><b>Recovering</b>: a burst's first shot without a movement term that still carried a fresh penalty from a
+        landing, drawing the gun or scoping in, more than a tenth of what a shot adds. It counts against accuracy like a
+        shot over the line. <b>Punched</b>: an accurate shot fired while the aim punch from being hit moved the bullet
+        further than the gun's spread.</li>
+      <li><b>At the limit</b> and <b>borderline</b> exist only for shots without the game's record (<span
+        id="speed-fact"></span>): at the limit within 0.05 u/s of the line; borderline when the shooter crossed the line
+        between the previous tick and the shot's tick.</li>
       <li><b>Snipers</b> drop out of the scope on the tick they fire, so a sniper shot is judged by the scope state of
         the tick before.</li>
       <li><b>Bursts</b>: shots fired before the gun recovered from the one before (CS2's recovery time: 0.37 s for an AK-47 tap, longer after a spray). <b>Duels</b>: shots between two enemies (the one hit, else the enemy
@@ -264,7 +283,8 @@ input[type=number] { width: 72px; }
 (() => {
   const DATA = JSON.parse(document.getElementById("data").textContent);
   const STATES = [
-    ["accurate", "Under the line"], ["at_limit", "At the limit"], ["borderline", "Borderline"],
+    ["accurate", "Under the line"], ["recovering", "Under, still recovering"], ["at_limit", "At the limit"],
+    ["borderline", "Borderline"],
     ["to_walk", "Over, up to walking speed"],
     ["fast", "Over, faster"], ["full", "Over, full speed"], ["in_air", "In the air"],
   ];
@@ -298,7 +318,7 @@ input[type=number] { width: 72px; }
   const nText = (n) => `${n.toLocaleString("en")} shot${n === 1 ? "" : "s"}`;
   const color = (state) => `var(--s-${state})`;
   const insideInk = (state) => state === "to_walk" ? "var(--on-to_walk)" : state === "at_limit" ? "var(--on-at_limit)"
-    : (state === "in_air" ? "var(--surface)" : "var(--on-dark)");
+    : state === "recovering" ? "var(--on-recovering)" : (state === "in_air" ? "var(--surface)" : "var(--on-dark)");
 
   // A bar with a square baseline end and a 4px rounded data end (on the right, or the top for columns).
   function barPath(x, y, w, h, round, vertical) {
@@ -362,7 +382,9 @@ input[type=number] { width: 72px; }
       el("div", { class: "name", text: rowLabel(r) }),
       el("div", { class: "value", text: pct(r.over_share) }),
       el("div", { class: "note", text: r.bursts
-        ? `of ${nText(r.bursts)} · ${pct(r.at_limit_share)} at the limit · ${pct(r.borderline_share)} borderline`
+        ? `of ${nText(r.bursts)} · ${pct(r.recovering_share)} recovering · ${pct(r.accuracy.value)} accurate`
+          + (r.at_limit_share || r.borderline_share
+            ? ` · ${pct(r.at_limit_share)} at the limit · ${pct(r.borderline_share)} borderline` : "")
         : "no shots" }),
     ])));
   }
@@ -440,8 +462,16 @@ input[type=number] { width: 72px; }
         lines: [label, `${r.states[state].n} of ${nText(r.bursts)}`, rowLabel(r)],
       })),
     })), { stacked: true, label: "Where first shots landed, by row" });
-    table("stack-table", ["", "First shots", ...STATES.map(([, l]) => l)], rows().map((r) =>
-      [rowLabel(r), String(r.bursts), ...STATES.map(([st]) => `${pct(r.states[st].share)} (${r.states[st].n})`)]));
+    table("stack-table", ["", "First shots", ...STATES.map(([, l]) => l), "Accurate (called)", "Punched (of accurate)"],
+      rows().map((r) => [rowLabel(r), String(r.bursts),
+        ...STATES.map(([st]) => `${pct(r.states[st].share)} (${r.states[st].n})`),
+        `${pct(r.accuracy.value)} of ${r.accuracy.n}`, `${pct(r.punched.share)} (${r.punched.n})`]));
+    const punched = rows().filter((r) => r.punched.of).map((r) =>
+      `${rowLabel(r)}: ${r.punched.n} of ${r.punched.of} (${(100 * r.punched.share).toFixed(1)}%)`);
+    $("punched").textContent = punched.length
+      ? `Punched: accurate first shots whose aim punch from being hit moved the bullet further than the gun's spread `
+        + `cone (they count as accurate). ${punched.join("; ")}.`
+      : "";
   }
 
   // Small multiples: one column chart per row of the report. values: [{label, value, n}]. scaled: the axis ends at
@@ -515,29 +545,33 @@ input[type=number] { width: 72px; }
     $("trade").textContent = trade.length
       ? `Fired first while moving, answered by an accurate shot: the answering player won ${trade.join("; ")}.`
       : "";
-    table("open-table", ["", "Under the line: won", "duels", "At the limit: won", "duels", "Borderline: won", "duels",
-      "Over the line: won", "duels", "Moving first vs accurate answer: answer won", "duels"], rows().map((r) => [rowLabel(r),
-      pct(r.open_win.accurate.value), String(r.open_win.accurate.n), pct(r.open_win.at_limit.value),
+    table("open-table", ["", "Under the line: won", "duels", "Recovering: won", "duels", "At the limit: won", "duels",
+      "Borderline: won", "duels", "Over the line: won", "duels", "Moving first vs accurate answer: answer won", "duels"],
+    rows().map((r) => [rowLabel(r),
+      pct(r.open_win.accurate.value), String(r.open_win.accurate.n), pct(r.open_win.recovering.value),
+      String(r.open_win.recovering.n), pct(r.open_win.at_limit.value),
       String(r.open_win.at_limit.n), pct(r.open_win.borderline.value),
       String(r.open_win.borderline.n), pct(r.open_win.over.value), String(r.open_win.over.n),
       pct(r.trade.moving_first.value), String(r.trade.moving_first.n)]));
   }
 
   function hits() {
-    const items = [["accurate", "Under the line"], ["at_limit", "At the limit"], ["borderline", "Borderline"],
-      ["fast", "Over the line"]];
+    const items = [["accurate", "Under the line"], ["recovering", "Recovering"], ["at_limit", "At the limit"],
+      ["borderline", "Borderline"], ["fast", "Over the line"]];
     legend("hit-legend", items);
     barRows("hits", rows().map((r) => ({
       label: rowLabel(r),
-      parts: [["accurate", "accurate"], ["at_limit", "at_limit"], ["borderline", "borderline"], ["fast", "over"]]
+      parts: [["accurate", "accurate"], ["recovering", "recovering"], ["at_limit", "at_limit"],
+        ["borderline", "borderline"], ["fast", "over"]]
         .map(([state, key], k) => ({
           state, value: r.hit_rate[key].value, n: r.hit_rate[key].n,
           lines: [items[k][1], `${pct(r.hit_rate[key].value)} of ${nText(r.hit_rate[key].n)} hit`, rowLabel(r)],
         })),
-    })), { series: 4, label: "Hit rate by state" });
-    table("hits-table", ["", "Under the line", "shots", "At the limit", "shots", "Borderline", "shots", "Over the line",
-      "shots"], rows().map((r) =>
-      [rowLabel(r), pct(r.hit_rate.accurate.value), String(r.hit_rate.accurate.n), pct(r.hit_rate.at_limit.value),
+    })), { series: 5, label: "Hit rate by state" });
+    table("hits-table", ["", "Under the line", "shots", "Recovering", "shots", "At the limit", "shots", "Borderline",
+      "shots", "Over the line", "shots"], rows().map((r) =>
+      [rowLabel(r), pct(r.hit_rate.accurate.value), String(r.hit_rate.accurate.n), pct(r.hit_rate.recovering.value),
+        String(r.hit_rate.recovering.n), pct(r.hit_rate.at_limit.value),
         String(r.hit_rate.at_limit.n), pct(r.hit_rate.borderline.value),
         String(r.hit_rate.borderline.n), pct(r.hit_rate.over.value), String(r.hit_rate.over.n)]));
   }
@@ -555,6 +589,7 @@ input[type=number] { width: 72px; }
   const COLUMNS = [
     ["name", "Player", (p) => p.name, "left"], ["group", "Group", (p) => p.group, "left"],
     ["bursts", "First shots", (p) => String(p.bursts)], ["accurate", "Under", (p) => pct(p.accurate)],
+    ["recovering", "Recovering", (p) => pct(p.recovering)],
     ["at_limit", "At limit", (p) => pct(p.at_limit)], ["borderline", "Borderline", (p) => pct(p.borderline)], ["over", "Over the line", (p) => pct(p.over)],
     ["in_air", "In air", (p) => pct(p.in_air)],
     ["early_median_ms", "Median too early", (p) => p.early_median_ms == null ? "–" : `${Math.round(p.early_median_ms)} ms`],
@@ -609,6 +644,9 @@ input[type=number] { width: 72px; }
     + DATA.groups.map((g) => `${g.label}: ${g.demos} demo${g.demos === 1 ? "" : "s"}`).join(", ")
     + ` · generated ${DATA.generated}`;
   $("walk-fact").textContent = f.walk_speed_percent == null ? "an unknown share" : `${f.walk_speed_percent}%`;
+  $("speed-fact").textContent = f.speed_only_demos
+    ? `${f.speed_only_demos} demo${f.speed_only_demos === 1 ? "" : "s"} here without records, and landing ticks outside matchmaking`
+    : "landing ticks outside matchmaking";
   $("weapon-data").textContent = f.weapon_data;
   $("filter").replaceChildren(...DATA.filters.map((x) => {
     const b = el("button", { type: "button", text: x.label });

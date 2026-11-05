@@ -34,6 +34,9 @@ struct HudTrackerCall {
     HudShotVerdict verdict = HudShotVerdict::Accurate;  // AddShot
     bool isTickRead = true;                             // AddShot
     HudRecoveryInput recovery;                          // the burst rule's gun (both) and stance (Update)
+    // The shots' answer from the game's own record (hud_game_shot.h), both; none for shots without one.
+    bool hasGame = false;
+    HudShotGame game;
 };
 
 // The calls one tick can hold. A tick has one Update with an effect (later ones on the same tick without shots change
@@ -92,8 +95,20 @@ class HudRetention {
 
 // The record a live frame would have made from the file's state of a tick: speed, limit, colours, verdicts by the
 // HUD's own rules. previousLimit and previousGun: the tick before's, for the shots (nullptr: none, the tick's own).
+// game: the shots' answer from the file's shot table (HudJudgeFileShot), nullptr without one.
 HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player,
-                                const HudShotLimit* previousLimit, const HudRecoveryInput* previousGun = nullptr);
+                                const HudShotLimit* previousLimit, const HudRecoveryInput* previousGun = nullptr,
+                                const HudShotGame* game = nullptr);
+
+// The weapon held on a tick of the file and its mode index, for Rule F's events (HudRecoveryInput).
+void HudHeldFromFile(const HudFileRecord& file, HudRecoveryInput* recovery);
+
+// Rule V and P for a shot of the file's shot table (version 5): its record, and the shooter's ground, stance and mode
+// from the records of its tick and the tick before (before: nullptr when the file has none). A shot on the tick its
+// shooter died takes the tick before's ground and stance (and HudBurstIndexer its speed): the death clears the pawn's
+// flags in the same tick (MM_1 tick 18087: m_fFlags 0x20010082, not on the ground), after the shot.
+HudShotGame HudJudgeFileShot(const HudFileShot& shot, const HudFileRecord& record, const HudFileRecord* before,
+                             float tickInterval);
 
 // The file's speed of a tick, as the speed tracker works it out from the networked velocity.
 float HudFileSpeed(const HudFileRecord& file);

@@ -78,6 +78,9 @@ DemoSummary SummarizeBursts(const std::vector<HudIndexedBurst>& bursts, float ti
             case HudShotVerdict::InAir:
                 s.inAir++;
                 break;
+            case HudShotVerdict::Recovering:
+                s.recovering++;
+                break;
             case HudShotVerdict::Borderline:
                 s.atLimit++;
                 break;
@@ -155,6 +158,9 @@ std::vector<std::string> FormatSummary(const DemoSummary& s, const std::string& 
         counts += " (median " + std::to_string(s.medianTooEarlyMs) + " ms)";
     }
     counts += ", " + std::to_string(s.keptMoving) + " kept moving, " + std::to_string(s.inAir) + " in the air";
+    if (s.recovering > 0) {
+        counts += ", " + std::to_string(s.recovering) + " still recovering from a landing, draw or scope";
+    }
     if (s.atLimit > 0) {
         counts += ", " + std::to_string(s.atLimit) + " at the limit";
     }

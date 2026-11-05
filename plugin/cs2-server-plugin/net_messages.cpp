@@ -4,6 +4,9 @@
 #include <string>
 
 #include "icvar.h"
+#ifdef HUD_MINIMAL
+#include "hud_state.h"
+#endif
 #include "library.h"
 #include "log.h"
 #include "netmessages.pb.h"
@@ -30,6 +33,11 @@ constexpr int unserializeMessageInternalVtableIndex = 4;
 constexpr int userCmdsMessageId = 76;
 // svc_VoiceData, the id CSVCMsg_VoiceData is registered under. Its packets tell who is talking.
 constexpr int voiceDataMessageId = 47;
+#ifdef HUD_MINIMAL
+// GE_FireBulletsId, the id CMsgTEFireBullets is registered under (cs_gameevents.proto): the game's own record of each
+// gun shot, which the HUD judges shots by (hud_game_shot.h).
+constexpr int fireBulletsMessageId = 452;
+#endif
 
 typedef bool (*NetMessageUnserializeFn)(void* thisptr, bf_read& buf, CNetMessage* msg);
 typedef INetworkMessageInternal* (*FindOrCreateNetMessageFn)(void* thisptr, int messageId,
@@ -41,6 +49,9 @@ typedef INetworkMessageInternal* (*FindOrCreateNetMessageFn)(void* thisptr, int 
 static INetworkMessages* gNetworkMessages = NULL;
 static INetworkMessageInternal* userCmdsNetMessage = NULL;
 static INetworkMessageInternal* voiceDataNetMessage = NULL;
+#ifdef HUD_MINIMAL
+static INetworkMessageInternal* fireBulletsNetMessage = NULL;
+#endif
 static NetMessageUnserializeFn originalUnserializeMessageInternal = NULL;
 static FindOrCreateNetMessageFn originalFindOrCreateNetMessage = NULL;
 
@@ -62,6 +73,15 @@ static bool CopyEngineMessage(const CNetMessage* msg, T* copy) {
     return copy->ParseFromString(bytes);
 }
 
+#ifdef HUD_MINIMAL
+// The engine's object as protobuf bytes, through its own virtuals, for a message the plugin has no generated class for
+// (hud_fire_bullets.h reads the wire format itself).
+static bool SerializeEngineMessage(const CNetMessage* msg, std::string* bytes) {
+    const google::protobuf::MessageLite* engineMessage = (const google::protobuf::MessageLite*)msg->AsProto();
+    return engineMessage != NULL && engineMessage->SerializePartialToString(bytes);
+}
+#endif
+
 static bool NewUnserializeMessageInternal(void* thisptr, bf_read& buf, CNetMessage* msg) {
     bool result = originalUnserializeMessageInternal(thisptr, buf, msg);
 
@@ -70,6 +90,15 @@ static bool NewUnserializeMessageInternal(void* thisptr, bf_read& buf, CNetMessa
     }
 
     INetworkMessageInternal* netMessage = msg->GetNetMessage();
+#ifdef HUD_MINIMAL
+    if (fireBulletsNetMessage != NULL && netMessage == fireBulletsNetMessage) {
+        std::string bytes;
+        if (SerializeEngineMessage(msg, &bytes)) {
+            HudOnFireBulletsMessage((const uint8_t*)bytes.data(), bytes.size());
+        }
+        return result;
+    }
+#endif
     if (voiceDataNetMessage != NULL && netMessage == voiceDataNetMessage) {
         CSVCMsg_VoiceData voiceData;
         if (CopyEngineMessage(msg, &voiceData)) {
@@ -125,6 +154,13 @@ static INetworkMessageInternal* FindVoiceDataNetMessage() {
     return FindSvcNetMessage("Voice data", voiceDataMessageId, "SVCMsg_VoiceData");
 }
 
+#ifdef HUD_MINIMAL
+// client.dll names it CMsgTEFireBullets (and GE_FireBulletsId): either has the fragment, CTEFireBullets too.
+static INetworkMessageInternal* FindFireBulletsNetMessage() {
+    return FindSvcNetMessage("FireBullets", fireBulletsMessageId, "FireBullets");
+}
+#endif
+
 static INetworkMessages* GetNetworkMessages() {
     if (gNetworkMessages == NULL) {
         gNetworkMessages =
@@ -150,8 +186,16 @@ void HookNetMessageUnserialize() {
     if (voiceDataNetMessage == NULL) {
         voiceDataNetMessage = FindVoiceDataNetMessage();
     }
+    bool hasHudMessage = false;
+#ifdef HUD_MINIMAL
+    if (fireBulletsNetMessage == NULL) {
+        fireBulletsNetMessage = FindFireBulletsNetMessage();
+    }
+    hasHudMessage = fireBulletsNetMessage != NULL;
+#endif
 
-    if (originalUnserializeMessageInternal != NULL || (userCmdsNetMessage == NULL && voiceDataNetMessage == NULL)) {
+    if (originalUnserializeMessageInternal != NULL ||
+        (userCmdsNetMessage == NULL && voiceDataNetMessage == NULL && !hasHudMessage)) {
         return;
     }
 
@@ -212,6 +256,9 @@ void LogNetMessagesState() {
     Log("Unserialize hook installed: %s, user commands message %s, voice data message %s",
         originalUnserializeMessageInternal != NULL ? "yes" : "no", userCmdsNetMessage != NULL ? "found" : "not found",
         voiceDataNetMessage != NULL ? "found" : "not found");
+#ifdef HUD_MINIMAL
+    Log("FireBullets message %s", fireBulletsNetMessage != NULL ? "found" : "not found");
+#endif
     Log("FindOrCreateNetMessage hook installed: %s", originalFindOrCreateNetMessage != NULL ? "yes" : "no");
 }
 

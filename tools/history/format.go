@@ -12,23 +12,44 @@ import (
 // tick, laid out so one player's stretch of ticks is one read. hud_history_file.h in the plugin reads the same layout;
 // keep the two in sync. All numbers little-endian.
 //
-//	header   headerSize bytes (see writeHeader)
+//	header   headerSize bytes (see writeFile)
 //	players  playerCount entries of playerEntrySize bytes: Steam ID, controller entity index, name
 //	records  playerCount x tickCount records of recordSize bytes, player by player, tick by tick from firstTick
+//	shots    shotCount entries of shotEntrySize bytes (version 5, with flagShotTable): the game's own record of each
+//	         gun shot, sorted by tick and player (see shotEntry)
 const (
-	fileMagic       = "HUDHIST\x00"
-	fileVersion     = 4 // 2: the hit flags (recordHasModifier, recordHit); 3: recordInMatch; 4: isCrouched. The plugin still reads 1 to 3
-	headerSize      = 96
-	playerEntrySize = 64
-	recordSize      = 24
-	nameSize        = 48
-	mapNameSize     = 32
+	fileMagic = "HUDHIST\x00"
+	// 2: the hit flags (recordHasModifier, recordHit); 3: recordInMatch; 4: isCrouched; 5: the shot table. The plugin
+	// still reads 1 to 4.
+	fileVersion = 5
+	headerSize  = 96
+	// The shot table's entry count and entry size, in the header's last 8 bytes (version 5; zero before).
+	headerShotCountAt     = 88
+	headerShotEntrySizeAt = 92
+	playerEntrySize       = 64
+	recordSize            = 24
+	shotEntrySize         = 80
+	nameSize              = 48
+	mapNameSize           = 32
 )
 
 // Header flags.
 const (
-	// Shots come from the server's weapon_fire game events; without it, from the weapons' m_fLastShotTime changes.
+	// Shots come from the server's weapon_fire game events; without it or flagShotTable, from the weapons'
+	// m_fLastShotTime changes.
 	flagShotsFromGameEvents = 1 << 0
+	// Shots come from the server's FireBullets records (CMsgTEFireBullets), one per trigger pull, and the shot table
+	// after the records holds each one: a record's shots count is the table's for its player and tick.
+	flagShotTable = 1 << 1
+)
+
+// Shot entry flags.
+const (
+	shotHasExtra    = 1 << 0 // the record had its Extra (matchmaking demos): inaccuracyMove, inaccuracyAir, aim punch
+	shotShooterDied = 1 << 1 // the shooter's pawn was dead at the end of the shot's tick: he fired on the tick he died
+	// The record's mode is 1: the weapon's secondary mode as fired (scoped, burst, silencer off); the Dual Berettas'
+	// is the hand. Rule F's mode (SPEC revision 3).
+	shotModeSecondary = 1 << 2
 )
 
 // Record flags.
@@ -129,6 +150,90 @@ func decodeRecord(in []byte) record {
 	}
 }
 
+// shotEntry is one gun shot as the game recorded it (CMsgTEFireBullets, docs/history.md), with the shooter's fields
+// the HUD's rules judge it by. NaN: unknown (no Extra, or a field the demo doesn't have).
+type shotEntry struct {
+	playerIndex uint32 // into the player table
+	tick        int32  // demo tick, as the records: the tick the record arrived with, the shot's tick
+	itemDef     uint16 // the record's item_def_index
+	flags       uint16 // shotHasExtra, shotShooterDied, shotModeSecondary
+	inaccuracy  float32
+	spread      float32
+	// The firing weapon's networked m_flRecoilIndex at the end of the tick before, which times the shot tick's own
+	// recovery when it ran before the shot. Not the record's recoil_index: that has decayed one tick more on exactly
+	// those shots (by it, 4 of 281 such matchmaking shots crossed an integer and got Extra's verdict wrong).
+	recoilIndexBefore float32
+	// The record's Extra: the movement and air terms of the inaccuracy.
+	inaccuracyMove float32
+	inaccuracyAir  float32
+	// The firing weapon's m_fAccuracyPenalty at the end of the tick before the shot, and at the end of the shot's tick
+	// (after the shot: it includes the shot's own firing penalty).
+	penaltyBefore float32
+	penaltyAfter  float32
+	// The hit punch, the pawn's m_pAimPunchServices.m_unpredictableBaseAngle (pitch, yaw, roll), at the end of the
+	// tick before and of the shot's tick, each with the shot's attack time minus that punch's base time
+	// (m_unpredictableBaseTick / 2), in ticks. The attack time is m_predictableBaseTick / 2 +
+	// m_predictableBaseTickInterpAmount - 0.5 of the shot's tick: the shot writes that base half a tick after itself.
+	punchBefore      [3]float32
+	punchSinceBefore float32
+	punchAfter       [3]float32
+	punchSinceAfter  float32
+	// The record's Extra: the aim punch at the shot (pitch, yaw).
+	aimPunchPitch float32
+	aimPunchYaw   float32
+}
+
+func (s shotEntry) encode(out []byte) {
+	f32 := func(at int, v float32) { binary.LittleEndian.PutUint32(out[at:], math.Float32bits(v)) }
+	binary.LittleEndian.PutUint32(out[0:], s.playerIndex)
+	binary.LittleEndian.PutUint32(out[4:], uint32(s.tick))
+	binary.LittleEndian.PutUint16(out[8:], s.itemDef)
+	binary.LittleEndian.PutUint16(out[10:], s.flags)
+	f32(12, s.inaccuracy)
+	f32(16, s.spread)
+	f32(20, s.recoilIndexBefore)
+	f32(24, s.inaccuracyMove)
+	f32(28, s.inaccuracyAir)
+	f32(32, s.penaltyBefore)
+	f32(36, s.penaltyAfter)
+	for i := 0; i < 3; i++ {
+		f32(40+4*i, s.punchBefore[i])
+		f32(56+4*i, s.punchAfter[i])
+	}
+	f32(52, s.punchSinceBefore)
+	f32(68, s.punchSinceAfter)
+	f32(72, s.aimPunchPitch)
+	f32(76, s.aimPunchYaw)
+}
+
+func decodeShotEntry(in []byte) shotEntry {
+	f32 := func(at int) float32 { return math.Float32frombits(binary.LittleEndian.Uint32(in[at:])) }
+	s := shotEntry{
+		playerIndex:       binary.LittleEndian.Uint32(in[0:]),
+		tick:              int32(binary.LittleEndian.Uint32(in[4:])),
+		itemDef:           binary.LittleEndian.Uint16(in[8:]),
+		flags:             binary.LittleEndian.Uint16(in[10:]),
+		inaccuracy:        f32(12),
+		spread:            f32(16),
+		recoilIndexBefore: f32(20),
+		inaccuracyMove:    f32(24),
+		inaccuracyAir:     f32(28),
+		penaltyBefore:     f32(32),
+		penaltyAfter:      f32(36),
+		punchSinceBefore:  f32(52),
+		punchSinceAfter:   f32(68),
+		aimPunchPitch:     f32(72),
+		aimPunchYaw:       f32(76),
+	}
+	for i := 0; i < 3; i++ {
+		s.punchBefore[i], s.punchAfter[i] = f32(40+4*i), f32(56+4*i)
+	}
+	return s
+}
+
+// unknownFloat is the shot table's "unknown".
+var unknownFloat = float32(math.NaN())
+
 // putString copies s into out, cut at a UTF-8 boundary so it always ends with a NUL.
 func putString(out []byte, s string) {
 	n := len(s)
@@ -141,9 +246,14 @@ func putString(out []byte, s string) {
 	copy(out, s[:n])
 }
 
-func writeFile(w io.Writer, header fileHeader, players []playerEntry, records [][]record) error {
+// writeFile writes the file. shots is the shot table, sorted by tick and player; with flagShotTable, every record's
+// shots count must be the table's for its player and tick.
+func writeFile(w io.Writer, header fileHeader, players []playerEntry, records [][]record, shots []shotEntry) error {
 	if len(players) != len(records) {
 		return fmt.Errorf("%d players but %d record rows", len(players), len(records))
+	}
+	if err := checkShotTable(header, players, records, shots); err != nil {
+		return err
 	}
 	buffered := bufio.NewWriterSize(w, 1<<20)
 
@@ -160,6 +270,8 @@ func writeFile(w io.Writer, header fileHeader, players []playerEntry, records []
 	binary.LittleEndian.PutUint64(head[40:], header.demoSize)
 	binary.LittleEndian.PutUint32(head[48:], header.flags)
 	putString(head[56:56+mapNameSize], header.mapName)
+	binary.LittleEndian.PutUint32(head[headerShotCountAt:], uint32(len(shots)))
+	binary.LittleEndian.PutUint32(head[headerShotEntrySizeAt:], shotEntrySize)
 	if _, err := buffered.Write(head); err != nil {
 		return err
 	}
@@ -187,5 +299,47 @@ func writeFile(w io.Writer, header fileHeader, players []playerEntry, records []
 			}
 		}
 	}
+
+	entry = make([]byte, shotEntrySize)
+	for _, s := range shots {
+		s.encode(entry)
+		if _, err := buffered.Write(entry); err != nil {
+			return err
+		}
+	}
 	return buffered.Flush()
+}
+
+// checkShotTable checks what the plugin relies on: entries sorted by tick and player and inside the file, and, with
+// flagShotTable, each record's shots count equal to the table's.
+func checkShotTable(header fileHeader, players []playerEntry, records [][]record, shots []shotEntry) error {
+	if len(shots) > 0 && header.flags&flagShotTable == 0 {
+		return fmt.Errorf("%d shots in the table but no flagShotTable", len(shots))
+	}
+	type key struct {
+		player uint32
+		tick   int32
+	}
+	counts := map[key]int{}
+	for i, s := range shots {
+		if int(s.playerIndex) >= len(players) || s.tick < header.firstTick || s.tick-header.firstTick >= header.tickCount {
+			return fmt.Errorf("shot %d (player %d, tick %d) is outside the file", i, s.playerIndex, s.tick)
+		}
+		if i > 0 && (s.tick < shots[i-1].tick || s.tick == shots[i-1].tick && s.playerIndex < shots[i-1].playerIndex) {
+			return fmt.Errorf("shot %d (player %d, tick %d) is out of order", i, s.playerIndex, s.tick)
+		}
+		counts[key{s.playerIndex, s.tick}]++
+	}
+	if header.flags&flagShotTable == 0 {
+		return nil
+	}
+	for p, row := range records {
+		for i, r := range row {
+			tick := header.firstTick + int32(i)
+			if want := counts[key{uint32(p), tick}]; int(r.shots) != want {
+				return fmt.Errorf("player %d, tick %d: %d shots in the record, %d in the table", p, tick, r.shots, want)
+			}
+		}
+	}
+	return nil
 }

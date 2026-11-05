@@ -32,26 +32,109 @@ int HudRecoveryWindowTicks(const HudWeaponSpeed* weapon, float tickInterval) {
     return std::max(1, (int)std::ceil(longest / IntervalOf(tickInterval) - 1e-6));
 }
 
-void HudRecoveryClock::Note(int tick, int isCrouched) {
-    int slot = ((tick % kHudRecoveryStanceTicks) + kHudRecoveryStanceTicks) % kHudRecoveryStanceTicks;
-    stanceTick_[slot] = tick;
-    stance_[slot] = (int8_t)(isCrouched == 1 ? 1 : isCrouched == 0 ? 0 : -1);
+static int SlotOf(int tick) {
+    return ((tick % kHudRecoveryStanceTicks) + kHudRecoveryStanceTicks) % kHudRecoveryStanceTicks;
+}
+
+void HudRecoveryClock::Note(int tick, const HudTickState& state) {
+    Kept& kept = ticks_[SlotOf(tick)];
+    kept.tick = tick;
+    kept.state = state;
+    if (kept.state.isCrouched != 0 && kept.state.isCrouched != 1) {
+        kept.state.isCrouched = -1;
+    }
     hasStance_ = true;
 }
 
+const HudTickState* HudRecoveryClock::StateAt(int tick) const {
+    const Kept& kept = ticks_[SlotOf(tick)];
+    return hasStance_ && kept.tick == tick ? &kept.state : nullptr;
+}
+
 int HudRecoveryClock::StanceAt(int tick) const {
-    int slot = ((tick % kHudRecoveryStanceTicks) + kHudRecoveryStanceTicks) % kHudRecoveryStanceTicks;
-    return hasStance_ && stanceTick_[slot] == tick ? stance_[slot] : -1;
+    const HudTickState* state = StateAt(tick);
+    return state != nullptr ? state->isCrouched : -1;
+}
+
+HudShotVerdict HudFreshVerdict(HudShotVerdict verdict, HudBurstStart start, const HudFreshPenalty& fresh) {
+    return verdict == HudShotVerdict::Accurate && start != HudBurstStart::Continues && fresh.isFresh
+               ? HudShotVerdict::Recovering
+               : verdict;
+}
+
+// Rule F (hud_game_shot.h): X, the penalty the shot used above its gun's standing floor, against what the shot before
+// added (HudShotAdded, when it was the same gun; else what one shot in this mode adds), and the latest event since the
+// shot before of the same gun and within kHudFreshEventWindowTicks, compared with a state of the tick before it. No
+// clock on the event: the penalty's own test decides (spec revisions 2 and 3). On one tick a draw comes before a mode
+// change, and both before a landing. A crouch or a stance change is no cause, nor is a shot before a tick short of its
+// own recovery.
+HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game,
+                                        float tickInterval) const {
+    HudFreshPenalty result;
+    if (weapon == nullptr || !game.hasPenalty || !game.hasBase) {
+        return result;
+    }
+    result.isTested = true;
+    result.excess = (double)game.penalty - (double)game.base;
+    bool isSameGun = hasShot_ && weapon_ == weapon;
+    result.reference = isSameGun && hasLastAdded_ ? lastAdded_ : game.fire;
+    if (!HudIsFreshExcess(result.excess, result.reference)) {
+        return result;
+    }
+
+    int from = tick - kHudFreshEventWindowTicks;
+    if (isSameGun && lastShotTick_ + 1 > from) {
+        from = lastShotTick_ + 1;
+    }
+    // The shot's own tick: its gun, in the mode it fired in (a sniper drops its scope on that tick, 380 of 380 scoped
+    // AWP and SSG 08 shots in 7 corpus demos read mode 1 on the tick before and 0 on the shot's).
+    HudTickState shotState;
+    if (const HudTickState* kept = StateAt(tick)) {
+        shotState = *kept;
+    }
+    shotState.heldItemDef = weapon->itemDefinitionIndex;
+    shotState.heldModeIndex = (int8_t)game.modeIndex;
+    auto stateOf = [&](int t) { return t == tick ? &shotState : StateAt(t); };
+    (void)tickInterval;
+    for (int g = tick; g >= from; g--) {
+        const HudTickState* state = stateOf(g);
+        const HudTickState* before = stateOf(g - 1);
+        if (state != nullptr && before != nullptr) {
+            bool isHeldKnown = state->heldModeIndex >= 0 && before->heldModeIndex >= 0;
+            bool isGun = state->heldItemDef == weapon->itemDefinitionIndex;
+            HudFreshCause cause = HudFreshCause::None;
+            if (isHeldKnown && isGun && before->heldItemDef != weapon->itemDefinitionIndex) {
+                cause = HudFreshCause::Drew;
+            } else if (isHeldKnown && isGun && state->heldModeIndex != before->heldModeIndex) {
+                cause = HudFreshCause::Scoped;
+            } else if (state->isOnGround == 1 && before->isOnGround == 0) {
+                cause = HudFreshCause::Landed;
+            }
+            if (cause != HudFreshCause::None) {
+                result.isFresh = true;
+                result.cause = cause;
+                result.ticks = tick - g;
+                return result;
+            }
+        }
+    }
+    return result;
 }
 
 HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeaponSpeed* weapon, int weaponMode, int shots,
-                                     float tickInterval) {
+                                     float tickInterval, const HudShotGame* game, HudFreshPenalty* fresh) {
+    if (fresh != nullptr) {
+        *fresh = HudFreshPenalty();
+    }
     if (shots <= 0) {
         return HudBurstStart::Continues;
     }
     if (hasShot_ && tick <= lastShotTick_) {
         recoilIndex_ += (float)shots;
         return HudBurstStart::Continues;
+    }
+    if (game != nullptr && fresh != nullptr) {
+        *fresh = Fresh(tick, weapon, *game, tickInterval);
     }
 
     double interval = IntervalOf(tickInterval);
@@ -98,5 +181,6 @@ HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeaponSpeed* weapon, int
     weaponMode_ = weaponMode;
     recoilIndex_ = (float)((weapon == weapon_ ? index : 0.0) + shots);
     weapon_ = weapon;
+    hasLastAdded_ = game != nullptr && HudShotAdded(*game, &lastAdded_);
     return start;
 }

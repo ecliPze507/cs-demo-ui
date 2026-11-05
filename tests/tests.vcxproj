@@ -61,6 +61,7 @@
   <ItemGroup>
     <ClCompile Include="test_main.cpp" />
     <ClCompile Include="replay.cpp" />
+    <ClCompile Include="index_dump.cpp" />
     <ClCompile Include="test_maths.cpp" />
     <ClCompile Include="test_frame_stage.cpp" />
     <ClCompile Include="test_velocity.cpp" />
@@ -81,12 +82,15 @@
     <ClCompile Include="test_shot_index.cpp" />
     <ClCompile Include="test_follow.cpp" />
     <ClCompile Include="test_launcher_status.cpp" />
+    <ClCompile Include="test_game_shot.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_follow.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_fields.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_shot_index.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_layout.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_recovery.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_game_shot.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_fire_bullets.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_shots.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_tally.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_playback.cpp" />

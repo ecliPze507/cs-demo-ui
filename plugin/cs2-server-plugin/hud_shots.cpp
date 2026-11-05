@@ -111,6 +111,8 @@ const char* HudShotVerdictName(HudShotVerdict verdict) {
             return "unknown";
         case HudShotVerdict::Borderline:
             return "borderline";
+        case HudShotVerdict::Recovering:
+            return "recovering";
     }
     return "";
 }
@@ -120,9 +122,14 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
 }
 
 void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThreshold, int isOnGround, int shots,
-                            HudShotLimit shotLimit, bool isHit, HudRecoveryInput recovery) {
+                            HudShotLimit shotLimit, bool isHit, HudRecoveryInput recovery, const HudShotGame* game) {
     if (tick != lastTick_) {
-        recovery_.Note(tick, recovery.isCrouched);
+        HudTickState state;
+        state.isCrouched = recovery.isCrouched;
+        state.isOnGround = (int8_t)(isOnGround > 0 ? 1 : isOnGround == 0 ? 0 : -1);
+        state.heldItemDef = recovery.heldItemDef;
+        state.heldModeIndex = recovery.heldModeIndex;
+        recovery_.Note(tick, state);
         bool isGroundUnknown = hasThreshold && isOnGround < 0;
         // A borderline tick isn't accurate: the stretch starts once the speed is clearly under the threshold.
         bool isAccurate =
@@ -140,7 +147,7 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
         wasGroundUnknown_ = isGroundUnknown;
 
         if (summary_.hasShot && summary_.verdict != HudShotVerdict::Accurate &&
-            summary_.ticksUntilAccurate == kHudTimingPending) {
+            summary_.verdict != HudShotVerdict::Recovering && summary_.ticksUntilAccurate == kHudTimingPending) {
             if (isGroundUnknown) {
                 summary_.ticksUntilAccurate = kHudTimingUnknown;
             } else if (isAccurate) {
@@ -158,13 +165,13 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
     HudShotVerdict verdict =
         shotLimit.isUnknown ? HudShotVerdict::Unknown : HudShotVerdictFor(speed, shotLimit.threshold, isOnGround);
     AddShots(tick, speed, shotLimit.threshold, verdict, shots, true, shotLimit.isUnknown, recovery.itemDef,
-             recovery.weaponMode);
+             recovery.weaponMode, game);
 }
 
 void HudShotTracker::AddShot(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead,
-                             uint16_t itemDef, int weaponMode) {
+                             uint16_t itemDef, int weaponMode, const HudShotGame* game) {
     if (shots > 0) {
-        AddShots(tick, speed, threshold, verdict, shots, isTickRead, false, itemDef, weaponMode);
+        AddShots(tick, speed, threshold, verdict, shots, isTickRead, false, itemDef, weaponMode, game);
     }
 }
 
@@ -177,7 +184,20 @@ void HudShotTracker::MarkGap() {
 }
 
 void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVerdict verdict, int shots,
-                              bool isTickRead, bool isLimitUnknown, uint16_t itemDef, int weaponMode) {
+                              bool isTickRead, bool isLimitUnknown, uint16_t itemDef, int weaponMode,
+                              const HudShotGame* game) {
+    // Rule V: the game's own record, when it decides, replaces the speed rule (no AT LIMIT for such a shot).
+    bool isFromRecord = game != nullptr && game->isJudged;
+    if (isFromRecord) {
+        verdict = game->verdict;
+    }
+    const HudWeaponSpeed* weapon = itemDef != 0 ? FindHudWeapon(itemDef) : nullptr;
+    HudFreshPenalty fresh;
+    HudBurstStart start = recovery_.Shot(tick, weapon, weaponMode, shots, tickInterval_, game, &fresh);
+    lastShotStart_ = start;
+    bool isNewBurst = !summary_.hasShot || start != HudBurstStart::Continues;
+    // Rule F: a burst's first shot, accurate, with a fresh penalty. The shots after it in a spray keep Rule V's.
+    HudShotVerdict first = isNewBurst ? HudFreshVerdict(verdict, start, fresh) : verdict;
     for (int i = 0; i < shots; i++) {
         int index = (markerStart_ + markerCount_) % kHudShotMarkers;
         if (markerCount_ < kHudShotMarkers) {
@@ -185,13 +205,19 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
         } else {
             markerStart_ = (markerStart_ + 1) % kHudShotMarkers;
         }
-        markers_[index] = {tick, speed, verdict};
+        markers_[index] = {tick, speed, i == 0 ? first : verdict};
     }
+    bool isRecovering = first == HudShotVerdict::Recovering;
+    lastAdded_ = HudAddedShot();
+    lastAdded_.tick = tick;
+    lastAdded_.verdict = first;
+    lastAdded_.isFromRecord = isFromRecord;
+    lastAdded_.freshCause = isRecovering ? fresh.cause : HudFreshCause::None;
+    lastAdded_.freshTicks = isRecovering ? fresh.ticks : -1;
+    lastAdded_.hasPunch = game != nullptr && game->hasPunch;
+    lastAdded_.isPunched = lastAdded_.hasPunch && game->isPunched;
+    lastAdded_.punchDegrees = lastAdded_.hasPunch ? game->punchDegrees : 0.f;
 
-    const HudWeaponSpeed* weapon = itemDef != 0 ? FindHudWeapon(itemDef) : nullptr;
-    HudBurstStart start = recovery_.Shot(tick, weapon, weaponMode, shots, tickInterval_);
-    lastShotStart_ = start;
-    bool isNewBurst = !summary_.hasShot || start != HudBurstStart::Continues;
     lastShotTick_ = tick;
     if (!isNewBurst) {
         summary_.burstShots += shots;
@@ -212,16 +238,27 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
     summary_.tick = tick;
     summary_.speed = speed;
     summary_.threshold = threshold;
-    summary_.verdict = verdict;
+    summary_.verdict = first;
     summary_.burstShots = shots;
     summary_.isTickRead = isTickRead;
     summary_.isLimitUnknown = isLimitUnknown;
+    summary_.isFromRecord = isFromRecord;
+    summary_.freshCause = lastAdded_.freshCause;
+    summary_.freshTicks = lastAdded_.freshTicks;
+    summary_.hasPunch = lastAdded_.hasPunch;
+    summary_.isPunched = lastAdded_.isPunched;
+    summary_.punchDegrees = lastAdded_.punchDegrees;
+    summary_.coneDegrees = lastAdded_.hasPunch ? game->coneDegrees : 0.f;
     if (!isTickRead) {
         summary_.ticksUntilAccurate = kHudTimingUnknown;
-    } else if (verdict == HudShotVerdict::Accurate) {
-        summary_.ticksAccurateBefore = isAccurateSinceKnown_ ? tick - accurateSinceTick_ : -1;
-        summary_.isStopFromHit = isAccurateSinceKnown_ && isAccurateSinceHit_;
-    } else if (verdict == HudShotVerdict::Unknown || verdict == HudShotVerdict::Borderline) {
+    } else if (first == HudShotVerdict::Accurate || first == HudShotVerdict::Recovering) {
+        // How long the player had been accurate by speed, kept for a recovering shot too (its row says what was
+        // fresh). A shot the game's record calls accurate can be over the limit by speed (AT LIMIT before): unknown.
+        bool isKnown = isAccurateSinceKnown_ && accurateSinceTick_ >= 0;
+        summary_.ticksAccurateBefore = isKnown ? tick - accurateSinceTick_ : -1;
+        summary_.isStopFromHit = isKnown && isAccurateSinceHit_;
+        summary_.ticksUntilAccurate = first == HudShotVerdict::Recovering ? kHudTimingUnknown : -1;
+    } else if (first == HudShotVerdict::Unknown || first == HudShotVerdict::Borderline) {
         summary_.ticksUntilAccurate = kHudTimingUnknown;
     } else {
         summary_.ticksUntilAccurate = kHudTimingPending;
@@ -524,13 +561,17 @@ void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char
 
     float interval = tickInterval > 0.f ? tickInterval : 1.f / 64.f;
     auto milliseconds = [&](int ticks) { return (int)std::lround(ticks * interval * 1000.f); };
-    if (summary.verdict == HudShotVerdict::Accurate) {
-        int ticks = summary.ticksAccurateBefore;
-        if (ticks < 0) {
+    bool isRecovering = summary.verdict == HudShotVerdict::Recovering;
+    if (summary.verdict == HudShotVerdict::Accurate || isRecovering) {
+        int ticks = isRecovering ? summary.freshTicks : summary.ticksAccurateBefore;
+        if (ticks < 0 || (isRecovering && summary.freshCause == HudFreshCause::None)) {
             return;
         }
-        // "tagged": the CS word for a hit slowing a player. The hit stopped them, not their keys.
-        const char* how = summary.isStopFromHit ? "tagged" : "stopped";
+        // "tagged": the CS word for a hit slowing a player. The hit stopped them, not their keys. Recovering: what
+        // put the fresh penalty on the gun ("landed", "drew", "scoped").
+        const char* how = isRecovering            ? HudFreshCauseVerb(summary.freshCause)
+                          : summary.isStopFromHit ? "tagged"
+                                                  : "stopped";
         if (ticks == 0) {
             snprintf(out, size, "%s just before", how);
         } else if (milliseconds(ticks) >= 1000) {

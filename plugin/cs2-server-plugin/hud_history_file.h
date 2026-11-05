@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "hud_game_shot.h"
+
 // The history file tools/history writes before the game starts (tools/history/format.go, the layout's other half):
 // every player's state on every demo tick, so the graph can show the seconds before a seek or a switch of player
 // (hud_history_store.h). Pure, so the unit tests use it.
@@ -14,12 +16,16 @@
 // The file's ticks are the parser's, a few ticks from the demo's own (HudAlignHistoryFile finds by how much).
 
 // Version 2 added the hit flag (the velocity modifier dropped on the tick, hud_hits.h), version 3 the match flag
-// (isInMatch), version 4 the stance (isCrouched, for the burst rule). Older files still read: without hits, every tick
-// in the match, the stance unknown (standing recovery times).
-constexpr uint32_t kHudHistoryFileVersion = 4;
+// (isInMatch), version 4 the stance (isCrouched, for the burst rule), version 5 the shot table: the game's own record
+// of every gun shot (HudFileShot), after the records. Older files still read: without hits, every tick in the match,
+// the stance unknown (standing recovery times), the shots by the speed rule only.
+constexpr uint32_t kHudHistoryFileVersion = 5;
 constexpr uint32_t kHudHistoryFileOldestVersion = 1;
 // Header flags.
 constexpr uint32_t kHudHistoryShotsFromGameEvents = 1u << 0;
+// The shots are the game's FireBullets records, one per trigger pull, and the shot table holds each one: a record's
+// shots count is the table's for its player and tick (version 5).
+constexpr uint32_t kHudHistoryShotTable = 1u << 1;
 
 // One player's state on one tick, decoded.
 struct HudFileRecord {
@@ -46,6 +52,36 @@ struct HudFileRecord {
 };
 
 constexpr int kHudHistoryRecordSize = 24;
+
+// One gun shot as the game recorded it (CMsgTEFireBullets, hud_fire_bullets.h), with the shooter's fields the rules
+// judge it by (hud_game_shot.h). tools/history/format.go writes it; a NaN there is unknown here (has... false).
+struct HudFileShot {
+    int player = 0;  // the player table's row
+    int tick = 0;    // the file's tick, as the records
+    uint16_t itemDef = 0;
+    bool hasExtra = false;
+    bool isShooterDying = false;    // the shooter's pawn was dead at the end of the shot's tick
+    HudFireRecord record;           // its mode from the entry's flag bit 2
+    bool hasPenaltyBefore = false;  // the firing weapon's m_fAccuracyPenalty on the tick before
+    float penaltyBefore = 0.f;
+    bool hasPenaltyAfter = false;  // and at the end of the shot's tick
+    float penaltyAfter = 0.f;
+    // The firing weapon's networked m_flRecoilIndex on the tick before (the table's offset 20, spec revision 2: not the
+    // record's own index). Also in record.recoilIndex.
+    bool hasRecoilIndexBefore = false;
+    float recoilIndexBefore = 0.f;
+    // The hit punch (m_unpredictableBaseAngle) at the end of the tick before and of the shot's tick, each with the
+    // shot's attack time less that punch's base time, in ticks.
+    bool hasPunchBefore = false;
+    HudHitPunchState punchBefore;
+    bool hasPunchAfter = false;
+    HudHitPunchState punchAfter;
+};
+
+constexpr int kHudHistoryShotEntrySize = 80;
+
+// Decodes one shot table entry of kHudHistoryShotEntrySize bytes.
+HudFileShot HudDecodeHistoryShot(const uint8_t* bytes);
 
 // Decodes one record of kHudHistoryRecordSize bytes, of a file of this version.
 HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes, uint32_t version = kHudHistoryFileVersion);
@@ -82,6 +118,13 @@ class HudHistoryFile {
     // present. False when the file can't be read.
     bool Read(int player, int from, int to, std::vector<HudFileRecord>* out) const;
 
+    // The shot table (version 5 with kHudHistoryShotTable): read whole by Open, a few hundred KB, sorted by tick and
+    // player. Empty for older files.
+    bool HasShotTable() const { return hasShotTable_; }
+    const std::vector<HudFileShot>& Shots() const { return shots_; }
+    // This player's first shot on this file tick, nullptr none; count: how many there are on it.
+    const HudFileShot* ShotAt(int player, int tick, int* count = nullptr) const;
+
    private:
     struct Player {
         uint64_t steamId = 0;
@@ -100,4 +143,6 @@ class HudHistoryFile {
     uint32_t flags_ = 0;
     std::string mapName_;
     std::vector<Player> players_;
+    bool hasShotTable_ = false;
+    std::vector<HudFileShot> shots_;
 };

@@ -48,31 +48,48 @@ struct HudIndexedBurst {
     float threshold = 0.f;
     uint16_t itemDef = 0;   // the weapon on the shot's tick
     bool isInMatch = true;  // not warmup, nor before the first round (HudFileRecord::isInMatch)
+    // As HudShotSummary: the game's record decided the verdict, what put a fresh penalty on a recovering shot and how
+    // many ticks before, and the punch mark.
+    bool isFromRecord = false;
+    HudFreshCause freshCause = HudFreshCause::None;
+    int freshTicks = -1;
+    bool isPunched = false;
+    float punchDegrees = 0.f;
     HudMoveKeys keys = HudMoveKeys::Unknown;
     // The speed on the two ticks before the shot, -1 unknown: for checking the keys against the movement physics.
     float speedBefore1 = -1.f;
     float speedBefore2 = -1.f;
 };
 
+// Moving, in the air or recovering (a fresh penalty): what ◁ ▷ step through and the graph marks as missed.
 inline bool HudIsBadShot(HudShotVerdict verdict) {
-    return verdict == HudShotVerdict::Moving || verdict == HudShotVerdict::InAir;
+    return verdict == HudShotVerdict::Moving || verdict == HudShotVerdict::InAir ||
+           verdict == HudShotVerdict::Recovering;
 }
 
 // Feeds one player's records, tick by tick, through the tracker, as live frames do: ticks the file has nothing for
 // are a gap (HudShotTracker::MarkGap); death, another pawn or a jump longer than a seek's start it over.
 class HudBurstIndexer {
    public:
-    void Add(const HudFileRecord& record, int tick);
+    // shot: the tick's first shot in the file's shot table (version 5), judged by the game's record of it; nullptr
+    // without one. A shot on the tick its shooter died is the stretch's last.
+    void Add(const HudFileRecord& record, int tick, const HudFileShot* shot = nullptr);
     const std::vector<HudIndexedBurst>& Bursts() const { return bursts_; }
     // The file's tick length, for the burst rule (HudShotTracker::SetTickInterval).
-    void SetTickInterval(float tickInterval) { tracker_.SetTickInterval(tickInterval); }
+    void SetTickInterval(float tickInterval) {
+        tracker_.SetTickInterval(tickInterval);
+        tickInterval_ = tickInterval;
+    }
 
    private:
     void Restart();
+    void AddJudged(const HudFileRecord& record, int tick, const HudFileShot* shot);
 
     HudShotTracker tracker_;
     HudShotLimit previousLimit_;
     HudRecoveryInput previousGun_;
+    HudFileRecord previousRecord_;  // the tick before's, for a shot's facts (HudJudgeFileShot)
+    float tickInterval_ = 1.f / 64.f;
     bool hasPrevious_ = false;
     int previousTick_ = 0;
     int pawn_ = -1;

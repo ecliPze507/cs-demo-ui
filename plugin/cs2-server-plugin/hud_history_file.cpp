@@ -1,6 +1,9 @@
 #include "hud_history_file.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstring>
+#include <utility>
 #ifdef _WIN32
 #include <share.h>
 #endif
@@ -12,6 +15,15 @@ constexpr int kNameOffset = 16;
 constexpr int kNameSize = 48;
 constexpr int kMapNameOffset = 56;
 constexpr int kMapNameSize = 32;
+// Version 5: the shot table's entry count and entry size, in the header's last 8 bytes.
+constexpr int kShotCountOffset = 88;
+constexpr int kShotEntrySizeOffset = 92;
+// Shot entry flags.
+constexpr uint16_t kShotHasExtra = 1u << 0;
+constexpr uint16_t kShotShooterDied = 1u << 1;
+constexpr uint16_t kShotModeSecondary = 1u << 2;  // the record's mode is 1 (spec revision 3)
+// More than any demo has: a 66-minute HLTV map has about 6,000.
+constexpr uint32_t kMaxShots = 1u << 20;
 // More than any demo has (a match has 10 players, a long one with substitutes a few more).
 constexpr uint32_t kMaxPlayers = 256;
 
@@ -72,6 +84,48 @@ HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes, uint32_t version) {
     return record;
 }
 
+// A float of the table, NaN unknown.
+static bool Known(float value) { return !std::isnan(value); }
+
+HudFileShot HudDecodeHistoryShot(const uint8_t* bytes) {
+    HudFileShot shot;
+    shot.player = (int)U32(bytes);
+    shot.tick = (int)U32(bytes + 4);
+    shot.itemDef = U16(bytes + 8);
+    uint16_t flags = U16(bytes + 10);
+    shot.hasExtra = (flags & kShotHasExtra) != 0;
+    shot.isShooterDying = (flags & kShotShooterDied) != 0;
+    shot.record.mode = (flags & kShotModeSecondary) != 0 ? 1 : 0;
+    shot.record.inaccuracy = F32(bytes + 12);
+    shot.record.spread = F32(bytes + 16);
+    float recoilIndex = F32(bytes + 20);
+    shot.hasRecoilIndexBefore = Known(recoilIndex);
+    shot.recoilIndexBefore = shot.hasRecoilIndexBefore ? recoilIndex : 0.f;
+    shot.record.recoilIndex = shot.recoilIndexBefore;
+    float move = F32(bytes + 24);
+    float air = F32(bytes + 28);
+    shot.record.hasExtra = shot.hasExtra && Known(move) && Known(air);
+    shot.record.inaccuracyMove = shot.record.hasExtra ? move : 0.f;
+    shot.record.inaccuracyAir = shot.record.hasExtra ? air : 0.f;
+    float before = F32(bytes + 32);
+    float after = F32(bytes + 36);
+    shot.hasPenaltyBefore = Known(before);
+    shot.penaltyBefore = shot.hasPenaltyBefore ? before : 0.f;
+    shot.hasPenaltyAfter = Known(after);
+    shot.penaltyAfter = shot.hasPenaltyAfter ? after : 0.f;
+    auto punch = [&](int at, HudHitPunchState* state) {
+        for (int i = 0; i < 3; i++) {
+            state->angle[i] = F32(bytes + at + 4 * i);
+        }
+        state->ticksSinceBase = F32(bytes + at + 12);
+        return Known(state->angle[0]) && Known(state->angle[1]) && Known(state->angle[2]) &&
+               Known(state->ticksSinceBase);
+    };
+    shot.hasPunchBefore = punch(40, &shot.punchBefore);
+    shot.hasPunchAfter = punch(56, &shot.punchAfter);
+    return shot;
+}
+
 HudHistoryFile::~HudHistoryFile() { Close(); }
 
 void HudHistoryFile::Close() {
@@ -81,6 +135,8 @@ void HudHistoryFile::Close() {
     }
     players_.clear();
     tickCount_ = 0;
+    hasShotTable_ = false;
+    shots_.clear();
 }
 
 bool HudHistoryFile::Open(const char* path, std::string* error) {
@@ -153,7 +209,53 @@ bool HudHistoryFile::Open(const char* path, std::string* error) {
     if (!Seek(file_, end - kHudHistoryRecordSize) || std::fread(last, 1, sizeof(last), file_) != sizeof(last)) {
         return fail("cut short in its records");
     }
+
+    // Version 5: the shot table, right after the records.
+    if (version_ >= 5 && (flags_ & kHudHistoryShotTable) != 0) {
+        uint32_t shotCount = U32(header + kShotCountOffset);
+        uint32_t entrySize = U32(header + kShotEntrySizeOffset);
+        if (entrySize < (uint32_t)kHudHistoryShotEntrySize || entrySize > 4096 || shotCount > kMaxShots) {
+            return fail("shot table out of range");
+        }
+        std::vector<uint8_t> table((size_t)shotCount * entrySize);
+        if (shotCount > 0 && (!Seek(file_, end) || std::fread(table.data(), 1, table.size(), file_) != table.size())) {
+            return fail("cut short in its shot table");
+        }
+        shots_.reserve(shotCount);
+        for (uint32_t i = 0; i < shotCount; i++) {
+            HudFileShot shot = HudDecodeHistoryShot(table.data() + (size_t)i * entrySize);
+            if (shot.player < 0 || shot.player >= (int)playerCount || shot.tick < firstTick_ ||
+                shot.tick > LastTick()) {
+                return fail("shot table out of range");
+            }
+            shots_.push_back(shot);
+        }
+        // The writer sorts them; kept sorted whatever it did, for ShotAt.
+        std::stable_sort(shots_.begin(), shots_.end(), [](const HudFileShot& a, const HudFileShot& b) {
+            return a.tick != b.tick ? a.tick < b.tick : a.player < b.player;
+        });
+        hasShotTable_ = true;
+    }
     return true;
+}
+
+const HudFileShot* HudHistoryFile::ShotAt(int player, int tick, int* count) const {
+    if (count != nullptr) {
+        *count = 0;
+    }
+    auto it = std::lower_bound(shots_.begin(), shots_.end(), std::make_pair(tick, player),
+                               [](const HudFileShot& shot, const std::pair<int, int>& key) {
+                                   return shot.tick != key.first ? shot.tick < key.first : shot.player < key.second;
+                               });
+    if (it == shots_.end() || it->tick != tick || it->player != player) {
+        return nullptr;
+    }
+    if (count != nullptr) {
+        for (auto next = it; next != shots_.end() && next->tick == tick && next->player == player; ++next) {
+            (*count)++;
+        }
+    }
+    return &*it;
 }
 
 int HudHistoryFile::FindPlayer(uint64_t steamId, int controllerIndex) const {

@@ -3,6 +3,7 @@
 import csv
 import io
 import json
+import math
 import tempfile
 import unittest
 from collections import defaultdict
@@ -839,6 +840,524 @@ class TallyAndRoundTest(unittest.TestCase):
         tallies, mismatches = self.tallies()
         compare_reference.compare_first_shots(rows, reference, {}, [0, 1000], 0, self.LIMITS, tallies, mismatches)
         self.assertEqual(tallies["first shots"].ok, 0)
+
+
+FB_COLUMNS = ["item_def", "fb_mode", "inaccuracy", "spread", "recoil_index", "has_extra", "inaccuracy_move",
+              "inaccuracy_air", "aim_punch_pitch", "aim_punch_yaw", "penalty_before", "penalty_after",
+              "on_ground_before", "on_ground_after", "ducking_before", "ducking_after", "scoped_before",
+              "weapon_mode_before", "recoil_index_before", "scoped_after", "weapon_mode_after",
+              "punch_before_pitch", "punch_before_yaw",
+              "punch_before_roll", "punch_base_tick_before", "punch_after_pitch", "punch_after_yaw",
+              "punch_after_roll", "punch_base_tick_after", "predictable_base_tick_after", "predictable_interp_after",
+              "died", "pawn", "deaths"]
+AK = 7
+AK_BASE = compare_reference.float32(0.00641)  # m_flInaccuracyStand
+AK_FIRE = compare_reference.float32(0.0078)   # m_flInaccuracyFire
+
+
+def fb_row(tick, steamid=STEAMID, item_def=AK, penalty=None, extra=True, move=0.0, **fields):
+    """A tools/reference "fire_bullets" row: by default a standing, recovered AK-47 shot with Extra and no punch."""
+    penalty = AK_BASE if penalty is None else penalty
+    row = {"tick": str(tick), "steamid": steamid, "source": "fire_bullets", "weapon": "AK-47", "dry": "0",
+           "item_def": str(item_def), "fb_mode": "0", "inaccuracy": repr(penalty + move), "spread": "0.0006",
+           "recoil_index": "0", "has_extra": "1" if extra else "0",
+           "inaccuracy_move": repr(move) if extra else "", "inaccuracy_air": "0" if extra else "",
+           "aim_punch_pitch": "0" if extra else "", "aim_punch_yaw": "0" if extra else "",
+           "penalty_before": repr(penalty), "penalty_after": repr(penalty + AK_FIRE),
+           "on_ground_before": "1", "on_ground_after": "1", "ducking_before": "0", "ducking_after": "0",
+           "scoped_before": "0", "weapon_mode_before": "0", "recoil_index_before": "0", "scoped_after": "0",
+           "weapon_mode_after": "0",
+           "punch_before_pitch": "0", "punch_before_yaw": "0", "punch_before_roll": "0", "punch_base_tick_before": "0",
+           "punch_after_pitch": "0", "punch_after_yaw": "0", "punch_after_roll": "0", "punch_base_tick_after": "0",
+           "predictable_base_tick_after": str(2 * tick + 1), "predictable_interp_after": "0.25", "died": "0",
+           "pawn": "100", "deaths": "0"}
+    row.update({k: str(v) for k, v in fields.items()})
+    return row
+
+
+def fb(tick, **kw):
+    return compare_reference.FireBullets(fb_row(tick, **kw))
+
+
+def standing_reference(ticks, weapon="7", airborne=(), ducking=(), weapons=None, modes=None, scoped=()):
+    """Reference rows for STEAMID: standing still with an AK-47 unless told otherwise per tick."""
+    from types import SimpleNamespace
+    return compare_reference.Reference({
+        (STEAMID, t): SimpleNamespace(alive=True, speed=1.0, weapon_def=(weapons or {}).get(t, weapon),
+                                      weapon_mode=(modes or {}).get(t, "0"), scoped=t in scoped,
+                                      airborne=t in airborne, buttons=0, modifier=1.0, ducking=t in ducking,
+                                      freezetime=False)
+        for t in ticks})
+
+
+class GameRulesTest(unittest.TestCase):
+    """Rules V, F and P from the reference's own data (GameRules), edge cases first."""
+
+    LIMITS = {("7", "0", False): 73.1}
+
+    def setUp(self):
+        self.weapons = compare_reference.load_weapon_recovery()
+        self.ak = self.weapons[AK]
+
+    def term(self, shot, item_def=AK):
+        weapon = self.weapons[item_def]
+        k = compare_reference.mode_index(weapon, item_def, shot.weapon_mode_before, shot.scoped_before)
+        return compare_reference.movement_term(shot, weapon, k)
+
+    def test_rule_v_with_extra(self):
+        self.assertEqual(self.term(fb(100))[0], "accurate")
+        self.assertEqual(self.term(fb(100, move=4.5e-5))[0], "moving")
+        verdict, used = self.term(fb(100, penalty=0.02, move=0.001))
+        self.assertEqual(verdict, "moving")
+        self.assertAlmostEqual(used, 0.02, places=7)
+        self.assertEqual(self.term(fb(100, on_ground_after=0))[0], "in_air")
+        # Extra decides on a landing tick too.
+        self.assertEqual(self.term(fb(100, on_ground_before=0, penalty=0.15))[0], "accurate")
+
+    def test_rule_v_landing_tick_without_extra_keeps_the_speed_rule(self):
+        verdict, used = self.term(fb(100, extra=False, on_ground_before=0, penalty=0.15))
+        self.assertIsNone(verdict)
+        self.assertEqual(used, compare_reference.float32(0.15))
+        # Its judgement takes the speed rule's verdicts: 1.0 u/s, accurate (and Rule F, with the tick before's penalty).
+        reference = standing_reference(range(0, 200), airborne=range(90, 100))
+        shot = fb(100, extra=False, on_ground_before=0, penalty=0.15)
+        rules = compare_reference.GameRules(reference, {STEAMID: [shot]}, self.LIMITS, self.weapons)
+        judged = rules.at(STEAMID, 100)
+        self.assertFalse(judged.exact)
+        # As the speed rule's check, a tick either way: the tick before was in the air.
+        self.assertEqual(judged.verdicts, {"in_air", "recovering"})
+        self.assertEqual(judged.fresh, {("recovering", "landing", 0)})
+
+    def test_rule_v_derived_term(self):
+        # Without Extra: the inaccuracy less the tick before's penalty.
+        self.assertEqual(self.term(fb(100, extra=False, penalty=0.02))[0], "accurate")
+        self.assertEqual(self.term(fb(100, extra=False, penalty=0.02, move=2e-6))[0], "moving")
+        self.assertEqual(self.term(fb(100, extra=False, penalty=0.02, move=5e-7))[0], "accurate")
+
+    def test_rule_v_a_negative_term_is_one_more_tick_of_recovery(self):
+        # The shot tick's own recovery ran first: P1' = base + (P1 - base) 10^(-1/(64 T)), T standing at index 0.
+        p1 = compare_reference.float32(0.02)
+        time = compare_reference.recovery_time(self.ak, False, 0)
+        used = AK_BASE + (p1 - AK_BASE) * 10 ** (-1 / (64 * time))
+        shot = fb(100, extra=False, penalty=p1, inaccuracy=repr(compare_reference.float32(used)))
+        verdict, got = self.term(shot)
+        self.assertEqual(verdict, "accurate")
+        self.assertAlmostEqual(got, used, places=12)
+        moving = fb(100, extra=False, penalty=p1, inaccuracy=repr(compare_reference.float32(used + 1e-5)))
+        self.assertEqual(self.term(moving)[0], "moving")
+        # Crouched on the shot's tick: the crouched base and time.
+        crouched = fb(100, extra=False, penalty=p1, ducking_after=1, inaccuracy=repr(compare_reference.float32(used)))
+        self.assertEqual(self.term(crouched)[0], "moving")
+
+    def test_rule_v_one_more_tick_goes_by_the_tick_befores_recoil_index(self):
+        # MM_1 tick 81156, a Glock with Extra's term 0: the record's index (2.88) has decayed past 3, the tick before's
+        # (3.10) hasn't. By the record's, the shot reads moving by 1.8e-4; by the tick before's, accurate (Extra).
+        glock = dict(item_def=4, extra=False, penalty=0.020749010145664215, inaccuracy="0.018910035490989685",
+                     recoil_index="2.8848774433135986")
+        self.assertEqual(self.term(fb(100, recoil_index_before="3.10011196", **glock), 4)[0], "accurate")
+        self.assertEqual(self.term(fb(100, recoil_index_before="", **glock), 4)[0], "moving")
+
+    def test_dual_berettas_use_mode_zero(self):
+        elite = self.weapons[2]
+        self.assertEqual(compare_reference.mode_index(elite, 2, "1", False), 0)
+        self.assertEqual(compare_reference.mode_index(self.ak, AK, "1", False), 1)
+        self.assertEqual(compare_reference.mode_index(self.ak, AK, "0", True), 0)  # no scoped speed of its own
+        self.assertEqual(compare_reference.mode_index(self.weapons[9], 9, "0", True), 1)  # AWP
+        # A hand change (m_weaponMode 0 -> 1 between shots) is no "scoped" event for the Berettas: their mode is 0.
+        modes = {t: ("1" if t >= 150 else "0") for t in range(0, 300)}
+        reference = standing_reference(range(0, 300), weapon="2", modes=modes)
+        base = elite["inaccuracy_stand"][0]
+        shots = [fb(100, item_def=2, penalty=base), fb(160, item_def=2, penalty=base + 0.005, weapon_mode_before=1)]
+        rules = compare_reference.GameRules(reference, {STEAMID: shots}, self.LIMITS, self.weapons)
+        self.assertEqual(rules.at(STEAMID, 160).verdicts, {"accurate"})
+
+    def rules_for(self, shots, **reference):
+        ticks = range(0, 2000)
+        return compare_reference.GameRules(standing_reference(ticks, **reference), {STEAMID: shots}, self.LIMITS,
+                                           self.weapons)
+
+    def test_rule_f_a_landing_since_the_shot_before_makes_a_first_shot_recovering(self):
+        # AK-47 shot at 1000; jump 1040-1049, landed on 1050; the next shot carries the landing's penalty. No event
+        # clock (SPEC revision 2): 40 ticks after the landing, more than the AK's recovery time, still counts.
+        landing_penalty = 0.03
+        for shot_tick, expected in [(1055, ("recovering", "landing", 5)), (1050, ("recovering", "landing", 0)),
+                                    (1090, ("recovering", "landing", 40))]:
+            rules = self.rules_for([fb(1000), fb(shot_tick, penalty=landing_penalty)], airborne=range(1040, 1050))
+            judged = rules.at(STEAMID, shot_tick)
+            self.assertEqual(judged.starts, {True}, shot_tick)
+            self.assertEqual(judged.fresh, {expected}, shot_tick)
+            self.assertEqual(judged.verdicts, {expected[0]}, shot_tick)
+        # A spray shot (not a burst's first) keeps Rule V's verdict.
+        rules = self.rules_for([fb(1050), fb(1055, penalty=landing_penalty)], airborne=range(1040, 1050))
+        self.assertEqual(rules.at(STEAMID, 1055).verdicts, {"accurate"})
+        self.assertIsNone(rules.at(STEAMID, 1055).fresh)
+        # A recovered gun is accurate whatever happened before.
+        rules = self.rules_for([fb(1000), fb(1055)], airborne=range(1040, 1050))
+        self.assertEqual(rules.at(STEAMID, 1055).fresh, {("accurate", None, None)})
+
+    def test_rule_f_crouching_is_no_cause(self):
+        rules = self.rules_for([fb(1000), fb(1055, penalty=0.03, ducking_after=1)], ducking=range(1050, 2000))
+        self.assertEqual(rules.at(STEAMID, 1055).fresh, {("accurate", None, None)})
+
+    def test_rule_f_reference_share_of_the_shot_before(self):
+        # The line is a tenth of what the shot before of the same gun left (the P it used plus its fire penalty, over
+        # the standing floor; revision 4); else of the gun's m_flInaccuracyFire.
+        before = fb(1000, penalty=AK_BASE + 0.1)
+        excess = 0.009  # over a tenth of the AK's fire penalty (0.00078), under a tenth of 0.1078
+        rules = self.rules_for([before, fb(1055, penalty=AK_BASE + excess)], airborne=range(1040, 1050))
+        self.assertEqual(rules.at(STEAMID, 1055).fresh, {("accurate", None, None)})
+        # Without the shot before (the clock's first shot): the fire penalty's tenth.
+        rules = self.rules_for([fb(1055, penalty=AK_BASE + excess)], airborne=range(1040, 1050))
+        self.assertEqual(rules.at(STEAMID, 1055).fresh, {("recovering", "landing", 5)})
+        # Another gun before: the same; here the AK-47 drawn 10 ticks before, or 25 (longer than its recovery time).
+        glock = fb(1000, item_def=4, penalty=self.weapons[4]["inaccuracy_stand"][0])
+        for drawn in (1045, 1030):
+            rules = self.rules_for([glock, fb(1055, penalty=AK_BASE + excess)],
+                                   weapons={t: "4" for t in range(0, drawn)})
+            self.assertEqual(rules.at(STEAMID, 1055).fresh, {("recovering", "drew", 1055 - drawn)}, drawn)
+        # Over the line but nothing happened since the shot before (a crouch, or a shot a tick short of recovering):
+        # accurate.
+        rules = self.rules_for([fb(1000), fb(1055, penalty=AK_BASE + excess)])
+        self.assertEqual(rules.at(STEAMID, 1055).fresh, {("accurate", None, None)})
+
+    def test_rule_f_event_range_boundaries(self):
+        # Without a shot of the same gun before: events on the FRESH_EVENT_LOOKBACK_TICKS ticks before the shot count,
+        # one more doesn't.
+        lookback = compare_reference.FRESH_EVENT_LOOKBACK_TICKS
+        self.assertEqual(lookback, 256)
+        for landed, expected in [(1500 - lookback, {("recovering", "landing", lookback)}),
+                                 (1500 - lookback - 1, {("accurate", None, None)})]:
+            rules = self.rules_for([fb(1500, penalty=0.03)], airborne=range(1200, landed))
+            self.assertEqual(rules.at(STEAMID, 1500).fresh, expected, landed)
+        # With one: events after its tick count, one on its tick doesn't.
+        for landed, expected in [(1001, {("recovering", "landing", 49)}), (1000, {("accurate", None, None)})]:
+            rules = self.rules_for([fb(1000), fb(1050, penalty=0.03)], airborne=range(990, landed))
+            self.assertEqual(rules.at(STEAMID, 1050).fresh, expected, landed)
+        # With one more than FRESH_EVENT_LOOKBACK_TICKS before: still capped (revision 3).
+        for landed, expected in [(1500 - lookback, {("recovering", "landing", lookback)}),
+                                 (1500 - lookback - 1, {("accurate", None, None)})]:
+            rules = self.rules_for([fb(1100), fb(1500, penalty=0.03)], airborne=range(1200, landed))
+            self.assertEqual(rules.at(STEAMID, 1500).fresh, expected, landed)
+        # No rows before the shot (a respawn, a stretch the parser lacks): no event there.
+        reference = standing_reference(range(1045, 2000))
+        rules = compare_reference.GameRules(reference, {STEAMID: [fb(1060, penalty=0.03)]}, self.LIMITS, self.weapons)
+        self.assertEqual(rules.at(STEAMID, 1060).fresh, {("accurate", None, None)})
+        # The excess right at the line, between doubles and floats: either.
+        line = compare_reference.FRESH_PENALTY_SHARE * AK_FIRE + compare_reference.FRESH_PENALTY_SLACK
+        rules = self.rules_for([fb(1060, penalty=AK_BASE + line)], airborne=range(1040, 1050))
+        self.assertEqual(rules.at(STEAMID, 1060).verdicts, {"accurate", "recovering"})
+
+    def test_rule_f_tie_order_and_the_shots_own_tick(self):
+        # Drawn and landed on the same tick: the cause is the draw.
+        rules = self.rules_for([fb(1060, penalty=0.03)], airborne=range(1040, 1050),
+                               weapons={t: "4" for t in range(0, 1050)})
+        self.assertEqual(rules.at(STEAMID, 1060).fresh, {("recovering", "drew", 10)})
+        # A scope change: the AWP scoped in 6 ticks before; its own unscope on the shot's tick is no event.
+        awp = self.weapons[9]
+        scoped = range(1054, 1060)
+        modes = {t: "1" for t in scoped}
+        shot = fb(1060, item_def=9, penalty=awp["inaccuracy_stand"][1] + 0.02, weapon_mode_before=1, scoped_before=1,
+                  fb_mode=1)
+        rules = compare_reference.GameRules(standing_reference(range(0, 2000), weapon="9", modes=modes, scoped=scoped),
+                                            {STEAMID: [shot]}, self.LIMITS, self.weapons)
+        self.assertEqual(rules.at(STEAMID, 1060).fresh, {("recovering", "scoped", 6)})
+        recovered = fb(1060, item_def=9, penalty=awp["inaccuracy_stand"][1], weapon_mode_before=1, scoped_before=1,
+                       fb_mode=1)
+        modes = {t: "1" for t in range(0, 1060)}
+        rules = compare_reference.GameRules(standing_reference(range(0, 2000), weapon="9", modes=modes,
+                                                               scoped=range(0, 1060)),
+                                            {STEAMID: [recovered]}, self.LIMITS, self.weapons)
+        self.assertEqual(rules.at(STEAMID, 1060).fresh, {("accurate", None, None)})
+
+    def test_rule_f_takes_the_records_mode(self):
+        # Scoped in on the shot's tick itself: the tick before unscoped (mode 0), the record's mode 1. The excess is
+        # over the scoped floor, and the shot's tick in the record's mode is a mode change.
+        awp = self.weapons[9]
+        shot = fb(1060, item_def=9, penalty=awp["inaccuracy_stand"][0], fb_mode=1)
+        rules = compare_reference.GameRules(standing_reference(range(0, 2000), weapon="9"), {STEAMID: [shot]},
+                                            self.LIMITS, self.weapons)
+        self.assertEqual(rules.at(STEAMID, 1060).fresh, {("recovering", "scoped", 0)})
+        # By the tick before's mode (0) it would have been at its floor, and no event.
+        unscoped = fb(1060, item_def=9, penalty=awp["inaccuracy_stand"][0])
+        rules = compare_reference.GameRules(standing_reference(range(0, 2000), weapon="9"), {STEAMID: [unscoped]},
+                                            self.LIMITS, self.weapons)
+        self.assertEqual(rules.at(STEAMID, 1060).fresh, {("accurate", None, None)})
+        self.assertEqual(compare_reference.record_mode_index(2, 1), 0)  # the Berettas' hand
+        self.assertEqual(compare_reference.record_mode_index(4, 1), 1)
+
+    def test_rule_f_measures_from_the_standing_floor(self):
+        # Crouched, at or under the standing floor (above the crouched one): no fresh penalty, whatever happened.
+        crouch = self.ak["inaccuracy_crouch"][0]
+        self.assertLess(crouch, AK_BASE)
+        for penalty in (AK_BASE, (crouch + AK_BASE) / 2):
+            rules = self.rules_for([fb(1000), fb(1055, penalty=penalty, ducking_after=1)], airborne=range(1040, 1050),
+                                   ducking=range(1050, 2000))
+            self.assertEqual(rules.at(STEAMID, 1055).fresh, {("accurate", None, None)}, penalty)
+        # Over the standing floor by more than the line, crouched: recovering.
+        rules = self.rules_for([fb(1000), fb(1055, penalty=AK_BASE + 0.01, ducking_after=1)],
+                               airborne=range(1040, 1050), ducking=range(1050, 2000))
+        self.assertEqual(rules.at(STEAMID, 1055).fresh, {("recovering", "landing", 5)})
+
+    def test_rule_f_reference_after_a_sniper_shot(self):
+        # A scoped AWP shot sets the penalty exactly to the unscoped floor (0.0808) as it unscopes; what it left is
+        # measured from the P it used plus a scoped shot's fire penalty over the scoped floor (revision 4): 0.0538, a
+        # line of 0.00538. The penalty after the shot plays no part.
+        awp = self.weapons[9]
+        unscoped, scoped = awp["inaccuracy_stand"]
+        modes = {t: "1" for t in range(1090, 2000)}
+        reference = standing_reference(range(0, 2000), weapon="9", modes=modes, scoped=range(1090, 2000))
+        for after in (unscoped, scoped + awp["inaccuracy_fire"][1]):
+            before = fb(1000, item_def=9, penalty=scoped, fb_mode=1, weapon_mode_before=1, scoped_before=1,
+                        penalty_after=repr(after), weapon_mode_after=0, scoped_after=0)
+            for excess, expected in [(0.001, {("accurate", None, None)}), (0.01, {("recovering", "scoped", 10)})]:
+                shot = fb(1100, item_def=9, penalty=scoped + excess, fb_mode=1, weapon_mode_before=1, scoped_before=1)
+                rules = compare_reference.GameRules(reference, {STEAMID: [before, shot]}, self.LIMITS, self.weapons)
+                self.assertEqual(rules.at(STEAMID, 1100).fresh, expected, (after, excess))
+        # The shot before in the air: its P is Extra's (the inaccuracy less its terms).
+        before = fb(1000, item_def=9, penalty=0.2, fb_mode=1, on_ground_after=0, weapon_mode_before=1, scoped_before=1)
+        shot = fb(1100, item_def=9, penalty=scoped + 0.01, fb_mode=1, weapon_mode_before=1, scoped_before=1)
+        rules = compare_reference.GameRules(reference, {STEAMID: [before, shot]}, self.LIMITS, self.weapons)
+        self.assertEqual(rules.at(STEAMID, 1100).fresh, {("accurate", None, None)})  # a tenth of 0.2518
+
+    def test_rule_f_the_shot_before_counts_only_in_the_same_life(self):
+        # The AK-47's shot before left a lot (a tenth of 0.1078 is over this shot's 0.009), but a death or a new pawn
+        # in between resets it, as the HUD's burst clock does: then a tenth of one shot's fire penalty, and events in
+        # the 256 ticks before.
+        excess = 0.009
+        for before, expected in [
+                (fb(1000, penalty=AK_BASE + 0.1), {("accurate", None, None)}),
+                (fb(1000, penalty=AK_BASE + 0.1, died=1), {("recovering", "landing", 5)}),
+                (fb(1000, penalty=AK_BASE + 0.1, deaths=3), {("recovering", "landing", 5)}),
+                (fb(1000, penalty=AK_BASE + 0.1, pawn=101), {("recovering", "landing", 5)})]:
+            rules = self.rules_for([before, fb(1055, penalty=AK_BASE + excess)], airborne=range(1040, 1050))
+            self.assertEqual(rules.at(STEAMID, 1055).fresh, expected, before.__class__)
+        # References without the death count: a tick the player was dead on.
+        old = [fb(1000, penalty=AK_BASE + 0.1, deaths=""), fb(1055, penalty=AK_BASE + excess, deaths="")]
+        reference = standing_reference(range(0, 2000), airborne=range(1040, 1050))
+        rules = compare_reference.GameRules(reference, {STEAMID: old}, self.LIMITS, self.weapons)
+        self.assertEqual(rules.at(STEAMID, 1055).fresh, {("accurate", None, None)})
+        reference.rows[(STEAMID, 1020)].alive = False
+        rules = compare_reference.GameRules(reference, {STEAMID: old}, self.LIMITS, self.weapons)
+        self.assertEqual(rules.at(STEAMID, 1055).fresh, {("recovering", "landing", 5)})
+
+    def test_a_dead_shooter_has_the_tick_befores_ground_and_stance(self):
+        # The dead pawn's flags are cleared on the tick it died: no ground, no stance.
+        shot = fb(1060, died=1, on_ground_after=0, ducking_after=0, ducking_before=1, extra=False, penalty=AK_BASE)
+        self.assertTrue(shot.on_ground_after)
+        self.assertTrue(shot.ducking_after)
+        self.assertEqual(self.term(shot)[0], "accurate")
+
+    def test_rule_f_an_event_needs_the_tick_before(self):
+        # The parser has no row for 1049, the tick before the landing on 1050: no event there.
+        reference = standing_reference([t for t in range(0, 2000) if t != 1049], airborne=range(1040, 1049))
+        rules = compare_reference.GameRules(reference, {STEAMID: [fb(1000), fb(1055, penalty=0.03)]}, self.LIMITS,
+                                            self.weapons)
+        self.assertEqual(rules.at(STEAMID, 1055).fresh, {("accurate", None, None)})
+        # A skipped tick elsewhere doesn't matter.
+        reference = standing_reference([t for t in range(0, 2000) if t != 1052], airborne=range(1040, 1050))
+        rules = compare_reference.GameRules(reference, {STEAMID: [fb(1000), fb(1055, penalty=0.03)]}, self.LIMITS,
+                                            self.weapons)
+        self.assertEqual(rules.at(STEAMID, 1055).fresh, {("recovering", "landing", 5)})
+
+    def pitch_only(self, pitch, half_ticks):
+        """The punch model for a pitch-only punch, in one dimension, written out on its own."""
+        h = 1 / 128
+        values = [pitch]
+        a = pitch
+        for _ in range(math.floor(half_ticks) + 1):
+            a = a * math.exp(-8 * h)
+            a = math.copysign(abs(a) - 18 * h, a) if abs(a) > 18 * h else 0.0
+            values.append(a)
+        i = math.floor(half_ticks)
+        r = half_ticks - i
+        value = values[i] * (1 - r) + values[i + 1] * r
+        return 0.0 if abs(value) < 1 / 32 else value
+
+    def test_rule_p_the_punch_model(self):
+        offset = compare_reference.hit_punch_offset
+        self.assertAlmostEqual(offset((-3.564, 0.0, 0.0), 100.0, 100.0), 7.128, places=6)
+        self.assertAlmostEqual(offset((-3.564, 0.0, 0.0), 100.0, 99.0), 7.128, places=6)  # before its base time
+        for since in (0.3, 1.0, 2.75, 7.0, 20.0):
+            self.assertAlmostEqual(offset((-3.564, 0.0, 0.0), 100.0, 100.0 + since),
+                                   2 * abs(self.pitch_only(-3.564, 2 * since)), places=9, msg=since)
+        # Roll slows the decay (the length includes it) but doesn't move the bullet.
+        with_roll = offset((-36.0, 0.0, 27.0), 100.0, 110.0)
+        without = offset((-36.0, 0.0, 0.0), 100.0, 110.0)
+        self.assertGreater(with_roll, without)
+        # Under 1/32 degree it reads 0; long after the hit, nothing is left.
+        self.assertEqual(offset((-0.03, 0.0, 0.0), 100.0, 100.0), 0.0)
+        self.assertEqual(offset((-3.564, 0.0, 0.0), 100.0, 200.0), 0.0)
+
+    def test_rule_p_takes_the_smaller_of_the_two_punch_states(self):
+        # Hit 3 ticks before the shot (tick before's state) and again in the shot's own tick, base after the attack
+        # time (the shot tick's state, still at its full size): the game used one or the other, so the smaller.
+        attack = 1000.25  # base tick 2001, interp 0.25: 1000.5 + 0.25 - 0.5
+        shot = fb(1000, punch_before_pitch=-2.0, punch_base_tick_before=2 * 998, punch_after_pitch=-5.0,
+                  punch_base_tick_after=2 * 1001)
+        offset, cone, punched = compare_reference.punch_mark(shot)
+        self.assertAlmostEqual(offset, 2 * abs(self.pitch_only(-2.0, 2 * (attack - 998))), places=9)
+        self.assertTrue(punched)
+        self.assertAlmostEqual(cone, math.degrees(math.atan(AK_BASE + compare_reference.float32(0.0006))), places=9)
+        # The other way round: the shot tick's punch is the smaller.
+        shot = fb(1000, punch_before_pitch=-5.0, punch_base_tick_before=2 * 1000, punch_after_pitch=-0.5,
+                  punch_base_tick_after=2 * 1001)
+        self.assertAlmostEqual(compare_reference.punch_mark(shot)[0], 1.0, places=9)
+        # The same state on both ticks is read once; no punch, no mark.
+        self.assertEqual(compare_reference.punch_mark(fb(1000))[0], 0.0)
+        self.assertFalse(compare_reference.punch_mark(fb(1000))[2])
+        # Under the cone isn't punched.
+        small = fb(1000, punch_before_pitch=-0.2, punch_base_tick_before=2 * 1000)
+        self.assertFalse(compare_reference.punch_mark(small)[2])
+
+    def test_a_shot_without_a_record_keeps_the_speed_rule(self):
+        rules = self.rules_for([fb(1000)])
+        self.assertIsNone(rules.at(STEAMID, 1100))
+        self.assertEqual(rules.verdicts(STEAMID, 1100), {"accurate", "recovering"})
+        self.assertEqual(rules.verdicts(STEAMID, 1000), {"accurate"})
+
+
+class GameRuleChecksTest(unittest.TestCase):
+    """The checks of a log that judges shots by the game's record (shot_source, shot_cause, ...), end to end."""
+
+    HEADER = ["demo_tick", "paused", "timescale", "skipping", "steamid", "alive", "speed", "speed_source",
+              "weapon_def", "is_scoped", "threshold", "shows_threshold", "above_threshold", "buttons",
+              "buttons_valid", "on_ground", "shots", "shot_verdict"]
+    NEW = ["shot_cause", "shot_cause_ms", "shot_punch_deg", "shot_punched", "shot_source"]
+    # Standing still with an AK-47 from 900 to 1500, jumping 1200-1209. Shots: 1100 (accurate), 1215 (a landing 5
+    # ticks before: RECOVERING), 1300 (accurate, a hit punch 2 ticks before), 1400 (accurate).
+    SHOTS = {1100: ("accurate", "", ""), 1215: ("recovering", "landing", "78"), 1300: ("accurate", "", ""),
+             1400: ("accurate", "", "")}
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.reference, self.game, self.shots = (self.folder / n for n in ("ref.csv", "game.csv", "shots.csv"))
+        write_limits(self.folder / "limits.json")
+        with open(self.reference, "w", newline="", encoding="utf-8") as handle:
+            w = csv.writer(handle)
+            w.writerow(REFERENCE_HEADER)
+            for t in range(900, 1500):
+                w.writerow([t, t, STEAMID, "p", 2, 1, 0, 0, 0, 1, 0, 0, "1.000", 1, "7", "CAK47", 0, 0, 0, 0, 0, 0, 0,
+                            int(1200 <= t < 1210)])
+        self.punch = compare_reference.hit_punch_offset((-4.0, 0.0, 0.0), 1298.0, 1300.25)
+        with open(self.shots, "w", newline="", encoding="utf-8") as handle:
+            w = csv.DictWriter(handle, ["tick", "steamid", "source", "weapon", "dry"] + FB_COLUMNS)
+            w.writeheader()
+            for t in self.SHOTS:
+                w.writerow({"tick": t, "steamid": STEAMID, "source": "game_event", "weapon": "weapon_ak47", "dry": 0})
+                penalty = 0.03 if t == 1215 else AK_BASE
+                extra = dict(punch_before_pitch=-4.0, punch_base_tick_before=2 * 1298, punch_after_pitch=-4.0,
+                             punch_base_tick_after=2 * 1298) if t == 1300 else {}
+                w.writerow(fb_row(t, penalty=penalty, **extra))
+
+    def write_game(self, shots=None, new_columns=True):
+        shots = self.SHOTS if shots is None else shots
+        with open(self.game, "w", newline="", encoding="utf-8") as handle:
+            w = csv.writer(handle)
+            w.writerow(self.HEADER + (self.NEW if new_columns else []))
+            for t in range(1000, 1480):
+                verdict, cause, ms = shots.get(t, ("", "", ""))
+                punch = (f"{self.punch:.2f}", "1") if t == 1300 else ("0.00", "0")
+                row = [t, 0, "1.000", 0, STEAMID, 1, "1.000", "networked", "7", 0, THRESHOLD, 1, 0, 0, 1,
+                       int(not 1200 <= t < 1210), int(t in shots), verdict]
+                if new_columns:
+                    row += [cause, ms, *punch, "fb"] if t in shots else ["", "", "", "", ""]
+                w.writerow(row)
+
+    def run_compare(self):
+        output = io.StringIO()
+        arguments = [str(self.reference), str(self.game), "--shots", str(self.shots), "--offset", "0",
+                     "--limits", str(self.folder / "limits.json")]
+        with redirect_stdout(output):
+            code = compare_reference.main(arguments)
+        return code, output.getvalue()
+
+    def line(self, output, name):
+        return next(line for line in output.splitlines() if line.strip().startswith(name + " "))
+
+    def test_a_log_that_follows_the_record_passes(self):
+        self.write_game()
+        code, output = self.run_compare()
+        self.assertIn("from the game's FireBullets records", output)
+        for name, total in [("shot verdict", 4), ("shot source", 4), ("fresh penalty", 4), ("shot cause", 1),
+                            ("punch", 4)]:
+            line = self.line(output, name)
+            self.assertIn("PASS", line, output)
+            self.assertIn(f"of {total:>6}", line, output)
+        self.assertGreater(self.punch, 2.0)
+
+    def test_a_wrong_call_cause_or_mark_fails(self):
+        self.write_game({**self.SHOTS, 1215: ("accurate", "", "")})
+        code, output = self.run_compare()
+        self.assertEqual(code, 1)
+        self.assertIn("FAIL", self.line(output, "fresh penalty"))
+        self.assertIn("FAIL", self.line(output, "shot verdict"))
+        self.assertIn("HUD accurate, Rule F recovering (landing 5 ticks before)", output)
+
+        self.write_game({**self.SHOTS, 1215: ("recovering", "drew", "78")})
+        code, output = self.run_compare()
+        self.assertIn("FAIL", self.line(output, "shot cause"))
+        self.assertIn("Rule F landing 78 ms", output)
+        # A tick off is allowed, two aren't.
+        self.write_game({**self.SHOTS, 1215: ("recovering", "landing", "94")})
+        self.assertIn("PASS", self.line(self.run_compare()[1], "shot cause"))
+        self.write_game({**self.SHOTS, 1215: ("recovering", "landing", "110")})
+        self.assertIn("FAIL", self.line(self.run_compare()[1], "shot cause"))
+
+    def test_an_old_log_keeps_the_speed_rule_and_skips_the_new_checks(self):
+        # Before the record, the HUD called the landing shot accurate by its speed: right for that log.
+        self.write_game({t: ("accurate", "", "") for t in self.SHOTS}, new_columns=False)
+        code, output = self.run_compare()
+        self.assertEqual(code, 0, output)
+        self.assertIn("PASS", self.line(output, "shot verdict"))
+        for name in ("shot source", "fresh penalty", "shot cause", "punch"):
+            self.assertIn("no data", self.line(output, name), output)
+
+    def rules(self):
+        reference = compare_reference.Reference.load(self.reference, {STEAMID: (0, 2000)})
+        return reference, compare_reference.GameRules(
+            reference, compare_reference.load_fire_bullets(self.shots, {STEAMID}), {("7", "0", False): THRESHOLD})
+
+    def test_the_tally_reads_its_source_and_cause(self):
+        for source_column in ("verdict_source", "source"):  # the HUD's name, or a second "source"
+            path = self.folder / "tally.csv"
+            with open(path, "w", newline="", encoding="utf-8") as handle:
+                w = csv.writer(handle)
+                w.writerow(["demo_tick", "steamid", "round", "shots", "speed", "threshold", "on_ground", "verdict",
+                            "source", "record", "last_shot_time", "sim_time", "tick_read", source_column, "cause"])
+                w.writerow([1215, STEAMID, 1, 1, "1.000", "73.1", 1, "recovering", "watched", "added", "", "", 1,
+                            "fb", "landing"])
+            rows = compare_reference.load_tally_shots(path)
+            self.assertEqual((rows[0]["source"], rows[0]["shot_source"], rows[0]["cause"]),
+                             ("watched", "fb", "landing"))
+            reference, rules = self.rules()
+            tallies = {name: compare_reference.Tally() for name in compare_reference.CHECKS}
+            mismatches, unmeasured = defaultdict(list), {"shots": 0}
+            compare_reference.compare_tally_shots(rows, [(1000, 1480)], reference, {STEAMID: [1215]}, 0,
+                                                  {("7", "0", False): THRESHOLD}, tallies, mismatches, unmeasured,
+                                                  rules)
+            for name in ("tally verdict", "tally source", "tally cause"):
+                self.assertEqual((tallies[name].total, tallies[name].ok), (1, 1), (name, mismatches))
+
+    def test_a_recovering_shot_row_names_rule_fs_cause(self):
+        reference, rules = self.rules()
+        self.assertEqual(compare_reference.timing_text("recovering", 5, cause="landing"), "landed 78 ms before")
+        self.assertEqual(compare_reference.timing_text("recovering", 0, cause="drew"), "drew just before")
+        self.assertEqual(compare_reference.timing_text("recovering", 70, cause="scoped"), "scoped 1.1 s before")
+
+        def timing(text, ticks):
+            rows = [{"steamid": STEAMID, "burst_tick": "1215", "burst_verdict": "recovering",
+                     "timing_ticks": str(ticks), "timing_text": text, "paused": "0", "skipping": "0", "settled": True,
+                     "shift": 0}]
+            tallies = {name: compare_reference.Tally() for name in compare_reference.CHECKS}
+            mismatches = defaultdict(list)
+            compare_reference.compare_timing(rows, reference, 0, {STEAMID: list(self.SHOTS)},
+                                             {("7", "0", False): THRESHOLD}, tallies, mismatches, rules)
+            return [(tallies[n].total, tallies[n].ok) for n in ("timing text", "shot timing")]
+
+        self.assertEqual(timing("landed 78 ms before", 5), [(1, 1), (1, 1)])
+        self.assertEqual(timing("landed 94 ms before", 6), [(1, 1), (1, 1)])  # a tick off
+        self.assertEqual(timing("drew 78 ms before", 5), [(1, 1), (1, 0)])    # the wrong cause
+        self.assertEqual(timing("landed 94 ms before", 5), [(1, 0), (1, 1)])  # text and ticks disagree
 
 
 if __name__ == "__main__":
