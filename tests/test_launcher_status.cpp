@@ -42,7 +42,7 @@ TEST_CASE("launcher status: what a CS2 update broke, by feature") {
 
     HudLogWatch inactive;
     said = inactive.Feed(
-        "FrameStageNotify received stage 99, outside 0..9: vtable slot 36 is not FrameStageNotify. "
+        "FrameStageNotify received stage 99, outside -1..63: vtable slot 36 is not FrameStageNotify. "
         "Unhooking, the plugin is inactive for this session.\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0].find("The HUD is off for this session") == 0);
