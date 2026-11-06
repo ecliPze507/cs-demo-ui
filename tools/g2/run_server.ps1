@@ -110,7 +110,8 @@ try {
         if (Test-Path $replays) { Get-ChildItem $replays -Filter '*.dem' | Move-Item -Destination $OutDir -Force }
     }
     if (Test-Path $shimFolder) {
-        "left in the shim folder: $((Get-ChildItem $shimFolder -Recurse -File | ForEach-Object { $_.FullName.Substring($shimFolder.Length) }) -join ', ')"
+        # To the host: on Ctrl+C, output stops a finally where it stands.
+        Write-Host "left in the shim folder: $((Get-ChildItem $shimFolder -Recurse -File | ForEach-Object { $_.FullName.Substring($shimFolder.Length) }) -join ', ')"
         Remove-Item $shimFolder -Recurse -Force -Confirm:$false
     }
     if (Test-Path $config) { Remove-Item $config -Force -Confirm:$false }

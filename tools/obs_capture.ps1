@@ -111,15 +111,15 @@ function Obs([string]$type, $data = $null, [switch]$NoThrow) {
 if (Get-Process obs64 -ErrorAction SilentlyContinue) { throw 'OBS is already running; close it first' }
 # A restore that worked deletes the backup.
 if (Test-Path $backup) {
-    throw "$backup holds an OBS config backup. A run whose restore failed leaves one (it said obs config restored: " +
-        "False): then put it back with robocopy `"$backup`" `"$cfg`" /MIR. Runs before 6 Nov 2026 left one after every " +
-        "restore: then delete it."
+    throw "$backup holds an OBS config backup. If the run that made it didn't finish or said obs config restored: " +
+        "False, put it back: robocopy `"$backup`" `"$cfg`" /MIR. If that run restored it, delete it (the tools before " +
+        "the refactor branch kept every backup)."
 }
 robocopy $cfg $backup /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS | Out-Null
 # 8 and up: robocopy failed. The restore mirrors the backup over the config, so it must be whole.
 if ($LASTEXITCODE -ge 8) {
     $code = $LASTEXITCODE
-    Remove-Item $backup -Recurse -Force -Confirm:$false -ErrorAction Continue
+    if (Test-Path $backup) { Remove-Item $backup -Recurse -Force -Confirm:$false -ErrorAction Continue }
     throw "backing up the OBS config failed: robocopy exited with $code"
 }
 try {
@@ -203,22 +203,27 @@ FPSCommon=60
     $stats | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $OutDir 'obs-stats.json')
     $script:ws.Dispose()
 } finally {
-    $obs = @(Get-Process obs64 -ErrorAction SilentlyContinue)
-    foreach ($p in $obs) { "OBS windows: $([T8.W]::Windows([uint32]$p.Id) -join ' | ')" }
-    if (Stop-Gracefully $obs 30) { 'OBS killed after 30 s' }
+    # Printed to the host: on Ctrl+C, output stops a finally where it stands.
     # OBS's config, then the game's, before anything that can throw. OBS's new log first: the restore mirrors it away.
-    $newLog = Get-ChildItem (Join-Path $cfg 'logs') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
-    if ($newLog -and -not (Test-Path (Join-Path $backup "logs\$($newLog.Name)"))) {
-        Copy-Item $newLog.FullName (Join-Path $OutDir 'obs.log') -ErrorAction Continue
-    }
-    robocopy $backup $cfg /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS | Out-Null
-    $configRestored = $LASTEXITCODE -lt 8 -and -not (Compare-Object @(Get-FolderHashes $backup) @(Get-FolderHashes $cfg))
-    "obs config restored: $configRestored"
+    $configRestored = $false
+    try {
+        $obs = @(Get-Process obs64 -ErrorAction SilentlyContinue)
+        foreach ($p in $obs) { Write-Host "OBS windows: $([T8.W]::Windows([uint32]$p.Id) -join ' | ')" }
+        if (Stop-Gracefully $obs 30) { Write-Host 'OBS killed after 30 s' }
+        $newLog = Get-ChildItem (Join-Path $cfg 'logs') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+        if ($newLog -and -not (Test-Path (Join-Path $backup "logs\$($newLog.Name)"))) {
+            Copy-Item $newLog.FullName (Join-Path $OutDir 'obs.log') -ErrorAction Continue
+        }
+        robocopy $backup $cfg /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+        $configRestored = $LASTEXITCODE -lt 8 -and -not (Compare-Object @(Get-FolderHashes $backup) @(Get-FolderHashes $cfg))
+    } catch { Write-Host "putting back the OBS config failed: $_" }
+    Write-Host "obs config restored: $configRestored"
     & powershell -NoProfile -ExecutionPolicy Bypass -File $testbench -GameRoot $copy.Root -CleanupOnly
     $gameCleaned = $LASTEXITCODE -eq 0
     if ($configRestored) { Remove-Item $backup -Recurse -Force -Confirm:$false -ErrorAction Continue }
-    else { "OBS config backup kept: $backup" }
-    $events | Export-Csv (Join-Path $OutDir 'events.csv') -NoTypeInformation
+    else { Write-Host "OBS config backup kept: $backup" }
+    # The logs before the events: the next run's testbench deletes logs left in the game folder.
     Move-HudLogs $copy -Folder $OutDir
+    $events | Export-Csv (Join-Path $OutDir 'events.csv') -NoTypeInformation
 }
 if (-not ($gameCleaned -and $configRestored)) { exit 1 }

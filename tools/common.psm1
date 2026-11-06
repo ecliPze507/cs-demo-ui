@@ -225,7 +225,7 @@ function Start-SteamIfNeeded {
 
 function Stop-Steam {
     Start-Process -FilePath (Join-Path (Get-SteamPath) 'steam.exe') -ArgumentList '-shutdown'
-    'Steam shutdown requested'
+    Write-Host 'Steam shutdown requested'
 }
 
 # "<path below $Dir> <SHA-256>" for every file in $Dir (only those that also exist in $Only, when given).
@@ -272,7 +272,7 @@ function Sync-SteamCfg([ValidateSet('backup', 'restore', 'check')] [string]$Mode
 
 # Whether a Steam cfg store holds a backup: any file in it.
 function Test-SteamCfgBackup([string]$Store) {
-    [bool](Get-ChildItem $Store -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1)
+    [bool](Get-ChildItem $Store -Recurse -File -Force -ErrorAction SilentlyContinue | Select-Object -First 1)
 }
 
 # Sync-SteamCfg, printed as tools\ingame\steamcfg.ps1 prints it. True when the copies are identical. As testbench's
@@ -281,9 +281,10 @@ function Test-SteamCfgBackup([string]$Store) {
 function Invoke-SteamCfg([ValidateSet('backup', 'restore', 'check')] [string]$Mode, [string]$Store, [string]$Retry = '') {
     if (-not $Retry) { $Retry = "tools\ingame\steamcfg.ps1 -Mode restore -Store $Store" }
     if ($Mode -eq 'backup' -and (Test-SteamCfgBackup $Store)) {
-        throw "$Store holds a Steam cfg backup. A run whose restore failed leaves one (it said STEAM CFG NOT " +
-            "RESTORED): then put it back with $Retry. Runs before 6 Nov 2026 left one after every restore: then delete it."
+        throw "$Store holds a Steam cfg backup. If the run that made it didn't finish or said STEAM CFG NOT RESTORED, " +
+            "put it back: $Retry. If that run restored it, delete it (the tools before the refactor branch kept every backup)."
     }
+    $foldersBefore = @(Get-ChildItem $Store -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
     try {
         $results = @(Sync-SteamCfg $Mode $Store)
     } catch {
@@ -299,8 +300,9 @@ function Invoke-SteamCfg([ValidateSet('backup', 'restore', 'check')] [string]$Mo
     $identical = $results.Count -gt 0 -and -not ($results | Where-Object { -not $_.Identical })
     # The deletes only print what they can't remove: the restore's result stands.
     if ($Mode -eq 'backup' -and -not $identical) {
-        # The store held no file before: its account folders hold this failed copy only.
-        Get-ChildItem $Store -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\d+$' } |
+        # The store held no file before: the account folders this copy made hold it only.
+        Get-ChildItem $Store -Directory -Force -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -match '^\d+$' -and $foldersBefore -notcontains $_.Name } |
             Remove-Item -Recurse -Force -Confirm:$false -ErrorAction Continue
     } elseif ($Mode -eq 'restore' -and $identical) {
         foreach ($r in $results) {
