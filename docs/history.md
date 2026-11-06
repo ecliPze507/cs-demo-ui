@@ -90,7 +90,7 @@ Checked:
 
 - Demos read exactly as before: on FURIA vs NaVi Ancient and Cache, patched and plain builds write byte-identical history files (SHA-256 `723edfc8…`, `22ff69fc…`).
 - No function that opens a socket is left: `net`, `syscall.Socket`, `Connect`, `Bind` and `Listen` are gone (`go tool nm` on an unstripped build with the same sources).
-- Reproducible: Go 1.27.3 (`GOTOOLCHAIN`), `-trimpath`, no VCS stamps or build ID, so two folders and two machines give the same bytes.
+- Reproducible: the Go toolchain pinned in `tools/pins.txt` (`GOTOOLCHAIN`), `-trimpath`, no VCS stamps or build ID, so two folders and two machines give the same bytes.
 - `tools/third_party.py go-check` checks the linked modules are exactly those `THIRD-PARTY-NOTICES.md` lists.
 
 ## Lining the file up

@@ -6,10 +6,10 @@
   python -I tools/third_party.py sbom --version 1.0.0 --output dist/cs-demo-ui.cdx.json   # CycloneDX 1.6 SBOM
   python -I tools/third_party.py go-check out/history/hud-history.exe   # the Go modules below are what it links (CI)
 
-Versions come from git (submodule commits, HEAD) and from tools/history/go.mod, licence texts from the files in the
-checkout (the Go modules' copies in tools/history/licences, which go-check compares with the module cache). Standard
-library only. After a `git subtree pull` of the plugin, update UPSTREAM_COMMIT below; after a change to
-tools/history/go.mod, update GO_MODULES and the licence copies.
+Versions come from git (submodule commits, HEAD), tools/pins.txt and tools/history/go.mod, licence texts from the files
+in the checkout (the Go modules' copies in tools/history/licences, which go-check compares with the module cache).
+Standard library only. After a `git subtree pull` of the plugin, update upstream_commit in tools/pins.txt; after a
+change to tools/history/go.mod, update GO_MODULES and the licence copies.
 """
 
 import argparse
@@ -26,12 +26,20 @@ DEPS = "plugin/cs2-server-plugin/deps"
 HISTORY = ROOT / "tools" / "history"
 GO_LICENCES = "tools/history/licences"
 
-# CS Demo Manager commit the plugin/ subtree was imported from (see UPSTREAM.md).
-UPSTREAM_COMMIT = "01f655f20141d366e07a5869f84554df3a61c64a"
 
-# The Go toolchain tools/history/build.ps1 pins, and the module it builds without its network code.
-GO_TOOLCHAIN = "go1.27.3"
-GO_PATCHED = ("github.com/markus-wa/demoinfocs-golang/v6", "../../out/obj/history/demoinfocs-golang")
+def pin(name: str) -> str:
+    """A value from tools/pins.txt ("name = value" lines)."""
+    for line in (ROOT / "tools" / "pins.txt").read_text(encoding="utf-8").splitlines():
+        key, equals, value = line.partition("=")
+        if equals and not key.lstrip().startswith("#") and key.strip() == name:
+            return value.strip()
+    raise KeyError(f"no pin {name!r} in tools/pins.txt")
+
+
+UPSTREAM_COMMIT = pin("upstream_commit")
+GO_TOOLCHAIN = pin("go_toolchain")
+# The module tools/history/build.ps1 replaces with a copy built without its network code.
+GO_PATCHED = "github.com/markus-wa/demoinfocs-golang/v6"
 
 # Everything compiled or linked into server.dll, hud-launcher.exe or hud-history.exe. The MSVC runtime, linked
 # statically, needs no notice.
@@ -299,8 +307,9 @@ def go_check(binary: Path) -> list:
     for module in sorted(set(linked) | set(expected)):
         if linked.get(module) != expected.get(module):
             problems.append(f"{module}: linked {linked.get(module, 'no')}, listed {expected.get(module, 'no')}")
-    if replaced != dict([GO_PATCHED]):
-        problems.append(f"replaced modules {replaced}, expected only {dict([GO_PATCHED])}")
+    # A relative path, so the build info names no folder of the machine that built it.
+    if set(replaced) != {GO_PATCHED} or not replaced[GO_PATCHED].startswith("../"):
+        problems.append(f"replaced modules {replaced}, expected only {GO_PATCHED}, by a relative path")
     for key, value in {"-trimpath": "true", "CGO_ENABLED": "0", "GOOS": "windows", "GOARCH": "amd64"}.items():
         if settings.get(key) != value:
             problems.append(f"build setting {key}={settings.get(key)}, expected {value}")
