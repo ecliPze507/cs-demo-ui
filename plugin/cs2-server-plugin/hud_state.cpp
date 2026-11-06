@@ -786,7 +786,7 @@ static void PublishPanel(int tick) {
     }
 
     // Shots seen on a frame that repeats its tick belong to the next tick: the network update that showed them also
-    // brought that tick's speed, and the reference has them there. The CSV log does the same (hud_csv.cpp). Taken on
+    // brought that tick's speed, and the reference has them there. The CSV log writes what the panel took. Taken on
     // the repeat frame, every burst's timing was a tick off the reference (18 of 18, 3 Nov 2026).
     bool isRepeatFrame = tick == panelTick;
     // They stay held through every frame that repeats the tick: dropping them on a second repeat frame lost 11 of 55
@@ -812,6 +812,8 @@ static void PublishPanel(int tick) {
         heldShotSimulationTime = shotSimulationTime;
         shots = 0;
     }
+    snapshot.shotsTaken = shots;
+    snapshot.isRepeatFrame = isRepeatFrame;
 
     // Ticks the game drew no frame on, between the last one drawn and this one (measurement spec G13). The decoder
     // keeps each player's keys for 64 ticks, so the lanes show what was pressed then; the graph marks them. Their speed
@@ -1882,6 +1884,7 @@ static void UpdateHud() {
     // Shots go with the frame after the network update that showed them, the one whose speed came from that update.
     // Fast-forwarding isn't watched, so its shots are dropped.
     snapshot.shots = snapshot.isValid && !snapshot.isSkipping ? pendingShots : 0;
+    snapshot.shotsTaken = 0;
     frameShotTime = pendingShotTime;
     frameShotSimulationTime = pendingShotSimulationTime;
     pendingShots = 0;

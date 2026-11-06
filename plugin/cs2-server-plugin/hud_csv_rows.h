@@ -32,9 +32,9 @@ class HudCsvLine {
     std::string values_;
 };
 
-// hud-ticks.csv: the spectated player on one tick. shots and shotTicks: this tick's, with those of frames that repeated
-// the tick before it. demoPredict: cl_demo_predict, nullptr when it can't be read.
-HudCsvLine HudCsvTickLine(const HudSnapshot& s, int shots, const std::string& shotTicks, const int64_t* demoPredict);
+// hud-ticks.csv: the spectated player on one tick, with the shots the panel took on it (HudSnapshot::shotsTaken,
+// shotList). demoPredict: cl_demo_predict, nullptr when it can't be read.
+HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict);
 // hud-frames.csv: one frame in slow motion.
 HudCsvLine HudCsvFrameLine(const HudSnapshot& s);
 // hud-undrawn.csv: a tick the game drew no frame on, filled in the key lanes.

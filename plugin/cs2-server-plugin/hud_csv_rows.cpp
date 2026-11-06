@@ -72,7 +72,7 @@ static void Vector(HudCsvLine& line, const char* const names[3], bool has, const
     }
 }
 
-HudCsvLine HudCsvTickLine(const HudSnapshot& s, int shots, const std::string& shotTicks, const int64_t* demoPredict) {
+HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     static const char* const kPosition[3] = {"x", "y", "z"};
     static const char* const kServer[3] = {"server_vx", "server_vy", "server_vz"};
     static const char* const kClient[3] = {"client_vx", "client_vy", "client_vz"};
@@ -122,15 +122,10 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, int shots, const std::string& sh
     line.Int("keys_tick", s.keysTick);
     line.Int("on_ground", s.isOnGround);
 
-    line.Int("shots", shots);
+    line.Int("shots", s.shotsTaken);
     // The panel's verdict for those shots, for guns only: as the shot row judged them (the game's record, or the speed
     // rule by the limit they were fired with, the tick before's).
-    const char* verdict =
-        s.hasShotAdded ? HudShotVerdictName(s.shotAdded.verdict)
-        : shots > 0 && s.shotLimit.hasThreshold
-            ? HudShotVerdictName(HudShotVerdictFor(s.velocity.speed, s.shotLimit.threshold, s.isOnGround))
-            : "";
-    line.Text("shot_verdict", verdict);
+    line.Text("shot_verdict", s.hasShotAdded ? HudShotVerdictName(s.shotAdded.verdict) : "");
     // What the panel shows (measurement spec G3): the shot row's burst and its timing, the word and the distance.
     line.Int("burst_tick", s.burstTick);
     line.Text("burst_verdict", s.burstTick >= 0 ? HudShotVerdictName(s.burstVerdict) : "");
@@ -148,7 +143,7 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, int shots, const std::string& sh
     line.Int("warmup", s.firstShots.isWarmup);
     line.NumberIf("shot_threshold", s.shotLimit.hasThreshold, "%.4f", s.shotLimit.threshold);
     // Each shot the panel took, on its own tick (G15): "tick:verdict" separated by spaces.
-    line.Text("shot_ticks", shotTicks.c_str());
+    line.Text("shot_ticks", s.shotList);
     // A hit on this tick (hud_hits.h), whether the shot row's stop was one, and the tick of the modifier reading's own
     // state: TrueView hands some over ahead of the tick shown.
     line.Int("is_hit", s.isHit);

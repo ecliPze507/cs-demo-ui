@@ -33,9 +33,6 @@ static CsvFile* const kFiles[] = {&ticksFile, &probeFile, &framesFile, &undrawnF
 static bool isEnabled = false;
 static bool hasCheckedEnvironment = false;
 static int graphDumps = 0;
-static int lastWrittenTick = -1;
-static int unwrittenShots = 0;
-static std::string unwrittenShotList;
 static int lastProbedTick = -1;
 static CachedConVar demoPredictConVar = {"cl_demo_predict"};
 
@@ -99,22 +96,15 @@ void HudCsvOnFrameStart() {
 }
 
 void HudCsvWriteRow(const HudSnapshot& s) {
-    if (!isEnabled || !s.isValid) {
+    // A row for each frame that shows a new tick, with the shots the panel took: a frame that repeats the tick takes
+    // none (the panel holds them for the next tick), so the log has every shot where the panel has it. A tick can get
+    // a second row after a frame without a player; its shots aren't written twice.
+    if (!isEnabled || !s.isValid || s.isRepeatFrame) {
         return;
     }
-    // One row per tick: shots seen on a frame that repeats the tick go into the next row.
-    if (s.tick == lastWrittenTick) {
-        unwrittenShots += s.shots;
-        unwrittenShotList += s.shotList;
-        return;
-    }
-    lastWrittenTick = s.tick;
     int64_t demoPredict = 0;
     bool hasDemoPredict = ReadConVarInt64(demoPredictConVar, &demoPredict);
-    WriteLine(ticksFile, HudCsvTickLine(s, s.shots + unwrittenShots, unwrittenShotList + s.shotList,
-                                        hasDemoPredict ? &demoPredict : nullptr));
-    unwrittenShots = 0;
-    unwrittenShotList.clear();
+    WriteLine(ticksFile, HudCsvTickLine(s, hasDemoPredict ? &demoPredict : nullptr));
 }
 
 void HudCsvWriteFrameRow(const HudSnapshot& s) {
@@ -152,9 +142,6 @@ void HudCsvWriteProbeRow(const HudProbeRow& row) {
 }
 
 void HudCsvOnDemoStopped() {
-    lastWrittenTick = -1;
-    unwrittenShots = 0;
-    unwrittenShotList.clear();
     lastProbedTick = -1;
     for (CsvFile* csv : kFiles) {
         if (csv->file != nullptr) {

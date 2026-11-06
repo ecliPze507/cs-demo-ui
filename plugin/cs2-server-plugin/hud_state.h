@@ -67,6 +67,10 @@ struct HudSnapshot {
     HudRecoveryInput shotRecovery;
     uint16_t weaponItemDef = 0;  // the item definition index of the weapon's table row, 0 none: the burst rule's gun
     char shotList[128] = {};     // the shots the panel took this frame, "tick:verdict " each, for the logs (G15)
+    // How many of them are this tick's (shots above, with those a frame repeating the tick before held), and whether
+    // this frame repeats the tick the panel showed last (it takes no shots then): the logs write what the panel took.
+    int shotsTaken = 0;
+    bool isRepeatFrame = false;
     // The shots the shot row took on this frame's tick, as it judged them (hud_game_shot.h): the verdict, whether the
     // game's record decided it, a recovering shot's cause, the punch mark.
     bool hasShotAdded = false;

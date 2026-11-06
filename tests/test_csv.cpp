@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <cstdio>
 #include <string>
 
 #include "hud_csv_rows.h"
@@ -24,13 +25,14 @@ static const char* const kGraphHeader =
 
 TEST_CASE("csv: every row's names are its file's header, whatever it knows") {
     HudSnapshot s;
-    CHECK(HudCsvTickLine(s, 0, "", nullptr).Header() == kTicksHeader);
+    CHECK(HudCsvTickLine(s, nullptr).Header() == kTicksHeader);
     s.hasShotAdded = true;
-    CHECK(HudCsvTickLine(s, 0, "", nullptr).Header() == kTicksHeader);
+    CHECK(HudCsvTickLine(s, nullptr).Header() == kTicksHeader);
     s.shotAdded.hasPunch = true;
     s.shotAdded.hasPunchTimes = true;
+    s.shotsTaken = 1;
     int64_t demoPredict = 2;
-    CHECK(HudCsvTickLine(s, 1, "", &demoPredict).Header() == kTicksHeader);
+    CHECK(HudCsvTickLine(s, &demoPredict).Header() == kTicksHeader);
 
     CHECK(HudCsvFrameLine(s).Header() ==
           "demo_tick,paused,timescale,steamid,tick_fraction,previous_speed,speed,drawn_speed,threshold,"
@@ -50,6 +52,43 @@ TEST_CASE("csv: every row's names are its file's header, whatever it knows") {
     CHECK(HudCsvGraphSampleLine(dump, sample).Header() == kGraphHeader);
     CHECK(HudCsvGraphMarkerLine(dump, marker).Header() == kGraphHeader);
     CHECK(HudCsvGraphSummaryLine(dump, summary).Header() == kGraphHeader);
+}
+
+// A column of a line, by name.
+static std::string Column(const HudCsvLine& line, const char* name) {
+    std::string values = line.Values() + ",";
+    size_t start = 0;
+    for (const char* n : line.Names()) {
+        size_t end = values.find(',', start);
+        if (std::string(n) == name) {
+            return values.substr(start, end - start);
+        }
+        start = end + 1;
+    }
+    return "?";
+}
+
+TEST_CASE("csv: a tick's shots are the ones the panel took, as the shot row judged them") {
+    // Seen on this frame but held by the panel (a frame repeating its tick, or dropped after a jump, a switch of
+    // player or an invalid frame): not in the row. The log used to keep them itself and judge them again by speed.
+    HudSnapshot s;
+    s.shots = 2;
+    s.shotLimit.hasThreshold = true;
+    s.shotLimit.threshold = 73.1f;
+    s.velocity.speed = 200.f;
+    s.isOnGround = 1;
+    HudCsvLine none = HudCsvTickLine(s, nullptr);
+    CHECK(Column(none, "shots") == "0");
+    CHECK(Column(none, "shot_verdict") == "");
+    // Taken: the shot row's verdict (here the record's, whatever the speed says).
+    s.shotsTaken = 3;
+    s.hasShotAdded = true;
+    s.shotAdded.verdict = HudShotVerdict::Accurate;
+    snprintf(s.shotList, sizeof(s.shotList), "%s", "100:accurate 100:accurate 100:accurate ");
+    HudCsvLine taken = HudCsvTickLine(s, nullptr);
+    CHECK(Column(taken, "shots") == "3");
+    CHECK(Column(taken, "shot_verdict") == "accurate");
+    CHECK(Column(taken, "shot_ticks") == "100:accurate 100:accurate 100:accurate ");
 }
 
 TEST_CASE("csv: an unknown value is an empty column") {
