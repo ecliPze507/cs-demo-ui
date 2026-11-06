@@ -481,10 +481,9 @@ def movement_term(shot, weapon, k, interval=TICK_INTERVAL):
                 return None, shot.penalty_before
             base = base_inaccuracy(weapon, shot.ducking_after, k)
             time = recovery_time(weapon, shot.ducking_after, math.floor(index))
-            if time <= 0:
-                return None, shot.penalty_before
-            used = base + (shot.penalty_before - base) * 10 ** (-interval / time)
-            term = shot.inaccuracy - used
+            if time > 0:  # the Zeus has none: its penalty stays
+                used = base + (shot.penalty_before - base) * 10 ** (-interval / time)
+                term = shot.inaccuracy - used
     return ("moving" if term > MOVE_TERM_MIN else "accurate"), used
 
 

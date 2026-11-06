@@ -944,6 +944,9 @@ class GameRulesTest(unittest.TestCase):
         # Crouched on the shot's tick: the crouched base and time.
         crouched = fb(100, extra=False, penalty=p1, ducking_after=1, inaccuracy=repr(compare_reference.float32(used)))
         self.assertEqual(self.term(crouched)[0], "moving")
+        # A gun with no recovery time (the Zeus): the penalty stays, as in the HUD and the report.
+        zeus = fb(100, item_def=31, extra=False, penalty=p1, inaccuracy=repr(compare_reference.float32(0.019)))
+        self.assertEqual(self.term(zeus, item_def=31), ("accurate", p1))
 
     def test_rule_v_one_more_tick_goes_by_the_tick_befores_recoil_index(self):
         # MM_1 tick 81156, a Glock with Extra's term 0: the record's index (2.88) has decayed past 3, the tick before's

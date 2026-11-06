@@ -425,6 +425,25 @@ TEST_CASE("Rule V: in the air, a landing tick, no record, no ground state") {
     game = HudJudgeShot(air, kTick);
     CHECK(game.isJudged);
     CHECK(game.verdict == HudShotVerdict::InAir);
+    CHECK(game.penalty == 0.2f);
+    // MM_4 67663's numbers (an AK-47 shot on its take-off tick; any gun gives the same): with Extra the penalty it used
+    // is the inaccuracy less the movement and air terms (0.1472), not the tick before's (0.0179), as in the report and
+    // the comparison.
+    HudShotFacts takeOff =
+        Grounded(&kMp9, 0, WithExtra(Record(0.39647114f, 0.0006f, 5.f), 0.15020165f, 0.0990995f), 0.017918732f);
+    takeOff.isOnGround = 0;
+    game = HudJudgeShot(takeOff, kTick);
+    CHECK(game.verdict == HudShotVerdict::InAir);
+    CHECK(game.hasPenalty);
+    CHECK(game.penalty == doctest::Approx(0.39647114 - 0.15020165 - 0.0990995).epsilon(1e-6));
+    takeOff.hasPenaltyBefore = false;  // the tick before had no penalty: Extra's still
+    CHECK(HudJudgeShot(takeOff, kTick).hasPenalty);
+    // With no ground state the tick before's stays, Extra or not.
+    takeOff.hasPenaltyBefore = true;
+    takeOff.isOnGround = -1;
+    game = HudJudgeShot(takeOff, kTick);
+    CHECK(game.hasPenalty);
+    CHECK(game.penalty == 0.017918732f);
     // No ground state: nothing to say (the speed rule says unknown).
     air.isOnGround = -1;
     CHECK_FALSE(HudJudgeShot(air, kTick).isJudged);

@@ -136,6 +136,13 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
         }
     }
 
+    // With Extra, the penalty the shot used is the inaccuracy less its movement and air terms, in the air too: on a
+    // take-off tick the tick before's isn't it.
+    double inaccuracy = record.inaccuracy;
+    if (facts.hasRecord && record.hasExtra && facts.isOnGround != -1) {
+        game.hasPenalty = true;
+        game.penalty = (float)(inaccuracy - record.inaccuracyMove - record.inaccuracyAir);
+    }
     // Rule V. In the air whatever the record says.
     if (facts.isOnGround == 0) {
         game.isJudged = facts.hasRecord;
@@ -145,12 +152,9 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
     if (facts.isOnGround != 1 || !facts.hasRecord) {
         return game;
     }
-    double inaccuracy = record.inaccuracy;
     double term;
     if (record.hasExtra) {
         term = record.inaccuracyMove;
-        game.hasPenalty = true;
-        game.penalty = (float)(inaccuracy - record.inaccuracyMove - record.inaccuracyAir);
     } else if (facts.wasOnGround != 1 || !facts.hasPenaltyBefore) {
         // A landing tick: its penalty went in before the shot and can't be told from a movement term.
         return game;
