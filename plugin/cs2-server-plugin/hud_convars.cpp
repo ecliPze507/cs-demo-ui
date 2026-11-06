@@ -1,6 +1,7 @@
 #include "hud_convars.h"
 
 #include <array>
+#include <cmath>
 #include <nlohmann/json.hpp>
 #include <utility>
 
@@ -8,7 +9,6 @@
 #include "hud_settings.h"
 #include "icvar.h"
 #include "log.h"
-#include "overlay_positions.h"
 
 static void OnToggleChanged(CConVar<bool>* convar, CSplitScreenSlot slot, const bool* newValue, const bool* oldValue);
 
@@ -53,12 +53,15 @@ static CConVar<int32> hud_steps(kHudStepsSetting, FCVAR_RELEASE,
                                 "screen, 1 every kill in the demo.",
                                 0, true, 0, true, 1, OnHudStepsChanged);
 
+// HudMirrorPanelPositions writing a convar: the panel's own place, not a new one.
+static bool isMirroring = false;
+
 // The default -1 -1 means docked. CS2 calls back with the default when it registers the convar, so the default can't be
 // a real place: the panel would leave the main one before the settings are even read.
 static void OnHudKeysPosChanged(CConVar<Vector2D>* convar, CSplitScreenSlot slot, const Vector2D* newValue,
                                 const Vector2D* oldValue) {
     // The panel writing its own position back while it's dragged.
-    if (IsMirroringOverlayPositions()) {
+    if (isMirroring) {
         return;
     }
 
@@ -80,7 +83,7 @@ static CConVar<Vector2D> hud_keys_pos(
 // As hud_keys_pos: -1 -1 is docked.
 static void OnHudButtonsPosChanged(CConVar<Vector2D>* convar, CSplitScreenSlot slot, const Vector2D* newValue,
                                    const Vector2D* oldValue) {
-    if (IsMirroringOverlayPositions()) {
+    if (isMirroring) {
         return;
     }
 
@@ -98,6 +101,37 @@ static CConVar<Vector2D> hud_buttons_pos(
     "screen size, \"x y\" from 0 0 (top left) to 1 1 (bottom right). -1 -1 (the "
     "default): on top of the main panel, following it.",
     Vector2D(-1.f, -1.f), true, Vector2D(-1.f, -1.f), true, Vector2D(1.f, 1.f), OnHudButtonsPosChanged);
+
+// As overlay_positions.cpp's MirrorPosition: a panel kept on screen ends up a rounding error away from the value asked
+// for, which must not be written back forever.
+static void MirrorPosition(CachedConVar& convar, float x, float y) {
+    constexpr float kTolerance = 0.0001f;
+    float convarX = 0.f;
+    float convarY = 0.f;
+    if (!ReadConVarVector2D(convar, &convarX, &convarY) ||
+        (fabsf(convarX - x) < kTolerance && fabsf(convarY - y) < kTolerance)) {
+        return;
+    }
+    isMirroring = true;
+    WriteConVarVector2D(convar, x, y);
+    isMirroring = false;
+}
+
+void HudMirrorPanelPositions() {
+    static CachedConVar keysPosition = {kHudKeysPositionSetting};
+    static CachedConVar buttonsPosition = {kHudButtonsPositionSetting};
+    float x = 0.f;
+    float y = 0.f;
+    // Only once it has a place of its own: docked, the convar keeps its default.
+    if (HudGetKeysPanelPosition(&x, &y)) {
+        MirrorPosition(keysPosition, x, y);
+    }
+    // The buttons panel docks again when dropped back on the main panel: then the convar goes back to -1 -1.
+    if (!HudGetButtonsPanelPosition(&x, &y)) {
+        x = y = -1.f;
+    }
+    MirrorPosition(buttonsPosition, x, y);
+}
 
 static bool isPanelHiddenInSettings = false;
 

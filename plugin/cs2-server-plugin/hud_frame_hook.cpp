@@ -4,8 +4,8 @@
 
 #include "cdll_interfaces.h"
 #include "hud_contract.h"
+#include "hud_events.h"
 #include "hud_frame_stage.h"
-#include "hud_state.h"
 #include "log.h"
 #include "vtable.h"
 

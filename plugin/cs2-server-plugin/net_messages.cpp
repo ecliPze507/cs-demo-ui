@@ -5,7 +5,7 @@
 
 #include "icvar.h"
 #ifdef HUD_MINIMAL
-#include "hud_state.h"
+#include "hud_events.h"
 #endif
 #include "library.h"
 #include "log.h"

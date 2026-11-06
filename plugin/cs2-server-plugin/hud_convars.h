@@ -7,6 +7,10 @@
 void HudWriteSettings(nlohmann::json* settings);
 void HudReadSettings(const nlohmann::json& settings);
 
+// Once per frame with overlay_positions.cpp's UpdateOverlayPositionConVars: the keys and buttons panels' places into
+// hud_keys_pos and hud_buttons_pos, as that does for the overlays', so they're saved and shown like the console's.
+void HudMirrorPanelPositions();
+
 // True when the settings file read said csdm_buttons_overlay false: the player hid the panel. Else the HUD shows it,
 // as the developer console may be off.
 bool HudIsPanelHiddenInSettings();

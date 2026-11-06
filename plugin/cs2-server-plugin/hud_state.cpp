@@ -16,6 +16,7 @@
 #include "hud_convars.h"
 #include "hud_csv.h"
 #include "hud_dev.h"
+#include "hud_events.h"
 #include "hud_fields.h"
 #include "hud_fire_bullets.h"
 #include "hud_game_read.h"
