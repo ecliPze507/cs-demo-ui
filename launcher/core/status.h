@@ -46,7 +46,7 @@ class HudLogWatch {
 // place), kept as it is at path, or not written, and why.
 std::string KillSheetSentence(KillSheetResult result, const std::string& path, int kills, const std::string& error);
 
-// "1.41.9.5" from steam.inf's PatchVersion line; empty when there's none.
+// "1.41.9.6" from steam.inf's PatchVersion line; empty when there's none.
 std::string Cs2PatchVersion(const std::string& steamInf);
 // Compares dotted versions number by number: -1, 0 or 1. A missing number counts as 0.
 int CompareVersions(const std::string& a, const std::string& b);

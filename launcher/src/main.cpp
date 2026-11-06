@@ -593,7 +593,7 @@ WatchEnd WatchGame(const GamePaths& paths, HANDLE child, DWORD childPid, const s
 }
 
 // The CS2 version this release was last checked on (docs/validation.md). Bump with each release that's checked.
-constexpr const char* kCheckedCs2Version = "1.41.9.5";
+constexpr const char* kCheckedCs2Version = "1.41.9.6";
 
 // Where the panel's settings are and what they hold, since the developer console may be off.
 void SaySettings(const GamePaths& paths) {
