@@ -36,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import compare_reference as cr  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-CAP_SLACK = cr.THRESHOLD_SLACK  # u/s, the networked speed's precision (finding 32)
+CAP_SLACK = 0.05  # u/s, the networked speed's precision (finding 32)
 MAX_CAP_OVER_SHARE = 1e-4  # of ground ticks over modifier x max speed: a hit within a tick, see main()
 NOT_GUNS = {"hegrenade", "inferno", "molotov", "incgrenade", "decoy", "flashbang", "smokegrenade", "planted_c4",
             "taser", ""}

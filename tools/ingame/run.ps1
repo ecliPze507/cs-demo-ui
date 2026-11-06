@@ -88,7 +88,6 @@ try {
 } finally {
     Stop-Gracefully @(Get-TestCopyProcess $copy) | Out-Null
     $cfgRestored = Invoke-SteamCfg restore $store
-    if (-not $cfgRestored) { 'STEAM CFG NOT RESTORED: run tools\ingame\steamcfg.ps1 -Mode restore -Store ' + $store }
     if ($startedSteam) { Stop-Steam }
     $gameinfoSame = Test-Gameinfo $copy
     "failed checks: $(if ($failed) { $failed -join ', ' } else { 'none' })"

@@ -270,17 +270,34 @@ function Sync-SteamCfg([ValidateSet('backup', 'restore', 'check')] [string]$Mode
     }
 }
 
-# Sync-SteamCfg, printed as tools\ingame\steamcfg.ps1 prints it. Returns $true when done and, for restore and check,
-# identical.
-function Invoke-SteamCfg([string]$Mode, [string]$Store) {
-    $results = @(Sync-SteamCfg $Mode $Store)
+# Sync-SteamCfg, printed as tools\ingame\steamcfg.ps1 prints it. True when the copies are identical. As testbench's
+# store: a backup refuses a store that holds one, and a restore that worked deletes it, so a rerun can't overwrite a
+# backup that wasn't put back.
+function Invoke-SteamCfg([ValidateSet('backup', 'restore', 'check')] [string]$Mode, [string]$Store) {
+    if ($Mode -eq 'backup' -and (Get-ChildItem $Store -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1)) {
+        throw "$Store holds a Steam cfg backup from an earlier run. If that run didn't put it back, restore it: " +
+            "tools\ingame\steamcfg.ps1 -Mode restore -Store $Store. Otherwise delete it."
+    }
+    try {
+        $results = @(Sync-SteamCfg $Mode $Store)
+    } catch {
+        "Steam cfg ${Mode}: $_" | Out-Host
+        $results = @()
+    }
     $lines = foreach ($r in $results) {
         foreach ($file in $r.Added) { "added since the backup (left in place): $file" }
         "$($r.Mode) $($r.Account) : $($r.Files) files, identical=$($r.Identical)"
         if ($r.Diff) { $r.Diff | Format-Table -AutoSize | Out-String }
     }
     $lines | Out-Host
-    $Mode -eq 'backup' -or -not ($results | Where-Object { -not $_.Identical })
+    $identical = $results.Count -gt 0 -and -not ($results | Where-Object { -not $_.Identical })
+    if ($Mode -eq 'restore' -and $identical) {
+        foreach ($r in $results) { Remove-Item (Join-Path $Store $r.Account) -Recurse -Force -Confirm:$false }
+        if (-not (Get-ChildItem $Store -Force)) { Remove-Item $Store -Force -Confirm:$false }
+    } elseif ($Mode -eq 'restore') {
+        "STEAM CFG NOT RESTORED: run tools\ingame\steamcfg.ps1 -Mode restore -Store $Store" | Out-Host
+    }
+    $identical
 }
 
 Export-ModuleMember -Function * -Variable Repo, Workspace, SessionFolder, SessionMarker, JournalFolder, HudLogs, LogLines

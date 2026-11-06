@@ -6,7 +6,8 @@
 
   The test copy writes the account's cs2_machine_convars.vcfg within 30 s of starting, and the main install shares
   it, dev convars included. So: backup before a run, restore after (refused while CS2 runs), check to compare.
-  Default store: out\steamcfg-backup in this checkout. Files the game added since the backup are listed, not deleted.
+  Default store: out\steamcfg-backup in this checkout. A backup refuses a store that holds one; a restore that worked
+  deletes it. Files the game added since the backup are listed, not deleted.
 #>
 param(
     [Parameter(Mandatory)] [ValidateSet('backup', 'restore', 'check')] [string]$Mode,

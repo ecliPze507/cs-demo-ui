@@ -67,7 +67,7 @@ param(
 $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'common.psm1') -Force
 $copy = Get-TestCopy $GameRoot
-$dll = Get-PluginDll $Dll $Flavour
+$pluginDll = Get-PluginDll $Dll $Flavour
 $stateFile = Join-Path $copy.Root 'testbench-state.txt'
 $cfgStore = Join-Path $copy.Root 'testbench-steamcfg'
 $backup = "$($copy.Gameinfo).backup"
@@ -84,7 +84,7 @@ function Install-Plugin {
         Copy-Item $copy.Gameinfo $backup
     }
     New-Item -ItemType Directory -Force (Join-Path $folder 'bin') | Out-Null
-    Copy-Item $dll (Join-Path $folder 'bin\server.dll')
+    Copy-Item $pluginDll (Join-Path $folder 'bin\server.dll')
     # Above the "Game csgo" search path, with its indent and line end, so the plugin's folder is searched first.
     $raw = [IO.File]::ReadAllText($copy.Gameinfo, $bytesText)
     $m = [regex]::Match($raw, '(?m)^([ \t]*)Game\tcsgo(\r?)$')
@@ -141,7 +141,7 @@ if ($CleanupOnly) {
 if (-not $Demo) { throw '-Demo is needed, except with -CleanupOnly' }
 if ($LogName -and $Runs -ne 1) { throw '-LogName names the logs of one run: use it with -Runs 1' }
 if (-not (Test-Path $copy.Exe)) { throw "cs2.exe not found under $($copy.Root)" }
-if (-not (Test-Path $dll)) { throw "Build $dll first" }
+if (-not (Test-Path $pluginDll)) { throw "Build $pluginDll first" }
 Assert-NoCs2
 if (Get-Process faceitservice, faceit -ErrorAction SilentlyContinue) { throw 'FACEIT AC is running' }
 if (-not (Get-Process steam -ErrorAction SilentlyContinue)) { throw 'Steam must be running' }

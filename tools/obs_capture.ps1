@@ -109,17 +109,23 @@ function Obs([string]$type, $data = $null, [switch]$NoThrow) {
 }
 
 if (Get-Process obs64 -ErrorAction SilentlyContinue) { throw 'OBS is already running; close it first' }
-robocopy $cfg $backup /MIR /NFL /NDL /NJH /NJS | Out-Null
+# A restore that worked deletes the backup, so one left here wasn't put back.
+if (Test-Path $backup) {
+    throw "$backup holds an OBS config backup from an earlier run. If that run didn't put it back, restore it: " +
+        "robocopy `"$backup`" `"$cfg`" /MIR. Otherwise delete it."
+}
+robocopy $cfg $backup /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS | Out-Null
 # 8 and up: robocopy failed. The restore mirrors the backup over the config, so it must be whole.
 if ($LASTEXITCODE -ge 8) { throw "backing up the OBS config failed: robocopy exited with $LASTEXITCODE" }
-$wsCfgPath = Join-Path $cfg 'plugin_config\obs-websocket\config.json'
-$wsCfg = Get-Content $wsCfgPath -Raw | ConvertFrom-Json
-$password = $wsCfg.server_password
-$wsCfg.server_enabled = $true
-[IO.File]::WriteAllText($wsCfgPath, ($wsCfg | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
-$profDir = Join-Path $cfg "basic\profiles\$profileName"
-New-Item -ItemType Directory -Force $profDir | Out-Null
-@"
+try {
+    $wsCfgPath = Join-Path $cfg 'plugin_config\obs-websocket\config.json'
+    $wsCfg = Get-Content $wsCfgPath -Raw | ConvertFrom-Json
+    $password = $wsCfg.server_password
+    $wsCfg.server_enabled = $true
+    [IO.File]::WriteAllText($wsCfgPath, ($wsCfg | ConvertTo-Json), (New-Object Text.UTF8Encoding($false)))
+    $profDir = Join-Path $cfg "basic\profiles\$profileName"
+    New-Item -ItemType Directory -Force $profDir | Out-Null
+    @"
 [General]
 Name=$profileName
 
@@ -145,7 +151,6 @@ FPSType=0
 FPSCommon=60
 "@ | Set-Content -Path (Join-Path $profDir 'basic.ini') -Encoding UTF8
 
-try {
     # The game at the round start, 1x, the HUD's CSVs on (one row per frame).
     & powershell -NoProfile -ExecutionPolicy Bypass -File $testbench -Flavour hud -Demo $Demo -GameRoot $copy.Root -Csv -KeepRunning -Exec "demo_gototick $Tick;spec_player $Player"
     if ($LASTEXITCODE -ne 0) { throw 'testbench failed' }
@@ -196,14 +201,16 @@ try {
     $obs = @(Get-Process obs64 -ErrorAction SilentlyContinue)
     foreach ($p in $obs) { "OBS windows: $([T8.W]::Windows([uint32]$p.Id) -join ' | ')" }
     if (Stop-Gracefully $obs 30) { 'OBS killed after 30 s' }
+    # OBS's config first: the game's clean-up and log moves can throw.
+    $newLog = Get-ChildItem (Join-Path $cfg 'logs') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+    if ($newLog -and -not (Test-Path (Join-Path $backup "logs\$($newLog.Name)"))) { Copy-Item $newLog.FullName (Join-Path $OutDir 'obs.log') }
+    robocopy $backup $cfg /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+    $configRestored = $LASTEXITCODE -lt 8 -and -not (Compare-Object @(Get-FolderHashes $backup) @(Get-FolderHashes $cfg))
+    "obs config restored: $configRestored"
+    if ($configRestored) { Remove-Item $backup -Recurse -Force -Confirm:$false } else { "OBS config backup kept: $backup" }
+    $events | Export-Csv (Join-Path $OutDir 'events.csv') -NoTypeInformation
     & powershell -NoProfile -ExecutionPolicy Bypass -File $testbench -GameRoot $copy.Root -CleanupOnly
     $gameCleaned = $LASTEXITCODE -eq 0
     Move-HudLogs $copy -Folder $OutDir
-    $newLog = Get-ChildItem (Join-Path $cfg 'logs') | Sort-Object LastWriteTime | Select-Object -Last 1
-    if ($newLog -and -not (Test-Path (Join-Path $backup "logs\$($newLog.Name)"))) { Copy-Item $newLog.FullName (Join-Path $OutDir 'obs.log') }
-    robocopy $backup $cfg /MIR /NFL /NDL /NJH /NJS | Out-Null
-    $configRestored = $LASTEXITCODE -lt 8 -and -not (Compare-Object @(Get-FolderHashes $backup) @(Get-FolderHashes $cfg))
-    "obs config restored: $configRestored"
-    $events | Export-Csv (Join-Path $OutDir 'events.csv') -NoTypeInformation
 }
 if (-not ($gameCleaned -and $configRestored)) { exit 1 }

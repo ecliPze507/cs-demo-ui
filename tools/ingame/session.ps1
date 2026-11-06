@@ -121,8 +121,8 @@ if ($state.HadSettings) {
     'settings: removed (there were none before)'
 }
 $restored = Invoke-SteamCfg restore $cfgStore
-if (-not $restored) { "STEAM CFG NOT RESTORED: run tools\ingame\steamcfg.ps1 -Mode restore -Store $cfgStore" }
 if ($state.StartedSteam) { Stop-Steam }
 $gameinfoSame = Test-Gameinfo $copy
-Remove-Item $statePath -Confirm:$false
+# Kept while the backup is, so -Mode restore can be run again.
+if ($restored) { Remove-Item $statePath -Confirm:$false }
 if (-not $restored -or -not $gameinfoSame) { exit 1 }

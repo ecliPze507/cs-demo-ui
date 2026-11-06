@@ -212,10 +212,13 @@ try {
 } finally {
     $env:LOCALAPPDATA = $realLocalAppData
     Stop-Gracefully @(Get-TestCopyProcess $copy) | Out-Null
+    # A launcher left by a throw cleans up once CS2 is gone.
+    if ($run -and -not $run.Process.HasExited) { $null = Wait-Launcher $run 30 }
     $cfgRestored = Invoke-SteamCfg restore $cfgStore
     # Without a restore, the backup stays.
     if ($cfgRestored) { Remove-Item $scratch -Recurse -Force -ErrorAction SilentlyContinue }
-    else { "STEAM CFG NOT RESTORED: run tools\ingame\steamcfg.ps1 -Mode restore -Store $cfgStore" }
+    # A throw between a simulated Steam update and its Restore-Baseline: the launcher keeps that line, by design.
+    if (Test-Bytes ([IO.File]::ReadAllBytes($gameinfo)) ($baseline + $steamUpdate)) { Restore-Baseline }
 }
 
 ''
