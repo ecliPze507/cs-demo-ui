@@ -18,7 +18,7 @@
 #include <cstdio>
 #include <mutex>
 
-#include "hud_keyboard.h"
+#include "hud_settings.h"
 #include "hud_panel.h"
 #include "hud_review.h"
 #include "hud_state.h"
@@ -76,7 +76,7 @@ static void MovePanelTo(float x, float y) {
 }
 
 #ifdef HUD_MINIMAL
-// cs-demo-ui: the keys panel (hud_keyboard.h), dragged on its own. Until it's first moved it is docked under the main
+// cs-demo-ui: the keys panel (hud_settings.h), dragged on its own. Until it's first moved it is docked under the main
 // panel and follows it; then it keeps its own place, as fractions like the main panel's (its right middle point).
 static std::atomic<float> keysFractionX{0.98f};
 static std::atomic<float> keysFractionY{0.7f};
@@ -385,8 +385,8 @@ static void PressHudControl(HudControl control) {
         case HudControl::LanesToggle:
             // Through the convar, like the settings menu, so it's logged and saved the same way.
             Log("HUD: %s pressed, %s the key lanes", HudControlName(control),
-                HudIsKeyLanesVisible() ? "hiding" : "showing");
-            QueueEngineCommand(HudIsKeyLanesVisible() ? "hud_key_lanes 0" : "hud_key_lanes 1");
+                HudIsOn(HudToggle::KeyLanes) ? "hiding" : "showing");
+            QueueEngineCommand(HudFlipCommand(HudToggle::KeyLanes));
             break;
         case HudControl::KillerView:
         case HudControl::VictimView:
@@ -404,40 +404,13 @@ static void PressHudControl(HudControl control) {
             break;
         default: {
             // A menu row: the setting's convar, so it's logged and saved like the console's.
-            const char* command = nullptr;
-            switch (control) {
-                case HudControl::MenuStepKills:
-                    command = "hud_steps 1";
-                    break;
-                case HudControl::MenuStepBadShots:
-                    command = "hud_steps 0";
-                    break;
-                case HudControl::MenuKillsOfPlayer:
-                    command = HudAreKillsOfPlayerOnly() ? "hud_kills_of_player 0" : "hud_kills_of_player 1";
-                    break;
-                case HudControl::MenuReplayButtons:
-                    command = HudAreReplayButtonsVisible() ? "hud_replay_buttons 0" : "hud_replay_buttons 1";
-                    break;
-                case HudControl::MenuKeyLanes:
-                    command = HudIsKeyLanesVisible() ? "hud_key_lanes 0" : "hud_key_lanes 1";
-                    break;
-                case HudControl::MenuKeysPanel:
-                    command = HudIsKeyboardVisible() ? "hud_keyboard 0" : "hud_keyboard 1";
-                    break;
-                case HudControl::MenuHitMarks:
-                    command = HudAreHitMarksVisible() ? "hud_hit_marks 0" : "hud_hit_marks 1";
-                    break;
-                case HudControl::MenuPunch:
-                    command = HudIsPunchVisible() ? "hud_punch 0" : "hud_punch 1";
-                    break;
-                case HudControl::MenuShotDetails:
-                    command = HudAreShotDetailsVisible() ? "hud_shot_details 0" : "hud_shot_details 1";
-                    break;
-                default:
-                    break;
-            }
-            if (command != nullptr) {
-                Log("HUD: %s pressed: %s", HudControlName(control), command);
+            int row = HudMenuRowOf(control);
+            std::string command = control == HudControl::MenuStepKills      ? HudStepsCommand(HudStepMode::Kills)
+                                  : control == HudControl::MenuStepBadShots ? HudStepsCommand(HudStepMode::BadShots)
+                                  : row >= 0 && kHudMenu[row].isToggle      ? HudFlipCommand(kHudMenu[row].toggle)
+                                                                            : "";
+            if (!command.empty()) {
+                Log("HUD: %s pressed: %s", HudControlName(control), command.c_str());
                 QueueEngineCommand(command);
             }
             break;
@@ -450,7 +423,7 @@ static void FinishHudResize() {
     float seconds = std::round(HudGraphSeconds() * 100.f) / 100.f;
     HudSetGraphSeconds(seconds);
     char command[48];
-    snprintf(command, sizeof(command), "hud_graph_seconds %.2f", seconds);
+    snprintf(command, sizeof(command), "%s %.2f", kHudGraphSecondsSetting, seconds);
     QueueEngineCommand(command);
     Log("HUD: graph_resize released, %.2f s", seconds);
 }

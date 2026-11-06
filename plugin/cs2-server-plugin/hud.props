@@ -73,8 +73,9 @@ if exist *.lib del *.lib</Command>
     <!-- The panel's fonts: Saira Semi Condensed, embedded as resources (fonts/ at the repository root). -->
     <ClCompile Include="hud_fonts.cpp" />
     <ResourceCompile Include="hud_fonts.rc" />
-    <!-- The keyboard row's setting (hud_keyboard). -->
-    <ClCompile Include="hud_keyboard.cpp" />
+    <!-- The HUD's settings and their convars. -->
+    <ClCompile Include="hud_convars.cpp" />
+    <ClCompile Include="hud_settings.cpp" />
     <!-- Shot feedback: shots from the magazine, their verdict and timing. -->
     <ClCompile Include="hud_recovery.cpp" />
     <!-- Shots judged by the game's own record of each one (FireBullets): the verdict, fresh penalties, the punch mark. -->

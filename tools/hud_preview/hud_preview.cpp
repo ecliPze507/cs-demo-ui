@@ -45,9 +45,9 @@
 
 #include "hud_fonts.h"
 #include "hud_game_shot.h"
-#include "hud_keyboard.h"
 #include "hud_panel.h"
 #include "hud_panel_model.h"
+#include "hud_settings.h"
 #include "hud_shots.h"
 #include "hud_tally.h"
 #include "hud_velocity.h"
@@ -506,9 +506,9 @@ int main(int argc, char** argv) {
         else if (arg == "--no-input")
             isInputHidden = true;
         else if (arg == "--keyboard")
-            HudSetKeyboardVisible(next() != "off");
+            HudSetOn(HudToggle::KeysPanel, next() != "off");
         else if (arg == "--lanes")
-            HudSetKeyLanesVisible(next() != "off");
+            HudSetOn(HudToggle::KeyLanes, next() != "off");
         else if (arg == "--graph-seconds")
             HudSetGraphSeconds((float)atof(next().c_str()));
         else if (arg == "--controls")
@@ -563,15 +563,15 @@ int main(int argc, char** argv) {
             isMouseUsable = true;
             HudSetMenuOpen(true);
         } else if (arg == "--replay-buttons")
-            HudSetReplayButtonsVisible(next() != "off");
+            HudSetOn(HudToggle::ReplayButtons, next() != "off");
         else if (arg == "--hit-marks")
-            HudSetHitMarksVisible(next() != "off");
+            HudSetOn(HudToggle::HitMarks, next() != "off");
         else if (arg == "--punch-line")
-            HudSetPunchVisible(next() != "off");
+            HudSetOn(HudToggle::Punch, next() != "off");
         else if (arg == "--shot-details")
-            HudSetShotDetailsVisible(next() != "off");
+            HudSetOn(HudToggle::ShotDetails, next() != "off");
         else if (arg == "--kills-of-player")
-            HudSetKillsOfPlayerOnly(next() == "on");
+            HudSetOn(HudToggle::KillsOfPlayer, next() == "on");
         else if (arg == "--bad-shots") {
             std::string value = next();
             if (value == "waiting") {

@@ -5,7 +5,7 @@
 
 #include "buttons_overlay.h"
 #ifdef HUD_MINIMAL
-#include "hud_keyboard.h"
+#include "hud_settings.h"
 #endif
 #include "convars.h"
 #include "imgui.h"
@@ -39,7 +39,7 @@ void PlaybackOverlayDrawFrame() {
     state.isXrayEnabled = isXrayEnabled;
     state.isButtonsOverlayVisible = IsButtonsOverlayVisible();
 #ifdef HUD_MINIMAL
-    state.isHudKeyboardVisible = HudIsKeyboardVisible();
+    state.isHudKeyboardVisible = HudIsOn(HudToggle::KeysPanel);
 #endif
     state.isVoiceIndicatorVisible = IsVoiceIndicatorVisible();
     state.isMatchTimelineVisible = isMatchTimelineVisible;

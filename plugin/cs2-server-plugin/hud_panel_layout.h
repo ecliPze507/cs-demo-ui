@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "hud_settings.h"
 #include "hud_ticks.h"
 
 // Where the panel's parts go and which control a point is on, as plain data: no ImGui, so it is unit-tested without
@@ -69,6 +70,8 @@ constexpr int kHudMenuFirstPart = 3;
 struct HudMenuRow {
     HudControl control;  // MenuStepKills for the first row (its left choice), the row's control for the others
     const char* label;
+    bool isToggle = false;  // a setting switched on and off: toggle
+    HudToggle toggle = HudToggle::KeysPanel;
 };
 extern const HudMenuRow kHudMenu[kHudMenuRows];
 

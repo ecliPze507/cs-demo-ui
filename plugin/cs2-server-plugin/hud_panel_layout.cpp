@@ -64,14 +64,14 @@ constexpr float kViewGap = 4.f;
 
 const HudMenuRow kHudMenu[kHudMenuRows] = {
     {HudControl::MenuStepKills, "STEP THROUGH"},
-    {HudControl::MenuKillsOfPlayer, "Only this player's kills"},
+    {HudControl::MenuKillsOfPlayer, "Only this player's kills", true, HudToggle::KillsOfPlayer},
     {HudControl::MenuKillSheet, "Write kill sheet"},
-    {HudControl::MenuReplayButtons, "Replay 2 s buttons"},
-    {HudControl::MenuKeyLanes, "Key lanes"},
-    {HudControl::MenuKeysPanel, "Keys panel"},
-    {HudControl::MenuHitMarks, "Hit marks"},
-    {HudControl::MenuPunch, "Punch line and strip"},
-    {HudControl::MenuShotDetails, "Shot details line"},
+    {HudControl::MenuReplayButtons, "Replay 2 s buttons", true, HudToggle::ReplayButtons},
+    {HudControl::MenuKeyLanes, "Key lanes", true, HudToggle::KeyLanes},
+    {HudControl::MenuKeysPanel, "Keys panel", true, HudToggle::KeysPanel},
+    {HudControl::MenuHitMarks, "Hit marks", true, HudToggle::HitMarks},
+    {HudControl::MenuPunch, "Punch line and strip", true, HudToggle::Punch},
+    {HudControl::MenuShotDetails, "Shot details line", true, HudToggle::ShotDetails},
 };
 
 // The keys panel: caps about the size of CS2's key prompts, letters square-ish and the action keys half as wide again,

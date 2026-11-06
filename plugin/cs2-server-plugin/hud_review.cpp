@@ -12,9 +12,9 @@
 #include "hud_contract.h"
 #include "hud_follow.h"
 #include "hud_history_store.h"
-#include "hud_keyboard.h"
 #include "hud_kills.h"
 #include "hud_player_key.h"
+#include "hud_settings.h"
 #include "hud_shot_index.h"
 #include "kill_sheet.h"
 #include "log.h"
@@ -407,7 +407,7 @@ static void UpdateKillSteps(const HudReviewFrame& frame, HudPanelFrame& panel, i
     if (hasKills) {
         // hud_kills_of_player: the player on screen's kills; while on one of them, still theirs in the victim's eyes.
         int row = -1;
-        if (HudAreKillsOfPlayerOnly()) {
+        if (HudIsOn(HudToggle::KillsOfPlayer)) {
             row = landedKill >= 0 ? job->killStops[(size_t)landedKill].killer
                                   : frame.historyFile.FindPlayer(snapshot.steamId, snapshot.controllerIndex);
         }

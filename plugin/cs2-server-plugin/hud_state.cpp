@@ -5,8 +5,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <fstream>
-#include <nlohmann/json.hpp>
 #include <string>
 #include <vector>
 
@@ -15,6 +13,7 @@
 #include "entity2/entityidentity.h"
 #include "entity_system.h"
 #include "hud_contract.h"
+#include "hud_convars.h"
 #include "hud_csv.h"
 #include "hud_dev.h"
 #include "hud_fields.h"
@@ -431,27 +430,14 @@ static void ProbeAllPlayers(uint8_t* entitySystem, int tick) {
     }
 }
 
-// The developer console may be off, so the panel is on unless csdm_settings.json says csdm_buttons_overlay false.
-// Set through the convar so its value matches and the console command still toggles it.
+// The developer console may be off, so the panel is on unless the settings file says csdm_buttons_overlay false. Set
+// through the convar so its value matches and the console command still toggles it.
 static void ShowPanelUnlessHidden() {
     if (hasCheckedDefaultVisibility) {
         return;
     }
     hasCheckedDefaultVisibility = true;
-
-    bool isHidden = false;
-    std::ifstream file(gameDirectory + "/csgo/cfg/" + kHudSettingsFile);
-    if (file.good()) {
-        try {
-            nlohmann::json settings = nlohmann::json::parse(file);
-            auto it = settings.find("csdm_buttons_overlay");
-            isHidden = it != settings.end() && it->is_boolean() && !it->get<bool>();
-        } catch (const std::exception&) {
-            // An unreadable file is reported by LoadSettings; keep the default.
-        }
-    }
-
-    if (isHidden || IsButtonsOverlayVisible()) {
+    if (HudIsPanelHiddenInSettings() || IsButtonsOverlayVisible()) {
         return;
     }
 

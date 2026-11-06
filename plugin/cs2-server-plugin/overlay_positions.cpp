@@ -5,7 +5,7 @@
 #include "buttons_overlay.h"
 #include "convars.h"
 #ifdef HUD_MINIMAL
-#include "hud_keyboard.h"
+#include "hud_settings.h"
 #endif
 #include "playback_overlay.h"
 #include "voice_indicator.h"
@@ -18,8 +18,8 @@ static CachedConVar buttonsOverlayPositionConVar = {"csdm_buttons_overlay_pos"};
 static CachedConVar playbackPanelPositionConVar = {"csdm_playback_overlay_pos"};
 static CachedConVar voiceIndicatorPositionConVar = {"csdm_voice_indicator_pos"};
 #ifdef HUD_MINIMAL
-static CachedConVar hudKeysPositionConVar = {"hud_keys_pos"};
-static CachedConVar hudButtonsPositionConVar = {"hud_buttons_pos"};
+static CachedConVar hudKeysPositionConVar = {kHudKeysPositionSetting};
+static CachedConVar hudButtonsPositionConVar = {kHudButtonsPositionSetting};
 #endif
 static bool isMirroring = false;
 

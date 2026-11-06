@@ -10,7 +10,7 @@
 
 #include "hud_contract.h"
 #include "hud_fonts.h"
-#include "hud_keyboard.h"
+#include "hud_settings.h"
 #include "imgui_internal.h"
 #include "log.h"
 #include "maths.h"
@@ -55,15 +55,6 @@ static std::mutex frameMutex;
 static HudPanelFrame& publishedFrame = *new HudPanelFrame();
 // Only touched by the render thread.
 static HudPanelFrame& drawnFrame = *new HudPanelFrame();
-static std::atomic<bool> isKeyboardVisible{true};
-static std::atomic<bool> isKeyLanesVisible{true};
-static std::atomic<float> graphSeconds{kHudGraphMinSeconds};
-static std::atomic<int> stepMode{(int)HudStepMode::BadShots};
-static std::atomic<bool> areKillsOfPlayerOnly{false};
-static std::atomic<bool> areReplayButtonsVisible{true};
-static std::atomic<bool> areHitMarksVisible{true};
-static std::atomic<bool> isPunchVisible{true};
-static std::atomic<bool> areShotDetailsVisible{true};
 static std::atomic<bool> isMenuOpen{false};
 
 static double costTotalMicroseconds = 0.0;
@@ -75,42 +66,6 @@ void HudPublishPanelFrame(const HudPanelFrame& frame) {
     std::lock_guard<std::mutex> lock(frameMutex);
     publishedFrame = frame;
 }
-
-bool HudIsKeyboardVisible() { return isKeyboardVisible; }
-
-void HudSetKeyboardVisible(bool isVisible) { isKeyboardVisible = isVisible; }
-
-bool HudIsKeyLanesVisible() { return isKeyLanesVisible; }
-
-void HudSetKeyLanesVisible(bool isVisible) { isKeyLanesVisible = isVisible; }
-
-float HudGraphSeconds() { return graphSeconds; }
-
-void HudSetGraphSeconds(float seconds) { graphSeconds = HudClampGraphSeconds(seconds); }
-
-HudStepMode HudGetStepMode() { return (HudStepMode)stepMode.load(); }
-
-void HudSetStepMode(HudStepMode mode) { stepMode = (int)mode; }
-
-bool HudAreKillsOfPlayerOnly() { return areKillsOfPlayerOnly; }
-
-void HudSetKillsOfPlayerOnly(bool isOnly) { areKillsOfPlayerOnly = isOnly; }
-
-bool HudAreReplayButtonsVisible() { return areReplayButtonsVisible; }
-
-void HudSetReplayButtonsVisible(bool isVisible) { areReplayButtonsVisible = isVisible; }
-
-bool HudAreHitMarksVisible() { return areHitMarksVisible; }
-
-void HudSetHitMarksVisible(bool isVisible) { areHitMarksVisible = isVisible; }
-
-bool HudIsPunchVisible() { return isPunchVisible; }
-
-void HudSetPunchVisible(bool isVisible) { isPunchVisible = isVisible; }
-
-bool HudAreShotDetailsVisible() { return areShotDetailsVisible; }
-
-void HudSetShotDetailsVisible(bool isVisible) { areShotDetailsVisible = isVisible; }
 
 bool HudIsMenuOpen() { return isMenuOpen; }
 
@@ -752,7 +707,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     int pointCount = 0;
     ImU32 runColor = 0;
     // The menu can turn the hit marks off (hud_hit_marks): the drop is drawn like the rest of the curve then.
-    bool showsHits = areHitMarksVisible;
+    bool showsHits = HudIsOn(HudToggle::HitMarks);
     for (int age = window - 1; age >= 0; age--) {
         const HudHistorySample* sample = drawnAt(newest - age);
         if (sample == nullptr) {
@@ -939,7 +894,7 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         float detailsRight = right;
         // Rule P (hud_game_shot.h): the hit punch moved the bullet out of the gun's spread cone. Last on the line, in
         // the hit's pink, as "tagged". The menu can turn it off (hud_punch).
-        if (shot.isPunched && isPunchVisible) {
+        if (shot.isPunched && HudIsOn(HudToggle::Punch)) {
             char punched[64];
             int length = snprintf(punched, sizeof(punched), "  \xC2\xB7  punched %.1f\xC2\xB0", shot.punchDegrees);
             // How much longer the player had to wait for the punch to stop costing the shot. Tester, 6 Nov 2026: "how
@@ -957,7 +912,7 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
             DrawPunchStrip(drawList, g, shot, alpha);
         }
         // The details line can be turned off from the menu (hud_shot_details); a punch keeps its place at the right.
-        if (areShotDetailsVisible) {
+        if (HudIsOn(HudToggle::ShotDetails)) {
             DrawLabel(drawList, detailsStyle, detailsRight, top + 34.f * s, Col(kInk, kMuted * alpha), details,
                       Align::Right, s);
         }
@@ -1211,45 +1166,20 @@ static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geo
             continue;
         }
         HudControl control = kHudMenu[i].control;
-        bool isOn = false;
-        bool isUsable = true;
+        bool isOn = kHudMenu[i].isToggle && HudIsOn(kHudMenu[i].toggle);
+        // Only this player's kills means something only while the steps are kills.
+        bool isUsable = control != HudControl::MenuKillsOfPlayer || isKills;
         // The kill sheet's row is an action: no check, how the last press went at the right.
         bool isAction = control == HudControl::MenuKillSheet;
         const char* status = nullptr;
-        switch (control) {
-            case HudControl::MenuKillsOfPlayer:
-                isOn = HudAreKillsOfPlayerOnly();
-                isUsable = isKills;  // only means something while the steps are kills
-                break;
-            case HudControl::MenuKillSheet:
-                isUsable = frame.killSheet != HudKillSheetState::Unavailable;
-                status = frame.killSheet == HudKillSheetState::Writing            ? "WRITING"
-                         : frame.killSheet == HudKillSheetState::Written          ? "WRITTEN"
-                         : frame.killSheet == HudKillSheetState::WrittenToAppData ? "IN APPDATA"
-                         : frame.killSheet == HudKillSheetState::AlreadyThere     ? "ALREADY THERE"
-                         : frame.killSheet == HudKillSheetState::Failed           ? "FAILED"
-                                                                                  : nullptr;
-                break;
-            case HudControl::MenuReplayButtons:
-                isOn = HudAreReplayButtonsVisible();
-                break;
-            case HudControl::MenuKeyLanes:
-                isOn = HudIsKeyLanesVisible();
-                break;
-            case HudControl::MenuKeysPanel:
-                isOn = HudIsKeyboardVisible();
-                break;
-            case HudControl::MenuHitMarks:
-                isOn = HudAreHitMarksVisible();
-                break;
-            case HudControl::MenuPunch:
-                isOn = HudIsPunchVisible();
-                break;
-            case HudControl::MenuShotDetails:
-                isOn = HudAreShotDetailsVisible();
-                break;
-            default:
-                break;
+        if (isAction) {
+            isUsable = frame.killSheet != HudKillSheetState::Unavailable;
+            status = frame.killSheet == HudKillSheetState::Writing            ? "WRITING"
+                     : frame.killSheet == HudKillSheetState::Written          ? "WRITTEN"
+                     : frame.killSheet == HudKillSheetState::WrittenToAppData ? "IN APPDATA"
+                     : frame.killSheet == HudKillSheetState::AlreadyThere     ? "ALREADY THERE"
+                     : frame.killSheet == HudKillSheetState::Failed           ? "FAILED"
+                                                                              : nullptr;
         }
         // A toggle that's grey still switches; the sheet's row does nothing until it can write.
         bool isHovered = hovered == control && (isUsable || !isAction);
@@ -1472,9 +1402,9 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     // 1080p is the reference size, times the factor the user set.
     float s = displaySize.y / 1080.f * style.scale;
     HudPanelOptions options;
-    options.graphSeconds = graphSeconds;
+    options.graphSeconds = HudGraphSeconds();
     options.tickInterval = frame.tickInterval;
-    options.showsLanes = isKeyLanesVisible;
+    options.showsLanes = HudIsOn(HudToggle::KeyLanes);
     // The menu closes when the cursor goes back to the camera.
     if (!style.isMouseUsable) {
         isMenuOpen = false;
@@ -1576,7 +1506,7 @@ HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, con
     const HudPanelFrame& frame = drawnFrame;
     float s = displaySize.y / 1080.f * style.scale;
     HudButtonsPanelOptions options;
-    options.showsReplayButtons = areReplayButtonsVisible;
+    options.showsReplayButtons = HudIsOn(HudToggle::ReplayButtons);
     options.showsSteps = frame.badShotState != HudBadShotState::NoFile && frame.hasPlayer;
     options.isKillSteps = frame.isKillSteps;
     options.hasKillLine = frame.hasKillLine;
@@ -1643,7 +1573,7 @@ HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, con
 HudKeysPanelLayout DrawHudKeysPanel(const HudKeysPanelStyle& style, const HudPanelLayout& mainPanel,
                                     ImVec2 displaySize) {
     HudKeysPanelLayout layout = {};
-    if (!isKeyboardVisible || displaySize.x <= 0.f || displaySize.y <= 0.f) {
+    if (!HudIsOn(HudToggle::KeysPanel) || displaySize.x <= 0.f || displaySize.y <= 0.f) {
         return layout;
     }
 

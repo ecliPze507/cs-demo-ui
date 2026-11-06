@@ -9,7 +9,7 @@
 
 #include "buttons_overlay.h"
 #ifdef HUD_MINIMAL
-#include "hud_keyboard.h"
+#include "hud_settings.h"
 #endif
 #include "convars.h"
 #include "log.h"
@@ -253,7 +253,7 @@ void ApplyPlaybackAction(const PlaybackAction& action) {
 
         case PLAYBACK_ACTION_TOGGLE_HUD_KEYBOARD:
 #ifdef HUD_MINIMAL
-            QueueEngineCommand(HudIsKeyboardVisible() ? "hud_keyboard 0" : "hud_keyboard 1");
+            QueueEngineCommand(HudFlipCommand(HudToggle::KeysPanel));
 #endif
             break;
 
