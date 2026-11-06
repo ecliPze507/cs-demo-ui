@@ -34,31 +34,11 @@ const char* HudMoveKeysName(HudMoveKeys keys);
 HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count);
 
 // A burst's first shot as the shot row has it once its timing is final, in the file's ticks.
-struct HudIndexedBurst {
-    int fileTick = 0;
-    HudShotVerdict verdict = HudShotVerdict::Accurate;
-    int shots = 0;
-    // As HudShotSummary: accurate, the ticks since the player became accurate (-1 since before the stretch began);
-    // else the ticks until they did, kHudTimingPending (the stretch ended first: death or end of file),
-    // kHudKeptMoving, or kHudTimingUnknown.
-    int ticksAccurateBefore = -1;
-    int ticksUntilAccurate = -1;
-    bool isStopFromHit = false;
-    float speed = 0.f;
-    float threshold = 0.f;
+// The shot row's summary of the burst, its tick a file tick. A timing still pending when the stretch ended (death or
+// end of file) stays kHudTimingPending.
+struct HudIndexedBurst : HudShotSummary {
     uint16_t itemDef = 0;   // the weapon on the shot's tick
     bool isInMatch = true;  // not warmup, nor before the first round (HudFileRecord::isInMatch)
-    // As HudShotSummary: the game's record decided the verdict, what put a fresh penalty on a recovering shot and how
-    // many ticks before, and the punch mark.
-    bool isFromRecord = false;
-    HudFreshCause freshCause = HudFreshCause::None;
-    int freshTicks = -1;
-    bool isPunched = false;
-    float punchDegrees = 0.f;
-    bool hasPunchTimes = false;  // and its times after the hit (HudShotGame)
-    float punchShotTicks = 0.f;
-    float punchCleanTicks = 0.f;
-    float punchGoneTicks = 0.f;
     HudMoveKeys keys = HudMoveKeys::Unknown;
     // The speed on the two ticks before the shot, -1 unknown: for checking the keys against the movement physics.
     float speedBefore1 = -1.f;

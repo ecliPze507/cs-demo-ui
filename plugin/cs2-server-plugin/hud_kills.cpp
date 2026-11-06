@@ -199,17 +199,17 @@ static void BurstsIn(const std::vector<HudIndexedBurst>& bursts, int from, int t
     *shots = 0;
     *first = nullptr;
     for (const HudIndexedBurst& burst : bursts) {
-        if (burst.fileTick < from) {
+        if (burst.tick < from) {
             continue;
         }
-        if (burst.fileTick > to) {
+        if (burst.tick > to) {
             break;
         }
         if (*first == nullptr) {
             *first = &burst;
         }
         (*count)++;
-        *shots += burst.shots;
+        *shots += burst.burstShots;
     }
 }
 
@@ -231,15 +231,15 @@ std::vector<HudKillReview> HudReviewKills(const HudHistoryFile& file, const std:
             BurstsIn(bursts[(size_t)stop.killer], stop.fightStartTick, stop.killTick, &count, &shots, &first);
             // A fight's first shot can be a burst's later one (a spray that began before the gap): its burst is the
             // one before.
-            if (first == nullptr || first->fileTick > stop.fightStartTick) {
+            if (first == nullptr || first->tick > stop.fightStartTick) {
                 for (const HudIndexedBurst& burst : bursts[(size_t)stop.killer]) {
-                    if (burst.fileTick > stop.fightStartTick) {
+                    if (burst.tick > stop.fightStartTick) {
                         break;
                     }
                     first = &burst;
                 }
-                if (first != nullptr && first->fileTick <= stop.fightStartTick) {
-                    BurstsIn(bursts[(size_t)stop.killer], first->fileTick, stop.killTick, &count, &shots, &first);
+                if (first != nullptr && first->tick <= stop.fightStartTick) {
+                    BurstsIn(bursts[(size_t)stop.killer], first->tick, stop.killTick, &count, &shots, &first);
                 }
             }
         }
@@ -258,7 +258,7 @@ std::vector<HudKillReview> HudReviewKills(const HudHistoryFile& file, const std:
             if (victimFirst != nullptr) {
                 row.hasVictimShot = true;
                 row.victimFirst = *victimFirst;
-                row.didVictimShootFirst = !row.hasKillerShot || victimFirst->fileTick < row.killerFirst.fileTick;
+                row.didVictimShootFirst = !row.hasKillerShot || victimFirst->tick < row.killerFirst.tick;
             }
         }
         rows.push_back(row);
@@ -281,18 +281,4 @@ const char* HudVerdictName(HudShotVerdict verdict) {
         default:
             return "unknown";
     }
-}
-
-void HudFormatBurstTiming(const HudIndexedBurst& burst, float tickInterval, char* out, size_t size) {
-    HudShotSummary summary;
-    summary.hasShot = true;
-    summary.tick = burst.fileTick;
-    summary.verdict = burst.verdict;
-    summary.burstShots = burst.shots;
-    summary.ticksAccurateBefore = burst.ticksAccurateBefore;
-    summary.ticksUntilAccurate = burst.ticksUntilAccurate;
-    summary.isStopFromHit = burst.isStopFromHit;
-    summary.freshCause = burst.freshCause;
-    summary.freshTicks = burst.freshTicks;
-    HudFormatShotTiming(summary, tickInterval, out, size);
 }

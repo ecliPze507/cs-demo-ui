@@ -1257,14 +1257,14 @@ TEST_CASE("Shot index and restore with the shot table: the game's verdicts, RECO
     std::vector<HudIndexedBurst> bursts;
     REQUIRE(HudIndexBursts(file, 0, &bursts));
     REQUIRE(bursts.size() == 3);
-    CHECK(bursts[0].fileTick == 1060);
+    CHECK(bursts[0].tick == 1060);
     CHECK(bursts[0].verdict == HudShotVerdict::Recovering);
     CHECK(bursts[0].isFromRecord);
     CHECK(bursts[0].freshCause == HudFreshCause::Landed);
     CHECK(bursts[0].freshTicks == 10);
-    CHECK(bursts[1].fileTick == 1200);
+    CHECK(bursts[1].tick == 1200);
     CHECK(bursts[1].verdict == HudShotVerdict::Accurate);  // AT LIMIT by speed, accurate by the record
-    CHECK(bursts[2].fileTick == 1400);
+    CHECK(bursts[2].tick == 1400);
     CHECK(bursts[2].verdict == HudShotVerdict::Accurate);
     CHECK(bursts[2].speed == 0.f);
 

@@ -154,7 +154,7 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
     if (!summary.hasShot) {
         return;
     }
-    bool isNew = !isLatestOpen_ || bursts_.back().fileTick != summary.tick;
+    bool isNew = !isLatestOpen_ || bursts_.back().tick != summary.tick;
     if (isNew) {
         bursts_.push_back(HudIndexedBurst());
         bursts_.back().itemDef = record.itemDef;
@@ -163,24 +163,7 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
         isLatestOpen_ = true;
     }
     // The latest burst as the shot row has it now: its shot count and timing settle over the next ticks.
-    HudIndexedBurst& burst = bursts_.back();
-    burst.fileTick = summary.tick;
-    burst.verdict = summary.verdict;
-    burst.shots = summary.burstShots;
-    burst.ticksAccurateBefore = summary.ticksAccurateBefore;
-    burst.ticksUntilAccurate = summary.ticksUntilAccurate;
-    burst.isStopFromHit = summary.isStopFromHit;
-    burst.speed = summary.speed;
-    burst.threshold = summary.threshold;
-    burst.isFromRecord = summary.isFromRecord;
-    burst.freshCause = summary.freshCause;
-    burst.freshTicks = summary.freshTicks;
-    burst.isPunched = summary.isPunched;
-    burst.punchDegrees = summary.punchDegrees;
-    burst.hasPunchTimes = summary.hasPunchTimes;
-    burst.punchShotTicks = summary.punchShotTicks;
-    burst.punchCleanTicks = summary.punchCleanTicks;
-    burst.punchGoneTicks = summary.punchGoneTicks;
+    static_cast<HudShotSummary&>(bursts_.back()) = summary;
 }
 
 bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndexedBurst>* out) {

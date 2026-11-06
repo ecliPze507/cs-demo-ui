@@ -62,7 +62,7 @@ XlsxSheet KillSheetFor(const HudHistoryFile& file, const std::vector<HudKillRevi
         if (review.hasKillerShot) {
             row[kKillSheetKillerShot] = XlsxText(HudVerdictName(review.killerFirst.verdict));
             char timing[48];
-            HudFormatBurstTiming(review.killerFirst, interval, timing, sizeof(timing));
+            HudFormatShotTiming(review.killerFirst, interval, timing, sizeof(timing));
             row[kKillSheetKillerTiming] = XlsxText(timing);
             row[kKillSheetKillerShots] = XlsxNumber(review.killerShots);
         } else {

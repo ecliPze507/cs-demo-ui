@@ -297,7 +297,7 @@ static void StartBadShotIndex(const std::string& path) {
                     for (const HudIndexedBurst& burst : bursts) {
                         // Warmup and the time before the first round aren't the match (as the shot report counts).
                         if (HudIsBadShot(burst.verdict) && burst.isInMatch) {
-                            job->badFileTicks[(size_t)player].push_back(burst.fileTick);
+                            job->badFileTicks[(size_t)player].push_back(burst.tick);
                         }
                     }
                 }

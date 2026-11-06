@@ -40,14 +40,14 @@ int RunIndexDump(int argc, char** argv) {
         }
         for (const HudIndexedBurst& b : bursts) {
             fprintf(out, "%llu,%d,%d,%u,%d,%s,%s,%s,%d,%d,%d,%.4f,%d,%d",
-                    (unsigned long long)file.PlayerSteamId(player), file.PlayerControllerIndex(player), b.fileTick,
+                    (unsigned long long)file.PlayerSteamId(player), file.PlayerControllerIndex(player), b.tick,
                     (unsigned)b.itemDef, b.isInMatch, HudShotVerdictName(b.verdict),
-                    HudVerdictSourceName(b.isFromRecord), HudFreshCauseName(b.freshCause), b.freshTicks, b.shots,
+                    HudVerdictSourceName(b.isFromRecord), HudFreshCauseName(b.freshCause), b.freshTicks, b.burstShots,
                     b.isPunched, b.punchDegrees, b.ticksAccurateBefore, b.ticksUntilAccurate);
             // A punched shot's times after the hit (ms): the shot, how long before clean it came, and gone.
             if (b.hasPunchTimes) {
-                fprintf(out, ",%.2f,%.2f,%.2f", b.punchShotTicks * kHudPunchTickMs,
-                        (b.punchCleanTicks - b.punchShotTicks) * kHudPunchTickMs, b.punchGoneTicks * kHudPunchTickMs);
+                fprintf(out, ",%.2f,%.2f,%.2f", b.punchShotTicks * kHudPunchTickMs, HudPunchCleanInMs(b),
+                        b.punchGoneTicks * kHudPunchTickMs);
             } else {
                 fputs(",,,", out);
             }

@@ -70,15 +70,15 @@ TEST_CASE("burst index: each burst's first shot with the shot row's verdict and 
 
     const std::vector<HudIndexedBurst>& bursts = indexer.Bursts();
     REQUIRE(bursts.size() == 3);
-    CHECK(bursts[0].fileTick == movingShot);
+    CHECK(bursts[0].tick == movingShot);
     CHECK(bursts[0].verdict == HudShotVerdict::Moving);
     CHECK(bursts[0].ticksUntilAccurate == 3);  // "47 ms too early"
     CHECK(bursts[0].itemDef == 7);
-    CHECK(bursts[1].fileTick == accurateShot);
+    CHECK(bursts[1].tick == accurateShot);
     CHECK(bursts[1].verdict == HudShotVerdict::Accurate);
-    CHECK(bursts[1].shots == 3);
+    CHECK(bursts[1].burstShots == 3);
     CHECK(bursts[1].ticksAccurateBefore == 41);  // from the 70 u/s tick, already under the limit
-    CHECK(bursts[2].fileTick == airShot);
+    CHECK(bursts[2].tick == airShot);
     CHECK(bursts[2].verdict == HudShotVerdict::InAir);
     CHECK(bursts[2].ticksUntilAccurate == kHudKeptMoving);
     CHECK(HudIsBadShot(bursts[0].verdict));
@@ -115,12 +115,12 @@ TEST_CASE("burst index: the same bursts as a live tracker given the same frames"
     REQUIRE(indexer.Bursts().size() == liveBursts.size());
     REQUIRE(liveBursts.size() > 100);
     for (size_t i = 0; i < liveBursts.size(); i++) {
-        CHECK(indexer.Bursts()[i].fileTick == liveBursts[i]);
+        CHECK(indexer.Bursts()[i].tick == liveBursts[i]);
     }
     // The last burst's state matches the live shot row exactly.
     const HudIndexedBurst& last = indexer.Bursts().back();
     CHECK(last.verdict == live.Summary().verdict);
-    CHECK(last.shots == live.Summary().burstShots);
+    CHECK(last.burstShots == live.Summary().burstShots);
     CHECK(last.ticksAccurateBefore == live.Summary().ticksAccurateBefore);
     CHECK(last.ticksUntilAccurate == live.Summary().ticksUntilAccurate);
 }
@@ -145,8 +145,8 @@ TEST_CASE("burst index: ticks the demo skipped are a gap a spray goes on across,
     }
     indexer.Add(Ak(0.f, 1), tick++);  // 40616: the spray's 4th shot
     REQUIRE(indexer.Bursts().size() == 1);
-    CHECK(indexer.Bursts()[0].fileTick == 40597);
-    CHECK(indexer.Bursts()[0].shots == 4);
+    CHECK(indexer.Bursts()[0].tick == 40597);
+    CHECK(indexer.Bursts()[0].burstShots == 4);
 }
 
 TEST_CASE("burst index: death, a new pawn or a long gap start the tracker over") {

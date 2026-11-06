@@ -876,14 +876,14 @@ TEST_CASE("burst index: the whole file, read in chunks, gives each player's burs
     std::vector<HudIndexedBurst> bursts;
     REQUIRE(HudIndexBursts(file, 0, &bursts));
     REQUIRE(bursts.size() == 1);
-    CHECK(bursts[0].fileTick == firstTick + 8191);
+    CHECK(bursts[0].tick == firstTick + 8191);
     CHECK(bursts[0].verdict == HudShotVerdict::Moving);
     CHECK(bursts[0].ticksUntilAccurate == 2);
     REQUIRE(HudIndexBursts(file, 1, &bursts));
     REQUIRE(bursts.size() == 1);
-    CHECK(bursts[0].fileTick == firstTick + 19990);
+    CHECK(bursts[0].tick == firstTick + 19990);
     CHECK(bursts[0].verdict == HudShotVerdict::Accurate);
-    CHECK(bursts[0].shots == 2);
+    CHECK(bursts[0].burstShots == 2);
     CHECK(bursts[0].ticksAccurateBefore == -1);  // still since the first tick: before the stretch began
     CHECK_FALSE(HudIndexBursts(file, 2, &bursts));
     file.Close();

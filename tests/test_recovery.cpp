@@ -225,6 +225,6 @@ TEST_CASE("Shot index: a shot on the tick the player switches away is the gun's,
         indexer.Add(r, tick);
     }
     REQUIRE(indexer.Bursts().size() == 1);
-    CHECK(indexer.Bursts()[0].fileTick == 10);
-    CHECK(indexer.Bursts()[0].shots == 3);
+    CHECK(indexer.Bursts()[0].tick == 10);
+    CHECK(indexer.Bursts()[0].burstShots == 3);
 }

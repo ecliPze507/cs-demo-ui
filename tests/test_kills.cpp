@@ -170,21 +170,11 @@ TEST_CASE("kill line: CS2's clock, the weapon's name and what sets the kill apar
     CHECK(std::string(caption) == "R7  1:38  \xC2\xB7  b1t > YEKINDAR  \xC2\xB7  AK-47  \xC2\xB7  HS");
 }
 
-TEST_CASE("kill sheet: the verdict's word and the shot row's timing") {
+TEST_CASE("kill sheet: the verdict's word") {
     CHECK(std::string(HudVerdictName(HudShotVerdict::Accurate)) == "accurate");
     CHECK(std::string(HudVerdictName(HudShotVerdict::Moving)) == "moving");
     CHECK(std::string(HudVerdictName(HudShotVerdict::InAir)) == "in air");
     CHECK(std::string(HudVerdictName(HudShotVerdict::Recovering)) == "recovering");
-    HudIndexedBurst burst;
-    burst.verdict = HudShotVerdict::Moving;
-    burst.ticksUntilAccurate = 6;
-    char timing[48];
-    HudFormatBurstTiming(burst, kTick, timing, sizeof(timing));
-    CHECK(std::string(timing) == "94 ms too early");
-    burst.verdict = HudShotVerdict::Accurate;
-    burst.ticksAccurateBefore = 2;
-    HudFormatBurstTiming(burst, kTick, timing, sizeof(timing));
-    CHECK(std::string(timing) == "stopped 31 ms before");
 }
 
 TEST_CASE("xlsx: column names, escaping and the zip's CRC") {

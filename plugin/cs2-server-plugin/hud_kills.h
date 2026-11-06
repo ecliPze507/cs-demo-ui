@@ -109,6 +109,3 @@ std::vector<HudKillReview> HudReviewKills(const HudHistoryFile& file, const std:
 // A burst's first shot in the panel's words, lower case for the sheet: "accurate", "moving", "in air", "recovering",
 // "at limit", "unknown".
 const char* HudVerdictName(HudShotVerdict verdict);
-// Its timing as the panel's shot row says it: "stopped 31 ms before", "94 ms too early", "landed 47 ms before", "no
-// stop within 0.5 s"; empty when there's none.
-void HudFormatBurstTiming(const HudIndexedBurst& burst, float tickInterval, char* out, size_t size);
