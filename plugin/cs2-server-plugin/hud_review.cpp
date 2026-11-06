@@ -154,6 +154,10 @@ struct BadShotIndexJob {
     std::string sheetBytes;
     double milliseconds = 0.0;
     std::string error;
+
+    const char* PlayerName(int row) const {
+        return row >= 0 && row < (int)playerNames.size() ? playerNames[(size_t)row].c_str() : "?";
+    }
 };
 static std::shared_ptr<BadShotIndexJob> badShotJob;
 static bool hasLoggedBadShotJob = false;
@@ -380,12 +384,9 @@ static void LandOnKill(const HudSnapshot& snapshot, int stopIndex, bool isVictim
     landedKillLanding = target;
     isVictimView = isVictim;
     landingStart = std::chrono::steady_clock::now();
-    auto name = [&](int row) {
-        return row >= 0 && row < (int)job.playerNames.size() ? job.playerNames[(size_t)row].c_str() : "?";
-    };
     Log("HUD: landing on kill %d at tick %d (%s > %s): playing from tick %d%s in the %s's eyes, pausing at tick %d",
-        stop.number, killTick, name(stop.killer), name(stop.victim), target.seekTick, isFast ? " at 1x" : "",
-        isVictim ? "victim" : "killer", target.pauseTick);
+        stop.number, killTick, job.PlayerName(stop.killer), job.PlayerName(stop.victim), target.seekTick,
+        isFast ? " at 1x" : "", isVictim ? "victim" : "killer", target.pauseTick);
     if (isKnown) {
         FollowKillPlayer(HudPlayerKey(steamId, controller));
     }
@@ -467,11 +468,8 @@ static void UpdateKillSteps(const HudReviewFrame& frame, HudPanelFrame& panel, i
         const HudFileKill& kill = job->kills[(size_t)stop.index];
         HudFormatKillLine(kill, panel.killLineLeft, sizeof(panel.killLineLeft), panel.killLineRight,
                           sizeof(panel.killLineRight));
-        auto name = [&](int row) {
-            return row >= 0 && row < (int)job->playerNames.size() ? job->playerNames[(size_t)row].c_str() : "?";
-        };
-        snprintf(panel.killKiller, sizeof(panel.killKiller), "%s", name(stop.killer));
-        snprintf(panel.killVictim, sizeof(panel.killVictim), "%s", name(stop.victim));
+        snprintf(panel.killKiller, sizeof(panel.killKiller), "%s", job->PlayerName(stop.killer));
+        snprintf(panel.killVictim, sizeof(panel.killVictim), "%s", job->PlayerName(stop.victim));
         panel.hasKillLine = true;
         panel.isVictimView = isVictimView;
     }
