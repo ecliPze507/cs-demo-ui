@@ -43,16 +43,17 @@ enum class HudControl : uint8_t {
     MenuArea,
     MenuStepKills,
     MenuStepBadShots,
-    MenuKillsOfPlayer,
     MenuKillSheet,  // writes the kill sheet now (not a setting)
-    MenuReplayButtons,
-    MenuKeyLanes,
-    MenuKeysPanel,
-    MenuHitMarks,
-    MenuPunch,
-    MenuShotDetails,
+    // A toggle's row, MenuFirstToggle + (int)HudToggle: HudToggleControl.
+    MenuFirstToggle,
 };
-constexpr int kHudControlCount = (int)HudControl::MenuShotDetails + 1;
+constexpr int kHudControlCount = (int)HudControl::MenuFirstToggle + kHudToggleCount;
+
+constexpr HudControl HudToggleControl(HudToggle toggle) {
+    return (HudControl)((int)HudControl::MenuFirstToggle + (int)toggle);
+}
+// The toggle a menu row's control switches; false for any other control.
+bool HudToggleOf(HudControl control, HudToggle* toggle);
 
 struct HudPanelOptions {
     float graphSeconds = kHudGraphMinSeconds;
@@ -61,17 +62,22 @@ struct HudPanelOptions {
     bool isMenuOpen = false;
 };
 
-// The menu's rows, top to bottom. The first holds two choices; the second is grey while the steps are bad shots; the
-// third is an action. A rule sets the parts that can be turned off (from kHudMenuFirstPart) apart.
-constexpr int kHudMenuRows = 9;
-constexpr int kHudMenuFirstPart = 3;
-struct HudMenuRow {
-    HudControl control;  // MenuStepKills for the first row (its left choice), the row's control for the others
-    const char* label;
-    bool isToggle = false;  // a setting switched on and off: toggle
-    HudToggle toggle = HudToggle::KeysPanel;
+// The menu's rows, top to bottom. The first holds two choices, MenuStepKills and MenuStepBadShots; only this player's
+// kills is grey while the steps are bad shots; the kill sheet's row is an action. A rule sets the parts that can be
+// turned off (from kHudMenuFirstPart) apart.
+inline constexpr HudControl kHudMenu[] = {
+    HudControl::MenuStepKills,
+    HudToggleControl(HudToggle::KillsOfPlayer),
+    HudControl::MenuKillSheet,
+    HudToggleControl(HudToggle::ReplayButtons),
+    HudToggleControl(HudToggle::KeyLanes),
+    HudToggleControl(HudToggle::KeysPanel),
+    HudToggleControl(HudToggle::HitMarks),
+    HudToggleControl(HudToggle::Punch),
+    HudToggleControl(HudToggle::ShotDetails),
 };
-extern const HudMenuRow kHudMenu[kHudMenuRows];
+constexpr int kHudMenuRows = (int)(sizeof(kHudMenu) / sizeof(kHudMenu[0]));
+constexpr int kHudMenuFirstPart = 3;
 
 struct HudPanelGeometry {
     float width = 0.f;
@@ -167,8 +173,6 @@ float HudGraphSecondsForWidth(float width, float tickInterval);
 // Which control is at this point (panel units from the panel's top left). Controls only, None elsewhere, even inside
 // the panel. The open menu covers what's under it.
 HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y);
-// The menu row of a menu control, -1 for another control (MenuStepBadShots is row 0, as MenuStepKills).
-int HudMenuRowOf(HudControl control);
 // "replay_back" and so on, for the logs.
 const char* HudControlName(HudControl control);
 

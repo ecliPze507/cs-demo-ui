@@ -299,10 +299,10 @@ static void Press(HudControl control) {
             break;
         default: {
             // A menu row: the setting's convar, so it's logged and saved like the console's.
-            int row = HudMenuRowOf(control);
+            HudToggle toggle = HudToggle::KeysPanel;
             std::string command = control == HudControl::MenuStepKills      ? HudStepsCommand(HudStepMode::Kills)
                                   : control == HudControl::MenuStepBadShots ? HudStepsCommand(HudStepMode::BadShots)
-                                  : row >= 0 && kHudMenu[row].isToggle      ? HudFlipCommand(kHudMenu[row].toggle)
+                                  : HudToggleOf(control, &toggle)           ? HudFlipCommand(toggle)
                                                                             : "";
             if (!command.empty()) {
                 Log("HUD: %s pressed: %s", HudControlName(control), command.c_str());

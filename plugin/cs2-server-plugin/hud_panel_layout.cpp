@@ -52,18 +52,6 @@ constexpr float kViewWidth = 42.f;
 constexpr float kViewHeight = 16.f;
 constexpr float kViewGap = 4.f;
 
-const HudMenuRow kHudMenu[kHudMenuRows] = {
-    {HudControl::MenuStepKills, "STEP THROUGH"},
-    {HudControl::MenuKillsOfPlayer, "Only this player's kills", true, HudToggle::KillsOfPlayer},
-    {HudControl::MenuKillSheet, "Write kill sheet"},
-    {HudControl::MenuReplayButtons, "Replay 2 s buttons", true, HudToggle::ReplayButtons},
-    {HudControl::MenuKeyLanes, "Key lanes", true, HudToggle::KeyLanes},
-    {HudControl::MenuKeysPanel, "Keys panel", true, HudToggle::KeysPanel},
-    {HudControl::MenuHitMarks, "Hit marks", true, HudToggle::HitMarks},
-    {HudControl::MenuPunch, "Punch line and strip", true, HudToggle::Punch},
-    {HudControl::MenuShotDetails, "Shot details line", true, HudToggle::ShotDetails},
-};
-
 // The keys panel: caps about the size of CS2's key prompts, letters square-ish and the action keys half as wide again,
 // like the keys under the hand. The padding leaves room for the caps' shadow and the hover outline.
 constexpr float kKeyHeight = 26.f;
@@ -233,7 +221,7 @@ HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y) {
         }
         for (int i = 1; i < kHudMenuRows; i++) {
             if (geometry.menuRows[i].Contains(x, y)) {
-                return kHudMenu[i].control;
+                return kHudMenu[i];
             }
         }
         return HudControl::MenuArea;
@@ -250,7 +238,20 @@ HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y) {
     return HudControl::None;
 }
 
+bool HudToggleOf(HudControl control, HudToggle* toggle) {
+    int index = (int)control - (int)HudControl::MenuFirstToggle;
+    if (index < 0 || index >= kHudToggleCount) {
+        return false;
+    }
+    *toggle = (HudToggle)index;
+    return true;
+}
+
 const char* HudControlName(HudControl control) {
+    HudToggle toggle = HudToggle::KeysPanel;
+    if (HudToggleOf(control, &toggle)) {
+        return kHudToggles[(int)toggle].controlName;
+    }
     switch (control) {
         case HudControl::ReplayBack:
             return "replay_back";
@@ -278,37 +279,11 @@ const char* HudControlName(HudControl control) {
             return "menu_step_kills";
         case HudControl::MenuStepBadShots:
             return "menu_step_bad_shots";
-        case HudControl::MenuKillsOfPlayer:
-            return "menu_kills_of_player";
         case HudControl::MenuKillSheet:
             return "menu_kill_sheet";
-        case HudControl::MenuReplayButtons:
-            return "menu_replay_buttons";
-        case HudControl::MenuKeyLanes:
-            return "menu_key_lanes";
-        case HudControl::MenuKeysPanel:
-            return "menu_keys_panel";
-        case HudControl::MenuHitMarks:
-            return "menu_hit_marks";
-        case HudControl::MenuPunch:
-            return "menu_punch";
-        case HudControl::MenuShotDetails:
-            return "menu_shot_details";
         default:
             return "none";
     }
-}
-
-int HudMenuRowOf(HudControl control) {
-    if (control == HudControl::MenuStepBadShots) {
-        return 0;
-    }
-    for (int i = 0; i < kHudMenuRows; i++) {
-        if (kHudMenu[i].control == control) {
-            return i;
-        }
-    }
-    return -1;
 }
 
 int HudMarkerAt(const HudMarkerHit* markers, int count, float x, float y) {

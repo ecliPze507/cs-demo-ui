@@ -1121,7 +1121,7 @@ static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geo
         float left = g.X(row.x0) + 8.f * s;
         if (i == 0) {
             // STEP THROUGH, then the two choices: the one in use in full ink and underlined, the other muted.
-            DrawLabel(drawList, caps, left, CapCenteredBaseline(caps, middleY), Col(kInk, kMuted), kHudMenu[0].label,
+            DrawLabel(drawList, caps, left, CapCenteredBaseline(caps, middleY), Col(kInk, kMuted), "STEP THROUGH",
                       Align::Left, s);
             for (int choice = 0; choice < 2; choice++) {
                 bool isKillsChoice = choice == 0;
@@ -1145,12 +1145,14 @@ static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geo
             }
             continue;
         }
-        HudControl control = kHudMenu[i].control;
-        bool isOn = kHudMenu[i].isToggle && HudIsOn(kHudMenu[i].toggle);
+        HudControl control = kHudMenu[i];
+        HudToggle toggle = HudToggle::KeysPanel;
+        bool isOn = HudToggleOf(control, &toggle) && HudIsOn(toggle);
         // Only this player's kills means something only while the steps are kills.
-        bool isUsable = control != HudControl::MenuKillsOfPlayer || isKills;
+        bool isUsable = control != HudToggleControl(HudToggle::KillsOfPlayer) || isKills;
         // The kill sheet's row is an action: no check, how the last press went at the right.
         bool isAction = control == HudControl::MenuKillSheet;
+        const char* label = isAction ? "Write kill sheet" : kHudToggles[(int)toggle].label;
         const char* status = nullptr;
         if (isAction) {
             isUsable = frame.killSheet != HudKillSheetState::Unavailable;
@@ -1178,8 +1180,8 @@ static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geo
             DrawIcon(drawList, Icon::Check, ImVec2(center.x, center.y + 1.f * s), 4.f * s, Col(kBlack, 0.8f), 2.f * s);
             DrawIcon(drawList, Icon::Check, center, 4.f * s, Col(kInk, alpha), 2.f * s);
         }
-        DrawLabel(drawList, text, left + 14.f * s, CapCenteredBaseline(text, middleY), Col(kInk, alpha),
-                  kHudMenu[i].label, Align::Left, s);
+        DrawLabel(drawList, text, left + 14.f * s, CapCenteredBaseline(text, middleY), Col(kInk, alpha), label,
+                  Align::Left, s);
         if (status != nullptr) {
             DrawLabel(drawList, caps, g.X(row.x1) - 8.f * s, CapCenteredBaseline(caps, middleY), Col(kInk, kMuted),
                       status, Align::Right, s);
