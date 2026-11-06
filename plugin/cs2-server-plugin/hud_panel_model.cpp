@@ -81,7 +81,8 @@ const char* HudLiveStateName(HudLiveState state) {
     return "";
 }
 
-void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, char* out, size_t size) {
+void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, bool isLimitUnknown, char* out,
+                            size_t size) {
     if (size == 0) {
         return;
     }
@@ -93,7 +94,7 @@ void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, ch
             snprintf(out, size, "no accuracy in the air");
             return;
         case HudLiveState::Unknown:
-            snprintf(out, size, "ground state unknown");
+            snprintf(out, size, "%s", isLimitUnknown ? "scope unknown" : "ground state unknown");
             return;
         case HudLiveState::Accurate: {
             int under = HudShownUnits(threshold) - HudShownUnits(speed);

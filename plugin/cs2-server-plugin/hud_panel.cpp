@@ -324,6 +324,9 @@ static void DrawHitMark(ImDrawList* drawList, ImVec2 c, float s) {
     }
 }
 
+// The bar's and the graph's full scale without a weapon limit: the knife's 250 u/s.
+constexpr float kNoLimitScaleSpeed = 250.f;
+
 // --- What the panel says ----------------------------------------------------------------------------------------
 
 using LiveState = HudLiveState;
@@ -493,10 +496,7 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
     }
 
     char distance[48];
-    HudFormatLimitDistance(state, frame.speed, frame.threshold, distance, sizeof(distance));
-    if (frame.isLimitUnknown && state == LiveState::Unknown) {
-        snprintf(distance, sizeof(distance), "scope unknown");
-    }
+    HudFormatLimitDistance(state, frame.speed, frame.threshold, frame.isLimitUnknown, distance, sizeof(distance));
     DrawLabel(drawList, {HudSemiBoldFont(), 14.f * s, 0.5f * s, true}, wordRight, g.Y(61.f), Col(kInk), distance,
               Align::Right, s);
 }
@@ -506,7 +506,7 @@ static void DrawBar(ImDrawList* drawList, const HudPanelFrame& frame, const Geom
     float s = g.s;
     float x0 = g.X(g.p.barLeft), x1 = g.X(g.p.right), y = g.Y(kBarTop);
     drawList->AddRectFilled(ImVec2(x0, y), ImVec2(x1, y + 5.f * s), Col(kInk, kGhost));
-    float maxSpeed = frame.showsThreshold ? frame.maxSpeed : 250.f;
+    float maxSpeed = frame.showsThreshold ? frame.maxSpeed : kNoLimitScaleSpeed;
     float fraction = frame.hasPlayer ? HudBarFraction(frame.speed, maxSpeed) : 0.f;
     if (fraction > 0.f) {
         HudRgba color = frame.showsThreshold ? LiveColor(frame) : kHudNeutralColor;
@@ -540,7 +540,7 @@ static PlotScale PlotScaleOf(const HudPanelFrame& frame, const Geometry& g) {
     plot.top = g.Y(p.graphTop);
     plot.bottom = g.Y(p.graphBottom);
     plot.step = (plot.x1 - plot.x0) / (float)(p.windowTicks - 1);
-    plot.graphMax = (frame.showsThreshold && frame.maxSpeed > 0.f ? frame.maxSpeed : 250.f) * 1.05f;
+    plot.graphMax = (frame.showsThreshold && frame.maxSpeed > 0.f ? frame.maxSpeed : kNoLimitScaleSpeed) * 1.05f;
     plot.newest = frame.history.IsEmpty() ? -1 : frame.history.NewestTick();
     plot.shift = (1.f - ClampToRange(frame.tickFraction, 0.f, 1.f)) * plot.step;
     return plot;
@@ -661,7 +661,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
             b = middle + 1.5f * s;
         }
         // A stop that was a hit's ("tagged"): the hit's colour, not the accurate green.
-        bool isTagged = shot.isStopFromHit && shot.verdict == HudShotVerdict::Accurate;
+        bool isTagged = HudIsTaggedStop(shot);
         HudRgba color = isTagged ? kHudHitColor : VerdictColor(shot.verdict);
         drawList->AddRectFilled(ImVec2(a, top), ImVec2(b, plotBottom), Col(color, b - a > 6.f * s ? 0.22f : 0.4f));
     }
@@ -873,7 +873,7 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         float alpha = newest - shot.tick >= g.p.windowTicks ? 0.6f : 1.f;
         HudRgba color = VerdictColor(shot.verdict);
         // "tagged ...": in the hit's colour, as its band on the graph.
-        bool isTagged = shot.isStopFromHit && shot.verdict == HudShotVerdict::Accurate;
+        bool isTagged = HudIsTaggedStop(shot);
         char timing[48];
         HudFormatShotTiming(shot, frame.tickInterval, timing, sizeof(timing));
         bool hasTiming = timing[0] != '\0';
@@ -945,7 +945,7 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
             // much time until the aimpunch no longer punches". Not "too early": the counter-strafe's timing above says
             // that, and a moving shot read "141 ms too early" over "7 ms too early" (in game, 6 Nov 2026).
             if (shot.hasPunchTimes && length > 0 && length < (int)sizeof(punched)) {
-                long early = std::lround((shot.punchCleanTicks - shot.punchShotTicks) * kHudPunchTickMs);
+                long early = std::lround(HudPunchCleanInMs(shot));
                 snprintf(punched + length, sizeof(punched) - length, "  \xC2\xB7  clean in %ld ms",
                          early < 1 ? 1 : early);
             }

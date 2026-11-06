@@ -224,8 +224,7 @@ void HudCsvWriteRow(const HudSnapshot& s) {
         // A punched shot: how long before the punch came within the cone it was fired, and how long after the hit the
         // punch read 0 (ms).
         if (added.hasPunchTimes) {
-            fprintf(file, ",%.2f,%.2f\n", (added.punchCleanTicks - added.punchShotTicks) * kHudPunchTickMs,
-                    added.punchGoneTicks * kHudPunchTickMs);
+            fprintf(file, ",%.2f,%.2f\n", HudPunchCleanInMs(added), added.punchGoneTicks * kHudPunchTickMs);
         } else {
             fputs(",,\n", file);
         }

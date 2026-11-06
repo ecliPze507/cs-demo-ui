@@ -217,7 +217,7 @@ TEST_CASE("Tick clock: turns blending on and off with the timescale") {
 
 static std::string Distance(HudLiveState state, float speed, float threshold) {
     char text[48];
-    HudFormatLimitDistance(state, speed, threshold, text, sizeof(text));
+    HudFormatLimitDistance(state, speed, threshold, false, text, sizeof(text));
     return text;
 }
 

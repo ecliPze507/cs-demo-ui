@@ -57,7 +57,9 @@ inline int HudShownUnits(float value) { return (int)(value + 0.5f); }
 // The line under the word: "12 under limit", "just under limit", "may be inaccurate" (borderline), "just over limit",
 // "3 over limit", or why there's no limit. N is the difference of the two numbers on screen (HudShownUnits), so the
 // line adds up with them. It agrees with the word: an accurate speed is never "over", a moving one never "under".
-void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, char* out, size_t size);
+// isLimitUnknown: the limit, not the ground state, is what's unknown (hud_fields.h).
+void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, bool isLimitUnknown, char* out,
+                            size_t size);
 
 // "AK-47" for "weapon_ak47". Unknown classes get the class name without the "weapon_" prefix.
 const char* HudWeaponDisplayName(const char* className);

@@ -161,6 +161,15 @@ struct HudShotSummary : HudJudgedShot {
     bool isLimitUnknown = false;
 };
 
+// A stop the hit made, not the player (hud_hits.h): the panel says "tagged".
+inline bool HudIsTaggedStop(const HudShotSummary& shot) {
+    return shot.isStopFromHit && shot.verdict == HudShotVerdict::Accurate;
+}
+// How much later than the shot the aim punch stopped costing it, in ms (hasPunchTimes).
+inline double HudPunchCleanInMs(const HudJudgedShot& shot) {
+    return (shot.punchCleanTicks - shot.punchShotTicks) * kHudPunchTickMs;
+}
+
 // The limit a shot is judged by: the weapon's on the tick before the shot, as it was fired. A sniper rifle drops its
 // scope on the tick it fires (judged unscoped, a scoped AWP shot at 50 u/s read accurate), and a player can switch
 // to a grenade on that tick (the shot was dropped as "not a gun", 4 Nov 2026).

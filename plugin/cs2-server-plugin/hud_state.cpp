@@ -724,11 +724,8 @@ static void NoteShownForLogs() {
     snapshot.drawnSpeed = HudDrawnSpeed(panelFrame.previousSpeed, panelFrame.speed, panelFrame.tickFraction);
     snapshot.liveState = HudLiveStateFor(panelFrame.hasPlayer, panelFrame.showsThreshold, panelFrame.isOnGround,
                                          snapshot.drawnSpeed, panelFrame.threshold);
-    HudFormatLimitDistance(snapshot.liveState, snapshot.drawnSpeed, panelFrame.threshold, snapshot.distanceText,
-                           sizeof(snapshot.distanceText));
-    if (panelFrame.isLimitUnknown && snapshot.liveState == HudLiveState::Unknown) {
-        snprintf(snapshot.distanceText, sizeof(snapshot.distanceText), "scope unknown");  // as the panel
-    }
+    HudFormatLimitDistance(snapshot.liveState, snapshot.drawnSpeed, panelFrame.threshold, panelFrame.isLimitUnknown,
+                           snapshot.distanceText, sizeof(snapshot.distanceText));
 }
 
 // A shot the shot row took, as it judged it: counted for the log, filed in the first-shot tally and written to
