@@ -366,7 +366,7 @@ void HudPlaceOf(const HudRect& rect, float displayWidth, float displayHeight, fl
     *fractionY = (rect.y0 + rect.y1) * 0.5f / displayHeight;
 }
 
-HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room) {
+HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room, float least) {
     HudHeaderFit fit;
     if (fullWidth <= room || room <= 0.f) {
         return fit;
@@ -380,7 +380,7 @@ HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room) {
         fit.hasWeapon = false;
         width = restWidth;
     }
-    fit.scale = width <= room ? 1.f : std::max(kHudHeaderLeast, room / width);
+    fit.scale = width <= room ? 1.f : std::max(least, room / width);
     return fit;
 }
 

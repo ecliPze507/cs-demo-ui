@@ -703,9 +703,7 @@ static void NoteShownForLogs() {
     const HudShotSummary& shot = shotTracker.Summary();
     snapshot.burstTick = shot.hasShot ? shot.tick : -1;
     snapshot.burstVerdict = shot.verdict;
-    snapshot.timingTicks = shot.verdict == HudShotVerdict::Accurate     ? shot.ticksAccurateBefore
-                           : shot.verdict == HudShotVerdict::Recovering ? shot.freshTicks
-                                                                        : shot.ticksUntilAccurate;
+    snapshot.timingTicks = HudTimingTicks(shot);
     snapshot.isBurstStopFromHit = shot.hasShot && shot.isStopFromHit;
     HudFormatShotTiming(shot, panelFrame.tickInterval, snapshot.timingText, sizeof(snapshot.timingText));
     snapshot.previousSpeed = panelFrame.previousSpeed;

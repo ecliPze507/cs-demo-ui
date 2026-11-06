@@ -153,15 +153,15 @@ bool HudIsNearDock(float rowRight, float rowTop, float dockedRight, float docked
 // The panel's top line in the room it has (0 to HudPanelGeometry::headerRight while the controls are shown). Given
 // its width at full size with the weapon name and without it (restWidth: what follows the name; 0 when there's
 // nothing to leave out), whether to keep the name and how much to shrink it (1: full size). A little shrinking first;
-// then the name goes, as CS2's own HUD shows the weapon; then more shrinking. In game, 5 Nov 2026: beside ◁ 4/17 ▷,
-// "AWP · limit ? · scope off · hits off" ran under ▷.
+// then the name goes, as CS2's own HUD shows the weapon; then more shrinking, never below least (the kill line's is
+// 0.6). In game, 5 Nov 2026: beside ◁ 4/17 ▷, "AWP · limit ? · scope off · hits off" ran under ▷.
 struct HudHeaderFit {
     bool hasWeapon = true;
     float scale = 1.f;
 };
 constexpr float kHudHeaderShrink = 0.85f;  // before the weapon name goes
-constexpr float kHudHeaderLeast = 0.7f;    // never smaller
-HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room);
+constexpr float kHudHeaderLeast = 0.7f;    // the top line's least
+HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room, float least = kHudHeaderLeast);
 
 HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options);
 

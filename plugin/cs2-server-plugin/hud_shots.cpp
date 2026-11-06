@@ -580,8 +580,8 @@ void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char
     float interval = HudTickIntervalOrDefault(tickInterval);
     auto milliseconds = [&](int ticks) { return (int)std::lround(ticks * interval * 1000.f); };
     bool isRecovering = summary.verdict == HudShotVerdict::Recovering;
-    if (summary.verdict == HudShotVerdict::Accurate || isRecovering) {
-        int ticks = isRecovering ? summary.freshTicks : summary.ticksAccurateBefore;
+    int ticks = HudTimingTicks(summary);
+    if (HudIsTimingBefore(summary.verdict)) {
         if (ticks < 0 || (isRecovering && summary.freshCause == HudFreshCause::None)) {
             return;
         }
@@ -600,9 +600,9 @@ void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char
         return;
     }
 
-    if (summary.ticksUntilAccurate == kHudKeptMoving) {
+    if (ticks == kHudKeptMoving) {
         snprintf(out, size, "no stop within 0.5 s");
-    } else if (summary.ticksUntilAccurate > 0) {
-        snprintf(out, size, "%d ms too early", milliseconds(summary.ticksUntilAccurate));
+    } else if (ticks > 0) {
+        snprintf(out, size, "%d ms too early", milliseconds(ticks));
     }
 }

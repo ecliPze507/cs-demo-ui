@@ -14,7 +14,6 @@ class HudTickClock {
    public:
     // Once per frame. nowSeconds: a steady clock. Returns the fraction, 0 at the previous tick, 1 at this one.
     float Update(int tick, bool isPaused, float timeScale, double nowSeconds, float tickInterval);
-    void Reset() { *this = HudTickClock(); }
     float Fraction() const { return fraction_; }
 
    private:

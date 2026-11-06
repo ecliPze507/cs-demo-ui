@@ -15,27 +15,7 @@ float HudBarFraction(float speed, float maxSpeed) {
     return fraction > 1.f ? 1.f : fraction;
 }
 
-HudSpeedZone HudZoneFor(float fraction) {
-    // Colors only: whether a speed is accurate is HudSpeedAccuracyFor's, whose slack is in u/s (hud_weapon.h). The
-    // panel picks the color by that state, not by the fraction.
-    if (fraction <= kHudAccuracyThresholdFraction) {
-        return HudSpeedZone::Accurate;
-    }
-
-    return fraction <= kHudFullInaccuracyFraction ? HudSpeedZone::Penalty : HudSpeedZone::Full;
-}
-
-// CS2's own HUD hues: the health green, an amber and the damage red. Amber is "moving, inaccurate" whatever the speed;
-// red is full speed (and, from the panel, the air).
-constexpr HudRgba kGreen = {163, 227, 91, 255};
-constexpr HudRgba kAmber = {242, 179, 61, 255};
-constexpr HudRgba kRed = {239, 75, 63, 255};
-
-HudRgba HudZoneColor(float fraction) {
-    return HudZoneFor(fraction) == HudSpeedZone::Accurate ? kGreen : HudInaccurateColor(fraction);
-}
-
-HudRgba HudInaccurateColor(float fraction) { return fraction > kHudFullInaccuracyFraction ? kRed : kAmber; }
+HudRgba HudInaccurateColor(float fraction) { return fraction > kHudFullInaccuracyFraction ? kHudRed : kHudAmber; }
 
 HudLiveState HudLiveStateFor(bool hasPlayer, bool showsThreshold, int isOnGround, float speed, float threshold) {
     if (!hasPlayer) {
@@ -44,13 +24,17 @@ HudLiveState HudLiveStateFor(bool hasPlayer, bool showsThreshold, int isOnGround
     if (!showsThreshold) {
         return HudLiveState::NoLimit;
     }
+    return HudGroundStateFor(isOnGround, HudSpeedAccuracyFor(speed, threshold));
+}
+
+HudLiveState HudGroundStateFor(int isOnGround, HudSpeedAccuracy accuracy) {
     if (isOnGround < 0) {
         return HudLiveState::Unknown;
     }
     if (isOnGround == 0) {
         return HudLiveState::InAir;
     }
-    switch (HudSpeedAccuracyFor(speed, threshold)) {
+    switch (accuracy) {
         case HudSpeedAccuracy::Accurate:
             return HudLiveState::Accurate;
         case HudSpeedAccuracy::Borderline:
@@ -58,6 +42,42 @@ HudLiveState HudLiveStateFor(bool hasPlayer, bool showsThreshold, int isOnGround
         default:
             return HudLiveState::Moving;
     }
+}
+
+HudLiveState HudLiveStateOf(HudShotVerdict verdict) {
+    switch (verdict) {
+        case HudShotVerdict::Accurate:
+            return HudLiveState::Accurate;
+        case HudShotVerdict::Moving:
+            return HudLiveState::Moving;
+        case HudShotVerdict::Unknown:
+            return HudLiveState::Unknown;
+        case HudShotVerdict::Borderline:
+            return HudLiveState::Borderline;
+        case HudShotVerdict::Recovering:
+            return HudLiveState::Recovering;
+        default:
+            return HudLiveState::InAir;
+    }
+}
+
+// By HudLiveState. Recovering is a fresh penalty: inaccurate, like a shot on the move.
+static const HudStateLook looks[] = {
+    {"", HudIcon::None, kHudInk},
+    {"SPEED", HudIcon::None, kHudInk},
+    {"IN AIR", HudIcon::Up, kHudRed},
+    {"ACCURATE", HudIcon::Check, kHudGreen},
+    {"MOVING", HudIcon::Cross, kHudAmber},
+    {"UNKNOWN", HudIcon::Dash, kHudNeutralColor},
+    {"AT LIMIT", HudIcon::Equal, kHudBorderlineColor},
+    {"RECOVERING", HudIcon::Cross, kHudAmber},
+};
+static_assert(sizeof(looks) / sizeof(looks[0]) == (int)HudLiveState::Recovering + 1, "one look per HudLiveState");
+
+const HudStateLook& HudLookOf(HudLiveState state) { return looks[(int)state]; }
+
+HudRgba HudLiveColor(HudLiveState state, float fraction) {
+    return state == HudLiveState::Moving ? HudInaccurateColor(fraction) : HudLookOf(state).color;
 }
 
 const char* HudLiveStateName(HudLiveState state) {
@@ -76,8 +96,26 @@ const char* HudLiveStateName(HudLiveState state) {
             return "unknown";
         case HudLiveState::Borderline:
             return "borderline";
+        case HudLiveState::Recovering:
+            return "recovering";
     }
     return "";
+}
+
+// The live line where it isn't a distance; the shot row's note takes it too.
+static const char* StateNote(HudLiveState state, bool isLimitUnknown) {
+    switch (state) {
+        case HudLiveState::NoLimit:
+            return "no accuracy limit";
+        case HudLiveState::InAir:
+            return "no accuracy in the air";
+        case HudLiveState::Unknown:
+            return isLimitUnknown ? "scope unknown" : "ground state unknown";
+        case HudLiveState::Borderline:
+            return "may be inaccurate";
+        default:
+            return nullptr;
+    }
 }
 
 void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, bool isLimitUnknown, char* out,
@@ -85,16 +123,11 @@ void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, bo
     if (size == 0) {
         return;
     }
+    if (const char* note = StateNote(state, isLimitUnknown)) {
+        snprintf(out, size, "%s", note);
+        return;
+    }
     switch (state) {
-        case HudLiveState::NoLimit:
-            snprintf(out, size, "no accuracy limit");
-            return;
-        case HudLiveState::InAir:
-            snprintf(out, size, "no accuracy in the air");
-            return;
-        case HudLiveState::Unknown:
-            snprintf(out, size, "%s", isLimitUnknown ? "scope unknown" : "ground state unknown");
-            return;
         case HudLiveState::Accurate: {
             int under = HudShownUnits(threshold) - HudShownUnits(speed);
             if (under >= 1) {
@@ -104,9 +137,6 @@ void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, bo
             }
             return;
         }
-        case HudLiveState::Borderline:
-            snprintf(out, size, "may be inaccurate");
-            return;
         case HudLiveState::Moving: {
             int over = HudShownUnits(speed) - HudShownUnits(threshold);
             if (over >= 1) {
@@ -120,6 +150,14 @@ void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, bo
             out[0] = '\0';
             return;
     }
+}
+
+const char* HudShotNote(const HudShotSummary& shot) {
+    if (shot.verdict == HudShotVerdict::Unknown && !shot.isTickRead) {
+        return "tick skipped, play slower";  // G15: the game never read it
+    }
+    bool isUndecided = shot.verdict == HudShotVerdict::Unknown || shot.verdict == HudShotVerdict::Borderline;
+    return isUndecided ? StateNote(HudLiveStateOf(shot.verdict), shot.isLimitUnknown) : "\xE2\x80\x94";
 }
 
 struct DisplayName {

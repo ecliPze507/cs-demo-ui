@@ -59,7 +59,7 @@ void HudPublishPanelFrame(const HudPanelFrame& frame) {
 
 // --- Colors -----------------------------------------------------------------------------------------------------
 
-constexpr HudRgba kInk = {242, 242, 242, 255};
+constexpr HudRgba kInk = kHudInk;
 constexpr HudRgba kBlack = {0, 0, 0, 255};
 constexpr HudRgba kKeyText = {17, 17, 17, 255};
 // Text and marks at these alphas over the fade.
@@ -74,22 +74,6 @@ static ImU32 Col(HudRgba color, float alpha = 1.f) {
     float a = (color.a / 255.f) * alpha;
     a = a < 0.f ? 0.f : (a > 1.f ? 1.f : a);
     return IM_COL32(color.r, color.g, color.b, (int)(a * 255.f + 0.5f));
-}
-
-static HudRgba VerdictColor(HudShotVerdict verdict) {
-    switch (verdict) {
-        case HudShotVerdict::Accurate:
-            return HudZoneColor(0.f);
-        case HudShotVerdict::Moving:
-        case HudShotVerdict::Recovering:  // a fresh penalty: inaccurate, like a shot on the move
-            return HudZoneColor(0.5f);
-        case HudShotVerdict::Unknown:
-            return kHudNeutralColor;
-        case HudShotVerdict::Borderline:
-            return kHudBorderlineColor;
-        default:
-            return HudZoneColor(1.f);
-    }
 }
 
 // --- Text -------------------------------------------------------------------------------------------------------
@@ -187,42 +171,33 @@ static void AreaQuad(ImDrawList* drawList, ImVec2 left, ImVec2 right, float bott
     drawList->PrimWriteVtx(ImVec2(left.x, bottom), uv, color);
 }
 
-// Equal: at the limit (borderline).
-enum class Icon { Check, Cross, Up, Dash, Equal };
-
-static Icon IconFor(HudShotVerdict verdict) {
-    return verdict == HudShotVerdict::Accurate                                          ? Icon::Check
-           : verdict == HudShotVerdict::Moving || verdict == HudShotVerdict::Recovering ? Icon::Cross
-           : verdict == HudShotVerdict::Unknown                                         ? Icon::Dash
-           : verdict == HudShotVerdict::Borderline                                      ? Icon::Equal
-                                                                                        : Icon::Up;
-}
-
-static void DrawIcon(ImDrawList* drawList, Icon icon, ImVec2 c, float r, ImU32 color, float thickness) {
+static void DrawIcon(ImDrawList* drawList, HudIcon icon, ImVec2 c, float r, ImU32 color, float thickness) {
     switch (icon) {
-        case Icon::Check: {
+        case HudIcon::None:
+            break;
+        case HudIcon::Check: {
             ImVec2 points[3] = {ImVec2(c.x - r, c.y), ImVec2(c.x - r * 0.3f, c.y + r * 0.7f),
                                 ImVec2(c.x + r, c.y - r * 0.7f)};
             drawList->AddPolyline(points, 3, color, 0, thickness);
             break;
         }
-        case Icon::Cross:
+        case HudIcon::Cross:
             drawList->AddLine(ImVec2(c.x - r * 0.7f, c.y - r * 0.7f), ImVec2(c.x + r * 0.7f, c.y + r * 0.7f), color,
                               thickness);
             drawList->AddLine(ImVec2(c.x + r * 0.7f, c.y - r * 0.7f), ImVec2(c.x - r * 0.7f, c.y + r * 0.7f), color,
                               thickness);
             break;
-        case Icon::Up: {
+        case HudIcon::Up: {
             ImVec2 points[3] = {ImVec2(c.x - r * 0.8f, c.y + r * 0.2f), ImVec2(c.x, c.y - r * 0.7f),
                                 ImVec2(c.x + r * 0.8f, c.y + r * 0.2f)};
             drawList->AddPolyline(points, 3, color, 0, thickness);
             drawList->AddLine(ImVec2(c.x, c.y - r * 0.6f), ImVec2(c.x, c.y + r * 0.8f), color, thickness);
             break;
         }
-        case Icon::Dash:
+        case HudIcon::Dash:
             drawList->AddLine(ImVec2(c.x - r * 0.7f, c.y), ImVec2(c.x + r * 0.7f, c.y), color, thickness);
             break;
-        case Icon::Equal:
+        case HudIcon::Equal:
             drawList->AddLine(ImVec2(c.x - r * 0.7f, c.y - r * 0.35f), ImVec2(c.x + r * 0.7f, c.y - r * 0.35f), color,
                               thickness);
             drawList->AddLine(ImVec2(c.x - r * 0.7f, c.y + r * 0.35f), ImVec2(c.x + r * 0.7f, c.y + r * 0.35f), color,
@@ -234,15 +209,16 @@ static void DrawIcon(ImDrawList* drawList, Icon icon, ImVec2 c, float r, ImU32 c
 // A shot on the graph: dot when accurate, cross when moving, chevron in the air, "=" at the limit, so the shape alone
 // tells them apart.
 static void DrawShotMark(ImDrawList* drawList, HudShotVerdict verdict, ImVec2 center, float s) {
-    ImU32 color = Col(VerdictColor(verdict));
+    const HudStateLook& look = HudLookOf(verdict);
+    ImU32 color = Col(look.color);
     ImU32 outline = Col(kBlack, 0.85f);
     if (verdict == HudShotVerdict::Accurate) {
         drawList->AddCircleFilled(center, 4.6f * s, outline);
         drawList->AddCircleFilled(center, 3.2f * s, color);
         return;
     }
-    DrawIcon(drawList, IconFor(verdict), center, 4.f * s, outline, 4.f * s);
-    DrawIcon(drawList, IconFor(verdict), center, 4.f * s, color, 2.f * s);
+    DrawIcon(drawList, look.icon, center, 4.f * s, outline, 4.f * s);
+    DrawIcon(drawList, look.icon, center, 4.f * s, color, 2.f * s);
 }
 
 // A hit on the graph (hud_hits.h): a small impact burst, eight rays round a dot, outlined like the shot marks.
@@ -277,50 +253,18 @@ static LiveState LiveStateOf(const HudPanelFrame& frame) {
 }
 
 static HudRgba LiveColor(const HudPanelFrame& frame) {
-    switch (LiveStateOf(frame)) {
-        case LiveState::Accurate:
-            return HudZoneColor(0.f);
-        case LiveState::Moving:
-            return HudInaccurateColor(HudBarFraction(frame.speed, frame.maxSpeed));
-        case LiveState::InAir:
-            return HudZoneColor(1.f);
-        case LiveState::Unknown:
-            return kHudNeutralColor;
-        case LiveState::Borderline:
-            return kHudBorderlineColor;
-        default:
-            return kInk;
-    }
+    return HudLiveColor(LiveStateOf(frame), HudBarFraction(frame.speed, frame.maxSpeed));
 }
 
-static const char* VerdictWord(HudShotVerdict verdict) {
-    switch (verdict) {
-        case HudShotVerdict::Accurate:
-            return "ACCURATE";
-        case HudShotVerdict::Moving:
-            return "MOVING";
-        case HudShotVerdict::Unknown:
-            return "UNKNOWN";
-        case HudShotVerdict::Borderline:
-            return "AT LIMIT";
-        case HudShotVerdict::Recovering:
-            return "RECOVERING";
-        default:
-            return "IN AIR";
+// The other end of the shot's timing (HudTimingTicks): the tick the player became accurate, before the shot or after
+// it, or for a recovering shot what put the fresh penalty on the gun (a landing, a draw, a scope). -1 when unknown (not
+// yet, never within half a second, or before tracking began).
+static int TimingTickOf(const HudShotSummary& shot) {
+    int ticks = HudTimingTicks(shot);
+    if (HudIsTimingBefore(shot.verdict)) {
+        return ticks >= 0 ? shot.tick - ticks : -1;
     }
-}
-
-// The tick the player became accurate around the latest burst's first shot: before it for an accurate shot, after it
-// for a missed stop. -1 when unknown (not yet, never within half a second, or before tracking began).
-static int AccurateTickOf(const HudShotSummary& shot) {
-    if (shot.verdict == HudShotVerdict::Accurate) {
-        return shot.ticksAccurateBefore >= 0 ? shot.tick - shot.ticksAccurateBefore : -1;
-    }
-    // Recovering: the band runs from what put the fresh penalty on the gun (a landing, a draw, a scope) to the shot.
-    if (shot.verdict == HudShotVerdict::Recovering) {
-        return shot.freshTicks >= 0 ? shot.tick - shot.freshTicks : -1;
-    }
-    return shot.ticksUntilAccurate > 0 ? shot.tick + shot.ticksUntilAccurate : -1;
+    return ticks > 0 ? shot.tick + ticks : -1;
 }
 
 // --- Layout -----------------------------------------------------------------------------------------------------
@@ -362,6 +306,7 @@ static const Lane lanes[6] = {
 static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g, bool areControlsShown) {
     float s = g.s;
     LiveState state = LiveStateOf(frame);
+    const HudStateLook& look = HudLookOf(state);
     HudRgba color = LiveColor(frame);
 
     // The weapon, then the rest: its limit, and what a CS2 update left unreadable or a speed estimated from position
@@ -416,24 +361,13 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
     // digits, the most a player's speed shows.
     float numberRoom = TextWidth(number.font, number.size, "888", number.tracking);
     float wordRight = numberRight - (numberWidth > numberRoom ? numberWidth : numberRoom) - 14.f * s;
-    const char* word = state == LiveState::Accurate     ? "ACCURATE"
-                       : state == LiveState::InAir      ? "IN AIR"
-                       : state == LiveState::Moving     ? "MOVING"
-                       : state == LiveState::Unknown    ? "UNKNOWN"
-                       : state == LiveState::Borderline ? "AT LIMIT"
-                                                        : "SPEED";
     ImU32 wordColor = state == LiveState::NoLimit ? Col(kInk, kMuted) : Col(color);
     float wordWidth = DrawLabel(drawList, {HudBoldFont(), 17.f * s, 2.f * s, true}, wordRight, g.Y(40.f), wordColor,
-                                word, Align::Right, s);
-    if (state != LiveState::NoLimit) {
-        Icon icon = state == LiveState::Accurate     ? Icon::Check
-                    : state == LiveState::InAir      ? Icon::Up
-                    : state == LiveState::Unknown    ? Icon::Dash
-                    : state == LiveState::Borderline ? Icon::Equal
-                                                     : Icon::Cross;
+                                look.word, Align::Right, s);
+    if (look.icon != HudIcon::None) {
         ImVec2 center = ImVec2(wordRight - wordWidth - 13.f * s, g.Y(34.f));
-        DrawIcon(drawList, icon, ImVec2(center.x, center.y + 1.f * s), 6.f * s, Col(kBlack, 0.8f), 2.2f * s);
-        DrawIcon(drawList, icon, center, 6.f * s, Col(color), 2.2f * s);
+        DrawIcon(drawList, look.icon, ImVec2(center.x, center.y + 1.f * s), 6.f * s, Col(kBlack, 0.8f), 2.2f * s);
+        DrawIcon(drawList, look.icon, center, 6.f * s, Col(color), 2.2f * s);
     }
 
     char distance[48];
@@ -591,7 +525,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     // the lanes. Readable even when the gap is a single tick. No label: the shot row says it in words (UX pass, 5 Nov
     // 2026). The label sat where running speeds draw, so the curve crossed it, and it repeated the shot row word for
     // word; a stop that was a hit's had already gone without one (user's call, 5 Nov 2026).
-    int accurateTick = shot.hasShot ? AccurateTickOf(shot) : -1;
+    int accurateTick = shot.hasShot ? TimingTickOf(shot) : -1;
     if (accurateTick >= 0 && newest - shot.tick < window && newest - accurateTick < window && accurateTick <= newest) {
         float a = xForTick(shot.tick < accurateTick ? shot.tick : accurateTick);
         float b = xForTick(shot.tick < accurateTick ? accurateTick : shot.tick);
@@ -602,7 +536,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         }
         // A stop that was a hit's ("tagged"): the hit's colour, not the accurate green.
         bool isTagged = HudIsTaggedStop(shot);
-        HudRgba color = isTagged ? kHudHitColor : VerdictColor(shot.verdict);
+        HudRgba color = isTagged ? kHudHitColor : HudLookOf(shot.verdict).color;
         drawList->AddRectFilled(ImVec2(a, top), ImVec2(b, plotBottom), Col(color, b - a > 6.f * s ? 0.22f : 0.4f));
     }
 
@@ -697,18 +631,14 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         if (sample == nullptr) {
             continue;
         }
+        HudLiveState state =
+            sample->hasZone ? HudGroundStateFor(sample->isOnGround, sample->accuracy) : HudLiveState::NoLimit;
         ImU32 color = Col(kInk);
         if (sample->isHit && showsHits) {
             // The drop into a hit's tick: the hit cut the speed, the player didn't stop (hud_hits.h).
             color = Col(kHudHitColor);
-        } else if (sample->hasZone && sample->isOnGround < 0) {
-            color = Col(kHudNeutralColor);
-        } else if (sample->hasZone && sample->isOnGround == 0) {
-            color = Col(HudZoneColor(1.f));
-        } else if (sample->hasZone && sample->accuracy == HudSpeedAccuracy::Borderline) {
-            color = Col(kHudBorderlineColor);
-        } else if (sample->hasZone && sample->accuracy != HudSpeedAccuracy::Accurate) {
-            color = Col(HudInaccurateColor(sample->fraction));
+        } else if (state != HudLiveState::Accurate) {
+            color = Col(HudLiveColor(state, sample->fraction));
         }
         ImVec2 point = ImVec2(x1 + shift - age * step, yFor(sample->speed));
         if (pointCount > 0 && color != runColor) {
@@ -810,23 +740,13 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         int newest = frame.history.IsEmpty() ? shot.tick : frame.history.NewestTick();
         // Dimmed once it has left the graph, so an old verdict doesn't read as the current one.
         float alpha = newest - shot.tick >= g.p.windowTicks ? 0.6f : 1.f;
-        HudRgba color = VerdictColor(shot.verdict);
+        const HudStateLook& look = HudLookOf(shot.verdict);
+        HudRgba color = look.color;
         // "tagged ...": in the hit's colour, as its band on the graph.
         bool isTagged = HudIsTaggedStop(shot);
         char timing[48];
         HudFormatShotTiming(shot, frame.tickInterval, timing, sizeof(timing));
         bool hasTiming = timing[0] != '\0';
-        // Why there's no timing, in plain ink as before.
-        char note[48] = "";
-        if (shot.verdict == HudShotVerdict::Unknown && !shot.isTickRead) {
-            snprintf(note, sizeof(note), "tick skipped, play slower");  // G15: the game never read it
-        } else if (shot.verdict == HudShotVerdict::Unknown) {
-            snprintf(note, sizeof(note), "%s", shot.isLimitUnknown ? "scope unknown" : "ground state unknown");
-        } else if (shot.verdict == HudShotVerdict::Borderline) {
-            snprintf(note, sizeof(note), "may be inaccurate");
-        } else if (!hasTiming) {
-            snprintf(note, sizeof(note), "\xE2\x80\x94");
-        }
         // The timing answers "why did I miss, was I stopped?", so it leads the row: large, in the verdict's colour
         // (UX pass, 5 Nov 2026). Before, the live word at the top was the panel's loudest verdict and the shot's sat
         // here in small white type, so the eye met "ACCURATE" right after a missed shot. When the timing says the
@@ -842,18 +762,19 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
             textLeft -= DrawLabel(drawList, {HudBoldFont(), 19.f * s, 0.3f * s, true}, right, baseline,
                                   Col(isTagged ? kHudHitColor : color, alpha), timing, Align::Right, s);
         } else {
+            // Why there's no timing, in plain ink as before.
             textLeft -= DrawLabel(drawList, {HudBoldFont(), 15.f * s, 0.3f * s, true}, right, baseline,
-                                  Col(kInk, alpha), note, Align::Right, s);
+                                  Col(kInk, alpha), HudShotNote(shot), Align::Right, s);
         }
         if (isWordShown) {
             float wordRight = textLeft - 10.f * s;
             textLeft = wordRight - DrawLabel(drawList, {HudBoldFont(), 15.f * s, 1.5f * s, true}, wordRight, baseline,
-                                             Col(color, alpha), VerdictWord(shot.verdict), Align::Right, s);
+                                             Col(color, alpha), look.word, Align::Right, s);
         }
         ImVec2 iconCenter = ImVec2(textLeft - 13.f * s, top + 11.f * s);
-        DrawIcon(drawList, IconFor(shot.verdict), ImVec2(iconCenter.x, iconCenter.y + 1.f * s), 5.5f * s,
-                 Col(kBlack, 0.8f * alpha), 2.2f * s);
-        DrawIcon(drawList, IconFor(shot.verdict), iconCenter, 5.5f * s, Col(color, alpha), 2.2f * s);
+        DrawIcon(drawList, look.icon, ImVec2(iconCenter.x, iconCenter.y + 1.f * s), 5.5f * s, Col(kBlack, 0.8f * alpha),
+                 2.2f * s);
+        DrawIcon(drawList, look.icon, iconCenter, 5.5f * s, Col(color, alpha), 2.2f * s);
 
         float interval = HudTickIntervalOrDefault(frame.tickInterval);
         float seconds = (newest - shot.tick) * interval;
@@ -951,7 +872,7 @@ static void DrawKeyCap(ImDrawList* drawList, ImVec2 a, ImVec2 b, float r, bool i
     // A shadow just below, so a cap holds over a bright wall or the sky.
     drawList->AddRectFilled(ImVec2(a.x, a.y + 1.5f * s), ImVec2(b.x, b.y + 1.5f * s), Col(kBlack, 0.5f * alpha), r);
     if (isHeld) {
-        HudRgba green = HudZoneColor(0.f);
+        HudRgba green = kHudGreen;
         drawList->AddRect(ImVec2(a.x - 1.5f * s, a.y - 1.5f * s), ImVec2(b.x + 1.5f * s, b.y + 1.5f * s),
                           Col(green, 0.3f), r + 1.5f * s, 0, 1.5f * s);
         drawList->AddRectFilled(a, b, Col(green), r);
@@ -1177,8 +1098,9 @@ static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geo
         // In ink: green on this panel means accurate and nothing else.
         if (isOn) {
             ImVec2 center = ImVec2(left + 4.f * s, middleY);
-            DrawIcon(drawList, Icon::Check, ImVec2(center.x, center.y + 1.f * s), 4.f * s, Col(kBlack, 0.8f), 2.f * s);
-            DrawIcon(drawList, Icon::Check, center, 4.f * s, Col(kInk, alpha), 2.f * s);
+            DrawIcon(drawList, HudIcon::Check, ImVec2(center.x, center.y + 1.f * s), 4.f * s, Col(kBlack, 0.8f),
+                     2.f * s);
+            DrawIcon(drawList, HudIcon::Check, center, 4.f * s, Col(kInk, alpha), 2.f * s);
         }
         DrawLabel(drawList, text, left + 14.f * s, CapCenteredBaseline(text, middleY), Col(kInk, alpha), label,
                   Align::Left, s);
@@ -1228,7 +1150,7 @@ static void DrawKillLine(ImDrawList* drawList, const HudPanelFrame& frame, const
         leftWidth + sepWidth + killerWidth + arrow + victimWidth + (rightWidth > 0.f ? sepWidth + rightWidth : 0.f);
     float x = g.X(p.killLine.x0 + 6.f);
     float room = g.X(p.killerView.x0 - 8.f) - x;
-    float fit = full > room && full > 0.f ? std::max(0.6f, room / full) : 1.f;
+    float fit = HudFitHeader(full, 0.f, room, 0.6f).scale;
     text.size *= fit;
     text.tracking *= fit;
     names.size *= fit;
