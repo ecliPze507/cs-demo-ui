@@ -11,6 +11,9 @@ launch the game, so run them only with the user's OK for that run. They never to
 | `steamcfg.ps1` | Back up, restore or check the Steam account's CS2 cfg folders. |
 | `capture.ps1` | A PNG of the test copy's window only. |
 
+They share `tools/common.psm1` with `testbench.ps1`, `validate.ps1`, `obs_capture.ps1` and `launcher_safety.ps1`: the
+test copy's paths, the HUD's log files and log lines, Steam's cfg backup, closing CS2.
+
 Both entry points back up the Steam cfg folder first and restore it at the end. The test copy writes the account's
 `cs2_machine_convars.vcfg`, which the main install shares. They start Steam `-silent` if it isn't running and shut it
 down again afterwards, and check `gameinfo.gi` against `<workspace>\baseline`. Each script's header lists its options.
@@ -31,8 +34,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File $s -Mode restore -RunDir ..\
 `scale.json` is a settings patch, e.g. `{"csdm_overlay_scale": 1.2}`.
 
 Things that cost runs before:
-- Steps files: `waitlog graph starts at tick` first, `sleep 0.3` after a `move`, `fromnow` before a `waitlog`, and match
-  "Executing", not "Executed". The demo keeps playing between two `steps` calls, so put a whole sequence in one file.
+- Steps files: `waitlog graph starts at tick` first, `fromnow` before a `waitlog`, and match "Executing", not
+  "Executed". The demo keeps playing between two `steps` calls, so put a whole sequence in one file.
 - CS2's toolbar in window coordinates: at 1280x720 play/pause is (30,702), the speed stops are x 72..156 in steps of 14
   at y 698, and -15 s is (450,702). At 1600x900 play is (37,878).
 - Actions in `<demo>.dem.json` fire again after a backward seek. Script `demo_pause` only where the run never seeks
