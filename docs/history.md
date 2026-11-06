@@ -19,7 +19,7 @@ Once lined up, the file takes priority. Watched ticks fill only ticks it lacks, 
 - the keys of the user command the server ran on the tick;
 - the tick's gun shots: the game's own record of each one, the server's FireBullets temp entity (`CMsgTEFireBullets`, [validation.md](validation.md) finding 40), with what the HUD judges it by in a shot table (version 5, below). A demo without any keeps the server's `weapon_fire` events minus empty-magazine clicks, as in `tools/reference`.
 
-Format ([`format.go`](../tools/history/format.go), [`hud_history_file.h`](../plugin/cs2-server-plugin/hud_history_file.h)): raw, 24 bytes per player and tick; 60 MB for a 66-minute HLTV map (10 players, 252,000 ticks). Version 2 (5 Nov 2026) adds two hit flag bits: whether the velocity modifier was read on the tick and the one before, and whether it dropped ([`hud_hits.h`](../plugin/cs2-server-plugin/hud_hits.h)). The plugin still reads version 1 files (no hits). Version 3 (5 Nov 2026) flags the records in the match (bit 6): not warmup, and from the first round's end of freeze time on, as `tools/shotreport` counts. The plugin reads version 1 and 2 files as all in the match. Version 4 (5 Nov 2026) adds the stance (bits 6 and 7 of the state byte): the pawn's `FL_DUCKING`, which the burst rule times a gun's recovery by ([`hud_recovery.h`](../plugin/cs2-server-plugin/hud_recovery.h)). Older files read as standing. Version 5 (5 Nov 2026) adds the shot table (below); the plugin reads versions 1 to 4 with each record's shot count and no table.
+Format ([`format.go`](../tools/history/format.go), [`hud_history_file.h`](../plugin/cs2-server-plugin/hud_history_file.h)): raw, 24 bytes per player and tick; 60 MB for a 66-minute HLTV map (10 players, 252,000 ticks). Version 2 (5 Nov 2026) adds two hit flag bits: whether the velocity modifier was read on the tick and the one before, and whether it dropped ([`hud_hits.h`](../plugin/cs2-server-plugin/hud_hits.h)). The plugin still reads version 1 files (no hits). Version 3 (5 Nov 2026) flags the records in the match (bit 6): not warmup, and from the first round's end of freeze time on, as `tools/shotreport` counts. The plugin reads version 1 and 2 files as all in the match. Version 4 (5 Nov 2026) adds the stance (bits 6 and 7 of the state byte): the pawn's `FL_DUCKING`, which the burst rule times a gun's recovery by ([`hud_recovery.h`](../plugin/cs2-server-plugin/hud_recovery.h)). Older files read as standing. Version 5 (5 Nov 2026) adds the shot table (below); the plugin reads versions 1 to 4 with each record's shot count and no table. Version 6 (6 Nov 2026) adds the kill table (below) and grows the header to 104 bytes; the plugin reads versions 1 to 5 without kills.
 
 ### The shot table (version 5)
 
@@ -49,6 +49,28 @@ Header bytes 88–91: entry count; 92–95: entry size, 80. The table starts at 
 The firing weapon is the active one, or the shooter's gun of the record's definition; its entity is read again at the frame's end even when the shooter dropped it (death) or switched away. The attack time is the shot tick's `m_predictableBaseTick` / 2 + `m_predictableBaseTickInterpAmount` − 0.5: a shot writes its own recoil's base half a tick after itself (14,945 of 14,945 matchmaking shots). The difference is stored rather than the two times, so it keeps float32 precision.
 
 **Checked** (`hud-history.exe` from `build.ps1`, against the investigation's own FireBullets extractor on MM_1, FACEIT 1 and FURIA vs NaVi Cache): 8,351 of 8,351 shots, the same player and tick, the count in each record equal to the table's, every field bit for bit equal (the recoil index before against the extractor's `m_flRecoilIndex` of the tick before; it differs from the record's own on 31 shots) except `penalty after` on 26: 21 death ticks (the extractor has no active weapon there) and 5 switches on the shot's tick (it reads the new active weapon; the file the firing gun). `tools/reference -shots` writes the same records with its own code: 8,351 of 8,351 equal in every field. Dead shooters: 5, 5 and 11, all at 0 health on the shot's tick. (A scoped AWP shot's penalty after is 0.0808, the unscoped standing base: the AWP drops its scope on the tick it fires.)
+
+### The kill table (version 6)
+
+Every death the game reported (`player_death`), for the panel's kill steps and the kill sheet ([`hud_kills.h`](../plugin/cs2-server-plugin/hud_kills.h), [`kill_sheet.h`](../shared/kill_sheet.h)). The plugin works out where each fight started from the shot table: the killer's shots ending in the kill, no gap over 2 s, none over 10 s back, the last within 1 s of it.
+
+Header bytes 96–99: entry count; 100–103: entry size, 64. The table follows the shot table (or the records, without one). Entries sorted by tick; little-endian, NaN unknown:
+
+| Offset | Type | Field | Source |
+| --- | --- | --- | --- |
+| 0 | i32 | tick | demo tick, as the records |
+| 4 | u32 | killer | index into the player table; 0xFFFFFFFF the world (a fall, the bomb) |
+| 8 | u32 | victim | index into the player table |
+| 12 | u32 | assister | as killer; 0xFFFFFFFF none |
+| 16 | u16 | item definition | the killing weapon's `m_iItemDefinitionIndex`, 0 unknown (a grenade's entity is often gone) |
+| 18 | u16 | flags | bit 0 headshot, 1 wallbang, 2 through smoke, 3 no scope, 4 attacker blind, 5 team kill, 6 in the match (as the records' bit 6), 7 flash assist, 8 after the bomb was planted in the round |
+| 20 | u16 | round | 1 for the first, as CS2 counts (rounds played + 1) |
+| 24 | f32 | round seconds | since the round's freeze time ended; NaN in freeze time and before the first |
+| 28 | f32 | round time | the round's length (`m_iRoundTime`): CS2's clock shows round time − round seconds |
+| 32 | f32 | distance | units between killer and victim |
+| 36 | char[28] | weapon | the parser's name for it ("AK-47", "HE Grenade"; "M4A1" is the M4A1-S) |
+
+**Checked** on FACEIT 3 (Cache): 181 deaths, 178 in the match, the shot report's count of deaths in the match; 177 kills reviewed (one death by the world). Every gun kill has a fight; the 15 without are the knife (a knife round opens that demo) and grenades.
 
 The file also has the whole demo, so two things read all of it, with the HUD's own shot rules ([`hud_shot_index.h`](../plugin/cs2-server-plugin/hud_shot_index.h)): the panel's ◁ ▷ buttons, which jump between the bad shots of the player on screen (indexed on a background thread when the demo starts: 0.4 to 0.8 s for a 60 MB file), and the launcher's summary when CS2 closes. Both leave out what isn't in the match. Against the shot report on 15 demos, the index has the same bursts on the same ticks with the same verdicts: 9,615 of 9,615 with bursts by the gun's recovery (validation.md finding 39; 8 report-only "bursts" are one player's empty-magazine AWP clicks the HUD rightly doesn't count). With the 250 ms rule before it: 10,648 of 10,648.
 

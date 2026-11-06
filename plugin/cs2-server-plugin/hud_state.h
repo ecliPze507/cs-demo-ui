@@ -109,3 +109,8 @@ const HudSnapshot& GetHudSnapshot();
 // 1x at most, and paused 0.5 s after. Done on the next frame, which has the shots and the tick on screen.
 void HudRequestBadShotStep(int direction);
 void HudRequestShotReplay(int demoTick);
+// The kill line's views (hud_kills.h): replay the kill landed on through the victim's eyes, or the killer's again.
+void HudRequestKillView(bool isVictim);
+// The menu's "Write kill sheet": the sheet made when the demo was indexed, written where the launcher said
+// (HUD_KILL_SHEET, next to the demo) on a thread of its own, never over one that's there (shared/kill_sheet.h).
+void HudRequestKillSheet();

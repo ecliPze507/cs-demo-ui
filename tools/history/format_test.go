@@ -20,7 +20,7 @@ func TestFileLayout(t *testing.T) {
 	rows := [][]record{{a, {}, a}, {{}, a, {}}}
 
 	var out bytes.Buffer
-	if err := writeFile(&out, header, players, rows, nil); err != nil {
+	if err := writeFile(&out, header, players, rows, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	data := out.Bytes()
@@ -31,8 +31,8 @@ func TestFileLayout(t *testing.T) {
 		t.Errorf("magic %q", data[0:8])
 	}
 	u32 := func(at int) uint32 { return binary.LittleEndian.Uint32(data[at:]) }
-	for at, want := range map[int]uint32{8: 5, 12: headerSize, 16: playerEntrySize, 20: recordSize, 24: 2,
-		28: 100, 32: 3, 48: flagShotsFromGameEvents, 88: 0, 92: 80} {
+	for at, want := range map[int]uint32{8: 6, 12: headerSize, 16: playerEntrySize, 20: recordSize, 24: 2,
+		28: 100, 32: 3, 48: flagShotsFromGameEvents, 88: 0, 92: 80, 96: 0, 100: 64} {
 		if got := u32(at); got != want {
 			t.Errorf("header at %d: %d, want %d", at, got, want)
 		}
@@ -103,7 +103,7 @@ func TestShotTableLayout(t *testing.T) {
 	shots := []shotEntry{died, burst, withExtra, {playerIndex: 2, tick: 101, itemDef: 9}}
 
 	var out bytes.Buffer
-	if err := writeFile(&out, header, players, rows, shots); err != nil {
+	if err := writeFile(&out, header, players, rows, shots, nil); err != nil {
 		t.Fatal(err)
 	}
 	data := out.Bytes()
@@ -113,7 +113,7 @@ func TestShotTableLayout(t *testing.T) {
 	}
 	u32 := func(at int) uint32 { return binary.LittleEndian.Uint32(data[at:]) }
 	f32 := func(at int) float32 { return math.Float32frombits(u32(at)) }
-	for at, want := range map[int]uint32{8: 5, 48: flagShotTable, 88: 4, 92: 80} {
+	for at, want := range map[int]uint32{8: 6, 48: flagShotTable, 88: 4, 92: 80, 96: 0} {
 		if got := u32(at); got != want {
 			t.Errorf("header at %d: %d, want %d", at, got, want)
 		}
@@ -150,7 +150,7 @@ func TestShotTableMustMatchTheRecords(t *testing.T) {
 	players := []playerEntry{{steamID: 1}, {steamID: 2}}
 	rows := [][]record{{{}, {shots: 1}, {}}, {{}, {shots: 1}, {}}}
 	good := []shotEntry{{playerIndex: 0, tick: 101}, {playerIndex: 1, tick: 101}}
-	if err := writeFile(&bytes.Buffer{}, header, players, rows, good); err != nil {
+	if err := writeFile(&bytes.Buffer{}, header, players, rows, good, nil); err != nil {
 		t.Fatal(err)
 	}
 	for name, c := range map[string]struct {
@@ -166,14 +166,79 @@ func TestShotTableMustMatchTheRecords(t *testing.T) {
 	} {
 		h := header
 		h.flags = c.flags
-		err := writeFile(&bytes.Buffer{}, h, players, rows, c.shots)
+		err := writeFile(&bytes.Buffer{}, h, players, rows, c.shots, nil)
 		if err == nil || !strings.Contains(err.Error(), c.error) {
 			t.Errorf("%s: %v, want %q", name, err, c.error)
 		}
 	}
 	// Without the table the counts are the records' own (weapon_fire or m_fLastShotTime).
-	if err := writeFile(&bytes.Buffer{}, fileHeader{firstTick: 100, tickCount: 3}, players, rows, nil); err != nil {
+	if err := writeFile(&bytes.Buffer{}, fileHeader{firstTick: 100, tickCount: 3}, players, rows, nil, nil); err != nil {
 		t.Error(err)
+	}
+}
+
+// Version 6's kill table, as hud_history_file.cpp reads it: after the shot table, by tick.
+func TestKillTableLayout(t *testing.T) {
+	header := fileHeader{firstTick: 100, tickCount: 3, tickInterval: 1.0 / 64, flags: flagShotTable}
+	players := []playerEntry{{steamID: 1, name: "a"}, {steamID: 2, name: "b"}}
+	rows := [][]record{{{}, {shots: 1}, {}}, {{}, {}, {}}}
+	shots := []shotEntry{{playerIndex: 0, tick: 101}}
+	nan := unknownFloat
+	headshot := killEntry{tick: 101, killer: 0, victim: 1, assister: noPlayer, itemDef: 7,
+		flags: killHeadshot | killInMatch | killAfterPlant, round: 14, roundSeconds: 37.25, roundTimeSeconds: 115,
+		distance: 512.5, weapon: "AK-47"}
+	world := killEntry{tick: 102, killer: noPlayer, victim: 0, assister: noPlayer, roundSeconds: nan,
+		roundTimeSeconds: nan, distance: nan, weapon: "World with a name far too long for the table"}
+	kills := []killEntry{headshot, world}
+
+	var out bytes.Buffer
+	if err := writeFile(&out, header, players, rows, shots, kills); err != nil {
+		t.Fatal(err)
+	}
+	data := out.Bytes()
+	table := headerSize + 2*playerEntrySize + 2*3*recordSize + shotEntrySize
+	if want := table + 2*killEntrySize; len(data) != want {
+		t.Fatalf("%d bytes, want %d", len(data), want)
+	}
+	u32 := func(at int) uint32 { return binary.LittleEndian.Uint32(data[at:]) }
+	u16 := func(at int) uint16 { return binary.LittleEndian.Uint16(data[at:]) }
+	f32 := func(at int) float32 { return math.Float32frombits(u32(at)) }
+	if u32(96) != 2 || u32(100) != killEntrySize {
+		t.Errorf("header kill count %d, entry size %d", u32(96), u32(100))
+	}
+	// The first entry, field by field at the plugin's offsets.
+	e := table
+	if int32(u32(e)) != 101 || u32(e+4) != 0 || u32(e+8) != 1 || u32(e+12) != noPlayer || u16(e+16) != 7 ||
+		u16(e+18) != killHeadshot|killInMatch|killAfterPlant || u16(e+20) != 14 {
+		t.Errorf("entry head % x", data[e:e+24])
+	}
+	if f32(e+24) != 37.25 || f32(e+28) != 115 || f32(e+32) != 512.5 {
+		t.Errorf("entry floats %v %v %v", f32(e+24), f32(e+28), f32(e+32))
+	}
+	if got := string(bytes.TrimRight(data[e+36:e+36+killWeaponSize], "\x00")); got != "AK-47" {
+		t.Errorf("weapon %q", got)
+	}
+	w := table + killEntrySize
+	if u32(w+4) != noPlayer || !math.IsNaN(float64(f32(w+24))) || data[w+killEntrySize-1] != 0 {
+		t.Errorf("world entry % x", data[w:w+killEntrySize])
+	}
+	if got := decodeKillEntry(data[table:]); got != headshot {
+		t.Errorf("read back as %+v, want %+v", got, headshot)
+	}
+
+	for name, c := range map[string]struct {
+		kills []killEntry
+		error string
+	}{
+		"out of order":     {[]killEntry{world, headshot}, "out of order"},
+		"outside the file": {[]killEntry{{tick: 103, victim: 0, killer: noPlayer, assister: noPlayer}}, "outside the file"},
+		"unknown victim":   {[]killEntry{{tick: 101, victim: 2, killer: 0, assister: noPlayer}}, "not in the table"},
+		"unknown killer":   {[]killEntry{{tick: 101, victim: 0, killer: 5, assister: noPlayer}}, "not in the table"},
+	} {
+		err := writeFile(&bytes.Buffer{}, header, players, rows, shots, c.kills)
+		if err == nil || !strings.Contains(err.Error(), c.error) {
+			t.Errorf("%s: %v, want %q", name, err, c.error)
+		}
 	}
 }
 

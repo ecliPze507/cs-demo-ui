@@ -2,6 +2,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -59,12 +60,39 @@ std::string TempPath(const char* name) {
     return std::string(dir != nullptr ? dir : ".") + "/" + name;
 }
 
+// A kill for the kill table (version 6), as tools/history/format.go writes it.
+void PutKill(std::vector<uint8_t>& out, size_t at, const HudFileKill& kill) {
+    Put32(out, at, (uint32_t)kill.tick);
+    Put32(out, at + 4, kill.killer < 0 ? 0xFFFFFFFFu : (uint32_t)kill.killer);
+    Put32(out, at + 8, (uint32_t)kill.victim);
+    Put32(out, at + 12, kill.assister < 0 ? 0xFFFFFFFFu : (uint32_t)kill.assister);
+    Put16(out, at + 16, kill.itemDef);
+    Put16(out, at + 18, kill.flags);
+    Put16(out, at + 20, (uint16_t)kill.round);
+    float nan = std::nanf("");
+    PutF(out, at + 24, kill.roundSeconds < 0.f ? nan : kill.roundSeconds);
+    PutF(out, at + 28, kill.roundTimeSeconds < 0.f ? nan : kill.roundTimeSeconds);
+    PutF(out, at + 32, kill.distance < 0.f ? nan : kill.distance);
+    memcpy(out.data() + at + 36, kill.weapon.data(), std::min<size_t>(kill.weapon.size(), 27));
+}
+
 std::vector<uint8_t> FileBytes(int firstTick, int tickCount, const std::vector<TestPlayer>& players,
-                               uint32_t version = kHudHistoryFileVersion) {
-    std::vector<uint8_t> out(96 + players.size() * 64 + players.size() * (size_t)tickCount * 24);
+                               uint32_t version = kHudHistoryFileVersion, const std::vector<HudFileKill>& kills = {}) {
+    // Version 6 has 8 more header bytes: the kill table's count and entry size. Its kills follow the records (no shot
+    // table here).
+    size_t headerSize = version >= 6 ? 104 : 96;
+    size_t recordsEnd = headerSize + players.size() * 64 + players.size() * (size_t)tickCount * 24;
+    std::vector<uint8_t> out(recordsEnd + (version >= 6 ? kills.size() * 64 : 0));
     memcpy(out.data(), "HUDHIST\0", 8);
     Put32(out, 8, version);
-    Put32(out, 12, 96);
+    Put32(out, 12, (uint32_t)headerSize);
+    if (version >= 6) {
+        Put32(out, 96, (uint32_t)kills.size());
+        Put32(out, 100, 64);
+        for (size_t i = 0; i < kills.size(); i++) {
+            PutKill(out, recordsEnd + i * 64, kills[i]);
+        }
+    }
     Put32(out, 16, 64);
     Put32(out, 20, 24);
     Put32(out, 24, (uint32_t)players.size());
@@ -75,12 +103,12 @@ std::vector<uint8_t> FileBytes(int firstTick, int tickCount, const std::vector<T
     Put32(out, 48, kHudHistoryShotsFromGameEvents);
     memcpy(out.data() + 56, "de_ancient", 10);
     for (size_t p = 0; p < players.size(); p++) {
-        size_t at = 96 + p * 64;
+        size_t at = headerSize + p * 64;
         Put64(out, at, players[p].steamId);
         Put32(out, at + 8, players[p].controllerIndex);
         memcpy(out.data() + at + 16, players[p].name.data(), players[p].name.size());
     }
-    size_t records = 96 + players.size() * 64;
+    size_t records = headerSize + players.size() * 64;
     for (size_t p = 0; p < players.size(); p++) {
         for (int t = 0; t < tickCount; t++) {
             const HudFileRecord& r = players[p].records[(size_t)t];
@@ -283,6 +311,81 @@ TEST_CASE("history file: refuses what isn't a whole file of this version") {
     CHECK(error == "can't be opened");
     CHECK_FALSE(file.IsOpen());
     for (const char* name : {"hud_test_cut.hudhist", "hud_test_magic.hudhist", "hud_test_version.hudhist"}) {
+        std::remove(TempPath(name).c_str());
+    }
+}
+
+TEST_CASE("history file: version 6's kill table, read back as format.go writes it") {
+    std::vector<TestPlayer> players = {{1, 2, "b1t", std::vector<HudFileRecord>(10)},
+                                       {3, 4, "YEKINDAR", std::vector<HudFileRecord>(10)}};
+    HudFileKill headshot;
+    headshot.tick = 105;
+    headshot.killer = 0;
+    headshot.victim = 1;
+    headshot.itemDef = 16;
+    headshot.flags = kHudKillHeadshot | kHudKillInMatch | kHudKillAfterPlant;
+    headshot.round = 14;
+    headshot.roundSeconds = 37.25f;
+    headshot.roundTimeSeconds = 115.f;
+    headshot.distance = 512.5f;
+    headshot.weapon = "M4A4";
+    HudFileKill world;
+    world.tick = 107;
+    world.killer = -1;
+    world.victim = 0;
+    world.weapon = "World";
+    std::string error;
+    HudHistoryFile file;
+
+    std::string path = WriteFile("hud_test_kills.hudhist", FileBytes(100, 10, players, 6, {world, headshot}));
+    REQUIRE(file.Open(path.c_str(), &error));
+    CHECK(file.Version() == 6);
+    CHECK(file.HasKillTable());
+    CHECK_FALSE(file.HasShotTable());
+    // Kept in tick order whatever the file's.
+    REQUIRE(file.Kills().size() == 2);
+    const HudFileKill& first = file.Kills()[0];
+    CHECK(first.tick == 105);
+    CHECK(first.killer == 0);
+    CHECK(first.victim == 1);
+    CHECK(first.assister == -1);
+    CHECK(first.itemDef == 16);
+    CHECK(first.flags == (kHudKillHeadshot | kHudKillInMatch | kHudKillAfterPlant));
+    CHECK(first.round == 14);
+    CHECK(first.roundSeconds == 37.25f);
+    CHECK(first.roundTimeSeconds == 115.f);
+    CHECK(first.distance == 512.5f);
+    CHECK(first.weapon == "M4A4");
+    // NaN, unknown, reads as -1.
+    CHECK(file.Kills()[1].killer == -1);
+    CHECK(file.Kills()[1].roundSeconds == -1.f);
+    CHECK(file.Kills()[1].distance == -1.f);
+    CHECK(file.Kills()[1].weapon == "World");
+    // The records still read from the bigger header.
+    std::vector<HudFileRecord> records;
+    CHECK(file.Read(1, 100, 109, &records));
+    file.Close();
+
+    // Version 5 has none.
+    path = WriteFile("hud_test_kills5.hudhist", FileBytes(100, 10, players, 5));
+    REQUIRE(file.Open(path.c_str(), &error));
+    CHECK_FALSE(file.HasKillTable());
+    CHECK(file.Kills().empty());
+    file.Close();
+
+    std::vector<uint8_t> cut = FileBytes(100, 10, players, 6, {headshot});
+    cut.resize(cut.size() - 1);
+    path = WriteFile("hud_test_kills_cut.hudhist", cut);
+    CHECK_FALSE(file.Open(path.c_str(), &error));
+    CHECK(error == "cut short in its kill table");
+
+    HudFileKill stranger = headshot;
+    stranger.victim = 2;
+    path = WriteFile("hud_test_kills_range.hudhist", FileBytes(100, 10, players, 6, {stranger}));
+    CHECK_FALSE(file.Open(path.c_str(), &error));
+    CHECK(error == "kill table out of range");
+    for (const char* name : {"hud_test_kills.hudhist", "hud_test_kills5.hudhist", "hud_test_kills_cut.hudhist",
+                             "hud_test_kills_range.hudhist"}) {
         std::remove(TempPath(name).c_str());
     }
 }

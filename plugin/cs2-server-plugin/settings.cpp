@@ -29,6 +29,11 @@ static const char* const booleanConvarNames[] = {"csdm_buttons_overlay",
 #ifdef HUD_MINIMAL
                                                  "hud_keyboard",
                                                  "hud_key_lanes",
+                                                 "hud_kills_of_player",
+                                                 "hud_replay_buttons",
+                                                 "hud_hit_marks",
+                                                 "hud_punch",
+                                                 "hud_shot_details",
 #endif
 };
 static const char* const floatConvarNames[] = {"csdm_overlay_background_opacity", "csdm_overlay_scale",
@@ -37,13 +42,19 @@ static const char* const floatConvarNames[] = {"csdm_overlay_background_opacity"
                                                "hud_graph_seconds",
 #endif
 };
-static const char* const intConvarNames[] = {"csdm_playback_skip_seconds"};
+static const char* const intConvarNames[] = {"csdm_playback_skip_seconds",
+#ifdef HUD_MINIMAL
+                                             "hud_steps",
+#endif
+};
 // The panel positions, stored as [x, y] arrays.
 constexpr const char* buttonsOverlayPositionKey = "csdm_buttons_overlay_pos";
 constexpr const char* playbackPanelPositionKey = "csdm_playback_overlay_pos";
 constexpr const char* voiceIndicatorPositionKey = "csdm_voice_indicator_pos";
-// Only written once the keys panel was moved: without it, the panel stays docked under the main one.
+// Only written once the keys panel was moved: without it, the panel stays docked under the main one. The same for the
+// buttons panel, on top of the main one.
 constexpr const char* hudKeysPositionKey = "hud_keys_pos";
+constexpr const char* hudButtonsPositionKey = "hud_buttons_pos";
 
 // Dragging a panel moves it every frame, checking every so often writes the file a few times per drag at most.
 constexpr int SETTINGS_CHECK_FRAMES = 128;
@@ -67,6 +78,12 @@ static json GetSettings() {
     settings["hud_keyboard"] = HudIsKeyboardVisible();
     settings["hud_key_lanes"] = HudIsKeyLanesVisible();
     settings["hud_graph_seconds"] = HudGraphSeconds();
+    settings["hud_steps"] = (int)HudGetStepMode();
+    settings["hud_kills_of_player"] = HudAreKillsOfPlayerOnly();
+    settings["hud_replay_buttons"] = HudAreReplayButtonsVisible();
+    settings["hud_hit_marks"] = HudAreHitMarksVisible();
+    settings["hud_punch"] = HudIsPunchVisible();
+    settings["hud_shot_details"] = HudAreShotDetailsVisible();
 #endif
     settings["csdm_playback_overlay_auto_hide_delay"] = GetPlaybackPanelAutoHideDelay();
     settings["csdm_playback_skip_seconds"] = GetPlaybackSkipSeconds();
@@ -83,6 +100,9 @@ static json GetSettings() {
 #ifdef HUD_MINIMAL
     if (HudGetKeysPanelPosition(&x, &y)) {
         settings[hudKeysPositionKey] = {x, y};
+    }
+    if (HudGetButtonsPanelPosition(&x, &y)) {
+        settings[hudButtonsPositionKey] = {x, y};
     }
 #endif
 
@@ -133,7 +153,7 @@ static void ApplySettings(const json& settings) {
 
     for (const char* key : {buttonsOverlayPositionKey, playbackPanelPositionKey, voiceIndicatorPositionKey,
 #ifdef HUD_MINIMAL
-                            hudKeysPositionKey,
+                            hudKeysPositionKey, hudButtonsPositionKey,
 #endif
                            }) {
         float x = 0.f;
@@ -148,6 +168,9 @@ static void ApplySettings(const json& settings) {
         // Undocked even when the saved place is the convar's default, which wouldn't call back.
         if (string(key) == hudKeysPositionKey) {
             HudSetKeysPanelPosition(x, y);
+        }
+        if (string(key) == hudButtonsPositionKey) {
+            HudSetButtonsPanelPosition(x, y);
         }
 #endif
     }

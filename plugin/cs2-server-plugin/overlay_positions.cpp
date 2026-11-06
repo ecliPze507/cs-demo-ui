@@ -19,6 +19,7 @@ static CachedConVar playbackPanelPositionConVar = {"csdm_playback_overlay_pos"};
 static CachedConVar voiceIndicatorPositionConVar = {"csdm_voice_indicator_pos"};
 #ifdef HUD_MINIMAL
 static CachedConVar hudKeysPositionConVar = {"hud_keys_pos"};
+static CachedConVar hudButtonsPositionConVar = {"hud_buttons_pos"};
 #endif
 static bool isMirroring = false;
 
@@ -51,6 +52,11 @@ void UpdateOverlayPositionConVars() {
     if (HudGetKeysPanelPosition(&x, &y)) {
         MirrorPosition(hudKeysPositionConVar, x, y);
     }
+    // The buttons panel docks again when dropped back on the main panel: then the convar goes back to -1 -1.
+    if (!HudGetButtonsPanelPosition(&x, &y)) {
+        x = y = -1.f;
+    }
+    MirrorPosition(hudButtonsPositionConVar, x, y);
 #endif
 }
 

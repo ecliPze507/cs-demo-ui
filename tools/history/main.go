@@ -100,6 +100,17 @@ type collector struct {
 	// finished one, in arrival order.
 	pendingFireBullets []pendingFireBullets
 	fireBullets        []firedShot
+	// Deaths (player_death) in the order the game reported them, and the round's facts they need: the tick its freeze
+	// time ended (-1 before that) and whether the bomb is down.
+	kills         []collectedKill
+	freezeEndTick int
+	isBombPlanted bool
+}
+
+// collectedKill is a kill entry with its players as playerKeys (0 none), numbered once the player table is made.
+type collectedKill struct {
+	killer, victim, assister uint64
+	entry                    killEntry
 }
 
 type pendingShot struct {
@@ -499,6 +510,66 @@ func (c *collector) onFrameDone() {
 	}
 }
 
+// onKill keeps a death (player_death) for the kill table, with the round's clock and the players' distance at it.
+func (c *collector) onKill(e events.Kill) {
+	if e.Victim == nil {
+		c.counts["kill without a victim"]++
+		return
+	}
+	state := c.parser.GameState()
+	tick := state.IngameTick()
+	if c.firstTick < 0 || tick < c.firstTick {
+		c.counts["kill before the first tick"]++
+		return
+	}
+	k := killEntry{tick: int32(tick), roundSeconds: unknownFloat, roundTimeSeconds: unknownFloat,
+		distance: unknownFloat, round: uint16(state.TotalRoundsPlayed() + 1)}
+	if e.Weapon != nil {
+		k.weapon = e.Weapon.String()
+		if e.Weapon.Entity != nil {
+			if def, ok := itemDefOf(e.Weapon.Entity); ok && def > 0 && def <= math.MaxUint16 {
+				k.itemDef = uint16(def)
+			}
+		}
+	}
+	for flag, is := range map[uint16]bool{killHeadshot: e.IsHeadshot, killWallbang: e.IsWallBang(),
+		killThroughSmoke: e.ThroughSmoke, killNoScope: e.NoScope, killAttackerBlind: e.AttackerBlind,
+		killFlashAssist: e.AssistedFlash, killAfterPlant: c.isBombPlanted,
+		killInMatch: c.isMatchStarted && !state.IsWarmupPeriod()} {
+		if is {
+			k.flags |= flag
+		}
+	}
+	interval := 1.0 / 64
+	if rate := c.parser.TickRate(); rate > 0 {
+		interval = 1 / rate
+	}
+	if c.freezeEndTick >= 0 && tick >= c.freezeEndTick {
+		k.roundSeconds = float32(float64(tick-c.freezeEndTick) * interval)
+	}
+	if roundTime, err := state.Rules().RoundTime(); err == nil && roundTime > 0 {
+		k.roundTimeSeconds = float32(roundTime.Seconds())
+	}
+
+	collected := collectedKill{entry: k, victim: playerKey(e.Victim.SteamID64, e.Victim.EntityID)}
+	c.trackOf(e.Victim)
+	if e.Killer != nil {
+		collected.killer = playerKey(e.Killer.SteamID64, e.Killer.EntityID)
+		c.trackOf(e.Killer)
+		if e.Killer != e.Victim {
+			if e.Killer.Team == e.Victim.Team {
+				collected.entry.flags |= killTeamKill
+			}
+			collected.entry.distance = float32(e.Killer.Position().Sub(e.Victim.Position()).Norm())
+		}
+	}
+	if e.Assister != nil {
+		collected.assister = playerKey(e.Assister.SteamID64, e.Assister.EntityID)
+		c.trackOf(e.Assister)
+	}
+	c.kills = append(c.kills, collected)
+}
+
 // noteModifier sets the record's hit flags from the pawn's m_flVelocityModifier and the one of the tick before, as the
 // plugin's HudHitDetector does live: a hit is a drop of more than hitMinDrop, alive on both ticks, same pawn.
 func (t *track) noteModifier(player *common.Player, tick int, r *record) {
@@ -560,7 +631,7 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 	defer parser.Close()
 
 	c := &collector{parser: parser, firstTick: -1, lastTick: -1, tracks: map[uint64]*track{}, lastClip: map[uint64]int{},
-		counts: map[string]int{}}
+		counts: map[string]int{}, freezeEndTick: -1}
 
 	if props {
 		ctx, cancel := context.WithCancel(context.Background())
@@ -622,7 +693,14 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 		if !parser.GameState().IsWarmupPeriod() {
 			c.isMatchStarted = true
 		}
+		c.freezeEndTick = parser.GameState().IngameTick()
 	})
+	parser.RegisterEventHandler(func(events.RoundStart) {
+		c.freezeEndTick = -1
+		c.isBombPlanted = false
+	})
+	parser.RegisterEventHandler(func(events.BombPlanted) { c.isBombPlanted = true })
+	parser.RegisterEventHandler(c.onKill)
 	parser.RegisterEventHandler(func(events.FrameDone) { c.onFrameDone() })
 
 	parseErr := parser.ParseToEnd(context.Background())
@@ -688,12 +766,29 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 		return table[i].playerIndex < table[j].playerIndex
 	})
 
+	kills := make([]killEntry, 0, len(c.kills))
+	indexOf := func(key uint64) uint32 {
+		if index, ok := playerIndex[key]; ok && key != 0 {
+			return index
+		}
+		return noPlayer
+	}
+	for _, k := range c.kills {
+		e := k.entry
+		e.killer, e.victim, e.assister = indexOf(k.killer), indexOf(k.victim), indexOf(k.assister)
+		if e.victim == noPlayer {
+			continue
+		}
+		kills = append(kills, e)
+	}
+	sort.SliceStable(kills, func(i, j int) bool { return kills[i].tick < kills[j].tick })
+
 	partial := outPath + ".partial"
 	out, err := os.Create(partial)
 	if err != nil {
 		return err
 	}
-	writeErr := writeFile(out, header, players, rows, table)
+	writeErr := writeFile(out, header, players, rows, table, kills)
 	if closeErr := out.Close(); writeErr == nil {
 		writeErr = closeErr
 	}
@@ -734,6 +829,18 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 			c.counts["game_event"]*boolInt(useGameEvents)+c.counts["last_shot_time"]*boolInt(!useGameEvents), source,
 			c.counts["game_event dry"]*boolInt(useGameEvents)+c.counts["last_shot_time dry"]*boolInt(!useGameEvents),
 			time.Since(started).Seconds())
+	}
+	inMatch := 0
+	for _, k := range kills {
+		if k.flags&killInMatch != 0 {
+			inMatch++
+		}
+	}
+	fmt.Printf("  %d kills, %d of them in the match\n", len(kills), inMatch)
+	for _, kind := range []string{"kill without a victim", "kill before the first tick"} {
+		if c.counts[kind] > 0 {
+			fmt.Printf("  %s: %d\n", kind, c.counts[kind])
+		}
 	}
 	if parseErr != nil {
 		fmt.Println("  the demo ends abruptly")

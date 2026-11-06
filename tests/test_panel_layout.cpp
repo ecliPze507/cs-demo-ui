@@ -232,29 +232,32 @@ TEST_CASE("Item 4: hidden lanes fold the panel up to the graph, the KEYS toggle 
           HudControl::LanesToggle);
 }
 
-TEST_CASE("Item 5: replay buttons in the top left corner, over the graph's left edge, back then forward") {
+TEST_CASE("Item 5: replay buttons in the buttons panel, back then forward; the main panel keeps its own controls") {
+    HudButtonsPanelGeometry b = HudButtonsPanelLayoutFor(HudButtonsPanelOptions());
+    CHECK(b.replayBack.x1 < b.replayForward.x0);
+    CHECK(b.replayBack.y0 == b.replayForward.y0);
+    CHECK(b.replayBack.x0 >= 0.f);
+    CHECK(b.replayForward.y1 <= b.rowHeight);
+    CHECK(HudButtonsPanelControlAt(b, Middle(b.replayBack, true), Middle(b.replayBack, false)) ==
+          HudControl::ReplayBack);
+    CHECK(HudButtonsPanelControlAt(b, Middle(b.replayForward, true), Middle(b.replayForward, false)) ==
+          HudControl::ReplayForward);
+    // Between them: no control, so a press there moves the panel.
+    CHECK(HudButtonsPanelControlAt(b, (b.replayBack.x1 + b.replayForward.x0) * 0.5f, Middle(b.replayBack, false)) ==
+          HudControl::None);
     for (float seconds : {2.f, 9.f}) {
         HudPanelGeometry g = Layout(seconds);
         CAPTURE(seconds);
-        CHECK(g.replayBack.x1 < g.replayForward.x0);
-        CHECK(g.replayBack.y0 == g.replayForward.y0);
-        // A stretched graph takes them along: they stay in the corner, not halfway along the top.
-        CHECK(g.replayBack.x0 == doctest::Approx(g.plotLeft));
-        CHECK(g.replayForward.x1 < g.right - 150.f);  // clear of the header on the right
-        CHECK(g.replayForward.y1 < 30.f);
-        CHECK(HudControlAt(g, Middle(g.replayBack, true), Middle(g.replayBack, false)) == HudControl::ReplayBack);
-        CHECK(HudControlAt(g, Middle(g.replayForward, true), Middle(g.replayForward, false)) ==
-              HudControl::ReplayForward);
-        // Between them, and over the readout: no control, so a press there moves the panel.
-        CHECK(HudControlAt(g, (g.replayBack.x1 + g.replayForward.x0) * 0.5f, Middle(g.replayBack, false)) ==
-              HudControl::None);
+        // Over the readout: no control.
         CHECK(HudControlAt(g, g.right - 20.f, 50.f) == HudControl::None);
+        // Where the replay buttons were: the top line now, no control.
+        CHECK(HudControlAt(g, g.plotLeft + 10.f, 14.f) == HudControl::None);
     }
-    // No two controls overlap.
+    // No two of the main panel's controls overlap.
     HudPanelGeometry g = Layout(2.f);
-    const HudRect* rects[] = {&g.replayBack, &g.replayForward, &g.lanesToggle, &g.resizeHandle};
-    for (int i = 0; i < 4; i++) {
-        for (int j = i + 1; j < 4; j++) {
+    const HudRect* rects[] = {&g.menuToggle, &g.lanesToggle, &g.resizeHandle};
+    for (int i = 0; i < 3; i++) {
+        for (int j = i + 1; j < 3; j++) {
             bool isApart = rects[i]->x1 < rects[j]->x0 || rects[j]->x1 < rects[i]->x0 || rects[i]->y1 < rects[j]->y0 ||
                            rects[j]->y1 < rects[i]->y0;
             CHECK(isApart);

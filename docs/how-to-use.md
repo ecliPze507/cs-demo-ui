@@ -42,6 +42,8 @@ Graph history ready after 15 s: a seek now shows the seconds before it.
 The HUD is running in CS2.
 The followed player is in this demo: the camera stays on them, also after a death or a seek. …
 Bad shots indexed for the whole demo: with the cursor out, ◁ ▷ at the panel's top step through the bad shots of the player on screen.
+Kills indexed: 177 in the match. To step through them instead of the bad shots, open the panel's menu (≡, top right) and pick STEP THROUGH: KILLS. Write kill sheet in the same menu makes a spreadsheet of them next to the demo.
+Kill sheet: C:\demos\match.kills.xlsx, 177 kills numbered as the panel steps through them.
 CS2 closed. Cleaning up.
 Clean: no cs-demo-ui files or lines are left in C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive.
 HUD cost per frame: 81 µs drawing the panel, 62 µs reading the game (a frame at 144 fps is 6,944 µs); unreadable memory reads: 1.
@@ -63,7 +65,7 @@ Use CS2's demo controls at the bottom of the screen for pause, speed, rounds and
 
 Pausing keeps the graph. If you paused in slow motion (0.1x, 0.25x or 0.5x), playback resumes at that speed instead of CS2's usual 1x. For 1x, pick 1x on the speed bar while the demo plays.
 
-**Replay 2 seconds** with the buttons at the panel's top left: see [Adjust the panel](#adjust-the-panel).
+**Replay 2 seconds** with the buttons on top of the panel: see [Adjust the panel](#adjust-the-panel).
 
 ## Read the panel
 
@@ -77,7 +79,7 @@ Pausing keeps the graph. If you paused in slow motion (0.1x, 0.25x or 0.5x), pla
 | 4 | **The last seconds** | Speed over time, newest on the right, with the dashed limit line: 2 seconds, up to 10 if you stretch the panel. Shots: green dot (accurate), yellow "=" (at the limit), amber cross (moving), red chevron (in the air). Below: a lane each for W, A, S, D, walk and duck shows when it was held (can be folded away). Shaded band: the gap between a shot and the moment the player became accurate. Pink drop with an impact mark: a hit (damage slows a player in CS2). |
 | 5 | **Keys panel** | Keys and mouse buttons held now: W on top, A S D under it, WALK DUCK JUMP at the bottom, mouse buttons on the right. Held keys light up green. It sits under the main panel until you drag it elsewhere. |
 
-The controls (two buttons at the top left, **KEYS**, the short bar on the left edge) show only with the mouse cursor: see [Adjust the panel](#adjust-the-panel).
+The controls (the buttons on top of the panel, **KEYS**, the short bar on the left edge, **≡**) show only with the mouse cursor: see [Adjust the panel](#adjust-the-panel).
 
 ### Three moments
 
@@ -103,6 +105,8 @@ The controls (two buttons at the top left, **KEYS**, the short bar on the left e
 
 ![The keys panel dragged to the bottom of the screen, apart from the main panel](images/how-to-use/keys-moved.jpg)
 
+**Move the buttons:** the strip on top of the panel (replay 2 s, ◁ ▷, the kill line) is a panel of its own too. Drag it by its empty part or its counter anywhere, e.g. nearer CS2's demo controls (mind the player's health and ammo bar at the bottom middle). It keeps its place; drop it back on top of the main panel and it snaps there again and follows it.
+
 The panel's own controls show only while the mouse cursor does (e.g. with CS2's demo controls open), so plain watching and recordings don't show them:
 
 ![The panel under the mouse, with its outline, and its controls marked A, B and C](images/how-to-use/panel-controls.png)
@@ -112,6 +116,7 @@ The panel's own controls show only while the mouse cursor does (e.g. with CS2's 
 - **Point at a shot on the graph** to see that burst in the shot row and the shaded band, with a ring round its mark; **click it** to replay it the same way.
 - **B: fold the key lanes.** Click **KEYS** to hide the lanes under the graph (the panel gets shorter); click again to show them. Saved.
 - **C: show more time.** Drag the short bar on the left edge to the left to stretch the graph and key lanes, up to 10 seconds; drag back for less. While you drag, the edge lights up and the panel shows the seconds. The rest of the panel stays put. Saved.
+- **≡ (top right): the menu.** What ◁ ▷ step through (**KILLS** or **BAD SHOTS**, see [Review every kill](#review-every-kill)), **Write kill sheet** (the spreadsheet of every kill, [below](#review-every-kill)), and the parts of the panel to turn off when it gets crowded: the replay buttons, the key lanes, the keys panel, the hit marks on the graph, the punch line and strip, and the shot row's details line (speed, burst, how long ago). Click a row to switch it; a check means on. A click anywhere else closes the menu, and so does putting the cursor away. Saved.
 
 ![The panel stretched to show 6 seconds, while its edge is being dragged](images/how-to-use/panel-stretched.png)
 
@@ -128,8 +133,30 @@ C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\ga
 | `"hud_graph_seconds": 2.0` | graph length, 2 to 10 | `hud_graph_seconds 6` |
 | `"hud_key_lanes": true` | key lanes shown | `hud_key_lanes 0` |
 | `"hud_keys_pos"` | keys panel's place, once moved: fractions of the screen from the top left | `hud_keys_pos 0.6 0.85` |
+| `"hud_buttons_pos"` | the buttons' place, once moved (`-1 -1`: on top of the panel) | `hud_buttons_pos 0.6 0.9` |
+| `"hud_steps": 1` | ◁ ▷ step through every kill (`0`: the bad shots, the default) | `hud_steps 1` |
+| `"hud_kills_of_player": true` | with `hud_steps 1`, only the player on screen's kills | `hud_kills_of_player 1` |
+| `"hud_replay_buttons": false` | hides the replay buttons | `hud_replay_buttons 0` |
+| `"hud_hit_marks": false` | hides the hit marks on the graph | `hud_hit_marks 0` |
+| `"hud_punch": false` | hides "punched … · clean in … ms" and its strip | `hud_punch 0` |
+| `"hud_shot_details": false` | hides the shot row's details line | `hud_shot_details 0` |
 
-Console commands work while you watch if CS2's developer console is enabled.
+Console commands work while you watch if CS2's developer console is enabled. The menu (≡) changes the keys panel, the key lanes and the last six.
+
+## Review every kill
+
+To go through a demo kill by kill, everyone's: open the menu (≡) and pick **STEP THROUGH: KILLS**. The steps then read **◁ KILL 14/177 ▷**: the 14th of the 177 kills in the match (warmup, deaths by falling or the bomb, and suicides left out).
+
+- **▷** plays the next kill's fight from 2 seconds before the killer's first shot, at 1x, with the camera on the killer, and pauses 1 second after the kill. **◁** goes back one. The replay buttons work from there as usual.
+- **The kill line** above the buttons names it while you're on it: round and CS2's clock at the kill ("R14 1:37", or "bomb" once it's planted), killer ▸ victim, weapon, and what sets it apart (HS, wallbang, through smoke, no scope, blind, team kill). The buttons stay where they are when it comes and goes.
+- **KILLER / VICTIM** at its right: replay the same fight through the other player's eyes.
+- **Only one player's kills** (donk's, say): turn on **Only this player's kills** in the menu while the camera is on them.
+
+A grenade, knife or fire kill has no fight of shots, so its jump starts 3 seconds before the kill.
+
+**The kill sheet.** Click **Write kill sheet** in the menu (≡) and the panel writes `match.kills.xlsx` next to `match.dem` (in `%LOCALAPPDATA%\cs-demo-ui\sheets` if that folder can't be written; the row then says IN APPDATA): one row per kill, numbered like the steps, for Excel or Google Sheets. The row says WRITTEN when it's done, and the launcher's window says where. Greyed: the demo isn't read yet, or it has no kills. Its columns: round, clock, killer, victim, weapon, how (HS, wallbang…), distance in metres, the killer's first shot of the fight as the panel judges it (accurate, moving, in air, recovering; "no shot" for a grenade or knife) with its timing ("94 ms too early"), the killer's shots in the fight, whether the victim fired in the fight (first, back or no: at anyone, from 2 s before the killer's first shot) and how, and the demo tick. **Your call** offers accurate, inaccurate and unsure (other words are fine), and **Notes** is free. The header row stays put and every column filters. Nothing writes over an existing sheet, so your notes stay (the row says ALREADY THERE); delete or rename it to get a fresh one.
+
+**Sheets for many demos, without watching:** `hud-launcher --sheet a.dem b.dem c.dem` reads each demo (about 10 s each) and writes its sheet, without starting CS2.
 
 ## Record a clip
 

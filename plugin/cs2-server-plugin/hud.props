@@ -87,6 +87,10 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_history_store.cpp" />
     <!-- Every burst in the whole demo from the history file: the bad-shot steps, the launcher's summary. -->
     <ClCompile Include="hud_shot_index.cpp" />
+    <!-- Every kill in the demo from the history file: the kill steps, and the kill sheet the menu writes. -->
+    <ClCompile Include="hud_kills.cpp" />
+    <ClCompile Include="..\..\shared\kill_sheet.cpp" />
+    <ClCompile Include="..\..\shared\xlsx.cpp" />
     <!-- The camera on the player hud-launcher names, and back on them after a death or a seek. -->
     <ClCompile Include="hud_follow.cpp" />
     <ClCompile Include="hud_memory_probe.cpp" />

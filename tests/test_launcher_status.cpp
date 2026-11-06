@@ -57,6 +57,45 @@ TEST_CASE("launcher status: what a CS2 update broke, by feature") {
     CHECK(said[0].find("The followed player has joined the demo after all") == 0);
     said = missing.Feed("HUD: follow: player 76561198000000001 is in this demo (slot 4)\n");
     CHECK(said.empty());
+
+    // A jump to someone else's kill: the camera follows them, which isn't the followed player joining (in game,
+    // 6 Nov 2026, a pro demo).
+    HudLogWatch jumped;
+    said = jumped.Feed(
+        "HUD: follow: player 76561198610730112 (HUD_FOLLOW_PLAYER)\n"
+        "HUD: follow: player 76561198610730112 isn't in this demo; the camera is left as it is\n"
+        "HUD: follow: now player 76561197960690195: a jump to their kill\n"
+        "HUD: follow: player 76561197960690195 is in this demo (slot 8)\n");
+    REQUIRE(said.size() == 1);
+    CHECK(said[0] == "The followed player isn't in this demo: the camera is left as CS2 sets it.");
+    // The player asked for, joining late: still said.
+    said = jumped.Feed("HUD: follow: player 76561198610730112 is in this demo (slot 9)\n");
+    REQUIRE(said.size() == 1);
+    CHECK(said[0].find("The followed player has joined the demo after all") == 0);
+}
+
+TEST_CASE("launcher status: the kill sheet the panel's menu wrote, kept or couldn't write") {
+    HudLogWatch watch;
+    std::vector<std::string> said = watch.Feed(
+        "HUD: writing the kill sheet: C:\\demos\\match.kills.xlsx\n"
+        "HUD: kill sheet written: C:\\demos\\match.kills.xlsx (177 kills)\n");
+    REQUIRE(said.size() == 1);
+    CHECK(said[0] == "Kill sheet: C:\\demos\\match.kills.xlsx, 177 kills numbered as the panel steps through them.");
+    said = watch.Feed(
+        "HUD: kill sheet written: C:\\Users\\a\\AppData\\Local\\cs-demo-ui\\sheets\\match.kills.xlsx (177 kills; the "
+        "demo's folder can't be written)\n");
+    REQUIRE(said.size() == 1);
+    CHECK(said[0] ==
+          "Kill sheet: C:\\Users\\a\\AppData\\Local\\cs-demo-ui\\sheets\\match.kills.xlsx, 177 kills numbered "
+          "as the panel steps through them.");
+    said = watch.Feed("HUD: kill sheet already there, kept as it is: C:\\demos\\match.kills.xlsx\n");
+    REQUIRE(said.size() == 1);
+    CHECK(said[0] ==
+          "Kill sheet: C:\\demos\\match.kills.xlsx is there already, kept as it is. Delete or rename it for "
+          "a new one.");
+    said = watch.Feed("HUD: kill sheet not written: can't create C:\\demos\\match.kills.xlsx.partial (error 5)\n");
+    REQUIRE(said.size() == 1);
+    CHECK(said[0] == "No kill sheet: can't create C:\\demos\\match.kills.xlsx.partial (error 5)");
 }
 
 TEST_CASE("launcher status: the HUD's cost from its last cost lines, unreadable reads added up") {
@@ -106,6 +145,12 @@ TEST_CASE("launcher status: the panel's settings from csdm_settings.json") {
     CHECK(saved[1] == "hud_keys_pos [0.99, 0.32]");
     CHECK(saved[2] == "csdm_overlay_scale 1.0");
     CHECK(saved[3] == "csdm_overlay_background_opacity 0.63");
+    // As CS2 writes the file, an array over several lines (in game, 6 Nov 2026): on one line.
+    std::vector<std::string> written = HudSettingsIn(
+        "{\n  \"hud_buttons_pos\": [\n    0.5081250667572021,\n    0.8773148655891418\n  ],\n  \"hud_steps\": 1\n}\n");
+    REQUIRE(written.size() == 2);
+    CHECK(written[0] == "hud_buttons_pos [0.51, 0.88]");
+    CHECK(written[1] == "hud_steps 1");
 }
 
 TEST_CASE("launcher summary: someone else's shots by their name, the account signed in's as yours") {

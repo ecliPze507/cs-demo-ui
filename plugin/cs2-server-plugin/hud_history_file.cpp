@@ -15,9 +15,18 @@ constexpr int kNameOffset = 16;
 constexpr int kNameSize = 48;
 constexpr int kMapNameOffset = 56;
 constexpr int kMapNameSize = 32;
-// Version 5: the shot table's entry count and entry size, in the header's last 8 bytes.
+// Version 5: the shot table's entry count and entry size.
 constexpr int kShotCountOffset = 88;
 constexpr int kShotEntrySizeOffset = 92;
+// Version 6: the header grew by these 8 bytes, the kill table's entry count and entry size.
+constexpr uint32_t kKillHeaderSize = 104;
+constexpr int kKillCountOffset = 96;
+constexpr int kKillEntrySizeOffset = 100;
+constexpr int kKillWeaponOffset = 36;
+constexpr int kKillWeaponSize = 28;
+constexpr uint32_t kNoPlayer = 0xFFFFFFFFu;
+// More than any demo has: a long match has a few hundred.
+constexpr uint32_t kMaxKills = 1u << 16;
 // Shot entry flags.
 constexpr uint16_t kShotHasExtra = 1u << 0;
 constexpr uint16_t kShotShooterDied = 1u << 1;
@@ -126,6 +135,25 @@ HudFileShot HudDecodeHistoryShot(const uint8_t* bytes) {
     return shot;
 }
 
+HudFileKill HudDecodeHistoryKill(const uint8_t* bytes) {
+    HudFileKill kill;
+    auto player = [](uint32_t value) { return value == kNoPlayer ? -1 : (int)value; };
+    // NaN (unknown) reads as -1.
+    auto known = [](float value) { return Known(value) ? value : -1.f; };
+    kill.tick = (int)U32(bytes);
+    kill.killer = player(U32(bytes + 4));
+    kill.victim = (int)U32(bytes + 8);
+    kill.assister = player(U32(bytes + 12));
+    kill.itemDef = U16(bytes + 16);
+    kill.flags = U16(bytes + 18);
+    kill.round = U16(bytes + 20);
+    kill.roundSeconds = known(F32(bytes + 24));
+    kill.roundTimeSeconds = known(F32(bytes + 28));
+    kill.distance = known(F32(bytes + 32));
+    kill.weapon = FixedString(bytes + kKillWeaponOffset, kKillWeaponSize);
+    return kill;
+}
+
 HudHistoryFile::~HudHistoryFile() { Close(); }
 
 void HudHistoryFile::Close() {
@@ -137,6 +165,8 @@ void HudHistoryFile::Close() {
     tickCount_ = 0;
     hasShotTable_ = false;
     shots_.clear();
+    hasKillTable_ = false;
+    kills_.clear();
 }
 
 bool HudHistoryFile::Open(const char* path, std::string* error) {
@@ -210,7 +240,24 @@ bool HudHistoryFile::Open(const char* path, std::string* error) {
         return fail("cut short in its records");
     }
 
+    // Version 6: the kill table's count and entry size, in the 8 header bytes after the first 96.
+    uint32_t killCount = 0;
+    uint32_t killEntrySize = 0;
+    if (version_ >= 6) {
+        uint8_t more[kKillHeaderSize - kHeaderSize];
+        if (headerSize_ < kKillHeaderSize || !Seek(file_, kHeaderSize) ||
+            std::fread(more, 1, sizeof(more), file_) != sizeof(more)) {
+            return fail("header out of range");
+        }
+        killCount = U32(more + (kKillCountOffset - kHeaderSize));
+        killEntrySize = U32(more + (kKillEntrySizeOffset - kHeaderSize));
+        if (killEntrySize < (uint32_t)kHudHistoryKillEntrySize || killEntrySize > 4096 || killCount > kMaxKills) {
+            return fail("kill table out of range");
+        }
+    }
+
     // Version 5: the shot table, right after the records.
+    int64_t shotTableSize = 0;
     if (version_ >= 5 && (flags_ & kHudHistoryShotTable) != 0) {
         uint32_t shotCount = U32(header + kShotCountOffset);
         uint32_t entrySize = U32(header + kShotEntrySizeOffset);
@@ -235,6 +282,28 @@ bool HudHistoryFile::Open(const char* path, std::string* error) {
             return a.tick != b.tick ? a.tick < b.tick : a.player < b.player;
         });
         hasShotTable_ = true;
+        shotTableSize = (int64_t)shotCount * entrySize;
+    }
+
+    // Version 6: the kill table, after the shots (with or without a shot table: then right after the records).
+    if (version_ >= 6) {
+        std::vector<uint8_t> table((size_t)killCount * killEntrySize);
+        if (killCount > 0 &&
+            (!Seek(file_, end + shotTableSize) || std::fread(table.data(), 1, table.size(), file_) != table.size())) {
+            return fail("cut short in its kill table");
+        }
+        kills_.reserve(killCount);
+        for (uint32_t i = 0; i < killCount; i++) {
+            HudFileKill kill = HudDecodeHistoryKill(table.data() + (size_t)i * killEntrySize);
+            if (kill.victim < 0 || kill.victim >= (int)playerCount || kill.killer >= (int)playerCount ||
+                kill.assister >= (int)playerCount || kill.tick < firstTick_ || kill.tick > LastTick()) {
+                return fail("kill table out of range");
+            }
+            kills_.push_back(kill);
+        }
+        std::stable_sort(kills_.begin(), kills_.end(),
+                         [](const HudFileKill& a, const HudFileKill& b) { return a.tick < b.tick; });
+        hasKillTable_ = true;
     }
     return true;
 }

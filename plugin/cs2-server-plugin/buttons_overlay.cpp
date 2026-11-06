@@ -98,12 +98,6 @@ static bool IsInsideKeysPanel(float x, float y) {
     return keysWidth > 0.f && x >= left && x <= left + keysWidth && y >= top && y <= top + keysHeight;
 }
 
-static bool IsCursorOnKeysPanel() {
-    float x, y;
-
-    return OverlayGetCursorPositionInWindow(&x, &y) && IsInsideKeysPanel(x, y);
-}
-
 // Moves the keys panel's top left corner to (x, y) in display pixels, which gives it a place of its own.
 static void MoveKeysPanelTo(float x, float y) {
     float width = displayWidth;
@@ -171,11 +165,8 @@ static HudControl HudControlAtPoint(float x, float y) {
         return HudControl::None;
     }
 
-    HudControl control = HudControlAt(hudLayout.geometry, (x - hudLayout.position.x) / hudLayout.scale,
-                                      (y - hudLayout.position.y) / hudLayout.scale);
-    // Not drawn (no history file, no player): the panel is dragged from there like elsewhere.
-    bool isBadShotControl = control == HudControl::PreviousBadShot || control == HudControl::NextBadShot;
-    return isBadShotControl && !hudLayout.hasBadShotControls ? HudControl::None : control;
+    return HudControlAt(hudLayout.geometry, (x - hudLayout.position.x) / hudLayout.scale,
+                        (y - hudLayout.position.y) / hudLayout.scale);
 }
 
 // The demo tick of the shot drawn at this point, -1 none (HudMarkerAt).
@@ -187,6 +178,154 @@ static int HudMarkerTickAtPoint(float x, float y) {
     int i = HudMarkerAt(hudLayout.markers, hudLayout.markerCount, (x - hudLayout.position.x) / hudLayout.scale,
                         (y - hudLayout.position.y) / hudLayout.scale);
     return i >= 0 ? hudLayout.markers[i].tick : -1;
+}
+
+// The open menu's rect in display pixels, empty while it's closed: it's drawn over the other panels.
+static bool IsInsideOpenMenu(float x, float y) {
+    std::lock_guard<std::mutex> lock(hudLayoutMutex);
+    const HudRect& menu = hudLayout.geometry.menu;
+    float s = hudLayout.scale;
+    if (menu.IsEmpty() || s <= 0.f) {
+        return false;
+    }
+    return menu.Contains((x - hudLayout.position.x) / s, (y - hudLayout.position.y) / s);
+}
+
+// cs-demo-ui: the buttons panel (hud_panel_layout.h): replay 2 s, the steps and the kill line, dragged on its own like
+// the keys panel. Until it's first moved it sits on top of the main panel and follows it; dropped back near there, it
+// docks again. Its place is its row's right middle point, as fractions.
+static std::atomic<float> buttonsFractionX{0.98f};
+static std::atomic<float> buttonsFractionY{0.3f};
+static std::atomic<bool> isButtonsPanelPlaced{false};
+static std::atomic<bool> isDraggingButtons{false};
+// Published by the render thread, like the other panels' rects; the layout for pressing its buttons.
+static std::atomic<float> buttonsLeft{0.f};
+static std::atomic<float> buttonsTop{0.f};
+static std::atomic<float> buttonsWidth{0.f};
+static std::atomic<float> buttonsHeight{0.f};
+static HudButtonsPanelLayout& buttonsLayout = *new HudButtonsPanelLayout();
+// Only touched by the mouse handlers.
+static float buttonsGrabOffsetX = 0.f;
+static float buttonsGrabOffsetY = 0.f;
+static bool hasButtonsDragMoved = false;
+
+static bool IsInsideButtonsPanel(float x, float y) {
+    float left = buttonsLeft;
+    float top = buttonsTop;
+
+    return buttonsWidth > 0.f && x >= left && x <= left + buttonsWidth && y >= top && y <= top + buttonsHeight;
+}
+
+static HudControl HudButtonsControlAtPoint(float x, float y) {
+    std::lock_guard<std::mutex> lock(hudLayoutMutex);
+    float s = buttonsLayout.scale;
+    if (buttonsLayout.size.x <= 0.f || s <= 0.f) {
+        return HudControl::None;
+    }
+    float rowY = buttonsLayout.position.y + buttonsLayout.rowTop;
+    return HudButtonsPanelControlAt(buttonsLayout.geometry, (x - buttonsLayout.position.x) / s, (y - rowY) / s);
+}
+
+// Moves the buttons panel's top left corner to (x, y) in display pixels, which gives it a place of its own.
+static void MoveButtonsPanelTo(float x, float y) {
+    float width = displayWidth;
+    float height = displayHeight;
+    float rowTop;
+    {
+        std::lock_guard<std::mutex> lock(hudLayoutMutex);
+        rowTop = buttonsLayout.rowTop;
+    }
+    if (width <= 0.f || height <= 0.f) {
+        return;
+    }
+
+    x = ClampToRange(x, 0.f, width - buttonsWidth);
+    y = ClampToRange(y, 0.f, height - buttonsHeight);
+    buttonsFractionX = (x + buttonsWidth) / width;
+    // The row's middle: the kill line above it isn't part of what's placed.
+    buttonsFractionY = (y + rowTop + (buttonsHeight - rowTop) * 0.5f) / height;
+    isButtonsPanelPlaced = true;
+    hasButtonsDragMoved = true;
+}
+
+// Dropped with its row near where it docks: docked again.
+static bool DockButtonsPanelIfNear() {
+    std::lock_guard<std::mutex> lock(hudLayoutMutex);
+    const HudButtonsPanelLayout& b = buttonsLayout;
+    float rowRight = b.position.x + b.size.x;
+    float rowTop = b.position.y + b.rowTop;
+    if (b.size.x <= 0.f || !HudIsNearDock(rowRight, rowTop, b.dockedRight, b.dockedTop, b.scale)) {
+        return false;
+    }
+    isButtonsPanelPlaced = false;
+    return true;
+}
+
+void HudSetButtonsPanelPosition(float fractionX, float fractionY) {
+    if (fractionX < 0.f || fractionY < 0.f) {
+        isButtonsPanelPlaced = false;
+        return;
+    }
+    buttonsFractionX = ClampToRange(fractionX, 0.f, 1.f);
+    buttonsFractionY = ClampToRange(fractionY, 0.f, 1.f);
+    isButtonsPanelPlaced = true;
+}
+
+bool HudGetButtonsPanelPosition(float* fractionX, float* fractionY) {
+    if (!isButtonsPanelPlaced) {
+        return false;
+    }
+
+    *fractionX = buttonsFractionX;
+    *fractionY = buttonsFractionY;
+    return true;
+}
+
+static void PublishButtonsLayout(const HudButtonsPanelLayout& layout) {
+    {
+        std::lock_guard<std::mutex> lock(hudLayoutMutex);
+        buttonsLayout = layout;
+    }
+    buttonsLeft = layout.position.x;
+    buttonsTop = layout.position.y;
+    buttonsWidth = layout.size.x;
+    buttonsHeight = layout.size.y;
+}
+
+// Which panel a point is on, the one drawn on top first: the open menu, the keys panel, the buttons panel, the main
+// panel.
+enum class HudPanelUnder { None, Main, Menu, Keys, Buttons };
+
+static HudPanelUnder HudPanelAt(float x, float y) {
+    if (IsInsideOpenMenu(x, y)) {
+        return HudPanelUnder::Menu;
+    }
+    if (IsInsideKeysPanel(x, y)) {
+        return HudPanelUnder::Keys;
+    }
+    if (IsInsideButtonsPanel(x, y)) {
+        return HudPanelUnder::Buttons;
+    }
+    return IsInsidePanel(x, y) ? HudPanelUnder::Main : HudPanelUnder::None;
+}
+
+static HudPanelUnder HudPanelUnderCursor() {
+    float x, y;
+
+    return OverlayGetCursorPositionInWindow(&x, &y) ? HudPanelAt(x, y) : HudPanelUnder::None;
+}
+
+// The control at a point on whichever panel is on top there.
+static HudControl HudAnyControlAtPoint(float x, float y) {
+    switch (HudPanelAt(x, y)) {
+        case HudPanelUnder::Menu:
+        case HudPanelUnder::Main:
+            return HudControlAtPoint(x, y);
+        case HudPanelUnder::Buttons:
+            return HudButtonsControlAtPoint(x, y);
+        default:
+            return HudControl::None;
+    }
 }
 
 static void ResizeHudGraph(float x) {
@@ -248,8 +387,60 @@ static void PressHudControl(HudControl control) {
                 HudIsKeyLanesVisible() ? "hiding" : "showing");
             QueueEngineCommand(HudIsKeyLanesVisible() ? "hud_key_lanes 0" : "hud_key_lanes 1");
             break;
-        default:
+        case HudControl::KillerView:
+        case HudControl::VictimView:
+            Log("HUD: %s pressed", HudControlName(control));
+            HudRequestKillView(control == HudControl::VictimView);
             break;
+        case HudControl::MenuToggle:
+            HudSetMenuOpen(!HudIsMenuOpen());
+            Log("HUD: menu %s", HudIsMenuOpen() ? "opened" : "closed");
+            break;
+        case HudControl::MenuKillSheet:
+            // hud_state.cpp has the sheet, made when the demo was indexed: it writes it on a thread of its own.
+            Log("HUD: %s pressed", HudControlName(control));
+            HudRequestKillSheet();
+            break;
+        default: {
+            // A menu row: the setting's convar, so it's logged and saved like the console's.
+            const char* command = nullptr;
+            switch (control) {
+                case HudControl::MenuStepKills:
+                    command = "hud_steps 1";
+                    break;
+                case HudControl::MenuStepBadShots:
+                    command = "hud_steps 0";
+                    break;
+                case HudControl::MenuKillsOfPlayer:
+                    command = HudAreKillsOfPlayerOnly() ? "hud_kills_of_player 0" : "hud_kills_of_player 1";
+                    break;
+                case HudControl::MenuReplayButtons:
+                    command = HudAreReplayButtonsVisible() ? "hud_replay_buttons 0" : "hud_replay_buttons 1";
+                    break;
+                case HudControl::MenuKeyLanes:
+                    command = HudIsKeyLanesVisible() ? "hud_key_lanes 0" : "hud_key_lanes 1";
+                    break;
+                case HudControl::MenuKeysPanel:
+                    command = HudIsKeyboardVisible() ? "hud_keyboard 0" : "hud_keyboard 1";
+                    break;
+                case HudControl::MenuHitMarks:
+                    command = HudAreHitMarksVisible() ? "hud_hit_marks 0" : "hud_hit_marks 1";
+                    break;
+                case HudControl::MenuPunch:
+                    command = HudIsPunchVisible() ? "hud_punch 0" : "hud_punch 1";
+                    break;
+                case HudControl::MenuShotDetails:
+                    command = HudAreShotDetailsVisible() ? "hud_shot_details 0" : "hud_shot_details 1";
+                    break;
+                default:
+                    break;
+            }
+            if (command != nullptr) {
+                Log("HUD: %s pressed: %s", HudControlName(control), command);
+                QueueEngineCommand(command);
+            }
+            break;
+        }
     }
 }
 
@@ -270,19 +461,43 @@ bool ButtonsOverlayHandleMouseDown(float x, float y) {
     }
 
 #ifdef HUD_MINIMAL
-    // The keys panel is drawn over the main one, so it takes the press first.
-    if (IsInsideKeysPanel(x, y)) {
+    // The panel drawn on top at that point takes the press: the open menu, the keys panel, the buttons panel, then
+    // the main one.
+    HudPanelUnder under = HudPanelAt(x, y);
+    if (under == HudPanelUnder::None) {
+        return false;
+    }
+    // While the menu is open, a press anywhere else on the panels only closes it.
+    if (HudIsMenuOpen() && under != HudPanelUnder::Menu &&
+        !(under == HudPanelUnder::Main && HudControlAtPoint(x, y) == HudControl::MenuToggle)) {
+        HudSetMenuOpen(false);
+        Log("HUD: menu closed");
+        return true;
+    }
+    if (under == HudPanelUnder::Keys) {
         isDraggingKeys = true;
         hasKeysDragMoved = false;
         keysGrabOffsetX = x - keysLeft;
         keysGrabOffsetY = y - keysTop;
         return true;
     }
-#endif
-
+    if (under == HudPanelUnder::Buttons) {
+        HudControl control = HudButtonsControlAtPoint(x, y);
+        if (control != HudControl::None) {
+            hudActiveControl = control;
+            return true;
+        }
+        isDraggingButtons = true;
+        hasButtonsDragMoved = false;
+        buttonsGrabOffsetX = x - buttonsLeft;
+        buttonsGrabOffsetY = y - buttonsTop;
+        return true;
+    }
+#else
     if (!IsInsidePanel(x, y)) {
         return false;
     }
+#endif
 
 #ifdef HUD_MINIMAL
     HudControl control = HudControlAtPoint(x, y);
@@ -322,6 +537,14 @@ bool ButtonsOverlayHandleMouseMove(float x, float y, bool isLeftButtonHeld) {
             return false;
         }
         MoveKeysPanelTo(x - keysGrabOffsetX, y - keysGrabOffsetY);
+        return true;
+    }
+    if (isDraggingButtons) {
+        if (!isLeftButtonHeld) {
+            isDraggingButtons = false;
+            return false;
+        }
+        MoveButtonsPanelTo(x - buttonsGrabOffsetX, y - buttonsGrabOffsetY);
         return true;
     }
 
@@ -368,6 +591,16 @@ bool ButtonsOverlayHandleMouseUp(float x, float y) {
         }
         return true;
     }
+    if (isDraggingButtons.exchange(false)) {
+        if (hasButtonsDragMoved) {
+            if (DockButtonsPanelIfNear()) {
+                Log("HUD: buttons panel docked on the main panel");
+            } else {
+                Log("HUD: buttons panel dropped at %.3f %.3f", (float)buttonsFractionX, (float)buttonsFractionY);
+            }
+        }
+        return true;
+    }
     HudControl active = hudActiveControl.exchange(HudControl::None);
     if (active == HudControl::GraphResize) {
         ResizeHudGraph(x);
@@ -388,7 +621,7 @@ bool ButtonsOverlayHandleMouseUp(float x, float y) {
         return true;
     }
     if (active != HudControl::None) {
-        if (HudControlAtPoint(x, y) == active) {
+        if (HudAnyControlAtPoint(x, y) == active) {
             PressHudControl(active);
         }
         return true;
@@ -408,6 +641,7 @@ void ButtonsOverlayCancelDrag() {
     isDraggingPanel = false;
 #ifdef HUD_MINIMAL
     isDraggingKeys = false;
+    isDraggingButtons = false;
     if (hudActiveControl.exchange(HudControl::None) == HudControl::GraphResize) {
         FinishHudResize();
     }
@@ -419,10 +653,10 @@ bool ButtonsOverlayIsMouseBusy() {
         return true;
     }
 #ifdef HUD_MINIMAL
-    if (hudActiveControl != HudControl::None || isDraggingKeys) {
+    if (hudActiveControl != HudControl::None || isDraggingKeys || isDraggingButtons) {
         return true;
     }
-    if (isOverlayVisible && IsCursorOnKeysPanel()) {
+    if (isOverlayVisible && HudPanelUnderCursor() != HudPanelUnder::None) {
         return true;
     }
 #endif
@@ -430,18 +664,20 @@ bool ButtonsOverlayIsMouseBusy() {
     return isOverlayVisible && IsCursorOnPanel();
 }
 
+#ifdef HUD_MINIMAL
+static bool IsAnyPanelDragged() { return isDraggingPanel || isDraggingKeys || isDraggingButtons; }
+#endif
+
 static bool IsPanelHighlighted() {
     if (isDraggingPanel) {
         return true;
     }
 #ifdef HUD_MINIMAL
     // Only the panel the cursor would move.
-    if (isDraggingKeys || IsCursorOnKeysPanel()) {
-        return false;
-    }
-#endif
-
+    return !IsAnyPanelDragged() && HudPanelUnderCursor() == HudPanelUnder::Main;
+#else
     return IsCursorOnPanel();
+#endif
 }
 
 #ifdef HUD_MINIMAL
@@ -450,7 +686,19 @@ static bool IsKeysPanelHighlighted() {
         return true;
     }
 
-    return !isDraggingPanel && hudActiveControl == HudControl::None && IsCursorOnKeysPanel();
+    return !IsAnyPanelDragged() && hudActiveControl == HudControl::None &&
+           HudPanelUnderCursor() == HudPanelUnder::Keys;
+}
+
+// Not while a button of its own is under the cursor: that lights up instead.
+static bool IsButtonsPanelHighlighted() {
+    if (isDraggingButtons) {
+        return true;
+    }
+    float x, y;
+    return !IsAnyPanelDragged() && hudActiveControl == HudControl::None &&
+           OverlayGetCursorPositionInWindow(&x, &y) && HudPanelAt(x, y) == HudPanelUnder::Buttons &&
+           HudButtonsControlAtPoint(x, y) == HudControl::None;
 }
 #endif
 
@@ -474,15 +722,32 @@ void ButtonsOverlayDrawFrame(float width, float height) {
         style.isMouseUsable = OverlayGetCursorPositionInWindow(&style.cursorX, &style.cursorY);
         style.activeControl = hudActiveControl;
         style.activeMarkerTick = hudActiveMarkerTick;
-        HudPanelLayout drawn = DrawHudPanel(style, displaySize);
+        // Only the panel on top under the cursor lights up what's under it (last frame's rects).
+        HudPanelUnder under = style.isMouseUsable ? HudPanelAt(style.cursorX, style.cursorY) : HudPanelUnder::None;
+        HudPanelStyle mainStyle = style;
+        if (under != HudPanelUnder::Main && under != HudPanelUnder::Menu) {
+            mainStyle.cursorX = mainStyle.cursorY = -1.e6f;
+        }
+        HudPanelLayout drawn = DrawHudPanel(mainStyle, displaySize);
         {
             std::lock_guard<std::mutex> lock(hudLayoutMutex);
             hudLayout = drawn;
         }
         PublishPanelLayout(ButtonsPanelLayout{drawn.position, drawn.size}, displaySize);
+        HudButtonsPanelStyle buttonsStyle = {buttonsFractionX,           buttonsFractionY, !isButtonsPanelPlaced,
+                                             IsButtonsPanelHighlighted(), GetOverlayBackgroundOpacity(),
+                                             GetOverlayScale()};
+        buttonsStyle.isMouseUsable = style.isMouseUsable;
+        buttonsStyle.hasCursor = under == HudPanelUnder::Buttons;
+        buttonsStyle.cursorX = style.cursorX;
+        buttonsStyle.cursorY = style.cursorY;
+        buttonsStyle.activeControl = hudActiveControl;
+        PublishButtonsLayout(DrawHudButtonsPanel(buttonsStyle, drawn, displaySize));
         HudKeysPanelStyle keysStyle = {keysFractionX, keysFractionY, !isKeysPanelPlaced, IsKeysPanelHighlighted(),
                                        GetOverlayScale()};
         PublishKeysLayout(DrawHudKeysPanel(keysStyle, drawn, displaySize));
+        // Last, over the other panels.
+        DrawHudPanelMenu(style, drawn);
         return;
 #endif
         ButtonsPanelState state = {};
@@ -500,6 +765,7 @@ void ButtonsOverlayDrawFrame(float width, float height) {
         PublishPanelLayout(ButtonsPanelLayout{}, displaySize);
 #ifdef HUD_MINIMAL
         PublishKeysLayout(HudKeysPanelLayout{});
+        PublishButtonsLayout(HudButtonsPanelLayout{});
 #endif
     }
 }

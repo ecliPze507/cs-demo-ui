@@ -59,6 +59,10 @@ std::vector<std::string> HudLogWatch::Feed(const std::string& text) {
     return said;
 }
 
+bool HudLogWatch::IsFollowedPlayer(const std::string& line) const {
+    return followPlayer_.empty() || Has(line, ("HUD: follow: player " + followPlayer_ + " ").c_str());
+}
+
 std::vector<std::string> HudLogWatch::Line(const std::string& line) {
     std::vector<std::string> said;
     if (Has(line, "First hooked frame") && !hasSaidRunning_) {
@@ -92,6 +96,37 @@ std::vector<std::string> HudLogWatch::Line(const std::string& line) {
         said.push_back(
             "Bad shots indexed for the whole demo: with the cursor out, \xE2\x97\x81 \xE2\x96\xB7 at the "
             "panel's top step through the bad shots of the player on screen.");
+    } else if (Has(line, "HUD: kills indexed: ") && !hasSaidKills_) {
+        hasSaidKills_ = true;
+        // "HUD: kills indexed: 178 to step through"
+        long kills =
+            strtol(line.c_str() + line.find("HUD: kills indexed: ") + strlen("HUD: kills indexed: "), nullptr, 10);
+        said.push_back("Kills indexed: " + std::to_string(kills) +
+                       " in the match. To step through them instead of the bad shots, open the panel's menu "
+                       "(\xE2\x89\xA1, top right) and pick STEP THROUGH: KILLS. Write kill sheet in the same menu "
+                       "makes a spreadsheet of them next to the demo.");
+    } else if (Has(line, "HUD: kill sheet written: ")) {
+        // "HUD: kill sheet written: C:\demos\match.kills.xlsx (177 kills)", with "; the demo's folder ..." when it
+        // went to the fallback.
+        std::string rest = line.substr(line.find("HUD: kill sheet written: ") + strlen("HUD: kill sheet written: "));
+        size_t open = rest.rfind(" (");
+        std::string path = open == std::string::npos ? rest : rest.substr(0, open);
+        long kills = open == std::string::npos ? 0 : strtol(rest.c_str() + open + 2, nullptr, 10);
+        said.push_back("Kill sheet: " + path + ", " + std::to_string(kills) +
+                       " kills numbered as the panel steps through them.");
+    } else if (Has(line, "HUD: kill sheet already there, kept as it is: ")) {
+        const char* label = "HUD: kill sheet already there, kept as it is: ";
+        said.push_back("Kill sheet: " + line.substr(line.find(label) + strlen(label)) +
+                       " is there already, kept as it is. Delete or rename it for a new one.");
+    } else if (Has(line, "HUD: kill sheet not written: ")) {
+        const char* label = "HUD: kill sheet not written: ";
+        said.push_back("No kill sheet: " + line.substr(line.find(label) + strlen(label)));
+    } else if (Has(line, "HUD: follow: player ") && Has(line, " (HUD_FOLLOW_PLAYER)")) {
+        // "HUD: follow: player 76561198000000001 (HUD_FOLLOW_PLAYER)"
+        size_t at = line.find("HUD: follow: player ") + strlen("HUD: follow: player ");
+        followPlayer_ = line.substr(at, line.find(' ', at) - at);
+    } else if (Has(line, "HUD: follow: player ") && !IsFollowedPlayer(line)) {
+        // Someone a jump made the camera follow.
     } else if (Has(line, "HUD: follow: player ") && Has(line, " is in this demo") && !hasSaidFollowPresent_) {
         hasSaidFollowPresent_ = true;
         // "The followed player": the same words whether that's you or someone set with --player. Said even after
@@ -228,6 +263,13 @@ std::vector<std::string> HudSettingsIn(const std::string& json) {
                                          "hud_key_lanes",
                                          "hud_keyboard",
                                          "hud_keys_pos",
+                                         "hud_buttons_pos",
+                                         "hud_steps",
+                                         "hud_kills_of_player",
+                                         "hud_replay_buttons",
+                                         "hud_hit_marks",
+                                         "hud_punch",
+                                         "hud_shot_details",
                                          "csdm_overlay_scale",
                                          "csdm_overlay_background_opacity"};
     std::vector<std::string> settings;
@@ -248,7 +290,21 @@ std::vector<std::string> HudSettingsIn(const std::string& json) {
         size_t close = json[from] == '[' ? json.find(']', from) : std::string::npos;
         size_t to = close != std::string::npos ? close + 1 : json.find_first_of(",}\n", from);
         std::string value = Trim(json.substr(from, to == std::string::npos ? std::string::npos : to - from));
-        settings.push_back(std::string(name) + " " + ShortDecimals(value));
+        // CS2 writes an array over several lines (in game, 6 Nov 2026): on one, "[0.51, 0.88]".
+        std::string flat;
+        for (char c : value) {
+            if (c == ' ' || c == '\t' || c == '\r' || c == '\n') {
+                if (!flat.empty() && flat.back() != ' ' && flat.back() != '[') {
+                    flat += ' ';
+                }
+                continue;
+            }
+            if (c == ']' && !flat.empty() && flat.back() == ' ') {
+                flat.pop_back();
+            }
+            flat += c;
+        }
+        settings.push_back(std::string(name) + " " + ShortDecimals(flat));
     }
     return settings;
 }

@@ -83,9 +83,11 @@
     <ClCompile Include="test_follow.cpp" />
     <ClCompile Include="test_launcher_status.cpp" />
     <ClCompile Include="test_game_shot.cpp" />
+    <ClCompile Include="test_kills.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_follow.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_fields.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_shot_index.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_kills.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_layout.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_recovery.cpp" />
@@ -111,6 +113,8 @@
     <ClCompile Include="..\launcher\core\player.cpp" />
     <ClCompile Include="..\launcher\core\status.cpp" />
     <ClCompile Include="..\launcher\core\summary.cpp" />
+    <ClCompile Include="..\shared\kill_sheet.cpp" />
+    <ClCompile Include="..\shared\xlsx.cpp" />
     <ClCompile Include="..\launcher\src\session.cpp" />
     <ClCompile Include="..\launcher\src\win.cpp" />
   </ItemGroup>

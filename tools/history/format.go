@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -17,18 +18,25 @@ import (
 //	records  playerCount x tickCount records of recordSize bytes, player by player, tick by tick from firstTick
 //	shots    shotCount entries of shotEntrySize bytes (version 5, with flagShotTable): the game's own record of each
 //	         gun shot, sorted by tick and player (see shotEntry)
+//	kills    killCount entries of killEntrySize bytes (version 6): every death the game reported (player_death), by
+//	         tick (see killEntry)
 const (
 	fileMagic = "HUDHIST\x00"
-	// 2: the hit flags (recordHasModifier, recordHit); 3: recordInMatch; 4: isCrouched; 5: the shot table. The plugin
-	// still reads 1 to 4.
-	fileVersion = 5
-	headerSize  = 96
-	// The shot table's entry count and entry size, in the header's last 8 bytes (version 5; zero before).
+	// 2: the hit flags (recordHasModifier, recordHit); 3: recordInMatch; 4: isCrouched; 5: the shot table; 6: the kill
+	// table, with its count and entry size in 8 more header bytes. The plugin still reads 1 to 5.
+	fileVersion = 6
+	headerSize  = 104
+	// The shot table's entry count and entry size (version 5; zero before).
 	headerShotCountAt     = 88
 	headerShotEntrySizeAt = 92
+	// The kill table's entry count and entry size (version 6).
+	headerKillCountAt     = 96
+	headerKillEntrySizeAt = 100
 	playerEntrySize       = 64
 	recordSize            = 24
 	shotEntrySize         = 80
+	killEntrySize         = 64
+	killWeaponSize        = 28
 	nameSize              = 48
 	mapNameSize           = 32
 )
@@ -231,6 +239,73 @@ func decodeShotEntry(in []byte) shotEntry {
 	return s
 }
 
+// Kill entry flags.
+const (
+	killHeadshot      = 1 << 0
+	killWallbang      = 1 << 1 // through a wall or another object
+	killThroughSmoke  = 1 << 2
+	killNoScope       = 1 << 3
+	killAttackerBlind = 1 << 4
+	killTeamKill      = 1 << 5 // killer and victim on the same team
+	killInMatch       = 1 << 6 // as recordInMatch: not warmup, nor before the first round
+	killFlashAssist   = 1 << 7
+	killAfterPlant    = 1 << 8 // the bomb was planted in this round before the kill: CS2's clock shows the bomb then
+)
+
+// noPlayer is a kill entry's "no player": the world killed (a fall, the bomb), or nobody assisted.
+const noPlayer = math.MaxUint32
+
+// killEntry is one death as the game reported it (player_death), with what the kill sheet and the panel's kill steps
+// show. The plugin works out where the fight started from the shot table (hud_kills.h).
+type killEntry struct {
+	tick     int32  // demo tick, as the records
+	killer   uint32 // into the player table, noPlayer for the world
+	victim   uint32
+	assister uint32 // noPlayer for none
+	itemDef  uint16 // the killing weapon's m_iItemDefinitionIndex, 0 unknown (a grenade's entity is often gone)
+	flags    uint16
+	round    uint16 // 1 for the first round, as CS2 counts them; 0 unknown
+	// Seconds since this round's freeze time ended, and the round's length (m_iRoundTime): CS2's clock shows their
+	// difference. NaN unknown (warmup, freeze time).
+	roundSeconds     float32
+	roundTimeSeconds float32
+	distance         float32 // units between killer and victim, NaN unknown
+	weapon           string  // the game's name for the weapon ("AK-47", "HE Grenade", "World")
+}
+
+func (k killEntry) encode(out []byte) {
+	clear(out)
+	f32 := func(at int, v float32) { binary.LittleEndian.PutUint32(out[at:], math.Float32bits(v)) }
+	binary.LittleEndian.PutUint32(out[0:], uint32(k.tick))
+	binary.LittleEndian.PutUint32(out[4:], k.killer)
+	binary.LittleEndian.PutUint32(out[8:], k.victim)
+	binary.LittleEndian.PutUint32(out[12:], k.assister)
+	binary.LittleEndian.PutUint16(out[16:], k.itemDef)
+	binary.LittleEndian.PutUint16(out[18:], k.flags)
+	binary.LittleEndian.PutUint16(out[20:], k.round)
+	f32(24, k.roundSeconds)
+	f32(28, k.roundTimeSeconds)
+	f32(32, k.distance)
+	putString(out[36:36+killWeaponSize], k.weapon)
+}
+
+func decodeKillEntry(in []byte) killEntry {
+	f32 := func(at int) float32 { return math.Float32frombits(binary.LittleEndian.Uint32(in[at:])) }
+	return killEntry{
+		tick:             int32(binary.LittleEndian.Uint32(in[0:])),
+		killer:           binary.LittleEndian.Uint32(in[4:]),
+		victim:           binary.LittleEndian.Uint32(in[8:]),
+		assister:         binary.LittleEndian.Uint32(in[12:]),
+		itemDef:          binary.LittleEndian.Uint16(in[16:]),
+		flags:            binary.LittleEndian.Uint16(in[18:]),
+		round:            binary.LittleEndian.Uint16(in[20:]),
+		roundSeconds:     f32(24),
+		roundTimeSeconds: f32(28),
+		distance:         f32(32),
+		weapon:           string(bytes.TrimRight(in[36:36+killWeaponSize], "\x00")),
+	}
+}
+
 // unknownFloat is the shot table's "unknown".
 var unknownFloat = float32(math.NaN())
 
@@ -247,12 +322,16 @@ func putString(out []byte, s string) {
 }
 
 // writeFile writes the file. shots is the shot table, sorted by tick and player; with flagShotTable, every record's
-// shots count must be the table's for its player and tick.
-func writeFile(w io.Writer, header fileHeader, players []playerEntry, records [][]record, shots []shotEntry) error {
+// shots count must be the table's for its player and tick. kills is the kill table, sorted by tick.
+func writeFile(w io.Writer, header fileHeader, players []playerEntry, records [][]record, shots []shotEntry,
+	kills []killEntry) error {
 	if len(players) != len(records) {
 		return fmt.Errorf("%d players but %d record rows", len(players), len(records))
 	}
 	if err := checkShotTable(header, players, records, shots); err != nil {
+		return err
+	}
+	if err := checkKillTable(header, players, kills); err != nil {
 		return err
 	}
 	buffered := bufio.NewWriterSize(w, 1<<20)
@@ -272,6 +351,8 @@ func writeFile(w io.Writer, header fileHeader, players []playerEntry, records []
 	putString(head[56:56+mapNameSize], header.mapName)
 	binary.LittleEndian.PutUint32(head[headerShotCountAt:], uint32(len(shots)))
 	binary.LittleEndian.PutUint32(head[headerShotEntrySizeAt:], shotEntrySize)
+	binary.LittleEndian.PutUint32(head[headerKillCountAt:], uint32(len(kills)))
+	binary.LittleEndian.PutUint32(head[headerKillEntrySizeAt:], killEntrySize)
 	if _, err := buffered.Write(head); err != nil {
 		return err
 	}
@@ -307,7 +388,32 @@ func writeFile(w io.Writer, header fileHeader, players []playerEntry, records []
 			return err
 		}
 	}
+
+	entry = make([]byte, killEntrySize)
+	for _, k := range kills {
+		k.encode(entry)
+		if _, err := buffered.Write(entry); err != nil {
+			return err
+		}
+	}
 	return buffered.Flush()
+}
+
+// checkKillTable checks what the plugin relies on: kills sorted by tick, inside the file, naming players of the table.
+func checkKillTable(header fileHeader, players []playerEntry, kills []killEntry) error {
+	inTable := func(p uint32) bool { return p == noPlayer || int(p) < len(players) }
+	for i, k := range kills {
+		if k.tick < header.firstTick || k.tick-header.firstTick >= header.tickCount {
+			return fmt.Errorf("kill %d (tick %d) is outside the file", i, k.tick)
+		}
+		if int(k.victim) >= len(players) || !inTable(k.killer) || !inTable(k.assister) {
+			return fmt.Errorf("kill %d (tick %d) names a player not in the table", i, k.tick)
+		}
+		if i > 0 && k.tick < kills[i-1].tick {
+			return fmt.Errorf("kill %d (tick %d) is out of order", i, k.tick)
+		}
+	}
+	return nil
 }
 
 // checkShotTable checks what the plugin relies on: entries sorted by tick and player and inside the file, and, with

@@ -9,11 +9,17 @@
 #include "imgui.h"
 
 // The cs-demo-ui panel, drawn in the buttons overlay's window (ui/buttons_panel.cpp's slot): same position convar,
-// dragging, scale and background opacity. The keys panel is drawn next to it with its own position (hud_keys_pos).
+// dragging, scale and background opacity. The buttons panel and the keys panel are drawn next to it, each with its own
+// position (hud_buttons_pos, hud_keys_pos).
 
 // Whether the panel can step through bad shots: there's no history file (the buttons aren't drawn), it isn't indexed
 // or lined up with the demo yet (drawn dim), or it is.
 enum class HudBadShotState : uint8_t { NoFile, NotReady, Ready };
+
+// The menu's "Write kill sheet" (shared/kill_sheet.h; kill review, 6 Nov 2026: "add a button ... so we don't export
+// every time"): not possible (no sheet path from the launcher, or the history file isn't indexed or has no kills),
+// ready, being written, or how the last press went.
+enum class HudKillSheetState : uint8_t { Unavailable, Ready, Writing, Written, WrittenToAppData, AlreadyThere, Failed };
 
 // Everything the panel draws for one frame. Built on the game thread, copied whole to the render thread.
 struct HudPanelFrame {
@@ -43,19 +49,36 @@ struct HudPanelFrame {
     bool isLimitUnknown = false;
     bool areShotsOff = false;
     bool arePlayersUnreadable = false;
-    // Jumping between bad shots (hud_shot_index.h), drawn with the controls: ◁ 4/17 ▷.
+    // The steps, drawn with the controls: ◁ 4/17 ▷ through the bad shots (hud_shot_index.h), or, with isKillSteps,
+    // ◁ KILL 14/183 ▷ through the kills (hud_kills.h). The badShot fields are the steps' in either case.
+    bool isKillSteps = false;
     HudBadShotState badShotState = HudBadShotState::NoFile;
     int badShotCount = 0;
     int badShotPosition = 0;  // the "4"
     bool hasPreviousBadShot = false;
     bool hasNextBadShot = false;
+    // A kill landed on (◁ ▷ with isKillSteps), while playback is around it: its line above the buttons, shown with the
+    // controls. "R14 1:37", the killer and the victim (an arrow drawn between), "M4A4 · HS"; and whose eyes the
+    // camera is in.
+    bool hasKillLine = false;
+    char killLineLeft[24] = {};
+    char killKiller[48] = {};
+    char killVictim[48] = {};
+    char killLineRight[64] = {};
+    bool isVictimView = false;
     // Paused where a jump landed (◁ ▷ or a marker click): the shot it went to, which the shot row stays on
     // (HudLandedBurst). -1 otherwise.
     int landedShotTick = -1;
+    HudKillSheetState killSheet = HudKillSheetState::Unavailable;
 };
 
 // Game thread: publishes the frame the render thread draws next.
 void HudPublishPanelFrame(const HudPanelFrame& frame);
+
+// The panel's menu (≡): opened and closed by its button, closed by a click elsewhere on the panel or when the cursor
+// goes back to the camera.
+bool HudIsMenuOpen();
+void HudSetMenuOpen(bool isOpen);
 
 struct HudPanelStyle {
     float fractionX;  // the panel's right middle point, as fractions of the display size
@@ -81,12 +104,44 @@ struct HudPanelLayout {
     // The shots on the graph, in panel units, for a click on one (HudMarkerAt).
     int markerCount = 0;
     HudMarkerHit markers[kHudShotMarkers];
-    // ◁ ▷ were drawn: without a history file or a player they aren't, and their place takes no click.
-    bool hasBadShotControls = false;
 };
 
-// Render thread: draws the last published frame.
+// Render thread: draws the last published frame. The open menu isn't drawn here: DrawHudPanelMenu, after the other
+// panels, so it's on top of them.
 HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize);
+// Render thread, last: the open menu (≡) of the panel DrawHudPanel drew, with the same style.
+void DrawHudPanelMenu(const HudPanelStyle& style, const HudPanelLayout& panel);
+
+// The buttons panel (HudButtonsPanelLayoutFor): replay 2 s, the steps and the kill line, dragged apart from the main
+// panel. Drawn only while the cursor is out. Same scale and fade as the main panel.
+struct HudButtonsPanelStyle {
+    float fractionX;  // the buttons row's right middle point, as fractions of the display size
+    float fractionY;
+    bool isDocked;  // never moved: it sits on top of the main panel and follows it, and fractionX/Y are unused
+    bool isHighlighted;
+    float backgroundOpacity;
+    float scale;
+    bool isMouseUsable = false;
+    bool hasCursor = false;  // the cursor is over this panel, on top of the others: it lights up what's under it
+    float cursorX = 0.f;
+    float cursorY = 0.f;
+    HudControl activeControl = HudControl::None;
+};
+
+struct HudButtonsPanelLayout {
+    ImVec2 position;  // the drawn rect's top left: the kill line's, when there's one
+    ImVec2 size;      // zero while hidden
+    float scale = 1.f;
+    float rowTop = 0.f;  // display pixels from position.y down to the row (the kill line's height)
+    HudButtonsPanelGeometry geometry;
+    // Where the row's top right corner would be docked, for a drop near it (HudIsNearDock).
+    float dockedRight = 0.f;
+    float dockedTop = 0.f;
+};
+
+// Render thread, right after DrawHudPanel (its frame, and its rect for docking).
+HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, const HudPanelLayout& mainPanel,
+                                          ImVec2 displaySize);
 
 // The keys panel (hud_keyboard): the keys held right now, in a panel of its own that is dragged apart from the main
 // one. Same scale and frame as the main panel.

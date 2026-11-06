@@ -1,0 +1,299 @@
+#include "hud_kills.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+#include "hud_shots.h"
+#include "hud_weapon.h"
+
+static float SafeInterval(float tickInterval) {
+    return tickInterval > 0.f && tickInterval < 1.f ? tickInterval : 1.f / 64.f;
+}
+
+static int Ticks(float seconds, float tickInterval) { return (int)std::lround(seconds / SafeInterval(tickInterval)); }
+
+int HudFightStartTick(const std::vector<int>& shotTicks, int killTick, float tickInterval) {
+    auto it = std::upper_bound(shotTicks.begin(), shotTicks.end(), killTick);
+    if (it == shotTicks.begin()) {
+        return -1;
+    }
+    --it;
+    if (killTick - *it > Ticks(kHudFightLastShotSeconds, tickInterval)) {
+        return -1;
+    }
+    int gap = Ticks(kHudFightGapSeconds, tickInterval);
+    int earliest = killTick - Ticks(kHudFightMaxSeconds, tickInterval);
+    int start = *it;
+    while (it != shotTicks.begin()) {
+        auto before = std::prev(it);
+        if (start - *before > gap || *before < earliest) {
+            break;
+        }
+        start = *before;
+        it = before;
+    }
+    return start;
+}
+
+HudLanding HudKillLandingFor(int fightStartTick, int killTick, float tickInterval) {
+    HudLanding landing;
+    int seek = fightStartTick >= 0 ? fightStartTick - Ticks(kHudKillLeadSeconds, tickInterval)
+                                   : killTick - Ticks(kHudKillNoShotLeadSeconds, tickInterval);
+    landing.seekTick = seek > 0 ? seek : 0;
+    landing.pauseTick = killTick + Ticks(kHudKillAfterSeconds, tickInterval);
+    return landing;
+}
+
+bool HudIsReviewedKill(const HudFileKill& kill) {
+    return (kill.flags & kHudKillInMatch) != 0 && kill.killer >= 0 && kill.killer != kill.victim;
+}
+
+bool HudIsGunKill(const HudFileKill& kill) {
+    const HudWeaponSpeed* weapon = kill.itemDef != 0 ? FindHudWeapon(kill.itemDef) : nullptr;
+    if (weapon != nullptr) {
+        return HudWeaponShowsThreshold(weapon->category);
+    }
+    if (kill.weapon.empty()) {
+        return false;
+    }
+    for (const char* other : {"Grenade", "Molotov", "Flashbang", "Knife", "World", "C4", "Zeus", "UNKNOWN"}) {
+        if (kill.weapon.find(other) != std::string::npos) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool HudPlayerShotTicks(const HudHistoryFile& file, std::vector<std::vector<int>>* out) {
+    out->assign((size_t)file.PlayerCount(), {});
+    if (file.HasShotTable()) {
+        // Sorted by tick, so each player's list is too.
+        for (const HudFileShot& shot : file.Shots()) {
+            if (shot.player >= 0 && shot.player < file.PlayerCount()) {
+                (*out)[(size_t)shot.player].push_back(shot.tick);
+            }
+        }
+        return true;
+    }
+    std::vector<HudFileRecord> records;
+    for (int player = 0; player < file.PlayerCount(); player++) {
+        if (!file.Read(player, file.FirstTick(), file.LastTick(), &records)) {
+            return false;
+        }
+        for (size_t i = 0; i < records.size(); i++) {
+            for (int shot = 0; shot < records[i].shots; shot++) {
+                (*out)[(size_t)player].push_back(file.FirstTick() + (int)i);
+            }
+        }
+    }
+    return true;
+}
+
+std::vector<HudKillStop> HudKillStops(const HudHistoryFile& file, const std::vector<std::vector<int>>& shotTicks) {
+    std::vector<HudKillStop> stops;
+    const std::vector<HudFileKill>& kills = file.Kills();
+    for (size_t i = 0; i < kills.size(); i++) {
+        const HudFileKill& kill = kills[i];
+        if (!HudIsReviewedKill(kill)) {
+            continue;
+        }
+        HudKillStop stop;
+        stop.index = (int)i;
+        stop.number = (int)stops.size() + 1;
+        stop.killTick = kill.tick;
+        stop.killer = kill.killer;
+        stop.victim = kill.victim;
+        bool hasShots = kill.killer < (int)shotTicks.size();
+        stop.fightStartTick = HudIsGunKill(kill) && hasShots
+                                  ? HudFightStartTick(shotTicks[(size_t)kill.killer], kill.tick, file.TickInterval())
+                                  : -1;
+        stop.landing = HudKillLandingFor(stop.fightStartTick, kill.tick, file.TickInterval());
+        stops.push_back(stop);
+    }
+    return stops;
+}
+
+int HudNextKill(const std::vector<int>& killTicks, int tick, int landed) {
+    int count = (int)killTicks.size();
+    if (landed >= 0) {
+        return landed + 1 < count ? landed + 1 : -1;
+    }
+    auto it = std::upper_bound(killTicks.begin(), killTicks.end(), tick);
+    return it != killTicks.end() ? (int)(it - killTicks.begin()) : -1;
+}
+
+int HudPreviousKill(const std::vector<int>& killTicks, int tick, int landed) {
+    if (landed >= 0) {
+        return landed - 1;
+    }
+    auto it = std::upper_bound(killTicks.begin(), killTicks.end(), tick);
+    return (int)(it - killTicks.begin()) - 1;
+}
+
+int HudKillPosition(const std::vector<int>& killTicks, int tick, int landed) {
+    if (landed >= 0 && landed < (int)killTicks.size()) {
+        return landed + 1;
+    }
+    return (int)(std::upper_bound(killTicks.begin(), killTicks.end(), tick) - killTicks.begin());
+}
+
+bool HudKeepsLandedKill(const HudLanding& landing, int tick, bool isLanding) {
+    return isLanding || (tick >= landing.seekTick - 64 && tick <= landing.pauseTick + 192);
+}
+
+void HudFormatRoundClock(const HudFileKill& kill, char* out, size_t size) {
+    if (size == 0) {
+        return;
+    }
+    out[0] = '\0';
+    if ((kill.flags & kHudKillAfterPlant) != 0) {
+        snprintf(out, size, "bomb");
+        return;
+    }
+    if (kill.roundSeconds < 0.f || !(kill.roundTimeSeconds > 0.f)) {
+        return;
+    }
+    // CS2 shows the whole seconds left, rounded up: 1:55 for the round's first second.
+    int left = (int)std::ceil(kill.roundTimeSeconds - kill.roundSeconds - 1e-3f);
+    left = left < 0 ? 0 : left;
+    snprintf(out, size, "%d:%02d", left / 60, left % 60);
+}
+
+std::string HudKillWeaponName(const HudFileKill& kill) { return kill.weapon == "M4A1" ? "M4A1-S" : kill.weapon; }
+
+std::string HudKillNotes(const HudFileKill& kill) {
+    std::string notes;
+    auto add = [&](uint16_t flag, const char* word) {
+        if ((kill.flags & flag) != 0) {
+            notes += notes.empty() ? "" : " \xC2\xB7 ";
+            notes += word;
+        }
+    };
+    add(kHudKillHeadshot, "HS");
+    add(kHudKillWallbang, "wallbang");
+    add(kHudKillThroughSmoke, "through smoke");
+    add(kHudKillNoScope, "no scope");
+    add(kHudKillAttackerBlind, "blind");
+    add(kHudKillTeamKill, "team kill");
+    return notes;
+}
+
+void HudFormatKillCaption(const HudFileKill& kill, const std::string& killer, const std::string& victim, char* out,
+                          size_t size) {
+    if (size == 0) {
+        return;
+    }
+    char clock[16];
+    HudFormatRoundClock(kill, clock, sizeof(clock));
+    std::string notes = HudKillNotes(kill);
+    snprintf(out, size, "R%d%s%s  \xC2\xB7  %s > %s  \xC2\xB7  %s%s%s", kill.round, clock[0] != '\0' ? "  " : "", clock,
+             killer.c_str(), victim.c_str(), HudKillWeaponName(kill).c_str(), notes.empty() ? "" : "  \xC2\xB7  ",
+             notes.c_str());
+}
+
+// The bursts of one player whose first shot lies in from..to (file ticks).
+static void BurstsIn(const std::vector<HudIndexedBurst>& bursts, int from, int to, int* count, int* shots,
+                     const HudIndexedBurst** first) {
+    *count = 0;
+    *shots = 0;
+    *first = nullptr;
+    for (const HudIndexedBurst& burst : bursts) {
+        if (burst.fileTick < from) {
+            continue;
+        }
+        if (burst.fileTick > to) {
+            break;
+        }
+        if (*first == nullptr) {
+            *first = &burst;
+        }
+        (*count)++;
+        *shots += burst.shots;
+    }
+}
+
+std::vector<HudKillReview> HudReviewKills(const HudHistoryFile& file, const std::vector<HudKillStop>& stops,
+                                          const std::vector<std::vector<HudIndexedBurst>>& bursts) {
+    std::vector<HudKillReview> rows;
+    const std::vector<HudFileKill>& kills = file.Kills();
+    int gap = Ticks(kHudFightGapSeconds, file.TickInterval());
+    for (const HudKillStop& stop : stops) {
+        HudKillReview row;
+        row.stop = stop;
+        if (stop.index >= 0 && stop.index < (int)kills.size()) {
+            row.kill = kills[(size_t)stop.index];
+        }
+        const HudIndexedBurst* first = nullptr;
+        int count = 0;
+        int shots = 0;
+        if (stop.fightStartTick >= 0 && stop.killer >= 0 && stop.killer < (int)bursts.size()) {
+            BurstsIn(bursts[(size_t)stop.killer], stop.fightStartTick, stop.killTick, &count, &shots, &first);
+            // A fight's first shot can be a burst's later one (a spray that began before the gap): its burst is the
+            // one before.
+            if (first == nullptr || first->fileTick > stop.fightStartTick) {
+                for (const HudIndexedBurst& burst : bursts[(size_t)stop.killer]) {
+                    if (burst.fileTick > stop.fightStartTick) {
+                        break;
+                    }
+                    first = &burst;
+                }
+                if (first != nullptr && first->fileTick <= stop.fightStartTick) {
+                    BurstsIn(bursts[(size_t)stop.killer], first->fileTick, stop.killTick, &count, &shots, &first);
+                }
+            }
+        }
+        if (first != nullptr) {
+            row.hasKillerShot = true;
+            row.killerFirst = *first;
+            row.killerBursts = count;
+            row.killerShots = shots;
+        }
+        int from = (stop.fightStartTick >= 0 ? stop.fightStartTick : stop.killTick) - gap;
+        if (stop.victim >= 0 && stop.victim < (int)bursts.size()) {
+            const HudIndexedBurst* victimFirst = nullptr;
+            int victimCount = 0;
+            int victimShots = 0;
+            BurstsIn(bursts[(size_t)stop.victim], from, stop.killTick, &victimCount, &victimShots, &victimFirst);
+            if (victimFirst != nullptr) {
+                row.hasVictimShot = true;
+                row.victimFirst = *victimFirst;
+                row.didVictimShootFirst = !row.hasKillerShot || victimFirst->fileTick < row.killerFirst.fileTick;
+            }
+        }
+        rows.push_back(row);
+    }
+    return rows;
+}
+
+const char* HudVerdictName(HudShotVerdict verdict) {
+    switch (verdict) {
+        case HudShotVerdict::Accurate:
+            return "accurate";
+        case HudShotVerdict::Moving:
+            return "moving";
+        case HudShotVerdict::InAir:
+            return "in air";
+        case HudShotVerdict::Recovering:
+            return "recovering";
+        case HudShotVerdict::Borderline:
+            return "at limit";
+        default:
+            return "unknown";
+    }
+}
+
+void HudFormatBurstTiming(const HudIndexedBurst& burst, float tickInterval, char* out, size_t size) {
+    HudShotSummary summary;
+    summary.hasShot = true;
+    summary.tick = burst.fileTick;
+    summary.verdict = burst.verdict;
+    summary.burstShots = burst.shots;
+    summary.ticksAccurateBefore = burst.ticksAccurateBefore;
+    summary.ticksUntilAccurate = burst.ticksUntilAccurate;
+    summary.isStopFromHit = burst.isStopFromHit;
+    summary.freshCause = burst.freshCause;
+    summary.freshTicks = burst.freshTicks;
+    HudFormatShotTiming(summary, tickInterval, out, size);
+}

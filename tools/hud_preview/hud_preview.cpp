@@ -7,6 +7,14 @@
 //               [--keyboard on|off] [--lanes on|off] [--graph-seconds 2..10] [--controls] [--cursor X,Y]
 //               [--active replay_back|replay_forward|lanes_toggle|graph_resize|previous_bad_shot|next_bad_shot]
 //               [--keys-pos X,Y] [--keys-hover] [--bad-shots POS/COUNT|waiting] [--punch DEG,SHOT,CLEAN,GONE]
+//               [--steps kills|bad-shots] [--kill-line "LEFT|KILLER|VICTIM|RIGHT"] [--victim-view] [--menu]
+//               [--replay-buttons on|off] [--hit-marks on|off] [--punch-line on|off] [--shot-details on|off]
+//               [--kills-of-player on|off] [--buttons-pos X,Y] [--buttons-hover]
+//               [--kill-sheet ready|writing|written|appdata|there|failed|off]
+//
+// --steps kills makes the steps kills (hud_kills.h; --bad-shots gives their POS/COUNT), --kill-line draws a kill landed
+// on with --controls, --menu opens the menu (≡). The on|off settings are the menu's; --kill-sheet is the menu's Write
+// kill sheet row (off: greyed out, as without the launcher's path).
 //
 // --controls draws the panel as it is while the cursor is out (its replay buttons, KEYS toggle and grip); --cursor
 // puts the cursor at that display pixel too, to see what hovering does (over a shot: its burst in the shot row);
@@ -15,7 +23,9 @@
 // hud_game_shot.h) by DEG degrees, fired SHOT ms after the hit, clean at CLEAN ms and gone at GONE: the log has no
 // FireBullets records.
 // The keys panel is docked under the main panel unless --keys-pos gives it a place (its right middle point, as
-// fractions of the display, like --pos); --keys-hover draws its hover outline. --crop takes both panels.
+// fractions of the display, like --pos); --keys-hover draws its hover outline. The buttons panel (replay, steps, kill
+// line) sits on top of the main panel unless --buttons-pos places its row; --buttons-hover outlines it. --crop takes
+// all three panels.
 //
 // The CSV rows go through the same steps as hud_state.cpp's PublishPanel (history, shot tracker, seeks), at the wall
 // time they were logged (ticks / 64 / timescale), so the panel sees the same sequence of frames it would in game.
@@ -169,6 +179,12 @@ struct Publisher {
     int badShotCount = 0;
     bool hasPunch = false;  // --punch
     HudShotGame punch;
+    // --steps kills, --kill-line, --victim-view: the kill steps and a kill landed on (hud_kills.h).
+    bool isKillSteps = false;
+    bool hasKillLine = false;
+    std::string killLine[4];  // left, killer, victim, right
+    bool isVictimView = false;
+    HudKillSheetState killSheet = HudKillSheetState::Unavailable;  // --kill-sheet
     HudPanelFrame frame;
     HudShotTracker tracker;
     HudFirstShotTally tally;  // the spectated player's shots only: the log has no one else's
@@ -206,6 +222,14 @@ struct Publisher {
         frame.badShotCount = badShotCount;
         frame.hasPreviousBadShot = badShotPosition > 1 || (badShotPosition == 1 && badShotCount > 0);
         frame.hasNextBadShot = badShotPosition < badShotCount;
+        frame.isKillSteps = isKillSteps;
+        frame.hasKillLine = hasKillLine;
+        frame.isVictimView = isVictimView;
+        frame.killSheet = killSheet;
+        snprintf(frame.killLineLeft, sizeof(frame.killLineLeft), "%s", killLine[0].c_str());
+        snprintf(frame.killKiller, sizeof(frame.killKiller), "%s", killLine[1].c_str());
+        snprintf(frame.killVictim, sizeof(frame.killVictim), "%s", killLine[2].c_str());
+        snprintf(frame.killLineRight, sizeof(frame.killLineRight), "%s", killLine[3].c_str());
         if (!row.hasPlayer) {
             frame.history.Clear();
             tracker.Clear();
@@ -444,6 +468,14 @@ int main(int argc, char** argv) {
     int badShotPosition = 0, badShotCount = 0;
     bool hasPunchGame = false;
     HudShotGame punchGame;
+    bool isKillSteps = false;
+    bool hasKillLine = false;
+    std::string killLine[4];
+    bool isVictimView = false;
+    bool isButtonsPlaced = false;
+    bool isButtonsHovered = false;
+    float buttonsFractionX = 0.98f, buttonsFractionY = 0.3f;
+    HudKillSheetState killSheet = HudKillSheetState::Unavailable;
 
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
@@ -489,16 +521,61 @@ int main(int argc, char** argv) {
             sscanf_s(next().c_str(), "%f,%f", &keysFractionX, &keysFractionY);
         } else if (arg == "--keys-hover")
             isKeysHovered = true;
-        else if (arg == "--cursor") {
+        else if (arg == "--buttons-pos") {
+            isButtonsPlaced = true;
+            sscanf_s(next().c_str(), "%f,%f", &buttonsFractionX, &buttonsFractionY);
+        } else if (arg == "--buttons-hover")
+            isButtonsHovered = true;
+        else if (arg == "--kill-sheet") {
+            std::string value = next();
+            killSheet = value == "ready"     ? HudKillSheetState::Ready
+                        : value == "writing" ? HudKillSheetState::Writing
+                        : value == "written" ? HudKillSheetState::Written
+                        : value == "appdata" ? HudKillSheetState::WrittenToAppData
+                        : value == "there"   ? HudKillSheetState::AlreadyThere
+                        : value == "failed"  ? HudKillSheetState::Failed
+                                             : HudKillSheetState::Unavailable;
+        } else if (arg == "--cursor") {
             isMouseUsable = true;
             sscanf_s(next().c_str(), "%f,%f", &cursorX, &cursorY);
         } else if (arg == "--active") {
             std::string name = next();
-            for (HudControl control : {HudControl::ReplayBack, HudControl::ReplayForward, HudControl::LanesToggle,
-                                       HudControl::GraphResize, HudControl::PreviousBadShot, HudControl::NextBadShot}) {
-                if (name == HudControlName(control)) activeControl = control;
+            for (int control = 1; control <= (int)HudControl::MenuShotDetails; control++) {
+                if (name == HudControlName((HudControl)control)) activeControl = (HudControl)control;
             }
-        } else if (arg == "--bad-shots") {
+        } else if (arg == "--steps") {
+            isKillSteps = next() == "kills";
+            HudSetStepMode(isKillSteps ? HudStepMode::Kills : HudStepMode::BadShots);
+        } else if (arg == "--kill-line") {
+            // "R14  1:37|b1t|YEKINDAR|M4A4 . HS": " . " stands for the separator dot, which a console's code page
+            // can't always pass.
+            std::string value = next();
+            for (int part = 0; part < 4; part++) {
+                size_t bar = value.find('|');
+                killLine[part] = value.substr(0, bar);
+                value = bar == std::string::npos ? "" : value.substr(bar + 1);
+                for (size_t at = killLine[part].find(" . "); at != std::string::npos;
+                     at = killLine[part].find(" . ", at)) {
+                    killLine[part].replace(at, 3, " \xC2\xB7 ");
+                }
+            }
+            hasKillLine = true;
+        } else if (arg == "--victim-view")
+            isVictimView = true;
+        else if (arg == "--menu") {
+            isMouseUsable = true;
+            HudSetMenuOpen(true);
+        } else if (arg == "--replay-buttons")
+            HudSetReplayButtonsVisible(next() != "off");
+        else if (arg == "--hit-marks")
+            HudSetHitMarksVisible(next() != "off");
+        else if (arg == "--punch-line")
+            HudSetPunchVisible(next() != "off");
+        else if (arg == "--shot-details")
+            HudSetShotDetailsVisible(next() != "off");
+        else if (arg == "--kills-of-player")
+            HudSetKillsOfPlayerOnly(next() == "on");
+        else if (arg == "--bad-shots") {
             std::string value = next();
             if (value == "waiting") {
                 badShotState = HudBadShotState::NotReady;
@@ -563,6 +640,7 @@ int main(int argc, char** argv) {
 
     HudPanelLayout layout = {};
     HudKeysPanelLayout keysLayout = {};
+    HudButtonsPanelLayout buttonsLayout = {};
     auto renderFrame = [&](float dt) {
         io.DeltaTime = dt > 0.f ? dt : 1.f / 60.f;
         ImGui_ImplDX11_NewFrame();
@@ -577,8 +655,17 @@ int main(int argc, char** argv) {
         style.cursorY = cursorY;
         style.activeControl = activeControl;
         layout = DrawHudPanel(style, io.DisplaySize);
+        HudButtonsPanelStyle buttonsStyle = {
+            buttonsFractionX, buttonsFractionY, !isButtonsPlaced, isButtonsHovered, 0.63f, scale};
+        buttonsStyle.isMouseUsable = isMouseUsable;
+        buttonsStyle.hasCursor = cursorX >= 0.f;
+        buttonsStyle.cursorX = cursorX;
+        buttonsStyle.cursorY = cursorY;
+        buttonsStyle.activeControl = activeControl;
+        buttonsLayout = DrawHudButtonsPanel(buttonsStyle, layout, io.DisplaySize);
         HudKeysPanelStyle keysStyle = {keysFractionX, keysFractionY, !isKeysPlaced, isKeysHovered, scale};
         keysLayout = DrawHudKeysPanel(keysStyle, layout, io.DisplaySize);
+        DrawHudPanelMenu(style, layout);
         ImGui::Render();
         const float clear[4] = {0.09f, 0.10f, 0.12f, 1.f};
         renderer.context->OMSetRenderTargets(1, &renderer.targetView, nullptr);
@@ -589,14 +676,17 @@ int main(int argc, char** argv) {
     };
     auto save = [&](const std::string& path) {
         int margin = 28;
-        // Both panels, when the keys panel is shown.
+        // Every panel shown.
         float x0 = layout.position.x, y0 = layout.position.y;
         float x1 = layout.position.x + layout.size.x, y1 = layout.position.y + layout.size.y;
-        if (keysLayout.size.x > 0.f) {
-            x0 = (std::min)(x0, keysLayout.position.x);
-            y0 = (std::min)(y0, keysLayout.position.y);
-            x1 = (std::max)(x1, keysLayout.position.x + keysLayout.size.x);
-            y1 = (std::max)(y1, keysLayout.position.y + keysLayout.size.y);
+        ImVec2 others[2][2] = {{keysLayout.position, keysLayout.size}, {buttonsLayout.position, buttonsLayout.size}};
+        for (const auto& other : others) {
+            if (other[1].x > 0.f) {
+                x0 = (std::min)(x0, other[0].x);
+                y0 = (std::min)(y0, other[0].y);
+                x1 = (std::max)(x1, other[0].x + other[1].x);
+                y1 = (std::max)(y1, other[0].y + other[1].y);
+            }
         }
         int cropLeft = (std::max)(0, (int)x0 - margin), cropTop = (std::max)(0, (int)y0 - margin);
         int cropRight = (std::min)(width, (int)x1 + margin), cropBottom = (std::min)(height, (int)y1 + margin);
@@ -626,6 +716,13 @@ int main(int argc, char** argv) {
     publisher.badShotCount = badShotCount;
     publisher.hasPunch = hasPunchGame;
     publisher.punch = punchGame;
+    publisher.isKillSteps = isKillSteps;
+    publisher.hasKillLine = hasKillLine;
+    publisher.isVictimView = isVictimView;
+    publisher.killSheet = killSheet;
+    for (int part = 0; part < 4; part++) {
+        publisher.killLine[part] = killLine[part];
+    }
     size_t next = 0;
     double clock = 0.0;
     double step = 1.0 / fps;

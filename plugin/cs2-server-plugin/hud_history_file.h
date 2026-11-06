@@ -17,9 +17,10 @@
 
 // Version 2 added the hit flag (the velocity modifier dropped on the tick, hud_hits.h), version 3 the match flag
 // (isInMatch), version 4 the stance (isCrouched, for the burst rule), version 5 the shot table: the game's own record
-// of every gun shot (HudFileShot), after the records. Older files still read: without hits, every tick in the match,
-// the stance unknown (standing recovery times), the shots by the speed rule only.
-constexpr uint32_t kHudHistoryFileVersion = 5;
+// of every gun shot (HudFileShot), after the records; version 6 the kill table (HudFileKill), after the shots. Older
+// files still read: without hits, every tick in the match, the stance unknown (standing recovery times), the shots by
+// the speed rule only, no kills.
+constexpr uint32_t kHudHistoryFileVersion = 6;
 constexpr uint32_t kHudHistoryFileOldestVersion = 1;
 // Header flags.
 constexpr uint32_t kHudHistoryShotsFromGameEvents = 1u << 0;
@@ -83,6 +84,39 @@ constexpr int kHudHistoryShotEntrySize = 80;
 // Decodes one shot table entry of kHudHistoryShotEntrySize bytes.
 HudFileShot HudDecodeHistoryShot(const uint8_t* bytes);
 
+// Kill entry flags (version 6).
+constexpr uint16_t kHudKillHeadshot = 1u << 0;
+constexpr uint16_t kHudKillWallbang = 1u << 1;  // through a wall or another object
+constexpr uint16_t kHudKillThroughSmoke = 1u << 2;
+constexpr uint16_t kHudKillNoScope = 1u << 3;
+constexpr uint16_t kHudKillAttackerBlind = 1u << 4;
+constexpr uint16_t kHudKillTeamKill = 1u << 5;
+constexpr uint16_t kHudKillInMatch = 1u << 6;  // as HudFileRecord::isInMatch
+constexpr uint16_t kHudKillFlashAssist = 1u << 7;
+constexpr uint16_t kHudKillAfterPlant = 1u << 8;  // the bomb was down: CS2's clock shows the bomb, not the time
+
+// One death as the game reported it (player_death), version 6. tools/history/format.go writes it.
+struct HudFileKill {
+    int tick = 0;          // the file's tick, as the records
+    int killer = -1;       // the player table's row, -1 the world (a fall, the bomb)
+    int victim = 0;        // the player table's row
+    int assister = -1;     // -1 none
+    uint16_t itemDef = 0;  // the killing weapon's, 0 unknown (a grenade's entity is often gone by then)
+    uint16_t flags = 0;
+    int round = 0;  // 1 for the first round; 0 unknown
+    // Seconds since the round's freeze time ended, and the round's length: CS2's clock shows the difference. Negative
+    // when unknown (warmup, freeze time).
+    float roundSeconds = -1.f;
+    float roundTimeSeconds = -1.f;
+    float distance = -1.f;  // units between killer and victim, negative unknown
+    std::string weapon;     // the game's name for it ("AK-47", "HE Grenade", "World")
+};
+
+constexpr int kHudHistoryKillEntrySize = 64;
+
+// Decodes one kill table entry of kHudHistoryKillEntrySize bytes.
+HudFileKill HudDecodeHistoryKill(const uint8_t* bytes);
+
 // Decodes one record of kHudHistoryRecordSize bytes, of a file of this version.
 HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes, uint32_t version = kHudHistoryFileVersion);
 
@@ -125,6 +159,10 @@ class HudHistoryFile {
     // This player's first shot on this file tick, nullptr none; count: how many there are on it.
     const HudFileShot* ShotAt(int player, int tick, int* count = nullptr) const;
 
+    // The kill table (version 6): read whole by Open, by tick. Empty for older files.
+    bool HasKillTable() const { return hasKillTable_; }
+    const std::vector<HudFileKill>& Kills() const { return kills_; }
+
    private:
     struct Player {
         uint64_t steamId = 0;
@@ -145,4 +183,6 @@ class HudHistoryFile {
     std::vector<Player> players_;
     bool hasShotTable_ = false;
     std::vector<HudFileShot> shots_;
+    bool hasKillTable_ = false;
+    std::vector<HudFileKill> kills_;
 };

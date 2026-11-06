@@ -25,7 +25,9 @@
 #include "hud_history_file.h"
 #include "hud_history_store.h"
 #include "hud_hits.h"
+#include "hud_keyboard.h"
 #include "hud_keys.h"
+#include "hud_kills.h"
 #include "hud_memory_probe.h"
 #include "hud_panel.h"
 #include "hud_panel_model.h"
@@ -34,6 +36,7 @@
 #include "hud_shots.h"
 #include "hud_tally.h"
 #include "hud_weapon.h"
+#include "kill_sheet.h"
 #include "log.h"
 #include "memory.h"
 #include "playback_overlay.h"
@@ -1254,6 +1257,16 @@ struct BadShotIndexJob {
     std::atomic<bool> isCancelled{false};
     bool isOk = false;                           // the rest is written before isDone, read after
     std::vector<std::vector<int>> badFileTicks;  // by player row
+    // The kills to step through (hud_kills.h), in file ticks, and what their line needs: the kill table and every
+    // player's Steam ID, controller index (for a bot) and name. Empty for a file without a kill table.
+    bool hasKills = false;
+    std::vector<HudKillStop> killStops;
+    std::vector<HudFileKill> kills;
+    std::vector<uint64_t> playerSteamIds;
+    std::vector<int> playerControllers;
+    std::vector<std::string> playerNames;
+    // The kill sheet (shared/kill_sheet.h), made here and written only when the menu asks for it. Empty without kills.
+    std::string sheetBytes;
     double milliseconds = 0.0;
     std::string error;
 };
@@ -1274,9 +1287,114 @@ static std::chrono::steady_clock::time_point landingStart;
 // The camera follow (below): a jump to someone's shot makes them the player followed.
 static void FollowJumpedPlayer();
 
+// Kill steps (hud_kills.h): the stops ◁ ▷ go through now, as indexes into the job's killStops with their kill ticks in
+// demo ticks; the player whose kills they are with hud_kills_of_player (-1 everyone's), and the offset they were made
+// with.
+static std::vector<int> killStopIndexes;
+static std::vector<int> killTicks;
+static int killTicksRow = -2;
+static int killTicksOffset = 0;
+static size_t killTicksCount = 0;
+// The kill landed on, as an index into the job's killStops (-1 none), its landing in demo ticks, and whose eyes the
+// camera is in. The kill line shows while playback is around it (HudKeepsLandedKill).
+static int landedKill = -1;
+static HudLanding landedKillLanding;
+static bool isVictimView = false;
+// From the kill line's views: 0 the killer's, 1 the victim's, -1 none.
+static std::atomic<int> requestedKillView{-1};
+
 void HudRequestBadShotStep(int direction) { requestedBadShotStep = direction > 0 ? 1 : -1; }
 
 void HudRequestShotReplay(int demoTick) { requestedReplayTick = demoTick; }
+
+void HudRequestKillView(bool isVictim) { requestedKillView = isVictim ? 1 : 0; }
+
+// The kill sheet the menu writes: where the launcher said it goes (HUD_KILL_SHEET, next to the demo; LOCALAPPDATA for
+// the fallback), and the write under way, on a thread of its own so a slow disk never holds up a frame.
+struct KillSheetJob {
+    std::atomic<bool> isDone{false};
+    KillSheetWrite write;  // written before isDone, read after
+};
+static std::shared_ptr<KillSheetJob> killSheetJob;
+static bool hasReadKillSheetPath = false;
+static std::wstring killSheetPath;
+static std::wstring killSheetFallback;
+static std::atomic<bool> requestedKillSheet{false};
+// How the last press went; Ready before the first.
+static HudKillSheetState killSheetState = HudKillSheetState::Ready;
+
+void HudRequestKillSheet() { requestedKillSheet = true; }
+
+// The menu's row for this frame, and a press since the last. isIndexed: the index job is done and went well.
+static void UpdateKillSheet(bool isIndexed) {
+    if (!hasReadKillSheetPath) {
+        hasReadKillSheetPath = true;
+        const wchar_t* path = _wgetenv(L"HUD_KILL_SHEET");
+        const wchar_t* localAppData = _wgetenv(L"LOCALAPPDATA");
+        killSheetPath = path != nullptr ? path : L"";
+        killSheetFallback = localAppData != nullptr && localAppData[0] != L'\0' ? KillSheetFallbackFolder(localAppData)
+                                                                                : std::wstring();
+        if (killSheetPath.empty()) {
+            Log("HUD: no kill sheet path from the launcher: the menu can't write one");
+        }
+    }
+    const BadShotIndexJob* job = badShotJob.get();
+    bool canWrite = !killSheetPath.empty() && isIndexed && job->hasKills && !job->sheetBytes.empty();
+
+    if (killSheetJob != nullptr && killSheetJob->isDone) {
+        const KillSheetWrite& write = killSheetJob->write;
+        std::string where = KillSheetUtf8(write.path);
+        size_t kills = job != nullptr ? job->killStops.size() : 0;
+        switch (write.result) {
+            case KillSheetResult::Written:
+                killSheetState = HudKillSheetState::Written;
+                Log("HUD: kill sheet written: %s (%zu kills)", where.c_str(), kills);
+                break;
+            case KillSheetResult::WrittenToFallback:
+                killSheetState = HudKillSheetState::WrittenToAppData;
+                Log("HUD: kill sheet written: %s (%zu kills; the demo's folder can't be written)", where.c_str(),
+                    kills);
+                break;
+            case KillSheetResult::AlreadyThere:
+                killSheetState = HudKillSheetState::AlreadyThere;
+                Log("HUD: kill sheet already there, kept as it is: %s", where.c_str());
+                break;
+            default:
+                killSheetState = HudKillSheetState::Failed;
+                Log("HUD: kill sheet not written: %s", write.error.c_str());
+                break;
+        }
+        killSheetJob = nullptr;
+    }
+
+    if (requestedKillSheet.exchange(false)) {
+        if (!canWrite) {
+            Log("HUD: no kill sheet to write (%s)", killSheetPath.empty() ? "no path from the launcher"
+                                                    : !isIndexed          ? "the demo isn't indexed yet"
+                                                                          : "the history file has no kills");
+        } else if (killSheetJob == nullptr) {
+            auto write = std::make_shared<KillSheetJob>();
+            killSheetJob = write;
+            std::shared_ptr<BadShotIndexJob> index = badShotJob;
+            std::wstring path = killSheetPath;
+            std::wstring fallback = killSheetFallback;
+            std::thread([write, index, path, fallback]() {
+                try {
+                    write->write = WriteKillSheetFile(path, fallback, index->sheetBytes);
+                } catch (const std::exception& exception) {
+                    write->write.result = KillSheetResult::Failed;
+                    write->write.error = exception.what();
+                }
+                write->isDone = true;
+            }).detach();
+            Log("HUD: writing the kill sheet: %s", KillSheetUtf8(path).c_str());
+        }
+    }
+
+    panelFrame.killSheet = !canWrite                 ? HudKillSheetState::Unavailable
+                           : killSheetJob != nullptr ? HudKillSheetState::Writing
+                                                     : killSheetState;
+}
 
 static void StartBadShotIndex(const std::string& path) {
     auto job = std::make_shared<BadShotIndexJob>();
@@ -1292,8 +1410,10 @@ static void StartBadShotIndex(const std::string& path) {
             } else {
                 job->badFileTicks.resize((size_t)file.PlayerCount());
                 bool isOk = true;
-                std::vector<HudIndexedBurst> bursts;
+                // Every player's, kept for the kill sheet's verdicts.
+                std::vector<std::vector<HudIndexedBurst>> allBursts((size_t)file.PlayerCount());
                 for (int player = 0; player < file.PlayerCount() && !job->isCancelled; player++) {
+                    std::vector<HudIndexedBurst>& bursts = allBursts[(size_t)player];
                     if (!HudIndexBursts(file, player, &bursts)) {
                         job->error = "can't be read";
                         isOk = false;
@@ -1305,6 +1425,19 @@ static void StartBadShotIndex(const std::string& path) {
                             job->badFileTicks[(size_t)player].push_back(burst.fileTick);
                         }
                     }
+                }
+                // The kills: where each fight started, from the killers' shots.
+                std::vector<std::vector<int>> shotTicks;
+                if (isOk && file.HasKillTable() && HudPlayerShotTicks(file, &shotTicks)) {
+                    job->killStops = HudKillStops(file, shotTicks);
+                    job->kills = file.Kills();
+                    for (int player = 0; player < file.PlayerCount(); player++) {
+                        job->playerSteamIds.push_back(file.PlayerSteamId(player));
+                        job->playerControllers.push_back(file.PlayerControllerIndex(player));
+                        job->playerNames.push_back(file.PlayerName(player));
+                    }
+                    job->hasKills = true;
+                    job->sheetBytes = XlsxWorkbook(KillSheetFor(file, HudReviewKills(file, job->killStops, allBursts)));
                 }
                 job->isOk = isOk && !job->isCancelled;
             }
@@ -1329,6 +1462,8 @@ static void LandOnShot(int shotTick, int tick) {
     }
     QueueEngineCommand("demo_resume");
     landedShotTick = shotTick;
+    landedKill = -1;  // a click on a shot leaves the kill landed on
+    isVictimView = false;
     landingStart = std::chrono::steady_clock::now();
     Log("HUD: landing on the shot at tick %d: playing from tick %d%s, pausing at tick %d", shotTick, target.seekTick,
         isFast ? " at 1x" : "", target.pauseTick);
@@ -1357,8 +1492,142 @@ static void UpdateLanding(int tick) {
     }
 }
 
+// The camera follow (below): a jump to a kill follows the killer, or the victim in their eyes.
+static void FollowKillPlayer(uint64_t player);
+
+// Plays the kill's fight from its landing (hud_kills.h), at 1x at most, with the camera on the killer or the victim,
+// and pauses after the kill (UpdateLanding). offset: file tick = demo tick + offset.
+static void LandOnKill(int stopIndex, bool isVictim, int tick, int offset) {
+    const BadShotIndexJob& job = *badShotJob;
+    const HudKillStop& stop = job.killStops[(size_t)stopIndex];
+    HudLanding target;
+    target.seekTick = stop.landing.seekTick - offset > 0 ? stop.landing.seekTick - offset : 0;
+    target.pauseTick = stop.landing.pauseTick - offset;
+    int killTick = stop.killTick - offset;
+    landing.Start(target, killTick, tick);
+    int player = isVictim ? stop.victim : stop.killer;
+    bool isKnown = player >= 0 && player < (int)job.playerSteamIds.size();
+    uint64_t steamId = isKnown ? job.playerSteamIds[(size_t)player] : 0;
+    int controller = isKnown ? job.playerControllers[(size_t)player] : 0;
+    // The seek puts the camera on them once it lands (a bot, without a Steam ID, through the follow only).
+    QueueSeek(target.seekTick, steamId);
+    bool isFast = snapshot.timeScale > 1.f;
+    if (isFast) {
+        QueueEngineCommand("demo_timescale 1");
+    }
+    QueueEngineCommand("demo_resume");
+    landedShotTick = -1;
+    landedKill = stopIndex;
+    landedKillLanding = target;
+    isVictimView = isVictim;
+    landingStart = std::chrono::steady_clock::now();
+    auto name = [&](int row) {
+        return row >= 0 && row < (int)job.playerNames.size() ? job.playerNames[(size_t)row].c_str() : "?";
+    };
+    Log("HUD: landing on kill %d at tick %d (%s > %s): playing from tick %d%s in the %s's eyes, pausing at tick %d",
+        stop.number, killTick, name(stop.killer), name(stop.victim), target.seekTick, isFast ? " at 1x" : "",
+        isVictim ? "victim" : "killer", target.pauseTick);
+    if (isKnown) {
+        FollowKillPlayer(PlayerKey(steamId, controller));
+    }
+}
+
+// The kill steps' counter, the ◁ ▷ requests and the kill line, for this frame. isReady: the file is indexed and lined
+// up with the demo (offset: file tick = demo tick + offset).
+static void UpdateKillSteps(int tick, bool isReady, int offset) {
+    const BadShotIndexJob* job = badShotJob.get();
+    bool hasKills = isReady && job != nullptr && job->hasKills;
+    if (landedKill >= 0 && (!hasKills || !HudKeepsLandedKill(landedKillLanding, tick, landing.IsActive()) ||
+                            landedKill >= (int)job->killStops.size())) {
+        landedKill = -1;
+        isVictimView = false;
+    }
+
+    if (hasKills) {
+        // hud_kills_of_player: the player on screen's kills; while on one of them, still theirs in the victim's eyes.
+        int row = -1;
+        if (HudAreKillsOfPlayerOnly()) {
+            row = landedKill >= 0 ? job->killStops[(size_t)landedKill].killer
+                                  : historyFile.FindPlayer(snapshot.steamId, snapshot.controllerIndex);
+        }
+        if (row != killTicksRow || offset != killTicksOffset || killTicksCount != job->killStops.size()) {
+            killStopIndexes.clear();
+            killTicks.clear();
+            for (size_t i = 0; i < job->killStops.size(); i++) {
+                const HudKillStop& stop = job->killStops[i];
+                if (row < 0 || stop.killer == row) {
+                    killStopIndexes.push_back((int)i);
+                    killTicks.push_back(stop.killTick - offset);
+                }
+            }
+            killTicksRow = row;
+            killTicksOffset = offset;
+            killTicksCount = job->killStops.size();
+        }
+    }
+    int landedPosition = -1;
+    for (size_t i = 0; i < killStopIndexes.size() && landedKill >= 0; i++) {
+        if (killStopIndexes[i] == landedKill) {
+            landedPosition = (int)i;
+        }
+    }
+    if (hasKills) {
+        panelFrame.badShotState = HudBadShotState::Ready;
+        panelFrame.badShotCount = (int)killTicks.size();
+        panelFrame.badShotPosition = HudKillPosition(killTicks, tick, landedPosition);
+        panelFrame.hasPreviousBadShot = HudPreviousKill(killTicks, tick, landedPosition) >= 0;
+        panelFrame.hasNextBadShot = HudNextKill(killTicks, tick, landedPosition) >= 0;
+    }
+
+    int step = requestedBadShotStep.exchange(0);
+    if (step != 0) {
+        int target = !hasKills  ? -1
+                     : step > 0 ? HudNextKill(killTicks, tick, landedPosition)
+                                : HudPreviousKill(killTicks, tick, landedPosition);
+        if (target >= 0) {
+            LandOnKill(killStopIndexes[(size_t)target], false, tick, offset);
+        } else {
+            Log("HUD: no %s kill to go to (%s)", step > 0 ? "next" : "previous",
+                hasKills  ? "none that way"
+                : isReady ? "the history file has no kills"
+                          : "not indexed or lined up yet");
+        }
+    }
+    int view = requestedKillView.exchange(-1);
+    if (view >= 0) {
+        if (hasKills && landedKill >= 0) {
+            LandOnKill(landedKill, view == 1, tick, offset);
+        } else {
+            Log("HUD: %s view pressed with no kill landed on", view == 1 ? "victim" : "killer");
+        }
+    }
+
+    if (hasKills && landedKill >= 0) {
+        const HudKillStop& stop = job->killStops[(size_t)landedKill];
+        const HudFileKill& kill = job->kills[(size_t)stop.index];
+        char clock[16];
+        HudFormatRoundClock(kill, clock, sizeof(clock));
+        snprintf(panelFrame.killLineLeft, sizeof(panelFrame.killLineLeft), "R%d%s%s", kill.round,
+                 clock[0] != '\0' ? " " : "", clock);
+        auto name = [&](int row) {
+            return row >= 0 && row < (int)job->playerNames.size() ? job->playerNames[(size_t)row].c_str() : "?";
+        };
+        snprintf(panelFrame.killKiller, sizeof(panelFrame.killKiller), "%s", name(stop.killer));
+        snprintf(panelFrame.killVictim, sizeof(panelFrame.killVictim), "%s", name(stop.victim));
+        std::string notes = HudKillNotes(kill);
+        snprintf(panelFrame.killLineRight, sizeof(panelFrame.killLineRight), "%s%s%s", HudKillWeaponName(kill).c_str(),
+                 notes.empty() ? "" : " \xC2\xB7 ", notes.c_str());
+        panelFrame.hasKillLine = true;
+        panelFrame.isVictimView = isVictimView;
+    }
+}
+
 // The counter and the ◁ ▷ buttons' state for this frame, and what the mouse asked for since the last.
 static void UpdateBadShots(int tick) {
+    bool isKills = HudGetStepMode() == HudStepMode::Kills;
+    panelFrame.isKillSteps = isKills;
+    panelFrame.hasKillLine = false;
+    panelFrame.isVictimView = false;
     panelFrame.badShotState = historyFilePath.empty() ? HudBadShotState::NoFile : HudBadShotState::NotReady;
     panelFrame.badShotCount = 0;
     panelFrame.badShotPosition = 0;
@@ -1378,10 +1647,17 @@ static void UpdateBadShots(int tick) {
         if (isIndexed) {
             Log("HUD: bad shots indexed in %.0f ms: %zu in the file's %zu players", badShotJob->milliseconds, total,
                 badShotJob->badFileTicks.size());
+            if (badShotJob->hasKills) {
+                Log("HUD: kills indexed: %zu to step through", badShotJob->killStops.size());
+            } else {
+                Log("HUD: kills not indexed: the history file has no kill table");
+            }
         } else {
             Log("HUD: bad shots not indexed: %s", badShotJob->error.c_str());
         }
     }
+
+    UpdateKillSheet(isIndexed);
 
     // The shot landed on stays the counter's while playback is around it.
     if (!HudKeepsLandedShot(landedShotTick, tick, landing.IsActive())) {
@@ -1391,7 +1667,15 @@ static void UpdateBadShots(int tick) {
     int offset = 0;
     int lead = 0;
     bool isReady = isIndexed && snapshot.isValid && HistoryFileOffset(tick, &offset, &lead);
-    if (isReady) {
+    if (isKills) {
+        UpdateKillSteps(tick, isReady, offset);
+    } else {
+        // Stepping through bad shots again: a kill landed on isn't the counter's any more.
+        landedKill = -1;
+        isVictimView = false;
+        requestedKillView = -1;
+    }
+    if (isReady && !isKills) {
         int row = historyFile.FindPlayer(snapshot.steamId, snapshot.controllerIndex);
         if (row != badShotTicksRow || offset != badShotTicksOffset) {
             badShotTicks.clear();
@@ -1410,7 +1694,7 @@ static void UpdateBadShots(int tick) {
         panelFrame.hasNextBadShot = HudNextBadShot(badShotTicks, tick, landedShotTick) >= 0;
     }
 
-    int step = requestedBadShotStep.exchange(0);
+    int step = isKills ? 0 : requestedBadShotStep.exchange(0);
     if (step != 0) {
         int target = !isReady   ? -1
                      : step > 0 ? HudNextBadShot(badShotTicks, tick, landedShotTick)
@@ -1438,6 +1722,12 @@ static HudFollow follow;
 static void FollowJumpedPlayer() {
     if (snapshot.isValid && follow.Choose(PlayerKey(snapshot.steamId, snapshot.controllerIndex))) {
         Log("HUD: follow: now player %llu: a jump to their shot", (unsigned long long)follow.Target());
+    }
+}
+
+static void FollowKillPlayer(uint64_t player) {
+    if (follow.Choose(player)) {
+        Log("HUD: follow: now player %llu: a jump to their kill", (unsigned long long)follow.Target());
     }
 }
 static bool isFollowTargetSeen = false;
@@ -2882,6 +3172,10 @@ static void UpdateHud() {
             landedShotTick = -1;
             landing.Stop();
             badShotTicksRow = -1;
+            landedKill = -1;
+            isVictimView = false;
+            killTicksRow = -2;
+            killTicksCount = 0;
             HudKeysReset();
             HudCsvOnDemoStopped();
         }

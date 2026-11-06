@@ -32,7 +32,7 @@ Right edge of the screen, styled like CS2's HUD. Drag to move.
 | 4 | Graph | The last 2 s (up to 10 s) of speed against the limit, with shots, hits and lanes for W, A, S, D, walk and duck. |
 | 5 | Keys panel | Keys and mouse buttons held now. Docked under the panel until dragged. |
 
-**Controls** show only while the mouse cursor does, so recordings leave them out: **back/forward 2 s** (jump and keep playing, at 1x if faster), **◁ 4/17 ▷** (jump to the previous or next moving or airborne first shot of the player on screen, in the whole demo: plays the 1.5 s before at 1x and pauses 0.5 s after), **KEYS** (fold the lanes), and the grip on the left edge (stretch the graph to 10 s). Point at a shot on the graph to see its burst in the shot row; click it to replay it. Settings (`hud-launcher --settings`) and console commands: [guide](docs/how-to-use.md#adjust-the-panel).
+**Controls** show only while the mouse cursor does, so recordings leave them out: **back/forward 2 s** (jump and keep playing, at 1x if faster), **◁ 4/17 ▷** (jump to the previous or next moving or airborne first shot of the player on screen, in the whole demo: plays the 1.5 s before at 1x and pauses 0.5 s after), **KEYS** (fold the lanes), and the grip on the left edge (stretch the graph to 10 s). The 2 s buttons and ◁ ▷ sit in a strip on top of the panel that can be dragged anywhere. Point at a shot on the graph to see its burst in the shot row; click it to replay it. The menu (**≡**) switches ◁ ▷ to every kill in the demo, writes a spreadsheet of them, and turns parts of the panel off ([review every kill](docs/how-to-use.md#review-every-kill)). Settings (`hud-launcher --settings`) and console commands: [guide](docs/how-to-use.md#adjust-the-panel).
 
 ### Details
 

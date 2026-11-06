@@ -51,6 +51,7 @@ Local files it writes:
 
 - `%LOCALAPPDATA%\cs-demo-ui\sessions\`: a journal while a session runs, deleted afterwards.
 - `%LOCALAPPDATA%\cs-demo-ui\history\`: what `hud-history.exe` read from the five newest demos, up to about 60 MB each, for the graph after a seek.
+- `<demo>.kills.xlsx` next to the demo (or in `%LOCALAPPDATA%\cs-demo-ui\sheets\`): the kill sheet, one row per kill, written by `server.dll` when the panel's menu asks for it, or by `hud-launcher --sheet`; never over an existing one.
 - `game\csgo\cs_demo_ui\`: the plugin, removed when CS2 closes.
 - `Videos\cs-demo-ui\`, or the `recordings` folder in `hud-launcher.ini`: `startmovie` recordings. CS2 writes them into the plugin folder; the launcher moves them here before removing it.
 - `game\bin\win64\csdm.log`: the plugin's log.

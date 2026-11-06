@@ -1,5 +1,6 @@
 #include "hud_panel.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -22,12 +23,13 @@
 //      burst and age)
 //   5. Which keys are down? (the keys panel, apart from the rest: W; A S D; WALK DUCK JUMP; the mouse buttons)
 // Green, amber and red mean the accuracy state and nothing else. Nothing moves on its own: every mark is the demo's
-// value for the tick on screen. While the cursor is out, the panel adds its controls: replay or skip 2 s (top left),
-// show or hide the key lanes (KEYS, left of the graph), and a grip on the left edge that stretches the graph to show
-// up to 10 s. The first-shot count the panel used to end with left it in the tester's changelog v1 (5 Nov 2026); the
-// logs still count first shots. The UX pass (5 Nov 2026) added ◁ 4/17 ▷ next to the replay buttons, to step through
-// the followed player's bad shots in the whole demo (hud_shot_index.h); pointing at a shot on the graph shows its burst
-// in the shot row, and a click plays into it.
+// value for the tick on screen. While the cursor is out, the panel adds its controls: show or hide the key lanes (KEYS,
+// left of the graph), a grip on the left edge that stretches the graph to show up to 10 s, and the menu (≡). The first-
+// shot count the panel used to end with left it in the tester's changelog v1 (5 Nov 2026); the logs still count first
+// shots. The UX pass (5 Nov 2026) added ◁ 4/17 ▷ next to the replay buttons, to step through the followed player's bad
+// shots in the whole demo (hud_shot_index.h); pointing at a shot on the graph shows its burst in the shot row, and a
+// click plays into it. Kill review (6 Nov 2026): the replay buttons and the steps are a panel of their own, the buttons
+// panel, which sits on top of this one until it's moved.
 
 // InputBitMask_t values, as in ui/buttons_panel.cpp.
 constexpr uint64_t BUTTON_ATTACK = 0x1;
@@ -55,6 +57,13 @@ static HudPanelFrame& drawnFrame = *new HudPanelFrame();
 static std::atomic<bool> isKeyboardVisible{true};
 static std::atomic<bool> isKeyLanesVisible{true};
 static std::atomic<float> graphSeconds{kHudGraphMinSeconds};
+static std::atomic<int> stepMode{(int)HudStepMode::BadShots};
+static std::atomic<bool> areKillsOfPlayerOnly{false};
+static std::atomic<bool> areReplayButtonsVisible{true};
+static std::atomic<bool> areHitMarksVisible{true};
+static std::atomic<bool> isPunchVisible{true};
+static std::atomic<bool> areShotDetailsVisible{true};
+static std::atomic<bool> isMenuOpen{false};
 
 static double costTotalMicroseconds = 0.0;
 static double costMaxMicroseconds = 0.0;
@@ -77,6 +86,34 @@ void HudSetKeyLanesVisible(bool isVisible) { isKeyLanesVisible = isVisible; }
 float HudGraphSeconds() { return graphSeconds; }
 
 void HudSetGraphSeconds(float seconds) { graphSeconds = HudClampGraphSeconds(seconds); }
+
+HudStepMode HudGetStepMode() { return (HudStepMode)stepMode.load(); }
+
+void HudSetStepMode(HudStepMode mode) { stepMode = (int)mode; }
+
+bool HudAreKillsOfPlayerOnly() { return areKillsOfPlayerOnly; }
+
+void HudSetKillsOfPlayerOnly(bool isOnly) { areKillsOfPlayerOnly = isOnly; }
+
+bool HudAreReplayButtonsVisible() { return areReplayButtonsVisible; }
+
+void HudSetReplayButtonsVisible(bool isVisible) { areReplayButtonsVisible = isVisible; }
+
+bool HudAreHitMarksVisible() { return areHitMarksVisible; }
+
+void HudSetHitMarksVisible(bool isVisible) { areHitMarksVisible = isVisible; }
+
+bool HudIsPunchVisible() { return isPunchVisible; }
+
+void HudSetPunchVisible(bool isVisible) { isPunchVisible = isVisible; }
+
+bool HudAreShotDetailsVisible() { return areShotDetailsVisible; }
+
+void HudSetShotDetailsVisible(bool isVisible) { areShotDetailsVisible = isVisible; }
+
+bool HudIsMenuOpen() { return isMenuOpen; }
+
+void HudSetMenuOpen(bool isOpen) { isMenuOpen = isOpen; }
 
 // --- Colors -----------------------------------------------------------------------------------------------------
 
@@ -352,6 +389,15 @@ struct Geometry {
     float Y(float y) const { return origin.y + y * s; }
 };
 
+// The buttons panel's, from its row's top left: the kill line is above it, at negative y.
+struct ButtonsGeometry {
+    ImVec2 origin;
+    float s;
+    HudButtonsPanelGeometry p;
+    float X(float x) const { return origin.x + x * s; }
+    float Y(float y) const { return origin.y + y * s; }
+};
+
 // The speed bar's top, 1080p units: the readout above it doesn't move with the graph's length.
 constexpr float kBarTop = 82.f;
 // The punch strip's height at the shot row's bottom edge, 1080p units: 3 was a hairline in a 720p window.
@@ -397,16 +443,17 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
     char header[224];
     snprintf(header, sizeof(header), "%s%s%s", weapon, weapon[0] != '\0' && rest[0] != '\0' ? "  \xC2\xB7  " : "",
              rest);
-    // Beside the controls while they're shown (HudFitHeader).
+    // Left of the menu's ≡ while the controls are shown (HudFitHeader); the other buttons are a panel of their own.
     TextStyle headerStyle = {HudSemiBoldFont(), 13.f * s, 0.5f * s, true};
-    float room = g.X(g.p.right) - g.X(areControlsShown ? g.p.headerLeft : 0.f);
+    float headerRight = areControlsShown ? g.p.headerRight : g.p.right;
+    float room = g.X(headerRight) - g.X(0.f);
     float fullWidth = TextWidth(headerStyle.font, headerStyle.size, header, headerStyle.tracking);
     bool canDropWeapon = weapon[0] != '\0' && rest[0] != '\0';
     float restWidth = canDropWeapon ? TextWidth(headerStyle.font, headerStyle.size, rest, headerStyle.tracking) : 0.f;
     HudHeaderFit fit = HudFitHeader(fullWidth, restWidth, room);
     headerStyle.size *= fit.scale;
     headerStyle.tracking *= fit.scale;
-    DrawLabel(drawList, headerStyle, g.X(g.p.right), g.Y(14.f), Col(kInk, kMuted), fit.hasWeapon ? header : rest,
+    DrawLabel(drawList, headerStyle, g.X(headerRight), g.Y(14.f), Col(kInk, kMuted), fit.hasWeapon ? header : rest,
               Align::Right, s);
     if (state == LiveState::NoPlayer) {
         return;
@@ -703,13 +750,15 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     ImVec2 points[kHudHistoryTicks];
     int pointCount = 0;
     ImU32 runColor = 0;
+    // The menu can turn the hit marks off (hud_hit_marks): the drop is drawn like the rest of the curve then.
+    bool showsHits = areHitMarksVisible;
     for (int age = window - 1; age >= 0; age--) {
         const HudHistorySample* sample = drawnAt(newest - age);
         if (sample == nullptr) {
             continue;
         }
         ImU32 color = Col(kInk);
-        if (sample->isHit) {
+        if (sample->isHit && showsHits) {
             // The drop into a hit's tick: the hit cut the speed, the player didn't stop (hud_hits.h).
             color = Col(kHudHitColor);
         } else if (sample->hasZone && sample->isOnGround < 0) {
@@ -738,7 +787,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
 
     // Hits: an impact mark on the drop itself, halfway down the cut (at the point when standing still, nothing cut),
     // clear of the shot gap's label along the graph's top.
-    for (int age = window - 1; age >= 0; age--) {
+    for (int age = window - 1; age >= 0 && showsHits; age--) {
         const HudHistorySample* sample = drawnAt(newest - age);
         if (sample == nullptr || !sample->isHit) {
             continue;
@@ -888,8 +937,8 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         TextStyle detailsStyle = {HudSemiBoldFont(), 12.5f * s, 0.3f * s, true};
         float detailsRight = right;
         // Rule P (hud_game_shot.h): the hit punch moved the bullet out of the gun's spread cone. Last on the line, in
-        // the hit's pink, as "tagged".
-        if (shot.isPunched) {
+        // the hit's pink, as "tagged". The menu can turn it off (hud_punch).
+        if (shot.isPunched && isPunchVisible) {
             char punched[64];
             int length = snprintf(punched, sizeof(punched), "  \xC2\xB7  punched %.1f\xC2\xB0", shot.punchDegrees);
             // How much longer the player had to wait for the punch to stop costing the shot. Tester, 6 Nov 2026: "how
@@ -906,8 +955,11 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
                                       Align::Right, s);
             DrawPunchStrip(drawList, g, shot, alpha);
         }
-        DrawLabel(drawList, detailsStyle, detailsRight, top + 34.f * s, Col(kInk, kMuted * alpha), details,
-                  Align::Right, s);
+        // The details line can be turned off from the menu (hud_shot_details); a punch keeps its place at the right.
+        if (areShotDetailsVisible) {
+            DrawLabel(drawList, detailsStyle, detailsRight, top + 34.f * s, Col(kInk, kMuted * alpha), details,
+                      Align::Right, s);
+        }
     } else if (frame.showsThreshold || frame.areShotsOff) {
         // Shots that can't be read (hud_fields.h) aren't "not yet".
         DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 0.3f * s, true}, g.X(g.p.right), top + 17.f * s,
@@ -1040,14 +1092,14 @@ static void DrawControlBox(ImDrawList* drawList, ImVec2 a, ImVec2 b, bool isHove
 }
 
 // ◁ 4/17 ▷: step to the previous or next bad shot (hud_shot_index.h). Dim until the history file is indexed and lined
-// up with the demo, and a button with no shot that way; not drawn without a history file.
-static void DrawBadShotControls(ImDrawList* drawList, const HudPanelFrame& frame, const HudPanelStyle& style,
-                                const Geometry& g, HudControl hovered) {
-    if (frame.badShotState == HudBadShotState::NoFile || !frame.hasPlayer) {
+// up with the demo, and a button with no shot that way; not drawn without a history file (the layout leaves them out).
+static void DrawBadShotControls(ImDrawList* drawList, const HudPanelFrame& frame, const HudButtonsPanelStyle& style,
+                                const ButtonsGeometry& g, HudControl hovered) {
+    if (g.p.previousBadShot.IsEmpty()) {
         return;
     }
     float s = g.s;
-    const HudPanelGeometry& p = g.p;
+    const HudButtonsPanelGeometry& p = g.p;
     bool isReady = frame.badShotState == HudBadShotState::Ready;
     for (int i = 0; i < 2; i++) {
         bool isPrevious = i == 0;
@@ -1067,7 +1119,8 @@ static void DrawBadShotControls(ImDrawList* drawList, const HudPanelFrame& frame
         ImVec2 bottom = ImVec2(isPrevious ? c.x + w : c.x - w, c.y + h);
         drawList->AddTriangle(tip, top, bottom, ink, 1.5f * s);
     }
-    // The counter: which bad shot this is, of how many the followed player fired in the whole demo.
+    // The counter: which bad shot this is, of how many the followed player fired in the whole demo; or which kill, of
+    // how many in the match, after a small KILL like the KEYS label.
     char counter[24];
     if (isReady) {
         snprintf(counter, sizeof(counter), "%d/%d", frame.badShotPosition, frame.badShotCount);
@@ -1076,27 +1129,231 @@ static void DrawBadShotControls(ImDrawList* drawList, const HudPanelFrame& frame
     }
     TextStyle text = {HudSemiBoldFont(), 12.5f * s, 0.3f * s, true};
     float middleY = g.Y((p.badShotCounter.y0 + p.badShotCounter.y1) * 0.5f);
-    DrawLabel(drawList, text, g.X((p.badShotCounter.x0 + p.badShotCounter.x1) * 0.5f),
-              CapCenteredBaseline(text, middleY), Col(kInk, isReady ? kMuted : kFaint), counter, Align::Center, s);
+    ImU32 ink = Col(kInk, isReady ? kMuted : kFaint);
+    float centerX = g.X((p.badShotCounter.x0 + p.badShotCounter.x1) * 0.5f);
+    if (frame.isKillSteps) {
+        TextStyle label = {HudBoldFont(), 9.f * s, 0.6f * s, true};
+        float labelWidth = TextWidth(label.font, label.size, "KILL", label.tracking);
+        float counterWidth = TextWidth(text.font, text.size, counter, text.tracking);
+        float left = centerX - (labelWidth + 4.f * s + counterWidth) * 0.5f;
+        DrawLabel(drawList, label, left, CapCenteredBaseline(label, middleY), ink, "KILL", Align::Left, s);
+        DrawLabel(drawList, text, left + labelWidth + 4.f * s, CapCenteredBaseline(text, middleY), ink, counter,
+                  Align::Left, s);
+        return;
+    }
+    DrawLabel(drawList, text, centerX, CapCenteredBaseline(text, middleY), ink, counter, Align::Center, s);
 }
 
-// Only while the cursor is out (HudPanelStyle::isMouseUsable): replay or skip 2 s, the bad-shot steps, the KEYS
-// toggle, the left edge's grip. Drawn last, over the rest.
-static void DrawControls(ImDrawList* drawList, const HudPanelFrame& frame, const HudPanelStyle& style,
-                         const Geometry& g, HudControl hovered) {
+// ≡ at the top right: three bars, like the box it opens.
+static void DrawMenuToggle(ImDrawList* drawList, const HudPanelStyle& style, const Geometry& g, HudControl hovered) {
     float s = g.s;
-    const HudPanelGeometry& p = g.p;
-    auto corner = [&](float x, float y) { return ImVec2(g.X(x), g.Y(y)); };
-    DrawBadShotControls(drawList, frame, style, g, hovered);
+    const HudRect& r = g.p.menuToggle;
+    ImVec2 a = ImVec2(g.X(r.x0), g.Y(r.y0)), b = ImVec2(g.X(r.x1), g.Y(r.y1));
+    bool isOpen = !g.p.menu.IsEmpty();
+    bool isHovered = hovered == HudControl::MenuToggle;
+    bool isPressed = (isHovered && style.activeControl == HudControl::MenuToggle) || isOpen;
+    DrawControlBox(drawList, a, b, isHovered, isPressed, s);
+    ImU32 ink = isPressed ? Col(kKeyText) : Col(kInk, isHovered ? 1.f : kMuted);
+    float middleX = (a.x + b.x) * 0.5f, middleY = (a.y + b.y) * 0.5f;
+    for (int i = -1; i <= 1; i++) {
+        float y = middleY + i * 4.f * s;
+        drawList->AddRectFilled(ImVec2(middleX - 5.f * s, y - 0.75f * s), ImVec2(middleX + 5.f * s, y + 0.75f * s),
+                                ink);
+    }
+}
 
-    // Replay and skip: the arrow on the side the button jumps to, "2 s" written like the time axis, both centered.
+// The open menu, over the panel under its ≡: what the steps go through, then the parts that can be turned off, a
+// check before each one that's on. Rows light up under the cursor, like the controls.
+static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g, HudControl hovered) {
+    const HudPanelGeometry& p = g.p;
+    if (p.menu.IsEmpty()) {
+        return;
+    }
+    float s = g.s;
+    auto corner = [&](float x, float y) { return ImVec2(g.X(x), g.Y(y)); };
+    ImVec2 a = corner(p.menu.x0, p.menu.y0), b = corner(p.menu.x1, p.menu.y1);
+    drawList->AddRectFilled(a, b, Col(kBlack, 0.92f));
+    drawList->AddRect(ImVec2(a.x + 0.5f * s, a.y + 0.5f * s), ImVec2(b.x - 0.5f * s, b.y - 0.5f * s), Col(kInk, 0.28f),
+                      0.f, 0, 1.f * s);
+
+    bool isKills = HudGetStepMode() == HudStepMode::Kills;
+    TextStyle text = {HudSemiBoldFont(), 12.f * s, 0.3f * s, true};
+    TextStyle caps = {HudBoldFont(), 9.5f * s, 0.8f * s, true};
+    for (int i = 0; i < kHudMenuRows; i++) {
+        const HudRect& row = p.menuRows[i];
+        float middleY = g.Y((row.y0 + row.y1) * 0.5f);
+        float left = g.X(row.x0) + 8.f * s;
+        if (i == 0) {
+            // STEP THROUGH, then the two choices: the one in use in full ink and underlined, the other muted.
+            DrawLabel(drawList, caps, left, CapCenteredBaseline(caps, middleY), Col(kInk, kMuted), kHudMenu[0].label,
+                      Align::Left, s);
+            for (int choice = 0; choice < 2; choice++) {
+                bool isKillsChoice = choice == 0;
+                const HudRect& r = isKillsChoice ? p.menuStepKills : p.menuStepBadShots;
+                HudControl control = isKillsChoice ? HudControl::MenuStepKills : HudControl::MenuStepBadShots;
+                bool isChosen = isKillsChoice == isKills;
+                bool isHovered = hovered == control;
+                if (isHovered) {
+                    drawList->AddRectFilled(corner(r.x0, r.y0), corner(r.x1, r.y1), Col(kInk, 0.16f));
+                }
+                const char* word = isKillsChoice ? "KILLS" : "BAD SHOTS";
+                float centerX = g.X((r.x0 + r.x1) * 0.5f);
+                ImU32 ink = Col(kInk, isChosen || isHovered ? 1.f : kFaint);
+                DrawLabel(drawList, caps, centerX, CapCenteredBaseline(caps, middleY), ink, word, Align::Center, s);
+                if (isChosen) {
+                    float width = TextWidth(caps.font, caps.size, word, caps.tracking);
+                    float y = g.Y(r.y1) - 3.f * s;
+                    drawList->AddRectFilled(ImVec2(centerX - width * 0.5f, y),
+                                            ImVec2(centerX + width * 0.5f, y + 1.5f * s), ink);
+                }
+            }
+            continue;
+        }
+        HudControl control = kHudMenu[i].control;
+        bool isOn = false;
+        bool isUsable = true;
+        // The kill sheet's row is an action: no check, how the last press went at the right.
+        bool isAction = control == HudControl::MenuKillSheet;
+        const char* status = nullptr;
+        switch (control) {
+            case HudControl::MenuKillsOfPlayer:
+                isOn = HudAreKillsOfPlayerOnly();
+                isUsable = isKills;  // only means something while the steps are kills
+                break;
+            case HudControl::MenuKillSheet:
+                isUsable = frame.killSheet != HudKillSheetState::Unavailable;
+                status = frame.killSheet == HudKillSheetState::Writing            ? "WRITING"
+                         : frame.killSheet == HudKillSheetState::Written          ? "WRITTEN"
+                         : frame.killSheet == HudKillSheetState::WrittenToAppData ? "IN APPDATA"
+                         : frame.killSheet == HudKillSheetState::AlreadyThere     ? "ALREADY THERE"
+                         : frame.killSheet == HudKillSheetState::Failed           ? "FAILED"
+                                                                                  : nullptr;
+                break;
+            case HudControl::MenuReplayButtons:
+                isOn = HudAreReplayButtonsVisible();
+                break;
+            case HudControl::MenuKeyLanes:
+                isOn = HudIsKeyLanesVisible();
+                break;
+            case HudControl::MenuKeysPanel:
+                isOn = HudIsKeyboardVisible();
+                break;
+            case HudControl::MenuHitMarks:
+                isOn = HudAreHitMarksVisible();
+                break;
+            case HudControl::MenuPunch:
+                isOn = HudIsPunchVisible();
+                break;
+            case HudControl::MenuShotDetails:
+                isOn = HudAreShotDetailsVisible();
+                break;
+            default:
+                break;
+        }
+        // A toggle that's grey still switches; the sheet's row does nothing until it can write.
+        bool isHovered = hovered == control && (isUsable || !isAction);
+        if (isHovered) {
+            drawList->AddRectFilled(corner(row.x0 + 2.f, row.y0), corner(row.x1 - 2.f, row.y1), Col(kInk, 0.16f));
+        }
+        // A thin rule between what the steps do and the parts.
+        if (i == kHudMenuFirstPart) {
+            drawList->AddRectFilled(ImVec2(left, g.Y(row.y0)), ImVec2(g.X(row.x1) - 8.f * s, g.Y(row.y0) + 1.f * s),
+                                    Col(kInk, kGhost));
+        }
+        float alpha = !isUsable ? kFaint : isHovered ? 1.f : (isOn || isAction ? 1.f : kMuted);
+        // In ink: green on this panel means accurate and nothing else.
+        if (isOn) {
+            ImVec2 center = ImVec2(left + 4.f * s, middleY);
+            DrawIcon(drawList, Icon::Check, ImVec2(center.x, center.y + 1.f * s), 4.f * s, Col(kBlack, 0.8f), 2.f * s);
+            DrawIcon(drawList, Icon::Check, center, 4.f * s, Col(kInk, alpha), 2.f * s);
+        }
+        DrawLabel(drawList, text, left + 14.f * s, CapCenteredBaseline(text, middleY), Col(kInk, alpha),
+                  kHudMenu[i].label, Align::Left, s);
+        if (status != nullptr) {
+            DrawLabel(drawList, caps, g.X(row.x1) - 8.f * s, CapCenteredBaseline(caps, middleY), Col(kInk, kMuted),
+                      status, Align::Right, s);
+        }
+    }
+}
+
+// The kill line above the buttons while a kill is landed on: round and clock, the killer, an arrow, the victim, the
+// weapon and what sets the kill apart; at the right, whose eyes to watch it through.
+static void DrawKillLine(ImDrawList* drawList, const HudPanelFrame& frame, const HudButtonsPanelStyle& style,
+                         const ButtonsGeometry& g, HudControl hovered) {
+    const HudButtonsPanelGeometry& p = g.p;
+    if (p.killLine.IsEmpty()) {
+        return;
+    }
+    float s = g.s;
+    float middleY = g.Y((p.killLine.y0 + p.killLine.y1) * 0.5f);
+    for (int i = 0; i < 2; i++) {
+        bool isVictim = i == 1;
+        HudControl control = isVictim ? HudControl::VictimView : HudControl::KillerView;
+        const HudRect& r = isVictim ? p.victimView : p.killerView;
+        ImVec2 a = ImVec2(g.X(r.x0), g.Y(r.y0)), b = ImVec2(g.X(r.x1), g.Y(r.y1));
+        bool isCurrent = isVictim == frame.isVictimView;
+        bool isHovered = hovered == control;
+        DrawControlBox(drawList, a, b, isHovered, isCurrent || (isHovered && style.activeControl == control), s);
+        TextStyle caps = {HudBoldFont(), 9.f * s, 0.7f * s, false};
+        ImU32 ink = isCurrent ? Col(kKeyText) : Col(kInk, isHovered ? 1.f : kMuted);
+        DrawLabel(drawList, caps, (a.x + b.x) * 0.5f, CapCenteredBaseline(caps, (a.y + b.y) * 0.5f), ink,
+                  isVictim ? "VICTIM" : "KILLER", Align::Center, s);
+    }
+
+    // Shrunk to fit left of the views, as the top line (HudFitHeader without a part to drop).
+    TextStyle text = {HudSemiBoldFont(), 12.5f * s, 0.3f * s, true};
+    TextStyle names = {HudBoldFont(), 13.f * s, 0.3f * s, true};
+    // Single spaces round the dots (the top line has two): the line is long for the room.
+    const char* separator = " \xC2\xB7 ";
+    float arrow = 18.f * s;
+    float leftWidth = TextWidth(text.font, text.size, frame.killLineLeft, text.tracking);
+    float sepWidth = TextWidth(text.font, text.size, separator, text.tracking);
+    float killerWidth = TextWidth(names.font, names.size, frame.killKiller, names.tracking);
+    float victimWidth = TextWidth(names.font, names.size, frame.killVictim, names.tracking);
+    float rightWidth = TextWidth(text.font, text.size, frame.killLineRight, text.tracking);
+    float full =
+        leftWidth + sepWidth + killerWidth + arrow + victimWidth + (rightWidth > 0.f ? sepWidth + rightWidth : 0.f);
+    float x = g.X(p.killLine.x0 + 6.f);
+    float room = g.X(p.killerView.x0 - 8.f) - x;
+    float fit = full > room && full > 0.f ? std::max(0.6f, room / full) : 1.f;
+    text.size *= fit;
+    text.tracking *= fit;
+    names.size *= fit;
+    names.tracking *= fit;
+    arrow *= fit;
+    ImU32 muted = Col(kInk, kMuted);
+    x += DrawLabel(drawList, text, x, CapCenteredBaseline(text, middleY), muted, frame.killLineLeft, Align::Left, s);
+    x += DrawLabel(drawList, text, x, CapCenteredBaseline(text, middleY), muted, separator, Align::Left, s);
+    x +=
+        DrawLabel(drawList, names, x, CapCenteredBaseline(names, middleY), Col(kInk), frame.killKiller, Align::Left, s);
+    // The arrow from killer to victim, a filled triangle like the step buttons' outline.
+    float cx = x + arrow * 0.5f;
+    float h = 3.5f * s * fit;
+    drawList->AddTriangleFilled(ImVec2(cx + h * 0.85f, middleY), ImVec2(cx - h * 0.85f, middleY - h),
+                                ImVec2(cx - h * 0.85f, middleY + h), Col(kInk, kMuted));
+    x += arrow;
+    x +=
+        DrawLabel(drawList, names, x, CapCenteredBaseline(names, middleY), Col(kInk), frame.killVictim, Align::Left, s);
+    if (rightWidth > 0.f) {
+        x += DrawLabel(drawList, text, x, CapCenteredBaseline(text, middleY), muted, separator, Align::Left, s);
+        DrawLabel(drawList, text, x, CapCenteredBaseline(text, middleY), muted, frame.killLineRight, Align::Left, s);
+    }
+}
+
+// Replay and skip: the arrow on the side the button jumps to, "2 s" written like the time axis, both centered. The
+// menu can turn them off (hud_replay_buttons): the layout leaves them out then.
+static void DrawReplayButtons(ImDrawList* drawList, const HudButtonsPanelStyle& style, const ButtonsGeometry& g,
+                              HudControl hovered) {
+    float s = g.s;
+    const HudButtonsPanelGeometry& p = g.p;
+    auto corner = [&](float x, float y) { return ImVec2(g.X(x), g.Y(y)); };
     TextStyle text = {HudSemiBoldFont(), 12.5f * s, 0.3f * s, false};
     char seconds[8];
     snprintf(seconds, sizeof(seconds), "%g s", kHudReplaySeconds);
     float arrowRadius = 4.5f * s;
     float gap = 3.5f * s;
     float groupWidth = 2.f * arrowRadius + gap + TextWidth(text.font, text.size, seconds, text.tracking);
-    for (int i = 0; i < 2; i++) {
+    for (int i = 0; i < 2 && !p.replayBack.IsEmpty(); i++) {
         bool isBack = i == 0;
         HudControl control = isBack ? HudControl::ReplayBack : HudControl::ReplayForward;
         const HudRect& r = isBack ? p.replayBack : p.replayForward;
@@ -1112,6 +1369,14 @@ static void DrawControls(ImDrawList* drawList, const HudPanelFrame& frame, const
         DrawCircularArrow(drawList, ImVec2(arrowX, middleY + 0.5f * s), arrowRadius, !isBack, ink, s);
         DrawLabel(drawList, text, textX, CapCenteredBaseline(text, middleY), ink, seconds, Align::Left, s);
     }
+}
+
+// Only while the cursor is out (HudPanelStyle::isMouseUsable): the KEYS toggle, the left edge's grip and the menu's ≡.
+// Drawn last, over the rest; the open menu after the other panels (DrawHudPanelMenu).
+static void DrawControls(ImDrawList* drawList, const HudPanelStyle& style, const Geometry& g, HudControl hovered) {
+    float s = g.s;
+    const HudPanelGeometry& p = g.p;
+    auto corner = [&](float x, float y) { return ImVec2(g.X(x), g.Y(y)); };
 
     // KEYS, with a chevron: down while the lanes show, right once they're folded away.
     {
@@ -1167,6 +1432,8 @@ static void DrawControls(ImDrawList* drawList, const HudPanelFrame& frame, const
             DrawLabel(drawList, chip, x, CapCenteredBaseline(chip, chipMiddle), Col(kInk), label, Align::Left, s);
         }
     }
+
+    DrawMenuToggle(drawList, style, g, hovered);
 }
 
 static void RecordCost(double microseconds) {
@@ -1207,6 +1474,11 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     options.graphSeconds = graphSeconds;
     options.tickInterval = frame.tickInterval;
     options.showsLanes = isKeyLanesVisible;
+    // The menu closes when the cursor goes back to the camera.
+    if (!style.isMouseUsable) {
+        isMenuOpen = false;
+    }
+    options.isMenuOpen = style.isMouseUsable && isMenuOpen;
     HudPanelGeometry parts = HudPanelLayoutFor(options);
     // A graph stretched wider than the screen (a smaller window, a bigger scale) shows what fits.
     if (parts.width * s > displaySize.x) {
@@ -1242,7 +1514,6 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     // The shots on the graph, for a click on one (buttons_overlay.cpp). The one under the cursor, or pressed: the shot
     // row and the band show its burst instead of the latest, so two shots can be compared by pointing at them.
     layout.markerCount = CollectMarkers(frame, g, layout.markers);
-    layout.hasBadShotControls = style.isMouseUsable && frame.badShotState != HudBadShotState::NoFile && frame.hasPlayer;
     int hoveredTick = -1;
     if (style.activeControl == HudControl::ShotMarker) {
         hoveredTick = style.activeMarkerTick;
@@ -1265,7 +1536,7 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     DrawTimeline(drawList, frame, g, shownBurst, hoveredTick);
     DrawShotRow(drawList, frame, g, shownBurst);
     if (style.isMouseUsable) {
-        DrawControls(drawList, frame, style, g, hovered);
+        DrawControls(drawList, style, g, hovered);
     }
 
     layout.position = panelPosition;
@@ -1275,6 +1546,96 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     layout.geometry = parts;
 
     RecordCost(std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count());
+    return layout;
+}
+
+void DrawHudPanelMenu(const HudPanelStyle& style, const HudPanelLayout& panel) {
+    if (!style.isMouseUsable || panel.size.x <= 0.f || panel.geometry.menu.IsEmpty()) {
+        return;
+    }
+    Geometry g = {panel.position, panel.scale, panel.geometry};
+    float s = panel.scale;
+    HudControl hovered =
+        HudControlAt(panel.geometry, (style.cursorX - panel.position.x) / s, (style.cursorY - panel.position.y) / s);
+    DrawMenu(ImGui::GetForegroundDrawList(), drawnFrame, g, hovered);
+}
+
+// Between the buttons panel's row and the main panel's top, docked, in 1080p units.
+constexpr float kButtonsDockGap = 2.f;
+
+HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, const HudPanelLayout& mainPanel,
+                                          ImVec2 displaySize) {
+    HudButtonsPanelLayout layout = {};
+    if (!style.isMouseUsable || displaySize.x <= 0.f || displaySize.y <= 0.f) {
+        return layout;
+    }
+
+    auto start = std::chrono::steady_clock::now();
+    // The frame DrawHudPanel copied for this display frame.
+    const HudPanelFrame& frame = drawnFrame;
+    float s = displaySize.y / 1080.f * style.scale;
+    HudButtonsPanelOptions options;
+    options.showsReplayButtons = areReplayButtonsVisible;
+    options.showsSteps = frame.badShotState != HudBadShotState::NoFile && frame.hasPlayer;
+    options.isKillSteps = frame.isKillSteps;
+    options.hasKillLine = frame.hasKillLine;
+    HudButtonsPanelGeometry parts = HudButtonsPanelLayoutFor(options);
+    if (parts.width <= 0.f) {
+        return layout;
+    }
+
+    float width = parts.width * s;
+    float rowHeight = parts.rowHeight * s;
+    float lineHeight = parts.killLineHeight * s;
+    // Docked: on top of the main panel, right edges lined up. Placed: its row's right middle point at the fractions.
+    // The row is what's placed; the kill line grows the panel upward. At the screen's top, room for the kill line is
+    // kept while the steps are kills, so the row doesn't step down when it comes.
+    float lineRoom = frame.isKillSteps ? kHudKillLineHeight * s : 0.f;
+    HudRect main = {mainPanel.position.x, mainPanel.position.y, mainPanel.position.x + mainPanel.size.x,
+                    mainPanel.position.y + mainPanel.size.y};
+    HudRect docked =
+        HudDockedButtonsRow(main, width, rowHeight, lineRoom, kButtonsDockGap * s, displaySize.x, displaySize.y);
+    ImVec2 row;
+    if (style.isDocked && mainPanel.size.x > 0.f) {
+        row = ImVec2(docked.x0, docked.y0);
+    } else {
+        row = ImVec2(style.fractionX * displaySize.x - width, style.fractionY * displaySize.y - rowHeight * 0.5f);
+        row.x = ClampToRange(row.x, 0.f, displaySize.x - width);
+        row.y = ClampToRange(row.y, lineRoom, displaySize.y - rowHeight);
+    }
+    ImVec2 position = ImVec2(row.x, row.y - lineHeight);
+    ImVec2 end = ImVec2(row.x + width, row.y + rowHeight);
+    ButtonsGeometry g = {row, s, parts};
+
+    HudControl hovered = HudControl::None;
+    if (style.hasCursor) {
+        hovered = HudButtonsPanelControlAt(parts, (style.cursorX - row.x) / s, (style.cursorY - row.y) / s);
+    }
+
+    ImDrawList* drawList = ImGui::GetForegroundDrawList();
+    // The main panel's fade, so docked it reads as the panel's top.
+    float fade = ClampToRange(style.backgroundOpacity * 0.9f, kFadeAlpha, 0.94f);
+    float fadeEnd = position.x + 36.f * s;
+    HorizontalGradient(drawList, position, ImVec2(fadeEnd, end.y), Col(kBlack, 0.f), Col(kBlack, fade));
+    HorizontalGradient(drawList, ImVec2(fadeEnd, position.y), end, Col(kBlack, fade),
+                       Col(kBlack, fade + kFadeRightExtra));
+    if (style.isHighlighted) {
+        drawList->AddRect(position, end, Col(kInk, 0.35f), 0.f, 0, 1.f * s);
+    }
+    DrawReplayButtons(drawList, style, g, hovered);
+    DrawBadShotControls(drawList, frame, style, g, hovered);
+    DrawKillLine(drawList, frame, style, g, hovered);
+
+    layout.position = position;
+    layout.size = ImVec2(width, rowHeight + lineHeight);
+    layout.scale = s;
+    layout.rowTop = lineHeight;
+    layout.geometry = parts;
+    layout.dockedRight = docked.x1;
+    layout.dockedTop = docked.y0;
+    // Counted with the main panel's frame in the cost line.
+    costTotalMicroseconds +=
+        std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
     return layout;
 }
 

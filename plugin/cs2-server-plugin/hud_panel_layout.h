@@ -8,7 +8,8 @@
 // Tester changelog v1 (5 Nov 2026): the graph can be stretched to show more time (drag the panel's left edge), the
 // keyboard is a W / A S D / WALK DUCK JUMP cluster with the mouse buttons beside it, the key lanes can be collapsed,
 // and two buttons replay or skip 2 seconds. Tester changelog v2 (5 Nov 2026): the keyboard is a panel of its own, moved
-// apart from the main one (HudKeysPanelLayoutFor, HudDockedKeysPanel).
+// apart from the main one (HudKeysPanelLayoutFor, HudDockedKeysPanel). Kill review (6 Nov 2026): so are the buttons
+// (HudButtonsPanelLayoutFor).
 
 // The graph's time window. The default is the panel's original 2 seconds; the drag stops at the longest.
 constexpr float kHudGraphMinSeconds = 2.f;
@@ -23,23 +24,51 @@ struct HudRect {
     bool Contains(float x, float y) const { return !IsEmpty() && x >= x0 && x <= x1 && y >= y0 && y <= y1; }
 };
 
-// What the mouse can press on the panel. Anywhere else moves the panel.
+// What the mouse can press on the panels. Anywhere else moves the panel it's on.
 enum class HudControl : uint8_t {
     None,
     ReplayBack,       // back 2 s, then play
     ReplayForward,    // forward 2 s, then play
     LanesToggle,      // show or hide the key lanes under the graph
     GraphResize,      // the left edge: drag to stretch the graph
-    PreviousBadShot,  // ◁: the previous bad shot (hud_shot_index.h), played into and paused after
+    PreviousBadShot,  // ◁: the previous step, a bad shot (hud_shot_index.h) or a kill (hud_kills.h), played into
     NextBadShot,      // ▷: the next one
     ShotMarker,       // a shot on the graph: that shot, played into and paused after
+    // Kill review (6 Nov 2026): the kill line's two views of the kill landed on, replayed from its lead-in.
+    KillerView,
+    VictimView,
+    // The menu (≡) at the top right, and its rows; MenuArea is the rest of the open menu (takes the click, does
+    // nothing).
+    MenuToggle,
+    MenuArea,
+    MenuStepKills,
+    MenuStepBadShots,
+    MenuKillsOfPlayer,
+    MenuKillSheet,  // writes the kill sheet now (not a setting)
+    MenuReplayButtons,
+    MenuKeyLanes,
+    MenuKeysPanel,
+    MenuHitMarks,
+    MenuPunch,
+    MenuShotDetails,
 };
 
 struct HudPanelOptions {
     float graphSeconds = kHudGraphMinSeconds;
     float tickInterval = 1.f / 64.f;
     bool showsLanes = true;
+    bool isMenuOpen = false;
 };
+
+// The menu's rows, top to bottom. The first holds two choices; the second is grey while the steps are bad shots; the
+// third is an action. A rule sets the parts that can be turned off (from kHudMenuFirstPart) apart.
+constexpr int kHudMenuRows = 9;
+constexpr int kHudMenuFirstPart = 3;
+struct HudMenuRow {
+    HudControl control;  // MenuStepKills for the first row (its left choice), the row's control for the others
+    const char* label;
+};
+extern const HudMenuRow kHudMenu[kHudMenuRows];
 
 struct HudPanelGeometry {
     float width = 0.f;
@@ -58,17 +87,61 @@ struct HudPanelGeometry {
     float plotBottom = 0.f;  // the lanes' bottom, or the graph's when they're hidden
     float axisBaseline = 0.f;
     float shotTop = 0.f;
+    HudRect lanesToggle;
+    HudRect resizeHandle;
+    float headerRight = 0.f;  // while the controls are shown, the top line ends here, left of the menu's ≡
+    HudRect menuToggle;
+    // The open menu, its rows, and the first row's two choices (kills, bad shots). Empty while it's closed.
+    HudRect menu;
+    HudRect menuRows[kHudMenuRows];
+    HudRect menuStepKills;
+    HudRect menuStepBadShots;
+};
+
+// The buttons panel (6 Nov 2026, "make the upper buttons detachable, too to make it less crowded"): replay 2 s and the
+// steps ◁ 4/17 ▷ left the main panel's top line for a panel of their own, which moves apart from the main one like the
+// keys panel. Until it's first moved it sits on top of the main panel, right edges lined up. While a kill is landed on,
+// the kill line sits above the buttons. Shown only while the cursor is out, like every control.
+struct HudButtonsPanelOptions {
+    bool showsReplayButtons = true;  // hud_replay_buttons
+    bool showsSteps = true;          // ◁ ▷: there's a history file and a player
+    bool isKillSteps = false;        // the steps are kills: a wider counter, "KILL 14/183"
+    bool hasKillLine = false;        // a kill is landed on
+};
+
+// The kill line's height, above the buttons, in 1080p units.
+constexpr float kHudKillLineHeight = 22.f;
+
+// In 1080p units from the buttons row's top left. The buttons sit at the row's right, so the panel, placed by its right
+// edge, keeps them where they are when it widens for the kill line; and the kill line is at negative y, so the row
+// stays put when it comes and goes: ▷ is clicked again and again.
+struct HudButtonsPanelGeometry {
+    float width = 0.f;  // 0: nothing to show, and the panel isn't drawn
+    float rowHeight = 0.f;
+    float killLineHeight = 0.f;  // 0 without the kill line
     HudRect replayBack;
     HudRect replayForward;
     HudRect previousBadShot;
     HudRect badShotCounter;  // "4/17" between the two, not a button
     HudRect nextBadShot;
-    HudRect lanesToggle;
-    HudRect resizeHandle;
-    float headerLeft = 0.f;  // while the controls are shown, the top line starts here, right of them
+    // The kill line and its two views at the right; empty without it.
+    HudRect killLine;
+    HudRect killerView;
+    HudRect victimView;
 };
 
-// The panel's top line in the room it has (HudPanelGeometry::headerLeft to right while the controls are shown). Given
+HudButtonsPanelGeometry HudButtonsPanelLayoutFor(const HudButtonsPanelOptions& options);
+// Which control is at this point (units from the row's top left; the kill line at negative y), None elsewhere.
+HudControl HudButtonsPanelControlAt(const HudButtonsPanelGeometry& geometry, float x, float y);
+// Where the buttons row sits until the panel is first moved, in display pixels: right on top of the main panel, right
+// edges lined up, with room above for the kill line; always on the display.
+HudRect HudDockedButtonsRow(const HudRect& mainPanel, float width, float rowHeight, float lineHeight, float gap,
+                            float displayWidth, float displayHeight);
+// Dropped with its row's top right corner this close to where it docks (1080p units), the panel docks again.
+constexpr float kHudDockSnap = 12.f;
+bool HudIsNearDock(float rowRight, float rowTop, float dockedRight, float dockedTop, float scale);
+
+// The panel's top line in the room it has (0 to HudPanelGeometry::headerRight while the controls are shown). Given
 // its width at full size with the weapon name and without it (restWidth: what follows the name; 0 when there's
 // nothing to leave out), whether to keep the name and how much to shrink it (1: full size). A little shrinking first;
 // then the name goes, as CS2's own HUD shows the weapon; then more shrinking. In game, 5 Nov 2026: beside ◁ 4/17 ▷,
@@ -91,8 +164,11 @@ int HudGraphWindowTicks(float seconds, float tickInterval);
 // Dragging the left edge: the graph seconds that make the panel this wide (1080p units), clamped.
 float HudGraphSecondsForWidth(float width, float tickInterval);
 
-// Which control is at this point (panel units). Controls only, None elsewhere, even inside the panel.
+// Which control is at this point (panel units from the panel's top left). Controls only, None elsewhere, even inside
+// the panel. The open menu covers what's under it.
 HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y);
+// The menu row of a menu control, -1 for another control (MenuStepBadShots is row 0, as MenuStepKills).
+int HudMenuRowOf(HudControl control);
 // "replay_back" and so on, for the logs.
 const char* HudControlName(HudControl control);
 

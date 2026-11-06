@@ -155,6 +155,8 @@ class HudLandingTracker {
    public:
     // tickOnScreen: the tick when the jump was asked for.
     void Start(int shotTick, int tickOnScreen);
+    // A jump with its own landing (a kill's, hud_kills.h); anchorTick is what ShotTick() then says, for the logs.
+    void Start(const HudLanding& landing, int anchorTick, int tickOnScreen);
     void Stop() { isActive_ = false; }
     bool IsActive() const { return isActive_; }
     const HudLanding& Landing() const { return landing_; }

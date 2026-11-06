@@ -316,34 +316,33 @@ TEST_CASE("shot markers: a click takes the nearest within reach, the newest on a
     CHECK(HudMarkerAt(markers, 0, 100.f, 50.f) == -1);
 }
 
-TEST_CASE("panel layout: the bad-shot buttons sit after the replay buttons, apart from them and the edge") {
-    for (float seconds : {2.f, 5.f, 10.f}) {
-        HudPanelOptions options;
-        options.graphSeconds = seconds;
-        HudPanelGeometry g = HudPanelLayoutFor(options);
-        CHECK(g.previousBadShot.x0 >= g.replayForward.x1 + 4.f);
-        CHECK(g.badShotCounter.x0 >= g.previousBadShot.x1);
-        CHECK(g.nextBadShot.x0 >= g.badShotCounter.x1);
-        CHECK(g.nextBadShot.x1 < g.right);
-        float middleY = (g.previousBadShot.y0 + g.previousBadShot.y1) * 0.5f;
-        CHECK(HudControlAt(g, (g.previousBadShot.x0 + g.previousBadShot.x1) * 0.5f, middleY) ==
-              HudControl::PreviousBadShot);
-        CHECK(HudControlAt(g, (g.nextBadShot.x0 + g.nextBadShot.x1) * 0.5f, middleY) == HudControl::NextBadShot);
-        // The counter between them isn't a button.
-        CHECK(HudControlAt(g, (g.badShotCounter.x0 + g.badShotCounter.x1) * 0.5f, middleY) == HudControl::None);
-    }
+TEST_CASE("buttons panel: the bad-shot buttons sit after the replay buttons, apart from them and the edge") {
+    HudButtonsPanelGeometry g = HudButtonsPanelLayoutFor(HudButtonsPanelOptions());
+    CHECK(g.previousBadShot.x0 >= g.replayForward.x1 + 4.f);
+    CHECK(g.badShotCounter.x0 >= g.previousBadShot.x1);
+    CHECK(g.nextBadShot.x0 >= g.badShotCounter.x1);
+    CHECK(g.nextBadShot.x1 < g.width);
+    float middleY = (g.previousBadShot.y0 + g.previousBadShot.y1) * 0.5f;
+    CHECK(HudButtonsPanelControlAt(g, (g.previousBadShot.x0 + g.previousBadShot.x1) * 0.5f, middleY) ==
+          HudControl::PreviousBadShot);
+    CHECK(HudButtonsPanelControlAt(g, (g.nextBadShot.x0 + g.nextBadShot.x1) * 0.5f, middleY) ==
+          HudControl::NextBadShot);
+    // The counter between them isn't a button.
+    CHECK(HudButtonsPanelControlAt(g, (g.badShotCounter.x0 + g.badShotCounter.x1) * 0.5f, middleY) == HudControl::None);
     CHECK(std::string(HudControlName(HudControl::PreviousBadShot)) == "previous_bad_shot");
     CHECK(std::string(HudControlName(HudControl::NextBadShot)) == "next_bad_shot");
     CHECK(std::string(HudControlName(HudControl::ShotMarker)) == "shot_marker");
 }
 
-TEST_CASE("panel layout: the top line fits beside the controls") {
+TEST_CASE("panel layout: the top line has the panel's width, left of the menu's ≡") {
     for (float seconds : {2.f, 5.f, 10.f}) {
         HudPanelOptions options;
         options.graphSeconds = seconds;
         HudPanelGeometry g = HudPanelLayoutFor(options);
-        CHECK(g.headerLeft == g.nextBadShot.x1 + 10.f);
-        CHECK(g.right - g.headerLeft >= 80.f);  // "M4A4  ·  limit 77" and the like at full size
+        CHECK(g.headerRight < g.menuToggle.x0);
+        // In game, 5 Nov 2026: beside ◁ 4/17 ▷, "AWP · limit ? · scope off · hits off" ran under ▷. The steps are
+        // a panel of their own now: the top line has nearly all of the 360.
+        CHECK(g.headerRight >= 300.f);
     }
     // Fits: as it is.
     HudHeaderFit fit = HudFitHeader(80.f, 50.f, 92.f);

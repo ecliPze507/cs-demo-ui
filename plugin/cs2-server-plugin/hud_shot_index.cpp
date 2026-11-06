@@ -243,10 +243,14 @@ bool HudKeepsLandedShot(int landedShotTick, int tick, bool isLanding) {
 }
 
 void HudLandingTracker::Start(int shotTick, int tickOnScreen) {
+    Start(HudLandingFor(shotTick), shotTick, tickOnScreen);
+}
+
+void HudLandingTracker::Start(const HudLanding& landing, int anchorTick, int tickOnScreen) {
     *this = HudLandingTracker();
     isActive_ = true;
-    shotTick_ = shotTick;
-    landing_ = HudLandingFor(shotTick);
+    shotTick_ = anchorTick;
+    landing_ = landing;
     isFresh_ = true;
     needsSeek_ = tickOnScreen > landing_.seekTick;
 }

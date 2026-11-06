@@ -17,6 +17,8 @@ class HudLogWatch {
 
    private:
     std::vector<std::string> Line(const std::string& line);
+    // A "HUD: follow: player <id> ..." line about followPlayer_ (any, while it isn't known).
+    bool IsFollowedPlayer(const std::string& line) const;
 
     std::string partial_;
     bool hasSaidRunning_ = false;
@@ -24,8 +26,13 @@ class HudLogWatch {
     bool hasSaidPlayers_ = false;
     bool hasSaidFields_ = false;
     bool hasSaidIndexed_ = false;
+    bool hasSaidKills_ = false;
     bool hasSaidFollowPresent_ = false;
     bool hasSaidFollowMissing_ = false;
+    // The player the launcher asked the camera to follow ("... (HUD_FOLLOW_PLAYER)"). A jump to someone else's shot or
+    // kill makes the camera follow them, and the lines about them aren't about this one (in game, 6 Nov 2026: "The
+    // followed player has joined the demo after all" after a jump to a kill in a pro demo). Empty: not logged yet.
+    std::string followPlayer_;
     double panelMicroseconds_ = -1.0;
     double updateMicroseconds_ = -1.0;
     int unreadableProbes_ = 0;

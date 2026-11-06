@@ -13,6 +13,7 @@
 #include "history_cache.h"
 #include "hud_history_file.h"
 #include "hud_shot_index.h"
+#include "kill_sheet.h"
 #include "player.h"
 #include "plugin_hash.generated.h"
 #include "session.h"
@@ -20,6 +21,7 @@
 #include "summary.h"
 #include "vdf.h"
 #include "win.h"
+#include "xlsx.h"
 
 namespace {
 
@@ -37,6 +39,7 @@ void PrintUsage() {
         "  hud-launcher <demo.dem> [--game <CS2 folder>] [--player auto|off|<SteamID64>] [-- <CS2 launch options>]\n"
         "  hud-launcher --restore [--game <CS2 folder>]\n"
         "  hud-launcher --settings [--game <CS2 folder>]\n"
+        "  hud-launcher --sheet <demo.dem> [<more.dem> ...]\n"
         "\n"
         "  <demo.dem>       The demo to play. You can also drag it onto hud-launcher.exe.\n"
         "  --game <folder>  The CS2 folder, the one holding game\\bin\\win64\\cs2.exe. Default: \"game\" in\n"
@@ -45,6 +48,7 @@ void PrintUsage() {
         "                   or a SteamID64. Default: \"player\" in hud-launcher.ini, else auto.\n"
         "  --restore        Only remove what an earlier session left behind, then exit.\n"
         "  --settings       Open the panel's settings file (csdm_settings.json) in Notepad. CS2 must be closed.\n"
+        "  --sheet          Write each demo's kill sheet (<demo>.kills.xlsx, next to it) without starting CS2.\n"
         "  --version        Print the SHA-256 of the server.dll and hud-history.exe this launcher accepts.\n"
         "  -- ...           More CS2 launch options, e.g. -- -sw -width 1280 -height 720\n"
         "\n"
@@ -61,6 +65,8 @@ struct Options {
     bool help = false;
     bool version = false;
     bool settings = false;
+    bool sheet = false;
+    std::vector<std::wstring> moreDemos;  // after the first, with --sheet
     bool hasPlayer = false;
     std::string player;
     std::vector<std::wstring> extra;
@@ -85,6 +91,8 @@ Options ParseOptions(int argc, wchar_t** argv) {
             options.restore = true;
         } else if (argument == L"--settings") {
             options.settings = true;
+        } else if (argument == L"--sheet") {
+            options.sheet = true;
         } else if (argument == L"--player") {
             if (i + 1 >= argc) {
                 options.error = "--player needs auto, off or a SteamID64";
@@ -104,9 +112,11 @@ Options ParseOptions(int argc, wchar_t** argv) {
         } else if (options.demo.empty()) {
             options.demo = argument;
         } else {
-            options.error = "more than one demo given";
-            break;
+            options.moreDemos.push_back(argument);
         }
+    }
+    if (options.error.empty() && !options.sheet && !options.moreDemos.empty()) {
+        options.error = "more than one demo given";
     }
     return options;
 }
@@ -367,7 +377,46 @@ struct HistoryJob {
     HANDLE process = nullptr;
     std::wstring file;
     ULONGLONG started = 0;
+    std::wstring demo;
+    std::wstring localAppData;
+    bool isCs2Starting = true;  // false for --sheet: the reading is only for the sheet
 };
+
+// --sheet's kill sheet (shared/kill_sheet.h), once the history file is there: next to the demo unless one is there
+// already (it holds the viewer's notes); where the demo's folder can't be written, in %LOCALAPPDATA%\cs-demo-ui\sheets.
+// In a session the panel's menu writes it instead, when asked (HUD_KILL_SHEET). True when there's a sheet afterwards.
+bool WriteKillSheet(const HistoryJob& job) {
+    if (job.file.empty() || !FileExists(job.file)) {
+        return false;
+    }
+    HudHistoryFile file;
+    std::string error;
+    if (!file.Open(CLibraryPath(job.file).c_str(), &error)) {
+        Say("No kill sheet: the history file " + error + ".");
+        return false;
+    }
+    XlsxSheet sheet;
+    int kills = 0;
+    if (!BuildKillSheet(file, &sheet, &kills, &error)) {
+        Say("No kill sheet: " + error + ".");
+        return false;
+    }
+    KillSheetWrite write =
+        WriteKillSheetFile(KillSheetPathFor(job.demo), KillSheetFallbackFolder(job.localAppData), XlsxWorkbook(sheet));
+    switch (write.result) {
+        case KillSheetResult::Written:
+        case KillSheetResult::WrittenToFallback:
+            Say("Kill sheet: " + Narrow(write.path) + ", " + std::to_string(kills) +
+                " kills numbered as the panel steps through them (\xE2\x89\xA1 on the panel, STEP THROUGH: KILLS).");
+            return true;
+        case KillSheetResult::AlreadyThere:
+            Say("Kill sheet: " + Narrow(write.path) + " is there already, kept as it is.");
+            return true;
+        default:
+            Say("No kill sheet: " + write.error);
+            return false;
+    }
+}
 
 bool ReadFileTimeAndSize(const std::wstring& path, uint64_t* size, uint64_t* lastWrite) {
     WIN32_FILE_ATTRIBUTE_DATA data;
@@ -382,8 +431,11 @@ bool ReadFileTimeAndSize(const std::wstring& path, uint64_t* size, uint64_t* las
 // Picks the demo's history file in %LOCALAPPDATA%\cs-demo-ui\history, names it to CS2 (it inherits HUD_HISTORY_FILE),
 // and starts hud-history.exe on it unless an earlier session left it there. Older files go: the newest few stay. Like
 // server.dll, hud-history.exe runs only if it's the one this launcher was built with (HUD_HISTORY_SHA256).
-HistoryJob StartHistory(const std::wstring& demo, const std::wstring& localAppData) {
+HistoryJob StartHistory(const std::wstring& demo, const std::wstring& localAppData, bool isCs2Starting = true) {
     HistoryJob job;
+    job.demo = demo;
+    job.localAppData = localAppData;
+    job.isCs2Starting = isCs2Starting;
     std::wstring folder = ExecutableFolder();
     std::wstring tool = folder + L"\\hud-history.exe";
     if (!FileExists(tool)) {
@@ -417,6 +469,8 @@ HistoryJob StartHistory(const std::wstring& demo, const std::wstring& localAppDa
     }
 
     SetEnvironmentVariableW(L"HUD_HISTORY_FILE", job.file.c_str());
+    // Where the panel's menu writes the kill sheet, when asked.
+    SetEnvironmentVariableW(L"HUD_KILL_SHEET", KillSheetPathFor(demo).c_str());
     if (FileExists(job.file)) {
         Say("Graph history: " + Narrow(name) + ", read in an earlier session.");
         return job;
@@ -434,7 +488,8 @@ HistoryJob StartHistory(const std::wstring& demo, const std::wstring& localAppDa
     CloseHandle(process.hThread);
     job.process = process.hProcess;
     job.started = GetTickCount64();
-    Say("Reading the demo for the graph's history while CS2 starts (hud-history.exe).");
+    Say(isCs2Starting ? "Reading the demo for the graph's history while CS2 starts (hud-history.exe)."
+                      : "Reading " + Narrow(demo) + " (hud-history.exe).");
     return job;
 }
 
@@ -449,7 +504,9 @@ void CheckHistory(HistoryJob* job) {
     job->process = nullptr;
     int seconds = (int)((GetTickCount64() - job->started + 500) / 1000);
     if (code == 0 && FileExists(job->file)) {
-        Say("Graph history ready after " + std::to_string(seconds) + " s: a seek now shows the seconds before it.");
+        Say(job->isCs2Starting
+                ? "Graph history ready after " + std::to_string(seconds) + " s: a seek now shows the seconds before it."
+                : "Read in " + std::to_string(seconds) + " s.");
     } else {
         Say("hud-history.exe couldn't read the demo (exit code " + std::to_string(code) +
             "): after a seek, the graph shows only what was watched.");
@@ -724,6 +781,29 @@ void SaySummary(const HistoryJob& history, const FollowChoice& follow, const std
     }
 }
 
+// --sheet: each demo's kill sheet without CS2. The demo is read as for watching (the same history file, reused when
+// it's watched later), the sheet written next to it unless one is there.
+int WriteSheetsOnly(const std::vector<std::wstring>& demos, const std::wstring& localAppData) {
+    int failed = 0;
+    for (const std::wstring& given : demos) {
+        std::wstring demo = FullPath(given);
+        if (!FileExists(demo)) {
+            Say("Error: " + Narrow(demo) + " isn't there.");
+            failed++;
+            continue;
+        }
+        HistoryJob job = StartHistory(demo, localAppData, false);
+        if (job.process != nullptr) {
+            WaitForSingleObject(job.process, INFINITE);
+            CheckHistory(&job);
+        }
+        if (!WriteKillSheet(job)) {
+            failed++;
+        }
+    }
+    return failed == 0 ? 0 : 1;
+}
+
 int Run(int argc, wchar_t** argv) {
     Options options = ParseOptions(argc, argv);
     if (!options.error.empty()) {
@@ -753,6 +833,11 @@ int Run(int argc, wchar_t** argv) {
     if (localAppData.empty()) {
         Say("Error: LOCALAPPDATA isn't set.");
         return 1;
+    }
+    if (options.sheet) {
+        std::vector<std::wstring> demos = {options.demo};
+        demos.insert(demos.end(), options.moreDemos.begin(), options.moreDemos.end());
+        return WriteSheetsOnly(demos, localAppData);
     }
     SessionEnv env;
     env.journalFolder = localAppData + L"\\cs-demo-ui\\sessions";
