@@ -55,6 +55,10 @@ struct HudIndexedBurst {
     int freshTicks = -1;
     bool isPunched = false;
     float punchDegrees = 0.f;
+    bool hasPunchTimes = false;  // and its times after the hit (HudShotGame)
+    float punchShotTicks = 0.f;
+    float punchCleanTicks = 0.f;
+    float punchGoneTicks = 0.f;
     HudMoveKeys keys = HudMoveKeys::Unknown;
     // The speed on the two ticks before the shot, -1 unknown: for checking the keys against the movement physics.
     float speedBefore1 = -1.f;

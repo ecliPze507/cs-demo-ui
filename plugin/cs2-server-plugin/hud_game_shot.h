@@ -63,6 +63,9 @@ constexpr int kHudPunchMaxSteps = 3000;
 constexpr double kHudPunchBulletScale = 2.0;
 // A shot writes its own recoil's new base time this many ticks after its attack (14,945 of 14,945 shots).
 constexpr double kHudPunchBaseLeadTicks = 0.5;
+// Rule P's times (HudHitPunchTicksUntil) are found by halving the span a punch can last this many times: to under a
+// millionth of a tick.
+constexpr int kHudPunchSolveSteps = 40;
 
 // The Dual Berettas (weapon_elite): their record's mode is the hand, so their mode index is always 0.
 constexpr uint16_t kHudEliteItemDefinitionIndex = 2;
@@ -75,6 +78,12 @@ void HudPunchValue(const float angle[3], const float velocity[3], double steps, 
 // How far a hit punch (base angle, no velocity) moved a bullet fired ticksSinceBase ticks after its base time, in
 // degrees: twice the punch, pitch and yaw only (roll turns the view, not the bullet).
 double HudHitPunchOffset(const float angle[3], double ticksSinceBase);
+// How many ticks after its base time a hit punch's offset (HudHitPunchOffset) is down to degrees or less: 0 when it
+// already is. The offset only shrinks (the punch keeps its direction as it decays), so the first such time is found by
+// halving. degrees 0: when the punch reads 0.
+double HudHitPunchTicksUntil(const float angle[3], double degrees);
+// Ticks of the punch model in milliseconds: it steps twice a 64-tick tick whatever the demo's tick rate.
+constexpr double kHudPunchTickMs = kHudPunchStepSeconds * kHudPunchStepsPerTick * 1000.0;
 // The spread cone's half angle in degrees: inaccuracy and spread are tangents.
 double HudConeDegrees(float inaccuracy, float spread);
 
@@ -147,6 +156,13 @@ struct HudShotGame {
     float punchDegrees = 0.f;
     float coneDegrees = 0.f;
     bool isPunched = false;  // the hit punch moved the bullet out of the cone
+    // A punched shot's times, in ticks after the hit (the hit punch's base time): the shot; when the offset came
+    // within the cone ("clean": a shot then, with the same inaccuracy, wasn't punched); when the punch read 0 ("gone").
+    // The panel's strip and "clean in 60 ms" (clean less shot). Of the punch state Rule P took.
+    bool hasPunchTimes = false;
+    float punchShotTicks = 0.f;
+    float punchCleanTicks = 0.f;
+    float punchGoneTicks = 0.f;
 };
 
 HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval);

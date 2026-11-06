@@ -28,7 +28,7 @@ import (
 )
 
 // formatVersion changes whenever a column or a rule changes, so tools/shot_report.py knows to rebuild old tables.
-const formatVersion = 5
+const formatVersion = 6
 
 func main() {
 	outDir := flag.String("out", "", "folder for the tables")
@@ -192,6 +192,7 @@ var shotHeader = []string{
 	"hit", "hit_steamid", "damage", "hitgroup", "kill", "headshot", "duel",
 	"verdict_source", "game_inaccuracy", "game_spread", "game_extra", "game_move_term", "penalty_before", "penalty_used",
 	"recovered", "cause", "ms_since_cause", "hit_punch_deg", "cone_deg", "punched", "died",
+	"punch_shot_ms", "punch_too_early_ms", "punch_gone_ms",
 }
 
 // float32Text is a float32 exactly (its shortest decimal).
@@ -229,8 +230,15 @@ func gameColumns(r *result, sh *shot) []string {
 	if sh.hasSample {
 		source = sh.source.String()
 	}
+	// A punched shot's times after the hit, in ms of the punch model's 64-tick clock (whatever the demo's tick rate).
+	shotMs, earlyMs, goneMs := "", "", ""
+	if sh.punched {
+		shotMs = num(sh.punchShotTicks*punchTickMs, 2)
+		earlyMs = num((sh.punchCleanTicks-sh.punchShotTicks)*punchTickMs, 2)
+		goneMs = num(sh.punchGoneTicks*punchTickMs, 2)
+	}
 	return []string{source, inaccuracy, spread, extra, term, before, used, recovered, cause, since, offset, cone,
-		punched, flag01(sh.diedThisTick)}
+		punched, flag01(sh.diedThisTick), shotMs, earlyMs, goneMs}
 }
 
 func teamName(team int) string {

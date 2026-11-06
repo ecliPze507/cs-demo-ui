@@ -6,12 +6,14 @@
 //               [--hover] [--scale 1] [--pos 0.98,0.5] [--bench N] [--no-player out.png] [--no-input]
 //               [--keyboard on|off] [--lanes on|off] [--graph-seconds 2..10] [--controls] [--cursor X,Y]
 //               [--active replay_back|replay_forward|lanes_toggle|graph_resize|previous_bad_shot|next_bad_shot]
-//               [--keys-pos X,Y] [--keys-hover] [--bad-shots POS/COUNT|waiting]
+//               [--keys-pos X,Y] [--keys-hover] [--bad-shots POS/COUNT|waiting] [--punch DEG,SHOT,CLEAN,GONE]
 //
 // --controls draws the panel as it is while the cursor is out (its replay buttons, KEYS toggle and grip); --cursor
 // puts the cursor at that display pixel too, to see what hovering does (over a shot: its burst in the shot row);
 // --active draws that control pressed. --bad-shots draws the bad-shot steps as the plugin would with a history file:
-// "4/17", or dim while it isn't indexed or lined up yet (waiting).
+// "4/17", or dim while it isn't indexed or lined up yet (waiting). --punch draws every shot as punched (Rule P,
+// hud_game_shot.h) by DEG degrees, fired SHOT ms after the hit, clean at CLEAN ms and gone at GONE: the log has no
+// FireBullets records.
 // The keys panel is docked under the main panel unless --keys-pos gives it a place (its right middle point, as
 // fractions of the display, like --pos); --keys-hover draws its hover outline. --crop takes both panels.
 //
@@ -32,6 +34,7 @@
 #include <vector>
 
 #include "hud_fonts.h"
+#include "hud_game_shot.h"
 #include "hud_keyboard.h"
 #include "hud_panel.h"
 #include "hud_panel_model.h"
@@ -164,6 +167,8 @@ struct Publisher {
     HudBadShotState badShotState = HudBadShotState::NoFile;
     int badShotPosition = 0;
     int badShotCount = 0;
+    bool hasPunch = false;  // --punch
+    HudShotGame punch;
     HudPanelFrame frame;
     HudShotTracker tracker;
     HudFirstShotTally tally;  // the spectated player's shots only: the log has no one else's
@@ -231,7 +236,7 @@ struct Publisher {
         frame.history.Push(row.tick, row.speed, fraction, frame.showsThreshold, row.buttons, row.hasButtons,
                            row.isOnGround, HudSpeedAccuracyFor(row.speed, row.threshold), row.isHit);
         tracker.Update(row.tick, row.speed, row.threshold, frame.showsThreshold, row.isOnGround, row.shots,
-                       {frame.showsThreshold, row.threshold}, row.isHit);
+                       {frame.showsThreshold, row.threshold}, row.isHit, {}, hasPunch ? &punch : nullptr);
         frame.shots = tracker;
         if (row.shots > 0 && frame.showsThreshold) {
             tally.Record(row.steamId, row.tick, row.round, HudShotVerdictFor(row.speed, row.threshold, row.isOnGround),
@@ -437,6 +442,8 @@ int main(int argc, char** argv) {
     float keysFractionX = 0.98f, keysFractionY = 0.7f;
     HudBadShotState badShotState = HudBadShotState::NoFile;
     int badShotPosition = 0, badShotCount = 0;
+    bool hasPunchGame = false;
+    HudShotGame punchGame;
 
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
@@ -497,6 +504,16 @@ int main(int argc, char** argv) {
                 badShotState = HudBadShotState::NotReady;
             } else if (sscanf_s(value.c_str(), "%d/%d", &badShotPosition, &badShotCount) == 2) {
                 badShotState = HudBadShotState::Ready;
+            }
+        } else if (arg == "--punch") {
+            float degrees = 0.f, shotMs = 0.f, cleanMs = 0.f, goneMs = 0.f;
+            if (sscanf_s(next().c_str(), "%f,%f,%f,%f", &degrees, &shotMs, &cleanMs, &goneMs) == 4) {
+                punchGame.hasPunch = punchGame.isPunched = punchGame.hasPunchTimes = true;
+                punchGame.punchDegrees = degrees;
+                punchGame.punchShotTicks = (float)(shotMs / kHudPunchTickMs);
+                punchGame.punchCleanTicks = (float)(cleanMs / kHudPunchTickMs);
+                punchGame.punchGoneTicks = (float)(goneMs / kHudPunchTickMs);
+                hasPunchGame = true;
             }
         } else if (arg == "--at") {
             Shot shot;
@@ -607,6 +624,8 @@ int main(int argc, char** argv) {
     publisher.badShotState = badShotState;
     publisher.badShotPosition = badShotPosition;
     publisher.badShotCount = badShotCount;
+    publisher.hasPunch = hasPunchGame;
+    publisher.punch = punchGame;
     size_t next = 0;
     double clock = 0.0;
     double step = 1.0 / fps;

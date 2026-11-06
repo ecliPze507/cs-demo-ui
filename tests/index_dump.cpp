@@ -30,7 +30,7 @@ int RunIndexDump(int argc, char** argv) {
     }
     fprintf(out,
             "steamid,controller,file_tick,item_def,in_match,verdict,source,cause,cause_ticks,shots,punched,punch_deg,"
-            "accurate_before,until_accurate\n");
+            "accurate_before,until_accurate,punch_shot_ms,punch_early_ms,punch_gone_ms\n");
     std::vector<HudIndexedBurst> bursts;
     int total = 0;
     for (int player = 0; player < file.PlayerCount(); player++) {
@@ -39,11 +39,19 @@ int RunIndexDump(int argc, char** argv) {
             return 1;
         }
         for (const HudIndexedBurst& b : bursts) {
-            fprintf(out, "%llu,%d,%d,%u,%d,%s,%s,%s,%d,%d,%d,%.4f,%d,%d\n",
+            fprintf(out, "%llu,%d,%d,%u,%d,%s,%s,%s,%d,%d,%d,%.4f,%d,%d",
                     (unsigned long long)file.PlayerSteamId(player), file.PlayerControllerIndex(player), b.fileTick,
                     (unsigned)b.itemDef, b.isInMatch, HudShotVerdictName(b.verdict), b.isFromRecord ? "fb" : "speed",
                     HudFreshCauseName(b.freshCause), b.freshTicks, b.shots, b.isPunched, b.punchDegrees,
                     b.ticksAccurateBefore, b.ticksUntilAccurate);
+            // A punched shot's times after the hit (ms): the shot, how long before clean it came, and gone.
+            if (b.hasPunchTimes) {
+                fprintf(out, ",%.2f,%.2f,%.2f", b.punchShotTicks * kHudPunchTickMs,
+                        (b.punchCleanTicks - b.punchShotTicks) * kHudPunchTickMs, b.punchGoneTicks * kHudPunchTickMs);
+            } else {
+                fputs(",,,", out);
+            }
+            fputs("\n", out);
             total++;
         }
     }

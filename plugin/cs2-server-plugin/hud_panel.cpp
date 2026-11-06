@@ -354,6 +354,8 @@ struct Geometry {
 
 // The speed bar's top, 1080p units: the readout above it doesn't move with the graph's length.
 constexpr float kBarTop = 82.f;
+// The punch strip's height at the shot row's bottom edge, 1080p units: 3 was a hairline in a 720p window.
+constexpr float kPunchStripHeight = 5.f;
 
 struct Lane {
     uint64_t bit;
@@ -778,6 +780,33 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     }
 }
 
+// The punch strip along the shot row's bottom edge, under the graph's width: the hit punch's life from the hit (left)
+// to when it read 0 (right), solid while it threw a bullet out of the shot's cone, faint after, and a light tick at the
+// shot. Every punch fills the strip, whatever it lasts: the ms are in the text.
+static void DrawPunchStrip(ImDrawList* drawList, const Geometry& g, const HudShotSummary& shot, float alpha) {
+    if (!shot.hasPunchTimes || !(shot.punchGoneTicks > 0.f)) {
+        return;
+    }
+    float s = g.s;
+    float x0 = g.X(g.p.plotLeft);
+    float x1 = g.X(g.p.right);
+    float y1 = g.Y(g.p.height);
+    float y0 = y1 - kPunchStripHeight * s;
+    auto at = [&](float ticks) {
+        float f = ticks / shot.punchGoneTicks;
+        f = f < 0.f ? 0.f : (f > 1.f ? 1.f : f);
+        return x0 + f * (x1 - x0);
+    };
+    float clean = at(shot.punchCleanTicks);
+    drawList->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), Col(kInk, 0.12f * alpha));
+    drawList->AddRectFilled(ImVec2(x0, y0), ImVec2(clean, y1), Col(kHudHitColor, alpha));
+    drawList->AddRectFilled(ImVec2(clean, y0), ImVec2(x1, y1), Col(kHudHitColor, 0.3f * alpha));
+    // The shot: a tick standing out of the strip, outlined so it reads over the pink.
+    float x = at(shot.punchShotTicks);
+    drawList->AddRectFilled(ImVec2(x - 2.f * s, y0 - 4.f * s), ImVec2(x + 2.f * s, y1), Col(kBlack, 0.85f * alpha));
+    drawList->AddRectFilled(ImVec2(x - 1.f * s, y0 - 3.f * s), ImVec2(x + 1.f * s, y1), Col(kInk, alpha));
+}
+
 // 4: the shown burst's first shot, right-aligned: the latest burst's, or the one whose shot the cursor is on.
 static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g,
                         const HudShotSummary& shot) {
@@ -861,10 +890,21 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         // Rule P (hud_game_shot.h): the hit punch moved the bullet out of the gun's spread cone. Last on the line, in
         // the hit's pink, as "tagged".
         if (shot.isPunched) {
-            char punched[40];
-            snprintf(punched, sizeof(punched), "  \xC2\xB7  punched %.1f\xC2\xB0", shot.punchDegrees);
-            detailsRight -= DrawLabel(drawList, detailsStyle, right, top + 34.f * s, Col(kHudHitColor, alpha), punched,
+            char punched[64];
+            int length = snprintf(punched, sizeof(punched), "  \xC2\xB7  punched %.1f\xC2\xB0", shot.punchDegrees);
+            // How much longer the player had to wait for the punch to stop costing the shot. Tester, 6 Nov 2026: "how
+            // much time until the aimpunch no longer punches". Not "too early": the counter-strafe's timing above says
+            // that, and a moving shot read "141 ms too early" over "7 ms too early" (in game, 6 Nov 2026).
+            if (shot.hasPunchTimes && length > 0 && length < (int)sizeof(punched)) {
+                long early = std::lround((shot.punchCleanTicks - shot.punchShotTicks) * kHudPunchTickMs);
+                snprintf(punched + length, sizeof(punched) - length, "  \xC2\xB7  clean in %ld ms",
+                         early < 1 ? 1 : early);
+            }
+            // Bold and a size up from the rest of the line: at 720p the pink in semibold 12.5 was hard to read.
+            TextStyle punchStyle = {HudBoldFont(), 13.5f * s, 0.3f * s, true};
+            detailsRight -= DrawLabel(drawList, punchStyle, right, top + 34.f * s, Col(kHudHitColor, alpha), punched,
                                       Align::Right, s);
+            DrawPunchStrip(drawList, g, shot, alpha);
         }
         DrawLabel(drawList, detailsStyle, detailsRight, top + 34.f * s, Col(kInk, kMuted * alpha), details,
                   Align::Right, s);

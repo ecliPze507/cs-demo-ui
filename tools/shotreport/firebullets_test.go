@@ -491,6 +491,32 @@ func TestPunchMark(t *testing.T) {
 	if !sh.hasPunch || !sh.punched || math.Abs(sh.coneDeg-cone) > 1e-9 || sh.hitPunchDeg < 6 {
 		t.Errorf("punched: %+v", sh.punch)
 	}
+	// Its times: fired 0.25 tick after the hit, gone when the punch reads 0, clean before that.
+	if math.Abs(sh.punchShotTicks-0.25) > 1e-12 || !(sh.punchCleanTicks > sh.punchShotTicks) ||
+		!(sh.punchGoneTicks > sh.punchCleanTicks) || hitPunchOffset(sh.punch.before, 0, sh.punchCleanTicks) > sh.coneDeg {
+		t.Errorf("punch times: %v %v %v", sh.punchShotTicks, sh.punchCleanTicks, sh.punchGoneTicks)
+	}
+	// The plugin's test cases (tests/test_game_shot.cpp), from the scratch model: a P2000 body hit and an unhelmeted
+	// head hit with its roll.
+	p2000Cone := math.Atan(float64(float32(0.0278836228))+float64(float32(0.002))) * 180 / math.Pi
+	for _, c := range []struct {
+		u           [3]float32
+		cone        float64
+		clean, gone float64
+	}{
+		{[3]float32{-3.5332916, 0, 0}, p2000Cone, 4.892894, 7.369144},
+		{[3]float32{-36, 0, 27}, 0, 24.052692, 24.052692},
+	} {
+		if got := hitPunchTicksUntil(c.u, 0); math.Abs(got-c.gone) > 1e-4 {
+			t.Errorf("gone %v: %v, want %v", c.u, got, c.gone)
+		}
+		if got := hitPunchTicksUntil(c.u, c.cone); math.Abs(got-c.clean) > 1e-4 {
+			t.Errorf("clean %v: %v, want %v", c.u, got, c.clean)
+		}
+	}
+	if got := hitPunchTicksUntil([3]float32{-3, 0, 0}, 100); got != 0 {
+		t.Errorf("already within: %v", got)
+	}
 	// Hit in the shot's own tick: the smaller of the two states.
 	sh.punch.before, sh.punch.beforeTick = [3]float32{}, 0
 	punchMark(sh)

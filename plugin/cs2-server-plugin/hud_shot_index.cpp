@@ -179,6 +179,10 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
     burst.freshTicks = summary.freshTicks;
     burst.isPunched = summary.isPunched;
     burst.punchDegrees = summary.punchDegrees;
+    burst.hasPunchTimes = summary.hasPunchTimes;
+    burst.punchShotTicks = summary.punchShotTicks;
+    burst.punchCleanTicks = summary.punchCleanTicks;
+    burst.punchGoneTicks = summary.punchGoneTicks;
 }
 
 bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndexedBurst>* out) {

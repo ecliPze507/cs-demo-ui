@@ -217,6 +217,12 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
     lastAdded_.hasPunch = game != nullptr && game->hasPunch;
     lastAdded_.isPunched = lastAdded_.hasPunch && game->isPunched;
     lastAdded_.punchDegrees = lastAdded_.hasPunch ? game->punchDegrees : 0.f;
+    lastAdded_.hasPunchTimes = lastAdded_.isPunched && game->hasPunchTimes;
+    if (lastAdded_.hasPunchTimes) {
+        lastAdded_.punchShotTicks = game->punchShotTicks;
+        lastAdded_.punchCleanTicks = game->punchCleanTicks;
+        lastAdded_.punchGoneTicks = game->punchGoneTicks;
+    }
 
     lastShotTick_ = tick;
     if (!isNewBurst) {
@@ -249,6 +255,10 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
     summary_.isPunched = lastAdded_.isPunched;
     summary_.punchDegrees = lastAdded_.punchDegrees;
     summary_.coneDegrees = lastAdded_.hasPunch ? game->coneDegrees : 0.f;
+    summary_.hasPunchTimes = lastAdded_.hasPunchTimes;
+    summary_.punchShotTicks = lastAdded_.punchShotTicks;
+    summary_.punchCleanTicks = lastAdded_.punchCleanTicks;
+    summary_.punchGoneTicks = lastAdded_.punchGoneTicks;
     if (!isTickRead) {
         summary_.ticksUntilAccurate = kHudTimingUnknown;
     } else if (first == HudShotVerdict::Accurate || first == HudShotVerdict::Recovering) {

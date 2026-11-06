@@ -309,6 +309,11 @@ type shot struct {
 	hitPunchDeg float64
 	coneDeg     float64
 	punched     bool
+	// A punched shot's times after the hit (the hit punch's base time Rule P took), in ticks: the shot, when the offset
+	// came within the cone (clean), and when the punch read 0 (gone).
+	punchShotTicks  float64
+	punchCleanTicks float64
+	punchGoneTicks  float64
 
 	// From matchHits and pickTargets.
 	hits          []hurt

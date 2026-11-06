@@ -93,7 +93,9 @@ class RulesInSync(unittest.TestCase):
                 ("kHudPunchVelocityDecay", "punchVelocityDecay", "PUNCH_VELOCITY_DECAY"),
                 ("kHudPunchCutoffDegrees", "punchCutoffDegrees", "PUNCH_CUTOFF_DEGREES"),
                 ("kHudPunchBulletScale", "punchBulletScale", "PUNCH_BULLET_SCALE"),
-                ("kHudPunchBaseLeadTicks", "punchBaseLeadTicks", "PUNCH_BASE_LEAD_TICKS")]:
+                ("kHudPunchBaseLeadTicks", "punchBaseLeadTicks", "PUNCH_BASE_LEAD_TICKS"),
+                ("kHudPunchMaxSteps", "punchMaxSteps", "PUNCH_MAX_STEPS"),
+                ("kHudPunchSolveSteps", "punchSolveSteps", "PUNCH_SOLVE_STEPS")]:
             value = cpp_constant(hud, cpp_name)
             self.assertEqual(value, go_constant(go, go_name), cpp_name)
             self.assertEqual(value, python_constant(reference, python_name), python_name)

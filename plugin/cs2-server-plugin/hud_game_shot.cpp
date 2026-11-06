@@ -73,6 +73,23 @@ double HudHitPunchOffset(const float angle[3], double ticksSinceBase) {
     return kHudPunchBulletScale * std::hypot(p[0], p[1]);
 }
 
+double HudHitPunchTicksUntil(const float angle[3], double degrees) {
+    double lo = 0.0;
+    double hi = kHudPunchMaxSteps / (double)kHudPunchStepsPerTick;
+    if (HudHitPunchOffset(angle, lo) <= degrees) {
+        return 0.0;
+    }
+    for (int i = 0; i < kHudPunchSolveSteps; i++) {
+        double mid = 0.5 * (lo + hi);
+        if (HudHitPunchOffset(angle, mid) <= degrees) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    return hi;
+}
+
 double HudConeDegrees(float inaccuracy, float spread) {
     return std::atan((double)inaccuracy + (double)spread) * 180.0 / 3.14159265358979323846;
 }
@@ -102,14 +119,26 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
     const HudFireRecord& record = facts.record;
     if (facts.hasRecord && facts.punchStates > 0) {
         double offset = std::numeric_limits<double>::infinity();
+        int taken = 0;
         for (int i = 0; i < facts.punchStates && i < 2; i++) {
             double o = HudHitPunchOffset(facts.punch[i].angle, facts.punch[i].ticksSinceBase);
-            offset = o < offset ? o : offset;
+            if (o < offset) {
+                offset = o;
+                taken = i;
+            }
         }
         game.hasPunch = true;
         game.punchDegrees = (float)offset;
-        game.coneDegrees = (float)HudConeDegrees(record.inaccuracy, record.spread);
+        double cone = HudConeDegrees(record.inaccuracy, record.spread);
+        game.coneDegrees = (float)cone;
         game.isPunched = offset > 0.0 && offset > game.coneDegrees;
+        if (game.isPunched) {
+            const HudHitPunchState& state = facts.punch[taken];
+            game.hasPunchTimes = true;
+            game.punchShotTicks = state.ticksSinceBase;
+            game.punchCleanTicks = (float)HudHitPunchTicksUntil(state.angle, cone);
+            game.punchGoneTicks = (float)HudHitPunchTicksUntil(state.angle, 0.0);
+        }
     }
 
     // Rule V. In the air whatever the record says.

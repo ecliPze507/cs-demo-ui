@@ -100,7 +100,7 @@ static bool OpenFile() {
         "demo_predict,keys_tick,on_ground,shots,shot_verdict,burst_tick,burst_verdict,timing_ticks,timing_text,"
         "live_state,distance_text,round,round_accurate,round_total,demo_accurate,demo_total,partial_round,warmup,"
         "shot_threshold,shot_ticks,is_hit,burst_by_hit,modifier_tick,shot_cause,shot_cause_ms,shot_punch_deg,"
-        "shot_punched,shot_source\n",
+        "shot_punched,shot_source,shot_punch_early_ms,shot_punch_gone_ms\n",
         file);
     Log("HUD CSV: writing %s", kCsvFileName);
     return true;
@@ -220,9 +220,17 @@ void HudCsvWriteRow(const HudSnapshot& s) {
         } else {
             fputs(",,", file);
         }
-        fprintf(file, ",%s\n", added.isFromRecord ? "fb" : "speed");
+        fprintf(file, ",%s", added.isFromRecord ? "fb" : "speed");
+        // A punched shot: how long before the punch came within the cone it was fired, and how long after the hit the
+        // punch read 0 (ms).
+        if (added.hasPunchTimes) {
+            fprintf(file, ",%.2f,%.2f\n", (added.punchCleanTicks - added.punchShotTicks) * kHudPunchTickMs,
+                    added.punchGoneTicks * kHudPunchTickMs);
+        } else {
+            fputs(",,\n", file);
+        }
     } else {
-        fputs(",,,,,\n", file);
+        fputs(",,,,,,,\n", file);
     }
     unwrittenShotList[0] = '\0';
 

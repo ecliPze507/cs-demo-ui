@@ -160,7 +160,9 @@ float), `game_extra` (1 with matchmaking's Extra), `game_move_term` (Extra's, or
 negative), `penalty_before` (`m_fAccuracyPenalty` of the tick before), `penalty_used` (what the shot was fired with),
 `recovered` (accurate burst first shots: 1 when the penalty was down to a tenth of a shot's, 0 not), `cause` and
 `ms_since_cause` (recovering shots), `hit_punch_deg`, `cone_deg`, `punched` (empty without punch fields: demos before
-July 2025), `died` (the shooter died on the shot's tick).
+July 2025), `died` (the shooter died on the shot's tick), and for punched shots, in ms after the hit: `punch_shot_ms`
+(the shot), `punch_too_early_ms` (how much sooner it was fired than the punch came within the cone: the panel's
+"clean in 60 ms") and `punch_gone_ms` (when the punch read 0; the panel's strip spans the hit to then).
 
 `duels.csv`: `round`, `duel`, `start_tick`, `end_tick`, `duration_ms`, `same_tick` (both fired first on one tick),
 then for `a_` and `b_`: `steamid`, `name`, `slot`, `first_shot_tick`, `first_weapon`, `first_category`, `first_verdict`,

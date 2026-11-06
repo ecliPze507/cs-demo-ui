@@ -50,6 +50,10 @@ const (
 	punchBulletScale = 2
 	// A shot writes its own recoil's new base time this many ticks after the attack (14,945 of 14,945 shots).
 	punchBaseLeadTicks = 0.5
+	// Rule P's times are found by halving the span a punch can last this many times.
+	punchSolveSteps = 40
+	// A punch-model tick in ms: it steps twice a 64-tick tick.
+	punchTickMs = punchStepSeconds * punchStepsPerTick * 1000
 	// After this many steps every punch the game can deal is long gone.
 	punchMaxSteps = 3000
 )
@@ -370,10 +374,29 @@ func hitPunchOffset(u [3]float32, baseTick int, t float64) float64 {
 	return punchBulletScale * math.Hypot(p[0], p[1])
 }
 
+// hitPunchTicksUntil is how many ticks after its base time a hit punch's offset is down to degrees or less (0 when it
+// already is; degrees 0: when it reads 0). The offset only shrinks, so the first such time is found by halving.
+func hitPunchTicksUntil(u [3]float32, degrees float64) float64 {
+	lo, hi := 0.0, float64(punchMaxSteps)/punchStepsPerTick
+	if hitPunchOffset(u, 0, lo) <= degrees {
+		return 0
+	}
+	for i := 0; i < punchSolveSteps; i++ {
+		mid := 0.5 * (lo + hi)
+		if hitPunchOffset(u, 0, mid) <= degrees {
+			hi = mid
+		} else {
+			lo = mid
+		}
+	}
+	return hi
+}
+
 // punchMark applies Rule P: the hit punch's offset at the shot, from the tick before's hit punch and, when the shot's
 // tick has another (a hit in the shot's own tick), the smaller of the two, since the game used one or the other.
 func punchMark(sh *shot) {
 	sh.hasPunch, sh.hitPunchDeg, sh.coneDeg, sh.punched = false, 0, 0, false
+	sh.punchShotTicks, sh.punchCleanTicks, sh.punchGoneTicks = 0, 0, 0
 	if !sh.fb.has {
 		return
 	}
@@ -383,9 +406,17 @@ func punchMark(sh *shot) {
 	}
 	p := sh.punch
 	offset := hitPunchOffset(p.before, p.beforeTick, t)
+	u, baseTick := p.before, p.beforeTick
 	if p.after != p.before || p.afterTick != p.beforeTick {
-		offset = math.Min(offset, hitPunchOffset(p.after, p.afterTick, t))
+		if o := hitPunchOffset(p.after, p.afterTick, t); o < offset {
+			offset, u, baseTick = o, p.after, p.afterTick
+		}
 	}
 	sh.hasPunch, sh.hitPunchDeg, sh.coneDeg = true, offset, sh.fb.cone()
 	sh.punched = offset > 0 && offset > sh.coneDeg
+	if sh.punched {
+		sh.punchShotTicks = t - float64(baseTick)/punchStepsPerTick
+		sh.punchCleanTicks = hitPunchTicksUntil(u, sh.coneDeg)
+		sh.punchGoneTicks = hitPunchTicksUntil(u, 0)
+	}
 }

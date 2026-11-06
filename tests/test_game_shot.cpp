@@ -515,6 +515,13 @@ TEST_CASE("Rule P: punched shots from the corpus, the offset twice the hit punch
     CHECK(game.coneDegrees == doctest::Approx(1.711696).epsilon(1e-5));
     CHECK(game.isPunched);
     CHECK(game.verdict == HudShotVerdict::Accurate);  // the mark doesn't change the verdict
+    // Its times after the hit, as the scratch model (punch2/punchmodel.py) solves them: within the cone after 4.893
+    // ticks (76 ms), 0 after 7.369 (115 ms, finding 41's unarmored body). Fired 70 ms too early.
+    REQUIRE(game.hasPunchTimes);
+    CHECK(game.punchShotTicks == doctest::Approx(0.424021363));
+    CHECK(game.punchCleanTicks == doctest::Approx(4.892894).epsilon(1e-5));
+    CHECK(game.punchGoneTicks == doctest::Approx(7.369144).epsilon(1e-5));
+    CHECK((game.punchCleanTicks - game.punchShotTicks) * kHudPunchTickMs == doctest::Approx(69.826).epsilon(1e-4));
 
     // MM_1 84113: a USP-S 5.73 ticks after an unhelmeted head hit (-36 pitch, 27 roll). The roll slows the decay and
     // doesn't move the bullet: 33.31 degrees, the game's own aim punch -33.3125 (no own recoil then).
@@ -527,6 +534,9 @@ TEST_CASE("Rule P: punched shots from the corpus, the offset twice the hit punch
     CHECK(game.punchDegrees == doctest::Approx(33.312565).epsilon(1e-5));
     CHECK(std::fabs(game.punchDegrees - 33.3124733) < 1e-3);
     CHECK(game.isPunched);
+    // Gone after 375.8 ms (finding 41: 376), within the cone 10.7 ms before that.
+    CHECK(game.punchGoneTicks * kHudPunchTickMs == doctest::Approx(375.823).epsilon(1e-5));
+    CHECK(game.punchCleanTicks * kHudPunchTickMs == doctest::Approx(365.144).epsilon(1e-5));
 
     // MM_2 32961: hit in the shot's own tick. The tick before's punch (-3.018, 2.51 ticks old) gives 3.16 degrees,
     // the shot tick's (-36.917, its base 1.49 ticks after the attack) 73.8: the game used one of the two, the smaller.
@@ -540,9 +550,18 @@ TEST_CASE("Rule P: punched shots from the corpus, the offset twice the hit punch
     game = HudJudgeShot(both, kTick);
     CHECK(game.punchDegrees == doctest::Approx(3.160522).epsilon(1e-5));
     CHECK(game.isPunched);
-    // Under the cone: no mark. None at all: 0, not punched.
+    // The times are the state Rule P took, the tick before's.
+    CHECK(game.punchShotTicks == doctest::Approx(2.509556));
+    CHECK(game.punchCleanTicks == doctest::Approx(5.187787).epsilon(1e-5));
+    CHECK(game.punchGoneTicks == doctest::Approx(6.674207).epsilon(1e-5));
+    // Under the cone: no mark and no times. None at all: 0, not punched.
     both.record.inaccuracy = 0.06f;
     CHECK_FALSE(HudJudgeShot(both, kTick).isPunched);
+    CHECK_FALSE(HudJudgeShot(both, kTick).hasPunchTimes);
+    // The solver alone: 0 when already within, and only shrinking offsets.
+    CHECK(HudHitPunchTicksUntil(both.punch[0].angle, 100.0) == 0.0);
+    const float none[3] = {};
+    CHECK(HudHitPunchTicksUntil(none, 0.0) == 0.0);
     head.punch[0].ticksSinceBase = 500.f;
     game = HudJudgeShot(head, kTick);
     CHECK(game.hasPunch);

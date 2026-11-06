@@ -59,6 +59,9 @@ and Rule P (the hit punch moved the bullet out of the cone: "punched"). And:
   shot cause     a RECOVERING shot's cause (landing, drew, scoped) is Rule F's, and its time within a tick, >= 99%
   punch          "punched" agrees with Rule P, and the offset the HUD gives is the reference's (within PUNCH_TOLERANCE
                  and the log's rounding), on >= 99% of matched shots
+  punch time     on a shot both call punched, how long before the punch came within the cone it was fired ("clean in 60
+                 ms") and when the punch read 0 (the panel's strip) are the reference's within PUNCH_MS_TOLERANCE,
+                 on >= 99%
   tally source, tally cause   the same for the first-shot tally's shots of every player
 
 Older logs keep the speed rule and skip these. RECOVERING bursts have no shot timing or timing text check here.
@@ -130,6 +133,7 @@ CHECKS = {
     "fresh penalty": 0.99,
     "shot cause": 0.99,
     "punch": 0.99,
+    "punch time": 0.99,
     "shot timing": 0.99,
     "timing text": 1.0,
     "hits real": 1.0,
@@ -337,9 +341,15 @@ PUNCH_VELOCITY_DECAY = 4.5
 PUNCH_CUTOFF_DEGREES = 0.03125  # 1/32
 PUNCH_BULLET_SCALE = 2.0
 PUNCH_BASE_LEAD_TICKS = 0.5  # a shot writes its own recoil's base half a tick after its attack time
+# A punched shot's times after the hit (clean: the offset within the cone; gone: the punch reads 0) are found by
+# halving the span a punch can last, this many half ticks, this many times.
+PUNCH_MAX_STEPS = 3000
+PUNCH_SOLVE_STEPS = 40
+PUNCH_TICK_MS = PUNCH_STEP_SECONDS * PUNCH_STEPS_PER_TICK * 1000  # a punch-model tick: 1/64 s at any tick rate
 # How close to a line a value may read either way between this file's doubles and the HUD's floats (not rules).
 FRESH_EXCESS_TOLERANCE = 1e-8
 PUNCH_TOLERANCE = 1e-3  # degrees
+PUNCH_MS_TOLERANCE = 0.05  # ms, for the punch times
 
 
 def float32_or_none(text):
@@ -531,6 +541,38 @@ def punch_mark(shot):
         return None
     cone = math.degrees(math.atan(shot.inaccuracy + shot.spread))
     return offset, cone, offset > 0 and offset > cone
+
+
+def hit_punch_ticks_until(angle, degrees):
+    """Ticks after its base time when a hit punch's offset is down to `degrees` or less (0 when it already is; 0
+    degrees: when it reads 0). The offset only shrinks, so the first such time is found by halving."""
+    def offset(ticks):
+        p = punch_at(angle, PUNCH_STEPS_PER_TICK * ticks)
+        return PUNCH_BULLET_SCALE * math.hypot(p[0], p[1])
+    lo, hi = 0.0, PUNCH_MAX_STEPS / PUNCH_STEPS_PER_TICK
+    if offset(lo) <= degrees:
+        return 0.0
+    for _ in range(PUNCH_SOLVE_STEPS):
+        mid = 0.5 * (lo + hi)
+        if offset(mid) <= degrees:
+            hi = mid
+        else:
+            lo = mid
+    return hi
+
+
+def punch_times(shot):
+    """A punched shot's times after the hit, in punch-model ticks: (the shot, clean, gone), of the hit punch state
+    Rule P took (punch_mark); None when it isn't punched or can't be told."""
+    mark = punch_mark(shot)
+    if mark is None or not mark[2]:
+        return None
+    states = [(shot.punch_before, shot.punch_base_before)]
+    if shot.punch_after != shot.punch_before or shot.punch_base_after != shot.punch_base_before:
+        states.append((shot.punch_after, shot.punch_base_after))
+    known = [(hit_punch_offset(a, b, shot.attack), a, b) for a, b in states]
+    _, angle, base = min((s for s in known if s[0] is not None), key=lambda s: s[0])
+    return shot.attack - base, hit_punch_ticks_until(angle, mark[1]), hit_punch_ticks_until(angle, 0.0)
 
 
 class ShotJudgement:
@@ -1645,7 +1687,8 @@ def match_shots(game_ticks, reference_ticks):
     return pairs
 
 
-SHOT_DETAIL_COLUMNS = ("shot_source", "shot_cause", "shot_cause_ms", "shot_punch_deg", "shot_punched")
+SHOT_DETAIL_COLUMNS = ("shot_source", "shot_cause", "shot_cause_ms", "shot_punch_deg", "shot_punched",
+                       "shot_punch_early_ms", "shot_punch_gone_ms")
 
 
 def shot_details(r, count):
@@ -1753,6 +1796,18 @@ def check_game_shot(label, verdict, details, judged, rules, tallies, mismatches,
         if not ok and len(mismatches["punch"]) < 10:
             mismatches["punch"].append(f"{label}: HUD punched {int(said)} {text} deg, reference {offset:.4f} deg "
                                        f"against a cone of {cone:.4f}")
+        # A punched shot's times: how long before clean it was fired, and when the punch read 0 (the panel's strip).
+        times = punch_times(judged.shot) if said and punched else None
+        early, gone = number(details.get("shot_punch_early_ms", "")), number(details.get("shot_punch_gone_ms", ""))
+        if times is not None and early is not None and gone is not None:
+            at, clean, zero = times
+            want_early, want_gone = (clean - at) * PUNCH_TICK_MS, zero * PUNCH_TICK_MS
+            ok = (abs(early - want_early) <= PUNCH_MS_TOLERANCE + 0.005 and
+                  abs(gone - want_gone) <= PUNCH_MS_TOLERANCE + 0.005)
+            tallies["punch time"].add(ok, ok)
+            if not ok and len(mismatches["punch time"]) < 10:
+                mismatches["punch time"].append(f"{label}: HUD clean in {early} ms, gone {gone} ms; reference "
+                                                f"{want_early:.2f} and {want_gone:.2f}")
 
 
 def compare_shots(shot_rows, eligible_ticks, reference, shots, tallies, mismatches, limits=None, unmeasured=None,

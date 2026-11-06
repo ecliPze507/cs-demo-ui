@@ -1208,6 +1208,26 @@ class GameRulesTest(unittest.TestCase):
         # Under the cone isn't punched.
         small = fb(1000, punch_before_pitch=-0.2, punch_base_tick_before=2 * 1000)
         self.assertFalse(compare_reference.punch_mark(small)[2])
+        self.assertIsNone(compare_reference.punch_times(small))
+
+    def test_punch_times_clean_and_gone(self):
+        # The plugin's test cases (tests/test_game_shot.cpp): a P2000 body hit within its cone of 1.7117 degrees after
+        # 4.8929 ticks and gone after 7.3691; an unhelmeted head hit with its roll gone after 24.0527 (376 ms).
+        until = compare_reference.hit_punch_ticks_until
+        cone = math.degrees(math.atan(compare_reference.float32(0.0278836228) + compare_reference.float32(0.002)))
+        p2000 = (compare_reference.float32(-3.5332916), 0.0, 0.0)
+        self.assertAlmostEqual(until(p2000, cone), 4.892894, places=5)
+        self.assertAlmostEqual(until(p2000, 0.0), 7.369144, places=5)
+        self.assertAlmostEqual(until((-36.0, 0.0, 27.0), 0.0) * compare_reference.PUNCH_TICK_MS, 375.823, places=2)
+        self.assertEqual(until(p2000, 100.0), 0.0)
+        # A punched shot: the state Rule P took, the shot 1.75 ticks after its hit.
+        shot = fb(1000, punch_before_pitch=-2.0, punch_base_tick_before=2 * 998, punch_after_pitch=-5.0,
+                  punch_base_tick_after=2 * 1001)
+        at, clean, gone = compare_reference.punch_times(shot)
+        self.assertAlmostEqual(at, 2.25, places=9)
+        self.assertLess(at, clean)
+        self.assertLess(clean, gone)
+        self.assertAlmostEqual(gone, until((-2.0, 0.0, 0.0), 0.0), places=9)
 
     def test_a_shot_without_a_record_keeps_the_speed_rule(self):
         rules = self.rules_for([fb(1000)])

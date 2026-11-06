@@ -140,6 +140,11 @@ struct HudShotSummary {
     bool isPunched = false;
     float punchDegrees = 0.f;
     float coneDegrees = 0.f;
+    // A punched shot's times after the hit, in punch-model ticks (HudShotGame): the shot, clean, gone.
+    bool hasPunchTimes = false;
+    float punchShotTicks = 0.f;
+    float punchCleanTicks = 0.f;
+    float punchGoneTicks = 0.f;
 };
 
 // The last shots the tracker took, as it judged them (the first-shot tally and the logs take them from here).
@@ -152,6 +157,10 @@ struct HudAddedShot {
     bool hasPunch = false;
     bool isPunched = false;
     float punchDegrees = 0.f;
+    bool hasPunchTimes = false;
+    float punchShotTicks = 0.f;
+    float punchCleanTicks = 0.f;
+    float punchGoneTicks = 0.f;
 };
 
 // The limit a shot is judged by: the weapon's on the tick before the shot, as it was fired. A sniper rifle drops its
