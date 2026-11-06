@@ -45,7 +45,7 @@
       <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreaded</RuntimeLibrary>
       <Optimization Condition="'$(Configuration)' == 'Release'">MaxSpeed</Optimization>
       <PreprocessorDefinitions>HUD_MINIMAL=1;NOMINMAX;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\..\plugin\cs2-server-plugin;..\..\plugin\cs2-server-plugin\deps\imgui;..\..\plugin\cs2-server-plugin\deps\imgui\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\plugin\cs2-server-plugin;..\..\plugin\cs2-server-plugin\deps\imgui;..\..\plugin\cs2-server-plugin\deps\imgui\backends;..\..\shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 /external:I "$(MSBuildThisFileDirectory)..\..\plugin\cs2-server-plugin\deps" %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ResourceCompile>

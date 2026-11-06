@@ -9,6 +9,7 @@
 #include <thread>
 #include <vector>
 
+#include "hud_contract.h"
 #include "hud_follow.h"
 #include "hud_history_store.h"
 #include "hud_keyboard.h"
@@ -46,7 +47,7 @@ static void FollowKillPlayer(uint64_t player) {
 // A demo starts: the player hud-launcher names (HUD_FOLLOW_PLAYER, a SteamID64: the Steam account signed in, or the
 // one hud-launcher.ini sets), else nobody.
 void HudStartFollow() {
-    const char* value = getenv("HUD_FOLLOW_PLAYER");
+    const char* value = getenv(kHudEnvFollowPlayer);
     uint64_t steamId = value != NULL ? strtoull(value, NULL, 10) : 0;
     follow.Start(steamId);
     isFollowTargetSeen = false;
@@ -54,7 +55,7 @@ void HudStartFollow() {
     followSpectates = 0;
     followStart = std::chrono::steady_clock::now();
     if (steamId != 0) {
-        Log("HUD: follow: player %llu (HUD_FOLLOW_PLAYER)", (unsigned long long)steamId);
+        Log("%s%llu (%s)", kHudLogFollowPlayer, (unsigned long long)steamId, kHudEnvFollowPlayer);
     }
 }
 
@@ -86,7 +87,7 @@ void HudUpdateFollow(const HudReviewFrame& frame) {
 
     if (input.isTargetPresent && !isFollowTargetSeen) {
         isFollowTargetSeen = true;
-        Log("HUD: follow: player %llu is in this demo (slot %d)", (unsigned long long)follow.Target(), slot);
+        Log("%s%llu%s (slot %d)", kHudLogFollowPlayer, (unsigned long long)follow.Target(), kHudLogFollowIsIn, slot);
     } else if (!isFollowTargetSeen && !hasLoggedFollowMissing) {
         // The history file lists everyone in the whole demo: its word counts. Without it, 30 s of not seeing them; a
         // demo recorded on the server can start before everyone has joined (review of 5 Nov 2026), so a file that
@@ -97,8 +98,8 @@ void HudUpdateFollow(const HudReviewFrame& frame) {
             frame.historyFile.IsOpen() ? HudFindFilePlayer(frame.historyFile, follow.Target()) < 0 : waited > timeout;
         if (isMissing) {
             hasLoggedFollowMissing = true;
-            Log("HUD: follow: player %llu isn't in this demo; the camera is left as it is",
-                (unsigned long long)follow.Target());
+            Log("%s%llu %s; the camera is left as it is", kHudLogFollowPlayer, (unsigned long long)follow.Target(),
+                kHudLogFollowIsNotIn);
         }
     }
 
@@ -202,7 +203,8 @@ static HudKillSheetState killSheetState = HudKillSheetState::Ready;
 static void UpdateKillSheet(bool isIndexed, HudPanelFrame& panel) {
     if (!hasReadKillSheetPath) {
         hasReadKillSheetPath = true;
-        const wchar_t* path = _wgetenv(L"HUD_KILL_SHEET");
+        std::wstring name(kHudEnvKillSheet, kHudEnvKillSheet + sizeof(kHudEnvKillSheet) - 1);
+        const wchar_t* path = _wgetenv(name.c_str());
         const wchar_t* localAppData = _wgetenv(L"LOCALAPPDATA");
         killSheetPath = path != nullptr ? path : L"";
         killSheetFallback = localAppData != nullptr && localAppData[0] != L'\0' ? KillSheetFallbackFolder(localAppData)
@@ -221,20 +223,20 @@ static void UpdateKillSheet(bool isIndexed, HudPanelFrame& panel) {
         switch (write.result) {
             case KillSheetResult::Written:
                 killSheetState = HudKillSheetState::Written;
-                Log("HUD: kill sheet written: %s (%zu kills)", where.c_str(), kills);
+                Log("%s%s (%zu kills)", kHudLogKillSheetWritten, where.c_str(), kills);
                 break;
             case KillSheetResult::WrittenToFallback:
                 killSheetState = HudKillSheetState::WrittenToAppData;
-                Log("HUD: kill sheet written: %s (%zu kills; the demo's folder can't be written)", where.c_str(),
+                Log("%s%s (%zu kills; the demo's folder can't be written)", kHudLogKillSheetWritten, where.c_str(),
                     kills);
                 break;
             case KillSheetResult::AlreadyThere:
                 killSheetState = HudKillSheetState::AlreadyThere;
-                Log("HUD: kill sheet already there, kept as it is: %s", where.c_str());
+                Log("%s%s", kHudLogKillSheetKept, where.c_str());
                 break;
             default:
                 killSheetState = HudKillSheetState::Failed;
-                Log("HUD: kill sheet not written: %s", write.error.c_str());
+                Log("%s%s", kHudLogKillSheetFailed, write.error.c_str());
                 break;
         }
         killSheetJob = nullptr;
@@ -519,10 +521,10 @@ void HudUpdateReview(const HudReviewFrame& frame, HudPanelFrame& panel) {
             total += ticks.size();
         }
         if (isIndexed) {
-            Log("HUD: bad shots indexed in %.0f ms: %zu in the file's %zu players", badShotJob->milliseconds, total,
+            Log("%s in %.0f ms: %zu in the file's %zu players", kHudLogBadShotsIndexed, badShotJob->milliseconds, total,
                 badShotJob->badFileTicks.size());
             if (badShotJob->hasKills) {
-                Log("HUD: kills indexed: %zu to step through", badShotJob->killStops.size());
+                Log("%s%zu to step through", kHudLogKillsIndexed, badShotJob->killStops.size());
             } else {
                 Log("HUD: kills not indexed: the history file has no kill table");
             }

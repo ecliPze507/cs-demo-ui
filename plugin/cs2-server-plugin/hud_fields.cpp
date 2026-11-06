@@ -5,6 +5,8 @@
 #include <cstring>
 #include <string>
 
+#include "hud_contract.h"
+
 HudFieldStatus HudFieldStatusFor(const HudFieldsFound& found) {
     HudFieldStatus status;
     status.hasWeapon = found.weaponServices && found.activeWeapon;
@@ -33,18 +35,18 @@ void HudFormatFieldsOff(const HudFieldStatus& status, bool speedEstimated, char*
     const char* words[4];
     int count = 0;
     if (!status.hasWeapon) {
-        words[count++] = "weapon";
+        words[count++] = kHudFeatureWeapon;
     } else if (!status.hasShots) {
-        words[count++] = "shots";
+        words[count++] = kHudFeatureShots;
     }
     if (!status.hasScope && status.hasWeapon) {
-        words[count++] = "scope";
+        words[count++] = kHudFeatureScope;
     }
     if (!status.hasHits) {
-        words[count++] = "hits";
+        words[count++] = kHudFeatureHits;
     }
     if (!status.hasGround) {
-        words[count++] = "ground";
+        words[count++] = kHudFeatureGround;
     }
     // One: "hits off". More: "off: shots, scope, hits", short enough for the room beside the panel's controls
     // (HudFitHeader; in game, 5 Nov 2026, "shots off · scope off · hits off" had to shrink to 70%).
@@ -75,8 +77,9 @@ void HudFormatFieldsLog(const HudFieldStatus& status, char* out, size_t size) {
         bool isOff;
         const char* word;
     } features[] = {
-        {!status.hasWeapon, "weapon"}, {!status.hasShots, "shots"},   {!status.hasScope, "scope"},
-        {!status.hasHits, "hits"},     {!status.hasGround, "ground"}, {!status.hasNetworkedSpeed, "speed"},
+        {!status.hasWeapon, kHudFeatureWeapon}, {!status.hasShots, kHudFeatureShots},
+        {!status.hasScope, kHudFeatureScope},   {!status.hasHits, kHudFeatureHits},
+        {!status.hasGround, kHudFeatureGround}, {!status.hasNetworkedSpeed, kHudFeatureSpeed},
     };
     bool isFirst = true;
     for (const auto& feature : features) {

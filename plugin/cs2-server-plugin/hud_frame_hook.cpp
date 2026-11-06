@@ -3,6 +3,7 @@
 #include <atomic>
 
 #include "cdll_interfaces.h"
+#include "hud_contract.h"
 #include "hud_frame_stage.h"
 #include "hud_state.h"
 #include "log.h"
@@ -25,8 +26,8 @@ static void DisableFrameHook(int stage) {
     }
 
     Log("FrameStageNotify received stage %d, outside %d..%d: vtable slot %d is not FrameStageNotify. Unhooking, the "
-        "plugin is inactive for this session.",
-        stage, kMinFrameStage, kMaxFrameStage, hookedIndex);
+        "%s.",
+        stage, kMinFrameStage, kMaxFrameStage, hookedIndex, kHudLogInactive);
     if (!PatchVTableEntry(hookedVtable, hookedIndex, (void*)originalFrameStageNotify)) {
         Log("Restoring the original FrameStageNotify failed");
     }
@@ -47,7 +48,7 @@ static void HudFrameStageNotify(void* thisptr, ClientFrameStage_t stage) {
     // Game thread only, so no lock. Shows in csdm.log that the game loop runs, not just that the slot was patched.
     if (stage == ClientFrameStage_t::FRAME_START && !hasLoggedFirstFrame) {
         hasLoggedFirstFrame = true;
-        Log("First hooked frame");
+        Log("%s", kHudLogFirstFrame);
     }
 
     NewFrameStageNotify(thisptr, stage);

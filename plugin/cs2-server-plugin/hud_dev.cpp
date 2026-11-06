@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "hud_contract.h"
 #include "log.h"
 #include "plugin.h"
 
@@ -57,7 +58,7 @@ bool HudIsGroundUnknownForced() {
 }
 
 void HudRunDevCommands() {
-    for (const std::string& command : ListOf("HUD_DEV_EXEC", ';')) {
+    for (const std::string& command : ListOf(kHudEnvDevExec, ';')) {
         Log("HUD: dev command %s", command.c_str());
         QueueEngineCommand(command);
     }

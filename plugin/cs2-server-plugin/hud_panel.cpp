@@ -8,6 +8,7 @@
 #include <cstring>
 #include <mutex>
 
+#include "hud_contract.h"
 #include "hud_fonts.h"
 #include "hud_keyboard.h"
 #include "imgui_internal.h"
@@ -1444,8 +1445,8 @@ static void RecordCost(double microseconds) {
     auto now = std::chrono::steady_clock::now();
     double elapsed = std::chrono::duration<double>(now - costWindowStart).count();
     if (elapsed >= kCostReportSeconds) {
-        Log("HUD panel: %.1f us average, %.1f us max over %d frames", costTotalMicroseconds / costFrames,
-            costMaxMicroseconds, costFrames);
+        Log("%s%.1f%s, %.1f us max over %d frames", kHudLogPanelCost, costTotalMicroseconds / costFrames,
+            kHudLogAverage, costMaxMicroseconds, costFrames);
         costTotalMicroseconds = 0.0;
         costMaxMicroseconds = 0.0;
         costFrames = 0;

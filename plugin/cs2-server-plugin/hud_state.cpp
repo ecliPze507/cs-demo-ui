@@ -14,6 +14,7 @@
 #include "convars.h"
 #include "entity2/entityidentity.h"
 #include "entity_system.h"
+#include "hud_contract.h"
 #include "hud_csv.h"
 #include "hud_dev.h"
 #include "hud_fields.h"
@@ -439,7 +440,7 @@ static void ShowPanelUnlessHidden() {
     hasCheckedDefaultVisibility = true;
 
     bool isHidden = false;
-    std::ifstream file(gameDirectory + "/csgo/cfg/csdm_settings.json");
+    std::ifstream file(gameDirectory + "/csgo/cfg/" + kHudSettingsFile);
     if (file.good()) {
         try {
             nlohmann::json settings = nlohmann::json::parse(file);
@@ -635,7 +636,7 @@ static void RestoreGraph(int tick) {
 static void UpdateHistoryFile(int tick) {
     if (!hasReadHistoryFilePath) {
         hasReadHistoryFilePath = true;
-        const char* path = getenv("HUD_HISTORY_FILE");
+        const char* path = getenv(kHudEnvHistoryFile);
         historyFilePath = path != NULL ? path : "";
         if (!historyFilePath.empty()) {
             Log("HUD: history file expected at %s", historyFilePath.c_str());
@@ -1853,7 +1854,7 @@ static void UpdateHud() {
         // looks the same as free-cam. The launcher reads the log line.
         if (entitySystem != NULL && AreRequiredSchemaFieldsMissing() && !hasLoggedUnreadablePlayers) {
             hasLoggedUnreadablePlayers = true;
-            Log("HUD fields: off: players");
+            Log("%s%s", kHudLogFieldsOff, kHudFeaturePlayers);
         }
         snapshot.isValid = false;
         velocityTracker.Reset();
@@ -1968,8 +1969,8 @@ void HudOnFrameStart() {
     updateMaxMicroseconds = microseconds > updateMaxMicroseconds ? microseconds : updateMaxMicroseconds;
     updateFrames++;
     if (std::chrono::duration<double>(end - updateWindowStart).count() >= 30.0) {
-        Log("HUD update: %.1f us average, %.1f us max over %d frames, %d unreadable probes%s",
-            updateTotalMicroseconds / updateFrames, updateMaxMicroseconds, updateFrames, HudTakeProbeFaultCount(),
+        Log("%s%.1f%s, %.1f us max over %d%s%d%s%s", kHudLogUpdateCost, updateTotalMicroseconds / updateFrames,
+            kHudLogAverage, updateMaxMicroseconds, updateFrames, kHudLogFrames, HudTakeProbeFaultCount(), kHudLogProbes,
             HudCsvIsEnabled() ? " (CSV logging on)" : "");
         Log("HUD update breakdown per frame: entity system %.1f us, spectated %.1f us, logs %.1f us, publish %.1f us, "
             "network update %.1f us",
