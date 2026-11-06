@@ -78,7 +78,7 @@ Go code: `gofmt -w`.
 |---|---|
 | `plugin/` | Fork of CS Demo Manager's CS2 server plugin (MIT, © AkiVer), with its history. Syncing: [UPSTREAM.md](UPSTREAM.md). |
 | `launcher/` | `hud-launcher.exe`: installs the plugin for one `-insecure` session, then removes it. [launcher/README.md](launcher/README.md). |
-| `shared/` | `gameinfo.gi` editing used by both. |
+| `shared/` | What the plugin and the launcher both use: the names and log lines they agree on (`hud_contract.h`), `gameinfo.gi` editing, the kill sheet's file, Windows file and text helpers. |
 
 ## Tools
 
