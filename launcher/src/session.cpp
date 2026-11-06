@@ -203,6 +203,9 @@ static bool SaveRecordings(const GamePaths& paths, const SessionEnv& env, std::s
 
 CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, int lockWaitSeconds) {
     CleanupResult result;
+    auto addProblem = [&](const std::string& problem) {
+        result.problem += (result.problem.empty() ? "" : "; ") + problem;
+    };
     std::vector<JournalFile> journals = JournalsFor(paths, env);
     std::string error;
 
@@ -226,7 +229,7 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
     }
     if (FileExists(paths.gameinfoTemp) && !DeleteFileW(paths.gameinfoTemp.c_str())) {
         DWORD code = GetLastError();
-        result.problem = "can't remove " + Narrow(paths.gameinfoTemp) + ": " + ErrorText(code);
+        addProblem("can't remove " + Narrow(paths.gameinfoTemp) + ": " + ErrorText(code));
     }
 
     // 2. The plugin folder. CS2 writes into the first Game search path too (ServerConfig.vdf, _iconcache), so it holds
@@ -252,10 +255,10 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
         // startmovie writes there too, and those frames are the user's: they're moved out before the folder goes.
         // Not while server.dll is locked: CS2 is still running and may still be writing them.
         if (result.dllLocked) {
-            result.problem = Narrow(paths.pluginDll) + " is still in use. Is CS2 still running?";
+            addProblem(Narrow(paths.pluginDll) + " is still in use. Is CS2 still running?");
         } else if (!SaveRecordings(paths, env, &error)) {
-            result.problem = "couldn't save the startmovie recordings in " + Narrow(paths.pluginMovie) + " (" + error +
-                             "). They stay there, and hud-launcher tries again the next time it starts.";
+            addProblem("couldn't save the startmovie recordings in " + Narrow(paths.pluginMovie) + " (" + error +
+                       "). They stay there, and hud-launcher tries again the next time it starts.");
         } else {
             std::string written;
             for (const std::wstring& name : ListFolder(paths.pluginFolder)) {
@@ -267,7 +270,7 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
                 env.say("Removed the plugin folder " + Narrow(paths.pluginFolder) +
                         (written.empty() ? "" : ", with what CS2 wrote there (" + written + ")") + ".");
             } else {
-                result.problem = "can't remove " + Narrow(paths.pluginFolder) + ": " + ErrorText(GetLastError());
+                addProblem("can't remove " + Narrow(paths.pluginFolder) + ": " + ErrorText(GetLastError()));
             }
         }
     }

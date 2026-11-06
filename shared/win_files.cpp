@@ -73,15 +73,24 @@ std::wstring FullPath(const std::wstring& path) {
 
 bool CreateFolderTree(const std::wstring& path, std::string* error) {
     std::wstring full = FullPath(path);
-    // Every prefix ending before a backslash, then the whole path. Creating the drive or an existing folder fails
-    // harmlessly; what counts is whether the folder is there at the end.
+    // Every prefix ending before a backslash, then the whole path. Some fail harmlessly: the drive, a UNC server's
+    // name, a folder that's there. The failure reported is the last that left a folder missing under one that's there:
+    // the prefixes after it fail only for want of it.
+    DWORD failure = ERROR_PATH_NOT_FOUND;
+    bool isThere = false;
     for (size_t i = 0; i <= full.size(); i++) {
         if (i == full.size() || full[i] == L'\\' || full[i] == L'/') {
-            CreateDirectoryW(full.substr(0, i).c_str(), nullptr);
+            std::wstring prefix = full.substr(0, i);
+            DWORD code = CreateDirectoryW(prefix.c_str(), nullptr) ? ERROR_SUCCESS : GetLastError();
+            bool isParentThere = isThere;
+            isThere = DirectoryExists(prefix);
+            if (!isThere && isParentThere) {
+                failure = code;
+            }
         }
     }
-    if (!DirectoryExists(full)) {
-        *error = "can't create " + Narrow(full) + ": " + ErrorText(GetLastError());
+    if (!isThere) {
+        *error = "can't create " + Narrow(full) + ": " + ErrorText(failure);
         return false;
     }
     return true;

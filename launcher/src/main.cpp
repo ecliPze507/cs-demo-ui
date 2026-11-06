@@ -740,7 +740,12 @@ int WriteSheetsOnly(const std::vector<std::wstring>& demos, const std::wstring& 
         HistoryJob job = StartHistory(demo, dataFolder);
         if (job.process != nullptr) {
             Say("Reading " + Narrow(demo) + " (hud-history.exe).");
-            WaitForSingleObject(job.process, INFINITE);
+            HANDLE handles[2] = {g_stopRequested, job.process};
+            if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) {
+                StopHistory(&job);
+                Say("Stopped.");
+                return 1;
+            }
             int seconds = CheckHistory(&job);
             if (seconds >= 0) {
                 Say("Read in " + std::to_string(seconds) + " s.");
