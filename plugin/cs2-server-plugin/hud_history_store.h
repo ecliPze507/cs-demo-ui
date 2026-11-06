@@ -82,9 +82,6 @@ HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_
                                 const HudShotLimit* previousLimit, const HudRecoveryInput* previousGun = nullptr,
                                 const HudShotGame* game = nullptr);
 
-// The weapon held on a tick of the file and its mode index, for Rule F's events (HudRecoveryInput).
-void HudHeldFromFile(const HudFileRecord& file, HudRecoveryInput* recovery);
-
 // Rule V and P for a shot of the file's shot table (version 5): its record, and the shooter's ground, stance and mode
 // from the records of its tick and the tick before (before: nullptr when the file has none). A shot on the tick its
 // shooter died takes the tick before's ground and stance (and HudBurstIndexer its speed): the death clears the pawn's

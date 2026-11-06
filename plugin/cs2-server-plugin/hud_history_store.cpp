@@ -77,7 +77,8 @@ float HudFileSpeed(const HudFileRecord& file) {
     return std::sqrt(file.vx * file.vx + file.vy * file.vy);
 }
 
-void HudHeldFromFile(const HudFileRecord& file, HudRecoveryInput* recovery) {
+// The weapon held on a tick of the file and its mode index, for Rule F's events (HudRecoveryInput).
+static void HeldFromFile(const HudFileRecord& file, HudRecoveryInput* recovery) {
     recovery->heldItemDef = 0;
     recovery->heldModeIndex = -1;
     if (!file.isPresent || !file.isAlive) {
@@ -99,15 +100,15 @@ HudShotGame HudJudgeFileShot(const HudFileShot& shot, const HudFileRecord& recor
     // The mode index of the tick before, when it held the gun (a switch on it has another's); else the shot tick's.
     HudRecoveryInput held;
     if (previous != nullptr && previous->itemDef == shot.itemDef) {
-        HudHeldFromFile(*previous, &held);
+        HeldFromFile(*previous, &held);
     } else {
-        HudHeldFromFile(record, &held);
+        HeldFromFile(record, &held);
     }
     facts.modeIndex = held.heldModeIndex > 0 ? held.heldModeIndex : 0;
     // The gun's mode on the shot tick after the shot (an AWP unscopes as it fires), for the next shot's reference.
     HudRecoveryInput after;
     if (record.isPresent && record.isAlive && record.itemDef == shot.itemDef) {
-        HudHeldFromFile(record, &after);
+        HeldFromFile(record, &after);
     }
     facts.modeIndexAfter = after.heldModeIndex;
     const HudFileRecord& at = shot.isShooterDying && previous != nullptr ? *previous : record;
@@ -174,7 +175,7 @@ HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_
     record.gun.itemDef = weapon != nullptr ? weapon->itemDefinitionIndex : 0;
     record.gun.weaponMode = (int8_t)HudFireMode(file.weaponMode);
     record.gun.isCrouched = (int8_t)file.isCrouched;
-    HudHeldFromFile(file, &record.gun);
+    HeldFromFile(file, &record.gun);
     // As the live frame's (HudSnapshot::shotRecovery): the tick before's gun, this tick's stance and held weapon.
     update.recovery = previousGun != nullptr && previousGun->itemDef != 0 ? *previousGun : record.gun;
     update.recovery.isCrouched = record.gun.isCrouched;
@@ -326,19 +327,23 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
     }
 
     std::vector<HudFileRecord> fileRecords;
-    if (request.file != nullptr) {
-        int row = request.file->FindPlayer(request.steamId, request.controllerIndex);
-        if (row < 0 || !request.file->Read(row, oldest + request.fileOffset, request.tick - 1 + request.fileOffset,
+    int fileRow = request.file != nullptr ? request.file->FindPlayer(request.steamId, request.controllerIndex) : -1;
+    if (fileRow < 0 || !request.file->Read(fileRow, oldest + request.fileOffset, request.tick - 1 + request.fileOffset,
                                            &fileRecords)) {
-            fileRecords.clear();
-        }
+        fileRecords.clear();
     }
 
-    // Newest first, then turned around.
-    std::vector<HudTickRecord> picked;
+    // Picked newest first; the file's ticks are made into records oldest first, each with the tick before.
+    struct Picked {
+        int tick = 0;
+        const HudFileRecord* file = nullptr;  // else record is the live one
+        bool hasGame = false;
+        HudShotGame game;
+        HudTickRecord record;
+    };
+    std::vector<Picked> picked;
     picked.reserve((size_t)(request.tick - oldest));
     int filePawn = -1;
-    int fileRow = request.file != nullptr ? request.file->FindPlayer(request.steamId, request.controllerIndex) : -1;
     float fileInterval = HudTickIntervalOrDefault(request.file != nullptr ? request.file->TickInterval() : 0.f);
     for (int tick = request.tick - 1; tick >= oldest; tick--) {
         if (!fileRecords.empty()) {
@@ -353,13 +358,15 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
                 // The tick's shots as the game recorded them (version 5), judged as a live frame judges them.
                 const HudFileShot* shot =
                     file.shots > 0 ? request.file->ShotAt(fileRow, tick + request.fileOffset) : nullptr;
-                HudShotGame game;
+                Picked fromFile;
+                fromFile.tick = tick;
+                fromFile.file = &file;
                 if (shot != nullptr) {
                     const HudFileRecord* before = tick > oldest ? &fileRecords[(size_t)(tick - 1 - oldest)] : nullptr;
-                    game = HudJudgeFileShot(*shot, file, before, fileInterval);
+                    fromFile.hasGame = true;
+                    fromFile.game = HudJudgeFileShot(*shot, file, before, fileInterval);
                 }
-                picked.push_back(
-                    HudRecordFromFile(file, tick, request.player, nullptr, nullptr, shot != nullptr ? &game : nullptr));
+                picked.push_back(fromFile);
                 result.fileTicks++;
                 continue;
             }
@@ -369,33 +376,31 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
         if (live == nullptr || live->pawnIndex != request.pawnIndex) {
             break;  // nothing known, or another pawn: watching, the graph started over there
         }
-        picked.push_back(*live);
+        Picked fromLive;
+        fromLive.tick = tick;
+        fromLive.record = *live;
+        picked.push_back(fromLive);
         result.liveTicks++;
     }
 
     for (size_t i = picked.size(); i-- > 0;) {
-        HudTickRecord& record = picked[i];
-        // The file's shots are judged by the limit of the tick before, and put in bursts by its gun, as live ones
-        // (HudShotLimit, HudRecoveryInput).
-        if (record.isFromFile && i + 1 < picked.size() && picked[i + 1].tick == record.tick - 1) {
-            record.calls[0].shotLimit = picked[i + 1].limit;
-            if (picked[i + 1].gun.itemDef != 0) {
-                // The tick before's gun, this tick's stance and held weapon.
-                HudRecoveryInput own = record.calls[0].recovery;
-                record.calls[0].recovery = picked[i + 1].gun;
-                record.calls[0].recovery.isCrouched = own.isCrouched;
-                record.calls[0].recovery.heldItemDef = own.heldItemDef;
-                record.calls[0].recovery.heldModeIndex = own.heldModeIndex;
-            }
+        Picked& p = picked[i];
+        if (p.file != nullptr) {
+            // The file's shots are judged by the limit of the tick before, and put in bursts by its gun, as live ones
+            // (HudShotLimit, HudRecoveryInput).
+            const HudTickRecord* before =
+                i + 1 < picked.size() && picked[i + 1].tick == p.tick - 1 ? &picked[i + 1].record : nullptr;
+            p.record = HudRecordFromFile(*p.file, p.tick, request.player, before != nullptr ? &before->limit : nullptr,
+                                         before != nullptr ? &before->gun : nullptr, p.hasGame ? &p.game : nullptr);
         }
-        HudReplayRecord(record, history, tracker);
+        HudReplayRecord(p.record, history, tracker);
     }
 
     if (!picked.empty()) {
         result.firstTick = picked.back().tick;
         if (picked.front().tick == request.tick - 1) {
             result.hasLast = true;
-            result.last = picked.front();
+            result.last = picked.front().record;
         }
     }
     result.shots = tracker->MarkerCount();
