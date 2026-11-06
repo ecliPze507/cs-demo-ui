@@ -369,8 +369,8 @@ class FireBullets:
 
     __slots__ = ("tick", "item_def", "fb_mode", "inaccuracy", "spread", "recoil_index", "has_extra", "move", "air",
                  "penalty_before", "on_ground_before", "on_ground_after", "ducking_before", "ducking_after",
-                 "scoped_before", "weapon_mode_before", "recoil_index_before", "punch_before", "punch_base_before",
-                 "punch_after", "punch_base_after", "attack", "died", "pawn", "deaths")
+                 "weapon_mode_before", "recoil_index_before", "punch_before", "punch_base_before", "punch_after",
+                 "punch_base_after", "attack", "died", "pawn", "deaths")
 
     def __init__(self, r):
         def flag(name):
@@ -395,7 +395,6 @@ class FireBullets:
         self.penalty_before = float32_or_none(r["penalty_before"])
         self.on_ground_before, self.on_ground_after = flag("on_ground_before"), flag("on_ground_after")
         self.ducking_before, self.ducking_after = flag("ducking_before"), flag("ducking_after")
-        self.scoped_before = flag("scoped_before")
         self.weapon_mode_before = r["weapon_mode_before"]
         self.recoil_index_before = float32_or_none(r.get("recoil_index_before", ""))
         self.punch_before, self.punch_base_before = angle("punch_before"), half_ticks("punch_base_tick_before")
@@ -696,7 +695,7 @@ class GameRules:
                 verdicts = {term}
             else:
                 # The speed rule; a dead shooter's speed and ground are the tick before's.
-                limit = ACCURACY_FRACTION * weapon["max_speed"][k] if weapon is not None else None
+                limit = record_limit(self.limits, shot.item_def, k)
                 verdicts = reference_verdicts(self.reference, steamid, shot.tick - shot.died, self.limits, limit) or \
                     {"accurate", "borderline", "moving", "in_air"}
             term_verdicts = set(verdicts)
@@ -873,6 +872,13 @@ def reference_shot_limit(reference, steamid, tick, limits):
     """The limit a shot on this server tick is judged by: the reference's own on the tick before, the weapon and scope
     it was fired with (a sniper rifle drops its scope on the tick it fires; hud_shots.h, HudShotLimit)."""
     return reference_limit(reference.get(steamid, tick - 1), limits)
+
+
+def record_limit(limits, item_def, k):
+    """The measured limit of the record's mode k (record_mode_index), the one the game fired in: scoped in mode 1 where
+    the gun was measured scoped. None when that mode wasn't measured, so the tick before's is used."""
+    groups = {scoped: v for (d, m, scoped), v in limits.items() if d == str(item_def) and m == str(k)}
+    return groups.get(k == 1, next(iter(groups.values()), None))
 
 
 def reference_shot_verdict(reference, steamid, tick, limits, limit=None):
@@ -2021,8 +2027,8 @@ def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None,
         # Shots before the reference-row test: the parser now and then reads two ticks in one frame and has no row
         # for the first, and a shot the HUD shows on that tick still has its partner a tick away.
         limit = number(r["threshold"])
-        # The tick's shots were judged by the tick before's limit (shot_threshold, logs since 4 Nov 2026): with one,
-        # the tick counts for the shot checks.
+        # A tick with a shot limit counts for the shot checks (shot_threshold, logs since 4 Nov 2026: the tick
+        # before's; a shot with a record is judged by its mode's, finding 49).
         shot_limit = number(r["shot_threshold"]) if "shot_threshold" in r else \
             (limit if r["shows_threshold"] == "1" else None)
         if has_shots and r["shows_threshold"] == "1" and limit is not None:

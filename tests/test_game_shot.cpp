@@ -500,6 +500,19 @@ TEST_CASE("Speed rule with a record: the limit of the record's mode; a scope tha
     awp.hasRecord = true;
     awp.weapon = nullptr;  // the gun unknown: none
     CHECK_FALSE(HudJudgeShot(awp, kTick).hasThreshold);
+    // The Dual Berettas' mode 1 is the other hand, one row: the gun's one limit.
+    const HudWeaponSpeed* elite = FindHudWeapon(2);
+    REQUIRE(elite != nullptr);
+    HudShotFacts berettas = Grounded(elite, 0, Record(0.01f, 0.0002f, 0.f), 0.01f);
+    berettas.record.mode = 1;
+    HudShotGame hand = HudJudgeShot(berettas, kTick);
+    CHECK(hand.modeIndex == 0);
+    CHECK(hand.hasThreshold);
+    CHECK(hand.threshold == GetHudAccuracyThreshold(240.f));
+    // A gun without an accuracy threshold (the Zeus): none from the record either.
+    const HudWeaponSpeed* zeus = FindHudWeapon(31);
+    REQUIRE(zeus != nullptr);
+    CHECK_FALSE(HudJudgeShot(Grounded(zeus, 0, Record(0.01f, 0.0002f, 0.f), 0.01f), kTick).hasThreshold);
 
     // A landing tick without Extra, so the record can't judge: 50 u/s is under the unscoped limit (68) and over the
     // scoped one (34). The record's limit judges it.

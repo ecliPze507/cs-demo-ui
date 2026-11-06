@@ -897,7 +897,7 @@ class GameRulesTest(unittest.TestCase):
 
     def term(self, shot, item_def=AK):
         weapon = self.weapons[item_def]
-        k = compare_reference.mode_index(weapon, item_def, shot.weapon_mode_before, shot.scoped_before)
+        k = compare_reference.record_mode_index(item_def, shot.fb_mode)
         return compare_reference.movement_term(shot, weapon, k)
 
     def test_rule_v_with_extra(self):
@@ -1117,21 +1117,24 @@ class GameRulesTest(unittest.TestCase):
 
     def test_the_speed_rule_takes_the_records_limit(self):
         # MM_1 73345's case: an AWP scoped in on the shot's tick (the tick before reads mode 0, the record mode 1), on a
-        # landing tick without Extra, so the speed rule judges it. At 50 u/s it's over the scoped limit (34) and under
-        # the unscoped one (68).
+        # landing tick without Extra, so the speed rule judges it, by the measured limit of the record's mode. At 37 u/s
+        # it's under a measured scoped limit of 40 (the HUD's table says 34) and the unscoped one (68); at 45, over the
+        # scoped one. A mode that wasn't measured takes the tick before's.
         from types import SimpleNamespace
-        reference = compare_reference.Reference({
-            (STEAMID, t): SimpleNamespace(alive=True, speed=50.0, weapon_def="9", weapon_mode="0", scoped=False,
-                                          airborne=False, buttons=0, modifier=1.0, ducking=False, freezetime=False)
-            for t in range(0, 200)})
-        limits = {("9", "0", False): 68.0}
         floor = self.weapons[9]["inaccuracy_stand"][1]
-        for mode, verdicts in ((1, {"moving"}), (0, {"accurate"})):
+        measured = {("9", "0", False): 68.0, ("9", "1", True): 40.0}
+        for speed, limits, mode, verdicts in ((37.0, measured, 1, {"accurate"}), (45.0, measured, 1, {"moving"}),
+                                              (45.0, measured, 0, {"accurate"}),
+                                              (45.0, {("9", "0", False): 68.0}, 1, {"accurate"})):
+            reference = compare_reference.Reference({
+                (STEAMID, t): SimpleNamespace(alive=True, speed=speed, weapon_def="9", weapon_mode="0", scoped=False,
+                                              airborne=False, buttons=0, modifier=1.0, ducking=False, freezetime=False)
+                for t in range(0, 200)})
             shot = fb(100, item_def=9, extra=False, on_ground_before=0, penalty=floor, fb_mode=mode)
             rules = compare_reference.GameRules(reference, {STEAMID: [shot]}, limits, self.weapons)
             judged = rules.at(STEAMID, 100)
             self.assertFalse(judged.exact)
-            self.assertEqual(judged.verdicts, verdicts, mode)
+            self.assertEqual(judged.verdicts, verdicts, (speed, limits, mode))
 
     def test_rule_f_measures_from_the_standing_floor(self):
         # Crouched, at or under the standing floor (above the crouched one): no fresh penalty, whatever happened.

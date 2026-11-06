@@ -59,7 +59,7 @@ struct HudSnapshot {
     bool hasButtons = false;     // buttons is real input, not a default 0 (see hud_keys.h)
     int keysTick = -1;           // the server tick whose keys buttons holds, -1 when the tick on screen isn't known
     bool isKeysTickOwn = false;  // keysTick is the spectated player's own simulation tick (nobody else counted)
-    int networkTick = -1;        // the last network update's newest tick of the players not spectated (S13 log)
+    int networkTick = -1;        // the last network update's newest tick of the others alive, -1 none (finding 50)
 
     int isOnGround = -1;     // m_hGroundEntity set; -1 unknown
     int isCrouched = -1;     // FL_DUCKING in m_fFlags, as the demo sent it; -1 unknown (hud_recovery.h)

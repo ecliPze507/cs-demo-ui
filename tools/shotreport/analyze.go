@@ -297,10 +297,13 @@ type shot struct {
 	// The scope state on the shot's tick differs from the tick before's (scoped): a bolt-action sniper drops out of its
 	// scope as it fires. meta.json counts it for guns with a scoped speed.
 	scopeFlip bool
-	maxSpeed  float64 // of the tick before (the limit the shot was fired with)
+	maxSpeed  float64 // the limit the shot is judged by: its record's mode's, else the tick before's
 	threshold float64
-	ducking   bool // FL_DUCKING on the shot's tick
-	walking   bool
+	// The line the timing measures by: the tick before's, the gun as held before and after the shot (the HUD takes
+	// each tick's own; an AWP that scopes in on the shot's tick reads unscoped before and after it).
+	stretchThreshold float64
+	ducking          bool // FL_DUCKING on the shot's tick
+	walking          bool
 	// m_fAccuracyPenalty of the weapon (shot recovery), as networked at the shot's tick, after the shot.
 	accuracyPenalty float64
 	// The same field on the tick before (P1), as the game's float, and the weapon's m_flRecoilIndex on the tick before.
@@ -380,8 +383,8 @@ type shot struct {
 }
 
 // analyzeShot fills the shot's speed, verdict (judgeShot: the game's record where there is one, else the speed rule)
-// and timing from the shooter's track. The timing judges each tick against the shot's own threshold: how long before
-// the shot the player had been under this weapon's line, or how long after it they got there. (The HUD uses each
+// and timing from the shooter's track. The timing judges each tick against the tick before's line (stretchThreshold):
+// how long before the shot the player had been under it, or how long after it they got there. (The HUD uses each
 // tick's weapon, which differs only around a weapon switch or scope.)
 func analyzeShot(t *track, sh *shot, tm timing) {
 	sh.ticksAccurateBefore, sh.ticksUntilAccurate = unknownTicks, unknownTicks
@@ -406,7 +409,7 @@ func analyzeShot(t *track, sh *shot, tm timing) {
 
 	if sh.verdict == verdictAccurate {
 		j := i
-		for t.contiguous(j) && t.samples[j-1].accurateWith(sh.threshold) {
+		for t.contiguous(j) && t.samples[j-1].accurateWith(sh.stretchThreshold) {
 			j--
 		}
 		// Stopped at a tick that wasn't accurate: known. At the start of the track or after a gap, the player might
@@ -423,7 +426,7 @@ func analyzeShot(t *track, sh *shot, tm timing) {
 			sh.ticksUntilAccurate = keptMoving
 			return
 		}
-		if t.samples[j].accurateWith(sh.threshold) {
+		if t.samples[j].accurateWith(sh.stretchThreshold) {
 			sh.ticksUntilAccurate = elapsed
 			return
 		}

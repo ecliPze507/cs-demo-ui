@@ -98,6 +98,7 @@ type pendingFire struct {
 	// The tick before the shot.
 	penaltyBefore    float32
 	hasPenaltyBefore bool
+	maxSpeed         float64
 	scoped           bool
 	modeBefore       int
 	groundBefore     bool
@@ -527,8 +528,9 @@ func (c *collector) receiveFire(m *msg.CMsgTEFireBullets, tick int) {
 	} else {
 		c.data.diag.fireBulletsNoWeapon++
 	}
-	// The tick before's limit: its scope, for the scope flips, and its mode, to count the records whose mode changed.
-	_, p.scoped, p.modeBefore = limitOf(w, player, p.weapon)
+	// The tick before's limit: for the timing, its scope for the scope flips, and its mode to count the records whose
+	// mode changed.
+	p.maxSpeed, p.scoped, p.modeBefore = limitOf(w, player, p.weapon)
 	p.groundBefore, p.crouchedBefore, p.walkingBefore = !player.IsAirborne(), player.IsDucking(), player.IsWalking()
 	p.punchBefore, p.punchBeforeTick, p.hasPunch = hitPunch(p.pawn)
 	c.pendingFires = append(c.pendingFires, p)
@@ -551,10 +553,12 @@ func (c *collector) newShot(tick, player int, shooter *common.Player, w *weaponS
 		scoped:        scoped,
 		maxSpeed:      maxSpeed,
 		threshold:     accuracyThreshold(maxSpeed),
-		ducking:       shooter.IsDucking(),
-		walking:       shooter.IsWalking(),
-		eye:           [3]float64{eye.X, eye.Y, eye.Z},
-		view:          viewVector(float64(shooter.ViewDirectionY()), float64(shooter.ViewDirectionX())),
+		// The same unless the record's mode differs (completeFire).
+		stretchThreshold: accuracyThreshold(maxSpeed),
+		ducking:          shooter.IsDucking(),
+		walking:          shooter.IsWalking(),
+		eye:              [3]float64{eye.X, eye.Y, eye.Z},
+		view:             viewVector(float64(shooter.ViewDirectionY()), float64(shooter.ViewDirectionX())),
 	}
 	mode, _ := intProperty(weapon, "m_weaponMode")
 	sh.weaponMode = clampMode(mode)
@@ -571,6 +575,7 @@ func (c *collector) completeFire(p pendingFire) {
 	// The limit is the record's mode's, the one the game fired in, as in the HUD.
 	maxSpeed, scoped := w.recordLimit(p.record.mode)
 	sh := c.newShot(p.tick, player, shooter, w, p.weapon, maxSpeed, scoped)
+	sh.stretchThreshold = accuracyThreshold(p.maxSpeed)
 	sh.scopeFlip = shooter.IsScoped() != p.scoped
 	sh.modeIndex = w.inaccuracyMode(p.record.mode)
 	sh.fb, sh.groundBefore, sh.diedThisTick = p.record, p.groundBefore, !shooter.IsAlive()

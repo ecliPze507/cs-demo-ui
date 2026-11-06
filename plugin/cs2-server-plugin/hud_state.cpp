@@ -58,7 +58,7 @@ static HudResumeSpeed resumeSpeed;
 static float tickInterval = kHudDefaultTickInterval;
 // The server tick of the snapshot on screen this frame, -1 when unknown (see HudReadShownTick).
 static int shownTick = -1;
-// The newest tick of the players not spectated at the last network update, for the log (S13).
+// The newest tick of the players not spectated at the last network update, for the log (finding 50).
 static int lastNetworkOtherTick = -1;
 static HudPanelFrame panelFrame;
 static HudTickClock tickClock;
@@ -1696,7 +1696,8 @@ static void UpdateOnNetwork() {
     // How far the newest state moved (G15 probe), and the newest tick the spectated player's readings may have: the
     // shown tick's rule, without the fallback. TrueView runs the spectated player's state ahead (and the shot rules'
     // ticks leave those readings out). Dead pawns, spectators and SourceTV don't count: they put it up to 3 ticks
-    // ahead (finding 50).
+    // ahead (finding 50). With nobody else alive it's -1, and every reading of the spectated player counts as the
+    // demo's.
     int newestOtherTick = -1;
     if (!HudReadShownTick(entitySystem, snapshot.pawnIndex, HudPawnReading(), tickInterval, &newestOtherTick)) {
         newestOtherTick = -1;

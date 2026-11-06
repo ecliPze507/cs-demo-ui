@@ -120,7 +120,7 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     // TrueView: T3 compares runs with cl_demo_predict 0 and 2.
     line.IntIf("demo_predict", demoPredict != nullptr, demoPredict != nullptr ? *demoPredict : 0);
     line.Int("keys_tick", s.keysTick);
-    // S13: the shown tick from the spectated player's own time, and the network side's newest other tick.
+    // Finding 50: the shown tick from the spectated player's own time, and the network side's newest other tick.
     line.Int("keys_tick_own", s.isKeysTickOwn);
     line.Int("network_tick", s.networkTick);
     line.Int("on_ground", s.isOnGround);
@@ -144,6 +144,7 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.Int("demo_total", s.firstShots.demoTotal);
     line.Int("partial_round", s.firstShots.isPartialRound);
     line.Int("warmup", s.firstShots.isWarmup);
+    // The tick before's limit. A shot with a record is judged by its mode's (finding 49), in the shots log's threshold.
     line.NumberIf("shot_threshold", s.shotLimit.hasThreshold, "%.4f", s.shotLimit.threshold);
     // Each shot the panel took, on its own tick (G15): "tick:verdict" separated by spaces.
     line.Text("shot_ticks", s.shotList);

@@ -1,6 +1,9 @@
 #include <doctest/doctest.h>
 
+#include <cmath>
+
 #include "hud_keys.h"
+#include "hud_ticks.h"
 
 namespace {
 
@@ -112,4 +115,32 @@ TEST_CASE("Slots are independent and out-of-range slots are ignored") {
     CHECK_FALSE(Known(1, 10));
     CHECK_FALSE(Known(-1, 10));
     CHECK_FALSE(Known(kHudKeysMaxSlots, 10));
+}
+
+TEST_CASE("The tick on screen: the other players alive, the spectated pawn left out by index, else its own time") {
+    const float interval = 1.f / 64.f;
+    auto at = [&](int tick) { return (float)tick * interval; };
+    // Bots: no Steam ID, so only the pawn tells the spectated one (pawn 3, its time 2 ticks ahead) from the others.
+    HudShownTickReading players[4];
+    players[0] = {false, true, 3, true, at(102)};
+    players[1] = {false, true, 5, true, at(100)};
+    players[2] = {false, true, 7, true, at(99)};
+    players[3] = {true, true, 9, true, at(103)};  // SourceTV
+    int tick = -1;
+    bool isOwn = true;
+    REQUIRE(HudShownTickOf(players, 4, 3, true, at(102), interval, &tick, &isOwn));
+    CHECK(tick == 100);
+    CHECK_FALSE(isOwn);
+    // Dead, or no time set (0, not finite): not counted. Nobody else then: the spectated player's own time.
+    players[1].isAlive = false;
+    players[2].simulationTime = 0.f;
+    REQUIRE(HudShownTickOf(players, 4, 3, true, at(102), interval, &tick, &isOwn));
+    CHECK(tick == 102);
+    CHECK(isOwn);
+    players[2].simulationTime = std::nanf("");
+    // The network side passes no own time: nobody else alive gives none.
+    CHECK_FALSE(HudShownTickOf(players, 4, 3, false, 0.f, interval, &tick, &isOwn));
+    // Pawn index 0 (none spectated) leaves nobody out.
+    CHECK(HudShownTickOf(players, 4, 0, false, 0.f, interval, &tick, nullptr));
+    CHECK(tick == 102);
 }

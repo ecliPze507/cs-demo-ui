@@ -126,7 +126,8 @@ HudRound HudReadRound(uint8_t* entitySystem);
 // re-simulate, alive and not SourceTV, the spectated pawn left out (a bot has no Steam ID to tell it by). The
 // spectated player's own runs up to 3 ticks ahead when TrueView predicts it (M4), so it's only the fallback, for when
 // nobody else is alive (isOwn says it was taken; a default reading has none). The frame and the network update both
-// take it (finding 50). In the same numbering as CMsgServerUserCmd.server_tick_executed.
+// take it (finding 50); the rule is HudShownTickOf (hud_ticks.h). In the same numbering as
+// CMsgServerUserCmd.server_tick_executed.
 bool HudReadShownTick(uint8_t* entitySystem, int spectatedPawnIndex, const HudPawnReading& spectated,
                       float tickInterval, int* tick, bool* isOwn = nullptr);
 

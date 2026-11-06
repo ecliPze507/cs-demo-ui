@@ -393,46 +393,32 @@ HudRound HudReadRound(uint8_t* entitySystem) {
 
 bool HudReadShownTick(uint8_t* entitySystem, int spectatedPawnIndex, const HudPawnReading& spectated,
                       float tickInterval, int* tick, bool* isOwn) {
-    if (isOwn != nullptr) {
-        *isOwn = false;
-    }
-    bool found = false;
-    float latest = 0.f;
     PlayerController controllers[maxPlayerSlots];
+    HudShownTickReading players[maxPlayerSlots];
     int count = ListPlayerControllers(controllers, maxPlayerSlots);
     for (int i = 0; i < count; i++) {
         const PlayerController& controller = controllers[i];
-        if (controller.isHltv || !controller.isAlive) {
+        HudShownTickReading& player = players[i];
+        player.isHltv = controller.isHltv;
+        player.isAlive = controller.isAlive;
+        if (player.isHltv || !player.isAlive) {
             continue;
         }
-
         CEntityIdentity* identity = FindPlayerController(controller.entityIndex, controller.steamId);
         CEntityIdentity* pawn = identity != NULL ? HudFindPawn(entitySystem, identity) : NULL;
-        float simulationTime = 0.f;
-        if (pawn == NULL || pawn->GetEntityIndex().Get() == spectatedPawnIndex ||
-            !HudReadField(pawn->m_pInstance, FIELD_HUD_SIMULATION_TIME, &simulationTime) ||
-            !std::isfinite(simulationTime) || simulationTime <= 0.f) {
-            continue;
-        }
-        if (!found || simulationTime > latest) {
-            latest = simulationTime;
-            found = true;
+        if (pawn != NULL) {
+            player.pawnIndex = pawn->GetEntityIndex().Get();
+            player.hasSimulationTime =
+                HudReadField(pawn->m_pInstance, FIELD_HUD_SIMULATION_TIME, &player.simulationTime);
         }
     }
-
-    if (!found) {
-        if (!spectated.hasSimulationTime || !std::isfinite(spectated.simulationTime) ||
-            spectated.simulationTime <= 0.f) {
-            return false;
-        }
-        latest = spectated.simulationTime;
-        if (isOwn != nullptr) {
-            *isOwn = true;
-        }
+    bool own = false;
+    bool isFound = HudShownTickOf(players, count, spectatedPawnIndex, spectated.hasSimulationTime,
+                                  spectated.simulationTime, tickInterval, tick, &own);
+    if (isOwn != nullptr) {
+        *isOwn = isFound && own;
     }
-
-    *tick = HudSimulationTick(latest, tickInterval);
-    return true;
+    return isFound;
 }
 
 bool HudReadMagazine(uint8_t* entitySystem, CEntityHandle weapon, HudMagazineReading* reading) {
