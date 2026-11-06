@@ -268,6 +268,9 @@ type shot struct {
 	// tick before.
 	modeIndex int
 	scoped    bool
+	// The scope state on the shot's tick differs from the tick before's (scoped): a bolt-action sniper drops out of its
+	// scope as it fires. meta.json counts it for guns with a scoped speed.
+	scopeFlip bool
 	maxSpeed  float64 // of the tick before (the limit the shot was fired with)
 	threshold float64
 	ducking   bool // FL_DUCKING on the shot's tick

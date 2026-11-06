@@ -21,7 +21,7 @@
 // A third source, "fire_bullets", is the game's own record of each shot: the server's FireBullets temp entity
 // (CMsgTEFireBullets), one per trigger pull, on the tick it arrived with (the shot's tick), the shooter from its pawn
 // handle. It has the shots the other two miss (fired on the tick the shooter died, a Glock burst's second and third
-// bullets) and no dry clicks. Its rows carry what the comparison judges the shot by (fbHeader): the record's
+// bullets) and no dry clicks. Its rows carry what the comparison judges the shot by (fbColumns): the record's
 // inaccuracy, spread, recoil index and Extra (matchmaking demos: the movement and air terms, the aim punch), the
 // firing weapon's m_fAccuracyPenalty at the end of the tick before and of the shot's tick, the shooter's ground,
 // stance and scope of both ticks, and the pawn's aim punch fields. The record arrives ahead of the tick's entity
@@ -44,6 +44,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
 	"strconv"
 
 	demoinfocs "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs"
@@ -54,13 +55,6 @@ import (
 	option "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/option"
 	sendtables "github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
-
-var header = []string{
-	"tick", "frame", "steamid", "name", "team", "alive",
-	"x", "y", "z", "vx", "vy", "vz", "speed", "velocity_prop",
-	"weapon_def", "weapon_class", "weapon_mode", "is_scoped", "accuracy_penalty",
-	"buttons", "ducking", "walking", "freezetime", "airborne", "velocity_modifier",
-}
 
 func main() {
 	demoPath := flag.String("demo", "", "CS2 demo (.dem) to read")
@@ -82,29 +76,50 @@ func main() {
 	}
 }
 
-type csvFile struct {
-	file     *os.File
-	buffered *bufio.Writer
-	*csv.Writer
+// column is a CSV column: its name, and its value in a row.
+type column[T any] struct {
+	name  string
+	value func(T) string
 }
 
-func createCSV(path string, header []string) (*csvFile, error) {
+// csvFile is a CSV of columns, its header their names.
+type csvFile[T any] struct {
+	file     *os.File
+	buffered *bufio.Writer
+	writer   *csv.Writer
+	columns  []column[T]
+	line     []string
+}
+
+func createCSV[T any](path string, columns []column[T]) (*csvFile[T], error) {
 	file, err := os.Create(path)
 	if err != nil {
 		return nil, err
 	}
 	buffered := bufio.NewWriterSize(file, 1<<20)
-	out := &csvFile{file: file, buffered: buffered, Writer: csv.NewWriter(buffered)}
-	if err := out.Write(header); err != nil {
+	out := &csvFile[T]{file: file, buffered: buffered, writer: csv.NewWriter(buffered), columns: columns,
+		line: make([]string, len(columns))}
+	for i, c := range columns {
+		out.line[i] = c.name
+	}
+	if err := out.writer.Write(out.line); err != nil {
 		file.Close()
 		return nil, err
 	}
 	return out, nil
 }
 
-func (f *csvFile) Close() error {
-	f.Flush()
-	return errors.Join(f.Error(), f.buffered.Flush(), f.file.Close())
+// Write writes a line of the row's values.
+func (f *csvFile[T]) Write(row T) error {
+	for i, c := range f.columns {
+		f.line[i] = c.value(row)
+	}
+	return f.writer.Write(f.line)
+}
+
+func (f *csvFile[T]) Close() error {
+	f.writer.Flush()
+	return errors.Join(f.writer.Error(), f.buffered.Flush(), f.file.Close())
 }
 
 // isGun says whether a shot with this equipment counts: guns only, since the HUD has no accuracy threshold for knives,
@@ -118,10 +133,34 @@ func isGun(equipment common.EquipmentType) bool {
 	}
 }
 
-// shotsHeader is the -shots CSV's; fbHeader's columns are filled on "fire_bullets" rows only.
-var shotsHeader = []string{"tick", "steamid", "source", "weapon", "dry"}
+// shotRow is a line of the -shots CSV; fb is nil but on "fire_bullets" rows.
+type shotRow struct {
+	tick                int
+	steamID             uint64
+	source, weapon, dry string
+	fb                  *fireBulletsRow
+}
 
-// fbHeader: the FireBullets record's own values (item_def to aim_punch_yaw; NaN-free, empty when the record has no
+// fireBulletsRow is what a "fire_bullets" row adds (fbColumns), as text.
+type fireBulletsRow struct {
+	itemDef, mode, inaccuracy, spread, recoilIndex  string
+	hasExtra, move, air, aimPunchPitch, aimPunchYaw string
+	before, after                                   fireBulletsState
+	predictableTick, predictableInterp, died        string
+	pawn, deaths                                    string
+}
+
+// fbColumn is a column of what a "fire_bullets" row adds, empty on the other rows.
+func fbColumn(name string, value func(f *fireBulletsRow) string) column[shotRow] {
+	return column[shotRow]{name, func(s shotRow) string {
+		if s.fb == nil {
+			return ""
+		}
+		return value(s.fb)
+	}}
+}
+
+// fbColumns: the FireBullets record's own values (item_def to aim_punch_yaw; NaN-free, empty when the record has no
 // Extra), then the shooter's at the end of the tick before ("before") and of the shot's tick ("after"): the firing
 // weapon's m_fAccuracyPenalty, on the ground (m_hGroundEntity set), FL_DUCKING (m_fFlags); the pawn's m_bIsScoped and
 // the weapon's m_weaponMode on both ticks (a sniper rifle drops its scope on the tick it fires); the weapon's
@@ -132,15 +171,53 @@ var shotsHeader = []string{"tick", "steamid", "source", "weapon", "dry"}
 // tick after its attack time); "died": the pawn is dead at the end of the shot's tick;
 // "pawn" and "deaths": the shooter's pawn entity index and scoreboard deaths (m_pActionTrackingServices.m_iDeaths)
 // on the tick before, which tell one life from the next.
-var fbHeader = []string{"item_def", "fb_mode", "inaccuracy", "spread", "recoil_index", "has_extra", "inaccuracy_move",
-	"inaccuracy_air", "aim_punch_pitch", "aim_punch_yaw",
-	"penalty_before", "penalty_after", "on_ground_before", "on_ground_after", "ducking_before", "ducking_after",
-	"scoped_before", "weapon_mode_before", "recoil_index_before", "scoped_after", "weapon_mode_after",
-	"punch_before_pitch", "punch_before_yaw", "punch_before_roll", "punch_base_tick_before",
-	"punch_after_pitch", "punch_after_yaw", "punch_after_roll", "punch_base_tick_after",
-	"predictable_base_tick_after", "predictable_interp_after", "died", "pawn", "deaths"}
+var fbColumns = []column[shotRow]{
+	fbColumn("item_def", func(f *fireBulletsRow) string { return f.itemDef }),
+	fbColumn("fb_mode", func(f *fireBulletsRow) string { return f.mode }),
+	fbColumn("inaccuracy", func(f *fireBulletsRow) string { return f.inaccuracy }),
+	fbColumn("spread", func(f *fireBulletsRow) string { return f.spread }),
+	fbColumn("recoil_index", func(f *fireBulletsRow) string { return f.recoilIndex }),
+	fbColumn("has_extra", func(f *fireBulletsRow) string { return f.hasExtra }),
+	fbColumn("inaccuracy_move", func(f *fireBulletsRow) string { return f.move }),
+	fbColumn("inaccuracy_air", func(f *fireBulletsRow) string { return f.air }),
+	fbColumn("aim_punch_pitch", func(f *fireBulletsRow) string { return f.aimPunchPitch }),
+	fbColumn("aim_punch_yaw", func(f *fireBulletsRow) string { return f.aimPunchYaw }),
+	fbColumn("penalty_before", func(f *fireBulletsRow) string { return f.before.penalty }),
+	fbColumn("penalty_after", func(f *fireBulletsRow) string { return f.after.penalty }),
+	fbColumn("on_ground_before", func(f *fireBulletsRow) string { return f.before.onGround }),
+	fbColumn("on_ground_after", func(f *fireBulletsRow) string { return f.after.onGround }),
+	fbColumn("ducking_before", func(f *fireBulletsRow) string { return f.before.ducking }),
+	fbColumn("ducking_after", func(f *fireBulletsRow) string { return f.after.ducking }),
+	fbColumn("scoped_before", func(f *fireBulletsRow) string { return f.before.scoped }),
+	fbColumn("weapon_mode_before", func(f *fireBulletsRow) string { return f.before.weaponMode }),
+	fbColumn("recoil_index_before", func(f *fireBulletsRow) string { return f.before.recoilIndex }),
+	fbColumn("scoped_after", func(f *fireBulletsRow) string { return f.after.scoped }),
+	fbColumn("weapon_mode_after", func(f *fireBulletsRow) string { return f.after.weaponMode }),
+	fbColumn("punch_before_pitch", func(f *fireBulletsRow) string { return f.before.punch[0] }),
+	fbColumn("punch_before_yaw", func(f *fireBulletsRow) string { return f.before.punch[1] }),
+	fbColumn("punch_before_roll", func(f *fireBulletsRow) string { return f.before.punch[2] }),
+	fbColumn("punch_base_tick_before", func(f *fireBulletsRow) string { return f.before.punchBaseTick }),
+	fbColumn("punch_after_pitch", func(f *fireBulletsRow) string { return f.after.punch[0] }),
+	fbColumn("punch_after_yaw", func(f *fireBulletsRow) string { return f.after.punch[1] }),
+	fbColumn("punch_after_roll", func(f *fireBulletsRow) string { return f.after.punch[2] }),
+	fbColumn("punch_base_tick_after", func(f *fireBulletsRow) string { return f.after.punchBaseTick }),
+	fbColumn("predictable_base_tick_after", func(f *fireBulletsRow) string { return f.predictableTick }),
+	fbColumn("predictable_interp_after", func(f *fireBulletsRow) string { return f.predictableInterp }),
+	fbColumn("died", func(f *fireBulletsRow) string { return f.died }),
+	fbColumn("pawn", func(f *fireBulletsRow) string { return f.pawn }),
+	fbColumn("deaths", func(f *fireBulletsRow) string { return f.deaths }),
+}
 
-// fireBulletsState is one tick's state of a FireBullets record's shooter, as fbHeader's "before" and "after" columns.
+// shotColumns are the -shots CSV's: every shot's, then fbColumns.
+var shotColumns = slices.Concat([]column[shotRow]{
+	{"tick", func(s shotRow) string { return strconv.Itoa(s.tick) }},
+	{"steamid", func(s shotRow) string { return strconv.FormatUint(s.steamID, 10) }},
+	{"source", func(s shotRow) string { return s.source }},
+	{"weapon", func(s shotRow) string { return s.weapon }},
+	{"dry", func(s shotRow) string { return s.dry }},
+}, fbColumns)
+
+// fireBulletsState is one tick's state of a FireBullets record's shooter, as fbColumns' "before" and "after" columns.
 type fireBulletsState struct {
 	penalty, onGround, ducking, scoped, weaponMode, recoilIndex string
 	punch                                                       [3]string
@@ -200,7 +277,7 @@ func firingWeapon(player *common.Player, def int64) *sendtables.Entity {
 
 // registerShots writes each gun shot to shots and returns the counts per source. A shot is written at the end of its
 // frame, once the magazine's new value is known.
-func registerShots(parser *demoinfocs.Parser, shots *csvFile, writeErr *error) map[string]int {
+func registerShots(parser *demoinfocs.Parser, shots *csvFile[shotRow], writeErr *error) map[string]int {
 	counts := map[string]int{}
 	type pendingShot struct {
 		tick   int
@@ -215,12 +292,9 @@ func registerShots(parser *demoinfocs.Parser, shots *csvFile, writeErr *error) m
 		player       *common.Player
 		pawn, weapon *sendtables.Entity
 		weaponName   string
-		record       []string // fbHeader from item_def to aim_punch_yaw
-		before       fireBulletsState
-		life         []string // pawn, deaths
+		row          fireBulletsRow // the record, the tick before and the life on arrival
 	}
 	var pendingFB []pendingFireBullets
-	noFireBullets := make([]string, len(fbHeader))
 	// Each player's active weapon's magazine at the end of the previous frame, by Steam ID.
 	lastClip := map[uint64]int{}
 	clipOf := func(player *common.Player) (int, bool) {
@@ -247,13 +321,8 @@ func registerShots(parser *demoinfocs.Parser, shots *csvFile, writeErr *error) m
 			if seen && ok && before == 0 && now == 0 {
 				dry = "1"
 			}
-			*writeErr = shots.Write(append([]string{
-				strconv.Itoa(shot.tick),
-				strconv.FormatUint(shot.player.SteamID64, 10),
-				shot.source,
-				shot.weapon,
-				dry,
-			}, noFireBullets...))
+			*writeErr = shots.Write(shotRow{tick: shot.tick, steamID: shot.player.SteamID64, source: shot.source,
+				weapon: shot.weapon, dry: dry})
 			counts[shot.source]++
 			if dry == "1" {
 				counts[shot.source+" dry"]++
@@ -266,34 +335,23 @@ func registerShots(parser *demoinfocs.Parser, shots *csvFile, writeErr *error) m
 			if *writeErr != nil {
 				return
 			}
-			var after fireBulletsState
-			predictableTick, predictableInterp, died := "", "", ""
+			fb := shot.row
 			if entities[shot.pawn.ID()] == shot.pawn {
 				weapon := shot.weapon
 				if weapon != nil && entities[weapon.ID()] != weapon {
 					weapon = nil
 				}
-				after = readFireBulletsState(shot.pawn, weapon)
-				predictableTick = propertyText(shot.pawn, "m_pAimPunchServices.m_predictableBaseTick")
-				predictableInterp = propertyFloat32(shot.pawn, "m_pAimPunchServices.m_predictableBaseTickInterpAmount")
+				fb.after = readFireBulletsState(shot.pawn, weapon)
+				fb.predictableTick = propertyText(shot.pawn, "m_pAimPunchServices.m_predictableBaseTick")
+				fb.predictableInterp = propertyFloat32(shot.pawn, "m_pAimPunchServices.m_predictableBaseTickInterpAmount")
 				lifeState, okLife := intValue(shot.pawn, "m_lifeState")
 				health, okHealth := intValue(shot.pawn, "m_iHealth")
-				died = boolText((okLife && lifeState != 0) || (okHealth && health <= 0))
+				fb.died = boolText((okLife && lifeState != 0) || (okHealth && health <= 0))
 			}
-			b := shot.before
-			row := []string{strconv.Itoa(shot.tick), strconv.FormatUint(shot.player.SteamID64, 10), "fire_bullets",
-				shot.weaponName, "0"}
-			row = append(row, shot.record...)
-			row = append(row, b.penalty, after.penalty, b.onGround, after.onGround, b.ducking, after.ducking, b.scoped,
-				b.weaponMode, b.recoilIndex, after.scoped, after.weaponMode)
-			row = append(row, b.punch[:]...)
-			row = append(row, b.punchBaseTick)
-			row = append(row, after.punch[:]...)
-			row = append(row, after.punchBaseTick, predictableTick, predictableInterp, died)
-			row = append(row, shot.life...)
-			*writeErr = shots.Write(row)
+			*writeErr = shots.Write(shotRow{tick: shot.tick, steamID: shot.player.SteamID64, source: "fire_bullets",
+				weapon: shot.weaponName, dry: "0", fb: &fb})
 			counts["fire_bullets"]++
-			if died == "1" {
+			if fb.died == "1" {
 				counts["fire_bullets died"]++
 			}
 		}
@@ -353,26 +411,24 @@ func registerShots(parser *demoinfocs.Parser, shots *csvFile, writeErr *error) m
 			counts["fire_bullets without a shooter"]++
 			return
 		}
-		record := []string{strconv.FormatInt(def, 10), strconv.Itoa(int(m.GetMode())), float32Text(m.GetInaccuracy()),
-			float32Text(m.GetSpread()), float32Text(m.GetRecoilIndex())}
+		fb := fireBulletsRow{itemDef: strconv.FormatInt(def, 10), mode: strconv.Itoa(int(m.GetMode())),
+			inaccuracy: float32Text(m.GetInaccuracy()), spread: float32Text(m.GetSpread()),
+			recoilIndex: float32Text(m.GetRecoilIndex()), hasExtra: "0", pawn: strconv.Itoa(pawn.ID())}
 		if extra := m.GetExtra(); extra != nil {
 			punch := extra.GetAimPunch()
-			record = append(record, "1", float32Text(extra.GetInaccuracyMove()), float32Text(extra.GetInaccuracyAir()),
-				float32Text(punch.GetX()), float32Text(punch.GetY()))
-		} else {
-			record = append(record, "0", "", "", "", "")
+			fb.hasExtra, fb.move, fb.air = "1", float32Text(extra.GetInaccuracyMove()), float32Text(extra.GetInaccuracyAir())
+			fb.aimPunchPitch, fb.aimPunchYaw = float32Text(punch.GetX()), float32Text(punch.GetY())
 		}
 		weapon := firingWeapon(player, def)
 		if weapon == nil {
 			counts["fire_bullets without the weapon"]++
 		}
-		deaths := ""
 		if n, ok := intValue(player.Entity, "m_pActionTrackingServices.m_iDeaths"); ok {
-			deaths = strconv.FormatInt(n, 10)
+			fb.deaths = strconv.FormatInt(n, 10)
 		}
+		fb.before = readFireBulletsState(pawn, weapon)
 		pendingFB = append(pendingFB, pendingFireBullets{tick: parser.GameState().IngameTick(), player: player,
-			pawn: pawn, weapon: weapon, weaponName: equipment.String(), record: record,
-			before: readFireBulletsState(pawn, weapon), life: []string{strconv.Itoa(pawn.ID()), deaths}})
+			pawn: pawn, weapon: weapon, weaponName: equipment.String(), row: fb})
 	})
 	return counts
 }
@@ -384,7 +440,7 @@ func run(demoPath, outPath, commandsPath, shotsPath, roundsPath, hurtsPath strin
 	}
 	defer in.Close()
 
-	out, err := createCSV(outPath, header)
+	out, err := createCSV(outPath, tickColumns)
 	if err != nil {
 		return err
 	}
@@ -401,8 +457,16 @@ func run(demoPath, outPath, commandsPath, shotsPath, roundsPath, hurtsPath strin
 	commandRows := 0
 	if commandsPath != "" {
 		// Not "commands, err :=": a new err in this block would keep the deferred close's error from the result.
-		commands, createErr := createCSV(commandsPath,
-			[]string{"tick", "steamid", "server_tick_executed", "cmd_number", "client_tick", "buttons"})
+		commands, createErr := createCSV(commandsPath, []column[events.UserCmd]{
+			{"tick", func(events.UserCmd) string { return strconv.Itoa(parser.GameState().IngameTick()) }},
+			{"steamid", func(e events.UserCmd) string { return strconv.FormatUint(e.Player.SteamID64, 10) }},
+			{"server_tick_executed", func(e events.UserCmd) string { return strconv.Itoa(int(e.ServerTickExecuted)) }},
+			{"cmd_number", func(e events.UserCmd) string { return strconv.Itoa(int(e.CommandNumber)) }},
+			{"client_tick", func(e events.UserCmd) string { return strconv.Itoa(int(e.ClientTick)) }},
+			{"buttons", func(e events.UserCmd) string {
+				return strconv.FormatUint(e.Command.GetBase().GetButtonsPb().GetButtonstate1(), 10)
+			}},
+		})
 		if createErr != nil {
 			return createErr
 		}
@@ -412,21 +476,14 @@ func run(demoPath, outPath, commandsPath, shotsPath, roundsPath, hurtsPath strin
 			if e.Player == nil || e.Player.SteamID64 == 0 || e.Command == nil || writeErr != nil {
 				return
 			}
-			writeErr = commands.Write([]string{
-				strconv.Itoa(parser.GameState().IngameTick()),
-				strconv.FormatUint(e.Player.SteamID64, 10),
-				strconv.Itoa(int(e.ServerTickExecuted)),
-				strconv.Itoa(int(e.CommandNumber)),
-				strconv.Itoa(int(e.ClientTick)),
-				strconv.FormatUint(e.Command.GetBase().GetButtonsPb().GetButtonstate1(), 10),
-			})
+			writeErr = commands.Write(e)
 			commandRows++
 		})
 	}
 
 	var shotCounts map[string]int
 	if shotsPath != "" {
-		shots, createErr := createCSV(shotsPath, append(append([]string{}, shotsHeader...), fbHeader...))
+		shots, createErr := createCSV(shotsPath, shotColumns)
 		if createErr != nil {
 			return createErr
 		}
@@ -436,7 +493,13 @@ func run(demoPath, outPath, commandsPath, shotsPath, roundsPath, hurtsPath strin
 
 	roundRows := 0
 	if roundsPath != "" {
-		rounds, createErr := createCSV(roundsPath, []string{"tick", "total_rounds_played", "warmup"})
+		rounds, createErr := createCSV(roundsPath, []column[*demoinfocs.GameState]{
+			{"tick", func(state *demoinfocs.GameState) string { return strconv.Itoa(state.IngameTick()) }},
+			{"total_rounds_played", func(state *demoinfocs.GameState) string {
+				return strconv.Itoa(state.TotalRoundsPlayed())
+			}},
+			{"warmup", func(state *demoinfocs.GameState) string { return strconv.FormatBool(state.IsWarmupPeriod()) }},
+		})
 		if createErr != nil {
 			return createErr
 		}
@@ -446,20 +509,28 @@ func run(demoPath, outPath, commandsPath, shotsPath, roundsPath, hurtsPath strin
 			if writeErr != nil {
 				return
 			}
-			state := parser.GameState()
-			writeErr = rounds.Write([]string{
-				strconv.Itoa(state.IngameTick()),
-				strconv.Itoa(state.TotalRoundsPlayed()),
-				strconv.FormatBool(state.IsWarmupPeriod()),
-			})
+			writeErr = rounds.Write(parser.GameState())
 			roundRows++
 		})
 	}
 
 	hurtRows := 0
 	if hurtsPath != "" {
-		hurts, createErr := createCSV(hurtsPath, []string{"tick", "steamid", "attacker", "weapon", "health_damage",
-			"armor_damage", "health", "hitgroup"})
+		hurts, createErr := createCSV(hurtsPath, []column[events.PlayerHurt]{
+			{"tick", func(events.PlayerHurt) string { return strconv.Itoa(parser.GameState().IngameTick()) }},
+			{"steamid", func(e events.PlayerHurt) string { return strconv.FormatUint(e.Player.SteamID64, 10) }},
+			{"attacker", func(e events.PlayerHurt) string {
+				if e.Attacker == nil {
+					return ""
+				}
+				return strconv.FormatUint(e.Attacker.SteamID64, 10)
+			}},
+			{"weapon", func(e events.PlayerHurt) string { return e.WeaponString }},
+			{"health_damage", func(e events.PlayerHurt) string { return strconv.Itoa(e.HealthDamage) }},
+			{"armor_damage", func(e events.PlayerHurt) string { return strconv.Itoa(e.ArmorDamage) }},
+			{"health", func(e events.PlayerHurt) string { return strconv.Itoa(e.Health) }},
+			{"hitgroup", func(e events.PlayerHurt) string { return strconv.Itoa(int(e.HitGroup)) }},
+		})
 		if createErr != nil {
 			return createErr
 		}
@@ -469,20 +540,7 @@ func run(demoPath, outPath, commandsPath, shotsPath, roundsPath, hurtsPath strin
 			if e.Player == nil || e.Player.SteamID64 == 0 || writeErr != nil {
 				return
 			}
-			attacker := ""
-			if e.Attacker != nil {
-				attacker = strconv.FormatUint(e.Attacker.SteamID64, 10)
-			}
-			writeErr = hurts.Write([]string{
-				strconv.Itoa(parser.GameState().IngameTick()),
-				strconv.FormatUint(e.Player.SteamID64, 10),
-				attacker,
-				e.WeaponString,
-				strconv.Itoa(e.HealthDamage),
-				strconv.Itoa(e.ArmorDamage),
-				strconv.Itoa(e.Health),
-				strconv.Itoa(int(e.HitGroup)),
-			})
+			writeErr = hurts.Write(e)
 			hurtRows++
 		})
 	}
@@ -508,7 +566,7 @@ func run(demoPath, outPath, commandsPath, shotsPath, roundsPath, hurtsPath strin
 		lastTick = tick
 
 		for _, player := range state.Participants().Playing() {
-			row, ok := playerRow(player, tick, parser.CurrentFrame(), state.IsFreezetimePeriod())
+			row, ok := newTickRow(player, tick, parser.CurrentFrame(), state.IsFreezetimePeriod())
 			if !ok {
 				continue
 			}
@@ -583,47 +641,73 @@ func warningName(kind events.WarnType) string {
 	}
 }
 
-func playerRow(player *common.Player, tick, frame int, freezetime bool) ([]string, bool) {
+// tickRow is a player on a tick: a line of the main CSV.
+type tickRow struct {
+	player              *common.Player
+	pawn                *sendtables.Entity
+	weapon              *sendtables.Entity // the active weapon's, nil without one
+	tick, frame         int
+	freezetime          bool
+	x, y, z, vx, vy, vz float64
+	hasVelocityProperty bool
+}
+
+func newTickRow(player *common.Player, tick, frame int, freezetime bool) (tickRow, bool) {
 	pawn := player.PlayerPawnEntity()
 	if pawn == nil || player.SteamID64 == 0 {
-		return nil, false
+		return tickRow{}, false
 	}
-
-	position := player.Position()
-	velocity := player.Velocity()
-	_, hasVelocityProp := pawn.PropertyValue("m_vecVelocity.m_vecX")
-
-	weaponDef, weaponClass, weaponMode, accuracyPenalty := "", "", "", ""
+	position, velocity := player.Position(), player.Velocity()
+	row := tickRow{player: player, pawn: pawn, tick: tick, frame: frame, freezetime: freezetime,
+		x: position.X, y: position.Y, z: position.Z, vx: velocity.X, vy: velocity.Y, vz: velocity.Z}
+	_, row.hasVelocityProperty = pawn.PropertyValue("m_vecVelocity.m_vecX")
 	if weapon := player.ActiveWeapon(); weapon != nil && weapon.Entity != nil {
-		entity := weapon.Entity
-		weaponClass = entity.ServerClass().Name()
-		weaponDef = propertyText(entity, "m_iItemDefinitionIndex")
-		weaponMode = propertyText(entity, "m_weaponMode")
-		accuracyPenalty = propertyText(entity, "m_fAccuracyPenalty")
+		row.weapon = weapon.Entity
 	}
+	return row, true
+}
 
-	return []string{
-		strconv.Itoa(tick),
-		strconv.Itoa(frame),
-		strconv.FormatUint(player.SteamID64, 10),
-		player.Name,
-		strconv.Itoa(int(player.Team)),
-		boolText(player.IsAlive()),
-		float(position.X), float(position.Y), float(position.Z),
-		float(velocity.X), float(velocity.Y), float(velocity.Z),
-		float(math.Hypot(velocity.X, velocity.Y)),
-		boolText(hasVelocityProp),
-		weaponDef, weaponClass, weaponMode,
-		boolText(player.IsScoped()),
-		accuracyPenalty,
-		strconv.FormatUint(player.ButtonsPressedState, 10),
-		boolText(player.IsDucking()),
-		boolText(player.IsWalking()),
-		boolText(freezetime),
-		boolText(player.IsAirborne()),
-		// Six decimals: the modifier recovers 0.00625 a tick, and the HUD marks a hit where it drops (hud_hits.h).
-		propertyTextPrecise(pawn, "m_flVelocityModifier"),
-	}, true
+// weaponColumn is a column of the active weapon, empty without one.
+func weaponColumn(name string, value func(weapon *sendtables.Entity) string) column[tickRow] {
+	return column[tickRow]{name, func(r tickRow) string {
+		if r.weapon == nil {
+			return ""
+		}
+		return value(r.weapon)
+	}}
+}
+
+var tickColumns = []column[tickRow]{
+	{"tick", func(r tickRow) string { return strconv.Itoa(r.tick) }},
+	{"frame", func(r tickRow) string { return strconv.Itoa(r.frame) }},
+	{"steamid", func(r tickRow) string { return strconv.FormatUint(r.player.SteamID64, 10) }},
+	{"name", func(r tickRow) string { return r.player.Name }},
+	{"team", func(r tickRow) string { return strconv.Itoa(int(r.player.Team)) }},
+	{"alive", func(r tickRow) string { return boolText(r.player.IsAlive()) }},
+	{"x", func(r tickRow) string { return float(r.x) }},
+	{"y", func(r tickRow) string { return float(r.y) }},
+	{"z", func(r tickRow) string { return float(r.z) }},
+	{"vx", func(r tickRow) string { return float(r.vx) }},
+	{"vy", func(r tickRow) string { return float(r.vy) }},
+	{"vz", func(r tickRow) string { return float(r.vz) }},
+	{"speed", func(r tickRow) string { return float(math.Hypot(r.vx, r.vy)) }},
+	{"velocity_prop", func(r tickRow) string { return boolText(r.hasVelocityProperty) }},
+	weaponColumn("weapon_def", func(weapon *sendtables.Entity) string {
+		return propertyText(weapon, "m_iItemDefinitionIndex")
+	}),
+	weaponColumn("weapon_class", func(weapon *sendtables.Entity) string { return weapon.ServerClass().Name() }),
+	weaponColumn("weapon_mode", func(weapon *sendtables.Entity) string { return propertyText(weapon, "m_weaponMode") }),
+	{"is_scoped", func(r tickRow) string { return boolText(r.player.IsScoped()) }},
+	weaponColumn("accuracy_penalty", func(weapon *sendtables.Entity) string {
+		return propertyText(weapon, "m_fAccuracyPenalty")
+	}),
+	{"buttons", func(r tickRow) string { return strconv.FormatUint(r.player.ButtonsPressedState, 10) }},
+	{"ducking", func(r tickRow) string { return boolText(r.player.IsDucking()) }},
+	{"walking", func(r tickRow) string { return boolText(r.player.IsWalking()) }},
+	{"freezetime", func(r tickRow) string { return boolText(r.freezetime) }},
+	{"airborne", func(r tickRow) string { return boolText(r.player.IsAirborne()) }},
+	// Six decimals: the modifier recovers 0.00625 a tick, and the HUD marks a hit where it drops (hud_hits.h).
+	{"velocity_modifier", func(r tickRow) string { return propertyTextPrecise(r.pawn, "m_flVelocityModifier") }},
 }
 
 // propertyText formats an entity property for the CSV, empty when the entity doesn't have it.

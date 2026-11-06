@@ -42,11 +42,13 @@ func fixtureParts() (fileHeader, []playerEntry, [][]record, []shotEntry, []killE
 		punchSinceBefore: 7.0714, punchAfter: [3]float32{-1.5, 0, -0.75}, punchSinceAfter: -0.4286,
 		aimPunchPitch: -2.5, aimPunchYaw: 0.125}
 	shots := []shotEntry{died, burst, withExtra, {playerIndex: 2, tick: 101, itemDef: 9}}
+	// Between them the two kills set every flag, each bit on another kill than the bits next to it.
 	headshot := killEntry{tick: 101, killer: 0, victim: 1, assister: 2, itemDef: 7,
-		flags: killHeadshot | killInMatch | killAfterPlant, round: 14, roundSeconds: 37.25, roundTimeSeconds: 115,
-		distance: 512.5, weapon: "AK-47"}
-	world := killEntry{tick: 102, killer: noPlayer, victim: 0, assister: noPlayer, roundSeconds: nan,
-		roundTimeSeconds: nan, distance: nan, weapon: "World with a name far too long for the table"}
+		flags: killHeadshot | killThroughSmoke | killAttackerBlind | killInMatch | killAfterPlant, round: 14,
+		roundSeconds: 37.25, roundTimeSeconds: 115, distance: 512.5, weapon: "AK-47"}
+	world := killEntry{tick: 102, killer: noPlayer, victim: 0, assister: noPlayer,
+		flags: killWallbang | killNoScope | killTeamKill | killFlashAssist, roundSeconds: nan, roundTimeSeconds: nan,
+		distance: nan, weapon: "World with a name far too long for the table"}
 	return header, players, rows, shots, []killEntry{headshot, world}
 }
 

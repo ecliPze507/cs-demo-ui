@@ -364,7 +364,7 @@ def float32_or_none(text):
 
 class FireBullets:
     """One "fire_bullets" row of tools/reference -shots: the record and the shooter's state of the tick before and of
-    the shot's tick (tools/reference fbHeader)."""
+    the shot's tick (tools/reference fbColumns)."""
 
     __slots__ = ("tick", "item_def", "fb_mode", "inaccuracy", "spread", "recoil_index", "has_extra", "move", "air",
                  "penalty_before", "on_ground_before", "on_ground_after", "ducking_before", "ducking_after",

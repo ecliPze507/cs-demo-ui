@@ -80,11 +80,7 @@ func (c *recoveryClock) shot(tick int, w *weaponSpeed, weaponMode int, tickInter
 			start = burstStarts
 		}
 	default:
-		mode := 0
-		if c.weaponMode == 1 {
-			mode = 1
-		}
-		delay := int(math.Floor(c.weapon.cycle[mode]/tickInterval + 1))
+		delay := int(math.Floor(c.weapon.cycle[clampMode(c.weaponMode)]/tickInterval + 1))
 		gap := tick - c.lastShotTick
 		progress := 0.0
 		recovered := false

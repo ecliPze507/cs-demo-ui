@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -110,21 +111,32 @@ func process(path, outDir string) (string, error) {
 		len(r.duels)), nil
 }
 
-func writeCSV(path string, header []string, rows [][]string) error {
+// column is a CSV column: its name, and its value in a row.
+type column[T any] struct {
+	name  string
+	value func(T) string
+}
+
+// writeTable writes a CSV with the columns' names as the header and a line of their values per row.
+func writeTable[T any](path string, columns []column[T], rows []T) error {
 	file, err := os.Create(path)
 	if err != nil {
 		return err
 	}
 	w := csv.NewWriter(file)
-	if err := w.Write(header); err != nil {
-		file.Close()
-		return err
+	line := make([]string, len(columns))
+	for i, c := range columns {
+		line[i] = c.name
 	}
-	if err := w.WriteAll(rows); err != nil {
-		file.Close()
-		return err
+	w.Write(line)
+	for _, row := range rows {
+		for i, c := range columns {
+			line[i] = c.value(row)
+		}
+		w.Write(line)
 	}
-	return file.Close()
+	w.Flush()
+	return errors.Join(w.Error(), file.Close())
 }
 
 func num(v float64, decimals int) string {
@@ -136,6 +148,14 @@ func flag01(b bool) string {
 		return "1"
 	}
 	return "0"
+}
+
+// when is value when ok, else empty.
+func when(ok bool, value string) string {
+	if ok {
+		return value
+	}
+	return ""
 }
 
 // msText is a tick count in milliseconds, empty when unknown.
@@ -153,79 +173,31 @@ var hitGroups = map[int]string{
 	7: "right_leg", 8: "neck", 10: "gear",
 }
 
-var shotHeader = []string{
-	"demo", "map", "round", "tick", "round_time_s", "after_round_end",
-	"steamid", "name", "slot", "team", "weapon", "category", "scoped",
-	"max_speed", "threshold", "speed", "speed_ratio", "band", "on_ground", "ducking", "walking",
-	"verdict", "borderline", "ms_stopped_before", "ms_too_early", "kept_moving",
-	"burst", "burst_shot", "ms_since_previous_shot", "accuracy_penalty",
-	"target_steamid", "target_name", "target_spotted", "target_angle_deg", "target_distance_units", "target_distance_m",
-	"hit", "hit_steamid", "damage", "hitgroup", "kill", "headshot", "duel",
-	"verdict_source", "game_inaccuracy", "game_spread", "game_extra", "game_move_term", "penalty_before", "penalty_used",
-	"recovered", "cause", "ms_since_cause", "hit_punch_deg", "cone_deg", "punched", "died",
-	"punch_shot_ms", "punch_too_early_ms", "punch_gone_ms",
-}
-
 // float32Text is a float32 exactly (its shortest decimal).
 func float32Text(v float32) string {
 	return strconv.FormatFloat(float64(v), 'g', -1, 32)
 }
 
-// gameColumns are the shot's verdict_source ... died columns: the game's record and the rules that read it.
-func gameColumns(r *result, sh *shot) []string {
-	inaccuracy, spread, extra, term, before, used := "", "", "", "", "", ""
-	if sh.fb.has {
-		inaccuracy, spread, extra = float32Text(sh.fb.inaccuracy), float32Text(sh.fb.spread), flag01(sh.fb.hasExtra)
-	}
-	if sh.hasMoveTerm {
-		term = strconv.FormatFloat(sh.moveTerm, 'g', 9, 64)
-	}
-	if sh.hasPenaltyBefore {
-		before = float32Text(sh.penaltyBefore)
-	}
-	if sh.hasPenaltyUsed {
-		used = strconv.FormatFloat(sh.penaltyUsed, 'g', 9, 64)
-	}
-	recovered, cause, since := "", "", ""
-	if sh.freshTested {
-		recovered = flag01(sh.recovered)
-	}
-	if sh.verdict == verdictRecovering {
-		cause, since = sh.cause.String(), msText(r.tm, sh.causeTicks)
-	}
-	offset, cone, punched := "", "", ""
-	if sh.hasPunch {
-		offset, cone, punched = num(sh.hitPunchDeg, 4), num(sh.coneDeg, 4), flag01(sh.punched)
-	}
-	source := ""
-	if sh.hasSample {
-		source = sh.source.String()
-	}
-	// A punched shot's times after the hit, in ms of the punch model's 64-tick clock (whatever the demo's tick rate).
-	shotMs, earlyMs, goneMs := "", "", ""
-	if sh.punched {
-		shotMs = num(sh.punchShotTicks*punchTickMs, 2)
-		earlyMs = num((sh.punchCleanTicks-sh.punchShotTicks)*punchTickMs, 2)
-		goneMs = num(sh.punchGoneTicks*punchTickMs, 2)
-	}
-	return []string{source, inaccuracy, spread, extra, term, before, used, recovered, cause, since, offset, cone,
-		punched, flag01(sh.diedThisTick), shotMs, earlyMs, goneMs}
+// verdictText and the four below are a shot's verdict columns, as both tables write them: empty without a sample, and
+// the too-early and kept-moving ones only for a moving or airborne shot.
+func verdictText(sh *shot) string {
+	return when(sh.hasSample, sh.verdict.String())
 }
 
-// verdictColumns are a shot's verdict, band and speed ratio, as both tables write them, empty without a sample, and for
-// a moving or airborne shot how long until the player was under the line.
-func verdictColumns(tm timing, sh *shot) (verdictText, band, ratio, tooEarly, kept string) {
-	if !sh.hasSample {
-		return "", "", "", "", ""
-	}
-	verdictText, band = sh.verdict.String(), speedBand(sh.verdict, sh.speed, sh.maxSpeed)
-	if sh.maxSpeed > 0 {
-		ratio = num(sh.speed/sh.maxSpeed, 4)
-	}
-	if sh.verdict.overTheLine() {
-		tooEarly, kept = msText(tm, sh.ticksUntilAccurate), flag01(sh.ticksUntilAccurate == keptMoving)
-	}
-	return verdictText, band, ratio, tooEarly, kept
+func bandText(sh *shot) string {
+	return when(sh.hasSample, speedBand(sh.verdict, sh.speed, sh.maxSpeed))
+}
+
+func speedRatioText(sh *shot) string {
+	return when(sh.hasSample && sh.maxSpeed > 0, num(sh.speed/sh.maxSpeed, 4))
+}
+
+func tooEarlyText(tm timing, sh *shot) string {
+	return when(sh.hasSample && sh.verdict.overTheLine(), msText(tm, sh.ticksUntilAccurate))
+}
+
+func keptMovingText(sh *shot) string {
+	return when(sh.hasSample && sh.verdict.overTheLine(), flag01(sh.ticksUntilAccurate == keptMoving))
 }
 
 func teamName(team int) string {
@@ -239,120 +211,193 @@ func teamName(team int) string {
 	}
 }
 
+// shotRow is a line of shots.csv.
+type shotRow struct {
+	*shot
+	r *result
+}
+
+func (s shotRow) shooter() *track {
+	return s.r.data.tracks[s.player]
+}
+
+// targetColumn is a column of the shot's target, empty without one.
+func targetColumn(name string, value func(s shotRow, target *track) string) column[shotRow] {
+	return column[shotRow]{name, func(s shotRow) string {
+		if s.target < 0 {
+			return ""
+		}
+		return value(s, s.r.data.tracks[s.target])
+	}}
+}
+
+var shotColumns = []column[shotRow]{
+	{"demo", func(s shotRow) string { return demoName(s.r.data.path) }},
+	{"map", func(s shotRow) string { return s.r.data.mapName }},
+	{"round", func(s shotRow) string { return strconv.Itoa(s.round) }},
+	{"tick", func(s shotRow) string { return strconv.Itoa(s.tick) }},
+	{"round_time_s", func(s shotRow) string { return num(s.roundTime/s.r.tm.tickRate, 2) }},
+	{"after_round_end", func(s shotRow) string { return flag01(s.afterRoundEnd) }},
+	{"steamid", func(s shotRow) string { return strconv.FormatUint(s.shooter().steamID, 10) }},
+	{"name", func(s shotRow) string { return s.shooter().name }},
+	{"slot", func(s shotRow) string { return strconv.Itoa(s.slot) }},
+	{"team", func(s shotRow) string { return teamName(s.team) }},
+	{"weapon", func(s shotRow) string { return s.weapon.className }},
+	{"category", func(s shotRow) string { return s.weapon.category.String() }},
+	{"scoped", func(s shotRow) string { return flag01(s.scoped) }},
+	{"max_speed", func(s shotRow) string { return num(s.maxSpeed, 1) }},
+	{"threshold", func(s shotRow) string { return num(s.threshold, 2) }},
+	{"speed", func(s shotRow) string { return when(s.hasSample, num(s.speed, 2)) }},
+	{"speed_ratio", func(s shotRow) string { return speedRatioText(s.shot) }},
+	{"band", func(s shotRow) string { return bandText(s.shot) }},
+	{"on_ground", func(s shotRow) string { return when(s.hasSample, flag01(s.onGround)) }},
+	{"ducking", func(s shotRow) string { return flag01(s.ducking) }},
+	{"walking", func(s shotRow) string { return flag01(s.walking) }},
+	{"verdict", func(s shotRow) string { return verdictText(s.shot) }},
+	{"borderline", func(s shotRow) string { return flag01(s.borderline) }},
+	{"ms_stopped_before", func(s shotRow) string {
+		under := s.verdict == verdictAccurate || s.verdict == verdictRecovering
+		return when(s.hasSample && under, msText(s.r.tm, s.ticksAccurateBefore))
+	}},
+	{"ms_too_early", func(s shotRow) string { return tooEarlyText(s.r.tm, s.shot) }},
+	{"kept_moving", func(s shotRow) string { return keptMovingText(s.shot) }},
+	{"burst", func(s shotRow) string { return strconv.Itoa(s.burst) }},
+	{"burst_shot", func(s shotRow) string { return strconv.Itoa(s.burstShot) }},
+	{"ms_since_previous_shot", func(s shotRow) string { return msText(s.r.tm, s.ticksSincePrevious) }},
+	{"accuracy_penalty", func(s shotRow) string { return num(s.accuracyPenalty, 5) }},
+	targetColumn("target_steamid", func(_ shotRow, t *track) string { return strconv.FormatUint(t.steamID, 10) }),
+	targetColumn("target_name", func(_ shotRow, t *track) string { return t.name }),
+	targetColumn("target_spotted", func(s shotRow, _ *track) string { return flag01(s.targetSpotted) }),
+	targetColumn("target_angle_deg", func(s shotRow, _ *track) string {
+		return when(s.targetDist > 0, num(s.targetAngle, 2))
+	}),
+	targetColumn("target_distance_units", func(s shotRow, _ *track) string {
+		return when(s.targetDist > 0, num(s.targetDist, 0))
+	}),
+	targetColumn("target_distance_m", func(s shotRow, _ *track) string {
+		return when(s.targetDist > 0, num(s.targetDist*metersPerUnit, 1))
+	}),
+	{"hit", func(s shotRow) string { return flag01(s.hitDamage > 0) }},
+	targetColumn("hit_steamid", func(s shotRow, t *track) string {
+		return when(s.hitDamage > 0, strconv.FormatUint(t.steamID, 10))
+	}),
+	{"damage", func(s shotRow) string { return strconv.Itoa(s.hitDamage) }},
+	{"hitgroup", func(s shotRow) string { return when(s.hitDamage > 0, hitGroups[s.hitGroup]) }},
+	{"kill", func(s shotRow) string { return flag01(s.kill) }},
+	{"headshot", func(s shotRow) string { return flag01(s.headshot) }},
+	{"duel", func(s shotRow) string { return when(s.duel > 0, strconv.Itoa(s.duel)) }},
+	// The game's record and the rules that read it.
+	{"verdict_source", func(s shotRow) string { return when(s.hasSample, s.source.String()) }},
+	{"game_inaccuracy", func(s shotRow) string { return when(s.fb.has, float32Text(s.fb.inaccuracy)) }},
+	{"game_spread", func(s shotRow) string { return when(s.fb.has, float32Text(s.fb.spread)) }},
+	{"game_extra", func(s shotRow) string { return when(s.fb.has, flag01(s.fb.hasExtra)) }},
+	{"game_move_term", func(s shotRow) string {
+		return when(s.hasMoveTerm, strconv.FormatFloat(s.moveTerm, 'g', 9, 64))
+	}},
+	{"penalty_before", func(s shotRow) string { return when(s.hasPenaltyBefore, float32Text(s.penaltyBefore)) }},
+	{"penalty_used", func(s shotRow) string {
+		return when(s.hasPenaltyUsed, strconv.FormatFloat(s.penaltyUsed, 'g', 9, 64))
+	}},
+	{"recovered", func(s shotRow) string { return when(s.freshTested, flag01(s.recovered)) }},
+	{"cause", func(s shotRow) string { return when(s.verdict == verdictRecovering, s.cause.String()) }},
+	{"ms_since_cause", func(s shotRow) string {
+		return when(s.verdict == verdictRecovering, msText(s.r.tm, s.causeTicks))
+	}},
+	{"hit_punch_deg", func(s shotRow) string { return when(s.hasPunch, num(s.hitPunchDeg, 4)) }},
+	{"cone_deg", func(s shotRow) string { return when(s.hasPunch, num(s.coneDeg, 4)) }},
+	{"punched", func(s shotRow) string { return when(s.hasPunch, flag01(s.punched)) }},
+	{"died", func(s shotRow) string { return flag01(s.diedThisTick) }},
+	// A punched shot's times after the hit, in ms of the punch model's 64-tick clock (whatever the demo's tick rate).
+	{"punch_shot_ms", func(s shotRow) string { return when(s.punched, num(s.punchShotTicks*punchTickMs, 2)) }},
+	{"punch_too_early_ms", func(s shotRow) string {
+		return when(s.punched, num((s.punchCleanTicks-s.punchShotTicks)*punchTickMs, 2))
+	}},
+	{"punch_gone_ms", func(s shotRow) string { return when(s.punched, num(s.punchGoneTicks*punchTickMs, 2)) }},
+}
+
 func writeShots(path string, r *result) error {
-	d := r.data
-	name := demoName(d.path)
-	rows := make([][]string, 0, len(d.shots))
-	for _, sh := range d.shots {
-		t := d.tracks[sh.player]
-		verdictText, band, ratio, tooEarly, kept := verdictColumns(r.tm, sh)
-		speed, onGround, stoppedBefore := "", "", ""
-		if sh.hasSample {
-			speed, onGround = num(sh.speed, 2), flag01(sh.onGround)
-			if sh.verdict == verdictAccurate || sh.verdict == verdictRecovering {
-				stoppedBefore = msText(r.tm, sh.ticksAccurateBefore)
-			}
-		}
-		since := msText(r.tm, sh.ticksSincePrevious)
-
-		targetID, targetName, visible, angle, distUnits, distM := "", "", "", "", "", ""
-		if sh.target >= 0 {
-			tt := d.tracks[sh.target]
-			targetID, targetName, visible = strconv.FormatUint(tt.steamID, 10), tt.name, flag01(sh.targetSpotted)
-			if sh.targetDist > 0 {
-				angle = num(sh.targetAngle, 2)
-				distUnits, distM = num(sh.targetDist, 0), num(sh.targetDist*metersPerUnit, 1)
-			}
-		}
-		hitID, hitGroup := "", ""
-		hit := sh.hitDamage > 0
-		if hit {
-			hitGroup = hitGroups[sh.hitGroup]
-			if sh.target >= 0 {
-				hitID = targetID
-			}
-		}
-		duelText := ""
-		if sh.duel > 0 {
-			duelText = strconv.Itoa(sh.duel)
-		}
-
-		row := []string{
-			name, d.mapName, strconv.Itoa(sh.round), strconv.Itoa(sh.tick), num(sh.roundTime/r.tm.tickRate, 2),
-			flag01(sh.afterRoundEnd),
-			strconv.FormatUint(t.steamID, 10), t.name, strconv.Itoa(sh.slot), teamName(sh.team), sh.weapon.className,
-			sh.weapon.category.String(), flag01(sh.scoped),
-			num(sh.maxSpeed, 1), num(sh.threshold, 2), speed, ratio, band, onGround, flag01(sh.ducking),
-			flag01(sh.walking),
-			verdictText, flag01(sh.borderline), stoppedBefore, tooEarly, kept,
-			strconv.Itoa(sh.burst), strconv.Itoa(sh.burstShot), since, num(sh.accuracyPenalty, 5),
-			targetID, targetName, visible, angle, distUnits, distM,
-			flag01(hit), hitID, strconv.Itoa(sh.hitDamage), hitGroup, flag01(sh.kill), flag01(sh.headshot), duelText,
-		}
-		rows = append(rows, append(row, gameColumns(r, sh)...))
+	rows := make([]shotRow, len(r.data.shots))
+	for i, sh := range r.data.shots {
+		rows[i] = shotRow{sh, r}
 	}
-	return writeCSV(path, shotHeader, rows)
+	return writeTable(path, shotColumns, rows)
 }
 
-var duelSide = []string{
-	"steamid", "name", "slot", "first_shot_tick", "first_weapon", "first_category", "first_verdict", "first_borderline",
-	"first_band", "first_speed_ratio", "first_ms_too_early", "first_kept_moving", "first_hit", "on_target_ms",
-	"response_ms", "shots", "hits", "damage", "first_verdict_source", "first_punched",
+// duelSide is one player of a duel: their first shot at the other and their totals.
+type duelSide struct {
+	r                   *result
+	d                   *duel
+	player, other       int
+	first               *shot // nil when they didn't fire
+	shots, hits, damage int
 }
 
-func duelHeader() []string {
-	header := []string{"demo", "map", "round", "duel", "start_tick", "end_tick", "duration_ms", "same_tick"}
-	for _, side := range []string{"a_", "b_"} {
-		for _, column := range duelSide {
-			header = append(header, side+column)
-		}
-	}
-	return append(header, "winner", "ended", "kill_weapon", "kill_headshot", "distance_m")
-}
-
-// sideColumns are one player's duelSide columns: their first shot at the other and their totals.
-func sideColumns(r *result, d *duel, player, other int) []string {
-	t := r.data.tracks[player]
-	first := d.firstShot(player)
-	shots, hits, damage := 0, 0, 0
+func newDuelSide(r *result, d *duel, player, other int) duelSide {
+	s := duelSide{r: r, d: d, player: player, other: other, first: d.firstShot(player)}
 	for _, sh := range d.shots {
 		if sh.player != player {
 			continue
 		}
-		shots++
+		s.shots++
 		if h, ok := sh.hurtOn(other); ok {
-			hits++
-			damage += h.damage
+			s.hits++
+			s.damage += h.damage
 		}
 	}
-	firstTick, weapon, category, verdictText, borderline, band, ratio, tooEarly, kept, firstHit, onTarget, response :=
-		"", "", "", "", "", "", "", "", "", "", "", ""
-	source, punched := "", ""
-	if first != nil {
-		firstTick = strconv.Itoa(first.tick)
-		weapon, category = first.weapon.className, first.weapon.category.String()
-		firstHit = flag01(first.hurtOther(other))
-		onTarget = msText(r.tm, onTargetTicks(r.data.tracks[player], r.data.tracks[other], first.tick, onTargetLimit(r.tm)))
-		if player == d.b {
-			response = msText(r.tm, first.tick-d.firstShot(d.a).tick)
+	return s
+}
+
+// firstShotColumn is a column of the side's first shot, empty without one.
+func firstShotColumn(name string, value func(s duelSide, first *shot) string) column[duelSide] {
+	return column[duelSide]{name, func(s duelSide) string {
+		if s.first == nil {
+			return ""
 		}
-		verdictText, band, ratio, tooEarly, kept = verdictColumns(r.tm, first)
-		if first.hasSample {
-			borderline, source = flag01(first.borderline), first.source.String()
+		return value(s, s.first)
+	}}
+}
+
+// duelSideColumns are duels.csv's columns of each side, after its a_ or b_.
+var duelSideColumns = []column[duelSide]{
+	{"steamid", func(s duelSide) string { return strconv.FormatUint(s.r.data.tracks[s.player].steamID, 10) }},
+	{"name", func(s duelSide) string { return s.r.data.tracks[s.player].name }},
+	{"slot", func(s duelSide) string {
+		if s.first != nil && s.first.slot > 0 {
+			return strconv.Itoa(s.first.slot)
 		}
-		if first.hasPunch {
-			punched = flag01(first.punched)
+		return strconv.Itoa(s.r.data.tracks[s.player].slot)
+	}},
+	firstShotColumn("first_shot_tick", func(_ duelSide, first *shot) string { return strconv.Itoa(first.tick) }),
+	firstShotColumn("first_weapon", func(_ duelSide, first *shot) string { return first.weapon.className }),
+	firstShotColumn("first_category", func(_ duelSide, first *shot) string { return first.weapon.category.String() }),
+	firstShotColumn("first_verdict", func(_ duelSide, first *shot) string { return verdictText(first) }),
+	firstShotColumn("first_borderline", func(_ duelSide, first *shot) string {
+		return when(first.hasSample, flag01(first.borderline))
+	}),
+	firstShotColumn("first_band", func(_ duelSide, first *shot) string { return bandText(first) }),
+	firstShotColumn("first_speed_ratio", func(_ duelSide, first *shot) string { return speedRatioText(first) }),
+	firstShotColumn("first_ms_too_early", func(s duelSide, first *shot) string { return tooEarlyText(s.r.tm, first) }),
+	firstShotColumn("first_kept_moving", func(_ duelSide, first *shot) string { return keptMovingText(first) }),
+	firstShotColumn("first_hit", func(s duelSide, first *shot) string { return flag01(first.hurtOther(s.other)) }),
+	firstShotColumn("on_target_ms", func(s duelSide, first *shot) string {
+		tracks := s.r.data.tracks
+		return msText(s.r.tm, onTargetTicks(tracks[s.player], tracks[s.other], first.tick, onTargetLimit(s.r.tm)))
+	}),
+	firstShotColumn("response_ms", func(s duelSide, first *shot) string {
+		if s.player != s.d.b {
+			return ""
 		}
-	}
-	slot := t.slot
-	if first != nil && first.slot > 0 {
-		slot = first.slot
-	}
-	return []string{
-		strconv.FormatUint(t.steamID, 10), t.name, strconv.Itoa(slot),
-		firstTick, weapon, category, verdictText, borderline, band, ratio, tooEarly, kept, firstHit, onTarget, response,
-		strconv.Itoa(shots), strconv.Itoa(hits), strconv.Itoa(damage), source, punched,
-	}
+		return msText(s.r.tm, first.tick-s.d.firstShot(s.d.a).tick)
+	}),
+	{"shots", func(s duelSide) string { return strconv.Itoa(s.shots) }},
+	{"hits", func(s duelSide) string { return strconv.Itoa(s.hits) }},
+	{"damage", func(s duelSide) string { return strconv.Itoa(s.damage) }},
+	firstShotColumn("first_verdict_source", func(_ duelSide, first *shot) string {
+		return when(first.hasSample, first.source.String())
+	}),
+	firstShotColumn("first_punched", func(_ duelSide, first *shot) string {
+		return when(first.hasPunch, flag01(first.punched))
+	}),
 }
 
 // onTargetLimit caps the on-target time at 3 s: past that the player was holding an angle.
@@ -360,66 +405,120 @@ func onTargetLimit(tm timing) int {
 	return int(3 * tm.tickRate)
 }
 
-func writeDuels(path string, r *result) error {
-	d := r.data
-	name := demoName(d.path)
-	rows := make([][]string, 0, len(r.duels))
-	for _, du := range r.duels {
-		row := []string{
-			name, d.mapName, strconv.Itoa(du.round), strconv.Itoa(du.id), strconv.Itoa(du.start), strconv.Itoa(du.end),
-			num(r.tm.ms(du.end-du.start), 1), flag01(du.sameTick),
-		}
-		row = append(row, sideColumns(r, du, du.a, du.b)...)
-		row = append(row, sideColumns(r, du, du.b, du.a)...)
-		winner := ""
-		switch du.winner {
-		case du.a:
-			winner = "a"
-		case du.b:
-			winner = "b"
-		}
-		killWeapon, killHeadshot := "", ""
-		if du.kill != nil {
-			killWeapon, killHeadshot = du.kill.weapon, flag01(du.kill.headshot)
-		}
-		distance := ""
-		if first := du.firstShot(du.a); first != nil && first.target == du.b && first.targetDist > 0 {
-			distance = num(first.targetDist*metersPerUnit, 1)
-		}
-		rows = append(rows, append(row, winner, du.ended, killWeapon, killHeadshot, distance))
+// duelRow is a line of duels.csv.
+type duelRow struct {
+	r    *result
+	d    *duel
+	a, b duelSide
+}
+
+// sideColumns are duelSideColumns of one side, their names after prefix.
+func sideColumns(prefix string, side func(row duelRow) duelSide) []column[duelRow] {
+	columns := make([]column[duelRow], len(duelSideColumns))
+	for i, c := range duelSideColumns {
+		columns[i] = column[duelRow]{prefix + c.name, func(row duelRow) string { return c.value(side(row)) }}
 	}
-	return writeCSV(path, duelHeader(), rows)
+	return columns
+}
+
+var duelColumns = slices.Concat(
+	[]column[duelRow]{
+		{"demo", func(row duelRow) string { return demoName(row.r.data.path) }},
+		{"map", func(row duelRow) string { return row.r.data.mapName }},
+		{"round", func(row duelRow) string { return strconv.Itoa(row.d.round) }},
+		{"duel", func(row duelRow) string { return strconv.Itoa(row.d.id) }},
+		{"start_tick", func(row duelRow) string { return strconv.Itoa(row.d.start) }},
+		{"end_tick", func(row duelRow) string { return strconv.Itoa(row.d.end) }},
+		{"duration_ms", func(row duelRow) string { return num(row.r.tm.ms(row.d.end-row.d.start), 1) }},
+		{"same_tick", func(row duelRow) string { return flag01(row.d.sameTick) }},
+	},
+	sideColumns("a_", func(row duelRow) duelSide { return row.a }),
+	sideColumns("b_", func(row duelRow) duelSide { return row.b }),
+	[]column[duelRow]{
+		{"winner", func(row duelRow) string {
+			switch row.d.winner {
+			case row.d.a:
+				return "a"
+			case row.d.b:
+				return "b"
+			}
+			return ""
+		}},
+		{"ended", func(row duelRow) string { return row.d.ended }},
+		{"kill_weapon", func(row duelRow) string {
+			if row.d.kill == nil {
+				return ""
+			}
+			return row.d.kill.weapon
+		}},
+		{"kill_headshot", func(row duelRow) string {
+			if row.d.kill == nil {
+				return ""
+			}
+			return flag01(row.d.kill.headshot)
+		}},
+		{"distance_m", func(row duelRow) string {
+			first := row.a.first
+			if first == nil || first.target != row.d.b || first.targetDist <= 0 {
+				return ""
+			}
+			return num(first.targetDist*metersPerUnit, 1)
+		}},
+	},
+)
+
+func writeDuels(path string, r *result) error {
+	rows := make([]duelRow, len(r.duels))
+	for i, d := range r.duels {
+		rows[i] = duelRow{r: r, d: d, a: newDuelSide(r, d, d.a, d.b), b: newDuelSide(r, d, d.b, d.a)}
+	}
+	return writeTable(path, duelColumns, rows)
+}
+
+// playerRow is a line of players.csv.
+type playerRow struct {
+	*track
+	d                          *demoData
+	kills, deaths, shots, hits int
+}
+
+var playerColumns = []column[playerRow]{
+	{"demo", func(p playerRow) string { return demoName(p.d.path) }},
+	{"steamid", func(p playerRow) string { return strconv.FormatUint(p.steamID, 10) }},
+	{"name", func(p playerRow) string { return p.name }},
+	{"last_team", func(p playerRow) string {
+		if len(p.samples) == 0 {
+			return ""
+		}
+		return teamName(p.samples[len(p.samples)-1].team)
+	}},
+	{"slot", func(p playerRow) string { return strconv.Itoa(p.slot) }},
+	{"ticks_alive", func(p playerRow) string { return strconv.Itoa(len(p.samples)) }},
+	{"kills", func(p playerRow) string { return strconv.Itoa(p.kills) }},
+	{"deaths", func(p playerRow) string { return strconv.Itoa(p.deaths) }},
+	{"shots", func(p playerRow) string { return strconv.Itoa(p.shots) }},
+	{"shots_hit", func(p playerRow) string { return strconv.Itoa(p.hits) }},
 }
 
 func writePlayers(path string, r *result) error {
 	d := r.data
-	name := demoName(d.path)
-	kills, deaths, shots, hits := map[int]int{}, map[int]int{}, map[int]int{}, map[int]int{}
+	rows := make([]playerRow, len(d.tracks))
+	for i, t := range d.tracks {
+		rows[i] = playerRow{track: t, d: d}
+	}
 	for _, dd := range d.deaths {
-		deaths[dd.victim]++
+		rows[dd.victim].deaths++
 		if dd.killer >= 0 && dd.killer != dd.victim {
-			kills[dd.killer]++
+			rows[dd.killer].kills++
 		}
 	}
 	for _, sh := range d.shots {
-		shots[sh.player]++
+		rows[sh.player].shots++
 		if sh.hitDamage > 0 {
-			hits[sh.player]++
+			rows[sh.player].hits++
 		}
 	}
-	var rows [][]string
-	for i, t := range d.tracks {
-		team := ""
-		if len(t.samples) > 0 {
-			team = teamName(t.samples[len(t.samples)-1].team)
-		}
-		rows = append(rows, []string{
-			name, strconv.FormatUint(t.steamID, 10), t.name, team, strconv.Itoa(t.slot), strconv.Itoa(len(t.samples)),
-			strconv.Itoa(kills[i]), strconv.Itoa(deaths[i]), strconv.Itoa(shots[i]), strconv.Itoa(hits[i]),
-		})
-	}
-	return writeCSV(path, []string{"demo", "steamid", "name", "last_team", "slot", "ticks_alive", "kills", "deaths",
-		"shots", "shots_hit"}, rows)
+	return writeTable(path, playerColumns, rows)
 }
 
 func writeMeta(path string, r *result) error {

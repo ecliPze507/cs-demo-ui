@@ -46,14 +46,13 @@ func main() {
 	demoPath := flag.String("demo", "", "CS2 demo (.dem) to read")
 	outPath := flag.String("out", "", "history file to write")
 	csvPath := flag.String("csv", "", "also write the records as CSV, for checking")
-	props := flag.Bool("props", false, "print the property names of the first pawn and weapon found, then stop")
 	flag.Parse()
-	if *demoPath == "" || (*outPath == "" && !*props) {
+	if *demoPath == "" || *outPath == "" {
 		flag.Usage()
 		os.Exit(2)
 	}
 
-	if err := run(*demoPath, *outPath, *csvPath, *props); err != nil {
+	if err := run(*demoPath, *outPath, *csvPath); err != nil {
 		fmt.Fprintln(os.Stderr, "history:", err)
 		os.Exit(1)
 	}
@@ -599,31 +598,7 @@ func (t *track) noteModifier(player *common.Player, tick int, r *record) {
 	t.hasModifier, t.modifier, t.modifierTick, t.modifierPawn = true, modifier, tick, r.pawnIndex
 }
 
-func printProperties(parser *demoinfocs.Parser) bool {
-	for _, player := range parser.GameState().Participants().Playing() {
-		pawn := player.PlayerPawnEntity()
-		weapon := player.ActiveWeapon()
-		if pawn == nil || weapon == nil || weapon.Entity == nil {
-			continue
-		}
-		for _, entity := range []*sendtables.Entity{pawn, weapon.Entity} {
-			fmt.Printf("%s (%d):\n", entity.ServerClass().Name(), entity.ID())
-			names := []string{}
-			for _, prop := range entity.Properties() {
-				names = append(names, prop.Name())
-			}
-			sort.Strings(names)
-			for _, name := range names {
-				value, _ := entity.PropertyValue(name)
-				fmt.Printf("  %s = %v\n", name, value.Any)
-			}
-		}
-		return true
-	}
-	return false
-}
-
-func run(demoPath, outPath, csvPath string, props bool) (err error) {
+func run(demoPath, outPath, csvPath string) (err error) {
 	started := time.Now()
 	in, err := os.Open(demoPath)
 	if err != nil {
@@ -640,24 +615,6 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 
 	c := &collector{parser: parser, firstTick: -1, lastTick: -1, tracks: map[uint64]*track{}, lastClip: map[uint64]int{},
 		counts: map[string]int{}, freezeEndTick: -1}
-
-	if props {
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		done := false
-		parser.RegisterEventHandler(func(events.FrameDone) {
-			if !done && parser.GameState().IngameTick() > 2000 {
-				done = printProperties(parser)
-				if done {
-					cancel()
-				}
-			}
-		})
-		if err := parser.ParseToEnd(ctx); err != nil && !done {
-			return err
-		}
-		return nil
-	}
 
 	parser.RegisterNetMessageHandler(c.onFireBullets)
 	parser.RegisterEventHandler(func(e events.PlayerButtonsStateUpdate) {
@@ -847,47 +804,85 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 	return nil
 }
 
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
+// csvRow is a line of the -csv file: a player's record on a tick.
+type csvRow struct {
+	record
+	tick   int
+	player playerEntry
 }
 
+func (r csvRow) flag(bit uint8) string {
+	if r.flags&bit != 0 {
+		return "1"
+	}
+	return "0"
+}
+
+func triText(t triState) string {
+	switch t {
+	case yes:
+		return "1"
+	case no:
+		return "0"
+	}
+	return "-1"
+}
+
+// velocityText is a velocity or speed to 4 decimals.
+func velocityText(v float32) string {
+	return strconv.FormatFloat(float64(v), 'f', 4, 32)
+}
+
+// csvColumns are the -csv file's columns: a name, and its value in a row.
+var csvColumns = []struct {
+	name  string
+	value func(r csvRow) string
+}{
+	{"tick", func(r csvRow) string { return strconv.Itoa(r.tick) }},
+	{"steamid", func(r csvRow) string { return strconv.FormatUint(r.player.steamID, 10) }},
+	{"controller", func(r csvRow) string { return strconv.Itoa(int(r.player.controllerIndex)) }},
+	{"present", func(csvRow) string { return "1" }},
+	{"alive", func(r csvRow) string { return r.flag(recordAlive) }},
+	{"has_velocity", func(r csvRow) string { return r.flag(recordHasVelocity) }},
+	{"vx", func(r csvRow) string { return velocityText(r.vx) }},
+	{"vy", func(r csvRow) string { return velocityText(r.vy) }},
+	{"speed", func(r csvRow) string { return velocityText(float32(math.Sqrt(float64(r.vx*r.vx + r.vy*r.vy)))) }},
+	{"has_buttons", func(r csvRow) string { return r.flag(recordHasButtons) }},
+	{"buttons", func(r csvRow) string { return strconv.FormatUint(r.buttons, 10) }},
+	{"item_def", func(r csvRow) string { return strconv.Itoa(int(r.itemDef)) }},
+	{"pawn", func(r csvRow) string { return strconv.Itoa(int(r.pawnIndex)) }},
+	{"on_ground", func(r csvRow) string { return triText(r.onGround) }},
+	{"scoped", func(r csvRow) string { return triText(r.isScoped) }},
+	{"weapon_mode", func(r csvRow) string { return triText(r.weaponMode) }},
+	{"shots", func(r csvRow) string { return strconv.Itoa(int(r.shots)) }},
+	{"has_modifier", func(r csvRow) string { return r.flag(recordHasModifier) }},
+	{"hit", func(r csvRow) string { return r.flag(recordHit) }},
+	{"in_match", func(r csvRow) string { return r.flag(recordInMatch) }},
+	{"crouched", func(r csvRow) string { return triText(r.isCrouched) }},
+}
+
+// writeCSV writes every present record.
 func writeCSV(path string, header fileHeader, players []playerEntry, rows [][]record) error {
 	file, err := os.Create(path)
 	if err != nil {
 		return err
 	}
 	w := csv.NewWriter(file)
-	w.Write([]string{"tick", "steamid", "controller", "present", "alive", "has_velocity", "vx", "vy", "speed",
-		"has_buttons", "buttons", "item_def", "pawn", "on_ground", "scoped", "weapon_mode", "shots", "has_modifier",
-		"hit", "in_match", "crouched"})
-	tri := func(t triState) string {
-		switch t {
-		case yes:
-			return "1"
-		case no:
-			return "0"
-		}
-		return "-1"
+	line := make([]string, len(csvColumns))
+	for i, c := range csvColumns {
+		line[i] = c.name
 	}
-	flag := func(r record, bit uint8) string { return strconv.Itoa(boolInt(r.flags&bit != 0)) }
-	for p, row := range rows {
-		for i, r := range row {
+	w.Write(line)
+	for p, records := range rows {
+		for i, r := range records {
 			if r.flags&recordPresent == 0 {
 				continue
 			}
-			speed := math.Sqrt(float64(r.vx*r.vx + r.vy*r.vy))
-			w.Write([]string{
-				strconv.Itoa(int(header.firstTick) + i), strconv.FormatUint(players[p].steamID, 10),
-				strconv.Itoa(int(players[p].controllerIndex)), "1", flag(r, recordAlive), flag(r, recordHasVelocity),
-				strconv.FormatFloat(float64(r.vx), 'f', 4, 32), strconv.FormatFloat(float64(r.vy), 'f', 4, 32),
-				strconv.FormatFloat(float64(float32(speed)), 'f', 4, 32), flag(r, recordHasButtons),
-				strconv.FormatUint(r.buttons, 10), strconv.Itoa(int(r.itemDef)), strconv.Itoa(int(r.pawnIndex)),
-				tri(r.onGround), tri(r.isScoped), tri(r.weaponMode), strconv.Itoa(int(r.shots)),
-				flag(r, recordHasModifier), flag(r, recordHit), flag(r, recordInMatch), tri(r.isCrouched),
-			})
+			row := csvRow{record: r, tick: int(header.firstTick) + i, player: players[p]}
+			for k, c := range csvColumns {
+				line[k] = c.value(row)
+			}
+			w.Write(line)
 		}
 	}
 	w.Flush()

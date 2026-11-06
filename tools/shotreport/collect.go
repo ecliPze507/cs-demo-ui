@@ -43,12 +43,14 @@ const (
 )
 
 type collectDiagnostics struct {
-	// Shots with a weapon the table doesn't know, or no weapon entity at all; left out.
+	// The weapon_fire source's shots with a weapon the table doesn't know, or no weapon entity at all; left out (the
+	// records' are fireBulletsNotGun).
 	shotsUnknownWeapon int
 	// Speed as a percentage of the max speed while shift-walking on the ground (and not ducking), in 1% bins, to
 	// check walkSpeedFraction.
 	walkPercent map[int]int
-	// Sniper shots, and those whose scope state on the tick before differs from the shot's tick.
+	// The kept source's shots with a scoped speed, and those whose scope state on the tick before differs from the
+	// shot's tick (shot.scopeFlip).
 	sniperShots      int
 	sniperScopeFlips int
 
@@ -119,8 +121,8 @@ type collector struct {
 	round          int
 	roundStartTick int
 	afterRoundEnd  bool
-	// Each track's scope state at the end of the last tick it was alive.
-	lastScoped map[int]scopeState
+	// Each track's gun at the end of the last tick it was alive.
+	lastHeld map[int]heldGun
 	// Each player's magazine at the end of the last tick read, by Steam ID: a weapon_fire with it empty before and
 	// after is a click on an empty magazine.
 	lastClip map[uint64]int
@@ -129,9 +131,16 @@ type collector struct {
 	gameShots       []*shot
 }
 
-type scopeState struct {
-	tick   int
-	scoped bool
+// heldGun is a track's active weapon at the end of a tick: its item definition index (0 none), its limit (limitOf)
+// and its m_fAccuracyPenalty.
+type heldGun struct {
+	tick       int
+	item       int
+	maxSpeed   float64
+	scoped     bool
+	mode       int
+	penalty    float32
+	hasPenalty bool
 }
 
 func (c *collector) trackOf(player *common.Player) int {
@@ -318,7 +327,7 @@ func collect(path string) (data *demoData, err error) {
 		diag:      collectDiagnostics{walkPercent: map[int]int{}},
 	}
 	c := &collector{parser: parser, data: data, bySteamID: map[uint64]int{}, lastTick: -1,
-		lastScoped: map[int]scopeState{}, lastClip: map[uint64]int{}}
+		lastHeld: map[int]heldGun{}, lastClip: map[uint64]int{}}
 
 	parser.RegisterNetMessageHandler(func(m *msg.CDemoFileHeader) {
 		data.mapName, data.server = m.GetMapName(), m.GetServerName()
@@ -439,8 +448,8 @@ func collect(path string) (data *demoData, err error) {
 	return data, nil
 }
 
-// chooseShots keeps the game's records as the shots, or the weapon_fire source for a demo without any record, and
-// counts how the two sources line up (same player, same tick).
+// chooseShots keeps the game's records as the shots, or the weapon_fire source for a demo without any record, counts
+// how the two sources line up (same player, same tick), and counts the kept shots with a scoped speed.
 func chooseShots(game, weaponFire []*shot, diag *collectDiagnostics) ([]*shot, string) {
 	type key struct{ player, tick int }
 	inGame := map[key]bool{}
@@ -466,10 +475,19 @@ func chooseShots(game, weaponFire []*shot, diag *collectDiagnostics) ([]*shot, s
 			}
 		}
 	}
+	shots, source := game, shotSourceGame
 	if len(game) == 0 && diag.fireBullets == 0 {
-		return weaponFire, shotSourceWeaponFire
+		shots, source = weaponFire, shotSourceWeaponFire
 	}
-	return game, shotSourceGame
+	for _, sh := range shots {
+		if sh.weapon.hasScopedSpeed() {
+			diag.sniperShots++
+			if sh.scopeFlip {
+				diag.sniperScopeFlips++
+			}
+		}
+	}
+	return shots, source
 }
 
 func (c *collector) playerByPawn(index int) *common.Player {
@@ -537,9 +555,8 @@ func (c *collector) newShot(tick, player int, shooter *common.Player, w *weaponS
 		eye:           [3]float64{eye.X, eye.Y, eye.Z},
 		view:          viewVector(float64(shooter.ViewDirectionY()), float64(shooter.ViewDirectionX())),
 	}
-	if mode, ok := intProperty(weapon, "m_weaponMode"); ok && mode == 1 {
-		sh.weaponMode = 1
-	}
+	mode, _ := intProperty(weapon, "m_weaponMode")
+	sh.weaponMode = clampMode(mode)
 	penalty, _ := float32Property(weapon, "m_fAccuracyPenalty")
 	sh.accuracyPenalty = float64(penalty)
 	return sh
@@ -547,19 +564,11 @@ func (c *collector) newShot(tick, player int, shooter *common.Player, w *weaponS
 
 // completeFire turns a record into a shot, with the shooter's state at the end of the shot's tick.
 func (c *collector) completeFire(p pendingFire) {
+	// receiveFire took only a shooter with a Steam ID, so the track is there.
 	player := c.trackOf(p.shooter)
-	if player < 0 {
-		c.data.diag.fireBulletsNoShooter++
-		return
-	}
 	w, shooter := p.w, p.shooter
-	if w.hasScopedSpeed() {
-		c.data.diag.sniperShots++
-		if shooter.IsScoped() != p.scoped {
-			c.data.diag.sniperScopeFlips++
-		}
-	}
 	sh := c.newShot(p.tick, player, shooter, w, p.weapon, p.maxSpeed, p.scoped)
+	sh.scopeFlip = shooter.IsScoped() != p.scoped
 	sh.modeIndex = w.inaccuracyMode(p.record.mode)
 	sh.fb, sh.groundBefore, sh.diedThisTick = p.record, p.groundBefore, !shooter.IsAlive()
 	sh.penaltyBefore, sh.hasPenaltyBefore = p.penaltyBefore, p.hasPenaltyBefore
@@ -585,52 +594,39 @@ func (c *collector) completeFire(p pendingFire) {
 
 // completeShot turns a pending shot into a shot, with the shooter's state at the end of the shot's tick.
 func (c *collector) completeShot(p pendingShot) {
+	// The weapon_fire handler took only a shooter with a Steam ID, so the track is there.
 	player := c.trackOf(p.shooter)
-	if player < 0 {
-		return
-	}
 	if before, seen := c.lastClip[p.shooter.SteamID64]; seen && before == 0 {
 		if now, ok := clipOf(p.shooter); ok && now == 0 {
 			c.data.diag.weaponFireDry++
 			return
 		}
 	}
-	w, maxSpeed, scoped, _ := weaponState(p.shooter, p.weapon)
+	fired := p.weapon
+	w, maxSpeed, scoped, k := weaponState(p.shooter, fired)
 	if w == nil {
 		// The event's weapon may lack its entity; the active weapon is the one that fired.
-		w, maxSpeed, scoped, _ = weaponState(p.shooter, p.shooter.ActiveWeapon())
+		fired = p.shooter.ActiveWeapon()
+		w, maxSpeed, scoped, k = weaponState(p.shooter, fired)
 	}
 	if w == nil || !w.category.isGun() {
 		c.data.diag.shotsUnknownWeapon++
 		return
 	}
-	// A bolt-action sniper drops out of its scope on the tick it fires (about half the AWP shots in the M4 corpus
-	// show it), so the tick before says whether the shot was scoped.
-	if w.hasScopedSpeed() {
-		c.data.diag.sniperShots++
-		if previous, ok := c.lastScoped[player]; ok && previous.tick == p.tick-1 && previous.scoped != scoped {
-			c.data.diag.sniperScopeFlips++
-			scoped = previous.scoped
-			maxSpeed = w.maxSpeedUnscoped
-			if scoped {
-				maxSpeed = w.maxSpeedScoped
-			}
-		}
+	// The limit and penalty the shot was fired with are the tick before's, as for a record (receiveFire): the latest
+	// the demo has before the shot, if the player held this gun then. A bolt-action sniper drops out of its scope on
+	// the tick it fires.
+	before, ok := c.lastHeld[player]
+	ok = ok && before.tick < p.tick && before.item == w.itemDefinitionIndex
+	scopedAfter := scoped
+	if ok {
+		maxSpeed, scoped, k = before.maxSpeed, before.scoped, before.mode
 	}
-
-	var weapon *sendtables.Entity
-	if p.weapon != nil {
-		weapon = p.weapon.Entity
-	}
-	sh := c.newShot(p.tick, player, p.shooter, w, weapon, maxSpeed, scoped)
-	mode, hasMode := intProperty(weapon, "m_weaponMode")
-	sh.modeIndex = w.modeIndex(hasMode, mode, scoped)
-	// The tick before: the track's newest sample (this tick's comes after), if it held this gun.
-	if t := c.data.tracks[player]; len(t.samples) > 0 {
-		if last := t.samples[len(t.samples)-1]; last.tick < p.tick && last.item == w.itemDefinitionIndex {
-			sh.modeIndex = int(last.mode)
-			sh.penaltyBefore, sh.hasPenaltyBefore = last.penalty, last.hasPenalty
-		}
+	sh := c.newShot(p.tick, player, p.shooter, w, fired.Entity, maxSpeed, scoped)
+	sh.scopeFlip = scoped != scopedAfter
+	sh.modeIndex = k
+	if ok {
+		sh.penaltyBefore, sh.hasPenaltyBefore = before.penalty, before.hasPenalty
 	}
 	c.weaponFireShots = append(c.weaponFireShots, sh)
 }
@@ -694,7 +690,8 @@ func (c *collector) recordTick(tick int, players []*common.Player) {
 		t := c.data.tracks[a.index]
 		t.samples = append(t.samples, s)
 
-		c.lastScoped[a.index] = scopeState{tick: tick, scoped: scoped}
+		c.lastHeld[a.index] = heldGun{tick: tick, item: s.item, maxSpeed: maxSpeed, scoped: scoped, mode: k,
+			penalty: s.penalty, hasPenalty: s.hasPenalty}
 		if w != nil && w.category.isGun() && p.IsWalking() && s.onGround && !p.IsDucking() && maxSpeed > 0 {
 			c.data.diag.walkPercent[int(math.Round(100*s.speed/maxSpeed))]++
 		}

@@ -164,6 +164,25 @@ func TestShotSources(t *testing.T) {
 	if source != shotSourceWeaponFire || len(shots) != 2 {
 		t.Errorf("no records: %s %d, want the weapon_fire shots", source, len(shots))
 	}
+
+	// The sniper counts are the kept source's alone.
+	awpShot := func(tick int, flip bool) *shot {
+		sh := akShot(tick)
+		sh.weapon, sh.scopeFlip = findWeapon(9), flip
+		return sh
+	}
+	game := []*shot{awpShot(100, true), awpShot(200, false), a}
+	weaponFire := []*shot{awpShot(100, true), awpShot(200, true)}
+	diag = collectDiagnostics{fireBullets: 3}
+	chooseShots(game, weaponFire, &diag)
+	if diag.sniperShots != 2 || diag.sniperScopeFlips != 1 {
+		t.Errorf("records kept: %d sniper shots, %d flips, want 2 and 1", diag.sniperShots, diag.sniperScopeFlips)
+	}
+	diag = collectDiagnostics{}
+	chooseShots(nil, weaponFire, &diag)
+	if diag.sniperShots != 2 || diag.sniperScopeFlips != 2 {
+		t.Errorf("weapon_fire kept: %d sniper shots, %d flips, want 2 and 2", diag.sniperShots, diag.sniperScopeFlips)
+	}
 }
 
 func TestGlockBurstBullets(t *testing.T) {

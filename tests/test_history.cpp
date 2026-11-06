@@ -272,7 +272,8 @@ TEST_CASE("history file: reads tools/history's fixture field by field") {
     CHECK(headshot.victim == 1);
     CHECK(headshot.assister == 2);
     CHECK(headshot.itemDef == 7);
-    CHECK(headshot.flags == (kHudKillHeadshot | kHudKillInMatch | kHudKillAfterPlant));
+    CHECK(headshot.flags ==
+          (kHudKillHeadshot | kHudKillThroughSmoke | kHudKillAttackerBlind | kHudKillInMatch | kHudKillAfterPlant));
     CHECK(headshot.round == 14);
     CHECK(headshot.roundSeconds == 37.25f);
     CHECK(headshot.roundTimeSeconds == 115.f);
@@ -281,6 +282,7 @@ TEST_CASE("history file: reads tools/history's fixture field by field") {
     const HudFileKill& world = file.Kills()[1];
     CHECK(world.killer == -1);
     CHECK(world.assister == -1);
+    CHECK(world.flags == (kHudKillWallbang | kHudKillNoScope | kHudKillTeamKill | kHudKillFlashAssist));
     CHECK(world.roundSeconds == -1.f);
     CHECK(world.roundTimeSeconds == -1.f);
     CHECK(world.distance == -1.f);
