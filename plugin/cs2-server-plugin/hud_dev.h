@@ -6,6 +6,10 @@
 // HUD_DEV_FORCE_DELTA=1: the networked velocity is hidden from the speed tracker (the CSV still logs it), so the
 // position fallback older demos need can be scored against it (test T2).
 bool HudIsDeltaForced();
+// HUD_DEV_HIDE_FIELD="m_flVelocityModifier,CCSPlayerPawn::m_bIsScoped": the schema lookup (schema.cpp) misses these
+// fields, as after a CS2 update that renamed them (the list's form: HudIsFieldHiddenIn, hud_fields.h). Each is logged
+// the first time.
+bool HudIsFieldHidden(const char* className, const char* fieldName);
 // HUD_DEV_FORCE_GROUND_UNKNOWN=1: every ground state reads as unknown, as a field a CS2 update renamed would
 // (measurement spec G5).
 bool HudIsGroundUnknownForced();

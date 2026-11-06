@@ -1,7 +1,6 @@
 #include "hud_fields.h"
 
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <string>
 
@@ -114,16 +113,4 @@ bool HudIsFieldHiddenIn(const char* list, const char* className, const char* fie
         start = end + 1;
     }
     return false;
-}
-
-bool HudIsFieldHidden(const char* className, const char* fieldName) {
-#ifdef _MSC_VER
-#pragma warning(push)
-#pragma warning(disable : 4996)  // getenv: read here, not kept (the plugin's build allows it, the tests' doesn't)
-#endif
-    const char* list = getenv("HUD_DEV_HIDE_FIELD");
-#ifdef _MSC_VER
-#pragma warning(pop)
-#endif
-    return HudIsFieldHiddenIn(list, className, fieldName);
 }

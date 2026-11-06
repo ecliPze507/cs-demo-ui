@@ -48,9 +48,6 @@ inline bool HudIsLimitUnknown(const HudFieldStatus& status, bool weaponHasScoped
     return !status.hasScope && weaponHasScopedSpeed;
 }
 
-// Test runs: HUD_DEV_HIDE_FIELD="m_flVelocityModifier,CCSPlayerPawn::m_bIsScoped" makes the schema lookup miss these
-// fields, as a CS2 update that renamed them would. "Class::field", or a field name alone for every class that has it.
-// Set by the test bench only; schema.cpp applies it where it looks fields up. list: the variable's value.
+// Whether HUD_DEV_HIDE_FIELD's list (hud_dev.h) names this field: "Class::field", or a field name alone for every
+// class that has it, separated by commas.
 bool HudIsFieldHiddenIn(const char* list, const char* className, const char* fieldName);
-// The same, for the environment of the game process.
-bool HudIsFieldHidden(const char* className, const char* fieldName);

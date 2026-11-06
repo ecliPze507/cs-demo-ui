@@ -15,8 +15,13 @@
 // moved at about that speed. Used only when the schema doesn't give the offset.
 constexpr int kQuantizedFloatValueFallbackOffset = 0;
 
+// The HUD's fields come last in SCHEMA_FIELDS (schema.h).
+#define HUD_COUNT_FIELD(id, className, fieldName, isOptional) +1
+constexpr int kHudFirstSchemaField = FIELD_COUNT - (0 HUD_SCHEMA_FIELDS(HUD_COUNT_FIELD));
+#undef HUD_COUNT_FIELD
+
 static HudFieldStatus LogHudFields() {
-    for (int i = FIELD_HUD_SERVER_VELOCITY; i < FIELD_COUNT; i++) {
+    for (int i = kHudFirstSchemaField; i < FIELD_COUNT; i++) {
         SchemaFieldId field = (SchemaFieldId)i;
         int offset = GetSchemaOffset(field);
         if (offset == -1) {

@@ -34,10 +34,10 @@ Keep current: these are where a `git subtree pull` can conflict.
 |---|---|
 | `cs2-server-plugin.vcxproj` | One line: `<Import Project="hud.props" …/>` before `Microsoft.Cpp.targets` |
 | `main.cpp` | `#ifndef HUD_MINIMAL` around the commands CSDM forces on the game (`demo_ui_mode 0` and `spec_usenumberkeys_nobinds 1` queued in `Connect`, `sv_cheats 1` at each playback start), so the HUD leaves the player's settings alone |
-| `main.cpp` | Under `HUD_MINIMAL`, `HookFrameStageNotify` patches the wrapper from `HudFrameHook` (hud_frame_hook.cpp) into the slot instead of `NewFrameStageNotify`. The wrapper checks the frame stage is plausible (unhooks if not), calls `NewFrameStageNotify`, then `HudOnFrameStart` |
+| `main.cpp` | Under `HUD_MINIMAL`, `HookFrameStageNotify` patches the wrapper from `HudFrameHook` (hud_frame_hook.cpp) into the slot instead of `NewFrameStageNotify`. The wrapper checks the frame stage is plausible (unhooks if not), calls `NewFrameStageNotify`, then `HudOnFrameStart` at the frame's start and `HudOnNetworkUpdate` after a network update |
 | `main.cpp` | Under `HUD_MINIMAL`, `Connect` calls `HudRemoveSessionLine` (hud_gameinfo.cpp) instead of `RestoreGameinfoFile`, and `AssertInsecureParameterIsPresent` calls it before quitting: only the launcher's line is removed, and a leftover line can't load the plugin twice |
-| `schema.h` | `#include "hud_schema_fields.h"` and `HUD_SCHEMA_FIELDS(X)` appended to `SCHEMA_FIELDS`; all HUD fields optional. `AreRequiredSchemaFieldsMissing()` declared |
-| `schema.cpp` | `ResolveSchemaFields` notes when the schema was found without a required field (`AreRequiredSchemaFieldsMissing`, so the panel can say "can't read players: CS2 update"). Under `HUD_MINIMAL`, a field named in `HUD_DEV_HIDE_FIELD` (hud_fields.h, test runs only) is treated as not found and logged once |
+| `schema.h` | Unguarded (a macro list can't hold `#ifdef`): `#include "hud_schema_fields.h"` and `HUD_SCHEMA_FIELDS(X)` appended last to `SCHEMA_FIELDS`; all HUD fields optional. `AreRequiredSchemaFieldsMissing()` declared |
+| `schema.cpp` | Unguarded: `ResolveSchemaFields` notes when the schema was found without a required field (`AreRequiredSchemaFieldsMissing`, so the panel can say "can't read players: CS2 update"). Under `HUD_MINIMAL`, a field `HudIsFieldHidden` names (`HUD_DEV_HIDE_FIELD`, hud_dev.h, test runs only) is treated as not found |
 | `player_controllers.cpp` | `SPECTATED_PLAYER_REFRESH_FRAMES` is 1 under `HUD_MINIMAL` (8 upstream) |
 | `buttons_overlay.cpp` | Under `HUD_MINIMAL`, the Windows `ButtonsOverlayDrawFrame` and mouse handlers hand over at their top to hud_overlay.cpp: the HUD's panels take the buttons panel's place, with its position (`csdm_buttons_overlay_pos`), scale and opacity. `ButtonsOverlayCancelDrag` also calls `HudOverlayCancelDrag` |
 | `user_commands.cpp` | Under `HUD_MINIMAL`, `HandleUserCommand` passes each decoded command to `HudKeysOnCommand` (hud_keys.cpp), which stores the keys by the server tick they ran on, so the HUD shows the keys of the tick on screen |
@@ -47,10 +47,12 @@ Keep current: these are where a `git subtree pull` can conflict.
 | `settings.cpp` | Under `HUD_MINIMAL`, `GetSettings` calls `HudWriteSettings` and `ApplySettings` ends with `HudReadSettings` (hud_convars.cpp), which write and read the HUD's settings (hud_settings.h) |
 | `overlay_positions.cpp` | Under `HUD_MINIMAL`, `UpdateOverlayPositionConVars` also mirrors the keys and buttons panels' positions into `hud_keys_pos` and `hud_buttons_pos`: the keys panel's once it has one, the buttons panel's back to -1 -1 when it docks again |
 | `ui/playback_settings_menu.cpp` | Under `HUD_MINIMAL`, a **Keyboard** checkbox indented under **Pressed keys** |
-| `ui/playback_panel.h`, `ui/playback_controls.h` | `isHudKeyboardVisible` in `PlaybackPanelState`; `PLAYBACK_ACTION_TOGGLE_HUD_KEYBOARD` appended last to `PlaybackActionType` so upstream's values don't move |
-| `playback_overlay.cpp`, `playback_overlay_windows.cpp` | Under `HUD_MINIMAL`, the toggle action queues `HudFlipCommand(HudToggle::KeysPanel)`; the panel state reads `HudIsOn(HudToggle::KeysPanel)` |
+| `ui/playback_panel.h`, `ui/playback_controls.h` | Unguarded: `isHudKeyboardVisible` in `PlaybackPanelState`; `PLAYBACK_ACTION_TOGGLE_HUD_KEYBOARD` appended last to `PlaybackActionType` so upstream's values don't move |
+| `playback_overlay.cpp`, `playback_overlay_windows.cpp` | Under `HUD_MINIMAL`, the toggle action (its `case` label unguarded) queues `HudFlipCommand(HudToggle::KeysPanel)`; the panel state reads `HudIsOn(HudToggle::KeysPanel)` |
 
-The Linux `Makefile` doesn't know `HUD_MINIMAL` yet (v1.1).
+`plugin/LICENSE` is upstream's MIT licence, which upstream keeps at its root.
+
+The Linux `Makefile` doesn't build the HUD: it knows neither `HUD_MINIMAL` nor the `hud_*` files.
 
 #1458: fixed upstream in akiver/cs-demo-manager#1483 (`Connect` loads `client.dll` and hooks `FrameStageNotify` at once). This fork's own fix (`hud_hook_bootstrap.cpp`, polling for the client interface from `Connect`) was retired when that was pulled in on 3 Nov 2026.
 

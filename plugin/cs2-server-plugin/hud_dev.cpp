@@ -3,10 +3,12 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <set>
 #include <string>
 #include <vector>
 
 #include "hud_contract.h"
+#include "hud_fields.h"
 #include "log.h"
 #include "plugin.h"
 
@@ -44,6 +46,22 @@ bool HudIsDeltaForced() {
         return on;
     }();
     return isOn;
+}
+
+bool HudIsFieldHidden(const char* className, const char* fieldName) {
+    static const std::string list = [] {
+        const char* value = getenv("HUD_DEV_HIDE_FIELD");
+        return std::string(value != NULL ? value : "");
+    }();
+    if (!HudIsFieldHiddenIn(list.c_str(), className, fieldName)) {
+        return false;
+    }
+    // The lookup runs again each frame while a required field is missing.
+    static std::set<std::string> logged;
+    if (logged.insert(std::string(className) + "::" + fieldName).second) {
+        Log("Schema: %s::%s hidden (HUD_DEV_HIDE_FIELD)", className, fieldName);
+    }
+    return true;
 }
 
 bool HudIsGroundUnknownForced() {
