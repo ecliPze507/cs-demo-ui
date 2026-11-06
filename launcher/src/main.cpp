@@ -717,6 +717,10 @@ void SaySummary(const std::wstring& historyFile, const FollowChoice& follow, con
 int WriteSheetsOnly(const std::vector<std::wstring>& demos, const std::wstring& dataFolder) {
     int failed = 0;
     for (const std::wstring& given : demos) {
+        if (IsStopRequested()) {
+            Say("Stopped.");
+            return 1;
+        }
         std::wstring demo = FullPath(given);
         if (!FileExists(demo)) {
             Say("Error: " + Narrow(demo) + " isn't there.");
