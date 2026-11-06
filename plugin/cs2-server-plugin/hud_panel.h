@@ -10,9 +10,6 @@
 // scale and background opacity; hud_overlay.cpp drags it. The buttons panel and the keys panel are drawn next to it,
 // each with its own position (hud_buttons_pos, hud_keys_pos).
 
-// Game thread: publishes the frame the render thread draws next.
-void HudPublishPanelFrame(const HudPanelFrame& frame);
-
 struct HudPanelStyle {
     float fractionX;  // the panel's right middle point, as fractions of the display size
     float fractionY;
@@ -22,6 +19,8 @@ struct HudPanelStyle {
     // The cursor is out and over the game (CS2's demo controls, a menu): the panel draws its controls. Hidden while the
     // mouse turns the camera, so watching and recordings show the panel without them.
     bool isMouseUsable = false;
+    // The cursor is over this panel or its menu, on top of the others: it lights up what's under it.
+    bool hasCursor = false;
     float cursorX = 0.f;  // display pixels, when isMouseUsable
     float cursorY = 0.f;
     HudControl activeControl = HudControl::None;  // pressed, or being dragged
@@ -56,7 +55,7 @@ struct HudButtonsPanelStyle {
     float backgroundOpacity;
     float scale;
     bool isMouseUsable = false;
-    bool hasCursor = false;  // the cursor is over this panel, on top of the others: it lights up what's under it
+    bool hasCursor = false;  // as HudPanelStyle's
     float cursorX = 0.f;
     float cursorY = 0.f;
     HudControl activeControl = HudControl::None;

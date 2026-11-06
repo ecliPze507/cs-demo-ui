@@ -27,7 +27,7 @@
 #include "hud_keys.h"
 #include "hud_live_shot.h"
 #include "hud_memory_probe.h"
-#include "hud_panel.h"
+#include "hud_panel_frame.h"
 #include "hud_panel_model.h"
 #include "hud_playback.h"
 #include "hud_player_key.h"

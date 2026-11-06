@@ -11,6 +11,9 @@
 // After a seek or a switch of player, hud_history_store.h fills it again with the ticks before the one shown.
 constexpr int kHudHistoryTicks = 640;
 
+// Speed as a fraction of the weapon's current max speed, clamped to [0, 1]. 0 when the max speed is unknown.
+float HudBarFraction(float speed, float maxSpeed);
+
 struct HudHistorySample {
     int tick;
     float speed;

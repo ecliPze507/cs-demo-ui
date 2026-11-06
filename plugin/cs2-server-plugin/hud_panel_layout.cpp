@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <cmath>
 
-#include "hud_input_bits.h"
 #include "hud_speed_history.h"
 #include "hud_ticks.h"
 
@@ -321,20 +320,22 @@ HudKeysPanelGeometry HudKeysPanelLayoutFor() {
     float top = kKeysPadding;
     float rowStep = kKeyHeight + kKeyGap;
 
-    HudKeyCap* keys = g.keys;
-    int i = 0;
-    keys[i++] = {"W", kHudInForward, false, middleLeft + kLetterWidth + kKeyGap, top, kLetterWidth, kKeyHeight};
-    keys[i++] = {"A", kHudInMoveLeft, false, middleLeft, top + rowStep, kLetterWidth, kKeyHeight};
-    keys[i++] = {"S", kHudInBack, false, middleLeft + kLetterWidth + kKeyGap, top + rowStep, kLetterWidth, kKeyHeight};
-    keys[i++] = {"D",           kHudInMoveRight, false,     middleLeft + 2.f * (kLetterWidth + kKeyGap),
-                 top + rowStep, kLetterWidth,    kKeyHeight};
-    keys[i++] = {"WALK", kHudInSpeed, false, blockLeft, top + 2.f * rowStep, kActionWidth, kKeyHeight};
-    keys[i++] = {"DUCK",       kHudInDuck, false, blockLeft + kActionWidth + kKeyGap, top + 2.f * rowStep,
-                 kActionWidth, kKeyHeight};
-    keys[i++] = {"JUMP",       kHudInJump, false, blockLeft + 2.f * (kActionWidth + kKeyGap), top + 2.f * rowStep,
-                 kActionWidth, kKeyHeight};
-    keys[i++] = {"L", kHudInAttack, true, mouseLeft, top + rowStep, kMouseWidth, kKeyHeight};
-    keys[i++] = {"R", kHudInAttack2, true, mouseLeft + kMouseWidth + kKeyGap, top + rowStep, kMouseWidth, kKeyHeight};
+    // By kHudKeys: x, y, width.
+    const float spots[kHudKeyCaps][3] = {
+        {middleLeft + kLetterWidth + kKeyGap, top, kLetterWidth},
+        {middleLeft, top + rowStep, kLetterWidth},
+        {middleLeft + kLetterWidth + kKeyGap, top + rowStep, kLetterWidth},
+        {middleLeft + 2.f * (kLetterWidth + kKeyGap), top + rowStep, kLetterWidth},
+        {blockLeft, top + 2.f * rowStep, kActionWidth},
+        {blockLeft + kActionWidth + kKeyGap, top + 2.f * rowStep, kActionWidth},
+        {blockLeft + 2.f * (kActionWidth + kKeyGap), top + 2.f * rowStep, kActionWidth},
+        {mouseLeft, top + rowStep, kMouseWidth},
+        {mouseLeft + kMouseWidth + kKeyGap, top + rowStep, kMouseWidth},
+    };
+    for (int i = 0; i < kHudKeyCaps; i++) {
+        const HudKey& key = kHudKeys[i];
+        g.keys[i] = {key.label, key.bit, key.isMouse, spots[i][0], spots[i][1], spots[i][2], kKeyHeight};
+    }
 
     g.width = mouseLeft + 2.f * kMouseWidth + kKeyGap + kKeysPadding;
     g.height = top + 3.f * kKeyHeight + 2.f * kKeyGap + kKeysPadding;

@@ -4,6 +4,15 @@
 
 #include "hud_ticks.h"
 
+float HudBarFraction(float speed, float maxSpeed) {
+    if (!(maxSpeed > 0.f) || !(speed > 0.f)) {
+        return 0.f;
+    }
+
+    float fraction = speed / maxSpeed;
+    return fraction > 1.f ? 1.f : fraction;
+}
+
 void HudSpeedHistory::Clear() {
     memset(isFilled_, 0, sizeof(isFilled_));
     newestTick_ = -1;

@@ -6,15 +6,6 @@
 #include "hud_panel_frame.h"
 #include "hud_weapon.h"
 
-float HudBarFraction(float speed, float maxSpeed) {
-    if (!(maxSpeed > 0.f) || !(speed > 0.f)) {
-        return 0.f;
-    }
-
-    float fraction = speed / maxSpeed;
-    return fraction > 1.f ? 1.f : fraction;
-}
-
 HudRgba HudInaccurateColor(float fraction) { return fraction > kHudFullInaccuracyFraction ? kHudRed : kHudAmber; }
 
 HudLiveState HudLiveStateFor(bool hasPlayer, bool showsThreshold, int isOnGround, float speed, float threshold) {

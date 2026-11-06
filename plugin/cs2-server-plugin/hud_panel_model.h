@@ -13,9 +13,6 @@ struct HudRgba {
     uint8_t r, g, b, a;
 };
 
-// Speed as a fraction of the weapon's current max speed, clamped to [0, 1]. 0 when the max speed is unknown.
-float HudBarFraction(float speed, float maxSpeed);
-
 // CS2's own HUD hues: the health green, an amber and the damage red. Green means accurate and nothing else; amber is
 // "moving, inaccurate" whatever the speed; red is full speed, and the air.
 constexpr HudRgba kHudGreen = {163, 227, 91, 255};

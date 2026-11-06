@@ -83,3 +83,6 @@ struct HudPanelReading {
 // The readout and the graph's newest tick for this reading. shownTick: the tick shown last, -1 none; the speed blend
 // starts from it on the next tick only.
 void HudShowReading(const HudPanelReading& reading, int* shownTick, HudPanelFrame* frame);
+
+// Game thread: publishes the frame the render thread draws next (hud_panel.cpp).
+void HudPublishPanelFrame(const HudPanelFrame& frame);

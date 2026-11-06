@@ -291,15 +291,6 @@ constexpr float kBarTop = 82.f;
 // The punch strip's height at the shot row's bottom edge, 1080p units: 3 was a hairline in a 720p window.
 constexpr float kPunchStripHeight = 5.f;
 
-struct Lane {
-    uint64_t bit;
-    const char* label;
-};
-static const Lane lanes[6] = {
-    {kHudInForward, "W"},   {kHudInMoveLeft, "A"}, {kHudInBack, "S"},
-    {kHudInMoveRight, "D"}, {kHudInSpeed, "WALK"}, {kHudInDuck, "DUCK"},
-};
-
 // --- Parts ------------------------------------------------------------------------------------------------------
 
 // 1 and 2: the speed, the state word, how far from the limit; the weapon above.
@@ -488,22 +479,23 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         }
     }
 
-    float laneHeight = (lanesBottom - lanesTop) / 6.f;
+    float laneHeight = (lanesBottom - lanesTop) / (float)kHudLaneKeys;
     bool hasKeys = frame.hasPlayer && frame.hasInputData;
-    for (int i = 0; p.hasLanes && i < 6; i++) {
+    for (int i = 0; p.hasLanes && i < kHudLaneKeys; i++) {
         float y = lanesTop + i * laneHeight;
         drawList->AddRectFilled(ImVec2(x0, y + laneHeight * 0.5f - 0.5f * s),
                                 ImVec2(x1, y + laneHeight * 0.5f + 0.5f * s), Col(kInk, kGhost));
-        bool isHeld = hasKeys && (frame.buttons & lanes[i].bit) != 0;
-        TextStyle style = {HudBoldFont(), (lanes[i].label[1] != '\0' ? 9.f : 10.5f) * s, 0.6f * s, !isHeld};
+        const HudKey& key = kHudKeys[i];
+        bool isHeld = hasKeys && (frame.buttons & key.bit) != 0;
+        TextStyle style = {HudBoldFont(), (key.label[1] != '\0' ? 9.f : 10.5f) * s, 0.6f * s, !isHeld};
         float labelRight = x0 - 7.f * s;
         float baseline = y + laneHeight - 1.4f * s;
         if (isHeld) {
-            float width = TextWidth(style.font, style.size, lanes[i].label, style.tracking);
+            float width = TextWidth(style.font, style.size, key.label, style.tracking);
             drawList->AddRectFilled(ImVec2(labelRight - width - 3.f * s, y + 0.5f * s),
                                     ImVec2(labelRight + 4.f * s, y + laneHeight - 0.5f * s), Col(kInk));
         }
-        DrawLabel(drawList, style, labelRight, baseline, isHeld ? Col(kKeyText) : Col(kInk, kFaint), lanes[i].label,
+        DrawLabel(drawList, style, labelRight, baseline, isHeld ? Col(kKeyText) : Col(kInk, kFaint), key.label,
                   Align::Right, s);
     }
 
@@ -555,7 +547,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     // tick before, for a few ticks.
     constexpr int kHoldTicks = 4;
     if (p.hasLanes && hasKeys) {
-        for (int i = 0; i < 6; i++) {
+        for (int i = 0; i < kHudLaneKeys; i++) {
             float y = lanesTop + i * laneHeight;
             int runStart = -1;
             bool wasHeld = false;
@@ -567,7 +559,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
                 }
                 bool isHeld = false;
                 if (sample != nullptr) {
-                    isHeld = sample->hasButtons && (sample->buttons & lanes[i].bit) != 0;
+                    isHeld = sample->hasButtons && (sample->buttons & kHudKeys[i].bit) != 0;
                     missing = 0;
                 } else if (age >= 0 && ++missing <= kHoldTicks) {
                     isHeld = wasHeld;
@@ -1288,6 +1280,29 @@ static void RecordCost(double microseconds) {
     }
 }
 
+// 1080p is the reference size, times the factor the user set.
+static float ScaleFor(float userScale, ImVec2 displaySize) { return displaySize.y / 1080.f * userScale; }
+
+// The fade: csdm_overlay_background_opacity can darken it, never lighten it below kFadeAlpha behind the content. It
+// comes in over the first 36 units, the original panel's tenth, however far the graph is stretched.
+static void DrawFade(ImDrawList* drawList, float backgroundOpacity, ImVec2 a, ImVec2 b, float s) {
+    float fade = ClampToRange(backgroundOpacity * 0.9f, kFadeAlpha, 0.94f);
+    float fadeEnd = a.x + 36.f * s;
+    HorizontalGradient(drawList, a, ImVec2(fadeEnd, b.y), Col(kBlack, 0.f), Col(kBlack, fade));
+    HorizontalGradient(drawList, ImVec2(fadeEnd, a.y), b, Col(kBlack, fade), Col(kBlack, fade + kFadeRightExtra));
+}
+
+// While hovered or dragged: an outline, so it's clear the panel can be moved.
+static void DrawHighlight(ImDrawList* drawList, bool isHighlighted, ImVec2 a, ImVec2 b, float s) {
+    if (isHighlighted) {
+        drawList->AddRect(a, b, Col(kInk, 0.35f), 0.f, 0, 1.f * s);
+    }
+}
+
+static HudRect RectOf(const HudPanelLayout& panel) {
+    return {panel.position.x, panel.position.y, panel.position.x + panel.size.x, panel.position.y + panel.size.y};
+}
+
 HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     HudPanelLayout layout = {};
     if (displaySize.x <= 0.f || displaySize.y <= 0.f) {
@@ -1303,8 +1318,7 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     drawnFrame.speed = HudDrawnSpeed(drawnFrame.previousSpeed, drawnFrame.speed, drawnFrame.tickFraction);
     const HudPanelFrame& frame = drawnFrame;
 
-    // 1080p is the reference size, times the factor the user set.
-    float s = displaySize.y / 1080.f * style.scale;
+    float s = ScaleFor(style.scale, displaySize);
     HudPanelOptions options;
     options.graphSeconds = HudGraphSeconds();
     options.tickInterval = frame.tickInterval;
@@ -1324,22 +1338,13 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     Geometry g = {panelPosition, s, parts};
 
     HudControl hovered = HudControl::None;
-    if (style.isMouseUsable) {
+    if (style.isMouseUsable && style.hasCursor) {
         hovered = HudControlAt(parts, (style.cursorX - panelPosition.x) / s, (style.cursorY - panelPosition.y) / s);
     }
 
     ImDrawList* drawList = ImGui::GetForegroundDrawList();
-    // The fade: csdm_overlay_background_opacity can darken it, never lighten it below kFadeAlpha behind the content.
-    // It comes in over the first 36 units, the original panel's tenth, however far the graph is stretched.
-    float fade = ClampToRange(style.backgroundOpacity * 0.9f, kFadeAlpha, 0.94f);
-    float fadeEnd = panelPosition.x + 36.f * s;
-    HorizontalGradient(drawList, panelPosition, ImVec2(fadeEnd, panelEnd.y), Col(kBlack, 0.f), Col(kBlack, fade));
-    HorizontalGradient(drawList, ImVec2(fadeEnd, panelPosition.y), panelEnd, Col(kBlack, fade),
-                       Col(kBlack, fade + kFadeRightExtra));
-    // While hovered or dragged: an outline, so it's clear the panel can be moved.
-    if (style.isHighlighted) {
-        drawList->AddRect(panelPosition, panelEnd, Col(kInk, 0.35f), 0.f, 0, 1.f * s);
-    }
+    DrawFade(drawList, style.backgroundOpacity, panelPosition, panelEnd, s);
+    DrawHighlight(drawList, style.isHighlighted, panelPosition, panelEnd, s);
 
     // The shots on the graph, for a click on one (hud_overlay.cpp). The one under the cursor, or pressed: the shot
     // row and the band show its burst instead of the latest, so two shots can be compared by pointing at them.
@@ -1347,7 +1352,8 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     int hoveredTick = -1;
     if (style.activeControl == HudControl::ShotMarker) {
         hoveredTick = style.activeMarkerTick;
-    } else if (style.isMouseUsable && hovered == HudControl::None && style.activeControl == HudControl::None) {
+    } else if (style.isMouseUsable && style.hasCursor && hovered == HudControl::None &&
+               style.activeControl == HudControl::None) {
         int i = HudMarkerAt(layout.markers, layout.markerCount, (style.cursorX - panelPosition.x) / s,
                             (style.cursorY - panelPosition.y) / s);
         hoveredTick = i >= 0 ? layout.markers[i].tick : -1;
@@ -1403,7 +1409,7 @@ HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, con
     auto start = std::chrono::steady_clock::now();
     // The frame DrawHudPanel copied for this display frame.
     const HudPanelFrame& frame = drawnFrame;
-    float s = displaySize.y / 1080.f * style.scale;
+    float s = ScaleFor(style.scale, displaySize);
     HudButtonsPanelOptions options;
     options.showsReplayButtons = HudIsOn(HudToggle::ReplayButtons);
     options.showsSteps = frame.badShotState != HudBadShotState::NoFile && frame.hasPlayer;
@@ -1421,10 +1427,8 @@ HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, con
     // The row is what's placed; the kill line grows the panel upward. At the screen's top, room for the kill line is
     // kept while the steps are kills, so the row doesn't step down when it comes.
     float lineRoom = frame.isKillSteps ? kHudKillLineHeight * s : 0.f;
-    HudRect main = {mainPanel.position.x, mainPanel.position.y, mainPanel.position.x + mainPanel.size.x,
-                    mainPanel.position.y + mainPanel.size.y};
-    HudRect docked =
-        HudDockedButtonsRow(main, width, rowHeight, lineRoom, kButtonsDockGap * s, displaySize.x, displaySize.y);
+    HudRect docked = HudDockedButtonsRow(RectOf(mainPanel), width, rowHeight, lineRoom, kButtonsDockGap * s,
+                                         displaySize.x, displaySize.y);
     ImVec2 row;
     if (style.isDocked && mainPanel.size.x > 0.f) {
         row = ImVec2(docked.x0, docked.y0);
@@ -1444,14 +1448,8 @@ HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, con
 
     ImDrawList* drawList = ImGui::GetForegroundDrawList();
     // The main panel's fade, so docked it reads as the panel's top.
-    float fade = ClampToRange(style.backgroundOpacity * 0.9f, kFadeAlpha, 0.94f);
-    float fadeEnd = position.x + 36.f * s;
-    HorizontalGradient(drawList, position, ImVec2(fadeEnd, end.y), Col(kBlack, 0.f), Col(kBlack, fade));
-    HorizontalGradient(drawList, ImVec2(fadeEnd, position.y), end, Col(kBlack, fade),
-                       Col(kBlack, fade + kFadeRightExtra));
-    if (style.isHighlighted) {
-        drawList->AddRect(position, end, Col(kInk, 0.35f), 0.f, 0, 1.f * s);
-    }
+    DrawFade(drawList, style.backgroundOpacity, position, end, s);
+    DrawHighlight(drawList, style.isHighlighted, position, end, s);
     DrawReplayButtons(drawList, style, g, hovered);
     DrawBadShotControls(drawList, frame, style, g, hovered);
     DrawKillLine(drawList, frame, style, g, hovered);
@@ -1479,14 +1477,13 @@ HudKeysPanelLayout DrawHudKeysPanel(const HudKeysPanelStyle& style, const HudPan
     auto start = std::chrono::steady_clock::now();
     // The frame DrawHudPanel copied for this display frame: both panels show the same tick.
     const HudPanelFrame& frame = drawnFrame;
-    float s = displaySize.y / 1080.f * style.scale;
+    float s = ScaleFor(style.scale, displaySize);
     HudKeysPanelGeometry parts = HudKeysPanelLayoutFor();
     ImVec2 size = ImVec2(parts.width * s, parts.height * s);
     ImVec2 position;
     if (style.isDocked && mainPanel.size.x > 0.f) {
-        HudRect main = {mainPanel.position.x, mainPanel.position.y, mainPanel.position.x + mainPanel.size.x,
-                        mainPanel.position.y + mainPanel.size.y};
-        HudRect docked = HudDockedKeysPanel(main, size.x, size.y, kKeysDockGap * s, displaySize.x, displaySize.y);
+        HudRect docked =
+            HudDockedKeysPanel(RectOf(mainPanel), size.x, size.y, kKeysDockGap * s, displaySize.x, displaySize.y);
         position = ImVec2(docked.x0, docked.y0);
     } else {
         HudRect placed = HudPlacedRect(style.fractionX, style.fractionY, size.x, size.y, displaySize.x, displaySize.y);
@@ -1494,12 +1491,8 @@ HudKeysPanelLayout DrawHudKeysPanel(const HudKeysPanelStyle& style, const HudPan
     }
 
     ImDrawList* drawList = ImGui::GetForegroundDrawList();
-    // No backdrop of its own: the caps carry their face and shadow. Hovered or dragged, an outline like the main
-    // panel's.
-    if (style.isHighlighted) {
-        drawList->AddRect(position, ImVec2(position.x + size.x, position.y + size.y), Col(kInk, 0.35f), 0.f, 0,
-                          1.f * s);
-    }
+    // No backdrop of its own: the caps carry their face and shadow.
+    DrawHighlight(drawList, style.isHighlighted, position, ImVec2(position.x + size.x, position.y + size.y), s);
     DrawKeys(drawList, frame, parts, position, s);
 
     layout.position = position;

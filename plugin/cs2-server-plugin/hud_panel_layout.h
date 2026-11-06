@@ -2,6 +2,7 @@
 
 #include <cstdint>
 
+#include "hud_input_bits.h"
 #include "hud_settings.h"
 #include "hud_ticks.h"
 
@@ -196,15 +197,29 @@ int HudMarkerAt(const HudMarkerHit* markers, int count, float x, float y);
 constexpr float kHudMarkerClickSlop = 8.f;
 bool HudIsMarkerClick(float pressX, float pressY, float releaseX, float releaseY);
 
+// The keys the panels show: the keys panel's caps in this order, and the key lanes under the graph the first
+// kHudLaneKeys.
+struct HudKey {
+    const char* label;
+    uint64_t bit;  // InputBitMask_t
+    bool isMouse;
+};
+inline constexpr HudKey kHudKeys[] = {
+    {"W", kHudInForward, false},   {"A", kHudInMoveLeft, false}, {"S", kHudInBack, false},
+    {"D", kHudInMoveRight, false}, {"WALK", kHudInSpeed, false}, {"DUCK", kHudInDuck, false},
+    {"JUMP", kHudInJump, false},   {"L", kHudInAttack, true},    {"R", kHudInAttack2, true},
+};
+constexpr int kHudKeyCaps = (int)(sizeof(kHudKeys) / sizeof(kHudKeys[0]));
+constexpr int kHudLaneKeys = 6;
+
 // The keys panel (hud_keyboard): the keys held right now, in a panel of its own that moves apart from the main one.
 // One key, from the keys panel's top left, in 1080p units.
 struct HudKeyCap {
     const char* label;
-    uint64_t bit;  // InputBitMask_t
+    uint64_t bit;
     bool isMouse;
     float x, y, width, height;
 };
-constexpr int kHudKeyCaps = 9;
 
 struct HudKeysPanelGeometry {
     float width = 0.f;

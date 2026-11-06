@@ -633,6 +633,7 @@ int main(int argc, char** argv) {
         HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
         style.isMouseUsable = isMouseUsable;
         style.isMenuOpen = isMenuOpen;
+        style.hasCursor = cursorX >= 0.f;
         style.cursorX = cursorX;
         style.cursorY = cursorY;
         style.activeControl = activeControl;
@@ -770,6 +771,7 @@ int main(int argc, char** argv) {
         HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
         style.isMouseUsable = isMouseUsable;
         style.isMenuOpen = isMenuOpen;
+        style.hasCursor = cursorX >= 0.f;
         style.cursorX = cursorX;
         style.cursorY = cursorY;
         style.activeControl = activeControl;
