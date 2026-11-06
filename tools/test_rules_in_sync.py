@@ -1,5 +1,6 @@
-"""The HUD (C++), the shot report and the history reader (Go) share rules, written in each language. This fails when
-one side changes without the other: python -I -m unittest discover -s tools"""
+"""The HUD (C++), the shot report and the history writer (Go) share rules, written in each language, and the comparison
+(compare_reference.py) writes some of the same constants in its own code. This fails when one side changes without the
+others: python -I -m unittest discover -s tools"""
 
 import re
 import unittest

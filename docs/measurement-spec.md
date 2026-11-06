@@ -8,6 +8,7 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 
 1. **Truth is what the game computed for that tick.** Stand-in: the demo, read by a second parser ([demoinfocs](../tools/reference/main.go)). Where the demo can't say (spread, sub-tick timing), truth needs the game's own values (G2).
 2. **An independent check shares nothing with the HUD**: no code, tables or constants. Judging the reference with a number from the HUD's log proves only that the HUD agrees with itself.
+   The independent check is the reference parser ([tools/reference](../tools/reference/main.go)) and [compare_reference.py](../tools/compare_reference.py). The history writer ([tools/history](../tools/history)) and the shot report ([tools/shotreport](../tools/shotreport)) are ports of the HUD's rules. Two things cross the line on purpose: the check reads the weapon table generated from the game's files (the game's numbers, not the HUD's), and [test_rules_in_sync.py](../tools/test_rules_in_sync.py) fails when a constant it writes in its own code differs from the HUD's (finding 42).
 3. **Everything shown belongs to one tick**, logged next to every value.
 4. **Unknown is shown as unknown,** never as a default that looks like data.
 5. **One rule, one implementation.** Two copies drift apart.
@@ -149,7 +150,7 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 ### 16. Hit marks
 
 - **Means:** the spectated player was hit on this tick and the hit cut their speed ("tagging"). The graph draws the drop into that tick in pink with a small impact burst.
-- **Source:** the pawn's `m_flVelocityModifier`, read when a network update ends ([`hud_hits.h`](../plugin/cs2-server-plugin/hud_hits.h)). A hit sets it between 0.2 and 0.9, the speed is capped at that fraction of the weapon's max speed, and it recovers 0.00625 a tick. A tick is a hit when it's lower than on the tick before.
+- **Source:** the pawn's `m_flVelocityModifier`, read when a network update ends ([`hud_hits.h`](../plugin/cs2-server-plugin/hud_hits.h)). A hit sets it between 0.2 and 0.9, the speed is capped at that fraction of the weapon's max speed, and it recovers 0.00625 a tick. A tick is a hit when it's lower than on the tick before. In the game, where a state can arrive a few ticks ahead and then the real one again, each reading is compared with the state it came from (`HudHitDetector`).
 - **Why this field:** over the corpus (validation.md, finding 37), every drop follows a `player_hurt` for that player by 0 to 2 ticks, and the speed is cut on the drop's own tick. The damage (`m_iHealth`, `m_flTimeOfLastInjury`, the event) comes 2 ticks before the cut, and fire, falls and the bomb hurt without slowing. The drop is the slowdown.
 - **Checked:** "hits real", "hits found" (every HUD hit is a reference drop and vice versa, within a tick) and "hit cause" (every HUD hit has a `player_hurt` 0 to 3 ticks before, from `tools/reference -hurts`). After a seek, the graph's hits come from the history file's hit flag (version 2); the file's hits are the reference's drops, tick for tick, on both demos tested. In game (finding 37): 22 of 22 hits on their tick, each with its `player_hurt`, at 1x and 0.25x; after a seek, the rebuilt graph's hits on the reference's 4 ticks.
 

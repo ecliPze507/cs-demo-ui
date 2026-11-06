@@ -3,9 +3,7 @@
 #include <cstdio>
 #include <string>
 
-#ifdef _WIN32
 #include <windows.h>
-#endif
 
 #include "hud_fonts_resources.h"
 #include "log.h"
@@ -13,7 +11,6 @@
 static ImFont* boldFont = nullptr;
 static ImFont* semiBoldFont = nullptr;
 
-#ifdef _WIN32
 // The resource in the module this code is linked into (server.dll, or hud_preview.exe).
 static bool FindEmbeddedFont(int id, void** data, int* size) {
     HMODULE module = nullptr;
@@ -27,7 +24,6 @@ static bool FindEmbeddedFont(int id, void** data, int* size) {
     *size = resource != nullptr ? (int)SizeofResource(module, resource) : 0;
     return *data != nullptr && *size > 0;
 }
-#endif
 
 // Glyphs Saira doesn't have (the minus sign, other scripts) come from the game's Noto Sans.
 static void MergeGameFallback(const std::string& gameDirectory) {
@@ -44,7 +40,6 @@ static void MergeGameFallback(const std::string& gameDirectory) {
 }
 
 static ImFont* LoadFace(int id, const char* gameDirectory) {
-#ifdef _WIN32
     void* data = nullptr;
     int size = 0;
     if (!FindEmbeddedFont(id, &data, &size)) {
@@ -60,11 +55,6 @@ static ImFont* LoadFace(int id, const char* gameDirectory) {
         MergeGameFallback(gameDirectory);
     }
     return font;
-#else
-    (void)id;
-    (void)gameDirectory;
-    return nullptr;
-#endif
 }
 
 void HudLoadFonts(const char* gameDirectory) {
