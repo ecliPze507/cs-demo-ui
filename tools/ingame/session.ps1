@@ -106,7 +106,7 @@ if ($Mode -eq 'finish') {
         & powershell -NoProfile -ExecutionPolicy Bypass -File $testbench -GameRoot $copy.Root -CleanupOnly
         $cleanCode = $LASTEXITCODE
     } finally {
-        Stop-Gracefully @(Get-TestCopyProcess $copy) | Out-Null
+        try { Stop-Gracefully @(Get-TestCopyProcess $copy) | Out-Null } catch { Write-Host $_ }
         Move-HudLogs $copy -Folder $keep.FullName
         if (Test-Path $copy.Settings) { Copy-Item $copy.Settings (Join-Path $keep.FullName 'csdm_settings.after.json') -Force }
         "kept in $($keep.FullName): $((Get-ChildItem $keep.FullName).Name -join ', ')"

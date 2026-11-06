@@ -37,6 +37,8 @@ $testbench = Join-Path $PSScriptRoot 'testbench.ps1'
 $obsDir = Join-Path (Get-ItemProperty 'HKLM:\SOFTWARE\OBS Studio').'(default)' 'bin\64bit'
 $cfg = Join-Path $env:APPDATA 'obs-studio'
 $backup = Join-Path $env:TEMP 'cs-demo-ui-obs-config-backup'
+# The copy is made here and renamed to $backup when whole, so a copy cut short is never taken for a backup.
+$partial = "$backup.partial"
 $profileName = 'cs-demo-ui-T8'
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 # OBS resolves relative paths against its own folder.
@@ -111,17 +113,21 @@ function Obs([string]$type, $data = $null, [switch]$NoThrow) {
 if (Get-Process obs64 -ErrorAction SilentlyContinue) { throw 'OBS is already running; close it first' }
 # A restore that worked deletes the backup.
 if (Test-Path $backup) {
-    throw "$backup holds an OBS config backup. If the run that made it didn't finish or said obs config restored: " +
-        "False, put it back: robocopy `"$backup`" `"$cfg`" /MIR. If that run restored it, delete it (the tools before " +
-        "the refactor branch kept every backup)."
+    $made = (Get-Item $backup).LastWriteTime.ToString('d MMM yyyy HH:mm')
+    throw "$backup holds an OBS config backup from $made. If the run that made it didn't finish or said obs config " +
+        "restored: False, put it back: robocopy `"$backup`" `"$cfg`" /MIR. If that run restored it, delete it (the tools " +
+        "before the refactor branch kept every backup)."
 }
-robocopy $cfg $backup /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS | Out-Null
+# Cut short, the run changed nothing yet.
+if (Test-Path $partial) { Remove-Item $partial -Recurse -Force -Confirm:$false }
+robocopy $cfg $partial /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS | Out-Null
 # 8 and up: robocopy failed. The restore mirrors the backup over the config, so it must be whole.
 if ($LASTEXITCODE -ge 8) {
     $code = $LASTEXITCODE
-    if (Test-Path $backup) { Remove-Item $backup -Recurse -Force -Confirm:$false -ErrorAction Continue }
+    Remove-Quietly $partial
     throw "backing up the OBS config failed: robocopy exited with $code"
 }
+Rename-Item $partial (Split-Path $backup -Leaf)
 try {
     $wsCfgPath = Join-Path $cfg 'plugin_config\obs-websocket\config.json'
     $wsCfg = Get-Content $wsCfgPath -Raw | ConvertFrom-Json
@@ -203,8 +209,8 @@ FPSCommon=60
     $stats | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $OutDir 'obs-stats.json')
     $script:ws.Dispose()
 } finally {
-    # Printed to the host: on Ctrl+C, output stops a finally where it stands.
-    # OBS's config, then the game's, before anything that can throw. OBS's new log first: the restore mirrors it away.
+    # Printed to the host: on Ctrl+C, output or an error stops a finally where it stands. OBS's config, then the
+    # game's, before anything that can throw. OBS's new log first: the restore mirrors it away.
     $configRestored = $false
     try {
         $obs = @(Get-Process obs64 -ErrorAction SilentlyContinue)
@@ -212,7 +218,7 @@ FPSCommon=60
         if (Stop-Gracefully $obs 30) { Write-Host 'OBS killed after 30 s' }
         $newLog = Get-ChildItem (Join-Path $cfg 'logs') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
         if ($newLog -and -not (Test-Path (Join-Path $backup "logs\$($newLog.Name)"))) {
-            Copy-Item $newLog.FullName (Join-Path $OutDir 'obs.log') -ErrorAction Continue
+            try { Copy-Item $newLog.FullName (Join-Path $OutDir 'obs.log') } catch { Write-Host "obs.log not kept: $_" }
         }
         robocopy $backup $cfg /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS | Out-Null
         $configRestored = $LASTEXITCODE -lt 8 -and -not (Compare-Object @(Get-FolderHashes $backup) @(Get-FolderHashes $cfg))
@@ -220,8 +226,7 @@ FPSCommon=60
     Write-Host "obs config restored: $configRestored"
     & powershell -NoProfile -ExecutionPolicy Bypass -File $testbench -GameRoot $copy.Root -CleanupOnly
     $gameCleaned = $LASTEXITCODE -eq 0
-    if ($configRestored) { Remove-Item $backup -Recurse -Force -Confirm:$false -ErrorAction Continue }
-    else { Write-Host "OBS config backup kept: $backup" }
+    if ($configRestored) { Remove-Quietly $backup } else { Write-Host "OBS config backup kept: $backup" }
     # The logs before the events: the next run's testbench deletes logs left in the game folder.
     Move-HudLogs $copy -Folder $OutDir
     $events | Export-Csv (Join-Path $OutDir 'events.csv') -NoTypeInformation

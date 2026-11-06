@@ -211,7 +211,7 @@ try {
     }
 } finally {
     $env:LOCALAPPDATA = $realLocalAppData
-    Stop-Gracefully @(Get-TestCopyProcess $copy) | Out-Null
+    try { Stop-Gracefully @(Get-TestCopyProcess $copy) | Out-Null } catch { Write-Host $_ }
     # A launcher left by a throw cleans up once CS2 is gone.
     if ($run -and -not $run.Process.HasExited) { $null = Wait-Launcher $run 30 }
     $cfgRestored = Invoke-SteamCfg restore $cfgStore

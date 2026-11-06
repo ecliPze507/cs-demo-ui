@@ -86,7 +86,7 @@ try {
         }
     }
 } finally {
-    Stop-Gracefully @(Get-TestCopyProcess $copy) | Out-Null
+    try { Stop-Gracefully @(Get-TestCopyProcess $copy) | Out-Null } catch { Write-Host $_ }
     $cfgRestored = Invoke-SteamCfg restore $store
     if ($startedSteam) { Stop-Steam }
     $gameinfoSame = Test-Gameinfo $copy

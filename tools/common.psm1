@@ -270,6 +270,13 @@ function Sync-SteamCfg([ValidateSet('backup', 'restore', 'check')] [string]$Mode
     }
 }
 
+# Deletes a path; what it can't delete it prints to the host. On Ctrl+C, a finally stops at its first line of output or
+# error, not at Write-Host.
+function Remove-Quietly([string]$Path) {
+    Remove-Item $Path -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
+    if (Test-Path $Path) { Write-Host "couldn't delete $Path" }
+}
+
 # Whether a Steam cfg store holds a backup: any file in it.
 function Test-SteamCfgBackup([string]$Store) {
     [bool](Get-ChildItem $Store -Recurse -File -Force -ErrorAction SilentlyContinue | Select-Object -First 1)
@@ -281,10 +288,11 @@ function Test-SteamCfgBackup([string]$Store) {
 function Invoke-SteamCfg([ValidateSet('backup', 'restore', 'check')] [string]$Mode, [string]$Store, [string]$Retry = '') {
     if (-not $Retry) { $Retry = "tools\ingame\steamcfg.ps1 -Mode restore -Store $Store" }
     if ($Mode -eq 'backup' -and (Test-SteamCfgBackup $Store)) {
-        throw "$Store holds a Steam cfg backup. If the run that made it didn't finish or said STEAM CFG NOT RESTORED, " +
-            "put it back: $Retry. If that run restored it, delete it (the tools before the refactor branch kept every backup)."
+        $made = (Get-Item $Store).LastWriteTime.ToString('d MMM yyyy HH:mm')
+        throw "$Store holds a Steam cfg backup from $made. If the run that made it didn't finish or said STEAM CFG NOT " +
+            "RESTORED, put it back: $Retry. If that run restored it, delete it (the tools before the refactor branch kept " +
+            "every backup)."
     }
-    $foldersBefore = @(Get-ChildItem $Store -Directory -Force -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
     try {
         $results = @(Sync-SteamCfg $Mode $Store)
     } catch {
@@ -298,19 +306,14 @@ function Invoke-SteamCfg([ValidateSet('backup', 'restore', 'check')] [string]$Mo
     }
     $lines | Out-Host
     $identical = $results.Count -gt 0 -and -not ($results | Where-Object { -not $_.Identical })
-    # The deletes only print what they can't remove: the restore's result stands.
     if ($Mode -eq 'backup' -and -not $identical) {
-        # The store held no file before: the account folders this copy made hold it only.
-        Get-ChildItem $Store -Directory -Force -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -match '^\d+$' -and $foldersBefore -notcontains $_.Name } |
-            Remove-Item -Recurse -Force -Confirm:$false -ErrorAction Continue
+        # The store held no file before: its account folders hold this failed copy only.
+        foreach ($d in @(Get-ChildItem $Store -Directory -Force -ErrorAction SilentlyContinue)) {
+            if ($d.Name -match '^\d+$') { Remove-Quietly $d.FullName }
+        }
     } elseif ($Mode -eq 'restore' -and $identical) {
-        foreach ($r in $results) {
-            Remove-Item (Join-Path $Store $r.Account) -Recurse -Force -Confirm:$false -ErrorAction Continue
-        }
-        if (-not (Get-ChildItem $Store -Force -ErrorAction SilentlyContinue)) {
-            Remove-Item $Store -Force -Confirm:$false -ErrorAction Continue
-        }
+        foreach ($r in $results) { Remove-Quietly (Join-Path $Store $r.Account) }
+        if (-not (Get-ChildItem $Store -Force -ErrorAction SilentlyContinue)) { Remove-Quietly $Store }
     } elseif ($Mode -eq 'restore') {
         "STEAM CFG NOT RESTORED: run $Retry" | Out-Host
     }

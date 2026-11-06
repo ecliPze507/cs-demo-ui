@@ -119,7 +119,7 @@ try {
     if (-not $hadReplays -and (Test-Path $replays) -and -not (Get-ChildItem $replays)) { Remove-Item $replays -Confirm:$false }
 
     $clean = ((Get-FileHash $gameinfo).Hash -eq $baseline) -and -not (Test-Path $shimFolder) -and -not (Test-Path $config)
-    if ($clean) { 'test copy restored' } else { 'TEST COPY NOT RESTORED' }
-    $steamAfter = SteamConfigHashes
-    if (Compare-Object $steamBefore $steamAfter) { 'STEAM CFG CHANGED:'; Compare-Object $steamBefore $steamAfter } else { 'steam cfg unchanged' }
+    Write-Host $(if ($clean) { 'test copy restored' } else { 'TEST COPY NOT RESTORED' })
+    $steamChanges = Compare-Object $steamBefore (SteamConfigHashes)
+    if ($steamChanges) { Write-Host 'STEAM CFG CHANGED:'; $steamChanges | Out-Host } else { Write-Host 'steam cfg unchanged' }
 }
