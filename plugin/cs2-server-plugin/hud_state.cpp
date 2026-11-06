@@ -873,15 +873,16 @@ static void PublishPanel(int tick) {
     tickRecovery.weaponMode = (int8_t)HudFireMode(snapshot.weaponMode);
     tickRecovery.isCrouched = (int8_t)snapshot.isCrouched;
     // The weapon held on the tick, for Rule F's events (a draw, a mode change): the demo's reading of the tick shown
-    // (gameTicks), as the history file has it; the panel's weapon can show a switch a tick early (finding 8).
+    // (gameTicks), as the history file has it, nothing held unknown; the panel's weapon can show a switch a tick early
+    // (finding 8). Without that tick the panel's, known when a gun or a def was read, as in the game's ticks.
     int playerSlot = snapshot.controllerIndex - 1;
     const HudGameTick* shownState = playerSlot >= 0 && playerSlot < maxPlayerSlots && shownTick >= 0
                                         ? gameTicks[(size_t)playerSlot].At(shownTick)
                                         : nullptr;
-    if (shownState != nullptr && shownState->modeIndex >= 0) {
+    if (shownState != nullptr) {
         tickRecovery.heldItemDef = shownState->itemDef;
         tickRecovery.heldModeIndex = shownState->modeIndex;
-    } else if (snapshot.weaponDefinitionIndex > 0) {
+    } else if (snapshot.weaponItemDef != 0 || snapshot.weaponDefinitionIndex > 0) {
         const HudWeaponSpeed* held = FindHudWeapon(snapshot.weaponItemDef);
         tickRecovery.heldItemDef =
             snapshot.weaponItemDef != 0 ? snapshot.weaponItemDef : (uint16_t)snapshot.weaponDefinitionIndex;

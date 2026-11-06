@@ -409,6 +409,66 @@ func TestRuleFDrewAndScoped(t *testing.T) {
 	}
 }
 
+func TestRuleFHeldAndLife(t *testing.T) {
+	w := ak()
+	base := w.baseInaccuracy(false, 0)
+	// Nothing held before the AK (item -1): no draw, as in the HUD; a landing on that tick still counts.
+	tr := freshTrack(0, 199, func(s *sample) {
+		if s.tick < 195 {
+			s.item = -1
+		}
+	})
+	sh := freshShot(200, base+0.001, -1, 0)
+	freshPenalty(sh, tr)
+	if sh.verdict != verdictAccurate || sh.recovered {
+		t.Errorf("nothing held, then the AK: %v %v", sh.verdict, sh.cause)
+	}
+	tr.samples[194].onGround = false
+	sh = freshShot(200, base+0.001, -1, 0)
+	freshPenalty(sh, tr)
+	if sh.cause != causeLanding || sh.causeTicks != 5 {
+		t.Errorf("nothing held, landed: %v %d", sh.cause, sh.causeTicks)
+	}
+	// A landing in the life before (dead on 150 to 159): none, as the HUD's clock restarts at the respawn. One on the
+	// life's second tick counts.
+	tr = freshTrack(0, 199, func(s *sample) {
+		s.onGround = s.tick != 100
+		s.newLife = s.tick == 160
+	})
+	tr.samples = append(tr.samples[:150], tr.samples[160:]...)
+	sh = freshShot(200, base+0.001, -1, 0)
+	freshPenalty(sh, tr)
+	if sh.verdict != verdictAccurate || sh.recovered {
+		t.Errorf("landed in the life before: %v %v", sh.verdict, sh.cause)
+	}
+	tr.samples[150].onGround = false
+	sh = freshShot(200, base+0.001, -1, 0)
+	freshPenalty(sh, tr)
+	if sh.cause != causeLanding || sh.causeTicks != 39 {
+		t.Errorf("landed on the life's second tick: %v %d", sh.cause, sh.causeTicks)
+	}
+	// A shot 41 ticks after the last sample starts a life: the landing before is none.
+	tr = freshTrack(0, 109, func(s *sample) { s.onGround = s.tick != 100 })
+	sh = freshShot(150, base+0.001, -1, 0)
+	freshPenalty(sh, tr)
+	if sh.verdict != verdictAccurate || sh.recovered {
+		t.Errorf("a shot after a gap: %v %v", sh.verdict, sh.cause)
+	}
+	// So do more than 32 ticks between samples; 32 don't (samples again from 142, or 141).
+	for _, c := range []struct {
+		from  int
+		cause freshCause
+	}{{142, causeNone}, {141, causeLanding}} {
+		tr = freshTrack(0, 199, func(s *sample) { s.onGround = s.tick != 100 })
+		tr.samples = append(tr.samples[:110], tr.samples[c.from:]...)
+		sh = freshShot(150, base+0.001, -1, 0)
+		freshPenalty(sh, tr)
+		if sh.cause != c.cause {
+			t.Errorf("samples again from %d: %v, want %v", c.from, sh.cause, c.cause)
+		}
+	}
+}
+
 func TestRuleFNotCauses(t *testing.T) {
 	w := ak()
 	// X is measured from the standing floor whatever the stance: crouched with the penalty still at the standing

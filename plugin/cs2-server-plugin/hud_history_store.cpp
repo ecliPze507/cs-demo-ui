@@ -78,14 +78,15 @@ float HudFileSpeed(const HudFileRecord& file) {
     return HudHorizontalSpeed(file.vx, file.vy);
 }
 
-// The weapon held on a tick of the file and its mode index, for Rule F's events (HudRecoveryInput).
+// The weapon held on a tick of the file and its mode index, for Rule F's events (HudRecoveryInput). Unknown (-1)
+// when dead or holding nothing, as live: the file's item 0 is also a def the demo didn't give.
 static void HeldFromFile(const HudFileRecord& file, HudRecoveryInput* recovery) {
     recovery->heldItemDef = 0;
     recovery->heldModeIndex = -1;
-    if (!file.isPresent || !file.isAlive) {
+    if (!file.isPresent || !file.isAlive || file.itemDef == 0) {
         return;
     }
-    const HudWeaponSpeed* weapon = file.itemDef != 0 ? FindHudWeapon(file.itemDef) : nullptr;
+    const HudWeaponSpeed* weapon = FindHudWeapon(file.itemDef);
     recovery->heldItemDef = weapon != nullptr ? weapon->itemDefinitionIndex : file.itemDef;
     int modeIndex = weapon != nullptr
                         ? HudGameModeIndex(weapon, HudWeaponLimitOf(weapon, file.weaponMode, file.isScoped).modeIndex)

@@ -462,6 +462,17 @@ TEST_CASE("history record: the HUD's own speed, limit and colours") {
     record = HudRecordFromFile(Moving(10.f, 0.f, 9999), 1, 42, nullptr);
     CHECK_FALSE(record.limit.hasThreshold);
     CHECK(record.limit.threshold == 0.f);
+
+    // The weapon held, for Rule F's events: a gun in its mode, any other item by its def; dead or holding nothing
+    // (item 0) unknown, as live.
+    record = HudRecordFromFile(awp, 1, 42, nullptr);
+    CHECK(record.gun.heldItemDef == 9);
+    CHECK(record.gun.heldModeIndex == 1);
+    record = HudRecordFromFile(Moving(0.f, 0.f, 42), 1, 42, nullptr);
+    CHECK(record.gun.heldItemDef == 42);
+    CHECK(record.gun.heldModeIndex == 0);
+    CHECK(HudRecordFromFile(Moving(0.f, 0.f, 0), 1, 42, nullptr).gun.heldModeIndex == -1);
+    CHECK(HudRecordFromFile(knife, 1, 42, nullptr).gun.heldModeIndex == -1);
 }
 
 TEST_CASE("history record: calls that change nothing aren't kept") {

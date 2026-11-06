@@ -1046,6 +1046,37 @@ class GameRulesTest(unittest.TestCase):
         rules = self.rules_for([fb(1060, penalty=AK_BASE + line)], airborne=range(1040, 1050))
         self.assertEqual(rules.at(STEAMID, 1060).verdicts, {"accurate", "recovering"})
 
+    def test_rule_f_nothing_held_and_the_life_before(self):
+        # Nothing held before the AK-47 (no weapon_def): no draw, as in the HUD; a landing then still counts. A knife
+        # (not in the table) before it: a draw.
+        nothing = {t: "" for t in range(0, 1050)}
+        rules = self.rules_for([fb(1060, penalty=0.03)], weapons=nothing)
+        self.assertEqual(rules.at(STEAMID, 1060).fresh, {("accurate", None, None)})
+        rules = self.rules_for([fb(1060, penalty=0.03)], weapons=nothing, airborne=range(1040, 1050))
+        self.assertEqual(rules.at(STEAMID, 1060).fresh, {("recovering", "landing", 10)})
+        rules = self.rules_for([fb(1060, penalty=0.03)], weapons={t: "42" for t in range(0, 1050)})
+        self.assertEqual(rules.at(STEAMID, 1060).fresh, {("recovering", "drew", 10)})
+        # Dead on 1030-1040, back on 1041 with the AK: a dead row has no state (in the air or holding a Glock, it
+        # isn't a landing or a draw), and a landing in the life before (1020) is none either, as the HUD's clock
+        # restarts at the respawn. One on the life's second tick counts.
+        for airborne, dead_weapon, expected in [(range(1010, 1020), "", {("accurate", None, None)}),
+                                                (range(1030, 1041), "4", {("accurate", None, None)}),
+                                                (range(1041, 1042), "", {("recovering", "landing", 18)})]:
+            reference = standing_reference(range(0, 2000), airborne=airborne)
+            for t in range(1030, 1041):
+                reference.rows[(STEAMID, t)].alive = False
+                reference.rows[(STEAMID, t)].weapon_def = dead_weapon
+            rules = compare_reference.GameRules(reference, {STEAMID: [fb(1060, penalty=0.03)]}, self.LIMITS,
+                                                self.weapons)
+            self.assertEqual(rules.at(STEAMID, 1060).fresh, expected, airborne)
+        # More than 32 ticks without a row starts a life too; 32 don't (a landing on 1015, rows again from 1048).
+        for gap, expected in [(range(1016, 1048), {("accurate", None, None)}),
+                              (range(1016, 1047), {("recovering", "landing", 45)})]:
+            reference = standing_reference([t for t in range(0, 2000) if t not in gap], airborne=range(1010, 1015))
+            rules = compare_reference.GameRules(reference, {STEAMID: [fb(1060, penalty=0.03)]}, self.LIMITS,
+                                                self.weapons)
+            self.assertEqual(rules.at(STEAMID, 1060).fresh, expected, gap)
+
     def test_rule_f_tie_order_and_the_shots_own_tick(self):
         # Drawn and landed on the same tick: the cause is the draw.
         rules = self.rules_for([fb(1060, penalty=0.03)], airborne=range(1040, 1050),
@@ -1160,9 +1191,9 @@ class GameRulesTest(unittest.TestCase):
             reference = standing_reference([t for t in range(0, 2000) if t not in gap], airborne=range(1040, 1050))
             rules = compare_reference.GameRules(reference, {STEAMID: shots}, self.LIMITS, self.weapons)
             self.assertEqual(rules.at(STEAMID, 1055).fresh, expected, gap)
-        # ... to the later one.
+        # ... to the later one. A shot more than 32 ticks after its last row starts a life: no event before it counts.
         shots = [fb(1000, penalty=AK_BASE + 0.1), fb(1055, penalty=AK_BASE + excess)]
-        for gap, expected in [(range(1023, 1056), {("recovering", "landing", 40)}),
+        for gap, expected in [(range(1023, 1056), {("accurate", None, None)}),
                               (range(1024, 1056), {("accurate", None, None)})]:
             reference = standing_reference([t for t in range(0, 2000) if t not in gap], airborne=range(1010, 1015))
             rules = compare_reference.GameRules(reference, {STEAMID: shots}, self.LIMITS, self.weapons)

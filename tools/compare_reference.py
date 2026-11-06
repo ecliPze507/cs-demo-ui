@@ -749,19 +749,32 @@ class GameRules:
         re-draw's penalty outlasts its gun's recovery time). On one tick a draw comes first, then a mode change, then a
         landing. The shot's own tick is the shot's state: on the ground as at the shot, holding its gun in the
         record's mode k (a sniper rifle drops its scope on the tick it fires, which is no new penalty). A tick g has an
-        event only with the reference's rows of g and g - 1 (a tick the parser skipped, a respawn, has none)."""
+        event only with the reference's alive rows of g and g - 1 (a tick the parser skipped, a respawn, has none), in
+        the shot's life (after a dead row or a gap of more than LIFE_GAP_TICKS between rows: the HUD's clock restarts
+        there). A draw or a mode change needs a weapon held on both: nothing held is unknown, as in the HUD."""
         first = shot.tick - FRESH_EVENT_LOOKBACK_TICKS
         if before is not None:
             first = max(first, before.tick + 1)
+        seen = shot.tick
+        for t in range(shot.tick - 1, first - 1, -1):
+            row = self.reference.get(steamid, t)
+            if row is None:
+                continue
+            if not row.alive or seen - t > LIFE_GAP_TICKS:
+                first = t + 1
+                break
+            seen = t
         weapon = self.weapons.get(shot.item_def)
 
         def state(t):
             if t == shot.tick:
                 return bool(shot.on_ground_after), shot.item_def, k
             row = self.reference.get(steamid, t)
-            if row is None or row.airborne is None:
+            if row is None or row.airborne is None or not row.alive:
                 return None
-            item = int(row.weapon_def) if row.weapon_def.isdigit() else 0
+            if not row.weapon_def.isdigit() or int(row.weapon_def) <= 0:
+                return not row.airborne, None, None
+            item = int(row.weapon_def)
             return not row.airborne, item, mode_index(weapon, item, row.weapon_mode, row.scoped)
 
         now = state(shot.tick)
@@ -770,9 +783,10 @@ class GameRules:
             if now is not None and previous is not None:
                 ground, item, mode = now
                 ground_before, item_before, mode_before = previous
-                if item == shot.item_def and item_before != shot.item_def:
+                held = item is not None and item_before is not None
+                if held and item == shot.item_def and item_before != shot.item_def:
                     return g, "drew"
-                if item == shot.item_def and mode != mode_before:
+                if held and item == shot.item_def and mode != mode_before:
                     return g, "scoped"
                 if ground and not ground_before:
                     return g, "landing"

@@ -189,7 +189,7 @@ type tickState struct {
 	tick     int
 	onGround bool
 	crouched bool // FL_DUCKING
-	item     int  // the active weapon's item definition index, 0 for none
+	item     int  // the active weapon's item definition index, -1 for none (sample.item)
 	mode     int  // its mode index (weaponSpeed.modeIndex)
 }
 
@@ -206,10 +206,11 @@ func latestEvent(states []tickState, from, item int) (freshCause, int) {
 			continue
 		}
 		c := causeNone
+		held := g.item >= 0 && before.item >= 0 // nothing held is unknown, as in the HUD
 		switch {
-		case g.item == item && before.item != item:
+		case held && g.item == item && before.item != item:
 			c = causeDrew
-		case g.item == item && g.mode != before.mode:
+		case held && g.item == item && g.mode != before.mode:
 			c = causeScoped
 		case g.onGround && !before.onGround:
 			c = causeLanding
@@ -251,6 +252,7 @@ func freshPenalty(sh *shot, t *track) {
 	if sameGun && previous.tick+1 > from {
 		from = previous.tick + 1
 	}
+	from = t.lifeFrom(sh.tick, from) // events in the shot's life only: the HUD's clock restarts at its start
 	cause, at := latestEvent(shooterStates(t, sh, from-1), from, w.itemDefinitionIndex)
 	if cause == causeNone {
 		return

@@ -133,7 +133,7 @@ type collector struct {
 	gameShots       []*shot
 }
 
-// heldGun is a track's active weapon at the end of a tick: its item definition index (0 none), its limit (limitOf)
+// heldGun is a track's active weapon at the end of a tick: its item definition index (sample.item), its limit (limitOf)
 // and its m_fAccuracyPenalty.
 type heldGun struct {
 	tick       int
@@ -695,6 +695,12 @@ func (c *collector) recordTick(tick int, players []*common.Player) {
 		}
 		delete(c.diedSince, a.index)
 		active := p.ActiveWeapon()
+		s.item = -1
+		if active != nil && active.Entity != nil {
+			if index, ok := intProperty(active.Entity, "m_iItemDefinitionIndex"); ok && index > 0 {
+				s.item = index
+			}
+		}
 		w, maxSpeed, scoped, k := weaponState(p, active)
 		if w != nil {
 			s.item, s.mode = w.itemDefinitionIndex, int8(k)

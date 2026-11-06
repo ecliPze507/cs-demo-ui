@@ -50,8 +50,9 @@ type sample struct {
 	feetZ float32
 	// Eye angles in degrees, as networked (m_angEyeAngles).
 	pitch, yaw float32
-	// The active weapon: its item definition index (0 for none), mode index (weaponSpeed.modeIndex) and firing
-	// penalty (m_fAccuracyPenalty), for the fresh-penalty rule and shots without the game's record.
+	// The active weapon: its item definition index (any item; -1 when nothing is held or its def can't be read,
+	// unknown as in the HUD), mode index (weaponSpeed.modeIndex, 0 for an item not in the table) and firing penalty
+	// (m_fAccuracyPenalty), for the fresh-penalty rule and shots without the game's record.
 	item       int
 	mode       int8
 	penalty    float32
@@ -105,19 +106,41 @@ const lifeGapTicks = 32
 // each are of the same life, and no further back than a break would be (a shot's tick can be its shooter's death tick,
 // without a sample).
 func (t *track) sameLife(a, b int) bool {
-	if t.lives == nil {
-		t.lives = make([]int32, len(t.samples))
-		for i := 1; i < len(t.samples); i++ {
-			t.lives[i] = t.lives[i-1]
-			s, before := t.samples[i], t.samples[i-1]
-			if s.newLife || s.tick-before.tick > lifeGapTicks || s.pawn != before.pawn {
-				t.lives[i]++
-			}
-		}
-	}
+	t.buildLives()
 	i, j := t.at(a), t.at(b)
 	return i >= 0 && j >= 0 && t.lives[i] == t.lives[j] && a-t.samples[i].tick <= lifeGapTicks &&
 		b-t.samples[j].tick <= lifeGapTicks
+}
+
+// lifeFrom is from, or the tick after the first of the shot's life when that's later: an event's tick before has to
+// be in the life too. A shot more than lifeGapTicks after the sample before it starts a life.
+func (t *track) lifeFrom(tick, from int) int {
+	t.buildLives()
+	i := t.at(tick)
+	if i >= 0 && tick-t.samples[i].tick > lifeGapTicks {
+		return tick + 1
+	}
+	for i > 0 && t.samples[i].tick >= from && t.lives[i-1] == t.lives[i] {
+		i--
+	}
+	if i >= 0 && t.samples[i].tick >= from {
+		return t.samples[i].tick + 1
+	}
+	return from
+}
+
+func (t *track) buildLives() {
+	if t.lives != nil {
+		return
+	}
+	t.lives = make([]int32, len(t.samples))
+	for i := 1; i < len(t.samples); i++ {
+		t.lives[i] = t.lives[i-1]
+		s, before := t.samples[i], t.samples[i-1]
+		if s.newLife || s.tick-before.tick > lifeGapTicks || s.pawn != before.pawn {
+			t.lives[i]++
+		}
+	}
 }
 
 // at is the index of the last sample at or before tick, -1 when there's none.
