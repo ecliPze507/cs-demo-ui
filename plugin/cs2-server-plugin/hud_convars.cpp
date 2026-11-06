@@ -10,25 +10,22 @@
 #include "icvar.h"
 #include "log.h"
 
-static void OnToggleChanged(CConVar<bool>* convar, CSplitScreenSlot slot, const bool* newValue, const bool* oldValue);
+// One callback per convar: CS2 passes a callback its own reference to the convar, not this CConVar object, so the
+// object's address can't tell them apart.
+template <size_t I>
+static void OnToggleChanged(CConVar<bool>* convar, CSplitScreenSlot slot, const bool* newValue, const bool* oldValue) {
+    HudSetOn((HudToggle)I, *newValue);
+    Log("HUD setting %s %d", kHudToggles[I].name, *newValue ? 1 : 0);
+}
 
 template <size_t... I>
 static std::array<CConVar<bool>, sizeof...(I)> MakeToggleConvars(std::index_sequence<I...>) {
-    return {
-        {{kHudToggles[I].name, FCVAR_RELEASE, kHudToggles[I].help, kHudToggles[I].isOnByDefault, OnToggleChanged}...}};
+    return {{{kHudToggles[I].name, FCVAR_RELEASE, kHudToggles[I].help, kHudToggles[I].isOnByDefault,
+              OnToggleChanged<I>}...}};
 }
 
 static std::array<CConVar<bool>, kHudToggleCount> toggleConvars =
     MakeToggleConvars(std::make_index_sequence<kHudToggleCount>());
-
-static void OnToggleChanged(CConVar<bool>* convar, CSplitScreenSlot slot, const bool* newValue, const bool* oldValue) {
-    for (int i = 0; i < kHudToggleCount; i++) {
-        if (convar == &toggleConvars[(size_t)i]) {
-            HudSetOn((HudToggle)i, *newValue);
-            Log("HUD setting %s %d", kHudToggles[i].name, *newValue ? 1 : 0);
-        }
-    }
-}
 
 static void OnHudGraphSecondsChanged(CConVar<float>* convar, CSplitScreenSlot slot, const float* newValue,
                                      const float* oldValue) {
@@ -91,37 +88,30 @@ static PanelPlace places[] = {
 };
 constexpr int kPlaceCount = (int)(sizeof(places) / sizeof(places[0]));
 
-static void OnPlaceChanged(CConVar<Vector2D>* convar, CSplitScreenSlot slot, const Vector2D* newValue,
-                           const Vector2D* oldValue);
-
-template <size_t... I>
-static std::array<CConVar<Vector2D>, sizeof...(I)> MakePlaceConvars(std::index_sequence<I...>) {
-    return {{{places[I].convar.name, FCVAR_RELEASE, places[I].help, Vector2D(-1.f, -1.f), true, Vector2D(-1.f, -1.f),
-              true, Vector2D(1.f, 1.f), OnPlaceChanged}...}};
-}
-
-static std::array<CConVar<Vector2D>, kPlaceCount> placeConvars =
-    MakePlaceConvars(std::make_index_sequence<kPlaceCount>());
-
+// One callback per convar, as the toggles'.
+template <size_t I>
 static void OnPlaceChanged(CConVar<Vector2D>* convar, CSplitScreenSlot slot, const Vector2D* newValue,
                            const Vector2D* oldValue) {
     // The panel writing its own position back while it's dragged.
     if (isMirroring) {
         return;
     }
-
-    for (int i = 0; i < kPlaceCount; i++) {
-        if (convar != &placeConvars[(size_t)i]) {
-            continue;
-        }
-        places[i].set(newValue->x, newValue->y);
-        if (newValue->x < 0.f || newValue->y < 0.f) {
-            Log("HUD %s panel docked %s the main panel", places[i].panel, places[i].docked);
-        } else {
-            Log("HUD %s panel moved to %.3f %.3f", places[i].panel, newValue->x, newValue->y);
-        }
+    places[I].set(newValue->x, newValue->y);
+    if (newValue->x < 0.f || newValue->y < 0.f) {
+        Log("HUD %s panel docked %s the main panel", places[I].panel, places[I].docked);
+    } else {
+        Log("HUD %s panel moved to %.3f %.3f", places[I].panel, newValue->x, newValue->y);
     }
 }
+
+template <size_t... I>
+static std::array<CConVar<Vector2D>, sizeof...(I)> MakePlaceConvars(std::index_sequence<I...>) {
+    return {{{places[I].convar.name, FCVAR_RELEASE, places[I].help, Vector2D(-1.f, -1.f), true, Vector2D(-1.f, -1.f),
+              true, Vector2D(1.f, 1.f), OnPlaceChanged<I>}...}};
+}
+
+static std::array<CConVar<Vector2D>, kPlaceCount> placeConvars =
+    MakePlaceConvars(std::make_index_sequence<kPlaceCount>());
 
 // As overlay_positions.cpp's MirrorPosition: a panel kept on screen ends up a rounding error away from the value asked
 // for, which must not be written back forever.
