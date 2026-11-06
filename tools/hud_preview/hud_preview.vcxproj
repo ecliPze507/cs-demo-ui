@@ -44,7 +44,8 @@
       <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebug</RuntimeLibrary>
       <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreaded</RuntimeLibrary>
       <Optimization Condition="'$(Configuration)' == 'Release'">MaxSpeed</Optimization>
-      <PreprocessorDefinitions>HUD_MINIMAL=1;NOMINMAX;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <!-- IMGUI_USE_WCHAR32: as the plugin (cs2-server-plugin.vcxproj), so ImWchar and the font ranges match. -->
+      <PreprocessorDefinitions>HUD_MINIMAL=1;NOMINMAX;_CRT_SECURE_NO_WARNINGS;IMGUI_USE_WCHAR32;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <AdditionalIncludeDirectories>..\..\plugin\cs2-server-plugin;..\..\plugin\cs2-server-plugin\deps\imgui;..\..\plugin\cs2-server-plugin\deps\imgui\backends;..\..\shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 /external:I "$(MSBuildThisFileDirectory)..\..\plugin\cs2-server-plugin\deps" %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
