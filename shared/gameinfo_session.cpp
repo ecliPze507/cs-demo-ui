@@ -3,6 +3,8 @@
 #include <cctype>
 #include <vector>
 
+#include "text.h"
+
 namespace {
 
 struct Line {
@@ -35,13 +37,6 @@ std::vector<Line> SplitLines(const std::string& content) {
         start = line.end;
     }
     return lines;
-}
-
-std::string Lower(std::string text) {
-    for (char& c : text) {
-        c = (char)std::tolower((unsigned char)c);
-    }
-    return text;
 }
 
 // The KeyValues tokens of a line, up to a "//" comment. Quotes around a token are dropped.

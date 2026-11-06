@@ -13,7 +13,7 @@
 // each one, switched the camera to the killer and went back a few seconds. The panel's ◁ ▷ can step through the kills
 // instead of the bad shots (hud_steps): each jump plays the fight from 2 s before the killer's first shot, on the
 // killer, and pauses just after the kill. The menu writes a sheet with one row per kill, numbered the same, with the
-// panel's verdicts filled in (shared/kill_sheet.h). Both read the history file's kill table (version 6).
+// panel's verdicts filled in (hud_kill_sheet.h). Both read the history file's kill table (version 6).
 // Pure, for the unit tests.
 
 // A fight is the killer's shots that end in the kill: no gap between two of them over kHudFightGapSeconds, none more

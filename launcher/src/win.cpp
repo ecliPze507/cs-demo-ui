@@ -413,17 +413,6 @@ bool EndProcess(DWORD pid) {
     return ok;
 }
 
-std::wstring GetEnv(const wchar_t* name) {
-    DWORD length = GetEnvironmentVariableW(name, nullptr, 0);
-    if (length == 0) {
-        return L"";
-    }
-    std::wstring value(length, L'\0');
-    length = GetEnvironmentVariableW(name, value.data(), length);
-    value.resize(length);
-    return value;
-}
-
 void SetEnv(const std::wstring& name, const std::wstring& value) {
     SetEnvironmentVariableW(name.c_str(), value.empty() ? nullptr : value.c_str());
 }

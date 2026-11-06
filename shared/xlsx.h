@@ -5,7 +5,7 @@
 #include <vector>
 
 // A one-sheet Excel workbook (.xlsx), written without a library: a zip of a few XML parts, stored uncompressed. For
-// the kill sheet (kill_sheet.h), which a video maker fills in while he watches: Excel in any language opens it as
+// the kill sheet (hud_kill_sheet.h), which a video maker fills in while he watches: Excel in any language opens it as
 // columns (a comma CSV opens as one squashed column where the list separator is a semicolon), Google Sheets imports
 // it, and a column can offer a list of answers so his calls stay countable. Pure, for the unit tests.
 

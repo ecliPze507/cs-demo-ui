@@ -1,5 +1,7 @@
 #pragma once
 
+// String helpers the plugin and the launcher share. Pure, for the unit tests.
+
 #include <string>
 
 // Without spaces, tabs and line breaks at either end.

@@ -7,6 +7,8 @@
 #include <string>
 #include <vector>
 
+#include "kill_sheet.h"
+
 // Reads the plugin's csdm.log as it grows (any chunks) and turns the lines that matter (hud_contract.h) into plain
 // sentences.
 class HudLogWatch {
@@ -39,6 +41,10 @@ class HudLogWatch {
     double updateMicroseconds_ = -1.0;
     int unreadableProbes_ = 0;
 };
+
+// The sentence about a kill sheet, the panel's menu's or --sheet's: written to path with this many kills (either
+// place), kept as it is at path, or not written, and why.
+std::string KillSheetSentence(KillSheetResult result, const std::string& path, int kills, const std::string& error);
 
 // "1.41.9.5" from steam.inf's PatchVersion line; empty when there's none.
 std::string Cs2PatchVersion(const std::string& steamInf);

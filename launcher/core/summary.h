@@ -2,9 +2,8 @@
 
 // The summary hud-launcher prints when CS2 closes (UX pass, 5 Nov 2026): after a demo, a player took nothing away.
 // It runs the plugin's own unit-tested code over the history file hud-history.exe wrote (hud_shot_index.h), so the
-// numbers follow the panel's rules exactly, for the player the launcher followed (the Steam account signed in). Each
-// burst's first shot in the match (warmup left out), as the panel's shot row has it; no duels or damage, which the
-// history file doesn't hold.
+// numbers follow the panel's rules exactly, for the player the launcher followed. Each burst's first shot in the match
+// (warmup left out), as the panel's shot row has it; no duels or damage, which the history file doesn't hold.
 
 #include <cstdint>
 #include <string>

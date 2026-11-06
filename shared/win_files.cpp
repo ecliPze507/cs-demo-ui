@@ -10,6 +10,8 @@
 
 #include <algorithm>
 
+#include "hud_contract.h"
+
 static std::wstring WidenFrom(UINT codePage, const std::string& text) {
     if (text.empty()) {
         return L"";
@@ -45,6 +47,22 @@ std::string ErrorText(unsigned long error) {
         text.pop_back();
     }
     return Narrow(text) + " (error " + std::to_string(error) + ")";
+}
+
+std::wstring GetEnv(const wchar_t* name) {
+    DWORD length = GetEnvironmentVariableW(name, nullptr, 0);
+    if (length == 0) {
+        return L"";
+    }
+    std::wstring value(length, L'\0');
+    length = GetEnvironmentVariableW(name, value.data(), length);
+    value.resize(length);
+    return value;
+}
+
+std::wstring HudDataFolder() {
+    std::wstring localAppData = GetEnv(L"LOCALAPPDATA");
+    return localAppData.empty() ? L"" : localAppData + L"\\" + Widen(kHudDataFolder);
 }
 
 bool FileExists(const std::wstring& path) {

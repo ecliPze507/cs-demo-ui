@@ -11,7 +11,7 @@
 // or lined up with the demo yet (drawn dim), or it is.
 enum class HudBadShotState : uint8_t { NoFile, NotReady, Ready };
 
-// The menu's "Write kill sheet" (shared/kill_sheet.h; kill review, 6 Nov 2026: "add a button ... so we don't export
+// The menu's "Write kill sheet" (hud_kill_sheet.h; kill review, 6 Nov 2026: "add a button ... so we don't export
 // every time"): not possible (no sheet path from the launcher, or the history file isn't indexed or has no kills),
 // ready, being written, or how the last press went.
 enum class HudKillSheetState : uint8_t { Unavailable, Ready, Writing, Written, WrittenToAppData, AlreadyThere, Failed };

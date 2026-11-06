@@ -76,7 +76,6 @@
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <!-- Never asks for administrator rights. -->
       <UACExecutionLevel>AsInvoker</UACExecutionLevel>
-      <AdditionalDependencies>bcrypt.lib;%(AdditionalDependencies)</AdditionalDependencies>
       <!-- Reproducible: no timestamp, and the PDB named without the build folder. -->
       <AdditionalOptions>/Brepro /PDBALTPATH:%25_PDB%25 %(AdditionalOptions)</AdditionalOptions>
     </Link>
@@ -93,14 +92,15 @@
     <ClCompile Include="core\player.cpp" />
     <ClCompile Include="core\status.cpp" />
     <ClCompile Include="core\summary.cpp" />
-    <ClCompile Include="core\text.cpp" />
     <ClCompile Include="..\shared\kill_sheet.cpp" />
     <ClCompile Include="..\shared\xlsx.cpp" />
     <ClCompile Include="..\shared\gameinfo_session.cpp" />
+    <ClCompile Include="..\shared\text.cpp" />
     <ClCompile Include="..\shared\win_files.cpp" />
     <!-- The summary when CS2 closes runs the plugin's own rules over the history file (hud_shot_index.h). -->
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_shot_index.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_kills.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_kill_sheet.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_history_file.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_history_store.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_recovery.cpp" />

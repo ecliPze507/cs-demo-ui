@@ -99,6 +99,7 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_shot_index.cpp" />
     <!-- Every kill in the demo from the history file: the kill steps, and the kill sheet the menu writes. -->
     <ClCompile Include="hud_kills.cpp" />
+    <ClCompile Include="hud_kill_sheet.cpp" />
     <ClCompile Include="..\..\shared\kill_sheet.cpp" />
     <ClCompile Include="..\..\shared\xlsx.cpp" />
     <!-- The camera on the player hud-launcher names, and back on them after a death or a seek. -->
@@ -112,6 +113,7 @@ if exist *.lib del *.lib</Command>
     <!-- Launcher session (M5): the plugin removes only the launcher's gameinfo.gi line. -->
     <ClCompile Include="hud_gameinfo.cpp" />
     <ClCompile Include="..\..\shared\gameinfo_session.cpp" />
+    <ClCompile Include="..\..\shared\text.cpp" />
     <ClCompile Include="..\..\shared\win_files.cpp" />
   </ItemGroup>
 

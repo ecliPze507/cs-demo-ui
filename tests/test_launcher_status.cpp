@@ -103,7 +103,10 @@ TEST_CASE("launcher status: the kill sheet the panel's menu wrote, kept or could
           "a new one.");
     said = watch.Feed("HUD: kill sheet not written: can't create C:\\demos\\match.kills.xlsx.partial (error 5)\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0] == "No kill sheet: can't create C:\\demos\\match.kills.xlsx.partial (error 5)");
+    CHECK(said[0] == "No kill sheet: can't create C:\\demos\\match.kills.xlsx.partial (error 5).");
+    // --sheet says the same from its own write.
+    CHECK(KillSheetSentence(KillSheetResult::WrittenToFallback, "C:\\sheets\\match.kills.xlsx", 3, "") ==
+          "Kill sheet: C:\\sheets\\match.kills.xlsx, 3 kills numbered as the panel steps through them.");
 }
 
 TEST_CASE("launcher status: the HUD's cost from its last cost lines, unreadable reads added up") {
