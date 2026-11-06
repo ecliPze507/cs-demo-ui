@@ -1115,6 +1115,24 @@ class GameRulesTest(unittest.TestCase):
         self.assertEqual(compare_reference.record_mode_index(2, 1), 0)  # the Berettas' hand
         self.assertEqual(compare_reference.record_mode_index(4, 1), 1)
 
+    def test_the_speed_rule_takes_the_records_limit(self):
+        # MM_1 73345's case: an AWP scoped in on the shot's tick (the tick before reads mode 0, the record mode 1), on a
+        # landing tick without Extra, so the speed rule judges it. At 50 u/s it's over the scoped limit (34) and under
+        # the unscoped one (68).
+        from types import SimpleNamespace
+        reference = compare_reference.Reference({
+            (STEAMID, t): SimpleNamespace(alive=True, speed=50.0, weapon_def="9", weapon_mode="0", scoped=False,
+                                          airborne=False, buttons=0, modifier=1.0, ducking=False, freezetime=False)
+            for t in range(0, 200)})
+        limits = {("9", "0", False): 68.0}
+        floor = self.weapons[9]["inaccuracy_stand"][1]
+        for mode, verdicts in ((1, {"moving"}), (0, {"accurate"})):
+            shot = fb(100, item_def=9, extra=False, on_ground_before=0, penalty=floor, fb_mode=mode)
+            rules = compare_reference.GameRules(reference, {STEAMID: [shot]}, limits, self.weapons)
+            judged = rules.at(STEAMID, 100)
+            self.assertFalse(judged.exact)
+            self.assertEqual(judged.verdicts, verdicts, mode)
+
     def test_rule_f_measures_from_the_standing_floor(self):
         # Crouched, at or under the standing floor (above the crouched one): no fresh penalty, whatever happened.
         crouch = self.ak["inaccuracy_crouch"][0]

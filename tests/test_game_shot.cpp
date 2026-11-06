@@ -486,6 +486,60 @@ TEST_CASE("Rule V: the mode index picks the base; the Dual Berettas' is always 0
     CHECK(HudGameModeIndex(&kAwp, -1) == 0);
 }
 
+TEST_CASE("Speed rule with a record: the limit of the record's mode; a scope that can't be read stays unknown") {
+    // MM_1 73345: an AWP scoped in on the shot tick. The tick before reads unscoped, the record says scoped.
+    HudShotFacts awp = Grounded(&kAwp, 0, Record(0.0808f, 0.0002f, 0.f), 0.0808f);
+    awp.record.mode = 1;
+    HudShotGame game = HudJudgeShot(awp, kTick);
+    CHECK(game.hasThreshold);
+    CHECK(game.threshold == GetHudAccuracyThreshold(100.f));
+    awp.record.mode = 0;
+    CHECK(HudJudgeShot(awp, kTick).threshold == GetHudAccuracyThreshold(200.f));
+    awp.hasRecord = false;  // no record: the tick before's
+    CHECK_FALSE(HudJudgeShot(awp, kTick).hasThreshold);
+    awp.hasRecord = true;
+    awp.weapon = nullptr;  // the gun unknown: none
+    CHECK_FALSE(HudJudgeShot(awp, kTick).hasThreshold);
+
+    // A landing tick without Extra, so the record can't judge: 50 u/s is under the unscoped limit (68) and over the
+    // scoped one (34). The record's limit judges it.
+    HudShotTracker tracker;
+    HudRecoveryInput gun;
+    gun.itemDef = 9;
+    gun.isCrouched = 0;
+    gun.heldItemDef = 9;
+    gun.heldModeIndex = 0;
+    float unscoped = GetHudAccuracyThreshold(200.f);
+    HudShotLimit limit = {true, unscoped};
+    for (int tick = 0; tick < 100; tick++) {
+        tracker.Update(tick, 50.f, unscoped, true, 1, 0, limit, false, gun);
+    }
+    HudShotGame speed = Fired(kAwp, 1, 0.f);
+    speed.isJudged = false;
+    speed.hasThreshold = true;
+    speed.threshold = GetHudAccuracyThreshold(100.f);
+    tracker.Update(100, 50.f, unscoped, true, 1, 1, limit, false, gun, &speed);
+    CHECK(tracker.Summary().verdict == HudShotVerdict::Moving);
+    CHECK(tracker.Summary().threshold == GetHudAccuracyThreshold(100.f));
+    // Without the record's limit, the tick before's.
+    speed.hasThreshold = false;
+    tracker.Update(200, 50.f, unscoped, true, 1, 1, limit, false, gun, &speed);
+    CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
+    CHECK(tracker.Summary().threshold == unscoped);
+    // The scope can't be read: the speed rule says unknown, with the record's limit too; a record that judges still
+    // decides.
+    HudShotLimit unknown = {true, unscoped, true};
+    speed.hasThreshold = true;
+    tracker.Update(300, 50.f, unscoped, true, 1, 1, unknown, false, gun, &speed);
+    CHECK(tracker.Summary().verdict == HudShotVerdict::Unknown);
+    CHECK(tracker.Summary().isLimitUnknown);
+    HudShotGame judged = speed;
+    judged.isJudged = true;
+    judged.verdict = HudShotVerdict::Accurate;
+    tracker.Update(400, 50.f, unscoped, true, 1, 1, unknown, false, gun, &judged);
+    CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
+}
+
 TEST_CASE("Rule P: the hit punch's decay, stepped every half tick") {
     // One step from 1 degree: exp(-8/128), less 18/128 along its direction.
     const float one[3] = {1.f, 0.f, 0.f};

@@ -158,9 +158,13 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
     if (shots <= 0 || !shotLimit.hasThreshold) {
         return;
     }
+    // With the game's record, the limit of the mode it fired in (a scope-in on the shot's tick); an unknown scope
+    // stays unknown (finding 49).
+    float shotThreshold =
+        game != nullptr && game->hasThreshold && !shotLimit.isUnknown ? game->threshold : shotLimit.threshold;
     HudShotVerdict verdict =
-        shotLimit.isUnknown ? HudShotVerdict::Unknown : HudShotVerdictFor(speed, shotLimit.threshold, isOnGround);
-    AddShots(tick, speed, shotLimit.threshold, verdict, shots, true, shotLimit.isUnknown, recovery.itemDef,
+        shotLimit.isUnknown ? HudShotVerdict::Unknown : HudShotVerdictFor(speed, shotThreshold, isOnGround);
+    AddShots(tick, speed, shotThreshold, verdict, shots, true, shotLimit.isUnknown, recovery.itemDef,
              recovery.weaponMode, game);
 }
 

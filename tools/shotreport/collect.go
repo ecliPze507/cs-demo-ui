@@ -98,7 +98,6 @@ type pendingFire struct {
 	// The tick before the shot.
 	penaltyBefore    float32
 	hasPenaltyBefore bool
-	maxSpeed         float64
 	scoped           bool
 	modeBefore       int
 	groundBefore     bool
@@ -528,8 +527,8 @@ func (c *collector) receiveFire(m *msg.CMsgTEFireBullets, tick int) {
 	} else {
 		c.data.diag.fireBulletsNoWeapon++
 	}
-	// The limit the shot was fired with is the tick before's (the HUD's rule since finding 17).
-	p.maxSpeed, p.scoped, p.modeBefore = limitOf(w, player, p.weapon)
+	// The tick before's limit: its scope, for the scope flips, and its mode, to count the records whose mode changed.
+	_, p.scoped, p.modeBefore = limitOf(w, player, p.weapon)
 	p.groundBefore, p.crouchedBefore, p.walkingBefore = !player.IsAirborne(), player.IsDucking(), player.IsWalking()
 	p.punchBefore, p.punchBeforeTick, p.hasPunch = hitPunch(p.pawn)
 	c.pendingFires = append(c.pendingFires, p)
@@ -569,7 +568,9 @@ func (c *collector) completeFire(p pendingFire) {
 	// receiveFire took only a shooter with a Steam ID, so the track is there.
 	player := c.trackOf(p.shooter)
 	w, shooter := p.w, p.shooter
-	sh := c.newShot(p.tick, player, shooter, w, p.weapon, p.maxSpeed, p.scoped)
+	// The limit is the record's mode's, the one the game fired in, as in the HUD.
+	maxSpeed, scoped := w.recordLimit(p.record.mode)
+	sh := c.newShot(p.tick, player, shooter, w, p.weapon, maxSpeed, scoped)
 	sh.scopeFlip = shooter.IsScoped() != p.scoped
 	sh.modeIndex = w.inaccuracyMode(p.record.mode)
 	sh.fb, sh.groundBefore, sh.diedThisTick = p.record, p.groundBefore, !shooter.IsAlive()

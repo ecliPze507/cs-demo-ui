@@ -12,9 +12,9 @@
     [ { "Name": "mm2-r10", "Demo": "shadow_1\\MM_2.dem", "Segment": "60555:3", "Seconds": 100 },
       { "Name": "mm1-4x", "Demo": "shadow_1\\MM_1.dem", "Segment": "97562:2", "Seconds": 35,
         "After": "demo_timescale 4", "Dll": "...\\server.dll", "History": "...\\MM_1.hudhist" } ]
-  After, Dll and History are optional (validate.ps1 -AfterSeek, -Dll, -HistoryFile). Each check logs to
-  <OutDir>\<Name>.run.log and its results go to <OutDir>\<Name>; this prints its verdict. -DryRun prints the plan and
-  starts nothing. Keep a batch to about 10 minutes of play.
+  After, Dll, History and HideField are optional (validate.ps1 -AfterSeek, -Dll, -HistoryFile, -HideField). Each
+  check logs to <OutDir>\<Name>.run.log and its results go to <OutDir>\<Name>; this prints its verdict. -DryRun prints
+  the plan and starts nothing. Keep a batch to about 10 minutes of play.
 #>
 param(
     [Parameter(Mandatory)] [string]$Runs,
@@ -45,6 +45,7 @@ $plans = foreach ($r in $list) {
     if ($r.After) { $arguments.AfterSeek = $r.After }
     if ($r.Dll) { $arguments.Dll = (Resolve-Path $r.Dll).Path }
     if ($r.History) { $arguments.HistoryFile = (Resolve-Path $r.History).Path }
+    if ($r.HideField) { $arguments.HideField = $r.HideField }
     [pscustomobject]@{ Name = $r.Name; Seconds = ($seconds + $launchSeconds) * $segments.Count; Arguments = $arguments }
 }
 "test copy: $($copy.Root)"

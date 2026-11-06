@@ -5,6 +5,7 @@
 
 #include "hud_recovery.h"
 #include "hud_ticks.h"
+#include "hud_weapon.h"
 
 int HudGameModeIndex(const HudWeaponSpeed* weapon, int modeIndex) {
     if (weapon != nullptr && weapon->itemDefinitionIndex == kHudEliteItemDefinitionIndex) {
@@ -106,6 +107,8 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
         game.hasBase = true;
         game.base = weapon->inaccuracy.stand[k];
         game.fire = weapon->inaccuracy.fire[k];
+        game.hasThreshold = facts.hasRecord && HudWeaponShowsThreshold(weapon->category);
+        game.threshold = GetHudAccuracyThreshold(GetHudWeaponMaxSpeed(*weapon, k));
     }
     // Without a record (or when only the speed rule can tell), the penalty the shot used is the tick before's.
     game.hasPenalty = facts.hasPenaltyBefore;

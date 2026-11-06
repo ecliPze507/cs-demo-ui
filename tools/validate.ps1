@@ -31,6 +31,9 @@ param(
     [string]$Reference = '',
     # Reads every ground state as unknown (testbench.ps1 -ForceGroundUnknown, measurement spec G5).
     [switch]$ForceGroundUnknown,
+    # Fields the schema lookup misses on purpose (testbench.ps1 -HideField), e.g.
+    # 'CCSPlayerPawn::m_bIsScoped,m_weaponMode'.
+    [string]$HideField = '',
     # Passed to testbench.ps1: another plugin build (e.g. the last release's, to tell a new mismatch from an old one),
     # the history file the plugin reads, as the launcher gives it (tools/history; docs/history.md), and the test copy.
     [string]$Dll = '',
@@ -81,7 +84,7 @@ foreach ($segment in $Segments) {
     # didn't hook or the demo didn't play.
     & (Join-Path $PSScriptRoot 'testbench.ps1') -Flavour hud -Runs 1 -Csv -PlaySeconds $PlaySeconds -Exec $commands `
         -GameArgs $GameArgs -Demo $playDemo -ForceGroundUnknown:$ForceGroundUnknown -Dll $Dll -HistoryFile $HistoryFile `
-        -GameRoot $GameRoot -LogName $label
+        -HideField $HideField -GameRoot $GameRoot -LogName $label
     if ($LASTEXITCODE) { throw "segment ${segment}: the plugin didn't hook or the demo didn't play" }
 
     if (-not (Test-Path "$label.csv")) { throw "No HUD log for segment $segment" }

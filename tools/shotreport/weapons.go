@@ -134,6 +134,15 @@ func (w *weaponSpeed) inaccuracyMode(mode int) int {
 	return clampMode(mode)
 }
 
+// recordLimit is the max speed in the mode a FireBullets record says the shot was fired in (inaccuracyMode's row),
+// and whether it's the scoped speed: the shot's limit, a scope-in on the shot's tick too (finding 49).
+func (w *weaponSpeed) recordLimit(mode int) (speed float64, scoped bool) {
+	if w.inaccuracyMode(mode) == 1 {
+		return w.maxSpeedScoped, w.hasScopedSpeed()
+	}
+	return w.maxSpeedUnscoped, false
+}
+
 // modeIndex is the inaccuracy row of limitMode's mode.
 func (w *weaponSpeed) modeIndex(hasWeaponMode bool, weaponMode int, isScoped bool) int {
 	return w.inaccuracyMode(w.limitMode(hasWeaponMode, weaponMode, isScoped))

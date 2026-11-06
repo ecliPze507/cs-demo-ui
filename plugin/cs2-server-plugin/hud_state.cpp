@@ -954,7 +954,8 @@ static void PublishPanel(int tick) {
         HudShotRow row;
         row.shots = shots;
         row.speed = snapshot.velocity.speed;
-        row.threshold = snapshot.shotLimit.threshold;
+        row.threshold =
+            game.hasThreshold && !snapshot.shotLimit.isUnknown ? game.threshold : snapshot.shotLimit.threshold;
         row.isOnGround = snapshot.isOnGround;
         row.source = "watched";
         row.lastShotTime = shotTime;
@@ -1422,6 +1423,9 @@ static void CountOtherPlayersShots(uint8_t* entitySystem, int newestOtherTick) {
         if (!limit.showsThreshold) {
             continue;
         }
+        bool isLimitUnknown =
+            fired.weapon != NULL &&
+            HudIsLimitUnknown(HudReadFieldStatus(), fired.weapon->maxSpeedScoped != fired.weapon->maxSpeedUnscoped);
         float speed = -1.f;
         if (reading.hasServerVelocity && isNetworkedVelocityTrusted) {
             speed = HudHorizontalSpeed(reading.serverVelocity[0], reading.serverVelocity[1]);
@@ -1498,6 +1502,16 @@ static void CountOtherPlayersShots(uint8_t* entitySystem, int newestOtherTick) {
                                  controller.steamId, controller.entityIndex, &factsSource);
             }
             pending.row.facts = HudFactsSourceName(factsSource);
+            // With the record, the limit of the mode it fired in, for a shot judged by this reading (one judged from
+            // the readings around it keeps theirs); a scoped gun whose scope can't be read has none, as for the
+            // spectated player (finding 49).
+            bool isThisReading = ticksBefore < 0 && shotIndex + 1 == placed.size();
+            if (isLimitUnknown) {
+                pending.verdict = HudShotVerdict::Unknown;
+            } else if (game.hasThreshold && isThisReading && speed >= 0.f) {
+                pending.verdict = HudShotVerdictFor(speed, game.threshold, reading.isOnGround);
+                pending.row.threshold = game.threshold;
+            }
             HudJudgedShot judged =
                 HudJudgeBurstShot(clock, clockTick, pending.verdict, fired.weapon, HudFireMode(fired.weaponMode),
                                   shot.shots, tickInterval, &game, &pending.start);
@@ -1605,8 +1619,11 @@ static void RecordOnlyShots(uint8_t* entitySystem, int newestTick, bool isSkippi
         int shotTick = live.shotTick;
         float speed = judgement.speed;
         float threshold = GetHudAccuracyThreshold(GetHudWeaponMaxSpeed(*weapon, game.modeIndex));
-        HudShotVerdict bySpeed =
-            speed >= 0.f ? HudShotVerdictFor(speed, threshold, judgement.isOnGround) : HudShotVerdict::Unknown;
+        bool isLimitUnknown =
+            HudIsLimitUnknown(HudReadFieldStatus(), weapon->maxSpeedScoped != weapon->maxSpeedUnscoped);
+        HudShotVerdict bySpeed = speed >= 0.f && !isLimitUnknown
+                                     ? HudShotVerdictFor(speed, threshold, judgement.isOnGround)
+                                     : HudShotVerdict::Unknown;
         HudShotVerdict verdict = HudRecordVerdict(&game, bySpeed);
         int weaponMode = HudFireMode(record.mode);
         bool isSpectated = pawnIndex == snapshot.pawnIndex;

@@ -663,7 +663,9 @@ class GameRules:
         previous = None
         for shot in shots:
             weapon = self.weapons.get(shot.item_def)
-            k = mode_index(weapon, shot.item_def, shot.weapon_mode_before, shot.scoped_before)
+            # The record's mode, the one the game fired in (a scope-in on the shot's tick), as in the HUD and the
+            # report: for Rule V and for the speed rule's limit (finding 49).
+            k = record_mode_index(shot.item_def, shot.fb_mode)
             # The shot before counts for Rule F only with the same gun and in the same life, as the HUD's burst clock:
             # a death or a new pawn resets it.
             same = clock.has_shot and weapon is not None and same_gun(clock.weapon, weapon)
@@ -694,7 +696,8 @@ class GameRules:
                 verdicts = {term}
             else:
                 # The speed rule; a dead shooter's speed and ground are the tick before's.
-                verdicts = reference_verdicts(self.reference, steamid, shot.tick - shot.died, self.limits) or \
+                limit = ACCURACY_FRACTION * weapon["max_speed"][k] if weapon is not None else None
+                verdicts = reference_verdicts(self.reference, steamid, shot.tick - shot.died, self.limits, limit) or \
                     {"accurate", "borderline", "moving", "in_air"}
             term_verdicts = set(verdicts)
             fresh = None
@@ -872,10 +875,12 @@ def reference_shot_limit(reference, steamid, tick, limits):
     return reference_limit(reference.get(steamid, tick - 1), limits)
 
 
-def reference_shot_verdict(reference, steamid, tick, limits):
-    """The reference's verdict for a shot on this server tick, None when it can't tell."""
+def reference_shot_verdict(reference, steamid, tick, limits, limit=None):
+    """The reference's verdict for a shot on this server tick, None when it can't tell. limit: the shot's own (its
+    record's mode's), else the tick before's."""
     ref = reference.get(steamid, tick)
-    limit = reference_shot_limit(reference, steamid, tick, limits)
+    if limit is None:
+        limit = reference_shot_limit(reference, steamid, tick, limits)
     if ref is None or ref.airborne is None or limit is None:
         return None
     return reference_verdict(ref, limit)
@@ -1539,10 +1544,11 @@ def find_demo_offset(shot_rows, shots, fallback):
     return max(differences, key=lambda d: (differences[d], d == fallback))
 
 
-def reference_verdicts(reference, steamid, tick, limits):
+def reference_verdicts(reference, steamid, tick, limits, limit=None):
     """The verdicts the reference allows for a shot on this server tick: the set over JITTER ticks either side, so a
-    shot next to a change may read either way. None when it can't tell (no row, no measured limit)."""
-    verdicts = {reference_shot_verdict(reference, steamid, tick + d, limits) for d in range(-JITTER, JITTER + 1)}
+    shot next to a change may read either way. None when it can't tell (no row, no measured limit). limit: as for
+    reference_shot_verdict."""
+    verdicts = {reference_shot_verdict(reference, steamid, tick + d, limits, limit) for d in range(-JITTER, JITTER + 1)}
     return None if None in verdicts else verdicts
 
 

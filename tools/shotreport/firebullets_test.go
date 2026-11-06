@@ -219,6 +219,19 @@ func TestModeIndexAndElite(t *testing.T) {
 	if awp.baseInaccuracy(false, 1) != float64(float32(0.002)) || awp.baseInaccuracy(true, 0) != float64(float32(0.0606)) {
 		t.Error("AWP bases")
 	}
+	// The limit is the record's mode's: MM_1 73345, an AWP scoped in on the shot tick, the tick before unscoped.
+	if speed, scoped := awp.recordLimit(1); speed != 100 || !scoped {
+		t.Errorf("AWP fired scoped: %v %v", speed, scoped)
+	}
+	if speed, scoped := awp.recordLimit(0); speed != 200 || scoped {
+		t.Errorf("AWP fired unscoped: %v %v", speed, scoped)
+	}
+	if speed, scoped := findWeapon(7).recordLimit(1); speed != 215 || scoped {
+		t.Errorf("an AK-47's mode 1 has no scoped speed: %v %v", speed, scoped)
+	}
+	if speed, _ := elite.recordLimit(1); speed != elite.maxSpeedUnscoped {
+		t.Errorf("Dual Berettas' right hand: %v", speed)
+	}
 }
 
 // freshTrack is an AK-47 player's ticks: on the ground, standing, holding the AK in mode 0, but for the changes given.

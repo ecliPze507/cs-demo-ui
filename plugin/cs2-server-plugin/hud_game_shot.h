@@ -139,7 +139,11 @@ struct HudShotGame {
     bool hasBase = false;
     float base = 0.f;
     float fire = 0.f;
-    int modeIndex = 0;      // k as the rules took it
+    int modeIndex = 0;  // k as the rules took it
+    // With a record and the gun known: the accuracy threshold of the record's mode, the one the game fired in. The
+    // speed rule takes it when the record can't decide (finding 49); else the tick before's.
+    bool hasThreshold = false;
+    float threshold = 0.f;
     bool hasPunch = false;  // Rule P could be worked out (a record and the punch fields)
     float punchDegrees = 0.f;
     float coneDegrees = 0.f;
