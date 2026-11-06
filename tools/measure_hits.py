@@ -36,8 +36,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import compare_reference as cr  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-HIT_MIN_DROP = 0.001  # kHudHitMinDrop
-CAUSE_TICKS = 3       # a drop's player_hurt is at most this many ticks before it
 CAP_SLACK = 0.05      # u/s, the networked speed's precision (finding 32)
 MAX_CAP_OVER_SHARE = 1e-4  # of ground ticks over modifier x max speed: a hit within a tick, see main()
 NOT_GUNS = {"hegrenade", "inferno", "molotov", "incgrenade", "decoy", "flashbang", "smokegrenade", "planted_c4",
@@ -135,7 +133,7 @@ def measure(job):
             if modifier is not None and modifier < 1:
                 modifier_at[steamid][tick] = modifier
             is_drop = (p is not None and p[0] == tick - 1 and alive and p[1] and modifier is not None
-                       and p[2] is not None and modifier < p[2] - HIT_MIN_DROP)
+                       and p[2] is not None and modifier < p[2] - cr.HIT_MIN_DROP)
             if is_drop:
                 hits[steamid].add(tick)
                 hit_rows.append((steamid, tick, p[3], speed, p[2], modifier))
@@ -171,7 +169,7 @@ def measure(job):
     caused_by = Counter()
     for steamid, ticks in hits.items():
         for tick in ticks:
-            before = [h for h in hurts[steamid] if tick - CAUSE_TICKS <= h[0] <= tick]
+            before = [h for h in hurts[steamid] if tick - cr.HIT_CAUSE_TICKS <= h[0] <= tick]
             if before:
                 h = max(before)
                 lag[tick - h[0]] += 1
@@ -186,13 +184,13 @@ def measure(job):
             if health == 0:
                 no_drop[(hurt_kind(weapon), "fatal")] += 1
                 continue
-            dropped = any(tick <= t <= tick + CAUSE_TICKS for t in hits[steamid])
+            dropped = any(tick <= t <= tick + cr.HIT_CAUSE_TICKS for t in hits[steamid])
             if dropped:
                 no_drop[(hurt_kind(weapon), "drop")] += 1
                 continue
-            died = any(alive_at[steamid].get(tick + k) is False for k in range(1, CAUSE_TICKS + 1))
+            died = any(alive_at[steamid].get(tick + k) is False for k in range(1, cr.HIT_CAUSE_TICKS + 1))
             slowed = tick in modifier_at[steamid]
-            reason = "died within 3 ticks" if died else "already slowed" if slowed else "no drop"
+            reason = f"died within {cr.HIT_CAUSE_TICKS} ticks" if died else "already slowed" if slowed else "no drop"
             no_drop[(hurt_kind(weapon), reason)] += 1
 
     # 4. Accurate first shots
@@ -289,8 +287,8 @@ def main():
 
     print(f"{len(results)} demos, {sum(1 for r in results if not r['networked_velocity'])} of them without networked "
           f"velocity (left out of 2 and 4)")
-    print(f"1. drops of the velocity modifier: {total['drops']}, with a player_hurt 0-{CAUSE_TICKS} ticks before: "
-          f"{total['drops_with_hurt']}, without: {total['drops_without_hurt']}")
+    print(f"1. drops of the velocity modifier: {total['drops']}, with a player_hurt 0-{cr.HIT_CAUSE_TICKS} ticks "
+          f"before: {total['drops_with_hurt']}, without: {total['drops_without_hurt']}")
     print(f"   ticks from the player_hurt to the drop: {dict(sorted(lag.items()))}")
     print(f"   what hurt: {dict(causes.most_common())}")
     print(f"2. ground ticks with the modifier below 1: {total['cap ticks']}, speed at or under modifier x max speed: "
