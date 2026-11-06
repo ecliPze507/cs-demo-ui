@@ -40,6 +40,8 @@ measures ships with proof: a numbered finding in `docs/validation.md` with its n
 ## CS2 behaviour that cost time
 
 - CS2 calls a convar's change callback with its default at registration, so a default can't signal a user choice.
+- A change callback gets CS2's own reference to the convar, not our CConVar object: give each convar its own callback
+  rather than comparing addresses. Settings code needs an in-game check; unit tests and golden don't reach it.
 - Persistent convars given as launch options (`+fps_max 40`) get saved into the Steam account's shared vcfg.
 - The visible toolbar is CS2's; the plugin's own shows only after `csdm_ui`. CS2's play button is
   SetDemoTimeScale(1) + SetPaused(false).
