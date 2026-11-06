@@ -170,7 +170,7 @@ inline bool HudIsTaggedStop(const HudShotSummary& shot) {
 inline bool HudIsTimingBefore(HudShotVerdict verdict) {
     return verdict == HudShotVerdict::Accurate || verdict == HudShotVerdict::Recovering;
 }
-// The ticks a shot's timing counts: ticksAccurateBefore, freshTicks or ticksUntilAccurate, by its verdict.
+// The ticks a shot's timing counts.
 inline int HudTimingTicks(const HudShotSummary& shot) {
     return shot.verdict == HudShotVerdict::Accurate     ? shot.ticksAccurateBefore
            : shot.verdict == HudShotVerdict::Recovering ? shot.freshTicks
@@ -201,6 +201,9 @@ struct HudShotLimit {
 // a tick.
 int HudShotTickFromTime(float lastShotTime, float tickInterval, int tickWithout = -1);
 
+// Ticks in a uint64_t, bit i for one tick: an update's fire bits, and the movement keys between two readings.
+constexpr int kHudTickBits = 64;
+
 // Several shots in one network update (fast playback): the weapon keeps only the newest one's time, and the earlier
 // ones went on its tick (2 in 1,100 shots at 4x, a tick or more early or late, 4 Nov 2026). Each earlier one is placed
 // from the weapon's fire interval (cycle: its next attack time minus its last shot time, exact for every gun on MM_1,
@@ -209,9 +212,6 @@ int HudShotTickFromTime(float lastShotTime, float tickInterval, int tickWithout 
 // exact. Fire held from the earliest tick on, through the newest shot's, is a spray too: an automatic gun fires the
 // moment it can, so the shots are a cycle apart (a semi-automatic one can't fire twice with the key held). Else a
 // press of the fire key on just one of the ticks it can be on is the shot.
-// Ticks in a uint64_t, bit i for one tick: an update's fire bits, and the movement keys between two readings.
-constexpr int kHudTickBits = 64;
-
 struct HudShotUpdate {
     int shots = 0;
     float newestTime = 0.f;     // the weapon's last shot time

@@ -43,6 +43,21 @@ void Stance(HudRecoveryClock& clock, int from, int to, int isCrouched) {
 
 }  // namespace
 
+TEST_CASE("A tick's shots: the gun of the tick before, this tick's stance and held weapon") {
+    HudRecoveryInput before = {7, 0, 0, 7, 0};
+    HudRecoveryInput tick = {9, 1, 1, 9, 1};
+    HudRecoveryInput shot = HudShotRecovery(&before, tick);
+    CHECK(shot.itemDef == 7);
+    CHECK(shot.weaponMode == 0);
+    CHECK(shot.isCrouched == 1);
+    CHECK(shot.heldItemDef == 9);
+    CHECK(shot.heldModeIndex == 1);
+    // No gun before, or no tick before: this tick's.
+    HudRecoveryInput none;
+    CHECK(HudShotRecovery(&none, tick).itemDef == 9);
+    CHECK(HudShotRecovery(nullptr, tick).itemDef == 9);
+}
+
 TEST_CASE("Recovery time: standing, crouched, and the final one late in a spray") {
     CHECK(HudRecoveryTimeFor(kAk.recovery, false, 0) == doctest::Approx(0.368f));
     CHECK(HudRecoveryTimeFor(kAk.recovery, false, 2) == doctest::Approx(0.368f));  // the transition's start bullet

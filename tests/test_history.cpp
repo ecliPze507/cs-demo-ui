@@ -333,6 +333,7 @@ TEST_CASE("history file: refuses what isn't a whole file of this version") {
 
     CHECK_FALSE(file.Open(TestTempPath("hud_test_none.hudhist").c_str(), &error));
     CHECK(error == HudHistoryFile::kNotOpened);
+    CHECK(std::string(HudHistoryFile::kNotOpened) == "can't be opened");  // --sheet prints it
     CHECK_FALSE(file.IsOpen());
     for (const char* name : {"hud_test_cut.hudhist", "hud_test_magic.hudhist", "hud_test_version.hudhist"}) {
         std::remove(TestTempPath(name).c_str());

@@ -455,3 +455,12 @@ TEST_CASE("kill sheet file: where the demo's folder can't be written, in the fal
           L"C:\\Users\\a\\AppData\\Local\\cs-demo-ui\\sheets");
     CHECK(KillSheetFallbackFolder(L"").empty());
 }
+
+TEST_CASE("the data folder: LOCALAPPDATA's cs-demo-ui, none without it") {
+    std::wstring before = GetEnv(L"LOCALAPPDATA");
+    SetEnvironmentVariableW(L"LOCALAPPDATA", L"C:\\Users\\a\\AppData\\Local");
+    CHECK(HudDataFolder() == L"C:\\Users\\a\\AppData\\Local\\cs-demo-ui");
+    SetEnvironmentVariableW(L"LOCALAPPDATA", nullptr);
+    CHECK(HudDataFolder().empty());
+    SetEnvironmentVariableW(L"LOCALAPPDATA", before.empty() ? nullptr : before.c_str());
+}

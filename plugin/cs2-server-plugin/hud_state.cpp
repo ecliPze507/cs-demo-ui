@@ -632,8 +632,7 @@ static void RestoreGraph(int tick) {
 static void UpdateHistoryFile(int tick) {
     if (!hasReadHistoryFilePath) {
         hasReadHistoryFilePath = true;
-        const wchar_t* path = _wgetenv(Widen(kHudEnvHistoryFile).c_str());
-        historyFilePath = path != NULL ? path : L"";
+        historyFilePath = GetEnv(Widen(kHudEnvHistoryFile).c_str());
         if (!historyFilePath.empty()) {
             Log("HUD: history file expected at %s", Narrow(historyFilePath).c_str());
         }
@@ -1852,9 +1851,11 @@ static void UpdateHud() {
                       snapshot.isValid && shownTick != -1 && !snapshot.isPaused, shownTick - tick);
     // Ticks skipped: the shot row's timings around them aren't known to the tick (HudShotTracker::MarkGap). Judged on
     // the tick on screen: with TrueView the network readings jump ahead by 2 or 3 ticks all the time, and every
-    // burst's timing was dropped (FURIA vs NaVi, 4 Nov 2026).
+    // burst's timing was dropped (FURIA vs NaVi, 4 Nov 2026). A jump further than kMaxGapTicks was a seek.
+    constexpr int kMaxGapTicks = 64;
     if (snapshot.isValid && shownTick != -1) {
-        if (lastGapShownTick != -1 && shownTick - lastGapShownTick > 1 && shownTick - lastGapShownTick <= 64) {
+        if (lastGapShownTick != -1 && shownTick - lastGapShownTick > 1 &&
+            shownTick - lastGapShownTick <= kMaxGapTicks) {
             pendingSpectatedGap = true;
         }
         lastGapShownTick = shownTick;

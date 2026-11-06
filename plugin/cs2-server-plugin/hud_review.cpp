@@ -208,8 +208,7 @@ static HudKillSheetState killSheetState = HudKillSheetState::Ready;
 static void UpdateKillSheet(bool isIndexed, HudPanelFrame& panel) {
     if (!hasReadKillSheetPath) {
         hasReadKillSheetPath = true;
-        const wchar_t* path = _wgetenv(Widen(kHudEnvKillSheet).c_str());
-        killSheetPath = path != nullptr ? path : L"";
+        killSheetPath = GetEnv(Widen(kHudEnvKillSheet).c_str());
         killSheetFallback = KillSheetFallbackFolder(HudDataFolder());
         if (killSheetPath.empty()) {
             Log("HUD: no kill sheet path from the launcher: the menu can't write one");

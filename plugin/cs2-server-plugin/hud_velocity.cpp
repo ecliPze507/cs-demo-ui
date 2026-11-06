@@ -130,7 +130,7 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
                 float seconds = (input.tick - oldest.tick) * tickInterval_;
                 float dx = input.x - oldest.x;
                 float dy = input.y - oldest.y;
-                deltaSpeed_ = std::sqrt(dx * dx + dy * dy) / seconds;
+                deltaSpeed_ = HudHorizontalSpeed(dx, dy) / seconds;
                 hasNewDelta = true;
             }
         } else if (input.tick - newest.tick > kHudStationaryTicks) {
