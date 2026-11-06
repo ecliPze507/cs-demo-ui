@@ -9,8 +9,8 @@ import (
 )
 
 // The history file (.hudhist) the plugin reads to draw the graph after a seek: every player's state on every demo
-// tick, laid out so one player's stretch of ticks is one read. hud_history_file.h in the plugin reads the same layout;
-// keep the two in sync. All numbers little-endian.
+// tick, laid out so one player's stretch of ticks is one read. hud_history_file.h in the plugin reads it; the plugin's
+// tests read tests/fixtures/history.hudhist, which TestFixture writes. All numbers little-endian.
 //
 //	header   headerSize bytes (see writeFile)
 //	players  playerCount entries of playerEntrySize bytes: Steam ID, controller entity index, name

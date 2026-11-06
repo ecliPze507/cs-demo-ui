@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "history_test_file.h"
 #include "hud_fire_bullets.h"
 #include "hud_game_shot.h"
 #include "hud_history_file.h"
@@ -969,91 +970,6 @@ TEST_CASE("Tally: a recovering first shot counts, and not as accurate") {
 
 namespace {
 
-// A version 5 history file, in the layout tools/history/format.go writes: header, players, records, shot table.
-struct FilePlayer {
-    uint64_t steamId;
-    uint32_t controllerIndex;
-    std::vector<HudFileRecord> records;
-};
-
-struct FileShot {
-    uint32_t player;
-    int32_t tick;
-    uint16_t itemDef;
-    uint16_t flags;
-    float values[17];  // inaccuracy, spread, recoil, move, air, before, after, punch before x3, since, after x3, since,
-                       // aim pitch, aim yaw (offsets 12 to 76)
-};
-
-void Put(std::vector<uint8_t>& out, size_t at, const void* value, size_t size) { memcpy(out.data() + at, value, size); }
-
-uint8_t Tri(int value) { return value < 0 ? 0 : value > 0 ? 2 : 1; }
-
-std::vector<uint8_t> FileV5(int firstTick, int tickCount, const std::vector<FilePlayer>& players,
-                            const std::vector<FileShot>& shots, uint32_t version = 5, bool hasTable = true) {
-    size_t records = 96 + players.size() * 64;
-    size_t table = records + players.size() * (size_t)tickCount * 24;
-    std::vector<uint8_t> out(table + shots.size() * 80);
-    memcpy(out.data(), "HUDHIST\0", 8);
-    uint32_t u = version;
-    Put(out, 8, &u, 4);
-    u = 96;
-    Put(out, 12, &u, 4);
-    u = 64;
-    Put(out, 16, &u, 4);
-    u = 24;
-    Put(out, 20, &u, 4);
-    u = (uint32_t)players.size();
-    Put(out, 24, &u, 4);
-    Put(out, 28, &firstTick, 4);
-    Put(out, 32, &tickCount, 4);
-    float interval = kTick;
-    Put(out, 36, &interval, 4);
-    u = hasTable ? kHudHistoryShotTable : 0;
-    Put(out, 48, &u, 4);
-    u = (uint32_t)shots.size();
-    Put(out, 88, &u, 4);
-    u = 80;
-    Put(out, 92, &u, 4);
-    for (size_t p = 0; p < players.size(); p++) {
-        Put(out, 96 + p * 64, &players[p].steamId, 8);
-        Put(out, 96 + p * 64 + 8, &players[p].controllerIndex, 4);
-        for (int t = 0; t < tickCount; t++) {
-            const HudFileRecord& r = players[p].records[(size_t)t];
-            size_t at = records + (p * (size_t)tickCount + (size_t)t) * 24;
-            Put(out, at, &r.vx, 4);
-            Put(out, at + 4, &r.vy, 4);
-            Put(out, at + 8, &r.buttons, 8);
-            Put(out, at + 16, &r.itemDef, 2);
-            Put(out, at + 18, &r.pawnIndex, 2);
-            out[at + 20] = (uint8_t)((r.isPresent ? 1 : 0) | (r.isAlive ? 2 : 0) | (r.hasVelocity ? 4 : 0) |
-                                     (r.hasButtons ? 8 : 0) | (r.isInMatch ? 64 : 0));
-            out[at + 21] =
-                (uint8_t)(Tri(r.isOnGround) | Tri(r.isScoped) << 2 | Tri(r.weaponMode) << 4 | Tri(r.isCrouched) << 6);
-            out[at + 22] = (uint8_t)r.shots;
-        }
-    }
-    for (size_t i = 0; i < shots.size(); i++) {
-        size_t at = table + i * 80;
-        Put(out, at, &shots[i].player, 4);
-        Put(out, at + 4, &shots[i].tick, 4);
-        Put(out, at + 8, &shots[i].itemDef, 2);
-        Put(out, at + 10, &shots[i].flags, 2);
-        Put(out, at + 12, shots[i].values, sizeof(shots[i].values));
-    }
-    return out;
-}
-
-std::string WriteTemp(const char* name, const std::vector<uint8_t>& bytes) {
-    const char* dir = getenv("TEMP");
-    std::string path = std::string(dir != nullptr ? dir : ".") + "/" + name;
-    FILE* file = fopen(path.c_str(), "wb");
-    REQUIRE(file != nullptr);
-    REQUIRE(fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size());
-    fclose(file);
-    return path;
-}
-
 HudFileRecord Ak(float speed, int ground = 1, int shots = 0, uint16_t pawn = 104) {
     HudFileRecord r;
     r.isPresent = true;
@@ -1071,8 +987,8 @@ HudFileRecord Ak(float speed, int ground = 1, int shots = 0, uint16_t pawn = 104
     return r;
 }
 
-FileShot Shot(uint32_t player, int tick, float inaccuracy, float before, float after, uint16_t flags = 0) {
-    FileShot s = {player, tick, 7, flags, {}};
+TestShot Shot(uint32_t player, int tick, float inaccuracy, float before, float after, uint16_t flags = 0) {
+    TestShot s = {player, tick, 7, flags, {}};
     float nan = std::nanf("");
     for (float& v : s.values) {
         v = nan;
@@ -1089,12 +1005,12 @@ FileShot Shot(uint32_t player, int tick, float inaccuracy, float before, float a
 
 TEST_CASE("History file v5: the shot table read whole; versions before it and files without it still read") {
     const float nan = std::nanf("");
-    std::vector<FilePlayer> players = {{76561197960690195ULL, 3, {}}, {0, 7, {}}};
+    std::vector<TestPlayer> players = {{76561197960690195ULL, 3, "", {}}, {0, 7, "", {}}};
     for (int t = 0; t < 40; t++) {
         players[0].records.push_back(Ak(0.f, 1, t == 10 ? 1 : 0));
         players[1].records.push_back(Ak(0.f, 1, t == 10 || t == 20 ? 1 : 0, 200));
     }
-    std::vector<FileShot> shots = {Shot(0, 1010, 0.00641f, 0.00641f, 0.01421f, 4), Shot(1, 1010, 0.2f, 0.1f, nan, 1),
+    std::vector<TestShot> shots = {Shot(0, 1010, 0.00641f, 0.00641f, 0.01421f, 4), Shot(1, 1010, 0.2f, 0.1f, nan, 1),
                                    Shot(1, 1020, 0.05f, 0.05f, 0.06f, 2)};
     // A hit punch on the tick before, its base 0.42 ticks before the attack, and the same on the shot tick.
     const float punch[4] = {-3.5f, 0.f, 0.f, 0.42f};
@@ -1105,7 +1021,7 @@ TEST_CASE("History file v5: the shot table read whole; versions before it and fi
     shots[1].values[2] = 1.5f;  // the weapon's recoil index on the tick before
     shots[1].values[3] = 0.1f;  // Extra
     shots[1].values[4] = 0.f;
-    std::string path = WriteTemp("hud_test_v5.hudhist", FileV5(1000, 40, players, shots));
+    std::string path = WriteTestFile("hud_test_v5.hudhist", TestFileBytes(1000, 40, players, shots, {}, 5));
     HudHistoryFile file;
     std::string error;
     REQUIRE(file.Open(path.c_str(), &error));
@@ -1143,22 +1059,22 @@ TEST_CASE("History file v5: the shot table read whole; versions before it and fi
     file.Close();
 
     // Cut short in the table: refused, like a file cut short in its records.
-    std::vector<uint8_t> bytes = FileV5(1000, 40, players, shots);
+    std::vector<uint8_t> bytes = TestFileBytes(1000, 40, players, shots, {}, 5);
     bytes.resize(bytes.size() - 1);
-    path = WriteTemp("hud_test_v5_cut.hudhist", bytes);
+    path = WriteTestFile("hud_test_v5_cut.hudhist", bytes);
     CHECK_FALSE(file.Open(path.c_str(), &error));
     CHECK(error == "cut short in its shot table");
     // A shot outside the file's ticks or players: refused.
-    std::vector<FileShot> outside = shots;
+    std::vector<TestShot> outside = shots;
     outside[2].tick = 2000;
-    path = WriteTemp("hud_test_v5_out.hudhist", FileV5(1000, 40, players, outside));
+    path = WriteTestFile("hud_test_v5_out.hudhist", TestFileBytes(1000, 40, players, outside, {}, 5));
     CHECK_FALSE(file.Open(path.c_str(), &error));
     CHECK(error == "shot table out of range");
     // Version 5 without the table's flag (a demo without records): no table. Version 4: none either.
-    path = WriteTemp("hud_test_v5_none.hudhist", FileV5(1000, 40, players, {}, 5, false));
+    path = WriteTestFile("hud_test_v5_none.hudhist", TestFileBytes(1000, 40, players, {}, {}, 5));
     REQUIRE(file.Open(path.c_str(), &error));
     CHECK_FALSE(file.HasShotTable());
-    path = WriteTemp("hud_test_v4.hudhist", FileV5(1000, 40, players, {}, 4, false));
+    path = WriteTestFile("hud_test_v4.hudhist", TestFileBytes(1000, 40, players, {}, {}, 4));
     REQUIRE(file.Open(path.c_str(), &error));
     CHECK(file.Version() == 4u);
     CHECK_FALSE(file.HasShotTable());
@@ -1228,8 +1144,8 @@ TEST_CASE("Shot index and restore with the shot table: the game's verdicts, RECO
     // the limit, which the record calls accurate. A shot on 1400 on the tick the shooter died, accurate by its record.
     const float nan = std::nanf("");
     float threshold = GetHudAccuracyThreshold(215.f);
-    std::vector<FilePlayer> players = {{76561197960690195ULL, 3, {}}};
-    std::vector<FileShot> shots;
+    std::vector<TestPlayer> players = {{76561197960690195ULL, 3, "", {}}};
+    std::vector<TestShot> shots;
     const int first = 1000;
     for (int t = first; t < first + 500; t++) {
         HudFileRecord r = Ak(t < 1050 ? 240.f : t >= 1150 && t <= 1200 ? threshold : 0.f, t < 1050 ? 0 : 1);
@@ -1248,9 +1164,9 @@ TEST_CASE("Shot index and restore with the shot table: the game's verdicts, RECO
     }
     shots.push_back(Shot(0, 1060, 0.10641f, 0.10641f, 0.11421f));
     shots.push_back(Shot(0, 1200, 0.00481f, 0.00481f, 0.01261f));
-    FileShot dying = Shot(0, 1400, 0.00641f, 0.00641f, nan, 2);
+    TestShot dying = Shot(0, 1400, 0.00641f, 0.00641f, nan, 2);
     shots.push_back(dying);
-    std::string path = WriteTemp("hud_test_v5_index.hudhist", FileV5(first, 500, players, shots));
+    std::string path = WriteTestFile("hud_test_v5_index.hudhist", TestFileBytes(first, 500, players, shots, {}, 5));
     HudHistoryFile file;
     std::string error;
     REQUIRE(file.Open(path.c_str(), &error));
@@ -1289,7 +1205,7 @@ TEST_CASE("Shot index and restore with the shot table: the game's verdicts, RECO
 
     // The same file as version 4 (no table): the speed rule, no RECOVERING, AT LIMIT for the crouch-walking shot, and
     // no death-tick shot.
-    path = WriteTemp("hud_test_v4_index.hudhist", FileV5(first, 500, players, {}, 4, false));
+    path = WriteTestFile("hud_test_v4_index.hudhist", TestFileBytes(first, 500, players, {}, {}, 4));
     REQUIRE(file.Open(path.c_str(), &error));
     REQUIRE(HudIndexBursts(file, 0, &bursts));
     REQUIRE(bursts.size() == 2);
@@ -1522,7 +1438,7 @@ TEST_CASE("Live shot facts: the history file's entry first, its punch times writ
 
     // With the history file lined up: its entry, the shot's punch 3.4725 ticks after its base on both ticks.
     const float nan = std::nanf("");
-    std::vector<FilePlayer> players = {{76561197991272318ULL, 5, {}}};
+    std::vector<TestPlayer> players = {{76561197991272318ULL, 5, "", {}}};
     for (int t = 6000; t < 6100; t++) {
         HudFileRecord r = Ak(0.f, 1, t == 6047 ? 1 : 0, 189);
         r.itemDef = 61;
@@ -1530,12 +1446,12 @@ TEST_CASE("Live shot facts: the history file's entry first, its punch times writ
         r.isCrouched = 1;
         players[0].records.push_back(r);
     }
-    FileShot entry = {0, 6047, 61, 4, {}};  // flag bit 2: the record's mode is 1
+    TestShot entry = {0, 6047, 61, 4, {}};  // flag bit 2: the record's mode is 1
     const float values[17] = {
         0.00530795194f, 0.0015f,     0.180772483f, nan, nan,  0.00530795194f, 0.0510767028f, -36.f, 0.f,
         27.f,           3.47249496f, -36.f,        0.f, 27.f, 3.47249496f,    nan,           nan};
     memcpy(entry.values, values, sizeof(values));
-    std::string path = WriteTemp("hud_test_live_file.hudhist", FileV5(6000, 100, players, {entry}));
+    std::string path = WriteTestFile("hud_test_live_file.hudhist", TestFileBytes(6000, 100, players, {entry}, {}, 5));
     HudHistoryFile file;
     std::string error;
     REQUIRE(file.Open(path.c_str(), &error));

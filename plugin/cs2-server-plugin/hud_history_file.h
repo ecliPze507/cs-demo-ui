@@ -15,11 +15,7 @@
 // definition and keys. The plugin turns them into speed, limit and colours with its own code (HudRecordFromFile).
 // The file's ticks are the parser's, a few ticks from the demo's own (HudAlignHistoryFile finds by how much).
 
-// Version 2 added the hit flag (the velocity modifier dropped on the tick, hud_hits.h), version 3 the match flag
-// (isInMatch), version 4 the stance (isCrouched, for the burst rule), version 5 the shot table: the game's own record
-// of every gun shot (HudFileShot), after the records; version 6 the kill table (HudFileKill), after the shots. Older
-// files still read: without hits, every tick in the match, the stance unknown (standing recovery times), the shots by
-// the speed rule only, no kills.
+// What each version added, and how older ones read: docs/history.md.
 constexpr uint32_t kHudHistoryFileVersion = 6;
 constexpr uint32_t kHudHistoryFileOldestVersion = 1;
 // Header flags.
@@ -81,9 +77,6 @@ struct HudFileShot {
 
 constexpr int kHudHistoryShotEntrySize = 80;
 
-// Decodes one shot table entry of kHudHistoryShotEntrySize bytes.
-HudFileShot HudDecodeHistoryShot(const uint8_t* bytes);
-
 // Kill entry flags (version 6).
 constexpr uint16_t kHudKillHeadshot = 1u << 0;
 constexpr uint16_t kHudKillWallbang = 1u << 1;  // through a wall or another object
@@ -114,9 +107,6 @@ struct HudFileKill {
 
 constexpr int kHudHistoryKillEntrySize = 64;
 
-// Decodes one kill table entry of kHudHistoryKillEntrySize bytes.
-HudFileKill HudDecodeHistoryKill(const uint8_t* bytes);
-
 // Decodes one record of kHudHistoryRecordSize bytes, of a file of this version.
 HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes, uint32_t version = kHudHistoryFileVersion);
 
@@ -137,7 +127,6 @@ class HudHistoryFile {
     int LastTick() const { return firstTick_ + tickCount_ - 1; }
     float TickInterval() const { return tickInterval_; }
     int PlayerCount() const { return (int)players_.size(); }
-    uint64_t DemoSize() const { return demoSize_; }
     uint32_t Version() const { return version_; }
     uint32_t Flags() const { return flags_; }
     const std::string& MapName() const { return mapName_; }
@@ -177,7 +166,6 @@ class HudHistoryFile {
     int firstTick_ = 0;
     int tickCount_ = 0;
     float tickInterval_ = 0.f;
-    uint64_t demoSize_ = 0;
     uint32_t flags_ = 0;
     std::string mapName_;
     std::vector<Player> players_;

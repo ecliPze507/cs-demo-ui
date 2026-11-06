@@ -659,9 +659,11 @@ static void UpdateHistoryFile(int tick) {
             historyFileError = error;
             return;
         }
+        const char* shotsFrom = historyFile.HasShotTable()                                    ? "FireBullets"
+                                : (historyFile.Flags() & kHudHistoryShotsFromGameEvents) != 0 ? "game event"
+                                                                                              : "last shot time";
         Log("HUD: history file loaded: %s, %d players, ticks %d to %d, %s shots", historyFile.MapName().c_str(),
-            historyFile.PlayerCount(), historyFile.FirstTick(), historyFile.LastTick(),
-            (historyFile.Flags() & kHudHistoryShotsFromGameEvents) != 0 ? "game event" : "last shot time");
+            historyFile.PlayerCount(), historyFile.FirstTick(), historyFile.LastTick(), shotsFrom);
         historyAlignmentTick = -1;
     }
 
