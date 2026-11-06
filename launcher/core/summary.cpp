@@ -6,6 +6,8 @@
 #include <iterator>
 #include <sstream>
 
+#include "hud_ticks.h"
+
 namespace {
 
 int Median(std::vector<int> values) {
@@ -75,7 +77,7 @@ std::string CsvField(std::string text) {
 #pragma warning(error : 4062)
 DemoSummary SummarizeBursts(const std::vector<HudIndexedBurst>& bursts, float tickInterval) {
     DemoSummary s;
-    float interval = tickInterval > 0.f ? tickInterval : 1.f / 64.f;
+    float interval = HudTickIntervalOrDefault(tickInterval);
     auto milliseconds = [&](int ticks) { return (int)std::lround(ticks * interval * 1000.f); };
     std::vector<int> tooEarly;
     std::vector<int> counterTooEarly;

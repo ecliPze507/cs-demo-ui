@@ -107,8 +107,8 @@ bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, co
         return false;
     }
     std::string id = MakeSessionId();
-    std::string patched, line;
-    if (!InsertSessionLine(original, id, &patched, &line, error)) {
+    std::string patched;
+    if (!InsertSessionLine(original, id, &patched, error)) {
         return false;
     }
 

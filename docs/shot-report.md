@@ -52,8 +52,9 @@ The Go tool alone: `shotreport -out DIR [-jobs N] a.dem b.dem`.
 python -I tools/watch_list.py ../reports/video1.json --player Me --first over --result lost
 ```
 
-- **Filters** (that player's duels): `--first over|accurate|at_limit|borderline|in_air|any` (their first shot),
-  `--result won|lost|any`, `--opened yes|no|any` (whether they fired first), `--weapons rifle|...`, `--demo NAME`.
+- **Filters** (that player's duels): `--first accurate|recovering|at_limit|borderline|over|any` (their first shot;
+  over includes in the air), `--result won|lost|any`, `--opened yes|no|any` (whether they fired first),
+  `--weapons rifle|...`, `--demo NAME`.
 - **Playback**: `--before`/`--after` seconds around each duel (3 and 2), `--slowmo` speed around the first shot (0.25;
   1 for none), `--pause` after it, `--pov opponent` to watch from the other side.
 

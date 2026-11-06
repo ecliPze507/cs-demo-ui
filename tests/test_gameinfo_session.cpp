@@ -43,8 +43,8 @@ std::string WithCrlf(const std::string& text) {
 }
 
 std::string Insert(const std::string& content, const std::string& id = "20261103-120000-42") {
-    std::string result, line, error;
-    REQUIRE_MESSAGE(InsertSessionLine(content, id, &result, &line, &error), error);
+    std::string result, error;
+    REQUIRE_MESSAGE(InsertSessionLine(content, id, &result, &error), error);
     return result;
 }
 
@@ -58,11 +58,10 @@ std::string Remove(const std::string& content, int expectedLines = 1) {
 
 TEST_CASE("the session line goes directly above Game csgo, with its indent and line ending") {
     std::string original = WithCrlf(kGameinfo);
-    std::string result, line, error;
-    REQUIRE(InsertSessionLine(original, "20261103-120000-42", &result, &line, &error));
-    CHECK(line == "\t\t\tGame\tcsgo/cs_demo_ui\t// cs-demo-ui session 20261103-120000-42");
-    CHECK(result.find("\r\n\t\t\tGame\tcsgo/cs_demo_ui\t// cs-demo-ui session 20261103-120000-42\r\n"
-                      "\t\t\tGame\tcsgo\r\n") != std::string::npos);
+    const std::string line = "\t\t\tGame\tcsgo/cs_demo_ui\t// cs-demo-ui session 20261103-120000-42";
+    std::string result, error;
+    REQUIRE(InsertSessionLine(original, "20261103-120000-42", &result, &error));
+    CHECK(result.find("\r\n" + line + "\r\n\t\t\tGame\tcsgo\r\n") != std::string::npos);
     CHECK(result.size() == original.size() + line.size() + 2);
     CHECK(HasSessionLine(result));
     CHECK_FALSE(HasSessionLine(original));
@@ -104,20 +103,20 @@ TEST_CASE("removal finds every line of ours, and only ours") {
 }
 
 TEST_CASE("insert refuses a file it can't place the line in") {
-    std::string result, line, error;
-    CHECK_FALSE(InsertSessionLine("\"GameInfo\"\n{\n}\n", "1", &result, &line, &error));
+    std::string result, error;
+    CHECK_FALSE(InsertSessionLine("\"GameInfo\"\n{\n}\n", "1", &result, &error));
     CHECK(error.find("Game csgo") != std::string::npos);
 
     // "Game csgo" outside SearchPaths doesn't count.
-    CHECK_FALSE(InsertSessionLine("Game\tcsgo\nSearchPaths\n{\nGame\tcore\n}\n", "1", &result, &line, &error));
+    CHECK_FALSE(InsertSessionLine("Game\tcsgo\nSearchPaths\n{\nGame\tcore\n}\n", "1", &result, &error));
 
     // Already installed: sweep first.
-    CHECK_FALSE(InsertSessionLine(Insert(kGameinfo), "2", &result, &line, &error));
+    CHECK_FALSE(InsertSessionLine(Insert(kGameinfo), "2", &result, &error));
 
     // Ids that could break the line.
-    CHECK_FALSE(InsertSessionLine(kGameinfo, "", &result, &line, &error));
-    CHECK_FALSE(InsertSessionLine(kGameinfo, "a\nGame\tevil", &result, &line, &error));
-    CHECK_FALSE(InsertSessionLine(kGameinfo, "a b", &result, &line, &error));
+    CHECK_FALSE(InsertSessionLine(kGameinfo, "", &result, &error));
+    CHECK_FALSE(InsertSessionLine(kGameinfo, "a\nGame\tevil", &result, &error));
+    CHECK_FALSE(InsertSessionLine(kGameinfo, "a b", &result, &error));
 }
 
 TEST_CASE("the last line of a file without a final newline") {

@@ -27,7 +27,7 @@ import (
 )
 
 // formatVersion changes whenever a column or a rule changes, so tools/shot_report.py knows to rebuild old tables.
-const formatVersion = 6
+const formatVersion = 7
 
 func main() {
 	outDir := flag.String("out", "", "folder for the tables")

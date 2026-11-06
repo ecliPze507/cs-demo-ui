@@ -72,7 +72,7 @@ COMPONENTS = [
         "submodule": f"{DEPS}/json",
         "licence": "MIT",
         "licence_file": f"{DEPS}/json/LICENSE.MIT",
-        "about": "Reads and writes the panel settings, in server.dll.",
+        "about": "Reads and writes the panel settings, in server.dll; reads them in hud-launcher.exe.",
     },
     {
         "ref": "saira-semi-condensed",

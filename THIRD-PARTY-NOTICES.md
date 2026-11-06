@@ -67,7 +67,7 @@ SOFTWARE.
 ## JSON for Modern C++
 
 - Source: https://github.com/nlohmann/json, commit `23d3b373e1a41db5adde1081b409e66de1d65030`
-- Reads and writes the panel settings, in server.dll.
+- Reads and writes the panel settings, in server.dll; reads them in hud-launcher.exe.
 - Licence: MIT
 
 ```text

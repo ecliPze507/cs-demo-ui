@@ -75,7 +75,7 @@ class RulesInSync(unittest.TestCase):
             self.assertEqual(cpp_constant(hud, cpp_name), go_seconds(go, field) * HUD_TICK_RATE, cpp_name)
 
     def test_burst_rule(self):
-        # The recoil index's decay; the rest of the rule is checked tick for tick by the tests of both
+        # The recoil index's decay; for the rest of the rule, the tests of both have the same cases, copied by hand
         # (tests/test_recovery.cpp, tools/shotreport/analyze_test.go TestBurstRecovery).
         self.assertEqual(cpp_constant(hud_sources(), "kRecoilIndexDecayPerSecond"),
                          go_constant(go_sources(REPORT), "const recoilIndexDecayPerSecond"))
