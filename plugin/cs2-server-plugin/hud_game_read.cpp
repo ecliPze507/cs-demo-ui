@@ -4,6 +4,7 @@
 
 #include "entity_system.h"
 #include "hud_dev.h"
+#include "hud_input_bits.h"
 #include "hud_keys.h"
 #include "hud_ticks.h"
 #include "log.h"
@@ -55,7 +56,8 @@ const HudFieldStatus& HudReadFieldStatus() {
     return status;
 }
 
-bool HudReadNetworkVelocity(const uint8_t* pawn, SchemaFieldId field, float out[3]) {
+// A CNetworkVelocityVector field: its three CNetworkedQuantizedFloat values.
+static bool HudReadNetworkVelocity(const uint8_t* pawn, SchemaFieldId field, float out[3]) {
     int base = GetSchemaOffset(field);
     int value = GetSchemaOffset(FIELD_HUD_QUANTIZED_FLOAT_VALUE);
     if (value == -1) {
@@ -160,7 +162,8 @@ int HudReadIsScoped(const uint8_t* pawn) {
     return HudReadField(pawn, FIELD_HUD_IS_SCOPED, &isScoped) ? (isScoped ? 1 : 0) : -1;
 }
 
-const char* HudReadDesignerName(const CEntityIdentity* identity) {
+// The entity's designer name ("weapon_ak47", "cs_gamerules"), NULL when it can't be read.
+static const char* HudReadDesignerName(const CEntityIdentity* identity) {
     const char* name = identity->GetClassname();
     return IsReadableMemory(name, 1) ? name : NULL;
 }
@@ -189,7 +192,8 @@ static NetworkCapture capture;
 static int spectatedNewestTick = -1;
 static int spectatedRollbackTick = -1;
 
-int HudReadIsOnGround(const uint8_t* pawn) {
+// m_hGroundEntity set: 1, 0, -1 unknown.
+static int HudReadIsOnGround(const uint8_t* pawn) {
     CEntityHandle groundEntity;
     if (HudIsGroundUnknownForced() || !HudReadField(pawn, FIELD_HUD_GROUND_ENTITY, &groundEntity)) {
         return -1;
@@ -197,10 +201,12 @@ int HudReadIsOnGround(const uint8_t* pawn) {
     return groundEntity.IsValid() ? 1 : 0;
 }
 
+constexpr uint32_t kFlDucking = 1u << 1;
+
 // Crouched for the gun's recovery: the pawn's FL_DUCKING, the tick's own, as the game times recovery by it (of the
 // ticks it changed on, 4,358 decayed at the rate it gives and 3 at the tick before's, docs/validation.md finding 39).
-constexpr uint32_t kFlDucking = 1u << 1;
-int HudReadIsCrouched(const uint8_t* pawn) {
+// 1, 0, -1 unknown.
+static int HudReadIsCrouched(const uint8_t* pawn) {
     uint32_t flags = 0;
     if (!HudReadField(pawn, FIELD_HUD_FLAGS, &flags)) {
         return -1;
@@ -443,7 +449,6 @@ float HudReadCycle(uint8_t* entitySystem, CEntityHandle weapon, float lastShotTi
 }
 
 void HudReadFireTicks(int playerSlot, int to, HudShotUpdate* update) {
-    constexpr uint64_t kFireButton = 0x1;  // IN_ATTACK
     update->fireFrom = to - 63;
     update->fireHeld = 0;
     update->fireKnown = 0;
@@ -451,7 +456,7 @@ void HudReadFireTicks(int playerSlot, int to, HudShotUpdate* update) {
         uint64_t buttons = 0;
         if (HudKeysAt(playerSlot, update->fireFrom + i, &buttons)) {
             update->fireKnown |= 1ull << i;
-            update->fireHeld |= (buttons & kFireButton) != 0 ? 1ull << i : 0;
+            update->fireHeld |= (buttons & kHudInAttack) != 0 ? 1ull << i : 0;
         }
     }
 }

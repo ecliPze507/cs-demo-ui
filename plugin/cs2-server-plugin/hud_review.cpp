@@ -139,7 +139,6 @@ void HudUpdateFollow(const HudReviewFrame& frame) {
 // handle on the file, so the game thread's reads for the graph aren't touched. Logged by the game thread when done.
 struct BadShotIndexJob {
     std::atomic<bool> isDone{false};
-    std::atomic<bool> isCancelled{false};
     bool isOk = false;                           // the rest is written before isDone, read after
     std::vector<std::vector<int>> badFileTicks;  // by player row
     // The kills to step through (hud_kills.h), in file ticks, and what their line needs: the kill table and every
@@ -280,7 +279,7 @@ static void StartBadShotIndex(const std::wstring& path) {
         try {
             HudHistoryFile file;
             HudFileReview review;
-            if (file.Open(path.c_str(), &job->error) && HudReviewFile(file, &review, &job->error, &job->isCancelled)) {
+            if (file.Open(path.c_str(), &job->error) && HudReviewFile(file, &review, &job->error)) {
                 job->badFileTicks.resize(review.bursts.size());
                 for (size_t player = 0; player < review.bursts.size(); player++) {
                     for (const HudIndexedBurst& burst : review.bursts[player]) {
@@ -301,7 +300,7 @@ static void StartBadShotIndex(const std::wstring& path) {
                     }
                     job->sheetBytes = XlsxWorkbook(KillSheetFor(file, review));
                 }
-                job->isOk = !job->isCancelled;
+                job->isOk = true;
             }
         } catch (const std::exception& exception) {
             job->error = exception.what();

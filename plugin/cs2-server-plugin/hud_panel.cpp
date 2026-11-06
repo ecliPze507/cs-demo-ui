@@ -10,6 +10,7 @@
 
 #include "hud_contract.h"
 #include "hud_fonts.h"
+#include "hud_input_bits.h"
 #include "hud_settings.h"
 #include "imgui_internal.h"
 #include "log.h"
@@ -31,17 +32,6 @@
 // shots in the whole demo (hud_shot_index.h); pointing at a shot on the graph shows its burst in the shot row, and a
 // click plays into it. Kill review (6 Nov 2026): the replay buttons and the steps are a panel of their own, the buttons
 // panel, which sits on top of this one until it's moved.
-
-// InputBitMask_t values, as in ui/buttons_panel.cpp.
-constexpr uint64_t BUTTON_ATTACK = 0x1;
-constexpr uint64_t BUTTON_JUMP = 0x2;
-constexpr uint64_t BUTTON_DUCK = 0x4;
-constexpr uint64_t BUTTON_FORWARD = 0x8;
-constexpr uint64_t BUTTON_BACK = 0x10;
-constexpr uint64_t BUTTON_MOVE_LEFT = 0x200;
-constexpr uint64_t BUTTON_MOVE_RIGHT = 0x400;
-constexpr uint64_t BUTTON_ATTACK2 = 0x800;
-constexpr uint64_t BUTTON_SPEED = 0x10000;
 
 // Reported to the log every this often while the panel is drawn (target: under 0.3 ms per frame).
 constexpr double kCostReportSeconds = 30.0;
@@ -366,8 +356,8 @@ struct Lane {
     const char* label;
 };
 static const Lane lanes[6] = {
-    {BUTTON_FORWARD, "W"},    {BUTTON_MOVE_LEFT, "A"}, {BUTTON_BACK, "S"},
-    {BUTTON_MOVE_RIGHT, "D"}, {BUTTON_SPEED, "WALK"},  {BUTTON_DUCK, "DUCK"},
+    {kHudInForward, "W"},   {kHudInMoveLeft, "A"}, {kHudInBack, "S"},
+    {kHudInMoveRight, "D"}, {kHudInSpeed, "WALK"}, {kHudInDuck, "DUCK"},
 };
 
 // --- Parts ------------------------------------------------------------------------------------------------------
@@ -1005,7 +995,7 @@ static void DrawKeys(ImDrawList* drawList, const HudPanelFrame& frame, const Hud
         DrawKeyCap(drawList, ImVec2(x, y), ImVec2(x + w, y + h), r, isHeld, alpha, s);
         ImU32 ink = isHeld ? Col(kKeyText) : Col(kInk, 0.92f * alpha);
         if (key.isMouse) {
-            DrawMouse(drawList, ImVec2(x + w * 0.5f, y + h * 0.5f), key.bit == BUTTON_ATTACK,
+            DrawMouse(drawList, ImVec2(x + w * 0.5f, y + h * 0.5f), key.bit == kHudInAttack,
                       isHeld ? Col(kKeyText) : Col(kInk, kMuted * alpha), s);
             continue;
         }

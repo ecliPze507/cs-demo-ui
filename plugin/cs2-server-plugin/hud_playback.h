@@ -1,5 +1,30 @@
 #pragma once
 
+// Slow motion: how far playback is from the previous demo tick to the current one, so the panel can glide between
+// them instead of stepping once per tick. Like the game's own view, the panel then shows the blend of the two ticks,
+// one tick behind the newest data.
+//
+// The clock counts demo time per frame (real time times the timescale, nothing while paused). When the tick moves
+// on, whatever the count ran past the tick length carries over, so it stays in step with the game's tick changes.
+// Above kHudSmoothMaxTimeScale, a frame lands on a new tick about every frame anyway: no blending, the fraction is 1
+// and the panel draws exactly what it drew before.
+constexpr float kHudSmoothMaxTimeScale = 0.5f;
+
+class HudTickClock {
+   public:
+    // Once per frame. nowSeconds: a steady clock. Returns the fraction, 0 at the previous tick, 1 at this one.
+    float Update(int tick, bool isPaused, float timeScale, double nowSeconds, float tickInterval);
+    void Reset() { *this = HudTickClock(); }
+    float Fraction() const { return fraction_; }
+
+   private:
+    bool hasTick_ = false;
+    int tick_ = 0;
+    double lastNow_ = 0.0;
+    double demoSecondsInTick_ = 0.0;
+    float fraction_ = 1.f;
+};
+
 // Two quirks of CS2's own demo controls, reported by a tester of v1.0.0 (4 Nov 2026) and measured in m4/pausefix.
 
 // While playing, the demo tick runs up to a few ticks ahead of the one drawn; a pause falls back to the drawn one, and

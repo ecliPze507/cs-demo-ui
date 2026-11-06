@@ -1,6 +1,5 @@
 #pragma once
 
-#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -114,9 +113,8 @@ struct HudFileReview {
     bool hasKills = false;
     std::vector<HudKillStop> killStops;
 };
-// False, with why, when the file can't be read; false without why once isCancelled is set.
-bool HudReviewFile(const HudHistoryFile& file, HudFileReview* review, std::string* error,
-                   const std::atomic<bool>* isCancelled = nullptr);
+// False, with why, when the file can't be read.
+bool HudReviewFile(const HudHistoryFile& file, HudFileReview* review, std::string* error);
 
 // A burst's first shot in the panel's words, lower case for the sheet: "accurate", "moving", "in air", "recovering",
 // "at limit", "unknown".

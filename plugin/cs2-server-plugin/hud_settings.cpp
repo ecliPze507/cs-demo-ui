@@ -2,8 +2,6 @@
 
 #include <atomic>
 
-#include "hud_panel_layout.h"
-
 static constexpr uint32_t Bit(HudToggle toggle) { return 1u << (int)toggle; }
 
 static constexpr uint32_t DefaultToggles() {
@@ -31,6 +29,13 @@ void HudSetOn(HudToggle toggle, bool isOn) {
 
 std::string HudFlipCommand(HudToggle toggle) {
     return std::string(kHudToggles[(int)toggle].name) + (HudIsOn(toggle) ? " 0" : " 1");
+}
+
+float HudClampGraphSeconds(float seconds) {
+    if (!(seconds >= kHudGraphMinSeconds)) {  // NaN too
+        return kHudGraphMinSeconds;
+    }
+    return seconds > kHudGraphMaxSeconds ? kHudGraphMaxSeconds : seconds;
 }
 
 float HudGraphSeconds() { return graphSeconds; }

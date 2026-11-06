@@ -32,6 +32,7 @@
 #include "hud_player_key.h"
 #include "hud_review.h"
 #include "hud_shots.h"
+#include "hud_speed_history.h"
 #include "hud_tally.h"
 #include "hud_ticks.h"
 #include "hud_weapon.h"
@@ -840,7 +841,6 @@ static void PublishPanel(int tick) {
     HudPanelReading reading;
     reading.tick = tick;
     reading.speed = snapshot.velocity.speed;
-    reading.isSpeedNetworked = snapshot.velocity.source == HudSpeedSource::Networked;
     reading.showsThreshold = showsThreshold;
     reading.maxSpeed = snapshot.maxSpeed;
     reading.threshold = snapshot.threshold;
@@ -893,7 +893,7 @@ static void PublishPanel(int tick) {
     if (HudTickRecord* record = RetainSample(tick)) {
         // From the tick's first frame, as its sample (HudSpeedHistory::Store).
         if (record->shownTick < 0) {
-            record->isNetworked = panelFrame.isSpeedNetworked;
+            record->isNetworked = snapshot.velocity.source == HudSpeedSource::Networked;
             record->timeScale = snapshot.isSkipping ? 0.f : snapshot.timeScale;
             record->shownTick = shownTick;
             record->limit = tickLimit;
@@ -1014,9 +1014,8 @@ static void PublishPanel(int tick) {
         heldUnreadShots.clear();
         panelFrame.shots = shotTracker;
     }
-    panelFrame.firstShots = firstShotTally.Count(player, tick, gameRound.number, gameRound.isWarmup);
     snapshot.round = gameRound.number;
-    snapshot.firstShots = panelFrame.firstShots;
+    snapshot.firstShots = firstShotTally.Count(player, tick, gameRound.number, gameRound.isWarmup);
     panelFrame.tickInterval = tickInterval;
     panelFrame.tickFraction = tickClock.Fraction();
     NoteShownForLogs();

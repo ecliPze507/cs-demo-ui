@@ -14,9 +14,6 @@
 // apart from the main one (HudKeysPanelLayoutFor, HudDockedKeysPanel). Kill review (6 Nov 2026): so are the buttons
 // (HudButtonsPanelLayoutFor).
 
-// The graph's time window. The default is the panel's original 2 seconds; the drag stops at the longest.
-constexpr float kHudGraphMinSeconds = 2.f;
-constexpr float kHudGraphMaxSeconds = 10.f;
 // How far the replay buttons jump.
 constexpr float kHudReplaySeconds = 2.f;
 
@@ -162,8 +159,6 @@ HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room);
 
 HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options);
 
-// The graph's window, clamped to kHudGraphMinSeconds..kHudGraphMaxSeconds. Not a number counts as the minimum.
-float HudClampGraphSeconds(float seconds);
 // Ticks across a graph of this many seconds: at least 2, at most what the history keeps (kHudHistoryTicks).
 int HudGraphWindowTicks(float seconds, float tickInterval);
 // Dragging the left edge: the graph seconds that make the panel this wide (1080p units), clamped.

@@ -6,7 +6,7 @@
 #include <string>
 
 #include "hud_panel_layout.h"
-#include "hud_panel_model.h"
+#include "hud_speed_history.h"
 
 // The tester's changelog v1 (5 Nov 2026), item by item: 1 the graph stretches to show more time, 2 the keyboard is a
 // W / A S D / WALK DUCK JUMP cluster with the mouse beside it, 3 the first-shot count is gone (hud_panel.cpp draws no

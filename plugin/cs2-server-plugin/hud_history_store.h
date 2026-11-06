@@ -4,8 +4,8 @@
 #include <vector>
 
 #include "hud_history_file.h"
-#include "hud_panel_model.h"
 #include "hud_shots.h"
+#include "hud_speed_history.h"
 
 // The graph after a seek or a switch of player. Without this, a seek starts the graph and the shot row empty, as a new
 // stretch of watching. Now they're rebuilt from the ticks before the one shown:

@@ -108,6 +108,7 @@
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_shots.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_weapon.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_speed_history.cpp" />
   </ItemGroup>
 
   <!-- The launcher accepts only the server.dll and runs only the hud-history.exe it was built with. -->

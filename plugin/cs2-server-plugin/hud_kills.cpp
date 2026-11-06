@@ -280,14 +280,10 @@ const char* HudVerdictName(HudShotVerdict verdict) {
     }
 }
 
-bool HudReviewFile(const HudHistoryFile& file, HudFileReview* review, std::string* error,
-                   const std::atomic<bool>* isCancelled) {
+bool HudReviewFile(const HudHistoryFile& file, HudFileReview* review, std::string* error) {
     *review = HudFileReview();
     review->bursts.resize((size_t)file.PlayerCount());
     for (int player = 0; player < file.PlayerCount(); player++) {
-        if (isCancelled != nullptr && *isCancelled) {
-            return false;
-        }
         if (!HudIndexBursts(file, player, &review->bursts[(size_t)player])) {
             *error = "the history file can't be read";
             return false;

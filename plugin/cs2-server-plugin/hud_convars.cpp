@@ -5,7 +5,6 @@
 #include <utility>
 
 #include "convars.h"
-#include "hud_panel_layout.h"
 #include "hud_settings.h"
 #include "icvar.h"
 #include "log.h"

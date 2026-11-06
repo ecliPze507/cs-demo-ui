@@ -6,6 +6,7 @@
 #include "hud_game_shot.h"
 #include "hud_panel_model.h"
 #include "hud_shots.h"
+#include "hud_speed_history.h"
 #include "hud_state.h"
 #include "hud_velocity.h"
 #include "hud_weapon.h"

@@ -39,15 +39,7 @@ const HudFieldStatus& HudReadFieldStatus();
 
 // The pawn of a player controller: its own, else the observer pawn.
 CEntityIdentity* HudFindPawn(uint8_t* entitySystem, const CEntityIdentity* controller);
-// The entity's designer name ("weapon_ak47", "cs_gamerules"), NULL when it can't be read.
-const char* HudReadDesignerName(const CEntityIdentity* identity);
 bool HudReadActiveWeaponHandle(const uint8_t* pawn, CEntityHandle* handle);
-// A CNetworkVelocityVector field: its three CNetworkedQuantizedFloat values.
-bool HudReadNetworkVelocity(const uint8_t* pawn, SchemaFieldId field, float out[3]);
-// m_hGroundEntity set: 1, 0, -1 unknown.
-int HudReadIsOnGround(const uint8_t* pawn);
-// FL_DUCKING: 1, 0, -1 unknown.
-int HudReadIsCrouched(const uint8_t* pawn);
 // m_bIsScoped: 1, 0, -1 unknown.
 int HudReadIsScoped(const uint8_t* pawn);
 // A weapon's m_weaponMode: 0 or 1, -1 unknown.

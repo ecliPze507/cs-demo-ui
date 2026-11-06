@@ -3,8 +3,8 @@
 #include <string>
 
 #include "hud_csv_rows.h"
-#include "hud_panel_model.h"
 #include "hud_shots.h"
+#include "hud_speed_history.h"
 #include "hud_state.h"
 
 // The headers the tools read (tools/compare_*.py, docs/validation.md runs): a renamed or moved column breaks them.

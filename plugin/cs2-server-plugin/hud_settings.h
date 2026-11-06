@@ -51,8 +51,14 @@ inline constexpr char kHudStepsSetting[] = "hud_steps";
 inline constexpr char kHudKeysPositionSetting[] = "hud_keys_pos";
 inline constexpr char kHudButtonsPositionSetting[] = "hud_buttons_pos";
 
-// How many seconds the speed graph shows (hud_graph_seconds), clamped to kHudGraphMinSeconds..kHudGraphMaxSeconds
-// (hud_panel_layout.h). The minimum by default; dragging the panel's left edge sets it.
+// The graph's time window. The default is the panel's original 2 seconds; the drag stops at the longest.
+constexpr float kHudGraphMinSeconds = 2.f;
+constexpr float kHudGraphMaxSeconds = 10.f;
+// Not a number counts as the minimum.
+float HudClampGraphSeconds(float seconds);
+
+// How many seconds the speed graph shows (hud_graph_seconds), clamped. The minimum by default; dragging the panel's
+// left edge sets it.
 float HudGraphSeconds();
 void HudSetGraphSeconds(float seconds);
 

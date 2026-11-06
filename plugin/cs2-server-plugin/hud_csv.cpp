@@ -6,8 +6,9 @@
 #include <string>
 
 #include "convars.h"
-#include "hud_panel_model.h"
+#include "hud_playback.h"
 #include "hud_shots.h"
+#include "hud_speed_history.h"
 #include "hud_state.h"
 #include "icvar.h"
 #include "log.h"

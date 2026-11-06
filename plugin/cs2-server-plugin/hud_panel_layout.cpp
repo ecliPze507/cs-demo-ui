@@ -3,19 +3,9 @@
 #include <algorithm>
 #include <cmath>
 
-#include "hud_panel_model.h"
+#include "hud_input_bits.h"
+#include "hud_speed_history.h"
 #include "hud_ticks.h"
-
-// InputBitMask_t values, as in ui/buttons_panel.cpp.
-constexpr uint64_t kButtonAttack = 0x1;
-constexpr uint64_t kButtonJump = 0x2;
-constexpr uint64_t kButtonDuck = 0x4;
-constexpr uint64_t kButtonForward = 0x8;
-constexpr uint64_t kButtonBack = 0x10;
-constexpr uint64_t kButtonMoveLeft = 0x200;
-constexpr uint64_t kButtonMoveRight = 0x400;
-constexpr uint64_t kButtonAttack2 = 0x800;
-constexpr uint64_t kButtonSpeed = 0x10000;
 
 // The original panel: 360 wide, the lane labels left of the plot, 128 ticks at 64 ticks a second across 298 units.
 // A longer window adds width at that same rate, so a second takes the same room at any length.
@@ -88,13 +78,6 @@ constexpr float kKeysPadding = 6.f;
 static float Clamp(float value, float low, float high) {
     // A panel bigger than the display keeps its top left on it.
     return value > high ? (high > low ? high : low) : (value < low ? low : value);
-}
-
-float HudClampGraphSeconds(float seconds) {
-    if (!(seconds >= kHudGraphMinSeconds)) {  // NaN too
-        return kHudGraphMinSeconds;
-    }
-    return seconds > kHudGraphMaxSeconds ? kHudGraphMaxSeconds : seconds;
 }
 
 int HudGraphWindowTicks(float seconds, float tickInterval) {
@@ -365,18 +348,18 @@ HudKeysPanelGeometry HudKeysPanelLayoutFor() {
 
     HudKeyCap* keys = g.keys;
     int i = 0;
-    keys[i++] = {"W", kButtonForward, false, middleLeft + kLetterWidth + kKeyGap, top, kLetterWidth, kKeyHeight};
-    keys[i++] = {"A", kButtonMoveLeft, false, middleLeft, top + rowStep, kLetterWidth, kKeyHeight};
-    keys[i++] = {"S", kButtonBack, false, middleLeft + kLetterWidth + kKeyGap, top + rowStep, kLetterWidth, kKeyHeight};
-    keys[i++] = {"D",           kButtonMoveRight, false,     middleLeft + 2.f * (kLetterWidth + kKeyGap),
-                 top + rowStep, kLetterWidth,     kKeyHeight};
-    keys[i++] = {"WALK", kButtonSpeed, false, blockLeft, top + 2.f * rowStep, kActionWidth, kKeyHeight};
-    keys[i++] = {"DUCK",       kButtonDuck, false, blockLeft + kActionWidth + kKeyGap, top + 2.f * rowStep,
+    keys[i++] = {"W", kHudInForward, false, middleLeft + kLetterWidth + kKeyGap, top, kLetterWidth, kKeyHeight};
+    keys[i++] = {"A", kHudInMoveLeft, false, middleLeft, top + rowStep, kLetterWidth, kKeyHeight};
+    keys[i++] = {"S", kHudInBack, false, middleLeft + kLetterWidth + kKeyGap, top + rowStep, kLetterWidth, kKeyHeight};
+    keys[i++] = {"D",           kHudInMoveRight, false,     middleLeft + 2.f * (kLetterWidth + kKeyGap),
+                 top + rowStep, kLetterWidth,    kKeyHeight};
+    keys[i++] = {"WALK", kHudInSpeed, false, blockLeft, top + 2.f * rowStep, kActionWidth, kKeyHeight};
+    keys[i++] = {"DUCK",       kHudInDuck, false, blockLeft + kActionWidth + kKeyGap, top + 2.f * rowStep,
                  kActionWidth, kKeyHeight};
-    keys[i++] = {"JUMP",       kButtonJump, false, blockLeft + 2.f * (kActionWidth + kKeyGap), top + 2.f * rowStep,
+    keys[i++] = {"JUMP",       kHudInJump, false, blockLeft + 2.f * (kActionWidth + kKeyGap), top + 2.f * rowStep,
                  kActionWidth, kKeyHeight};
-    keys[i++] = {"L", kButtonAttack, true, mouseLeft, top + rowStep, kMouseWidth, kKeyHeight};
-    keys[i++] = {"R", kButtonAttack2, true, mouseLeft + kMouseWidth + kKeyGap, top + rowStep, kMouseWidth, kKeyHeight};
+    keys[i++] = {"L", kHudInAttack, true, mouseLeft, top + rowStep, kMouseWidth, kKeyHeight};
+    keys[i++] = {"R", kHudInAttack2, true, mouseLeft + kMouseWidth + kKeyGap, top + rowStep, kMouseWidth, kKeyHeight};
 
     g.width = mouseLeft + 2.f * kMouseWidth + kKeyGap + kKeysPadding;
     g.height = top + 3.f * kKeyHeight + 2.f * kKeyGap + kKeysPadding;

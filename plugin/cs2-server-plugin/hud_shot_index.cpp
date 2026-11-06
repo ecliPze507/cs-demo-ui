@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "hud_history_store.h"
+#include "hud_input_bits.h"
 #include "hud_ticks.h"
 
 HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count) {
@@ -14,8 +15,8 @@ HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count) {
             return HudMoveKeys::Unknown;
         }
     }
-    // InputBitMask_t: A and D, W and S. Each pair is one axis of movement.
-    constexpr uint64_t kAxes[2][2] = {{0x200, 0x400}, {0x8, 0x10}};
+    // A and D, W and S: each pair is one axis of movement.
+    constexpr uint64_t kAxes[2][2] = {{kHudInMoveLeft, kHudInMoveRight}, {kHudInForward, kHudInBack}};
     bool isCounter = false;
     bool isHolding = false;
     bool isGliding = false;

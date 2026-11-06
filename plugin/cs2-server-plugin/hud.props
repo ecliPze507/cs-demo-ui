@@ -68,6 +68,7 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_csv_rows.cpp" />
     <!-- HUD panel (M3), drawn in the buttons overlay's window. -->
     <ClCompile Include="hud_panel_model.cpp" />
+    <ClCompile Include="hud_speed_history.cpp" />
     <ClCompile Include="hud_panel_layout.cpp" />
     <ClCompile Include="hud_panel.cpp" />
     <!-- The panels in the buttons overlay's place, and their mouse input. -->
