@@ -30,8 +30,15 @@ def default_clang_format():
 
 
 def sources():
-    out = subprocess.run(["git", "ls-files", "*.cpp", "*.h"], cwd=ROOT, capture_output=True, text=True, check=True)
-    for path in out.stdout.splitlines():
+    # New files too, before they're added: a check that missed them passed locally and failed in CI (6 Nov 2026).
+    out = subprocess.run(
+        ["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.cpp", "*.h"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    for path in sorted(set(out.stdout.splitlines())):
         parts = path.split("/")
         if "deps" in parts:
             continue
