@@ -33,6 +33,9 @@ measures ships with proof: a numbered finding in `docs/validation.md` with its n
   writes UTF-16; `<` redirection doesn't exist.
 - Python prints in cp1252: `sys.stdout.reconfigure(encoding="utf-8")` before printing names or log lines.
 - A tool call stops at 10 minutes. Start game runs and long jobs in the background and wait with Monitor.
+- Don't pipe a script that starts CS2 into `Select-Object` or the like: the game inherits the pipe, and the command
+  returns only when CS2 closes.
+- PowerShell names ignore case: a `$Settings` parameter and a `$settings` path are one variable.
 
 ## CS2 behaviour that cost time
 
