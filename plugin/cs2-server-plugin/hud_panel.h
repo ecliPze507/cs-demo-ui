@@ -13,11 +13,6 @@
 // Game thread: publishes the frame the render thread draws next.
 void HudPublishPanelFrame(const HudPanelFrame& frame);
 
-// The panel's menu (≡): opened and closed by its button, closed by a click elsewhere on the panel or when the cursor
-// goes back to the camera.
-bool HudIsMenuOpen();
-void HudSetMenuOpen(bool isOpen);
-
 struct HudPanelStyle {
     float fractionX;  // the panel's right middle point, as fractions of the display size
     float fractionY;
@@ -31,6 +26,7 @@ struct HudPanelStyle {
     float cursorY = 0.f;
     HudControl activeControl = HudControl::None;  // pressed, or being dragged
     int activeMarkerTick = -1;                    // the shot pressed, when activeControl is ShotMarker
+    bool isMenuOpen = false;                      // the menu (≡), drawn only while isMouseUsable
 };
 
 struct HudPanelLayout {

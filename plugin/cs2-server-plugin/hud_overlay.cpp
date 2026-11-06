@@ -114,6 +114,9 @@ static HudButtonsPanelLayout& buttonsLayout = *new HudButtonsPanelLayout();
 static std::atomic<HudControl> activeControl{HudControl::None};
 // The shot pressed on the graph, while activeControl is ShotMarker.
 static std::atomic<int> activeMarkerTick{-1};
+// The main panel's menu (≡): opened and closed by its button, closed by a press elsewhere on the panels or when the
+// cursor goes back to the camera.
+static std::atomic<bool> isMenuOpen{false};
 // Only touched by the mouse handlers: where the grip was taken, from the panel's left edge, and the right edge, which
 // stays put while the panel widens to the left.
 static float resizeGrabOffset = 0.f;
@@ -287,8 +290,8 @@ static void Press(HudControl control) {
             HudRequestKillView(control == HudControl::VictimView);
             break;
         case HudControl::MenuToggle:
-            HudSetMenuOpen(!HudIsMenuOpen());
-            Log("HUD: menu %s", HudIsMenuOpen() ? "opened" : "closed");
+            isMenuOpen = !isMenuOpen;
+            Log("HUD: menu %s", isMenuOpen ? "opened" : "closed");
             break;
         case HudControl::MenuKillSheet:
             // hud_review.cpp has the sheet, made when the demo was indexed: it writes it on a thread of its own.
@@ -317,9 +320,9 @@ bool HudOverlayMouseDown(float x, float y) {
         return false;
     }
     // While the menu is open, a press anywhere else on the panels only closes it.
-    if (HudIsMenuOpen() && under != PanelUnder::Menu &&
+    if (isMenuOpen && under != PanelUnder::Menu &&
         !(under == PanelUnder::Main && MainControlAt(x, y) == HudControl::MenuToggle)) {
-        HudSetMenuOpen(false);
+        isMenuOpen = false;
         Log("HUD: menu closed");
         return true;
     }
@@ -524,6 +527,10 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
     style.cursorY = cursorY;
     style.activeControl = activeControl;
     style.activeMarkerTick = activeMarkerTick;
+    if (!isMouseUsable) {
+        isMenuOpen = false;
+    }
+    style.isMenuOpen = isMenuOpen;
     HudPanelStyle mainStyle = style;
     if (under != PanelUnder::Main && under != PanelUnder::Menu) {
         mainStyle.cursorX = mainStyle.cursorY = -1.e6f;

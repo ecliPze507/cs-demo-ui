@@ -444,6 +444,7 @@ int main(int argc, char** argv) {
     std::string noPlayerPath;
     bool isInputHidden = false;
     bool isMouseUsable = false;
+    bool isMenuOpen = false;
     float cursorX = -1.f, cursorY = -1.f;
     HudControl activeControl = HudControl::None;
     bool isKeysPlaced = false;
@@ -549,7 +550,7 @@ int main(int argc, char** argv) {
             isVictimView = true;
         else if (arg == "--menu") {
             isMouseUsable = true;
-            HudSetMenuOpen(true);
+            isMenuOpen = true;
         } else if (arg == "--replay-buttons")
             HudSetOn(HudToggle::ReplayButtons, next() != "off");
         else if (arg == "--hit-marks")
@@ -636,6 +637,7 @@ int main(int argc, char** argv) {
         }
         HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
         style.isMouseUsable = isMouseUsable;
+        style.isMenuOpen = isMenuOpen;
         style.cursorX = cursorX;
         style.cursorY = cursorY;
         style.activeControl = activeControl;
@@ -772,6 +774,7 @@ int main(int argc, char** argv) {
         // With the same cursor and controls as the render (--controls, --cursor, --active), so their cost counts too.
         HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
         style.isMouseUsable = isMouseUsable;
+        style.isMenuOpen = isMenuOpen;
         style.cursorX = cursorX;
         style.cursorY = cursorY;
         style.activeControl = activeControl;

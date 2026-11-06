@@ -1,7 +1,6 @@
 #include "hud_panel.h"
 
 #include <algorithm>
-#include <atomic>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -33,6 +32,8 @@
 // click plays into it. Kill review (6 Nov 2026): the replay buttons and the steps are a panel of their own, the buttons
 // panel, which sits on top of this one until it's moved.
 
+constexpr float kPi = 3.14159265f;
+
 // Reported to the log every this often while the panel is drawn (target: under 0.3 ms per frame).
 constexpr double kCostReportSeconds = 30.0;
 
@@ -45,7 +46,6 @@ static std::mutex frameMutex;
 static HudPanelFrame& publishedFrame = *new HudPanelFrame();
 // Only touched by the render thread.
 static HudPanelFrame& drawnFrame = *new HudPanelFrame();
-static std::atomic<bool> isMenuOpen{false};
 
 static double costTotalMicroseconds = 0.0;
 static double costMaxMicroseconds = 0.0;
@@ -56,10 +56,6 @@ void HudPublishPanelFrame(const HudPanelFrame& frame) {
     std::lock_guard<std::mutex> lock(frameMutex);
     publishedFrame = frame;
 }
-
-bool HudIsMenuOpen() { return isMenuOpen; }
-
-void HudSetMenuOpen(bool isOpen) { isMenuOpen = isOpen; }
 
 // --- Colors -----------------------------------------------------------------------------------------------------
 
@@ -258,7 +254,7 @@ static void DrawHitMark(ImDrawList* drawList, ImVec2 c, float s) {
         ImU32 ink = pass == 0 ? outline : color;
         float thickness = (pass == 0 ? 3.2f : 1.6f) * s;
         for (int i = 0; i < kRays; i++) {
-            float angle = i * (2.f * 3.14159265f / kRays) + 3.14159265f / kRays;
+            float angle = i * (2.f * kPi / kRays) + kPi / kRays;
             float inner = 2.6f * s;
             float outer = (i % 2 == 0 ? 6.2f : 4.6f) * s;
             ImVec2 direction = ImVec2(std::cos(angle), std::sin(angle));
@@ -911,8 +907,6 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
     }
 }
 
-constexpr float kPi = 3.14159265f;
-
 // A mouse, 9 x 14 units around center: the outline, the split between the buttons, and the left or right button
 // filled, rounded like the body's top corner.
 static void DrawMouse(ImDrawList* drawList, ImVec2 center, bool isLeft, ImU32 ink, float s) {
@@ -1391,10 +1385,7 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     options.graphSeconds = HudGraphSeconds();
     options.tickInterval = frame.tickInterval;
     options.showsLanes = HudIsOn(HudToggle::KeyLanes);
-    if (!style.isMouseUsable) {
-        isMenuOpen = false;
-    }
-    options.isMenuOpen = style.isMouseUsable && isMenuOpen;
+    options.isMenuOpen = style.isMouseUsable && style.isMenuOpen;
     HudPanelGeometry parts = HudPanelLayoutFor(options);
     // A graph stretched wider than the screen (a smaller window, a bigger scale) shows what fits.
     if (parts.width * s > displaySize.x) {
