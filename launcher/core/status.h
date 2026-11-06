@@ -2,12 +2,13 @@
 
 // What hud-launcher says in its window while CS2 runs (UX pass, 5 Nov 2026). The window is open the whole session and
 // works with the developer console off, so it's where the player learns what the plugin can't show on the panel:
-// that the HUD is running at all, what a CS2 update broke, and what the HUD cost. Pure, for the unit tests.
+// that the HUD is running at all, what a CS2 update broke, and what the HUD cost.
 
 #include <string>
 #include <vector>
 
-// Reads the plugin's csdm.log as it grows (any chunks) and turns the lines that matter into plain sentences.
+// Reads the plugin's csdm.log as it grows (any chunks) and turns the lines that matter (hud_contract.h) into plain
+// sentences.
 class HudLogWatch {
    public:
     // New text from the log; returns the sentences to print, in order. Each is said once per session.
@@ -17,6 +18,7 @@ class HudLogWatch {
 
    private:
     std::vector<std::string> Line(const std::string& line);
+    void FollowLine(const std::string& line, std::vector<std::string>* said);
     // A "HUD: follow: player <id> ..." line about followPlayer_ (any, while it isn't known).
     bool IsFollowedPlayer(const std::string& line) const;
 
@@ -45,6 +47,6 @@ int CompareVersions(const std::string& a, const std::string& b);
 // The line about the CS2 version: this release was checked on `checked`; empty when the version isn't known.
 std::string Cs2VersionLine(const std::string& version, const std::string& checked);
 
-// The panel's settings in csdm_settings.json (the HUD's own and the overlay's scale and opacity), "name value" each,
-// for the window: where to change them without the console.
+// The panel's settings in csdm_settings.json (kHudShownSettings), "name value" each, for the window: where to change
+// them without the console. Empty when the file isn't JSON.
 std::vector<std::string> HudSettingsIn(const std::string& json);
