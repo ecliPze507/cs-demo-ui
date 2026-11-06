@@ -177,6 +177,30 @@ TEST_CASE("burst index: death, a new pawn or a long gap start the tracker over")
     CHECK(bursts[2].ticksAccurateBefore == -1);  // since before the tracker started over
 }
 
+TEST_CASE("burst index: a death on the same pawn, or more than 32 ticks unseen, start over; 32 don't") {
+    // A moving shot on tick 10 waits for its stop: a gap makes its timing unknown, starting over leaves it pending.
+    auto timing = [](int apart, bool dies) {
+        HudBurstIndexer indexer;
+        int tick = 0;
+        for (; tick < 10; tick++) {
+            indexer.Add(Ak(200.f), tick);
+        }
+        indexer.Add(Ak(200.f, 1), tick);
+        if (dies) {
+            indexer.Add(Dead(), tick + 1);
+        }
+        for (int t = tick + apart; t < tick + apart + 5; t++) {
+            indexer.Add(Ak(0.f), t);  // the same pawn: CS2 keeps it over a respawn
+        }
+        REQUIRE(indexer.Bursts().size() == 1);
+        return indexer.Bursts()[0].ticksUntilAccurate;
+    };
+    CHECK(timing(1, false) >= 0);
+    CHECK(timing(2, true) == kHudTimingPending);
+    CHECK(timing(kHudMaxTickJump, false) == kHudTimingUnknown);
+    CHECK(timing(kHudMaxTickJump + 1, false) == kHudTimingPending);
+}
+
 TEST_CASE("bad shot steps: from the tick on screen, or from the shot landed on") {
     std::vector<int> ticks = {100, 500, 900};
     // Watching: ◁ takes the last one at or before the tick (the one just seen too), ▷ the first after.

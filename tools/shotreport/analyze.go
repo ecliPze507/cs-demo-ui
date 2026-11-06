@@ -58,6 +58,8 @@ type sample struct {
 	hasPenalty bool
 	// The pawn's entity index: a new one is a new life.
 	pawn int32
+	// The player was dead on a tick since the sample before: this one starts a life, even on the same pawn.
+	newLife bool
 }
 
 // view is the direction the player looked at the end of the tick.
@@ -95,8 +97,8 @@ type track struct {
 	lives []int32
 }
 
-// lifeGapTicks is the HUD's kHudMaxTickJump: samples further apart than this, or of another pawn, are different
-// lives, as the HUD's clock restarts there (a death, a new pawn, a seek).
+// lifeGapTicks is the HUD's kHudMaxTickJump: samples further apart than this are different lives, as are samples
+// either side of a death or of another pawn: the HUD's clock restarts there (a death, a new pawn, a seek).
 const lifeGapTicks = 32
 
 // sameLife says whether the player was alive without a break from tick a to tick b (a <= b): the samples at or before
@@ -107,7 +109,8 @@ func (t *track) sameLife(a, b int) bool {
 		t.lives = make([]int32, len(t.samples))
 		for i := 1; i < len(t.samples); i++ {
 			t.lives[i] = t.lives[i-1]
-			if t.samples[i].tick-t.samples[i-1].tick > lifeGapTicks || t.samples[i].pawn != t.samples[i-1].pawn {
+			s, before := t.samples[i], t.samples[i-1]
+			if s.newLife || s.tick-before.tick > lifeGapTicks || s.pawn != before.pawn {
 				t.lives[i]++
 			}
 		}

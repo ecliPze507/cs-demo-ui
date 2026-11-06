@@ -327,12 +327,12 @@ func punchStep(a, v [3]float64) ([3]float64, [3]float64) {
 }
 
 // punchValue is a punch part's angle n half-tick steps after its base time (its base angle before it), linear between
-// steps; under punchCutoffDegrees long it reads 0.
+// steps; under punchCutoffDegrees long, past punchMaxSteps or for a step that isn't a number it reads 0.
 func punchValue(a0, v0 [3]float64, n float64) [3]float64 {
 	if n < 0 {
 		n = 0
 	}
-	if n > punchMaxSteps {
+	if n > punchMaxSteps || math.IsNaN(n) {
 		return [3]float64{}
 	}
 	steps := int(math.Floor(n))

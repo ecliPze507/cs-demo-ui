@@ -1120,14 +1120,16 @@ class GameRulesTest(unittest.TestCase):
         # in between resets it, as the HUD's burst clock does: then a tenth of one shot's fire penalty, and events in
         # the 256 ticks before.
         excess = 0.009
-        for before, expected in [
-                (fb(1000, penalty=AK_BASE + 0.1), {("accurate", None, None)}),
-                (fb(1000, penalty=AK_BASE + 0.1, died=1), {("recovering", "landing", 5)}),
-                (fb(1000, penalty=AK_BASE + 0.1, deaths=3), {("recovering", "landing", 5)}),
-                (fb(1000, penalty=AK_BASE + 0.1, pawn=101), {("recovering", "landing", 5)})]:
-            rules = self.rules_for([before, fb(1055, penalty=AK_BASE + excess)], airborne=range(1040, 1050))
-            self.assertEqual(rules.at(STEAMID, 1055).fresh, expected, before.__class__)
-        # References without the death count: a tick the player was dead on.
+        for before, deaths, expected in [
+                (fb(1000, penalty=AK_BASE + 0.1), 0, {("accurate", None, None)}),
+                (fb(1000, penalty=AK_BASE + 0.1, died=1), 0, {("recovering", "landing", 5)}),
+                (fb(1000, penalty=AK_BASE + 0.1, deaths=2), 3, {("recovering", "landing", 5)}),
+                (fb(1000, penalty=AK_BASE + 0.1, deaths=3), 0, {("accurate", None, None)}),  # a reset, no death
+                (fb(1000, penalty=AK_BASE + 0.1, pawn=101), 0, {("recovering", "landing", 5)})]:
+            shots = [before, fb(1055, penalty=AK_BASE + excess, deaths=deaths)]
+            rules = self.rules_for(shots, airborne=range(1040, 1050))
+            self.assertEqual(rules.at(STEAMID, 1055).fresh, expected, (before.deaths, deaths))
+        # A tick the player was dead on, with or without the death count (it can reset early in a match).
         old = [fb(1000, penalty=AK_BASE + 0.1, deaths=""), fb(1055, penalty=AK_BASE + excess, deaths="")]
         reference = standing_reference(range(0, 2000), airborne=range(1040, 1050))
         rules = compare_reference.GameRules(reference, {STEAMID: old}, self.LIMITS, self.weapons)
@@ -1135,6 +1137,33 @@ class GameRulesTest(unittest.TestCase):
         reference.rows[(STEAMID, 1020)].alive = False
         rules = compare_reference.GameRules(reference, {STEAMID: old}, self.LIMITS, self.weapons)
         self.assertEqual(rules.at(STEAMID, 1055).fresh, {("recovering", "landing", 5)})
+        counted = [fb(1000, penalty=AK_BASE + 0.1, deaths=0), fb(1055, penalty=AK_BASE + excess, deaths=0)]
+        rules = compare_reference.GameRules(reference, {STEAMID: counted}, self.LIMITS, self.weapons)
+        self.assertEqual(rules.at(STEAMID, 1055).fresh, {("recovering", "landing", 5)})
+        # As the HUD's: rows more than 32 ticks apart are another life, even with no death between; up to 32 aren't.
+        # Ticks outside the rows loaded aren't a gap.
+        shots = [fb(1000, penalty=AK_BASE + 0.1), fb(1055, penalty=AK_BASE + excess)]
+        for ticks, expected in [
+                ([t for t in range(0, 2000) if not 1005 <= t < 1037], {("recovering", "landing", 5)}),
+                ([t for t in range(0, 2000) if not 1005 <= t < 1036], {("accurate", None, None)}),
+                (range(1030, 2000), {("accurate", None, None)})]:
+            reference = standing_reference(ticks, airborne=range(1040, 1050))
+            rules = compare_reference.GameRules(reference, {STEAMID: shots}, self.LIMITS, self.weapons)
+            self.assertEqual(rules.at(STEAMID, 1055).fresh, expected, (ticks[0], len(ticks)))
+        # The gap counts from the last row at or before the earlier shot (here on a tick without a row) ...
+        shots = [fb(1010, penalty=AK_BASE + 0.1), fb(1055, penalty=AK_BASE + excess)]
+        for gap, expected in [(range(1001, 1033), {("recovering", "landing", 5)}),
+                              (range(1001, 1032), {("accurate", None, None)})]:
+            reference = standing_reference([t for t in range(0, 2000) if t not in gap], airborne=range(1040, 1050))
+            rules = compare_reference.GameRules(reference, {STEAMID: shots}, self.LIMITS, self.weapons)
+            self.assertEqual(rules.at(STEAMID, 1055).fresh, expected, gap)
+        # ... to the later one.
+        shots = [fb(1000, penalty=AK_BASE + 0.1), fb(1055, penalty=AK_BASE + excess)]
+        for gap, expected in [(range(1023, 1056), {("recovering", "landing", 40)}),
+                              (range(1024, 1056), {("accurate", None, None)})]:
+            reference = standing_reference([t for t in range(0, 2000) if t not in gap], airborne=range(1010, 1015))
+            rules = compare_reference.GameRules(reference, {STEAMID: shots}, self.LIMITS, self.weapons)
+            self.assertEqual(rules.at(STEAMID, 1055).fresh, expected, gap)
 
     def test_a_dead_shooter_has_the_tick_befores_ground_and_stance(self):
         # The dead pawn's flags are cleared on the tick it died: no ground, no stance.
@@ -1180,9 +1209,13 @@ class GameRulesTest(unittest.TestCase):
         with_roll = offset((-36.0, 0.0, 27.0), 100.0, 110.0)
         without = offset((-36.0, 0.0, 0.0), 100.0, 110.0)
         self.assertGreater(with_roll, without)
-        # Under 1/32 degree it reads 0; long after the hit, nothing is left.
+        # Under 1/32 degree it reads 0; long after the hit, nothing is left. Past every punch's end it reads 0, as for a
+        # step that isn't a number (the HUD and the report too).
         self.assertEqual(offset((-0.03, 0.0, 0.0), 100.0, 100.0), 0.0)
         self.assertEqual(offset((-3.564, 0.0, 0.0), 100.0, 200.0), 0.0)
+        punch_at = compare_reference.punch_at
+        self.assertEqual(punch_at((-36.0, 0.0, 27.0), compare_reference.PUNCH_MAX_STEPS + 1), [0.0, 0.0, 0.0])
+        self.assertEqual(punch_at((-36.0, 0.0, 27.0), float("nan")), [0.0, 0.0, 0.0])
 
     def test_rule_p_takes_the_smaller_of_the_two_punch_states(self):
         # Hit 3 ticks before the shot (tick before's state) and again in the shot's own tick, base after the attack

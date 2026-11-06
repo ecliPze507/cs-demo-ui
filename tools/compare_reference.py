@@ -183,6 +183,7 @@ SETTLE_TICKS = 32  # after a seek
 ALIVE_TICKS = 16  # alive for this long before a tick counts (spawn teleports)
 SEEK_TICKS = 64  # a jump in the game log larger than this is a seek
 WATCH_GAP_TICKS = 32  # the first-shot tally's watched stretches: frames at most this far apart (kHudMaxTickJump)
+LIFE_GAP_TICKS = 32  # a player's rows further apart than this are different lives (kHudMaxTickJump)
 ROUND_TOLERANCE = 2  # ticks between the HUD's round counter changing and the reference's round start
 HIT_MIN_DROP = 0.001  # the modifier falling less than this isn't a hit (kHudHitMinDrop)
 HIT_CAUSE_TICKS = 3  # a hit's player_hurt is at most this many ticks before the drop (measure_hits.py, finding 37)
@@ -503,7 +504,9 @@ def punch_step(angle, velocity):
 
 def punch_at(angle, steps, velocity=(0.0, 0.0, 0.0)):
     """A punch part `steps` half ticks after its base time (its base angle before then), linear between steps; 0 when
-    shorter than PUNCH_CUTOFF_DEGREES."""
+    shorter than PUNCH_CUTOFF_DEGREES, and past PUNCH_MAX_STEPS or for a step that isn't a number."""
+    if not steps <= PUNCH_MAX_STEPS:
+        return [0.0, 0.0, 0.0]
     steps = max(0.0, steps)
     whole = math.floor(steps)
     a, v = list(angle), list(velocity)
@@ -628,16 +631,33 @@ class GameRules:
         return None
 
     def _same_life(self, steamid, earlier, later):
-        """Whether two of a player's shots are in one life: no death in between (the earlier shot's own tick
-        included), the same pawn. References before revision 4 have no death count: no tick the player was dead on."""
+        """Whether two of a player's shots are in one life, as the HUD has it: no death in between (the earlier shot's
+        own tick included), the same pawn, and no more than LIFE_GAP_TICKS ticks between two rows of the player (the
+        HUD starts over after such a jump), counted from the last alive row at or before the earlier shot to the
+        later shot. A death is a rise of the scoreboard's count or a row the player is dead on: the count can reset
+        early in a match, with or without a death (faceit3). Only the player's loaded rows count: ticks before the
+        first or after the last aren't a gap."""
         if earlier.died:
             return False
         if earlier.pawn is not None and later.pawn is not None and earlier.pawn != later.pawn:
             return False
-        if earlier.deaths is not None and later.deaths is not None:
-            return earlier.deaths == later.deaths
-        rows = (self.reference.get(steamid, t) for t in range(earlier.tick + 1, later.tick))
-        return all(row is None or row.alive for row in rows)
+        if earlier.deaths is not None and later.deaths is not None and later.deaths > earlier.deaths:
+            return False
+        span = self.reference.span(steamid)
+        if span is None:
+            return True
+        start = earlier.tick - LIFE_GAP_TICKS - 1
+        seen = None if start < span[0] else start
+        for t in range(start + 1, later.tick + 1):
+            row = self.reference.get(steamid, t)
+            if row is None or (t <= earlier.tick and not row.alive):
+                continue
+            if not row.alive and t < later.tick:
+                return False
+            if seen is not None and t - seen > LIFE_GAP_TICKS:
+                return False
+            seen = t
+        return seen is None or later.tick - seen <= LIFE_GAP_TICKS or later.tick > span[1]
 
     def _judge_player(self, steamid, shots):
         clock = RecoveryClock()
@@ -766,6 +786,7 @@ class Reference:
 
     def __init__(self, rows):
         self.rows = rows
+        self._spans = None
 
     @classmethod
     def load(cls, path, wanted):
@@ -786,6 +807,15 @@ class Reference:
 
     def get(self, steamid, tick):
         return self.rows.get((steamid, tick))
+
+    def span(self, steamid):
+        """The first and last tick with a row of the player, None without one."""
+        if self._spans is None:
+            self._spans = {}
+            for s, tick in self.rows:
+                low, high = self._spans.get(s, (tick, tick))
+                self._spans[s] = (min(low, tick), max(high, tick))
+        return self._spans.get(steamid)
 
 
 class ReferenceRow:

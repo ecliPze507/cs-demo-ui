@@ -123,6 +123,8 @@ type collector struct {
 	afterRoundEnd  bool
 	// Each track's gun at the end of the last tick it was alive.
 	lastHeld map[int]heldGun
+	// Tracks whose player was dead on a tick since their last sample: the next one starts a life (sample.newLife).
+	diedSince map[int]bool
 	// Each player's magazine at the end of the last tick read, by Steam ID: a weapon_fire with it empty before and
 	// after is a click on an empty magazine.
 	lastClip map[uint64]int
@@ -327,7 +329,7 @@ func collect(path string) (data *demoData, err error) {
 		diag:      collectDiagnostics{walkPercent: map[int]int{}},
 	}
 	c := &collector{parser: parser, data: data, bySteamID: map[uint64]int{}, lastTick: -1,
-		lastHeld: map[int]heldGun{}, lastClip: map[uint64]int{}}
+		lastHeld: map[int]heldGun{}, diedSince: map[int]bool{}, lastClip: map[uint64]int{}}
 
 	parser.RegisterNetMessageHandler(func(m *msg.CDemoFileHeader) {
 		data.mapName, data.server = m.GetMapName(), m.GetServerName()
@@ -639,7 +641,16 @@ func (c *collector) recordTick(tick int, players []*common.Player) {
 	}
 	living := make([]alive, 0, len(players))
 	for _, p := range players {
-		if p.SteamID64 == 0 || !p.IsAlive() || p.PlayerPawnEntity() == nil {
+		if p.SteamID64 == 0 {
+			continue
+		}
+		if !p.IsAlive() {
+			if i, ok := c.bySteamID[p.SteamID64]; ok {
+				c.diedSince[i] = true
+			}
+			continue
+		}
+		if p.PlayerPawnEntity() == nil {
 			continue
 		}
 		living = append(living, alive{p, c.trackOf(p)})
@@ -680,7 +691,9 @@ func (c *collector) recordTick(tick int, players []*common.Player) {
 			pitch:     p.ViewDirectionY(),
 			yaw:       p.ViewDirectionX(),
 			pawn:      int32(pawn.ID()),
+			newLife:   c.diedSince[a.index],
 		}
+		delete(c.diedSince, a.index)
 		active := p.ActiveWeapon()
 		w, maxSpeed, scoped, k := weaponState(p, active)
 		if w != nil {

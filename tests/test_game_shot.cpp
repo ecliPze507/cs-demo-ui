@@ -480,12 +480,15 @@ TEST_CASE("Rule P: the hit punch's decay, stepped every half tick") {
     // Before its base time it is its base.
     HudPunchValue(one, none, -3.0, p);
     CHECK(p[0] == 1.0);
-    // Under 1/32 of a degree it reads 0; past every punch's end, 0.
+    // Under 1/32 of a degree it reads 0; past every punch's end, 0, as for a step that isn't a number (the report and
+    // the comparison too).
     const float small[3] = {0.03f, 0.f, 0.f};
     HudPunchValue(small, none, 0.0, p);
     CHECK(p[0] == 0.0);
     const float big[3] = {-36.f, 0.f, 27.f};
     HudPunchValue(big, none, kHudPunchMaxSteps + 1.0, p);
+    CHECK(p[0] == 0.0);
+    HudPunchValue(big, none, std::nan(""), p);
     CHECK(p[0] == 0.0);
     // The own recoil's velocity: from 0, one step moves it by h/2 (v + v exp(-4.5 h)).
     const float velocity[3] = {10.f, 0.f, 0.f};

@@ -497,6 +497,14 @@ func TestPunchModel(t *testing.T) {
 	if a := punchValue([3]float64{}, [3]float64{-10, 0, 0}, 1); math.Abs(a[0]-(-10.0/256*(1+math.Exp(-4.5/128)))) > 1e-12 {
 		t.Errorf("velocity step: %v", a)
 	}
+	// Past every punch's end it reads 0, as for a step that isn't a number (the HUD and the comparison too).
+	big := [3]float64{-36, 0, 27}
+	if a := punchValue(big, [3]float64{}, punchMaxSteps+1); a != ([3]float64{}) {
+		t.Errorf("past the end: %v", a)
+	}
+	if a := punchValue(big, [3]float64{}, math.NaN()); a != ([3]float64{}) {
+		t.Errorf("not a number: %v", a)
+	}
 }
 
 func TestPunchMark(t *testing.T) {
@@ -633,5 +641,22 @@ func TestRuleFShotBeforeInAnotherLife(t *testing.T) {
 	}
 	if !died.sameLife(0, 99) || died.sameLife(50, 390) || !died.sameLife(250, 399) || newPawn.sameLife(150, 250) {
 		t.Error("sameLife")
+	}
+	// As the HUD's: a death ends a life however soon the player is back on the same pawn, and a gap of up to 32 ticks
+	// without one doesn't.
+	quick := freshTrack(0, 399, func(s *sample) { s.newLife = s.tick == 120 })
+	quick.samples = append(quick.samples[:110], quick.samples[120:]...)
+	unseen := freshTrack(0, 399, func(s *sample) {})
+	unseen.samples = append(unseen.samples[:110], unseen.samples[141:]...)
+	away := freshTrack(0, 399, func(s *sample) {})
+	away.samples = append(away.samples[:110], away.samples[142:]...)
+	if quick.sameLife(100, 130) || !quick.sameLife(120, 130) || !unseen.sameLife(100, 150) || away.sameLife(100, 150) {
+		t.Error("sameLife: a quick respawn or a gap")
+	}
+	// A shot on a tick without a sample: the gap counts from the sample before it (109), and up to a later one.
+	long := freshTrack(0, 399, func(s *sample) {})
+	long.samples = append(long.samples[:110], long.samples[200:]...)
+	if !unseen.sameLife(120, 150) || away.sameLife(120, 150) || !long.sameLife(100, 141) || long.sameLife(100, 142) {
+		t.Error("sameLife: a shot inside a gap")
 	}
 }

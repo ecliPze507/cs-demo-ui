@@ -170,6 +170,7 @@ class RulesInSync(unittest.TestCase):
         max_jump = cpp_constant(hud, "kHudMaxTickJump")
         self.assertEqual(max_jump, go_constant(go, "const lifeGapTicks"))
         self.assertEqual(max_jump, python_constant(reference, "WATCH_GAP_TICKS"))
+        self.assertEqual(max_jump, python_constant(reference, "LIFE_GAP_TICKS"))
 
     def test_history_reader(self):
         # tools/history rebuilds the graph's history from a demo as the plugin records it live: the same hit rule,
