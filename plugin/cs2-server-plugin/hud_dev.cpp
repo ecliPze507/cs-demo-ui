@@ -17,7 +17,6 @@ static bool IsSwitchOn(const char* name) {
     return value != NULL && strcmp(value, "1") == 0;
 }
 
-// The items of a list in the environment variable, separated by separator, empty ones left out.
 static std::vector<std::string> ListOf(const char* name, char separator) {
     std::vector<std::string> items;
     const char* value = getenv(name);

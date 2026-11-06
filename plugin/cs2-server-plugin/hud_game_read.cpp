@@ -43,7 +43,7 @@ static HudFieldStatus LogHudFields() {
     found.serverVelocity = isFound(FIELD_HUD_SERVER_VELOCITY) && isFound(FIELD_HUD_VELOCITY_VECTOR_X) &&
                            isFound(FIELD_HUD_VELOCITY_VECTOR_Y);
     HudFieldStatus status = HudFieldStatusFor(found);
-    // The launcher reads this line and says it in its window (launcher/src/main.cpp).
+    // The launcher reads this line and says it in its window (launcher/core/status.cpp).
     char line[96];
     HudFormatFieldsLog(status, line, sizeof(line));
     Log("HUD fields: %s", line);

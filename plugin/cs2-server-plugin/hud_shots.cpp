@@ -21,8 +21,8 @@ int HudShotDetector::Update(int demoTick, int pawnIndex, uint32_t weapon, int cl
                         demoTick - tick_ <= kHudMaxShotGapTicks;
     Counted* counted = hasLastShotTime ? FindCounted(weapon) : nullptr;
     previousShotTime_ = counted != nullptr ? counted->lastShotTime : -1.f;
-    // Older than a shot already counted: TrueView put back the state from before it (above). Skipped, so the magazine
-    // stays where the counted shot left it.
+    // Older than a shot already counted: TrueView put back the state from before it (kHudCountedWeapons). Skipped, so
+    // the magazine stays where the counted shot left it.
     if (isContinuous && counted != nullptr && lastShotTime < counted->lastShotTime) {
         tick_ = demoTick;
         return 0;
@@ -71,7 +71,6 @@ void HudShotDetector::NoteCounted(uint32_t weapon, float lastShotTime) {
             found = i;
         }
     }
-    // The weapon goes last; the one held longest ago makes room.
     if (found == countedCount_ && countedCount_ == kHudCountedWeapons) {
         found = 0;
     } else if (found == countedCount_) {
@@ -463,7 +462,6 @@ HudShotVerdict HudShotVerdictBetween(const HudStateSample& before, const HudStat
         return true;
     };
 
-    // Read on its own tick.
     if (shotTick == after.tick) {
         if (after.isOnGround < 0) {
             return HudShotVerdict::Unknown;

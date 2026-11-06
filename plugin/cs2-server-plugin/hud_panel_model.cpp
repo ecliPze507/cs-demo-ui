@@ -218,7 +218,7 @@ void HudSpeedHistory::Store(const HudHistorySample& sample) {
         Clear();
     }
 
-    // Slots the ticks skipped since the newest sample would otherwise still hold samples from 128 ticks ago.
+    // Slots the ticks skipped since the newest sample would otherwise still hold samples kHudHistoryTicks older.
     if (newestTick_ >= 0) {
         for (int skipped = newestTick_ + 1; skipped < tick; skipped++) {
             isFilled_[skipped % kHudHistoryTicks] = false;

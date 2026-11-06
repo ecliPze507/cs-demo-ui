@@ -1,6 +1,6 @@
 #pragma once
 
-// Switches for test runs, from the game process's environment, which the test bench sets (tools/testbench). Each is
+// Switches for test runs, from the game process's environment, which the test bench sets (tools/testbench.ps1). Each is
 // read once.
 
 // HUD_DEV_FORCE_DELTA=1: the networked velocity is hidden from the speed tracker (the CSV still logs it), so the

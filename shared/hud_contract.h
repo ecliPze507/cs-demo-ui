@@ -17,7 +17,7 @@ inline constexpr char kHudDataFolder[] = "cs-demo-ui";
 
 // In game\bin\win64, next to cs2.exe: the plugin's log, which it starts anew each time CS2 starts.
 inline constexpr char kHudLogFile[] = "csdm.log";
-// In game\csgo\cfg: the panel's settings, written when CS2 closes.
+// In game\csgo\cfg: the panel's settings, written whenever one changes.
 inline constexpr char kHudSettingsFile[] = "csdm_settings.json";
 
 // The plugin's log lines the launcher reads, or the part of them it looks for.

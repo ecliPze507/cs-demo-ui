@@ -99,7 +99,6 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
     HudShotGame game;
     game.hasRecord = facts.hasRecord;
     const HudWeaponSpeed* weapon = facts.weapon;
-    // The shot's mode: the record's (the mode it was fired in), else the tick before's.
     int k = HudGameModeIndex(weapon, facts.hasRecord && facts.record.mode >= 0 ? facts.record.mode : facts.modeIndex);
     game.modeIndex = k;
     bool isCrouched = facts.isCrouched == 1;
@@ -169,7 +168,6 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
             if (weapon == nullptr) {
                 return game;
             }
-            // Towards the floor of the shot tick's stance.
             double base = isCrouched ? weapon->inaccuracy.crouch[k] : weapon->inaccuracy.stand[k];
             double index = facts.hasRecoilIndexBefore ? facts.recoilIndexBefore : record.recoilIndex;
             double time = HudRecoveryTimeFor(weapon->recovery, isCrouched, (int)std::floor(index));

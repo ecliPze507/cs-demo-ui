@@ -81,7 +81,6 @@ struct Reader {
         return true;
     }
 
-    // A length-delimited field's bytes, as a reader of its own.
     bool Nested(Reader* nested) {
         uint64_t length = 0;
         if (!Varint(&length) || length > (uint64_t)(end - at)) {

@@ -371,7 +371,7 @@ TEST_CASE("panel layout: the top line has the panel's width, left of the menu's 
 
 namespace {
 
-// One frame of a landing, as hud_state.cpp feeds it: the tick, whether it jumped, skipping and paused.
+// One frame of a landing, as hud_review.cpp feeds it: the tick, whether it jumped, skipping and paused.
 HudLandingStep LandingFrame(HudLandingTracker& landing, int tick, bool isSeek = false, bool isSkipping = false,
                             bool isPaused = false) {
     return landing.Update(tick, isSeek, isSkipping, isPaused, 1.0);

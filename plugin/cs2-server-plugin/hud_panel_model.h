@@ -26,7 +26,7 @@ HudSpeedZone HudZoneFor(float fraction);
 HudRgba HudZoneColor(float fraction);
 
 // Amber up to kHudFullInaccuracyFraction, red above: the color of a speed above the accuracy threshold. Callers decide
-// accurate or not with HudIsAccurateSpeed, the one accuracy rule (hud_weapon.h).
+// accurate or not with HudSpeedAccuracyFor, the one accuracy rule (hud_weapon.h).
 HudRgba HudInaccurateColor(float fraction);
 
 // Neutral color for weapons without a threshold (knife, grenades, C4, Zeus).

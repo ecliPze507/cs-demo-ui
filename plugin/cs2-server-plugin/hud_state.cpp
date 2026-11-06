@@ -250,7 +250,6 @@ static HudShotLimit lastTickLimit;
 static int lastTickLimitTick = -1;
 // And its gun, for the next tick's shots' burst rule; itemDef 0: none kept (a restore), the tick's own is taken.
 static HudRecoveryInput lastTickRecovery;
-// The game's round counter and warmup flag.
 static HudRound gameRound;
 // The demo fills the networked velocity: the other players' shots are judged on it, and stay unknown until the
 // spectated player's speed has shown it filled (older demos declare it and leave it empty, hud_velocity.h).
@@ -264,7 +263,7 @@ struct PendingOtherShot {
     HudShotVerdict verdict;
     int ticksBefore = 0;  // the shot's tick before the update's newest (G15)
     int shotTick = -1;    // from the last shot time, in the simulation time's numbering; -1 unknown
-    HudBurstStart start = HudBurstStart::Unknown;  // the burst rule's (OtherPlayer::recovery)
+    HudBurstStart start = HudBurstStart::Unknown;  // the burst rule's (otherClocks)
     int windowTicks = kHudFallbackBurstGapTicks;   // HudRecoveryWindowTicks of the gun
 };
 static std::vector<PendingOtherShot> pendingOtherShots;
@@ -500,7 +499,7 @@ static void ForgetShotsInFlight() {
         other.states.Clear();
     }
     for (HudRecoveryClock& clock : otherClocks) {
-        clock.Clear();  // the shots before the seek aren't the ones before the next
+        clock.Clear();
     }
     pendingRecordOnly.clear();
     // The records of the stretch played before it aren't record-only shots of the one after.
@@ -537,7 +536,6 @@ static HudTickRecord* LiveRecord(int recordTick) {
                             retentionPass);
 }
 
-// Keeps a tick's sample as the graph now holds it.
 static HudTickRecord* RetainSample(int sampleTick) {
     const HudHistorySample* sample = panelFrame.history.At(sampleTick);
     HudTickRecord* record = sample != NULL ? LiveRecord(sampleTick) : NULL;
@@ -548,7 +546,6 @@ static HudTickRecord* RetainSample(int sampleTick) {
     return record;
 }
 
-// Makes a call to the shot tracker, and keeps it in the record of the frame's tick.
 static void ApplyCall(int recordTick, const HudTrackerCall& call) {
     shotTracker.Apply(call);
     HudTickRecord* record = LiveRecord(recordTick);
@@ -953,7 +950,6 @@ static void PublishPanel(int tick) {
         NoteRowShot(player, added, game.hasRecord, TallyTick(shotSimulationTime >= 0.f ? shotTick : -1, tick),
                     shotWindowTicks, factsSource, row);
     }
-    // The log's list of this frame's shots, each on its own tick.
     snapshot.shotList[0] = '\0';
     auto listShot = [&](int shotTick, HudShotVerdict verdict, int count) {
         for (int i = 0; i < count; i++) {
@@ -1344,7 +1340,7 @@ static void CountOtherPlayersShots(uint8_t* entitySystem, int newestOtherTick) {
         }
         HudRecoveryClock& clock = otherClocks[(size_t)slot];
         if (otherClockDead[(size_t)slot]) {
-            clock.Clear();  // alive again: another life
+            clock.Clear();
             otherClockDead[(size_t)slot] = false;
         }
         // The spectated player's shots come from the shot row, from the update after the camera switched to them: its
@@ -1547,19 +1543,19 @@ static void RecordOtherPlayersShots(uint8_t* entitySystem, int tick) {
     pendingOtherShots.clear();
 }
 
-// Shots only their record has (hud_fire_bullets.h): one fired on the tick its shooter died, whose weapon is dropped in
-// the same update, and a Glock burst's second and third bullets, which don't move m_fLastShotTime. The shot report,
-// the history file and the shot index count them (spec section 4), so watching does too: once the newest tick read is
-// kHudRecordOnlyDelayTicks past a record that no shot the magazine showed claims, it's a shot, judged by Rules V, F
-// and P from the shooter's ticks kept (a death-tick shot by the tick before's ground, stance and speed). The spectated
-// player's go to the shot row and the tally (pendingRecordOnly), everyone else's to the tally. newestTick: the newest
-// simulation tick read; isSkipping: fast-forwarding, which isn't watched.
 static bool IsDemoSkipping() {
     auto engine = GetEngine();
     auto demo = engine != NULL ? engine->GetDemoPlayer() : NULL;
     return demo == NULL || demo->IsSkipping();
 }
 
+// Shots only their record has (hud_fire_bullets.h): one fired on the tick its shooter died, whose weapon is dropped in
+// the same update, and a Glock burst's second and third bullets, which don't move m_fLastShotTime. The shot report,
+// the history file and the shot index count them (finding 40), so watching does too: once the newest tick read is
+// kHudRecordOnlyDelayTicks past a record that no shot the magazine showed claims, it's a shot, judged by Rules V, F
+// and P from the shooter's ticks kept (a death-tick shot by the tick before's ground, stance and speed). The spectated
+// player's go to the shot row and the tally (pendingRecordOnly), everyone else's to the tally. newestTick: the newest
+// simulation tick read; isSkipping: fast-forwarding, which isn't watched.
 static void RecordOnlyShots(uint8_t* entitySystem, int newestTick, bool isSkipping) {
     if (isSkipping || newestTick < 0) {
         fireBullets.SetWatchedFrom(INT_MAX);
@@ -1967,8 +1963,6 @@ void HudOnFrameStart() {
             sectionMicroseconds[SectionPublish] / updateFrames, networkUpdateMicroseconds / updateFrames);
         Log("HUD network updates: %d over %d frames; newest state moved 0 ticks %d, 1 tick %d, 2 ticks %d, 3+ ticks %d",
             networkUpdates, updateFrames, stateTickSteps[0], stateTickSteps[1], stateTickSteps[2], stateTickSteps[3]);
-        // The game's own records of the shots (hud_game_shot.h): how many came, and how many shots found theirs and
-        // were judged by it, the shot row's and everyone else's (the first-shot tally).
         Log("HUD game shots: %d FireBullets records (%d unreadable); shot row %d shots, %d with a record, %d judged by "
             "it; tally %d shots, %d with a record, %d judged by it; %d recovering; %d only from their record (%d on "
             "the "

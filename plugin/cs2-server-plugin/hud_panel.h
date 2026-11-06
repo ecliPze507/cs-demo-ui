@@ -7,8 +7,8 @@
 #include "imgui.h"
 
 // The cs-demo-ui panel, drawn in the buttons overlay's window (ui/buttons_panel.cpp's slot): same position convar,
-// dragging, scale and background opacity. The buttons panel and the keys panel are drawn next to it, each with its own
-// position (hud_buttons_pos, hud_keys_pos).
+// scale and background opacity; hud_overlay.cpp drags it. The buttons panel and the keys panel are drawn next to it,
+// each with its own position (hud_buttons_pos, hud_keys_pos).
 
 // Game thread: publishes the frame the render thread draws next.
 void HudPublishPanelFrame(const HudPanelFrame& frame);

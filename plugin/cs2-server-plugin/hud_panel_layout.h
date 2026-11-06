@@ -55,7 +55,6 @@ enum class HudControl : uint8_t {
     MenuPunch,
     MenuShotDetails,
 };
-// One past the last control.
 constexpr int kHudControlCount = (int)HudControl::MenuShotDetails + 1;
 
 struct HudPanelOptions {
@@ -161,7 +160,6 @@ constexpr float kHudHeaderShrink = 0.85f;  // before the weapon name goes
 constexpr float kHudHeaderLeast = 0.7f;    // never smaller
 HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room);
 
-// The panel's layout for these settings.
 HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options);
 
 // The graph's window, clamped to kHudGraphMinSeconds..kHudGraphMaxSeconds. Not a number counts as the minimum.

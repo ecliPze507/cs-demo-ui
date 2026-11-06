@@ -60,7 +60,6 @@ struct Panel {
         grabY = y - top;
     }
 
-    // Negative fractions dock it.
     void Place(float x, float y) {
         if (x < 0.f || y < 0.f) {
             isPlaced = false;
@@ -89,8 +88,8 @@ static Panel buttonsPanel;
 static std::atomic<float> displayWidth{0.f};
 static std::atomic<float> displayHeight{0.f};
 
-// Drags a panel's top left corner to the cursor less the grab, kept on the display. Its place: the right edge, at the
-// middle of the part below rowTop (the buttons panel's kill line above its row isn't part of what's placed).
+// The place a drag gives the panel: its right edge, at the middle of the part below rowTop (the buttons panel's kill
+// line above its row isn't part of what's placed).
 static bool DragTo(Panel& panel, float x, float y, float rowTop, float* fractionX, float* fractionY) {
     float w = displayWidth;
     float h = displayHeight;
@@ -142,7 +141,6 @@ static HudControl MainControlAt(float x, float y) {
                         (y - mainLayout.position.y) / mainLayout.scale);
 }
 
-// The demo tick of the shot drawn at this point, -1 none (HudMarkerAt).
 static int MarkerTickAt(float x, float y) {
     std::lock_guard<std::mutex> lock(layoutMutex);
     if (mainLayout.size.x <= 0.f || mainLayout.scale <= 0.f) {
@@ -174,7 +172,6 @@ static HudControl ButtonsControlAt(float x, float y) {
     return HudButtonsPanelControlAt(buttonsLayout.geometry, (x - buttonsLayout.position.x) / s, (y - rowY) / s);
 }
 
-// Dropped with its row near where it docks: docked again.
 static bool DockButtonsPanelIfNear() {
     std::lock_guard<std::mutex> lock(layoutMutex);
     const HudButtonsPanelLayout& b = buttonsLayout;
@@ -208,7 +205,6 @@ static PanelUnder PanelUnderCursor() {
     return OverlayGetCursorPositionInWindow(&x, &y) ? PanelAt(x, y) : PanelUnder::None;
 }
 
-// The control at a point on whichever panel is on top there.
 static HudControl AnyControlAt(float x, float y) {
     switch (PanelAt(x, y)) {
         case PanelUnder::Menu:
@@ -316,7 +312,6 @@ static void Press(HudControl control) {
 }
 
 bool HudOverlayMouseDown(float x, float y) {
-    // The panel drawn on top at that point takes the press.
     PanelUnder under = PanelAt(x, y);
     if (under == PanelUnder::None) {
         return false;

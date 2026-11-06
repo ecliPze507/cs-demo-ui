@@ -1,9 +1,9 @@
 #include "hud_fonts.h"
 
+#include <windows.h>
+
 #include <cstdio>
 #include <string>
-
-#include <windows.h>
 
 #include "hud_fonts_resources.h"
 #include "log.h"

@@ -11,8 +11,8 @@
 // calls a live frame makes (HudRecordFromFile). Two uses:
 // - jumping between bad shots: a coach with a 30-round demo couldn't get to them. Playing it through takes the length
 //   of the match, and at 2x or 4x the panel can't judge shots ("tick skipped, play slower"). The panel's ◁ ▷ buttons
-//   step through the bursts whose first shot is moving or in the air;
-// - the launcher's summary when CS2 closes (launcher/src/summary.cpp).
+//   step through the bursts whose first shot is moving, in the air or recovering (HudIsBadShot);
+// - the launcher's summary when CS2 closes (launcher/core/summary.cpp).
 // Pure, for the unit tests.
 
 // What the movement keys did in the kHudMoveKeysWindow ticks up to a shot, for the launcher's "one thing to practise"
@@ -32,7 +32,6 @@ constexpr int kHudCounterStrafeTicks = 8;
 // keys[i] for the window's ticks, oldest first, the shot's tick last; known[i] false where the demo had none.
 HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count);
 
-// A burst's first shot as the shot row has it once its timing is final, in the file's ticks.
 // The shot row's summary of the burst, its tick a file tick. A timing still pending when the stretch ended (death or
 // end of file) stays kHudTimingPending.
 struct HudIndexedBurst : HudShotSummary {
@@ -122,13 +121,14 @@ HudLanding HudLandingFor(int shotTick);
 // land on the same one.
 bool HudKeepsLandedShot(int landedShotTick, int tick, bool isLanding);
 
-// A jump to a shot as the frames come (hud_state.cpp queues the seek and the resume): it pauses kHudLateStopTicks after
-// the shot once playback has come through the lead-in, and drops when playback goes elsewhere or never gets there.
-// Only a tick after the seek counts as the lead-in when the jump goes back: the tick on screen can already sit inside
-// it (a marker just behind, or ▷ to a shot under 2 s on, review of 5 Nov 2026), and if playback ran on from there it
-// paused before the seek had landed. A seek back shows a keyframe's tick on the way (129220 for 130294 in game).
+// A jump to a shot as the frames come (hud_review.cpp queues the seek and the resume): it pauses kHudLateStopTicks
+// after the shot once playback has come through the lead-in, and drops when playback goes elsewhere or never gets
+// there. Only a tick after the seek counts as the lead-in when the jump goes back: the tick on screen can already sit
+// inside it (a marker just behind, or ▷ to a shot under 2 s on, review of 5 Nov 2026), and if playback ran on from
+// there it paused before the seek had landed. A seek back shows a keyframe's tick on the way (129220 for 130294
+// in game).
 enum class HudLandingStep : uint8_t {
-    None,      // nothing to do
+    None,
     Pause,     // pause now: playback is kHudLateStopTicks past the shot
     Dropped,   // playback went elsewhere (a seek of the viewer's)
     TimedOut,  // the seek never got there

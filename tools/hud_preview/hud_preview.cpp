@@ -173,7 +173,7 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
 // hud_state.cpp's HandleSeek and PublishPanel, on logged values.
 struct Publisher {
     bool isInputHidden = false;  // --no-input: as if the demo had no key data
-    // --bad-shots: the bad-shot steps' state (the plugin's comes from the history file, hud_state.cpp).
+    // --bad-shots: the bad-shot steps' state (the plugin's comes from the history file, hud_review.cpp).
     HudBadShotState badShotState = HudBadShotState::NoFile;
     int badShotPosition = 0;
     int badShotCount = 0;
@@ -728,14 +728,14 @@ int main(int argc, char** argv) {
     if (!framesDir.empty()) {
         CreateDirectoryA(framesDir.c_str(), nullptr);
     }
-    // Start shortly before the earliest tick asked for, so the graph has its full history.
     int firstWanted = framesFrom;
     for (const Shot& shot : shots) {
         firstWanted = firstWanted < 0 || shot.tick < firstWanted ? shot.tick : firstWanted;
     }
-    // Rendering starts 256 ticks (two default graph widths) before it, so the slow-motion glide has settled; the rows
-    // before that only fill the history, which keeps up to 640 ticks either way. Fixed rather than tied to the
-    // history length, so a render lands on the same frame as before the history grew (tester changelog v1).
+    // Rendering starts 256 ticks (two default graph widths) before the first tick asked for, so the slow-motion glide
+    // has settled; the rows before that only fill the history, which keeps up to 640 ticks either way. Fixed rather
+    // than tied to the history length, so a render lands on the same frame as before the history grew (tester
+    // changelog v1).
     int warmFrom = firstWanted - 256;
 
     // Fast-forward: no rendering until then.

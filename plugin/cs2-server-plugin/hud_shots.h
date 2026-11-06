@@ -10,8 +10,8 @@
 // use it.
 //
 // A shot is the active weapon's magazine (m_iClip1) going down. It's read when a network update ends, like the active
-// weapon (hud_state.cpp), because TrueView's re-simulation at frame start can fire a shot a few ticks early and then
-// take it back, which would count it twice.
+// weapon (HudCaptureSpectated), because TrueView's re-simulation at frame start can fire a shot a few ticks early and
+// then take it back, which would count it twice.
 //
 // A shot fired on the tick a reload ends would take the magazine from empty to one short of full in one update: up,
 // like a plain reload. The weapon's m_fLastShotTime changes with every shot, so a magazine going up while it changed
@@ -291,7 +291,6 @@ struct HudRecoveryInput {
     int8_t heldModeIndex = -1;
 };
 
-// Follows the spectated player tick by tick: the markers for the graph and the summary for the shot row.
 // One call to the shot tracker (HudShotTracker::Apply): kept, it can be made again (the graph after a seek,
 // hud_history_store.h).
 enum class HudTrackerCallKind : uint8_t { Gap, Update, AddShot };
@@ -314,6 +313,7 @@ struct HudTrackerCall {
     HudShotGame game;
 };
 
+// Follows the spectated player tick by tick: the markers for the graph and the summary for the shot row.
 class HudShotTracker {
    public:
     // Once per demo tick shown, in order. shots: shots seen since the previous call (HudShotDetector). hasThreshold
@@ -341,13 +341,11 @@ class HudShotTracker {
     void MarkGap();
     // A seek or a new player: forgets everything.
     void Clear();
-    // The call's Update, AddShot or MarkGap.
     void Apply(const HudTrackerCall& call);
 
     const HudShotSummary& Summary() const { return summary_; }
     // Whether the last shots added started a burst, as the burst rule had it (Unknown: the first since Clear).
     HudBurstStart LastShotStart() const { return lastShotStart_; }
-    // The last shots added, as judged.
     const HudJudgedShot& LastAdded() const { return lastAdded_; }
     int MarkerCount() const { return markerCount_; }
     // 0 is the oldest kept marker.

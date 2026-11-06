@@ -53,7 +53,6 @@ struct HudTickRecord {
 // updated, an AddShot without shots, a gap right after a gap.
 void HudRecordCall(HudTickRecord* record, const HudTrackerCall& call);
 
-// Replays one record: its sample into the graph, its calls into the tracker.
 void HudReplayRecord(const HudTickRecord& record, HudSpeedHistory* history, HudShotTracker* tracker);
 
 // 32 s at 64 ticks: a seek back of up to 22 s still has a full 10 s graph before it.
@@ -65,7 +64,6 @@ class HudRetention {
     HudRetention();
     // The record of this tick for this pass: the kept one when it's this pass's, else a fresh one in its place.
     HudTickRecord& Live(int tick, uint64_t player, int pawnIndex, uint32_t pass);
-    // The kept record of this tick and player, nullptr when there's none.
     const HudTickRecord* Find(int tick, uint64_t player) const;
     void Clear();
     int Capacity() const { return (int)slots_.size(); }

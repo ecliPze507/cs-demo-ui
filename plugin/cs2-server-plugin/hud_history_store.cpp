@@ -105,7 +105,7 @@ HudShotGame HudJudgeFileShot(const HudFileShot& shot, const HudFileRecord& recor
         HeldFromFile(record, &held);
     }
     facts.modeIndex = held.heldModeIndex > 0 ? held.heldModeIndex : 0;
-    // The gun's mode on the shot tick after the shot (an AWP unscopes as it fires), for the next shot's reference.
+    // The gun's mode on the shot tick after the shot (an AWP unscopes as it fires), for HudShotGame::baseAfter.
     HudRecoveryInput after;
     if (record.isPresent && record.isAlive && record.itemDef == shot.itemDef) {
         HeldFromFile(record, &after);

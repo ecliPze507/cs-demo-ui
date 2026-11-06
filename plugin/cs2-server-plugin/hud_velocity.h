@@ -86,7 +86,6 @@ class HudVelocityTracker {
 
     void ResetHistory(const HudVelocityInput& input);
     const Sample& SampleAt(int age) const;  // 0 = newest
-    // True when the position is exactly one already in the window, other than the newest.
     bool IsRollback(const HudVelocityInput& input) const;
 
     float tickInterval_;

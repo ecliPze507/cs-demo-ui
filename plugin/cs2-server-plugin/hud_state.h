@@ -9,8 +9,8 @@
 #include "hud_velocity.h"
 #include "hud_weapon_types.h"
 
-// What the HUD knows about the spectated player this frame. Filled on the game thread by HudOnFrameStart; the HUD
-// panel (M3) and the CSV logger read it.
+// What the HUD knows about the spectated player this frame. Filled on the game thread by HudOnFrameStart; the CSV
+// logger and the review (hud_review.h) read it. The panel draws from its own frame (HudPanelFrame).
 struct HudSnapshot {
     bool isValid = false;  // a demo plays and someone is spectated
     int tick = -1;
@@ -95,7 +95,7 @@ struct HudSnapshot {
 void HudOnFrameStart();
 
 // Game thread, after FRAME_NET_UPDATE_POSTDATAUPDATE_END: notes the spectated player's weapon, ground state and shots
-// as the demo sent them, before TrueView's prediction can change them (see hud_state.cpp).
+// as the demo sent them, before TrueView's prediction can change them (HudCaptureSpectated, hud_game_read.h).
 void HudOnNetworkUpdate();
 
 // Game thread, where the engine unserializes a demo's messages (net_messages.cpp): a CMsgTEFireBullets, as its protobuf

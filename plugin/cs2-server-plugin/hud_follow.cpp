@@ -30,7 +30,6 @@ HudFollowEvent HudFollow::Update(const HudFollowInput& input) {
     }
     bool isAfterSeek = lastSeek_ >= 0.0 && input.nowSeconds - lastSeek_ < kHudFollowSeekSettleSeconds;
 
-    // The camera left the target this frame.
     if (wasOnTarget_ && !isOnTarget) {
         if (input.spectated == 0) {
             // The free camera: the viewer's choice. Nothing goes back until the camera is on a player again.

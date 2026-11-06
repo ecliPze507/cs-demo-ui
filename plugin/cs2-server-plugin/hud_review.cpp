@@ -479,7 +479,6 @@ static void UpdateKillSteps(const HudReviewFrame& frame, HudPanelFrame& panel, i
     }
 }
 
-// The counter and the ◁ ▷ buttons' state for this frame, and what the mouse asked for since the last.
 void HudUpdateReview(const HudReviewFrame& frame, HudPanelFrame& panel) {
     const HudSnapshot& snapshot = frame.snapshot;
     int tick = snapshot.tick;
@@ -518,7 +517,6 @@ void HudUpdateReview(const HudReviewFrame& frame, HudPanelFrame& panel) {
 
     UpdateKillSheet(isIndexed, panel);
 
-    // The shot landed on stays the counter's while playback is around it.
     if (!HudKeepsLandedShot(landedShotTick, tick, landing.IsActive())) {
         landedShotTick = -1;
     }

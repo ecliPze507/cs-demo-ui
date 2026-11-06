@@ -84,8 +84,9 @@ class HudRecoveryClock {
     // shots fired on tick by this gun (weapon: its row, NULL unknown; weaponMode 0 or 1 picks its cycle). Whether they
     // start a burst. A tick at or before the last shot's (fast playback: shots placed after the newest) continues it.
     // game: the shot's Rule V answer (hud_game_shot.h), for Rule F: fresh gets its answer, worked out against the
-    // shot before and the ticks since, and the shot's penalty after is kept for the next one's. Rule F's events on the
-    // shot's own tick see the shot's gun in its mode (game->modeIndex): a sniper drops its scope on the tick it fires.
+    // shot before and the ticks since, and what the shot added (HudShotAdded) is kept for the next one's. Rule F's
+    // events on the shot's own tick see the shot's gun in its mode (game->modeIndex): a sniper drops its scope on the
+    // tick it fires.
     HudBurstStart Shot(int tick, const HudWeaponSpeed* weapon, int weaponMode, int shots, float tickInterval,
                        const HudShotGame* game = nullptr, HudFreshPenalty* fresh = nullptr);
     // A seek or a new player: the shots before are forgotten.

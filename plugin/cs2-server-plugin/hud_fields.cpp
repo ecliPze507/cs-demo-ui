@@ -100,7 +100,6 @@ bool HudIsFieldHiddenIn(const char* list, const char* className, const char* fie
     while (*start != '\0') {
         const char* end = strchr(start, ',');
         std::string item = end != nullptr ? std::string(start, (size_t)(end - start)) : std::string(start);
-        // Spaces around the names don't count.
         size_t first = item.find_first_not_of(' ');
         size_t last = item.find_last_not_of(' ');
         item = first == std::string::npos ? "" : item.substr(first, last - first + 1);

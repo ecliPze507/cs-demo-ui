@@ -10,7 +10,7 @@
 // per-shot log agrees, judged by the horizontal speed of the shot's tick in float (docs/validation.md, findings 32
 // and 33).
 constexpr float kHudAccuracyThresholdFraction = 0.34f;
-// Movement inaccuracy reaches its maximum at this fraction (end of the amber gradient).
+// Movement inaccuracy reaches its maximum at this fraction (the panel's amber turns red).
 constexpr float kHudFullInaccuracyFraction = 0.95f;
 // How far, in u/s, the speed the HUD reads can be from the game's: the demo's m_vecVelocity was within 0.0205 of the
 // game's, and the networked m_vecServerVelocity within 0.03 of that near the threshold (finding 32). Within this of the
@@ -33,7 +33,6 @@ inline HudSpeedAccuracy HudSpeedAccuracyFor(float speed, float threshold) {
     return speed >= threshold - kHudThresholdSlack ? HudSpeedAccuracy::Borderline : HudSpeedAccuracy::Accurate;
 }
 
-// The weapon with this item definition index, NULL when the table doesn't have it.
 const HudWeaponSpeed* FindHudWeapon(uint16_t itemDefinitionIndex);
 
 // Fallback when the item definition index can't be read: the weapon entity's designer name, e.g. "weapon_ak47".

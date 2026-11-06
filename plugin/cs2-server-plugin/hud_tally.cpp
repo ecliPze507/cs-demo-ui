@@ -164,7 +164,6 @@ HudFirstShotCounts HudFirstShotTally::Count(uint64_t player, int tick, int round
         }
     }
 
-    // Oldest first.
     counts.recentCount = recentTotal < kHudBurstHistory ? recentTotal : kHudBurstHistory;
     if (recentTotal > kHudBurstHistory) {
         HudShotVerdict ordered[kHudBurstHistory];

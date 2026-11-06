@@ -14,12 +14,12 @@
 // already lower than the hit's doesn't either (the speed isn't cut again). So the drop itself is the mark: it's on the
 // tick the speed is cut, which the damage (health, the event) isn't.
 //
-// The HUD reads the modifier when a network update ends, as the demo sent it (hud_state.cpp): read at frame start,
-// TrueView's re-simulation put it a tick early or late on 1% of ticks. Even then, on a demo whose user commands arrive
-// ahead of its state (FURIA vs NaVi), TrueView hands over a state 2 or 3 ticks ahead every few ticks and then the real
-// one again: compared tick to tick, each step back read as a hit (80 false hits in 75 s, 5 Nov 2026). So each reading
-// goes with the tick of its own state (the pawn's simulation time), and is judged against the recovery line through
-// the newest one: a hit is a reading below the line and below the reading of the state before it.
+// The HUD reads the modifier when a network update ends, as the demo sent it (HudCaptureSpectated): read at frame
+// start, TrueView's re-simulation put it a tick early or late on 1% of ticks. Even then, on a demo whose user commands
+// arrive ahead of its state (FURIA vs NaVi), TrueView hands over a state 2 or 3 ticks ahead every few ticks and then
+// the real one again: compared tick to tick, each step back read as a hit (80 false hits in 75 s, 5 Nov 2026). So each
+// reading goes with the tick of its own state (the pawn's simulation time), and is judged against the recovery line
+// through the newest one: a hit is a reading below the line and below the reading of the state before it.
 
 // Less than this under the line isn't a drop: the field is a float, and the line's own rounding is far smaller.
 constexpr float kHudHitMinDrop = 0.001f;
@@ -55,7 +55,6 @@ class HudHitDetector {
     // to 1.
     float LineAt(int stateTick, float tickInterval) const;
     void Anchor(int stateTick, float modifier);
-    // The kept reading of the newest state before this one, nullptr when none.
     const Reading* Before(int stateTick) const;
     void Keep(int stateTick, float modifier);
     void ForgetAfter(int stateTick);

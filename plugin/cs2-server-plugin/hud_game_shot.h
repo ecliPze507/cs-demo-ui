@@ -31,9 +31,7 @@ enum class HudShotVerdict : uint8_t {
 };
 
 // The rules' constants, the shot report's too: tools/test_rules_in_sync.py compares them with
-// tools/shotreport/firebullets.go (moveTermLimit, freshPenaltyShare, freshPenaltySlack, freshEventWindowTicks,
-// punchStepSeconds, punchDecayExponential, punchDecayLinear, punchVelocityDecay, punchCutoffDegrees,
-// punchStepsPerTick, punchMaxSteps, punchBulletScale, punchBaseLeadTicks, eliteItemDefinitionIndex).
+// tools/shotreport/firebullets.go (weapons.go for the Dual Berettas' index) and tools/compare_reference.py.
 //
 // Rule V: a movement term over this is one. Without Extra the term is worked out from the penalty; on matchmaking
 // shots without a term its model error is at most 1.9e-9, and the smallest real term is 4.5e-5.
@@ -110,7 +108,7 @@ struct HudShotFacts {
     const HudWeaponSpeed* weapon = nullptr;  // the gun that fired, nullptr not in the table
     // k: its mode index (SelectHudWeaponModeIndex): the record's mode when it has one (spec revision 3), else the
     // tick before's. modeIndexAfter: the gun's on the shot tick after the shot (an AWP or SSG 08 unscopes as it
-    // fires), -1 unknown (k), for the next shot's reference (HudShotGame::baseAfter).
+    // fires), -1 unknown (k), for HudShotGame::baseAfter.
     int modeIndex = 0;
     int modeIndexAfter = -1;
     int isOnGround = -1;     // on the shot tick: 1, 0, -1 unknown
@@ -145,7 +143,7 @@ struct HudShotGame {
     // The gun is known: its standing floor in mode k (Rule F's X is measured from it whatever the stance: crouching
     // never makes a shot unrecovered, spec revision 3), what a shot in that mode adds, and the standing floor of its
     // mode on the shot tick after the shot; isModeChanged: that mode isn't k (an AWP or SSG 08 unscopes as it fires).
-    // The last two are for the logs only since spec revision 4 (HudShotAdded uses neither, nor penaltyAfter).
+    // Only the unit tests read the last two since spec revision 4 (HudShotAdded uses neither, nor penaltyAfter).
     bool hasBase = false;
     float base = 0.f;
     float fire = 0.f;

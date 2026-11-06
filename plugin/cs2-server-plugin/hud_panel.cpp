@@ -181,7 +181,6 @@ static float CapCenteredBaseline(const TextStyle& style, float middle) {
 
 // --- Shapes -----------------------------------------------------------------------------------------------------
 
-// A rectangle shaded from one color to another, alpha included, left to right.
 static void HorizontalGradient(ImDrawList* drawList, ImVec2 start, ImVec2 end, ImU32 from, ImU32 to) {
     drawList->AddRectFilledMultiColor(start, end, from, to, to, from);
 }
@@ -569,7 +568,6 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         }
     }
 
-    // Lane guides and labels; a label lights up while its key is held.
     float laneHeight = (lanesBottom - lanesTop) / 6.f;
     bool hasKeys = frame.hasPlayer && frame.hasInputData;
     for (int i = 0; p.hasLanes && i < 6; i++) {
@@ -741,8 +739,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         drawList->AddPolyline(points, pointCount, runColor, 0, 1.8f * s);
     }
 
-    // Hits: an impact mark on the drop itself, halfway down the cut (at the point when standing still, nothing cut),
-    // clear of the shot gap's label along the graph's top.
+    // Hits: an impact mark on the drop itself, halfway down the cut (at the point when standing still, nothing cut).
     for (int age = window - 1; age >= 0 && showsHits; age--) {
         const HudHistorySample* sample = drawnAt(newest - age);
         if (sample == nullptr || !sample->isHit) {
@@ -1038,7 +1035,6 @@ static void DrawCircularArrow(ImDrawList* drawList, ImVec2 center, float r, bool
                                 ImVec2(back.x - normal.x * 2.5f * s, back.y - normal.y * 2.5f * s), color);
 }
 
-// A button's face: quiet until hovered, filled while pressed.
 static void DrawControlBox(ImDrawList* drawList, ImVec2 a, ImVec2 b, bool isHovered, bool isPressed, float s) {
     drawList->AddRectFilled(a, b, isPressed ? Col(kInk) : isHovered ? Col(kInk, 0.16f) : Col(kBlack, 0.45f));
     if (!isPressed) {
@@ -1405,7 +1401,6 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     options.graphSeconds = HudGraphSeconds();
     options.tickInterval = frame.tickInterval;
     options.showsLanes = HudIsOn(HudToggle::KeyLanes);
-    // The menu closes when the cursor goes back to the camera.
     if (!style.isMouseUsable) {
         isMenuOpen = false;
     }

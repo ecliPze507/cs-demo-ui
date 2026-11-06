@@ -122,7 +122,6 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
                     sampleCount_++;
                 }
 
-                // The most recent position change at least kHudDeltaMinTicks back, else the oldest one kept.
                 int age = 1;
                 while (age < sampleCount_ - 1 && input.tick - SampleAt(age).tick < kHudDeltaMinTicks) {
                     age++;

@@ -27,7 +27,6 @@ HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count) {
             hasSecond = hasSecond || (keys[i] & axis[1]) != 0;
         }
         uint64_t heldAtShot = keys[count - 1] & (axis[0] | axis[1]);
-        // How long the key held at the shot had been held, unbroken.
         int heldTicks = 0;
         for (int i = count - 1; heldAtShot != 0 && i >= 0 && (keys[i] & heldAtShot) == heldAtShot; i--) {
             heldTicks++;
@@ -179,7 +178,6 @@ bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndex
 }
 
 int HudPreviousBadShot(const std::vector<int>& demoTicks, int tick, int landed) {
-    // The last one before the shot landed on; else the last at or before the tick on screen.
     auto end = landed >= 0 ? std::lower_bound(demoTicks.begin(), demoTicks.end(), landed)
                            : std::upper_bound(demoTicks.begin(), demoTicks.end(), tick);
     return end == demoTicks.begin() ? -1 : *(end - 1);
