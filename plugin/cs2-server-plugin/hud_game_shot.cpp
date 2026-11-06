@@ -4,6 +4,7 @@
 #include <limits>
 
 #include "hud_recovery.h"
+#include "hud_ticks.h"
 
 int HudGameModeIndex(const HudWeaponSpeed* weapon, int modeIndex) {
     if (weapon != nullptr && weapon->itemDefinitionIndex == kHudEliteItemDefinitionIndex) {
@@ -172,7 +173,7 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
             double base = isCrouched ? weapon->inaccuracy.crouch[k] : weapon->inaccuracy.stand[k];
             double index = facts.hasRecoilIndexBefore ? facts.recoilIndexBefore : record.recoilIndex;
             double time = HudRecoveryTimeFor(weapon->recovery, isCrouched, (int)std::floor(index));
-            double interval = tickInterval > 0.f ? tickInterval : 1.0 / 64.0;
+            double interval = HudTickIntervalOrDefault(tickInterval);
             if (time > 0.0) {
                 penalty = base + (penalty - base) * std::pow(10.0, -interval / time);
             }

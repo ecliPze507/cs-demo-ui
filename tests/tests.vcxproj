@@ -93,6 +93,7 @@
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_recovery.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_game_shot.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_fire_bullets.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_live_shot.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_shots.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_tally.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_playback.cpp" />

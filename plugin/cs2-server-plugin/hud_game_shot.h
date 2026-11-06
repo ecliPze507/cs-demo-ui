@@ -167,6 +167,11 @@ struct HudShotGame {
 
 HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval);
 
+// Rule V: the record's verdict when it decided, else the speed rule's. game may be null (no record looked for).
+inline HudShotVerdict HudRecordVerdict(const HudShotGame* game, HudShotVerdict bySpeed) {
+    return game != nullptr && game->isJudged ? game->verdict : bySpeed;
+}
+
 // What a shot left above its gun's standing floor, the next shot's reference in Rule F (E_ref) when it's the same gun
 // (spec revision 4): the penalty it used plus what a shot in its mode adds, less that mode's standing floor. Not its
 // penalty after it: after every scoped AWP and SSG 08 shot the game sets that exactly to the unscoped floor (they

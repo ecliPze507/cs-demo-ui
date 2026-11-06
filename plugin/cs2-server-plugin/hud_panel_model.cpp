@@ -3,7 +3,7 @@
 #include <cstdio>
 #include <cstring>
 
-#include "hud_velocity.h"
+#include "hud_ticks.h"
 #include "hud_weapon.h"
 
 float HudBarFraction(float speed, float maxSpeed) {
@@ -248,7 +248,7 @@ const HudHistorySample* HudSpeedHistory::At(int tick) const {
 }
 
 float HudTickClock::Update(int tick, bool isPaused, float timeScale, double nowSeconds, float tickInterval) {
-    double interval = tickInterval > 0.f ? tickInterval : 1.0 / 64.0;
+    double interval = HudTickIntervalOrDefault(tickInterval);
     double elapsed = hasTick_ ? nowSeconds - lastNow_ : 0.0;
     // A hitch (loading, alt-tab) isn't playback.
     if (elapsed < 0.0 || elapsed > 0.25) {

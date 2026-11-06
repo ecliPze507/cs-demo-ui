@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "hud_panel_model.h"
+#include "hud_ticks.h"
 
 // InputBitMask_t values, as in ui/buttons_panel.cpp.
 constexpr uint64_t kButtonAttack = 0x1;
@@ -23,7 +24,6 @@ constexpr float kLeftGutter = 56.f;
 constexpr float kRightMargin = 6.f;
 constexpr float kBasePlotWidth = kBaseWidth - kLeftGutter - kRightMargin;
 constexpr float kUnitsPerSecond = kBasePlotWidth / (127.f / 64.f);
-constexpr float kDefaultTickInterval = 1.f / 64.f;
 
 constexpr float kGraphTop = 106.f;
 constexpr float kGraphBottom = 166.f;
@@ -85,10 +85,6 @@ constexpr float kMouseGap = 10.f;
 constexpr float kKeyRadius = 4.f;
 constexpr float kKeysPadding = 6.f;
 
-static float SafeInterval(float tickInterval) {
-    return tickInterval > 0.f && tickInterval < 1.f ? tickInterval : kDefaultTickInterval;
-}
-
 static float Clamp(float value, float low, float high) {
     // A panel bigger than the display keeps its top left on it.
     return value > high ? (high > low ? high : low) : (value < low ? low : value);
@@ -102,7 +98,7 @@ float HudClampGraphSeconds(float seconds) {
 }
 
 int HudGraphWindowTicks(float seconds, float tickInterval) {
-    long ticks = std::lround(HudClampGraphSeconds(seconds) / SafeInterval(tickInterval));
+    long ticks = std::lround(HudClampGraphSeconds(seconds) / HudTickIntervalOrDefault(tickInterval));
     if (ticks < 2) {
         return 2;
     }
@@ -111,12 +107,12 @@ int HudGraphWindowTicks(float seconds, float tickInterval) {
 
 float HudGraphSecondsForWidth(float width, float tickInterval) {
     float plotWidth = width - kLeftGutter - kRightMargin;
-    return HudClampGraphSeconds(plotWidth / kUnitsPerSecond + SafeInterval(tickInterval));
+    return HudClampGraphSeconds(plotWidth / kUnitsPerSecond + HudTickIntervalOrDefault(tickInterval));
 }
 
 HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options) {
     HudPanelGeometry g;
-    float interval = SafeInterval(options.tickInterval);
+    float interval = HudTickIntervalOrDefault(options.tickInterval);
     g.windowTicks = HudGraphWindowTicks(options.graphSeconds, interval);
     g.windowSeconds = g.windowTicks * interval;
     g.tickStep = interval * kUnitsPerSecond;
@@ -349,7 +345,7 @@ int HudMarkerAt(const HudMarkerHit* markers, int count, float x, float y) {
 }
 
 int HudReplayTargetTick(int tick, float seconds, float tickInterval, int totalTicks) {
-    long target = (long)tick + std::lround(seconds / SafeInterval(tickInterval));
+    long target = (long)tick + std::lround(seconds / HudTickIntervalOrDefault(tickInterval));
     if (totalTicks > 0 && target > totalTicks) {
         target = totalTicks;
     }

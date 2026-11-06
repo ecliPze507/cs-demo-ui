@@ -208,7 +208,7 @@ void HudCsvWriteRow(const HudSnapshot& s) {
     // the hit punch's offset in degrees and whether it left the spread cone, and what decided the verdict (fb or
     // speed). Empty without shots on the row.
     if (s.hasShotAdded) {
-        const HudAddedShot& added = s.shotAdded;
+        const HudJudgedShot& added = s.shotAdded;
         fprintf(file, ",%s", HudFreshCauseName(added.freshCause));
         if (s.shotCauseMs >= 0) {
             fprintf(file, ",%d", s.shotCauseMs);
@@ -220,7 +220,7 @@ void HudCsvWriteRow(const HudSnapshot& s) {
         } else {
             fputs(",,", file);
         }
-        fprintf(file, ",%s", added.isFromRecord ? "fb" : "speed");
+        fprintf(file, ",%s", HudVerdictSourceName(added.isFromRecord));
         // A punched shot: how long before the punch came within the cone it was fired, and how long after the hit the
         // punch read 0 (ms).
         if (added.hasPunchTimes) {

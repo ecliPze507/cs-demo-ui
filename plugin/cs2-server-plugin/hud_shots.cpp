@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "hud_weapon.h"
+#include "hud_ticks.h"
 
 int HudShotDetector::Update(int demoTick, int pawnIndex, uint32_t weapon, int clip, bool hasLastShotTime,
                             float lastShotTime) {
@@ -175,6 +176,23 @@ void HudShotTracker::AddShot(int tick, float speed, float threshold, HudShotVerd
     }
 }
 
+void HudShotTracker::Apply(const HudTrackerCall& call) {
+    const HudShotGame* game = call.hasGame ? &call.game : nullptr;
+    switch (call.kind) {
+        case HudTrackerCallKind::Gap:
+            MarkGap();
+            break;
+        case HudTrackerCallKind::Update:
+            Update(call.tick, call.speed, call.threshold, call.hasThreshold, call.isOnGround, call.shots,
+                   call.shotLimit, call.isHit, call.recovery, game);
+            break;
+        case HudTrackerCallKind::AddShot:
+            AddShot(call.tick, call.speed, call.threshold, call.verdict, call.shots, call.isTickRead,
+                    call.recovery.itemDef, call.recovery.weaponMode, game);
+            break;
+    }
+}
+
 void HudShotTracker::MarkGap() {
     accurateSinceTick_ = -1;
     wasGroundUnknown_ = true;
@@ -183,21 +201,45 @@ void HudShotTracker::MarkGap() {
     }
 }
 
+HudJudgedShot HudJudgeBurstShot(HudRecoveryClock& clock, int tick, HudShotVerdict bySpeed, const HudWeaponSpeed* weapon,
+                                int weaponMode, int shots, float tickInterval, const HudShotGame* game,
+                                HudBurstStart* start) {
+    HudJudgedShot judged;
+    judged.tick = tick;
+    judged.isFromRecord = game != nullptr && game->isJudged;
+    HudFreshPenalty fresh;
+    *start = clock.Shot(tick, weapon, weaponMode, shots, tickInterval, game, &fresh);
+    judged.verdict = HudFreshVerdict(HudRecordVerdict(game, bySpeed), *start, fresh);
+    if (judged.verdict == HudShotVerdict::Recovering) {
+        judged.freshCause = fresh.cause;
+        judged.freshTicks = fresh.ticks;
+    }
+    if (game != nullptr && game->hasPunch) {
+        judged.hasPunch = true;
+        judged.isPunched = game->isPunched;
+        judged.punchDegrees = game->punchDegrees;
+        judged.coneDegrees = game->coneDegrees;
+        judged.hasPunchTimes = game->isPunched && game->hasPunchTimes;
+        if (judged.hasPunchTimes) {
+            judged.punchShotTicks = game->punchShotTicks;
+            judged.punchCleanTicks = game->punchCleanTicks;
+            judged.punchGoneTicks = game->punchGoneTicks;
+        }
+    }
+    return judged;
+}
+
 void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVerdict verdict, int shots,
                               bool isTickRead, bool isLimitUnknown, uint16_t itemDef, int weaponMode,
                               const HudShotGame* game) {
-    // Rule V: the game's own record, when it decides, replaces the speed rule (no AT LIMIT for such a shot).
-    bool isFromRecord = game != nullptr && game->isJudged;
-    if (isFromRecord) {
-        verdict = game->verdict;
-    }
     const HudWeaponSpeed* weapon = itemDef != 0 ? FindHudWeapon(itemDef) : nullptr;
-    HudFreshPenalty fresh;
-    HudBurstStart start = recovery_.Shot(tick, weapon, weaponMode, shots, tickInterval_, game, &fresh);
+    HudBurstStart start;
+    lastAdded_ = HudJudgeBurstShot(recovery_, tick, verdict, weapon, weaponMode, shots, tickInterval_, game, &start);
     lastShotStart_ = start;
     bool isNewBurst = !summary_.hasShot || start != HudBurstStart::Continues;
-    // Rule F: a burst's first shot, accurate, with a fresh penalty. The shots after it in a spray keep Rule V's.
-    HudShotVerdict first = isNewBurst ? HudFreshVerdict(verdict, start, fresh) : verdict;
+    // Rule F is for the first shot only: the shots after it in a spray keep Rule V's verdict.
+    HudShotVerdict first = lastAdded_.verdict;
+    HudShotVerdict later = HudRecordVerdict(game, verdict);
     for (int i = 0; i < shots; i++) {
         int index = (markerStart_ + markerCount_) % kHudShotMarkers;
         if (markerCount_ < kHudShotMarkers) {
@@ -205,23 +247,7 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
         } else {
             markerStart_ = (markerStart_ + 1) % kHudShotMarkers;
         }
-        markers_[index] = {tick, speed, i == 0 ? first : verdict};
-    }
-    bool isRecovering = first == HudShotVerdict::Recovering;
-    lastAdded_ = HudAddedShot();
-    lastAdded_.tick = tick;
-    lastAdded_.verdict = first;
-    lastAdded_.isFromRecord = isFromRecord;
-    lastAdded_.freshCause = isRecovering ? fresh.cause : HudFreshCause::None;
-    lastAdded_.freshTicks = isRecovering ? fresh.ticks : -1;
-    lastAdded_.hasPunch = game != nullptr && game->hasPunch;
-    lastAdded_.isPunched = lastAdded_.hasPunch && game->isPunched;
-    lastAdded_.punchDegrees = lastAdded_.hasPunch ? game->punchDegrees : 0.f;
-    lastAdded_.hasPunchTimes = lastAdded_.isPunched && game->hasPunchTimes;
-    if (lastAdded_.hasPunchTimes) {
-        lastAdded_.punchShotTicks = game->punchShotTicks;
-        lastAdded_.punchCleanTicks = game->punchCleanTicks;
-        lastAdded_.punchGoneTicks = game->punchGoneTicks;
+        markers_[index] = {tick, speed, i == 0 ? first : later};
     }
 
     lastShotTick_ = tick;
@@ -240,25 +266,13 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
         bursts_[index] = summary_;
     }
     summary_ = HudShotSummary();
+    static_cast<HudJudgedShot&>(summary_) = lastAdded_;
     summary_.hasShot = true;
-    summary_.tick = tick;
     summary_.speed = speed;
     summary_.threshold = threshold;
-    summary_.verdict = first;
     summary_.burstShots = shots;
     summary_.isTickRead = isTickRead;
     summary_.isLimitUnknown = isLimitUnknown;
-    summary_.isFromRecord = isFromRecord;
-    summary_.freshCause = lastAdded_.freshCause;
-    summary_.freshTicks = lastAdded_.freshTicks;
-    summary_.hasPunch = lastAdded_.hasPunch;
-    summary_.isPunched = lastAdded_.isPunched;
-    summary_.punchDegrees = lastAdded_.punchDegrees;
-    summary_.coneDegrees = lastAdded_.hasPunch ? game->coneDegrees : 0.f;
-    summary_.hasPunchTimes = lastAdded_.hasPunchTimes;
-    summary_.punchShotTicks = lastAdded_.punchShotTicks;
-    summary_.punchCleanTicks = lastAdded_.punchCleanTicks;
-    summary_.punchGoneTicks = lastAdded_.punchGoneTicks;
     if (!isTickRead) {
         summary_.ticksUntilAccurate = kHudTimingUnknown;
     } else if (first == HudShotVerdict::Accurate || first == HudShotVerdict::Recovering) {
@@ -276,7 +290,7 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
 }
 
 int HudShotTickFromTime(float lastShotTime, float tickInterval, int tickWithout) {
-    double interval = tickInterval > 0.f ? tickInterval : 1.0 / 64.0;
+    double interval = HudTickIntervalOrDefault(tickInterval);
     // Exact: the tick interval is a power of two (1/64 s), so the float time divides into ticks without error.
     double ticks = lastShotTime / interval;
     // Rounded up: a shot within a tick shows from that tick's state on, so the whole part is the tick before. A float
@@ -310,7 +324,7 @@ static DerivedTicks Derive(double time, float magnitudeOf, double interval) {
 }
 
 float HudShotCycle(float lastShotTime, int nextAttackTick, float nextAttackRatio, float tickInterval) {
-    double interval = tickInterval > 0.f ? tickInterval : 1.0 / 64.0;
+    double interval = HudTickIntervalOrDefault(tickInterval);
     double cycle = ((double)nextAttackTick + nextAttackRatio) * interval - lastShotTime;
     if (!(cycle >= kHudMinShotCycle && cycle <= kHudMaxShotCycle)) {
         return -1.f;
@@ -322,7 +336,7 @@ float HudShotCycle(float lastShotTime, int nextAttackTick, float nextAttackRatio
 }
 
 HudShotSpan HudShotSpanOf(const HudShotUpdate& update, int index, float tickInterval) {
-    double interval = tickInterval > 0.f ? tickInterval : 1.0 / 64.0;
+    double interval = HudTickIntervalOrDefault(tickInterval);
     int newest = HudShotTickFromTime(update.newestTime, tickInterval, update.tickWithout);
     if (update.shots <= 1 || index >= update.shots - 1) {
         return {newest, newest, newest};
@@ -569,7 +583,7 @@ void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char
         return;
     }
 
-    float interval = tickInterval > 0.f ? tickInterval : 1.f / 64.f;
+    float interval = HudTickIntervalOrDefault(tickInterval);
     auto milliseconds = [&](int ticks) { return (int)std::lround(ticks * interval * 1000.f); };
     bool isRecovering = summary.verdict == HudShotVerdict::Recovering;
     if (summary.verdict == HudShotVerdict::Accurate || isRecovering) {

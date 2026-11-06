@@ -18,26 +18,8 @@
 // The ticks are replayed through the graph and the shot tracker in order, the same calls a live frame makes, so the
 // shot markers, the last burst and its timing come back as watching would have left them. Pure, for the unit tests.
 
-// One call the panel made to its shot tracker (HudShotTracker), to replay.
-enum class HudTrackerCallKind : uint8_t { Gap, Update, AddShot };
-
-struct HudTrackerCall {
-    HudTrackerCallKind kind = HudTrackerCallKind::Update;
-    int tick = 0;  // Update: the tick; AddShot: the shot's own tick
-    float speed = 0.f;
-    float threshold = 0.f;
-    bool hasThreshold = false;  // Update
-    int8_t isOnGround = -1;     // Update
-    int shots = 0;
-    HudShotLimit shotLimit;                             // Update
-    bool isHit = false;                                 // Update: the player was hit on this tick (hud_hits.h)
-    HudShotVerdict verdict = HudShotVerdict::Accurate;  // AddShot
-    bool isTickRead = true;                             // AddShot
-    HudRecoveryInput recovery;                          // the burst rule's gun (both) and stance (Update)
-    // The shots' answer from the game's own record (hud_game_shot.h), both; none for shots without one.
-    bool hasGame = false;
-    HudShotGame game;
-};
+// The file's row of the player with this key (HudPlayerKey), -1 none.
+int HudFindFilePlayer(const HudHistoryFile& file, uint64_t key);
 
 // The calls one tick can hold. A tick has one Update with an effect (later ones on the same tick without shots change
 // nothing), a gap before it, and the shots of skipped ticks after it (fast playback).

@@ -3,10 +3,11 @@
 #include <algorithm>
 #include <cmath>
 
+#include "hud_ticks.h"
+#include "hud_weapon.h"
+
 // The recoil index falls to a hundredth a second once it decays.
 static constexpr double kRecoilIndexDecayPerSecond = 4.605170185988091;  // 2 ln 10
-
-static double IntervalOf(float tickInterval) { return tickInterval > 0.f ? tickInterval : 1.0 / 64.0; }
 
 float HudRecoveryTimeFor(const HudWeaponRecovery& recovery, bool isCrouched, int recoilIndexFloor) {
     float plain = isCrouched ? recovery.crouch : recovery.stand;
@@ -29,7 +30,7 @@ int HudRecoveryWindowTicks(const HudWeaponSpeed* weapon, float tickInterval) {
     }
     const HudWeaponRecovery& r = weapon->recovery;
     float longest = std::max(std::max(r.stand, r.standFinal), std::max(r.crouch, r.crouchFinal));
-    return std::max(1, (int)std::ceil(longest / IntervalOf(tickInterval) - 1e-6));
+    return std::max(1, (int)std::ceil(longest / HudTickIntervalOrDefault(tickInterval) - 1e-6));
 }
 
 static int SlotOf(int tick) {
@@ -137,7 +138,7 @@ HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeaponSpeed* weapon, int
         *fresh = Fresh(tick, weapon, *game, tickInterval);
     }
 
-    double interval = IntervalOf(tickInterval);
+    double interval = HudTickIntervalOrDefault(tickInterval);
     double decay = std::exp(-kRecoilIndexDecayPerSecond * interval);
     HudBurstStart start;
     // The recoil index right before these shots: the last shot's, decayed over the ticks since.
@@ -151,7 +152,7 @@ HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeaponSpeed* weapon, int
     } else {
         // It decays on the ticks more than a cycle and one after the shot (the first decaying tick was the cycle's
         // tick or the one after, by the shot's moment within its tick: 1,300 AK-47 shots).
-        float cycle = weapon_->cycle[weaponMode_ == 1 ? 1 : 0];
+        float cycle = weapon_->cycle[HudFireMode(weaponMode_)];
         int delay = (int)std::floor(cycle / interval + 1.0);
         int gap = tick - lastShotTick_;
         double progress = 0.0;

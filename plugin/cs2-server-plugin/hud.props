@@ -62,6 +62,7 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_velocity.cpp" />
     <ClCompile Include="hud_weapon.cpp" />
     <ClCompile Include="hud_state.cpp" />
+    <ClCompile Include="hud_dev.cpp" />
     <ClCompile Include="hud_csv.cpp" />
     <!-- HUD panel (M3), drawn in the buttons overlay's window. -->
     <ClCompile Include="hud_panel_model.cpp" />
@@ -77,6 +78,7 @@ if exist *.lib del *.lib</Command>
     <!-- Shots judged by the game's own record of each one (FireBullets): the verdict, fresh penalties, the punch mark. -->
     <ClCompile Include="hud_game_shot.cpp" />
     <ClCompile Include="hud_fire_bullets.cpp" />
+    <ClCompile Include="hud_live_shot.cpp" />
     <ClCompile Include="hud_shots.cpp" />
     <ClCompile Include="hud_tally.cpp" />
     <!-- CS2's pause and play quirks: the pause's tick step back, the play button's 1x. -->

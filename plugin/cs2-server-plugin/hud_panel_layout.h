@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "hud_ticks.h"
+
 // Where the panel's parts go and which control a point is on, as plain data: no ImGui, so it is unit-tested without
 // CS2. Coordinates are 1080p units from the panel's top left; the panel scales them to the screen.
 //
@@ -55,7 +57,7 @@ enum class HudControl : uint8_t {
 
 struct HudPanelOptions {
     float graphSeconds = kHudGraphMinSeconds;
-    float tickInterval = 1.f / 64.f;
+    float tickInterval = kHudDefaultTickInterval;
     bool showsLanes = true;
     bool isMenuOpen = false;
 };

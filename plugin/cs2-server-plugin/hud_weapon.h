@@ -58,3 +58,15 @@ int SelectHudWeaponModeIndex(const HudWeaponSpeed& weapon, const HudWeaponModeIn
 float GetHudWeaponMaxSpeed(const HudWeaponSpeed& weapon, int modeIndex);
 
 inline float GetHudAccuracyThreshold(float maxSpeed) { return kHudAccuracyThresholdFraction * maxSpeed; }
+
+// A gun's limit in the mode the demo's fields give: m_weaponMode and the pawn's m_bIsScoped, -1 each when not read.
+// weapon NULL: no limit.
+struct HudWeaponLimit {
+    int modeIndex = 0;  // SelectHudWeaponModeIndex
+    float maxSpeed = 0.f;
+    float threshold = 0.f;
+    bool showsThreshold = false;  // HudWeaponShowsThreshold
+};
+HudWeaponLimit HudWeaponLimitOf(const HudWeaponSpeed* weapon, int weaponMode, int isScoped);
+// The fire cycle (HudWeaponSpeed::cycle) of a m_weaponMode as read: 1 secondary, else 0 (primary, or not read).
+inline int HudFireMode(int weaponMode) { return weaponMode == 1 ? 1 : 0; }

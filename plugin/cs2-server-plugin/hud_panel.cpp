@@ -581,7 +581,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     PlotScale plot = PlotScaleOf(frame, g);
     float step = plot.step;
     auto yFor = [&](float speed) { return plot.Y(speed); };
-    float interval = frame.tickInterval > 0.f ? frame.tickInterval : 1.f / 64.f;
+    float interval = HudTickIntervalOrDefault(frame.tickInterval);
 
     // Seconds back: a faint vertical through the graph and lanes at each whole second, labelled on the time axis. The
     // oldest second's label sits at the left edge when its line falls just outside (2 s: the 128th tick is 1.98 s
@@ -916,7 +916,7 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
                  Col(kBlack, 0.8f * alpha), 2.2f * s);
         DrawIcon(drawList, IconFor(shot.verdict), iconCenter, 5.5f * s, Col(color, alpha), 2.2f * s);
 
-        float interval = frame.tickInterval > 0.f ? frame.tickInterval : 1.f / 64.f;
+        float interval = HudTickIntervalOrDefault(frame.tickInterval);
         float seconds = (newest - shot.tick) * interval;
         char ago[24];
         if (seconds < 0.1f) {

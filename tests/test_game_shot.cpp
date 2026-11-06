@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "hud_fire_bullets.h"
+#include "hud_live_shot.h"
 #include "hud_game_shot.h"
 #include "hud_history_file.h"
 #include "hud_history_store.h"

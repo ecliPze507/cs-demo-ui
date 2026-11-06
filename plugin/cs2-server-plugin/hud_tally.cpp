@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <climits>
 
-#include "hud_velocity.h"
+#include "hud_ticks.h"
 
 void HudSteadyLead::Add(int lead) {
     Entry* entry = nullptr;

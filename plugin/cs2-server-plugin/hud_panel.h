@@ -6,6 +6,7 @@
 #include "hud_panel_model.h"
 #include "hud_shots.h"
 #include "hud_tally.h"
+#include "hud_ticks.h"
 #include "imgui.h"
 
 // The cs-demo-ui panel, drawn in the buttons overlay's window (ui/buttons_panel.cpp's slot): same position convar,
@@ -37,7 +38,7 @@ struct HudPanelFrame {
     HudSpeedHistory history;
     HudShotTracker shots;           // markers on the graph, and the shot row
     HudFirstShotCounts firstShots;  // the first-shot count and streak (measurement spec G12)
-    float tickInterval = 1.f / 64.f;
+    float tickInterval = kHudDefaultTickInterval;
     // Slow motion (HudTickClock): the speed of the tick before, and how far playback is from it to this one. The
     // render thread draws speed, bar and graph at that point; keys, shots and verdicts stay on the tick.
     float previousSpeed = 0.f;
@@ -99,7 +100,7 @@ struct HudPanelLayout {
     ImVec2 position;
     ImVec2 size;
     float scale = 1.f;  // display pixels per panel unit
-    float tickInterval = 1.f / 64.f;
+    float tickInterval = kHudDefaultTickInterval;
     HudPanelGeometry geometry;  // in panel units, for hit testing the controls
     // The shots on the graph, in panel units, for a click on one (HudMarkerAt).
     int markerCount = 0;

@@ -70,7 +70,7 @@ struct HudSnapshot {
     // The shots the shot row took on this frame's tick, as it judged them (hud_game_shot.h): the verdict, whether the
     // game's record decided it, a recovering shot's cause, the punch mark.
     bool hasShotAdded = false;
-    HudAddedShot shotAdded;
+    HudJudgedShot shotAdded;
     int shotCauseMs = -1;
 
     // What the panel shows after this frame, for the logs (filled by the panel update, measurement spec G3, G4).

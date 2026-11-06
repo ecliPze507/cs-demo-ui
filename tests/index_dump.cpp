@@ -41,7 +41,7 @@ int RunIndexDump(int argc, char** argv) {
         for (const HudIndexedBurst& b : bursts) {
             fprintf(out, "%llu,%d,%d,%u,%d,%s,%s,%s,%d,%d,%d,%.4f,%d,%d",
                     (unsigned long long)file.PlayerSteamId(player), file.PlayerControllerIndex(player), b.fileTick,
-                    (unsigned)b.itemDef, b.isInMatch, HudShotVerdictName(b.verdict), b.isFromRecord ? "fb" : "speed",
+                    (unsigned)b.itemDef, b.isInMatch, HudShotVerdictName(b.verdict), HudVerdictSourceName(b.isFromRecord),
                     HudFreshCauseName(b.freshCause), b.freshTicks, b.shots, b.isPunched, b.punchDegrees,
                     b.ticksAccurateBefore, b.ticksUntilAccurate);
             // A punched shot's times after the hit (ms): the shot, how long before clean it came, and gone.

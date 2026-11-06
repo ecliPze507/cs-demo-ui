@@ -491,12 +491,10 @@ struct LiveRun {
         record.timeScale = 1.f;
         record.limit = {threshold > 0.f, threshold};
         if (gap) {
-            tracker.MarkGap();
             HudTrackerCall call;
             call.kind = HudTrackerCallKind::Gap;
-            HudRecordCall(&record, call);
+            Apply(&record, call);
         }
-        tracker.Update(tick, speed, threshold, threshold > 0.f, ground, shots, limit);
         HudTrackerCall update;
         update.tick = tick;
         update.speed = speed;
@@ -505,11 +503,15 @@ struct LiveRun {
         update.isOnGround = (int8_t)ground;
         update.shots = shots;
         update.shotLimit = limit;
-        HudRecordCall(&record, update);
+        Apply(&record, update);
         for (const HudTrackerCall& call : added) {
-            tracker.AddShot(call.tick, call.speed, call.threshold, call.verdict, call.shots, call.isTickRead);
-            HudRecordCall(&record, call);
+            Apply(&record, call);
         }
+    }
+
+    void Apply(HudTickRecord* record, const HudTrackerCall& call) {
+        tracker.Apply(call);
+        HudRecordCall(record, call);
     }
 
     void Undrawn(int tick, uint64_t buttons) {

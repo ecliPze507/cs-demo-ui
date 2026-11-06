@@ -6,13 +6,11 @@
 #include <cstring>
 
 #include "hud_shots.h"
+#include "hud_ticks.h"
 #include "hud_weapon.h"
 
-static float SafeInterval(float tickInterval) {
-    return tickInterval > 0.f && tickInterval < 1.f ? tickInterval : 1.f / 64.f;
-}
 
-static int Ticks(float seconds, float tickInterval) { return (int)std::lround(seconds / SafeInterval(tickInterval)); }
+static int Ticks(float seconds, float tickInterval) { return (int)std::lround(seconds / HudTickIntervalOrDefault(tickInterval)); }
 
 int HudFightStartTick(const std::vector<int>& shotTicks, int killTick, float tickInterval) {
     auto it = std::upper_bound(shotTicks.begin(), shotTicks.end(), killTick);

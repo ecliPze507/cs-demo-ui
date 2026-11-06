@@ -3,7 +3,7 @@
 #include <algorithm>
 
 #include "hud_history_store.h"
-#include "hud_velocity.h"
+#include "hud_ticks.h"
 
 const char* HudMoveKeysName(HudMoveKeys keys) {
     switch (keys) {
@@ -143,9 +143,7 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
     }
     HudTickRecord made = HudRecordFromFile(record, tick, 0, hasPrevious_ ? &previousLimit_ : nullptr,
                                            hasPrevious_ ? &previousGun_ : nullptr, hasGame ? &game : nullptr);
-    const HudTrackerCall& call = made.calls[0];
-    tracker_.Update(call.tick, call.speed, call.threshold, call.hasThreshold, call.isOnGround, call.shots,
-                    call.shotLimit, call.isHit, call.recovery, call.hasGame ? &call.game : nullptr);
+    tracker_.Apply(made.calls[0]);
     previousLimit_ = made.limit;
     previousGun_ = made.gun;
     previousRecord_ = record;

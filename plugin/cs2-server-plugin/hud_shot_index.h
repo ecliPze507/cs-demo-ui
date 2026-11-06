@@ -93,7 +93,7 @@ class HudBurstIndexer {
     HudShotLimit previousLimit_;
     HudRecoveryInput previousGun_;
     HudFileRecord previousRecord_;  // the tick before's, for a shot's facts (HudJudgeFileShot)
-    float tickInterval_ = 1.f / 64.f;
+    float tickInterval_ = kHudDefaultTickInterval;
     bool hasPrevious_ = false;
     int previousTick_ = 0;
     int pawn_ = -1;

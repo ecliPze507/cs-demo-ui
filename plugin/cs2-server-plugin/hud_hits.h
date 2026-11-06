@@ -1,5 +1,7 @@
 #pragma once
 
+#include "hud_ticks.h"
+
 // Hits ("tagging"): a bullet, knife or grenade hit slows the player at once, and the speed graph shows a drop that
 // looks like a stop. The game does it through the pawn's m_flVelocityModifier: the hit sets it to between 0.2 and 0.9
 // (by weapon and damage), it caps the speed at that fraction of the weapon's max speed, and it recovers 0.00625 a tick
@@ -40,7 +42,7 @@ class HudHitDetector {
     // tick. A new pawn, a death, a tick going back or jumping (kHudMaxTickJump), or an unreadable modifier start over
     // without a hit.
     bool Update(int tick, int pawnIndex, bool isAlive, bool hasModifier, float modifier, int stateTick = -1,
-                float tickInterval = 1.f / 64.f);
+                float tickInterval = kHudDefaultTickInterval);
     void Reset() { *this = HudHitDetector(); }
 
    private:

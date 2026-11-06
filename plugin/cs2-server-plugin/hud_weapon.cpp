@@ -95,3 +95,20 @@ int SelectHudWeaponModeIndex(const HudWeaponSpeed& weapon, const HudWeaponModeIn
 float GetHudWeaponMaxSpeed(const HudWeaponSpeed& weapon, int modeIndex) {
     return modeIndex == 1 ? weapon.maxSpeedScoped : weapon.maxSpeedUnscoped;
 }
+
+HudWeaponLimit HudWeaponLimitOf(const HudWeaponSpeed* weapon, int weaponMode, int isScoped) {
+    HudWeaponLimit limit;
+    if (weapon == nullptr) {
+        return limit;
+    }
+    HudWeaponModeInput input;
+    input.hasWeaponMode = weaponMode != -1;
+    input.weaponMode = weaponMode;
+    input.hasIsScoped = isScoped != -1;
+    input.isScoped = isScoped == 1;
+    limit.modeIndex = SelectHudWeaponModeIndex(*weapon, input);
+    limit.maxSpeed = GetHudWeaponMaxSpeed(*weapon, limit.modeIndex);
+    limit.threshold = GetHudAccuracyThreshold(limit.maxSpeed);
+    limit.showsThreshold = HudWeaponShowsThreshold(weapon->category);
+    return limit;
+}

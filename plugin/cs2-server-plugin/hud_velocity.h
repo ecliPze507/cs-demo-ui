@@ -2,6 +2,8 @@
 
 #include <cstdint>
 
+#include "hud_ticks.h"
+
 // Horizontal speed of the spectated player, from the networked velocity when the demo carries it and from the
 // movement of the pawn otherwise. Pure logic, no SDK, so it is unit-tested without CS2.
 //
@@ -23,8 +25,6 @@ constexpr float kHudMaxAxisSpeed = 3500.f;
 // More ticks than this without the pawn moving means it stands still, not that a snapshot is late. Pro GOTV demos
 // snapshot every 6-7 ticks and occasionally skip one (gaps of 12-13 seen).
 constexpr int kHudStationaryTicks = 16;
-// A forward jump larger than this is a seek, not playback.
-constexpr int kHudMaxTickJump = 32;
 // Position changes kept for the delta speed, and the shortest span it is measured over: 94 ms at 64 tick, one
 // snapshot interval in pro GOTV demos. Picked by replaying four logged runs (tests/replay.cpp): 4 ticks let
 // TrueView prediction stalls and catch-ups through as 375 u/s spikes, 8 ticks lagged behind counter-strafes.
@@ -37,7 +37,6 @@ constexpr float kHudReversalMinSpeed = 100.f;
 // kHudEmptyFieldMinDeltaSpeed (older demos declare the field but never fill it).
 constexpr int kHudEmptyFieldSnapshots = 8;
 constexpr float kHudEmptyFieldMinDeltaSpeed = 30.f;
-constexpr float kHudDefaultTickInterval = 1.f / 64.f;
 
 enum class HudSpeedSource : uint8_t {
     None,       // nothing known yet
