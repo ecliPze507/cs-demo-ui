@@ -36,42 +36,48 @@ static std::vector<std::string> ListOf(const char* name, char separator) {
     return items;
 }
 
+// Each switch is read on its first call, into a static with a constant initializer: a function-local static with a
+// run-time initializer (and its guard) lands where the build folder decides, so server.dll would depend on it.
+static int isDeltaForced = -1;  // -1: not read yet
+static int isGroundUnknownForced = -1;
+static bool hasReadHiddenFields = false;
+static std::string hiddenFields;
+static std::set<std::string> loggedHiddenFields;
+
 bool HudIsDeltaForced() {
-    static const bool isOn = [] {
-        bool on = IsSwitchOn("HUD_DEV_FORCE_DELTA");
-        if (on) {
+    if (isDeltaForced == -1) {
+        isDeltaForced = IsSwitchOn("HUD_DEV_FORCE_DELTA") ? 1 : 0;
+        if (isDeltaForced == 1) {
             Log("HUD: networked velocity ignored (HUD_DEV_FORCE_DELTA=1), speed from position deltas only");
         }
-        return on;
-    }();
-    return isOn;
+    }
+    return isDeltaForced == 1;
 }
 
 bool HudIsFieldHidden(const char* className, const char* fieldName) {
-    static const std::string list = [] {
+    if (!hasReadHiddenFields) {
         const char* value = getenv("HUD_DEV_HIDE_FIELD");
-        return std::string(value != NULL ? value : "");
-    }();
-    if (!HudIsFieldHiddenIn(list.c_str(), className, fieldName)) {
+        hiddenFields = value != NULL ? value : "";
+        hasReadHiddenFields = true;
+    }
+    if (!HudIsFieldHiddenIn(hiddenFields.c_str(), className, fieldName)) {
         return false;
     }
     // The lookup runs again each frame while a required field is missing.
-    static std::set<std::string> logged;
-    if (logged.insert(std::string(className) + "::" + fieldName).second) {
+    if (loggedHiddenFields.insert(std::string(className) + "::" + fieldName).second) {
         Log("Schema: %s::%s hidden (HUD_DEV_HIDE_FIELD)", className, fieldName);
     }
     return true;
 }
 
 bool HudIsGroundUnknownForced() {
-    static const bool isOn = [] {
-        bool on = IsSwitchOn("HUD_DEV_FORCE_GROUND_UNKNOWN");
-        if (on) {
+    if (isGroundUnknownForced == -1) {
+        isGroundUnknownForced = IsSwitchOn("HUD_DEV_FORCE_GROUND_UNKNOWN") ? 1 : 0;
+        if (isGroundUnknownForced == 1) {
             Log("HUD: ground state read as unknown (HUD_DEV_FORCE_GROUND_UNKNOWN=1)");
         }
-        return on;
-    }();
-    return isOn;
+    }
+    return isGroundUnknownForced == 1;
 }
 
 void HudRunDevCommands() {
@@ -81,29 +87,28 @@ void HudRunDevCommands() {
     }
 }
 
-namespace {
-struct GraphDumpRange {
+struct HudGraphDumpRange {
     int first;
     int count;
 };
-}  // namespace
+static bool hasReadGraphDumps = false;
+static std::vector<HudGraphDumpRange> graphDumpRanges;
 
 bool HudIsGraphDumpTick(int tick) {
-    static const std::vector<GraphDumpRange>& ranges = *[] {
-        auto* read = new std::vector<GraphDumpRange>();
+    if (!hasReadGraphDumps) {
         for (const std::string& item : ListOf("HUD_DEV_GRAPH_DUMPS", ',')) {
             int first = 0;
             int count = 8;
             if (sscanf(item.c_str(), "%d:%d", &first, &count) >= 1 && count > 0) {
-                read->push_back({first, count});
+                graphDumpRanges.push_back({first, count});
             }
         }
-        if (!read->empty()) {
-            Log("HUD: graph dumps asked for at %d ticks", (int)read->size());
+        if (!graphDumpRanges.empty()) {
+            Log("HUD: graph dumps asked for at %d ticks", (int)graphDumpRanges.size());
         }
-        return read;
-    }();
-    for (const GraphDumpRange& range : ranges) {
+        hasReadGraphDumps = true;
+    }
+    for (const HudGraphDumpRange& range : graphDumpRanges) {
         if (tick >= range.first && tick < range.first + range.count) {
             return true;
         }

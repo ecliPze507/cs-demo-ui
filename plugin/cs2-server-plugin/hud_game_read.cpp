@@ -54,9 +54,16 @@ static HudFieldStatus LogHudFields() {
     return status;
 }
 
+// Read and logged once (a static with a run-time initializer would make server.dll depend on the build folder).
+static bool hasFieldStatus = false;
+static HudFieldStatus fieldStatus;
+
 const HudFieldStatus& HudReadFieldStatus() {
-    static const HudFieldStatus status = LogHudFields();
-    return status;
+    if (!hasFieldStatus) {
+        fieldStatus = LogHudFields();
+        hasFieldStatus = true;
+    }
+    return fieldStatus;
 }
 
 // A CNetworkVelocityVector field: its three CNetworkedQuantizedFloat values.
