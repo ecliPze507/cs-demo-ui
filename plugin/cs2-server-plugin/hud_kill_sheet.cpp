@@ -3,7 +3,9 @@
 #include <cmath>
 #include <iterator>
 
+#include "hud_panel_model.h"
 #include "hud_shots.h"
+#include "text.h"
 
 enum KillSheetColumn : int {
     kKillSheetNumber,
@@ -85,7 +87,7 @@ XlsxSheet KillSheetFor(const HudHistoryFile& file, const HudFileReview& fileRevi
             row[kKillSheetDistance] = XlsxNumber(std::round(kill.distance * kMetresPerUnit * 10.0) / 10.0);
         }
         if (review.hasKillerShot) {
-            row[kKillSheetKillerShot] = XlsxText(HudVerdictName(review.killerFirst.verdict));
+            row[kKillSheetKillerShot] = XlsxText(HudKillSheetWord(review.killerFirst.verdict));
             char timing[48];
             HudFormatShotTiming(review.killerFirst, interval, timing, sizeof(timing));
             row[kKillSheetKillerTiming] = XlsxText(timing);
@@ -97,13 +99,15 @@ XlsxSheet KillSheetFor(const HudHistoryFile& file, const HudFileReview& fileRevi
                                              : review.didVictimShootFirst ? "first"
                                                                           : "back");
         if (review.hasVictimShot) {
-            row[kKillSheetVictimFirstShot] = XlsxText(HudVerdictName(review.victimFirst.verdict));
+            row[kKillSheetVictimFirstShot] = XlsxText(HudKillSheetWord(review.victimFirst.verdict));
         }
         row[kKillSheetTick] = XlsxNumber(kill.tick);
         sheet.rows.push_back(row);
     }
     return sheet;
 }
+
+std::string HudKillSheetWord(HudShotVerdict verdict) { return Lower(HudLookOf(verdict).word); }
 
 bool BuildKillSheet(const HudHistoryFile& file, XlsxSheet* sheet, int* kills, std::string* error) {
     if (!file.HasKillTable()) {

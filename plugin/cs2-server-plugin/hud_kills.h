@@ -115,7 +115,3 @@ struct HudFileReview {
 };
 // False, with why, when the file can't be read.
 bool HudReviewFile(const HudHistoryFile& file, HudFileReview* review, std::string* error);
-
-// A burst's first shot in the panel's words, lower case for the sheet: "accurate", "moving", "in air", "recovering",
-// "at limit", "unknown".
-const char* HudVerdictName(HudShotVerdict verdict);

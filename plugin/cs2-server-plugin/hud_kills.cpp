@@ -263,23 +263,6 @@ std::vector<HudKillReview> HudReviewKills(const HudHistoryFile& file, const std:
     return rows;
 }
 
-const char* HudVerdictName(HudShotVerdict verdict) {
-    switch (verdict) {
-        case HudShotVerdict::Accurate:
-            return "accurate";
-        case HudShotVerdict::Moving:
-            return "moving";
-        case HudShotVerdict::InAir:
-            return "in air";
-        case HudShotVerdict::Recovering:
-            return "recovering";
-        case HudShotVerdict::Borderline:
-            return "at limit";
-        default:
-            return "unknown";
-    }
-}
-
 bool HudReviewFile(const HudHistoryFile& file, HudFileReview* review, std::string* error) {
     *review = HudFileReview();
     review->bursts.resize((size_t)file.PlayerCount());

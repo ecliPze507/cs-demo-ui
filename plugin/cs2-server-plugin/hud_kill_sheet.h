@@ -15,5 +15,8 @@
 // The sheet's rows from the file's review (HudReviewFile, with its kills): players' names from the file.
 XlsxSheet KillSheetFor(const HudHistoryFile& file, const HudFileReview& fileReview);
 
+// A shot's verdict as the sheet writes it: the panel's word in lower case ("accurate", "at limit").
+std::string HudKillSheetWord(HudShotVerdict verdict);
+
 // Reviews the whole file and makes the sheet. False, with why, when the file has no kill table or can't be read.
 bool BuildKillSheet(const HudHistoryFile& file, XlsxSheet* sheet, int* kills, std::string* error);

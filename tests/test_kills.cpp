@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "hud_kill_sheet.h"
 #include "hud_kills.h"
 #include "hud_panel_layout.h"
 #include "kill_sheet.h"
@@ -171,11 +172,13 @@ TEST_CASE("kill line: CS2's clock, the weapon's name and what sets the kill apar
     CHECK(std::string(right) == "AK-47 \xC2\xB7 HS");
 }
 
-TEST_CASE("kill sheet: the verdict's word") {
-    CHECK(std::string(HudVerdictName(HudShotVerdict::Accurate)) == "accurate");
-    CHECK(std::string(HudVerdictName(HudShotVerdict::Moving)) == "moving");
-    CHECK(std::string(HudVerdictName(HudShotVerdict::InAir)) == "in air");
-    CHECK(std::string(HudVerdictName(HudShotVerdict::Recovering)) == "recovering");
+TEST_CASE("kill sheet: the verdict's word, the panel's in lower case") {
+    CHECK(HudKillSheetWord(HudShotVerdict::Accurate) == "accurate");
+    CHECK(HudKillSheetWord(HudShotVerdict::Moving) == "moving");
+    CHECK(HudKillSheetWord(HudShotVerdict::InAir) == "in air");
+    CHECK(HudKillSheetWord(HudShotVerdict::Recovering) == "recovering");
+    CHECK(HudKillSheetWord(HudShotVerdict::Borderline) == "at limit");
+    CHECK(HudKillSheetWord(HudShotVerdict::Unknown) == "unknown");
 }
 
 TEST_CASE("xlsx: column names, escaping and the zip's CRC") {

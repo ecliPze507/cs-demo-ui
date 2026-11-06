@@ -101,6 +101,7 @@
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_shot_index.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_kills.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_kill_sheet.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_history_file.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_history_store.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_recovery.cpp" />
