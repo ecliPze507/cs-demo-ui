@@ -357,6 +357,32 @@ TEST_CASE("launcher summary: a rerun replaces its row, each demo pools once, the
     CHECK(PoolProgress(fixed, kMe, "z.dem", 5).demos == 2);
 }
 
+TEST_CASE("launcher summary: progress.csv counts recovering, and a file from before that column still reads") {
+    constexpr uint64_t kMe = 76561197997372351ULL;
+    DemoSummary s;
+    s.firstShots = 40;
+    s.accurate = 20;
+    s.counterStrafing = 2;
+    s.recovering = 3;
+    CHECK(ProgressCsvHeader().find(",counter_strafing,recovering\n") != std::string::npos);
+    std::string row = ProgressCsvRow("2026-11-06", "b.dem", "m", kMe, s);
+    CHECK(row.substr(row.size() - 5) == ",2,3\n");
+
+    const std::string oldRow = "2026-11-01,a.dem,m,76561197997372351,30,15,0,0,-1,0,0,0,0,0,0,0,0\n";
+    std::string old =
+        "date,demo,map,steamid,first_shots,accurate,tagged,too_early,median_too_early_ms,kept_moving,moving_other,"
+        "in_air,at_limit,unknown,holding,gliding,counter_strafing\n" +
+        oldRow;
+    PooledProgress pooled = PoolProgress(old, kMe, "b.dem", 5);
+    CHECK(pooled.demos == 1);
+    CHECK(pooled.firstShots == 30);
+    CHECK(pooled.accurate == 15);
+    // The current header goes in place of the old one; the old row stays as it is.
+    std::string updated = ProgressCsvWith(old, row, kMe, "b.dem");
+    CHECK(updated == ProgressCsvHeader() + oldRow + row);
+    CHECK(PoolProgress(updated, kMe, "c.dem", 5).firstShots == 70);
+}
+
 TEST_CASE("move keys: what the keys did before a shot") {
     constexpr uint64_t A = 0x200, D = 0x400, W = 0x8;
     uint64_t keys[kHudMoveKeysWindow] = {};
