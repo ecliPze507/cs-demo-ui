@@ -303,7 +303,8 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
 // From the panel's right edge, which is where the panel is placed.
 float FromRight(const HudButtonsPanelGeometry& g, float x) { return g.width - x; }
 
-TEST_CASE("buttons panel: the buttons at its right; without the replay buttons it's narrower; kills widen the counter") {
+TEST_CASE(
+    "buttons panel: the buttons at its right; without the replay buttons it's narrower; kills widen the counter") {
     HudButtonsPanelOptions options;
     HudButtonsPanelGeometry with = HudButtonsPanelLayoutFor(options);
     REQUIRE(with.width > 0.f);
@@ -458,5 +459,6 @@ TEST_CASE("kill sheet file: where the demo's folder can't be written, in the fal
     CHECK(write.error.find("other.kills.xlsx") != std::string::npos);
     write = WriteKillSheetFile(folder.base + L"\\read-only\\other.kills.xlsx", L"", "sheet");
     CHECK(write.result == KillSheetResult::Failed);
-    CHECK(KillSheetFallbackFolder(L"C:\\Users\\a\\AppData\\Local") == L"C:\\Users\\a\\AppData\\Local\\cs-demo-ui\\sheets");
+    CHECK(KillSheetFallbackFolder(L"C:\\Users\\a\\AppData\\Local") ==
+          L"C:\\Users\\a\\AppData\\Local\\cs-demo-ui\\sheets");
 }

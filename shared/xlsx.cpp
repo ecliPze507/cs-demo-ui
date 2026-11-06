@@ -179,13 +179,13 @@ std::vector<XlsxEntry> XlsxParts(const XlsxSheet& sheet) {
                                         "<Relationship Id=\"rId1\" Type=\"" +
                                         kRelationships + "/officeDocument\" Target=\"xl/workbook.xml\"/>" +
                                         "</Relationships>"});
-    parts.push_back({"xl/workbook.xml", std::string(kXmlDeclaration) + "<workbook xmlns=\"" + kMain +
-                                            "\" xmlns:r=\"" + kRelationships + "\"><sheets><sheet name=\"" +
-                                            XlsxEscape(name) + "\" sheetId=\"1\" r:id=\"rId1\"/></sheets>" +
+    parts.push_back({"xl/workbook.xml", std::string(kXmlDeclaration) + "<workbook xmlns=\"" + kMain + "\" xmlns:r=\"" +
+                                            kRelationships + "\"><sheets><sheet name=\"" + XlsxEscape(name) +
+                                            "\" sheetId=\"1\" r:id=\"rId1\"/></sheets>" +
                                             "<definedNames><definedName name=\"_xlnm._FilterDatabase\" "
                                             "localSheetId=\"0\" hidden=\"1\">'" +
-                                            XlsxEscape(name) + "'!$A$1:$" + lastColumn + "$" +
-                                            std::to_string(lastRow) + "</definedName></definedNames></workbook>"});
+                                            XlsxEscape(name) + "'!$A$1:$" + lastColumn + "$" + std::to_string(lastRow) +
+                                            "</definedName></definedNames></workbook>"});
     parts.push_back({"xl/_rels/workbook.xml.rels",
                      std::string(kXmlDeclaration) +
                          "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
@@ -219,8 +219,8 @@ std::vector<XlsxEntry> XlsxParts(const XlsxSheet& sheet) {
         for (size_t i = 0; i < sheet.widths.size(); i++) {
             char width[32];
             snprintf(width, sizeof(width), "%.4g", sheet.widths[i]);
-            xml += "<col min=\"" + std::to_string(i + 1) + "\" max=\"" + std::to_string(i + 1) + "\" width=\"" +
-                   width + "\" customWidth=\"1\"/>";
+            xml += "<col min=\"" + std::to_string(i + 1) + "\" max=\"" + std::to_string(i + 1) + "\" width=\"" + width +
+                   "\" customWidth=\"1\"/>";
         }
         xml += "</cols>";
     }
@@ -245,10 +245,11 @@ std::vector<XlsxEntry> XlsxParts(const XlsxSheet& sheet) {
         }
         std::string column = XlsxColumnName(sheet.listColumn);
         // To the last row a sheet can have: answers typed under the kills (a note row) still get the list.
-        xml += "<dataValidations count=\"1\"><dataValidation type=\"list\" allowBlank=\"1\" showErrorMessage=\"0\" "
-               "sqref=\"" +
-               column + "2:" + column + "1048576\"><formula1>\"" + XlsxEscape(list) +
-               "\"</formula1></dataValidation></dataValidations>";
+        xml +=
+            "<dataValidations count=\"1\"><dataValidation type=\"list\" allowBlank=\"1\" showErrorMessage=\"0\" "
+            "sqref=\"" +
+            column + "2:" + column + "1048576\"><formula1>\"" + XlsxEscape(list) +
+            "\"</formula1></dataValidation></dataValidations>";
     }
     xml += "</worksheet>";
     parts.push_back({"xl/worksheets/sheet1.xml", xml});

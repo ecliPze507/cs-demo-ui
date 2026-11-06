@@ -29,10 +29,10 @@ inline XlsxCell XlsxNumber(double number) {
 }
 
 struct XlsxSheet {
-    std::string name;                          // the tab's name, up to 31 characters
-    std::vector<std::string> header;           // the first row, bold, frozen, with a filter on every column
-    std::vector<double> widths;                // per column, in characters; missing ones keep Excel's default
-    std::vector<std::vector<XlsxCell>> rows;   // after the header
+    std::string name;                         // the tab's name, up to 31 characters
+    std::vector<std::string> header;          // the first row, bold, frozen, with a filter on every column
+    std::vector<double> widths;               // per column, in characters; missing ones keep Excel's default
+    std::vector<std::vector<XlsxCell>> rows;  // after the header
     // A column (0 = A) whose cells under the header offer this list of answers; other text is still accepted. -1 none.
     int listColumn = -1;
     std::vector<std::string> listValues;

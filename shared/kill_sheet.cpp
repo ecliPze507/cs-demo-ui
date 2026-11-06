@@ -68,7 +68,7 @@ XlsxSheet KillSheetFor(const HudHistoryFile& file, const std::vector<HudKillRevi
         } else {
             row[kKillSheetKillerShot] = XlsxText("no shot");
         }
-        row[kKillSheetVictimShot] = XlsxText(!review.hasVictimShot         ? "no"
+        row[kKillSheetVictimShot] = XlsxText(!review.hasVictimShot        ? "no"
                                              : review.didVictimShootFirst ? "first"
                                                                           : "back");
         if (review.hasVictimShot) {
@@ -113,7 +113,9 @@ std::wstring KillSheetPathFor(const std::wstring& demo) {
     return base + L".kills.xlsx";
 }
 
-std::wstring KillSheetFallbackFolder(const std::wstring& localAppData) { return localAppData + L"\\cs-demo-ui\\sheets"; }
+std::wstring KillSheetFallbackFolder(const std::wstring& localAppData) {
+    return localAppData + L"\\cs-demo-ui\\sheets";
+}
 
 std::string KillSheetUtf8(const std::wstring& text) {
     if (text.empty()) {
@@ -175,9 +177,9 @@ KillSheetWrite WriteKillSheetFile(const std::wstring& path, const std::wstring& 
     KillSheetWrite write;
     size_t slash = path.find_last_of(L"\\/");
     // No fallback folder (LOCALAPPDATA unset): only path.
-    std::wstring fallback = fallbackFolder.empty() ? std::wstring()
-                                                   : fallbackFolder + L"\\" +
-                                                         (slash == std::wstring::npos ? path : path.substr(slash + 1));
+    std::wstring fallback =
+        fallbackFolder.empty() ? std::wstring()
+                               : fallbackFolder + L"\\" + (slash == std::wstring::npos ? path : path.substr(slash + 1));
     for (const std::wstring& existing : {path, fallback}) {
         if (!existing.empty() && IsFile(existing)) {
             write.result = KillSheetResult::AlreadyThere;

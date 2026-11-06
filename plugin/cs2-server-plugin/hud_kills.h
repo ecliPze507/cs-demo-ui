@@ -17,14 +17,14 @@
 // Pure, for the unit tests.
 
 // A fight is the killer's shots that end in the kill: no gap between two of them over kHudFightGapSeconds, none more
-// than kHudFightMaxSeconds before the kill, and the last within kHudFightLastShotSeconds of it (a kill by a gun lands on
-// its shot's tick). A kill with a grenade, a knife or fire, or with no such shot, has no fight: its landing starts
+// than kHudFightMaxSeconds before the kill, and the last within kHudFightLastShotSeconds of it (a kill by a gun lands
+// on its shot's tick). A kill with a grenade, a knife or fire, or with no such shot, has no fight: its landing starts
 // kHudKillNoShotLeadSeconds before the kill.
 constexpr float kHudFightGapSeconds = 2.f;
 constexpr float kHudFightMaxSeconds = 10.f;
 constexpr float kHudFightLastShotSeconds = 1.f;
-// A jump plays from this long before the fight's first shot, the replay buttons' 2 s, which the video maker called "such
-// a time saver", and pauses this long after the kill.
+// A jump plays from this long before the fight's first shot, the replay buttons' 2 s, which the video maker called
+// "such a time saver", and pauses this long after the kill.
 constexpr float kHudKillLeadSeconds = 2.f;
 constexpr float kHudKillAfterSeconds = 1.f;
 constexpr float kHudKillNoShotLeadSeconds = 3.f;
@@ -49,7 +49,7 @@ bool HudPlayerShotTicks(const HudHistoryFile& file, std::vector<std::vector<int>
 
 // A kill ◁ ▷ can land on, in the file's ticks.
 struct HudKillStop {
-    int index = 0;  // into the file's kill table
+    int index = 0;   // into the file's kill table
     int number = 0;  // 1 for the first reviewed kill: the counter's and the sheet's number
     int killTick = 0;
     int fightStartTick = -1;
