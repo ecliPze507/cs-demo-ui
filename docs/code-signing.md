@@ -27,7 +27,7 @@
 
   On this GitHub plan only public repositories get attestations, and the repository went private again on 3 Nov 2026. Releases built while it's private have none; their notes and `README.txt` leave this check out.
 
-- **Rebuild it yourself:** check out the release's commit with its submodules and build from a clean `out\` folder (see the README) with the MSVC and Windows SDK versions in its notes, passing `-p:HudVersion=<version>` to the launcher build. You get the same `server.dll` and `hud-launcher.exe`, byte for byte (checked 3 Nov 2026: a local Build Tools install matched CI). Incremental builds can differ in the build-hash fields. `tools\history\build.ps1` gives the same `hud-history.exe` on any machine with Go 1.21 or later; it fetches the pinned toolchain itself.
+- **Rebuild it yourself:** check out the release's commit with its submodules and build with `tools\build.ps1 -Clean -Version <version>` and the MSVC and Windows SDK versions in its notes. You get the same `server.dll` and `hud-launcher.exe`, byte for byte (checked 3 Nov 2026: a local Build Tools install matched CI). Incremental builds can differ in the build-hash fields. `tools\history\build.ps1` gives the same `hud-history.exe` on any machine with Go 1.21 or later; it fetches the pinned toolchain itself.
 
 ## Code signing plan
 

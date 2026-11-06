@@ -5,8 +5,9 @@ name: release
 #   git tag v1.0.0 && git push origin v1.0.0          # release from a tag
 #   gh workflow run release.yml -f version=1.0.0-rc.1  # or from the current main; the tag is made on publishing
 #
-# The build runs twice, in two folders, and the binaries must match byte for byte. Attestations need a public
-# repository (GitHub offers them for private ones only on Enterprise Cloud), so they start once this one is public.
+# The build runs twice, in two folders, and the binaries must match byte for byte. The first build also runs every
+# check build.yml runs (tools/build.ps1 -Ci), on the binaries it releases. Attestations need a public repository
+# (GitHub offers them for private ones only on Enterprise Cloud), so they start once this one is public.
 
 on:
   push:
@@ -33,14 +34,14 @@ jobs:
       id-token: write      # sign attestations
       attestations: write  # store them
     steps:
+      # tools/build.ps1 -Version checks the version's form.
       - name: Version
         id: version
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
           $tag = if ($env:GITHUB_EVENT_NAME -eq 'push') { $env:GITHUB_REF_NAME } else { "v$env:INPUT_VERSION" }
-          if ($tag -notmatch '^v(\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?)$') { throw "'$tag' isn't v<x.y.z> or v<x.y.z-suffix>" }
-          $version = $Matches[1]
+          $version = $tag -replace '^v', ''
           "tag=$tag" >> $env:GITHUB_OUTPUT
           "version=$version" >> $env:GITHUB_OUTPUT
           "prerelease=$(($version -match '-').ToString().ToLower())" >> $env:GITHUB_OUTPUT
@@ -61,29 +62,17 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - name: Find MSBuild
-        run: |
-          Write-Output "Runner image: $env:ImageOS $env:ImageVersion"
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\amd64\MSBuild.exe' | Select-Object -First 1
-          $vs = & $vswhere -latest -property installationPath
-          if (-not $msbuild) { throw 'MSBuild not found' }
-          "MSBUILD=$msbuild" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          "VS_INSTALL=$vs" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+      - name: Runner image
+        run: Write-Output "$env:ImageOS $env:ImageVersion"
 
-      # hud-history.exe: build.ps1 pins Go (GOTOOLCHAIN) and leaves out the parser's network code. It's built before the
-      # launcher, which embeds its SHA-256.
       - name: Build
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
-          foreach ($tree in 'a', 'second\build\copy') {
-            & $env:MSBUILD "$tree\plugin\cs2-server-plugin.sln" -p:Configuration=Release -p:Platform=x64 -m -v:minimal -nologo
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            & "$tree\tools\history\build.ps1"
-            & $env:MSBUILD "$tree\launcher\launcher.vcxproj" -p:Configuration=Release -p:Platform=x64 "-p:HudVersion=$env:VERSION" -m -v:minimal -nologo
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          }
+          powershell -NoProfile -ExecutionPolicy Bypass -File a\tools\build.ps1 -Ci -Version $env:VERSION
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          powershell -NoProfile -ExecutionPolicy Bypass -File second\build\copy\tools\build.ps1 -NoTests -Version $env:VERSION
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Check both builds match
         run: |
@@ -96,47 +85,12 @@ jobs:
           }
           if ($mismatch) { throw 'The two builds differ: something in the binaries depends on the build folder' }
 
-      - name: Run unit tests
-        working-directory: a
-        run: |
-          & $env:MSBUILD tests\tests.vcxproj -p:Configuration=Release -p:Platform=x64 -m -v:minimal -nologo
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & out\tests-Release\hud_tests.exe
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-      - name: Test the history reader
-        working-directory: a/tools/history
-        env:
-          GOFLAGS: -mod=readonly
-          GOTOOLCHAIN: go1.27.3
-        run: |
-          go vet .
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          go test .
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-      # Safety invariant: no binary opens a socket, so none may link a networking library. For hud-history.exe,
-      # build.ps1 has also checked that no Go net package is in it.
-      - name: Check imports
-        working-directory: a
-        run: |
-          $dumpbin = Get-ChildItem "$env:VS_INSTALL\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
-          foreach ($binary in 'out\plugin-hud-Release\server.dll', 'out\launcher-Release\hud-launcher.exe', 'out\launcher-Release\hud-history.exe') {
-            $deps = & $dumpbin.FullName /nologo /dependents $binary
-            $deps
-            if ($deps -match '(?i)ws2_32|wsock32|winhttp|wininet|urlmon') { throw "$binary links a networking library" }
-          }
-
       - name: Package
         working-directory: a
         env:
           VERSION: ${{ steps.version.outputs.version }}
           ATTESTED: ${{ !github.event.repository.private }}
         run: |
-          python -I tools\third_party.py notices --check
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -I tools\third_party.py go-check out\launcher-Release\hud-history.exe
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $attested = $env:ATTESTED -eq 'true'
           & tools\package_release.ps1 -Version $env:VERSION -Out "$env:GITHUB_WORKSPACE\dist" -NotesPath "$env:GITHUB_WORKSPACE\release-notes.md" -Attested:$attested
 

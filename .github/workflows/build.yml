@@ -13,15 +13,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# The upstream flavour (HudMinimal=false) builds in build-upstream.yml, only when upstream's files change.
+# Every check is a step of tools/build.ps1 -Ci, the same command a local check runs. The upstream flavour
+# (HudMinimal=false) builds in build-upstream.yml, only when upstream's files change.
 jobs:
   windows:
     name: Windows (hud)
     runs-on: windows-latest
-    env:
-      # Every Go step on the same pinned Go, so they share one build cache.
-      GOTOOLCHAIN: go1.27.3
-      GOFLAGS: -mod=readonly
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -33,35 +30,13 @@ jobs:
       - name: Runner image
         run: Write-Output "$env:ImageOS $env:ImageVersion"
 
-      # C++: tools/format.py with the pinned clang-format 23 (our files only). Go: gofmt.
-      - name: Check formatting
-        run: |
-          python -m pip install --disable-pip-version-check --target out\clang-format --only-binary=:all: --require-hashes -r tools\requirements-format.txt
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          python -I tools\format.py --check
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $unformatted = gofmt -l tools\history tools\reference tools\shotreport tools\g2\match
-          if ($unformatted) { $unformatted; throw 'gofmt -w these files' }
-
-      - name: Find MSBuild
-        run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\amd64\MSBuild.exe' | Select-Object -First 1
-          $vs = & $vswhere -latest -property installationPath
-          & $vswhere -latest -property catalog_productDisplayVersion
-          if (-not $msbuild) { throw 'MSBuild not found' }
-          "MSBUILD=$msbuild" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          "VS_INSTALL=$vs" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-
-      - name: Build plugin
-        run: |
-          & $env:MSBUILD plugin\cs2-server-plugin.sln -p:Configuration=Release -p:Platform=x64 -m -v:minimal -nologo
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-      # The Go toolchain, modules and build cache, kept between runs. Only this workflow uses it: release.yml builds
-      # from nothing.
+      # The Go toolchain, modules and build cache, kept between runs, per pinned toolchain. Only this workflow uses it:
+      # release.yml builds from nothing.
       - name: Go cache folders
+        id: go
         run: |
+          Import-Module .\tools\common.psm1
+          "toolchain=$(Get-Pin go_toolchain)" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
           "GOMODCACHE=$env:RUNNER_TEMP\gomod" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
           "GOCACHE=$env:RUNNER_TEMP\gobuild" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
 
@@ -71,85 +46,13 @@ jobs:
           path: |
             ${{ runner.temp }}\gomod
             ${{ runner.temp }}\gobuild
-          key: go-${{ runner.os }}-${{ env.GOTOOLCHAIN }}-${{ hashFiles('tools/**/go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ env.GOTOOLCHAIN }}-
+          key: go-${{ runner.os }}-${{ steps.go.outputs.toolchain }}-${{ hashFiles('tools/**/go.sum') }}
+          restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.toolchain }}-
 
-      # The history reader ships next to the launcher: it reads a demo into the file the plugin fills the graph from
-      # after a seek (docs/history.md). build.ps1 pins Go, leaves out the parser's network code and checks no net
-      # package is left; go-check checks it links exactly the Go modules THIRD-PARTY-NOTICES.md lists.
-      - name: Build the history reader
-        working-directory: tools/history
+      # The log ends with a summary: each step, its time, and the binaries' hashes.
+      - name: Build and check
         run: |
-          go vet .
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          go test .
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & .\build.ps1
-          python -I ..\third_party.py go-check ..\..\out\history\hud-history.exe
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-      # The launcher embeds the SHA-256 of this exact server.dll and hud-history.exe and accepts no others.
-      - name: Build launcher
-        run: |
-          & $env:MSBUILD launcher\launcher.vcxproj -p:Configuration=Release -p:Platform=x64 -m -v:minimal -nologo
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & out\launcher-Release\hud-launcher.exe --version
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-      # Safety invariant: none of the binaries opens a socket, so none may link a networking library.
-      - name: Check imports
-        run: |
-          $dumpbin = Get-ChildItem "$env:VS_INSTALL\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
-          foreach ($binary in 'out\plugin-hud-Release\server.dll', 'out\launcher-Release\hud-launcher.exe', 'out\launcher-Release\hud-history.exe') {
-            $deps = & $dumpbin.FullName /nologo /dependents $binary
-            $deps
-            if ($deps -match '(?i)ws2_32|wsock32|winhttp|wininet|urlmon') { throw "$binary links a networking library" }
-          }
-
-      - name: Check THIRD-PARTY-NOTICES.md is current
-        run: |
-          python -I tools\third_party.py notices --check
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-      - name: Build and run unit tests
-        run: |
-          & $env:MSBUILD tests\tests.vcxproj -p:Configuration=Release -p:Platform=x64 -m -v:minimal -nologo
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          & out\tests-Release\hud_tests.exe
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-      # Dev tool: draws the panel offscreen from a logged run. Built so it keeps compiling with the panel code; it
-      # needs the game's fonts to run, so CI doesn't.
-      - name: Build the panel preview
-        run: |
-          & $env:MSBUILD tools\hud_preview\hud_preview.vcxproj -p:Configuration=Release -p:Platform=x64 -m -v:minimal -nologo
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-      # Demo tools: the Python scripts' tests (comparison, shot report), the reference parser and the shot report
-      # still build against their pinned demoinfocs-golang (go.sum), and the shot report's tests. None ships in a
-      # release.
-      - name: Test the comparison script
-        run: |
-          python -I -m unittest discover -s tools -p "test_*.py"
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-      - name: Build the reference parser
-        working-directory: tools/reference
-        run: |
-          go version
-          go vet .
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          go build -o ..\..\out\reference\reference.exe .
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-
-      - name: Test the shot report
-        working-directory: tools/shotreport
-        run: |
-          go vet .
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          go test .
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          go build -o ..\..\out\shotreport\shotreport.exe .
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Ci
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Upload plugin and symbols

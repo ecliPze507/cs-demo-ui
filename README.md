@@ -49,31 +49,27 @@ Right edge of the screen, styled like CS2's HUD. Drag to move.
 
 ## Build (Windows)
 
-Needs Visual Studio 2026 or Build Tools with the C++ desktop workload (toolset v145), and Go 1.21+ (it fetches the pinned Go 1.27.3 itself).
+Needs Visual Studio 2026 or Build Tools with the C++ desktop workload (toolset v145), Go 1.21+ (it fetches the Go toolchain pinned in [`tools/pins.txt`](tools/pins.txt) itself) and Python 3.
 
 ```bash
-git submodule update --init --recursive
-msbuild plugin/cs2-server-plugin.sln -p:Configuration=Release -p:Platform=x64
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/history/build.ps1
-msbuild launcher/launcher.vcxproj -p:Configuration=Release -p:Platform=x64
-msbuild tests/tests.vcxproj -p:Configuration=Release -p:Platform=x64
-out/tests-Release/hud_tests.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/build.ps1
 ```
+
+It fetches missing submodules, builds the plugin, the history reader, the launcher and the unit tests in that order, and runs the tests. `-Ci` adds every check CI runs, `-Clean` rebuilds from nothing, `-Version <x.y.z>` sets the launcher's version, and `-Upstream` builds only the plugin as upstream CSDM builds it. CI runs the same script.
 
 | Output | Notes |
 |---|---|
 | `out/plugin-hud-Release/server.dll` | The plugin. |
 | `out/history/hud-history.exe` | History reader. Same bytes on any machine. Built without the demo parser's network code; the build fails if any is left ([`build.ps1`](tools/history/build.ps1)). |
 | `out/launcher-Release/hud-launcher.exe` | Launcher, with copies of both files above. Accepts only those builds: rebuild it after either changes. |
-| `out/plugin-upstream-Release/` | With `-p:HudMinimal=false`: upstream CSDM's behaviour, for comparison. |
+| `out/plugin-upstream-Release/` | With `-Upstream`: upstream CSDM's behaviour, for comparison. |
 
 Build settings: [`hud.props`](plugin/cs2-server-plugin/hud.props). Our C++ (plugin `hud_*` files, launcher, tests, `hud_preview`) builds at `/W4` with warnings as errors; upstream's files keep their own settings. The unit tests run under AddressSanitizer.
 
-**Formatting** (CI checks it): clang-format 23, our files only. Install the pinned version once, then format before committing:
+**Formatting** (CI checks it): our files only, with the clang-format pinned in `tools/requirements-format.txt`. Format before committing; `--install` fetches the pinned version into `out/clang-format` the first time:
 
 ```bash
-python -m pip install --target out/clang-format --only-binary=:all: --require-hashes -r tools/requirements-format.txt
-python -I tools/format.py
+python -I tools/format.py --install
 ```
 
 Go code: `gofmt -w`.
