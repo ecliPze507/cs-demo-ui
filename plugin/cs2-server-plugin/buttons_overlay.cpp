@@ -20,6 +20,7 @@
 
 #include "hud_keyboard.h"
 #include "hud_panel.h"
+#include "hud_review.h"
 #include "hud_state.h"
 #include "playback_overlay.h"
 #include "playback_overlay_state.h"

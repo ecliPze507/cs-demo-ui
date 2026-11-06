@@ -96,6 +96,7 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="..\..\shared\xlsx.cpp" />
     <!-- The camera on the player hud-launcher names, and back on them after a death or a seek. -->
     <ClCompile Include="hud_follow.cpp" />
+    <ClCompile Include="hud_review.cpp" />
     <ClCompile Include="hud_memory_probe.cpp" />
     <!-- What a CS2 update left unreadable, said on the panel instead of a wrong value (hud_fields.h). -->
     <ClCompile Include="hud_fields.cpp" />

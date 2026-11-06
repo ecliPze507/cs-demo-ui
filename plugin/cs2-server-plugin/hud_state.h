@@ -103,14 +103,3 @@ void HudOnNetworkUpdate();
 void HudOnFireBulletsMessage(const uint8_t* bytes, size_t size);
 
 const HudSnapshot& GetHudSnapshot();
-
-// Mouse handlers (buttons_overlay.cpp): land on the followed player's previous (-1) or next (1) bad shot in the whole
-// demo (hud_shot_index.h), or on the shot at this demo tick (a click on the graph): played into from 1.5 s before, at
-// 1x at most, and paused 0.5 s after. Done on the next frame, which has the shots and the tick on screen.
-void HudRequestBadShotStep(int direction);
-void HudRequestShotReplay(int demoTick);
-// The kill line's views (hud_kills.h): replay the kill landed on through the victim's eyes, or the killer's again.
-void HudRequestKillView(bool isVictim);
-// The menu's "Write kill sheet": the sheet made when the demo was indexed, written where the launcher said
-// (HUD_KILL_SHEET, next to the demo) on a thread of its own, never over one that's there (shared/kill_sheet.h).
-void HudRequestKillSheet();
