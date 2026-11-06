@@ -45,9 +45,6 @@ Keep current: these are where a `git subtree pull` can conflict.
 | `memory.cpp` | Under `HUD_MINIMAL` on Windows, `IsReadableMemory` probes under SEH (`hud_memory_probe.cpp`) instead of `VirtualQuery`, which cost ~1 ms per call in CS2 |
 | `overlay_windows.cpp` | Under `HUD_MINIMAL`, `InitializeImGui` calls `HudLoadFonts` (hud_fonts.cpp) after `LoadOverlayFont`, adding the embedded Saira Semi Condensed faces |
 | `settings.cpp` | Under `HUD_MINIMAL`, `GetSettings` calls `HudWriteSettings` and `ApplySettings` ends with `HudReadSettings` (hud_convars.cpp), which write and read the HUD's settings (hud_settings.h) |
-| `ui/playback_settings_menu.cpp` | Under `HUD_MINIMAL`, a **Keyboard** checkbox indented under **Pressed keys** |
-| `ui/playback_panel.h`, `ui/playback_controls.h` | Unguarded: `isHudKeyboardVisible` in `PlaybackPanelState`; `PLAYBACK_ACTION_TOGGLE_HUD_KEYBOARD` appended last to `PlaybackActionType` so upstream's values don't move |
-| `playback_overlay.cpp`, `playback_overlay_windows.cpp` | Under `HUD_MINIMAL`, the toggle action (its `case` label unguarded) queues `HudFlipCommand(HudToggle::KeysPanel)`; the panel state reads `HudIsOn(HudToggle::KeysPanel)` |
 
 `plugin/LICENSE` is upstream's MIT licence, which upstream keeps at its root.
 

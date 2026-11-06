@@ -45,7 +45,7 @@ Right edge of the screen, styled like CS2's HUD. Drag to move.
 - At 1x every tick is read and checked against the demo ([docs/validation.md](docs/validation.md)). At 2x/4x ticks are skipped: a shot keeps its own tick but gets a verdict only if the ticks around it prove it, else "tick skipped, play slower"; its speed shows as "~108 u/s" and its timing is left out.
 - After a seek or player switch the graph still shows the seconds before: from the last 32 s watched, or from the history file the launcher writes while CS2 starts ([docs/history.md](docs/history.md)).
 - A tick with no drawn frame still shows its keys, with a faint mark under the graph. The lanes read "no key data in this demo" until the demo sends a full user command for the player (after a seek, usually at once).
-- Off switches: `csdm_buttons_overlay 0` (both panels), `hud_keyboard 0` (keys panel), or the same keys in `game/csgo/cfg/csdm_settings.json`. The plugin's own toolbar (gear → **Pressed keys** → **Keyboard**) only appears after the `csdm_ui` console command; the default toolbar is CS2's.
+- Off switches: `csdm_buttons_overlay 0` (both panels); for the keys panel, **Keys panel** in the panel's menu (≡) or `hud_keyboard 0`; or the same keys in `game/csgo/cfg/csdm_settings.json`.
 
 ## Build (Windows)
 
