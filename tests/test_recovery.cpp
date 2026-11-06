@@ -34,8 +34,10 @@ const HudWeaponSpeed kNegev = {28,
 constexpr float kTick = 1.f / 64.f;
 
 void Stance(HudRecoveryClock& clock, int from, int to, int isCrouched) {
+    HudTickState state;
+    state.isCrouched = (int8_t)isCrouched;
     for (int tick = from; tick <= to; tick++) {
-        clock.Note(tick, isCrouched);
+        clock.Note(tick, state);
     }
 }
 

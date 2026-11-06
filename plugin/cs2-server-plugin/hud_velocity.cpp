@@ -148,7 +148,7 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
     bool isNetworkedSane = input.hasNetworkedVelocity && IsAxisSane(input.networkedX) && IsAxisSane(input.networkedY) &&
                            IsAxisSane(input.networkedZ);
     if (isNetworkedSane) {
-        networkedSpeed = std::sqrt(input.networkedX * input.networkedX + input.networkedY * input.networkedY);
+        networkedSpeed = HudHorizontalSpeed(input.networkedX, input.networkedY);
         if (networkedSpeed > 1.f) {
             networkedState_ = NetworkedState::Trusted;
             emptyFieldSnapshots_ = 0;

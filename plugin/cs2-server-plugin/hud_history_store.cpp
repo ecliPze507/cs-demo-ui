@@ -6,6 +6,7 @@
 #include "hud_panel_model.h"
 #include "hud_player_key.h"
 #include "hud_ticks.h"
+#include "hud_velocity.h"
 #include "hud_weapon.h"
 
 int HudFindFilePlayer(const HudHistoryFile& file, uint64_t key) {
@@ -75,7 +76,7 @@ float HudFileSpeed(const HudFileRecord& file) {
     if (!file.isAlive) {
         return 0.f;  // as the speed tracker reports a dead pawn
     }
-    return std::sqrt(file.vx * file.vx + file.vy * file.vy);
+    return HudHorizontalSpeed(file.vx, file.vy);
 }
 
 // The weapon held on a tick of the file and its mode index, for Rule F's events (HudRecoveryInput).
@@ -169,11 +170,7 @@ HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_
     record.gun.weaponMode = (int8_t)HudFireMode(file.weaponMode);
     record.gun.isCrouched = (int8_t)file.isCrouched;
     HeldFromFile(file, &record.gun);
-    // As the live frame's (HudSnapshot::shotRecovery): the tick before's gun, this tick's stance and held weapon.
-    update.recovery = previousGun != nullptr && previousGun->itemDef != 0 ? *previousGun : record.gun;
-    update.recovery.isCrouched = record.gun.isCrouched;
-    update.recovery.heldItemDef = record.gun.heldItemDef;
-    update.recovery.heldModeIndex = record.gun.heldModeIndex;
+    update.recovery = HudShotRecovery(previousGun, record.gun);
     if (game != nullptr && file.shots > 0) {
         update.hasGame = true;
         update.game = *game;
@@ -320,7 +317,7 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
     }
 
     std::vector<HudFileRecord> fileRecords;
-    int fileRow = request.file != nullptr ? request.file->FindPlayer(request.steamId, request.controllerIndex) : -1;
+    int fileRow = request.file != nullptr ? HudFindFilePlayer(*request.file, request.player) : -1;
     if (fileRow < 0 || !request.file->Read(fileRow, oldest + request.fileOffset, request.tick - 1 + request.fileOffset,
                                            &fileRecords)) {
         fileRecords.clear();

@@ -60,12 +60,6 @@ void HudBurstIndexer::FillContext(HudIndexedBurst* burst, int tick) const {
         keys[i] = known[i] ? recent.keys : 0;
     }
     burst->keys = HudMoveKeysFor(keys, known, kHudMoveKeysWindow);
-    auto speedAt = [&](int t) {
-        const Recent& recent = recent_[RecentSlot(t)];
-        return recent.tick == t ? recent.speed : -1.f;
-    };
-    burst->speedBefore1 = speedAt(tick - 1);
-    burst->speedBefore2 = speedAt(tick - 2);
 }
 
 void HudBurstIndexer::Restart() {
@@ -118,7 +112,6 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
     recent.tick = tick;
     recent.hasKeys = record.hasButtons;
     recent.keys = record.buttons;
-    recent.speed = HudFileSpeed(record);
 
     // The record a live frame would have made, its shots judged by the tick before's limit (HudShotLimit), and by the
     // game's own record of them when the file has it.

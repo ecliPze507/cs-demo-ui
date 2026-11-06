@@ -51,10 +51,15 @@ constexpr int kHudLeadValues = 16;
 
 class HudSteadyLead {
    public:
+    // Once per frame. The lead is one per playback speed (at 4x a tick less than at 1x, 4 Nov 2026), so another speed,
+    // or fast-forwarding, starts it over. hasLead: the tick on screen is known and the demo plays. Counted once per
+    // demo tick, from its first frame: a frame repeating the tick has the next tick's state already (PublishPanel), a
+    // lead one higher, and at 165 fps those are half the frames.
+    void Update(bool isSkipping, float timeScale, int tick, bool hasLead, int lead);
     void Add(int lead);
     bool Has() const { return count_ > 0; }
     int Value() const { return value_; }
-    // Another demo.
+    // Another demo, or a seek.
     void Clear() { count_ = 0; }
 
    private:
@@ -65,6 +70,8 @@ class HudSteadyLead {
     Entry entries_[kHudLeadValues] = {};
     int count_ = 0;
     int value_ = 0;
+    float timeScale_ = 0.f;
+    int tick_ = -1;
 };
 
 class HudFirstShotTally {

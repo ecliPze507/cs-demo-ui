@@ -118,7 +118,9 @@ class HudHistoryFile {
     HudHistoryFile& operator=(const HudHistoryFile&) = delete;
 
     // Reads the header and the player table, and keeps the file open for Read. False, with the reason in error, when
-    // it isn't a history file of this version or is cut short.
+    // it can't be opened (kNotOpened: not written yet, while the game starts), isn't a history file of this version or
+    // is cut short.
+    static constexpr const char* kNotOpened = "can't be opened";
     bool Open(const char* path, std::string* error);
 #ifdef _WIN32
     // The same, by a wide path: what the launcher hands over can hold characters outside the ANSI code page.

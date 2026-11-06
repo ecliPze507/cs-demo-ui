@@ -72,14 +72,8 @@ HudShotVerdict HudFreshVerdict(HudShotVerdict verdict, HudBurstStart start, cons
 // One player's gun recovery, tick by tick, for the burst rule.
 class HudRecoveryClock {
    public:
-    // The player's stance on this tick: 1 crouched (the pawn's FL_DUCKING), 0 not, -1 unknown (counted as standing).
-    // Once per tick shown; the same tick again replaces it. Ticks never noted count as standing.
-    void Note(int tick, int isCrouched) {
-        HudTickState state;
-        state.isCrouched = (int8_t)isCrouched;
-        Note(tick, state);
-    }
-    // The same, with what Rule F's events need.
+    // The player's stance on this tick, and what Rule F's events need. Once per tick shown; the same tick again
+    // replaces it. Ticks never noted count as standing.
     void Note(int tick, const HudTickState& state);
     // shots fired on tick by this gun (weapon: its row, NULL unknown; weaponMode 0 or 1 picks its cycle). Whether they
     // start a burst. A tick at or before the last shot's (fast playback: shots placed after the newest) continues it.

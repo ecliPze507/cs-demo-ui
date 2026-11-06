@@ -332,7 +332,7 @@ TEST_CASE("history file: refuses what isn't a whole file of this version") {
 #endif
 
     CHECK_FALSE(file.Open(TestTempPath("hud_test_none.hudhist").c_str(), &error));
-    CHECK(error == "can't be opened");
+    CHECK(error == HudHistoryFile::kNotOpened);
     CHECK_FALSE(file.IsOpen());
     for (const char* name : {"hud_test_cut.hudhist", "hud_test_magic.hudhist", "hud_test_version.hudhist"}) {
         std::remove(TestTempPath(name).c_str());
@@ -673,8 +673,6 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
     HudRestoreRequest request;
     request.tick = 2801;  // demo tick
     request.player = 76561198000000001ULL;
-    request.steamId = 76561198000000001ULL;
-    request.controllerIndex = 4;
     request.pawnIndex = 104;
     request.file = &file;
     request.fileOffset = -1;
@@ -727,7 +725,7 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
     request.tick = 1801;
     result = HudRestoreGraph(request, &history, &tracker);
     CHECK(result.firstTick == 1702);
-    request.steamId = 5;
+    request.player = 5;
     request.tick = 1801;
     CHECK(HudRestoreGraph(request, &history, &tracker).fileTicks == 0);
     file.Close();
@@ -759,8 +757,6 @@ TEST_CASE("restore: the file's ticks first, kept live ticks where it has none") 
     HudRestoreRequest request;
     request.tick = 2301;
     request.player = 77;
-    request.steamId = 77;
-    request.controllerIndex = 1;
     request.pawnIndex = 104;
     request.retention = &run.retention;
     request.file = &file;

@@ -196,7 +196,7 @@ bool HudHistoryFile::Read(std::FILE* file, std::string* error) {
     };
 
     if (file_ == nullptr) {
-        return fail("can't be opened");
+        return fail(kNotOpened);
     }
 
     uint8_t header[kHeaderSize];

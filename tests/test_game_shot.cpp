@@ -736,10 +736,12 @@ TEST_CASE("Rule F: a draw and a scope change are causes, the latest pending one;
     Note(blind, 105, 200, Held(1, 4, 0));
     blind.Shot(110, &kGlock, 0, 1, kTick, &shot, &fresh);
     CHECK_FALSE(fresh.isFresh);
-    // The old stance-only notes have no events.
+    // Notes of the stance only (the weapon held not known) have no events.
     HudRecoveryClock old;
+    HudTickState standing;
+    standing.isCrouched = 0;
     for (int tick = 60; tick <= 200; tick++) {
-        old.Note(tick, 0);
+        old.Note(tick, standing);
     }
     old.Shot(110, &kGlock, 0, 1, kTick, &shot, &fresh);
     CHECK_FALSE(fresh.isFresh);
@@ -1174,8 +1176,6 @@ TEST_CASE("Shot index and restore with the shot table: the game's verdicts, RECO
     HudRestoreRequest request;
     request.tick = 1100;
     request.player = 76561197960690195ULL;
-    request.steamId = 76561197960690195ULL;
-    request.controllerIndex = 3;
     request.pawnIndex = 104;
     request.file = &file;
     HudSpeedHistory history;

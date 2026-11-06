@@ -30,5 +30,10 @@ bool HudKeysAt(int playerSlot, int serverTick, uint64_t* buttons);
 // The latest decoded command's keys, for when the displayed tick isn't known. False when they aren't known.
 bool HudKeysLatest(int playerSlot, uint64_t* buttons);
 
+// HudKeysAt the tick on screen, or HudKeysLatest when it's -1 (unknown).
+inline bool HudKeysShown(int playerSlot, int shownTick, uint64_t* buttons) {
+    return shownTick != -1 ? HudKeysAt(playerSlot, shownTick, buttons) : HudKeysLatest(playerSlot, buttons);
+}
+
 // Forgets everything, e.g. when a demo stops: slots are reused by the next one.
 void HudKeysReset();

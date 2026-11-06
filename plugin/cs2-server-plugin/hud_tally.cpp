@@ -5,6 +5,18 @@
 
 #include "hud_ticks.h"
 
+void HudSteadyLead::Update(bool isSkipping, float timeScale, int tick, bool hasLead, int lead) {
+    if (isSkipping || timeScale != timeScale_ || count_ == 0) {
+        Clear();
+        timeScale_ = isSkipping ? 0.f : timeScale;
+        tick_ = -1;
+    }
+    if (!isSkipping && hasLead && tick != tick_) {
+        Add(lead);
+        tick_ = tick;
+    }
+}
+
 void HudSteadyLead::Add(int lead) {
     Entry* entry = nullptr;
     Entry* kept = nullptr;

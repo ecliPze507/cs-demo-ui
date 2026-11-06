@@ -7,6 +7,7 @@
 #include "hud_input_bits.h"
 #include "hud_keys.h"
 #include "hud_ticks.h"
+#include "hud_velocity.h"
 #include "log.h"
 #include "player_controllers.h"
 #include "player_slots.h"
@@ -449,10 +450,10 @@ float HudReadCycle(uint8_t* entitySystem, CEntityHandle weapon, float lastShotTi
 }
 
 void HudReadFireTicks(int playerSlot, int to, HudShotUpdate* update) {
-    update->fireFrom = to - 63;
+    update->fireFrom = to - (kHudTickBits - 1);
     update->fireHeld = 0;
     update->fireKnown = 0;
-    for (int i = 0; i < 64; i++) {
+    for (int i = 0; i < kHudTickBits; i++) {
         uint64_t buttons = 0;
         if (HudKeysAt(playerSlot, update->fireFrom + i, &buttons)) {
             update->fireKnown |= 1ull << i;
@@ -495,13 +496,12 @@ HudStateSample HudReadStateSample(uint8_t* entitySystem, const uint8_t* pawn, CE
     if (game != NULL) {
         *game = HudGameTick();
     }
-    if (pawn == NULL || !isSpeedTrusted || HudIsDeltaForced() ||
-        !HudReadField(pawn, FIELD_HUD_SIMULATION_TIME, &simulationTime) ||
+    if (pawn == NULL || !isSpeedTrusted || !HudReadField(pawn, FIELD_HUD_SIMULATION_TIME, &simulationTime) ||
         !HudReadNetworkVelocity(pawn, FIELD_HUD_SERVER_VELOCITY, velocity)) {
         return sample;
     }
     sample.tick = HudSimulationTick(simulationTime, tickInterval);
-    sample.speed = std::sqrt(velocity[0] * velocity[0] + velocity[1] * velocity[1]);
+    sample.speed = HudHorizontalSpeed(velocity[0], velocity[1]);
     sample.isOnGround = HudReadIsOnGround(pawn);
     sample.isCrouched = HudReadIsCrouched(pawn);
     HudPawnReading reading;
@@ -533,7 +533,7 @@ HudStateSample HudReadStateSample(uint8_t* entitySystem, const uint8_t* pawn, CE
 
 uint64_t HudMovementTicks(int playerSlot, int from, int to) {
     uint64_t bits = 0;
-    for (int tick = from + 1; tick <= to && tick - from - 1 < 64; tick++) {
+    for (int tick = from + 1; tick <= to && tick - from - 1 < kHudTickBits; tick++) {
         uint64_t buttons = 0;
         if (!HudKeysAt(playerSlot, tick, &buttons) || (buttons & kHudMovementButtons) != 0) {
             bits |= 1ull << (tick - from - 1);

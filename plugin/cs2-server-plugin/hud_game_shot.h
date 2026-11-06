@@ -224,9 +224,6 @@ class HudGameTicks {
 // The facts of a shot on shotTick (simulation numbering) by this gun from the ticks kept: k, ground, stance, the
 // penalties and the punch. The record's part is the caller's.
 void HudFactsFromTicks(const HudGameTicks& ticks, int shotTick, const HudWeaponSpeed* weapon, HudShotFacts* facts);
-// The hit punch states of a shot: before's, and after's when it differs, against the attack time from after's own
-// recoil base (kHudPunchBaseLeadTicks). False when the attack time isn't known.
-bool HudPunchStatesFrom(const HudGameTick* before, const HudGameTick& after, HudShotFacts* facts);
-// The same against a given attack time (ticks), e.g. Extra's attack_tick_count + attack_tick_frac; either tick may be
-// missing (nullptr). False without any state.
+// The hit punch states of a shot against a given attack time (ticks), e.g. Extra's attack_tick_count +
+// attack_tick_frac; either tick may be missing (nullptr). False without any state.
 bool HudPunchStatesAt(const HudGameTick* before, const HudGameTick* after, double attack, HudShotFacts* facts);

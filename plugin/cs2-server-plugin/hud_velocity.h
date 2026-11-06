@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 
 #include "hud_ticks.h"
@@ -20,6 +21,9 @@
 // 3. Report 0, never a spike, with no history, a dead or different pawn, a tick going backwards or jumping, a changed
 //    interpolation frame (teleport, round restart) or any axis above kHudMaxAxisSpeed.
 // 4. Hold the last value on frames without a new tick (pause, high frame rates).
+
+// The speed the HUD shows: the velocity's horizontal length. The history file's alignment matches it bit for bit.
+inline float HudHorizontalSpeed(float x, float y) { return std::sqrt(x * x + y * y); }
 
 constexpr float kHudMaxAxisSpeed = 3500.f;
 // More ticks than this without the pawn moving means it stands still, not that a snapshot is late. Pro GOTV demos

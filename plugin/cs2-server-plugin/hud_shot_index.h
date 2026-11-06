@@ -38,9 +38,6 @@ struct HudIndexedBurst : HudShotSummary {
     uint16_t itemDef = 0;   // the weapon on the shot's tick
     bool isInMatch = true;  // not warmup, nor before the first round (HudFileRecord::isInMatch)
     HudMoveKeys keys = HudMoveKeys::Unknown;
-    // The speed on the two ticks before the shot, -1 unknown: for checking the keys against the movement physics.
-    float speedBefore1 = -1.f;
-    float speedBefore2 = -1.f;
 };
 
 // Moving, in the air or recovering (a fresh penalty): what ◁ ▷ step through and the graph marks as missed.
@@ -82,7 +79,6 @@ class HudBurstIndexer {
         int tick = -1;
         bool hasKeys = false;
         uint64_t keys = 0;
-        float speed = 0.f;
     };
     Recent recent_[kHudMoveKeysWindow] = {};
     void FillContext(HudIndexedBurst* burst, int tick) const;

@@ -125,10 +125,8 @@ bool HudShownLead(const HudRetention& retention, float timeScale, int* lead);
 constexpr int kHudReplayTicks = 1280;
 
 struct HudRestoreRequest {
-    int tick = 0;  // the frame's demo tick: the graph is filled up to tick - 1
-    uint64_t player = 0;
-    uint64_t steamId = 0;
-    int controllerIndex = 0;
+    int tick = 0;         // the frame's demo tick: the graph is filled up to tick - 1
+    uint64_t player = 0;  // HudPlayerKey
     int pawnIndex = 0;
     int ticks = kHudReplayTicks;
     const HudRetention* retention = nullptr;

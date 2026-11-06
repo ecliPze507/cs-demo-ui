@@ -229,7 +229,9 @@ void HudGameTicks::Clear() {
     }
 }
 
-bool HudPunchStatesFrom(const HudGameTick* before, const HudGameTick& after, HudShotFacts* facts) {
+// The hit punch states of a shot: before's, and after's when it differs, against the attack time from after's own
+// recoil base (kHudPunchBaseLeadTicks). False when the attack time isn't known.
+static bool HudPunchStatesFrom(const HudGameTick* before, const HudGameTick& after, HudShotFacts* facts) {
     facts->punchStates = 0;
     if (!after.hasPunch || after.recoilBaseTick <= 0) {
         return false;

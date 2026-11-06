@@ -228,3 +228,25 @@ TEST_CASE("Steady lead: as many different leads as frames, the one kept stays") 
         CHECK(lead.Value() == 100);
     }
 }
+
+TEST_CASE("The steady lead counts once per demo tick and starts over at another speed") {
+    HudSteadyLead lead;
+    // Three frames on tick 100, the later two with the next tick's state: one count, the first frame's.
+    lead.Update(false, 1.f, 100, true, 2);
+    lead.Update(false, 1.f, 100, true, 3);
+    lead.Update(false, 1.f, 100, true, 3);
+    lead.Update(false, 1.f, 101, true, 2);
+    CHECK(lead.Value() == 2);
+    // Paused or the tick on screen unknown: nothing counted.
+    lead.Update(false, 1.f, 102, false, 9);
+    lead.Update(false, 1.f, 103, false, 9);
+    CHECK(lead.Value() == 2);
+    // 4x: the counts at 1x go.
+    lead.Update(false, 4.f, 104, true, 1);
+    CHECK(lead.Value() == 1);
+    // Fast-forwarding: nothing kept, nothing counted.
+    lead.Update(true, 4.f, 105, true, 7);
+    CHECK_FALSE(lead.Has());
+    lead.Update(false, 4.f, 106, true, 5);
+    CHECK(lead.Value() == 5);
+}

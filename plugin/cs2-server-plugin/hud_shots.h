@@ -198,6 +198,9 @@ int HudShotTickFromTime(float lastShotTime, float tickInterval, int tickWithout 
 // exact. Fire held from the earliest tick on, through the newest shot's, is a spray too: an automatic gun fires the
 // moment it can, so the shots are a cycle apart (a semi-automatic one can't fire twice with the key held). Else a
 // press of the fire key on just one of the ticks it can be on is the shot.
+// Ticks in a uint64_t, bit i for one tick: an update's fire bits, and the movement keys between two readings.
+constexpr int kHudTickBits = 64;
+
 struct HudShotUpdate {
     int shots = 0;
     float newestTime = 0.f;     // the weapon's last shot time
@@ -290,6 +293,16 @@ struct HudRecoveryInput {
     uint16_t heldItemDef = 0;
     int8_t heldModeIndex = -1;
 };
+
+// A tick's shots fired the gun of the tick before, which a switch on the tick itself doesn't change: that one's gun
+// (this tick's when it has none), with this tick's stance and held weapon.
+inline HudRecoveryInput HudShotRecovery(const HudRecoveryInput* before, const HudRecoveryInput& tick) {
+    HudRecoveryInput recovery = before != nullptr && before->itemDef != 0 ? *before : tick;
+    recovery.isCrouched = tick.isCrouched;
+    recovery.heldItemDef = tick.heldItemDef;
+    recovery.heldModeIndex = tick.heldModeIndex;
+    return recovery;
+}
 
 // One call to the shot tracker (HudShotTracker::Apply): kept, it can be made again (the graph after a seek,
 // hud_history_store.h).

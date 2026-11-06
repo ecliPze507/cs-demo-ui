@@ -383,7 +383,7 @@ HudShotSpan HudShotSpanOf(const HudShotUpdate& update, int index, float tickInte
 
     auto fireAt = [&](int tick, bool* isHeld) {
         int bit = tick - update.fireFrom;
-        if (bit < 0 || bit >= 64 || (update.fireKnown >> bit & 1) == 0) {
+        if (bit < 0 || bit >= kHudTickBits || (update.fireKnown >> bit & 1) == 0) {
             return false;
         }
         *isHeld = (update.fireHeld >> bit & 1) != 0;
@@ -483,7 +483,7 @@ HudShotVerdict HudShotVerdictBetween(const HudStateSample& before, const HudStat
         float total = 0.f;
         for (int tick = from + 1; tick <= to; tick++) {
             int bit = tick - before.tick - 1;
-            if (bit < 0 || bit >= 64 || (movementTicks >> bit & 1) != 0) {
+            if (bit < 0 || bit >= kHudTickBits || (movementTicks >> bit & 1) != 0) {
                 total += kHudMaxSpeedRisePerTick;
             }
         }
