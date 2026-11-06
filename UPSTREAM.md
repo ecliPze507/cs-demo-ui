@@ -39,15 +39,16 @@ Keep current: these are where a `git subtree pull` can conflict.
 | `schema.h` | `#include "hud_schema_fields.h"` and `HUD_SCHEMA_FIELDS(X)` appended to `SCHEMA_FIELDS`; all HUD fields optional. `AreRequiredSchemaFieldsMissing()` declared |
 | `schema.cpp` | `ResolveSchemaFields` notes when the schema was found without a required field (`AreRequiredSchemaFieldsMissing`, so the panel can say "can't read players: CS2 update"). Under `HUD_MINIMAL`, a field named in `HUD_DEV_HIDE_FIELD` (hud_fields.h, test runs only) is treated as not found and logged once |
 | `player_controllers.cpp` | `SPECTATED_PLAYER_REFRESH_FRAMES` is 1 under `HUD_MINIMAL` (8 upstream) |
-| `buttons_overlay.cpp` | Under `HUD_MINIMAL`, `ButtonsOverlayDrawFrame` draws `DrawHudPanel` (hud_panel.cpp) in the buttons panel's place, with its position, dragging, scale and opacity, then `DrawHudKeysPanel`: the keys panel, with its own position (`hud_keys_pos`, docked under the main panel until first moved) and dragging. The Windows mouse handlers hit-test the keys panel first, then the main panel's controls (hud_panel_layout.h: replay 2 s back/forward, ◁ ▷ bad shots, KEYS toggle, left-edge grip), then a shot on the graph (a click replays it), else move the main panel. Replays above 1x set 1x. The layout lives on the heap (finding 12) |
+| `buttons_overlay.cpp` | Under `HUD_MINIMAL`, the Windows `ButtonsOverlayDrawFrame` and mouse handlers hand over at their top to hud_overlay.cpp: the HUD's panels take the buttons panel's place, with its position (`csdm_buttons_overlay_pos`), scale and opacity. `ButtonsOverlayCancelDrag` also calls `HudOverlayCancelDrag` |
 | `user_commands.cpp` | Under `HUD_MINIMAL`, `HandleUserCommand` passes each decoded command to `HudKeysOnCommand` (hud_keys.cpp), which stores the keys by the server tick they ran on, so the HUD shows the keys of the tick on screen |
+| `net_messages.cpp` | Under `HUD_MINIMAL`, the unserialize hook also finds `CMsgTEFireBullets` (id 452) and passes each one's bytes to `HudOnFireBulletsMessage` (hud_state.h): the game's own record of each shot. The hook installs when only that message is found, and the log says whether it was |
 | `memory.cpp` | Under `HUD_MINIMAL` on Windows, `IsReadableMemory` probes under SEH (`hud_memory_probe.cpp`) instead of `VirtualQuery`, which cost ~1 ms per call in CS2 |
 | `overlay_windows.cpp` | Under `HUD_MINIMAL`, `InitializeImGui` calls `HudLoadFonts` (hud_fonts.cpp) after `LoadOverlayFont`, adding the embedded Saira Semi Condensed faces |
-| `settings.cpp` | Under `HUD_MINIMAL`: booleans `hud_keyboard`, `hud_key_lanes`; float `hud_graph_seconds` (`booleanConvarNames`, `floatConvarNames`, `GetSettings`); position `hud_keys_pos`, written only once the keys panel was moved |
-| `overlay_positions.cpp` | Under `HUD_MINIMAL`, `UpdateOverlayPositionConVars` also mirrors the keys panel's position into `hud_keys_pos`, once it has one |
+| `settings.cpp` | Under `HUD_MINIMAL`, `GetSettings` calls `HudWriteSettings` and `ApplySettings` ends with `HudReadSettings` (hud_convars.cpp), which write and read the HUD's settings (hud_settings.h) |
+| `overlay_positions.cpp` | Under `HUD_MINIMAL`, `UpdateOverlayPositionConVars` also mirrors the keys and buttons panels' positions into `hud_keys_pos` and `hud_buttons_pos`: the keys panel's once it has one, the buttons panel's back to -1 -1 when it docks again |
 | `ui/playback_settings_menu.cpp` | Under `HUD_MINIMAL`, a **Keyboard** checkbox indented under **Pressed keys** |
 | `ui/playback_panel.h`, `ui/playback_controls.h` | `isHudKeyboardVisible` in `PlaybackPanelState`; `PLAYBACK_ACTION_TOGGLE_HUD_KEYBOARD` appended last to `PlaybackActionType` so upstream's values don't move |
-| `playback_overlay.cpp`, `playback_overlay_windows.cpp` | Under `HUD_MINIMAL`, the toggle action queues `hud_keyboard 0/1`; the panel state reads `HudIsKeyboardVisible` |
+| `playback_overlay.cpp`, `playback_overlay_windows.cpp` | Under `HUD_MINIMAL`, the toggle action queues `HudFlipCommand(HudToggle::KeysPanel)`; the panel state reads `HudIsOn(HudToggle::KeysPanel)` |
 
 The Linux `Makefile` doesn't know `HUD_MINIMAL` yet (v1.1).
 

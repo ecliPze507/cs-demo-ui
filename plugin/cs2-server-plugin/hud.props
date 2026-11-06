@@ -70,6 +70,8 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_panel_model.cpp" />
     <ClCompile Include="hud_panel_layout.cpp" />
     <ClCompile Include="hud_panel.cpp" />
+    <!-- The panels in the buttons overlay's place, and their mouse input. -->
+    <ClCompile Include="hud_overlay.cpp" />
     <!-- The panel's fonts: Saira Semi Condensed, embedded as resources (fonts/ at the repository root). -->
     <ClCompile Include="hud_fonts.cpp" />
     <ResourceCompile Include="hud_fonts.rc" />

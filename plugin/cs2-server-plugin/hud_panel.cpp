@@ -1442,7 +1442,7 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
         drawList->AddRect(panelPosition, panelEnd, Col(kInk, 0.35f), 0.f, 0, 1.f * s);
     }
 
-    // The shots on the graph, for a click on one (buttons_overlay.cpp). The one under the cursor, or pressed: the shot
+    // The shots on the graph, for a click on one (hud_overlay.cpp). The one under the cursor, or pressed: the shot
     // row and the band show its burst instead of the latest, so two shots can be compared by pointing at them.
     layout.markerCount = CollectMarkers(frame, g, layout.markers);
     int hoveredTick = -1;

@@ -312,17 +312,22 @@ static void StartBadShotIndex(const std::string& path) {
     }).detach();
 }
 
+bool HudResumeAtMostRealTime(float timeScale) {
+    bool isFast = timeScale > 1.f;
+    if (isFast) {
+        QueueEngineCommand("demo_timescale 1");
+    }
+    QueueEngineCommand("demo_resume");
+    return isFast;
+}
+
 // Plays into the shot at this demo tick from 1.5 s before, at 1x at most (at 2x or 4x the panel can't judge it), and
 // pauses 0.5 s after it (UpdateLanding), with the camera on the player on screen. tick: the tick on screen.
 static void LandOnShot(const HudSnapshot& snapshot, int shotTick, int tick) {
     landing.Start(shotTick, tick);
     const HudLanding& target = landing.Landing();
     QueueSeek(target.seekTick, snapshot.isValid ? snapshot.steamId : 0);
-    bool isFast = snapshot.timeScale > 1.f;
-    if (isFast) {
-        QueueEngineCommand("demo_timescale 1");
-    }
-    QueueEngineCommand("demo_resume");
+    bool isFast = HudResumeAtMostRealTime(snapshot.timeScale);
     landedShotTick = shotTick;
     landedKill = -1;  // a click on a shot leaves the kill landed on
     isVictimView = false;
@@ -371,11 +376,7 @@ static void LandOnKill(const HudSnapshot& snapshot, int stopIndex, bool isVictim
     int controller = isKnown ? job.playerControllers[(size_t)player] : 0;
     // The seek puts the camera on them once it lands (a bot, without a Steam ID, through the follow only).
     QueueSeek(target.seekTick, steamId);
-    bool isFast = snapshot.timeScale > 1.f;
-    if (isFast) {
-        QueueEngineCommand("demo_timescale 1");
-    }
-    QueueEngineCommand("demo_resume");
+    bool isFast = HudResumeAtMostRealTime(snapshot.timeScale);
     landedShotTick = -1;
     landedKill = stopIndex;
     landedKillLanding = target;

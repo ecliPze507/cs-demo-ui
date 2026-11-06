@@ -67,7 +67,7 @@ std::string HudStepsCommand(HudStepMode mode);
 // Where the keys panel is (hud_keys_pos): its right middle point as fractions of the display size, like the main
 // panel's csdm_buttons_overlay_pos. Until it's first dragged or the convar is set, it is docked under the main panel
 // and follows it. Negative fractions dock it again (hud_keys_pos -1 -1, the default). False while docked. The state is
-// in buttons_overlay.cpp, with the dragging.
+// in hud_overlay.cpp, with the dragging.
 void HudSetKeysPanelPosition(float fractionX, float fractionY);
 bool HudGetKeysPanelPosition(float* fractionX, float* fractionY);
 

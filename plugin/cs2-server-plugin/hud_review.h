@@ -30,7 +30,11 @@ void HudUpdateFollow(const HudReviewFrame& frame);
 void HudUpdateReview(const HudReviewFrame& frame, HudPanelFrame& panel);
 void HudReviewOnDemoStop();
 
-// Mouse handlers (buttons_overlay.cpp): land on the followed player's previous (-1) or next (1) bad shot in the whole
+// Plays on, at 1x at most: at 2x or 4x the panel can't judge the shots it plays ("tick skipped, play slower"). Slow
+// motion stays. timeScale: the playback's now. True when it slows down to 1x.
+bool HudResumeAtMostRealTime(float timeScale);
+
+// Mouse handlers (hud_overlay.cpp): land on the followed player's previous (-1) or next (1) bad shot in the whole
 // demo (hud_shot_index.h), or on the shot at this demo tick (a click on the graph): played into from 1.5 s before, at
 // 1x at most, and paused 0.5 s after. Done on the next frame, which has the shots and the tick on screen.
 void HudRequestBadShotStep(int direction);
