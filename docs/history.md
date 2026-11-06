@@ -65,7 +65,7 @@ Header bytes 96–99: entry count; 100–103: entry size, 64. The table follows 
 | 16 | u16 | item definition | the killing weapon's `m_iItemDefinitionIndex`, 0 unknown (a grenade's entity is often gone) |
 | 18 | u16 | flags | bit 0 headshot, 1 wallbang, 2 through smoke, 3 no scope, 4 attacker blind, 5 team kill, 6 in the match (as the records' bit 6), 7 flash assist, 8 after the bomb was planted in the round |
 | 20 | u16 | round | 1 for the first, as CS2 counts (rounds played + 1) |
-| 24 | f32 | round seconds | since the round's freeze time ended; NaN in freeze time and before the first |
+| 24 | f32 | round seconds | since the round's freeze time ended; NaN in freeze time, before the first, and without the demo's tick rate |
 | 28 | f32 | round time | the round's length (`m_iRoundTime`): CS2's clock shows round time − round seconds |
 | 32 | f32 | distance | units between killer and victim |
 | 36 | char[28] | weapon | the parser's name for it ("AK-47", "HE Grenade"; "M4A1" is the M4A1-S) |

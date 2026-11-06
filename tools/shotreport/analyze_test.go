@@ -199,7 +199,7 @@ func TestBursts(t *testing.T) {
 	}
 }
 
-// The same ticks as tests/test_recovery.cpp, so the two languages can't drift apart.
+// The recovery clock's cases of tests/test_recovery.cpp, copied by hand: nothing checks the two stay alike.
 func TestBurstRecovery(t *testing.T) {
 	firstShots := func(ticks []int, crouched bool, weapons ...*weaponSpeed) []int {
 		tr := &track{}

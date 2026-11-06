@@ -82,7 +82,6 @@ func main() {
 	}
 }
 
-// csvFile is a buffered CSV writer on a file.
 type csvFile struct {
 	file     *os.File
 	buffered *bufio.Writer
@@ -127,9 +126,10 @@ var shotsHeader = []string{"tick", "steamid", "source", "weapon", "dry"}
 // weapon's m_fAccuracyPenalty, on the ground (m_hGroundEntity set), FL_DUCKING (m_fFlags); the pawn's m_bIsScoped and
 // the weapon's m_weaponMode on both ticks (a sniper rifle drops its scope on the tick it fires); the weapon's
 // m_flRecoilIndex of the tick before (the record's recoil_index is that, or one tick's decay later when the shot
-// tick's own recovery ran first, which still went by the tick before's index); the hit punch, m_pAimPunchServices.m_unpredictableBaseAngle and m_unpredictableBaseTick (counted at
-// twice the tick rate) of both ticks; the shot tick's m_predictableBaseTick and m_predictableBaseTickInterpAmount (the
-// shot writes that base half a tick after its attack time); "died": the pawn is dead at the end of the shot's tick;
+// tick's own recovery ran first, which still went by the tick before's index); the hit punch,
+// m_pAimPunchServices.m_unpredictableBaseAngle and m_unpredictableBaseTick (counted at twice the tick rate) of both
+// ticks; the shot tick's m_predictableBaseTick and m_predictableBaseTickInterpAmount (the shot writes that base half a
+// tick after its attack time); "died": the pawn is dead at the end of the shot's tick;
 // "pawn" and "deaths": the shooter's pawn entity index and scoreboard deaths (m_pActionTrackingServices.m_iDeaths)
 // on the tick before, which tell one life from the next.
 var fbHeader = []string{"item_def", "fb_mode", "inaccuracy", "spread", "recoil_index", "has_extra", "inaccuracy_move",
@@ -655,7 +655,6 @@ func propertyTextPrecise(entity *sendtables.Entity, name string) string {
 	return propertyText(entity, name)
 }
 
-// intValue reads an integer or boolean property, whatever its decoded type.
 func intValue(entity *sendtables.Entity, name string) (int64, bool) {
 	if entity == nil {
 		return 0, false

@@ -22,7 +22,6 @@ import (
 
 // The pawn and weapon values kept from each tick, so a shot can be judged by the tick before it too.
 type pawnState struct {
-	tick                   int
 	vx, vy, vz             float64
 	flags                  int64
 	duckAmount             float64
@@ -30,7 +29,6 @@ type pawnState struct {
 }
 
 type weaponState struct {
-	tick        int
 	penalty     float64
 	recoilIndex float64
 	mode        int64
@@ -74,8 +72,8 @@ func boolProp(e *sendtables.Entity, name string) bool {
 	return ok && v.Any != nil && v.BoolVal()
 }
 
-func readPawn(e *sendtables.Entity, tick int) pawnState {
-	s := pawnState{tick: tick}
+func readPawn(e *sendtables.Entity) pawnState {
+	var s pawnState
 	s.vx, _ = floatProp(e, "m_vecVelocity.m_vecX")
 	s.vy, _ = floatProp(e, "m_vecVelocity.m_vecY")
 	s.vz, _ = floatProp(e, "m_vecVelocity.m_vecZ")
@@ -87,8 +85,8 @@ func readPawn(e *sendtables.Entity, tick int) pawnState {
 	return s
 }
 
-func readWeapon(e *sendtables.Entity, tick int) weaponState {
-	s := weaponState{tick: tick}
+func readWeapon(e *sendtables.Entity) weaponState {
+	var s weaponState
 	s.penalty, _ = floatProp(e, "m_fAccuracyPenalty")
 	s.recoilIndex, _ = floatProp(e, "m_flRecoilIndex")
 	s.mode, _ = intProp(e, "m_weaponMode")
@@ -145,7 +143,7 @@ func main() {
 		nowPawns := map[int]pawnState{}
 		for id := range names {
 			if e := gs.Entities()[id]; e != nil {
-				nowPawns[id] = readPawn(e, tick)
+				nowPawns[id] = readPawn(e)
 			}
 		}
 		for id, e := range gs.Entities() {
@@ -156,7 +154,7 @@ func main() {
 			if !ok {
 				continue
 			}
-			now := readWeapon(e, tick)
+			now := readWeapon(e)
 			prevShot, seen := lastShot[id]
 			if seen && lst != prevShot && lst > 0 {
 				owner, _ := intProp(e, "m_hOwnerEntity")

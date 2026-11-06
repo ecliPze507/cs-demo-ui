@@ -9,7 +9,7 @@
 // the HUD's rules (firebullets.go): in_air when airborne, else moving when the game's movement term is there and
 // accurate when not; a burst's first shot still carrying a fresh landing, re-draw or scope penalty is recovering.
 // Without a record (a landing tick without the matchmaking demos' Extra, or a demo without records) the speed rule
-// judges: accurate more than 0.05 u/s under 34% of the weapon's max speed, at_limit within 0.05 u/s of it, moving above.
+// judges (weapons.go): accurate under the weapon's accuracy line, at_limit within the slack of it, moving above.
 // docs/shot-report.md describes every column.
 package main
 
@@ -21,7 +21,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -90,34 +89,6 @@ func main() {
 
 func demoName(path string) string {
 	return strings.TrimSuffix(filepath.Base(path), filepath.Ext(path))
-}
-
-// result is one demo, analysed.
-type result struct {
-	data  *demoData
-	tm    timing
-	duels []*duel
-	hits  hitStats
-}
-
-func analyze(data *demoData) *result {
-	tm := newTiming(data.tickRate)
-	shots := data.shots
-	sort.SliceStable(shots, func(i, j int) bool { return shots[i].tick < shots[j].tick })
-	sort.SliceStable(data.deaths, func(i, j int) bool { return data.deaths[i].tick < data.deaths[j].tick })
-	for _, sh := range shots {
-		analyzeShot(data.tracks[sh.player], sh, tm)
-		findCandidates(sh, data.tracks)
-	}
-	assignBursts(shots, data.tracks, tm)
-	for _, sh := range shots {
-		freshPenalty(sh, data.tracks[sh.player])
-		punchMark(sh)
-	}
-	hits := matchHits(shots, data.hurts, data.deaths, tm)
-	pickTargets(shots)
-	duels := buildDuels(shots, data.deaths, data.roundEnds, tm)
-	return &result{data: data, tm: tm, duels: duels, hits: hits}
 }
 
 func process(path, outDir string) (string, error) {
@@ -241,6 +212,22 @@ func gameColumns(r *result, sh *shot) []string {
 		punched, flag01(sh.diedThisTick), shotMs, earlyMs, goneMs}
 }
 
+// verdictColumns are a shot's verdict, band and speed ratio, as both tables write them, empty without a sample, and for
+// a moving or airborne shot how long until the player was under the line.
+func verdictColumns(tm timing, sh *shot) (verdictText, band, ratio, tooEarly, kept string) {
+	if !sh.hasSample {
+		return "", "", "", "", ""
+	}
+	verdictText, band = sh.verdict.String(), speedBand(sh.verdict, sh.speed, sh.maxSpeed)
+	if sh.maxSpeed > 0 {
+		ratio = num(sh.speed/sh.maxSpeed, 4)
+	}
+	if sh.verdict.overTheLine() {
+		tooEarly, kept = msText(tm, sh.ticksUntilAccurate), flag01(sh.ticksUntilAccurate == keptMoving)
+	}
+	return verdictText, band, ratio, tooEarly, kept
+}
+
 func teamName(team int) string {
 	switch team {
 	case 2:
@@ -258,23 +245,12 @@ func writeShots(path string, r *result) error {
 	rows := make([][]string, 0, len(d.shots))
 	for _, sh := range d.shots {
 		t := d.tracks[sh.player]
-		verdictText, band, ratio, speed, onGround := "", "", "", "", ""
+		verdictText, band, ratio, tooEarly, kept := verdictColumns(r.tm, sh)
+		speed, onGround, stoppedBefore := "", "", ""
 		if sh.hasSample {
-			verdictText = sh.verdict.String()
-			band = speedBand(sh.verdict, sh.speed, sh.maxSpeed)
-			speed = num(sh.speed, 2)
-			onGround = flag01(sh.onGround)
-			if sh.maxSpeed > 0 {
-				ratio = num(sh.speed/sh.maxSpeed, 4)
-			}
-		}
-		stoppedBefore, tooEarly, kept := "", "", ""
-		if sh.hasSample {
+			speed, onGround = num(sh.speed, 2), flag01(sh.onGround)
 			if sh.verdict == verdictAccurate || sh.verdict == verdictRecovering {
 				stoppedBefore = msText(r.tm, sh.ticksAccurateBefore)
-			} else if sh.verdict.overTheLine() {
-				tooEarly = msText(r.tm, sh.ticksUntilAccurate)
-				kept = flag01(sh.ticksUntilAccurate == keptMoving)
 			}
 		}
 		since := msText(r.tm, sh.ticksSincePrevious)
@@ -344,12 +320,9 @@ func sideColumns(r *result, d *duel, player, other int) []string {
 			continue
 		}
 		shots++
-		for _, h := range sh.hits {
-			if h.victim == other && !h.teammate {
-				hits++
-				damage += h.damage
-				break
-			}
+		if h, ok := sh.hurtOn(other); ok {
+			hits++
+			damage += h.damage
 		}
 	}
 	firstTick, weapon, category, verdictText, borderline, band, ratio, tooEarly, kept, firstHit, onTarget, response :=
@@ -363,17 +336,9 @@ func sideColumns(r *result, d *duel, player, other int) []string {
 		if player == d.b {
 			response = msText(r.tm, first.tick-d.firstShot(d.a).tick)
 		}
+		verdictText, band, ratio, tooEarly, kept = verdictColumns(r.tm, first)
 		if first.hasSample {
-			verdictText, borderline = first.verdict.String(), flag01(first.borderline)
-			source = first.source.String()
-			band = speedBand(first.verdict, first.speed, first.maxSpeed)
-			if first.maxSpeed > 0 {
-				ratio = num(first.speed/first.maxSpeed, 4)
-			}
-			if first.verdict.overTheLine() {
-				tooEarly = msText(r.tm, first.ticksUntilAccurate)
-				kept = flag01(first.ticksUntilAccurate == keptMoving)
-			}
+			borderline, source = flag01(first.borderline), first.source.String()
 		}
 		if first.hasPunch {
 			punched = flag01(first.punched)
@@ -527,6 +492,7 @@ func writeMeta(path string, r *result) error {
 			"fire_bullets_no_weapon":     d.diag.fireBulletsNoWeapon,
 			"fire_bullets_shooter_died":  d.diag.fireBulletsShooterDied,
 			"fire_bullets_mode_changed":  d.diag.fireBulletsModeChanged,
+			"weapon_fire_dry":            d.diag.weaponFireDry,
 			"weapon_fire_shots":          d.diag.weaponFireShots,
 			"both_sources":               d.diag.bothSources,
 			"weapon_fire_only":           d.diag.weaponFireOnly,
