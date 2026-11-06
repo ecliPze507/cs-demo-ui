@@ -537,7 +537,7 @@ int main(int argc, char** argv) {
             sscanf_s(next().c_str(), "%f,%f", &cursorX, &cursorY);
         } else if (arg == "--active") {
             std::string name = next();
-            for (int control = 1; control <= (int)HudControl::MenuShotDetails; control++) {
+            for (int control = 1; control < kHudControlCount; control++) {
                 if (name == HudControlName((HudControl)control)) activeControl = (HudControl)control;
             }
         } else if (arg == "--steps") {

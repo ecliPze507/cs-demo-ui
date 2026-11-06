@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <limits>
+#include <set>
 #include <string>
 
 #include "hud_panel_layout.h"
@@ -282,4 +283,15 @@ TEST_CASE("Control names for the logs") {
     CHECK(std::string(HudControlName(HudControl::LanesToggle)) == "lanes_toggle");
     CHECK(std::string(HudControlName(HudControl::GraphResize)) == "graph_resize");
     CHECK(std::string(HudControlName(HudControl::None)) == "none");
+}
+
+TEST_CASE("Each control has a name of its own, up to kHudControlCount") {
+    std::set<std::string> names;
+    for (int control = 1; control < kHudControlCount; control++) {
+        std::string name = HudControlName((HudControl)control);
+        CHECK_MESSAGE(name != "none", control);
+        CHECK_MESSAGE(names.insert(name).second, name);
+    }
+    // A control added after the last one, with a name, needs kHudControlCount moved.
+    CHECK(std::string(HudControlName((HudControl)kHudControlCount)) == "none");
 }

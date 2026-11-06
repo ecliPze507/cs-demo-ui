@@ -55,6 +55,8 @@ enum class HudControl : uint8_t {
     MenuPunch,
     MenuShotDetails,
 };
+// One past the last control.
+constexpr int kHudControlCount = (int)HudControl::MenuShotDetails + 1;
 
 struct HudPanelOptions {
     float graphSeconds = kHudGraphMinSeconds;
