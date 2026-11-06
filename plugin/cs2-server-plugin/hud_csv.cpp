@@ -81,8 +81,8 @@ static void OnHudCsvChanged(CConVar<bool>* convar, CSplitScreenSlot slot, const 
 }
 
 static CConVar<bool> hud_csv("hud_csv", FCVAR_RELEASE,
-                             "Writes what the HUD reads, one row per demo tick, to hud-ticks.csv next to cs2.exe. 1 to "
-                             "enable.",
+                             "Writes what the HUD reads to hud-*.csv next to cs2.exe (hud-ticks.csv: one row per "
+                             "demo tick). 1 to enable.",
                              false, OnHudCsvChanged);
 
 bool HudCsvIsEnabled() { return isEnabled; }

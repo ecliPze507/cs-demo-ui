@@ -47,7 +47,7 @@ static HudFieldStatus LogHudFields() {
     // The launcher reads this line and says it in its window (launcher/core/status.cpp).
     char line[96];
     HudFormatFieldsLog(status, line, sizeof(line));
-    Log("HUD fields: %s", line);
+    Log("%s", line);
     return status;
 }
 

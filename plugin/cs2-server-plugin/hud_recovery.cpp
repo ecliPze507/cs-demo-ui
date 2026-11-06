@@ -8,6 +8,8 @@
 
 // The recoil index falls to a hundredth a second once it decays.
 static constexpr double kRecoilIndexDecayPerSecond = 4.605170185988091;  // 2 ln 10
+// The ticks' shares of their recovery times have added up to one, give or take float rounding.
+static constexpr double kRecoveredProgress = 1.0 - 1e-9;
 
 float HudRecoveryTimeFor(const HudWeaponRecovery& recovery, bool isCrouched, int recoilIndexFloor) {
     float plain = isCrouched ? recovery.crouch : recovery.stand;
@@ -69,8 +71,7 @@ HudShotVerdict HudFreshVerdict(HudShotVerdict verdict, HudBurstStart start, cons
 // clock on the event: the penalty's own test decides (spec revisions 2 and 3). On one tick a draw comes before a mode
 // change, and both before a landing. A crouch or a stance change is no cause, nor is a shot before a tick short of its
 // own recovery.
-HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game,
-                                        float tickInterval) const {
+HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game) const {
     HudFreshPenalty result;
     if (weapon == nullptr || !game.hasPenalty || !game.hasBase) {
         return result;
@@ -96,7 +97,6 @@ HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, 
     shotState.heldItemDef = weapon->itemDefinitionIndex;
     shotState.heldModeIndex = (int8_t)game.modeIndex;
     auto stateOf = [&](int t) { return t == tick ? &shotState : StateAt(t); };
-    (void)tickInterval;
     for (int g = tick; g >= from; g--) {
         const HudTickState* state = stateOf(g);
         const HudTickState* before = stateOf(g - 1);
@@ -135,7 +135,7 @@ HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeaponSpeed* weapon, int
         return HudBurstStart::Continues;
     }
     if (game != nullptr && fresh != nullptr) {
-        *fresh = Fresh(tick, weapon, *game, tickInterval);
+        *fresh = Fresh(tick, weapon, *game);
     }
 
     double interval = HudTickIntervalOrDefault(tickInterval);
@@ -165,7 +165,7 @@ HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeaponSpeed* weapon, int
             if (g > delay) {
                 index *= decay;
             }
-            if (!isRecovered && progress >= 1.0 - 1e-9) {
+            if (!isRecovered && progress >= kRecoveredProgress) {
                 isRecovered = true;
             }
             if (isRecovered && g > delay) {

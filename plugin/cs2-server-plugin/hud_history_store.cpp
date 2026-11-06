@@ -106,12 +106,6 @@ HudShotGame HudJudgeFileShot(const HudFileShot& shot, const HudFileRecord& recor
         HeldFromFile(record, &held);
     }
     facts.modeIndex = held.heldModeIndex > 0 ? held.heldModeIndex : 0;
-    // The gun's mode on the shot tick after the shot (an AWP unscopes as it fires), for HudShotGame::baseAfter.
-    HudRecoveryInput after;
-    if (record.isPresent && record.isAlive && record.itemDef == shot.itemDef) {
-        HeldFromFile(record, &after);
-    }
-    facts.modeIndexAfter = after.heldModeIndex;
     const HudFileRecord& at = shot.isShooterDying && previous != nullptr ? *previous : record;
     facts.isOnGround = at.isOnGround;
     facts.isCrouched = at.isCrouched;
@@ -120,8 +114,6 @@ HudShotGame HudJudgeFileShot(const HudFileShot& shot, const HudFileRecord& recor
     facts.record = shot.record;
     facts.hasPenaltyBefore = shot.hasPenaltyBefore;
     facts.penaltyBefore = shot.penaltyBefore;
-    facts.hasPenaltyAfter = shot.hasPenaltyAfter;
-    facts.penaltyAfter = shot.penaltyAfter;
     facts.hasRecoilIndexBefore = shot.hasRecoilIndexBefore;
     facts.recoilIndexBefore = shot.recoilIndexBefore;
     // The tick before's hit punch, and the shot tick's when it differs (a hit in the shot's own tick).

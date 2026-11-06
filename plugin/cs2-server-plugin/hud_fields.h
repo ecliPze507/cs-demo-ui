@@ -38,8 +38,8 @@ HudFieldStatus HudFieldStatusFor(const HudFieldsFound& found);
 // speed can only come from position changes (the field is missing, or HUD_DEV_FORCE_DELTA).
 void HudFormatFieldsOff(const HudFieldStatus& status, bool speedEstimated, char* out, size_t size);
 
-// The log's line after "HUD fields: ", for the launcher: "all read", or e.g. "off: hits, shots". One word per feature,
-// in a fixed order: weapon, shots, scope, hits, ground, speed.
+// The log's line for the launcher: "HUD fields: all read", or e.g. "HUD fields: off: hits, shots" (kHudLogFieldsOff).
+// One word per feature, in a fixed order: weapon, shots, scope, hits, ground, speed.
 void HudFormatFieldsLog(const HudFieldStatus& status, char* out, size_t size);
 
 // The limit can't be known: the weapon has a scoped speed and neither the pawn's scope flag nor the weapon's mode can

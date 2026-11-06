@@ -26,12 +26,11 @@ struct DemoSummary {
     int atLimit = 0;
     int unknown = 0;
     int medianTooEarlyMs = -1;
-    // The moving first shots on the ground, by what the keys did (HudMoveKeys), and how early each kind was.
+    // The moving first shots on the ground the keys held, glided or counter-strafed into (HudMoveKeys), and how early
+    // the counter-strafed ones were.
     int holding = 0;
     int gliding = 0;
     int counterStrafing = 0;
-    int otherKeys = 0;
-    int unknownKeys = 0;
     int medianCounterStrafingMs = -1;
 };
 

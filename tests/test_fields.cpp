@@ -21,7 +21,7 @@ TEST_CASE("Fields: every field found leaves nothing off") {
     HudFieldStatus status = HudFieldStatusFor(HudFieldsFound());
     CHECK(status.IsComplete());
     CHECK(FieldsOff(status) == "");
-    CHECK(FieldsLog(status) == "all read");
+    CHECK(FieldsLog(status) == "HUD fields: all read");
 }
 
 TEST_CASE("Fields: each missing field turns off the feature it feeds, and only that") {
@@ -33,7 +33,7 @@ TEST_CASE("Fields: each missing field turns off the feature it feeds, and only t
         CHECK(status.hasShots);
         CHECK(status.hasScope);
         CHECK(FieldsOff(status) == "hits off");
-        CHECK(FieldsLog(status) == "off: hits");
+        CHECK(FieldsLog(status) == "HUD fields: off: hits");
     }
     SUBCASE("the magazine: shots") {
         HudFieldsFound found;
@@ -42,7 +42,7 @@ TEST_CASE("Fields: each missing field turns off the feature it feeds, and only t
         CHECK_FALSE(status.hasShots);
         CHECK(status.hasWeapon);
         CHECK(FieldsOff(status) == "shots off");
-        CHECK(FieldsLog(status) == "off: shots");
+        CHECK(FieldsLog(status) == "HUD fields: off: shots");
     }
     SUBCASE("the active weapon: the weapon, and with it the shots and the mode") {
         HudFieldsFound found;
@@ -54,7 +54,7 @@ TEST_CASE("Fields: each missing field turns off the feature it feeds, and only t
         CHECK_FALSE(status.hasScope);  // the mode is the weapon's own field
         // The header says it once: no "shots off" or "scope off" on top of "weapon off".
         CHECK(FieldsOff(status) == "weapon off");
-        CHECK(FieldsLog(status) == "off: weapon, shots, scope");
+        CHECK(FieldsLog(status) == "HUD fields: off: weapon, shots, scope");
     }
     SUBCASE("the ground entity: ground") {
         HudFieldsFound found;
@@ -66,7 +66,7 @@ TEST_CASE("Fields: each missing field turns off the feature it feeds, and only t
         found.serverVelocity = false;
         HudFieldStatus status = HudFieldStatusFor(found);
         CHECK_FALSE(status.hasNetworkedSpeed);
-        CHECK(FieldsLog(status) == "off: speed");
+        CHECK(FieldsLog(status) == "HUD fields: off: speed");
         CHECK(FieldsOff(status, true) == "speed estimated");
     }
 }
@@ -105,7 +105,7 @@ TEST_CASE("Fields: several off, in a fixed order") {
     // Several in one list, shorter beside the panel's controls (in game, 5 Nov 2026).
     CHECK(FieldsOff(status, true) == "off: shots, hits, ground  \xC2\xB7  speed estimated");
     CHECK(FieldsOff(status) == "off: shots, hits, ground");
-    CHECK(FieldsLog(status) == "off: shots, hits, ground");
+    CHECK(FieldsLog(status) == "HUD fields: off: shots, hits, ground");
 }
 
 TEST_CASE("Fields: HUD_DEV_HIDE_FIELD names a field alone or with its class") {

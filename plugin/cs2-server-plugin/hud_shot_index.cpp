@@ -48,18 +48,20 @@ HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count) {
                        : HudMoveKeys::Other;
 }
 
+static int RecentSlot(int tick) { return ((tick % kHudMoveKeysWindow) + kHudMoveKeysWindow) % kHudMoveKeysWindow; }
+
 void HudBurstIndexer::FillContext(HudIndexedBurst* burst, int tick) const {
     uint64_t keys[kHudMoveKeysWindow];
     bool known[kHudMoveKeysWindow];
     for (int i = 0; i < kHudMoveKeysWindow; i++) {
         int t = tick - (kHudMoveKeysWindow - 1) + i;
-        const Recent& recent = recent_[((t % kHudMoveKeysWindow) + kHudMoveKeysWindow) % kHudMoveKeysWindow];
+        const Recent& recent = recent_[RecentSlot(t)];
         known[i] = recent.tick == t && recent.hasKeys;
         keys[i] = known[i] ? recent.keys : 0;
     }
     burst->keys = HudMoveKeysFor(keys, known, kHudMoveKeysWindow);
     auto speedAt = [&](int t) {
-        const Recent& recent = recent_[((t % kHudMoveKeysWindow) + kHudMoveKeysWindow) % kHudMoveKeysWindow];
+        const Recent& recent = recent_[RecentSlot(t)];
         return recent.tick == t ? recent.speed : -1.f;
     };
     burst->speedBefore1 = speedAt(tick - 1);
@@ -112,7 +114,7 @@ void HudBurstIndexer::Add(const HudFileRecord& record, int tick, const HudFileSh
 
 void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const HudFileShot* shot) {
     pawn_ = record.pawnIndex;
-    Recent& recent = recent_[((tick % kHudMoveKeysWindow) + kHudMoveKeysWindow) % kHudMoveKeysWindow];
+    Recent& recent = recent_[RecentSlot(tick)];
     recent.tick = tick;
     recent.hasKeys = record.hasButtons;
     recent.keys = record.buttons;

@@ -107,10 +107,8 @@ struct HudHitPunchState {
 struct HudShotFacts {
     const HudWeaponSpeed* weapon = nullptr;  // the gun that fired, nullptr not in the table
     // k: its mode index (SelectHudWeaponModeIndex): the record's mode when it has one (spec revision 3), else the
-    // tick before's. modeIndexAfter: the gun's on the shot tick after the shot (an AWP or SSG 08 unscopes as it
-    // fires), -1 unknown (k), for HudShotGame::baseAfter.
+    // tick before's.
     int modeIndex = 0;
-    int modeIndexAfter = -1;
     int isOnGround = -1;     // on the shot tick: 1, 0, -1 unknown
     int wasOnGround = -1;    // on the tick before
     int isCrouched = -1;     // FL_DUCKING on the shot tick; unknown counts as standing
@@ -118,8 +116,6 @@ struct HudShotFacts {
     HudFireRecord record;
     bool hasPenaltyBefore = false;  // P1: the gun's m_fAccuracyPenalty on the tick before
     float penaltyBefore = 0.f;
-    bool hasPenaltyAfter = false;  // P_after: on the shot tick, after the shot
-    float penaltyAfter = 0.f;
     // The gun's networked m_flRecoilIndex on the tick before: what the shot tick's own recovery is timed by when it
     // ran before the shot (the record's index is the decayed one on exactly those shots: 280 of 281 matchmaking shots
     // match Extra by it, 277 by the record's). Unknown: the record's.
@@ -138,17 +134,11 @@ struct HudShotGame {
     HudShotVerdict verdict = HudShotVerdict::Accurate;
     bool hasPenalty = false;  // P: the penalty the shot used (P1 without a record)
     float penalty = 0.f;
-    bool hasPenaltyAfter = false;
-    float penaltyAfter = 0.f;
     // The gun is known: its standing floor in mode k (Rule F's X is measured from it whatever the stance: crouching
-    // never makes a shot unrecovered, spec revision 3), what a shot in that mode adds, and the standing floor of its
-    // mode on the shot tick after the shot; isModeChanged: that mode isn't k (an AWP or SSG 08 unscopes as it fires).
-    // Only the unit tests read the last two since spec revision 4 (HudShotAdded uses neither, nor penaltyAfter).
+    // never makes a shot unrecovered, spec revision 3), and what a shot in that mode adds.
     bool hasBase = false;
     float base = 0.f;
     float fire = 0.f;
-    float baseAfter = 0.f;
-    bool isModeChanged = false;
     int modeIndex = 0;      // k as the rules took it
     bool hasPunch = false;  // Rule P could be worked out (a record and the punch fields)
     float punchDegrees = 0.f;

@@ -1964,9 +1964,9 @@ void HudOnFrameStart() {
         Log("HUD network updates: %d over %d frames; newest state moved 0 ticks %d, 1 tick %d, 2 ticks %d, 3+ ticks %d",
             networkUpdates, updateFrames, stateTickSteps[0], stateTickSteps[1], stateTickSteps[2], stateTickSteps[3]);
         Log("HUD game shots: %d FireBullets records (%d unreadable); shot row %d shots, %d with a record, %d judged by "
-            "it; tally %d shots, %d with a record, %d judged by it; %d recovering; %d only from their record (%d on "
-            "the "
-            "tick the shooter died); facts: %d from the history file, %d live with Extra's attack time, %d live",
+            "it; tally %d shots, %d with a record, %d judged by it; %d recovering; %d only from their record "
+            "(%d on the tick the shooter died); facts: %d from the history file, %d live with Extra's attack time, "
+            "%d live",
             fireBulletsRead, fireBulletsUnreadable, rowShotsJudged, rowShotsJoined, rowShotsByRecord, tallyShotsJudged,
             tallyShotsJoined, tallyShotsByRecord, recoveringShots, recordOnlyShots, recordOnlyDying, factsFromFile,
             factsFromExtra, factsLive);

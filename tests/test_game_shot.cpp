@@ -181,7 +181,7 @@ void Note(HudRecoveryClock& clock, int from, int to, const HudTickState& state) 
 }
 
 // A shot's Rule V answer as the clock needs it: accurate, its penalty above the base by excess.
-HudShotGame Fired(const HudWeaponSpeed& weapon, int modeIndex, float excess, float penaltyAfter = -1.f) {
+HudShotGame Fired(const HudWeaponSpeed& weapon, int modeIndex, float excess) {
     HudShotGame g;
     g.hasRecord = true;
     g.isJudged = true;
@@ -189,12 +189,9 @@ HudShotGame Fired(const HudWeaponSpeed& weapon, int modeIndex, float excess, flo
     g.hasBase = true;
     g.modeIndex = modeIndex;
     g.base = weapon.inaccuracy.stand[modeIndex];
-    g.baseAfter = g.base;
     g.fire = weapon.inaccuracy.fire[modeIndex];
     g.hasPenalty = true;
     g.penalty = g.base + excess;
-    g.hasPenaltyAfter = penaltyAfter >= 0.f;
-    g.penaltyAfter = penaltyAfter;
     return g;
 }
 
@@ -328,8 +325,6 @@ TEST_CASE("Rule V: Extra's movement term, else the inaccuracy less the penalty o
     // MM_1 2284: a Glock on the move, Extra says 0.00997947715 of it is movement.
     HudShotFacts moving =
         Grounded(&kGlock, 0, WithExtra(Record(0.015579477f, 0.00200000009f, 0.f), 0.00997947715f, 0.f), 0.0055999998f);
-    moving.hasPenaltyAfter = true;
-    moving.penaltyAfter = 0.0533585176f;
     HudShotGame game = HudJudgeShot(moving, kTick);
     CHECK(game.hasRecord);
     CHECK(game.isJudged);
@@ -338,7 +333,6 @@ TEST_CASE("Rule V: Extra's movement term, else the inaccuracy less the penalty o
     CHECK(game.penalty == doctest::Approx(0.0055999998).epsilon(1e-6));
     CHECK(game.base == 0.0056f);
     CHECK(game.fire == 0.056f);
-    CHECK(game.penaltyAfter == 0.0533585176f);
 
     // MM_1 2819: a USP-S (silencer: mode 1) without a term: inaccuracy equal to the penalty bit for bit.
     HudShotFacts still = Grounded(&kUsp, 1, WithExtra(Record(0.00490000239f, 0.0015f, 0.f), 0.f, 0.f), 0.00490000239f);
@@ -463,10 +457,6 @@ TEST_CASE("Rule V: the mode index picks the base; the Dual Berettas' is always 0
     game = HudJudgeShot(awp, kTick);
     CHECK(game.modeIndex == 1);
     CHECK(game.base == 0.002f);
-    // The next shot's reference: the floor of the gun's mode on the shot tick after it, unscoped for an AWP.
-    CHECK(game.baseAfter == 0.002f);  // not known: the shot's own mode
-    awp.modeIndexAfter = 0;
-    CHECK(HudJudgeShot(awp, kTick).baseAfter == 0.0808f);
     awp.record.mode = 0;
     CHECK(HudJudgeShot(awp, kTick).base == 0.0808f);
     HudShotFacts elite = Grounded(&kElite, 1, Record(0.01f, 0.f, 0.f), 0.01f);
@@ -600,7 +590,6 @@ TEST_CASE("Shot facts: the ticks kept at the network updates, the gun's own pena
     CHECK(f.isCrouched == 0);
     CHECK(f.modeIndex == 0);
     CHECK(f.penaltyBefore == 0.0278836228f);
-    CHECK(f.penaltyAfter == 0.0707449988f);
     CHECK(f.hasRecoilIndexBefore);
     CHECK(f.recoilIndexBefore == 3.f);
     REQUIRE(f.punchStates == 1);  // the shot tick's punch is the tick before's
@@ -617,7 +606,6 @@ TEST_CASE("Shot facts: the ticks kept at the network updates, the gun's own pena
     CHECK(f.punch[1].ticksSinceBase == doctest::Approx(-0.575978637).epsilon(1e-6));
     CHECK_FALSE(f.hasPenaltyBefore);
     CHECK_FALSE(f.hasRecoilIndexBefore);
-    CHECK(f.hasPenaltyAfter);
     // A tick never read: unknown.
     HudFactsFromTicks(ticks, 44300, &kP2000, &f);
     CHECK(f.isOnGround == -1);
@@ -773,7 +761,7 @@ TEST_CASE("Rule F: against what the shot before added, and only events since it,
     Note(clock, 0, 84, Held(1, 4, 0));
     Note(clock, 85, 85, Held(0, 4, 0));
     Note(clock, 86, 200, Held(1, 4, 0));
-    HudShotGame first = Fired(kGlock, 0, 0.001f, 0.0616f);
+    HudShotGame first = Fired(kGlock, 0, 0.001f);
     HudFreshPenalty fresh;
     clock.Shot(50, &kGlock, 0, 1, kTick, &first, &fresh);
     HudShotGame next = Fired(kGlock, 0, 0.007f);
@@ -789,7 +777,7 @@ TEST_CASE("Rule F: against what the shot before added, and only events since it,
     Note(spray, 0, 84, Held(1, 4, 0));
     Note(spray, 85, 85, Held(0, 4, 0));
     Note(spray, 86, 200, Held(1, 4, 0));
-    HudShotGame sprayed = Fired(kGlock, 0, 0.1f, 0.2f);
+    HudShotGame sprayed = Fired(kGlock, 0, 0.1f);
     spray.Shot(50, &kGlock, 0, 1, kTick, &sprayed, &fresh);
     spray.Shot(90, &kGlock, 0, 1, kTick, &next, &fresh);
     CHECK_FALSE(fresh.isFresh);
@@ -806,24 +794,22 @@ TEST_CASE("Rule F: against what the shot before added, and only events since it,
     HudRecoveryClock switched;
     Note(switched, 0, 44, Held(0, 61, 1));
     Note(switched, 45, 200, Held(1, 4, 0));
-    HudShotGame usp = Fired(kUsp, 1, 0.001f, 0.1f);
+    HudShotGame usp = Fired(kUsp, 1, 0.001f);
     switched.Shot(40, &kUsp, 1, 1, kTick, &usp, &fresh);
     switched.Shot(56, &kGlock, 0, 1, kTick, &next, &fresh);
     CHECK(fresh.reference == doctest::Approx(0.056));
     CHECK(fresh.isFresh);
     CHECK(fresh.cause == HudFreshCause::Drew);  // the Glock drawn on 45, the same tick as the landing
 
-    // A scoped AWP shot leaves its penalty after it on the unscoped floor (it unscopes as it fires), which swallows
-    // the shot's own: what it added is the penalty it used plus a shot's, less the scoped floor, not 0.0808 - 0.0808.
-    HudShotGame scoped = Fired(kAwp, 1, 0.001f, 0.0808f);
-    scoped.baseAfter = kAwp.inaccuracy.stand[0];
-    scoped.isModeChanged = true;
+    // A scoped AWP shot (it unscopes as it fires): what it added is the penalty it used plus a shot's, less the
+    // scoped floor.
+    HudShotGame scoped = Fired(kAwp, 1, 0.001f);
     double added = 0.0;
     REQUIRE(HudShotAdded(scoped, &added));
     CHECK(added == doctest::Approx(0.001 + 0.05385).epsilon(1e-4));
-    HudShotGame tap = Fired(kGlock, 0, 0.001f, 0.5f);
+    HudShotGame tap = Fired(kGlock, 0, 0.001f);
     REQUIRE(HudShotAdded(tap, &added));
-    CHECK(added == doctest::Approx(0.057).epsilon(1e-4));  // its penalty after it doesn't count
+    CHECK(added == doctest::Approx(0.057).epsilon(1e-4));
     tap.hasPenalty = false;
     CHECK_FALSE(HudShotAdded(tap, &added));
     // The next AWP shot, scoped in again 40 ticks before (a landing on 110 too): 0.003 over the floor is under a tenth
@@ -869,7 +855,7 @@ TEST_CASE("Tracker: the game's record decides the verdict, RECOVERING for a fres
     }
     const HudWeaponSpeed* row = FindHudWeapon(7);
     REQUIRE(row != nullptr);
-    HudShotGame landed = Fired(*row, 0, 0.1f, 0.15f);
+    HudShotGame landed = Fired(*row, 0, 0.1f);
     landed.hasPunch = true;
     landed.punchDegrees = 2.5f;
     landed.coneDegrees = 0.4f;
@@ -890,7 +876,7 @@ TEST_CASE("Tracker: the game's record decides the verdict, RECOVERING for a fres
     HudFormatShotTiming(shot, kTick, text, sizeof(text));
     CHECK(std::string(text) == "landed 156 ms before");
     // The next shot, a spray's, keeps Rule V's verdict.
-    HudShotGame spray = Fired(*row, 0, 0.2f, 0.25f);
+    HudShotGame spray = Fired(*row, 0, 0.2f);
     tracker.Update(1011, 0.f, threshold, true, 1, 0, limit, false, ak);
     tracker.Update(1016, 0.f, threshold, true, 1, 1, limit, false, ak, &spray);
     CHECK(tracker.Summary().burstShots == 2);

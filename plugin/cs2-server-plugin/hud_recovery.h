@@ -109,5 +109,5 @@ class HudRecoveryClock {
     double lastAdded_ = 0.0;
     int StanceAt(int tick) const;
     const HudTickState* StateAt(int tick) const;
-    HudFreshPenalty Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game, float tickInterval) const;
+    HudFreshPenalty Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game) const;
 };

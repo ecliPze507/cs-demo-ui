@@ -103,15 +103,10 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
     game.modeIndex = k;
     bool isCrouched = facts.isCrouched == 1;
     if (weapon != nullptr) {
-        int after = HudGameModeIndex(weapon, facts.modeIndexAfter >= 0 ? facts.modeIndexAfter : k);
         game.hasBase = true;
         game.base = weapon->inaccuracy.stand[k];
         game.fire = weapon->inaccuracy.fire[k];
-        game.baseAfter = weapon->inaccuracy.stand[after];
-        game.isModeChanged = after != k;
     }
-    game.hasPenaltyAfter = facts.hasPenaltyAfter;
-    game.penaltyAfter = facts.penaltyAfter;
     // Without a record (or when only the speed rule can tell), the penalty the shot used is the tick before's.
     game.hasPenalty = facts.hasPenaltyBefore;
     game.penalty = facts.penaltyBefore;
@@ -278,14 +273,11 @@ void HudFactsFromTicks(const HudGameTicks& ticks, int shotTick, const HudWeaponS
     facts->modeIndex = holdsGun(before) && before->modeIndex >= 0 ? before->modeIndex
                        : holdsGun(after) && after->modeIndex >= 0 ? after->modeIndex
                                                                   : 0;
-    facts->modeIndexAfter = holdsGun(after) && after->modeIndex >= 0 ? after->modeIndex : -1;
     facts->isOnGround = after != nullptr ? after->isOnGround : -1;
     facts->wasOnGround = before != nullptr ? before->isOnGround : -1;
     facts->isCrouched = after != nullptr ? after->isCrouched : -1;
     facts->hasPenaltyBefore = holdsGun(before) && before->hasPenalty;
     facts->penaltyBefore = facts->hasPenaltyBefore ? before->penalty : 0.f;
-    facts->hasPenaltyAfter = holdsGun(after) && after->hasPenalty;
-    facts->penaltyAfter = facts->hasPenaltyAfter ? after->penalty : 0.f;
     facts->hasRecoilIndexBefore = holdsGun(before) && before->hasRecoilIndex;
     facts->recoilIndexBefore = facts->hasRecoilIndexBefore ? before->recoilIndex : 0.f;
     facts->punchStates = 0;

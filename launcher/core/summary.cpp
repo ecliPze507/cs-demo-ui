@@ -114,10 +114,7 @@ DemoSummary SummarizeBursts(const std::vector<HudIndexedBurst>& bursts, float ti
                         }
                         break;
                     case HudMoveKeys::Other:
-                        s.otherKeys++;
-                        break;
                     case HudMoveKeys::Unknown:
-                        s.unknownKeys++;
                         break;
                 }
                 break;

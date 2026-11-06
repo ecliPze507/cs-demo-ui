@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "hud_fields.h"
 #include "hud_shot_index.h"
 #include "player.h"
 #include "status.h"
@@ -27,7 +28,14 @@ TEST_CASE("launcher status: the plugin's log lines, in any chunks, said once eac
 
 TEST_CASE("launcher status: what a CS2 update broke, by feature") {
     HudLogWatch watch;
-    std::vector<std::string> said = watch.Feed("HUD fields: off: scope, hits\n");
+    // The plugin's own line (hud_fields.h).
+    HudFieldStatus status;
+    status.hasScope = false;
+    status.hasHits = false;
+    char line[96];
+    HudFormatFieldsLog(status, line, sizeof(line));
+    REQUIRE(std::string(line) == "HUD fields: off: scope, hits");
+    std::vector<std::string> said = watch.Feed(std::string(line) + "\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0] ==
           "CS2 update: the HUD can't read scoping (a scoped gun's state and shots read unknown), hits (no hit marks "

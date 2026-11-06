@@ -68,10 +68,10 @@ void HudFormatFieldsLog(const HudFieldStatus& status, char* out, size_t size) {
         return;
     }
     if (status.IsComplete()) {
-        snprintf(out, size, "all read");
+        snprintf(out, size, "HUD fields: all read");
         return;
     }
-    snprintf(out, size, "off:");
+    snprintf(out, size, "%s", kHudLogFieldsOff);
     const struct {
         bool isOff;
         const char* word;
@@ -86,7 +86,7 @@ void HudFormatFieldsLog(const HudFieldStatus& status, char* out, size_t size) {
             continue;
         }
         size_t used = strlen(out);
-        snprintf(out + used, size - used, "%s %s", isFirst ? "" : ",", feature.word);
+        snprintf(out + used, size - used, "%s%s", isFirst ? "" : ", ", feature.word);
         isFirst = false;
     }
 }

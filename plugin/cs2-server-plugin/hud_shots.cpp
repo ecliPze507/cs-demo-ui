@@ -65,12 +65,8 @@ HudShotDetector::Counted* HudShotDetector::FindCounted(uint32_t weapon) {
 }
 
 void HudShotDetector::NoteCounted(uint32_t weapon, float lastShotTime) {
-    int found = countedCount_;
-    for (int i = 0; i < countedCount_; i++) {
-        if (counted_[i].weapon == weapon) {
-            found = i;
-        }
-    }
+    Counted* existing = FindCounted(weapon);
+    int found = existing != nullptr ? (int)(existing - counted_) : countedCount_;
     if (found == countedCount_ && countedCount_ == kHudCountedWeapons) {
         found = 0;
     } else if (found == countedCount_) {

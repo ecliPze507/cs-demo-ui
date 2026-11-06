@@ -315,8 +315,6 @@ int HudRecordOnlyFacts(const HudGameTicks& ticks, const HudFireBullets& record, 
         facts->isOnGround = before != nullptr ? before->isOnGround : -1;
         facts->isCrouched = before != nullptr ? before->isCrouched : -1;
         facts->wasOnGround = earlier != nullptr ? earlier->isOnGround : -1;
-        facts->hasPenaltyAfter = false;
-        facts->modeIndexAfter = -1;
         facts->punchStates = 0;  // the attack time is written on the shot's tick, which the dead pawn's isn't read for
         state = before;
     }
