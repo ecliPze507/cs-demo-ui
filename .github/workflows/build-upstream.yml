@@ -1,8 +1,8 @@
 name: build-upstream
 
 # Proves the fork still builds as upstream CSDM (HudMinimal=false). Runs only when something it compiles can change:
-# upstream's plugin files, hud.props, and our hud_*.h headers (upstream files include some). Our hud_*.cpp files
-# aren't compiled in this flavour.
+# upstream's plugin files, hud.props, our hud_*.h headers (upstream files include some) and the build script. Our
+# hud_*.cpp files aren't compiled in this flavour.
 on:
   push:
     branches: [main]
@@ -10,11 +10,15 @@ on:
       - 'plugin/**'
       - '!plugin/cs2-server-plugin/hud_*.cpp'
       - '.github/workflows/build-upstream.yml'
+      - 'tools/build.ps1'
+      - 'tools/common.psm1'
   pull_request:
     paths:
       - 'plugin/**'
       - '!plugin/cs2-server-plugin/hud_*.cpp'
       - '.github/workflows/build-upstream.yml'
+      - 'tools/build.ps1'
+      - 'tools/common.psm1'
   workflow_dispatch:
 
 permissions:
@@ -40,10 +44,7 @@ jobs:
 
       - name: Build plugin
         run: |
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\amd64\MSBuild.exe' | Select-Object -First 1
-          if (-not $msbuild) { throw 'MSBuild not found' }
-          & $msbuild plugin\cs2-server-plugin.sln -p:Configuration=Release -p:Platform=x64 -p:HudMinimal=false -m -v:minimal -nologo
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Upstream
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Upload plugin and symbols

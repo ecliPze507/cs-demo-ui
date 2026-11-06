@@ -1,6 +1,6 @@
 # Scripted mouse input and window captures for the CS2 TEST COPY only. Sends input only while that game window is in
 # front, captures only that window (PrintWindow). Steps come from a file, one per line:
-#   move X Y            cursor to window client coordinates
+#   move X Y            cursor to window client coordinates, then 0.3 s for the game to take it in
 #   click               left click
 #   down / up           left button down / up (for drags)
 #   drag X Y N          move to X Y in N steps (button held after "down")
@@ -10,9 +10,8 @@
 #   shot NAME           capture the window to <outdir>/NAME.png
 #   note TEXT           print a note into the timeline
 # Usage: python -I drive.py <game pid> <steps file> <outdir> <csdm.log>   (session.ps1 -Mode steps finds the pid)
-# Tips that cost runs before: waitlog "graph starts at tick" first; sleep 0.3 after a move (clicks get lost at 4x);
-# fromnow before a waitlog; match "Executing", not "Executed"; the demo keeps playing between two drive.py calls, so
-# put a whole sequence in one steps file.
+#        python -I drive.py --shot <game pid> <file.png>                  (capture.ps1)
+# Tips for steps files: tools/ingame/README.md.
 import ctypes
 import re
 import struct
@@ -83,6 +82,7 @@ def focus(pid, hwnd):
 
 
 def capture(hwnd, path):
+    """The window's client area to a PNG. Returns PrintWindow's result and the size."""
     rect = wintypes.RECT()
     user32.GetClientRect(hwnd, ctypes.byref(rect))
     w, h = rect.right, rect.bottom
@@ -115,12 +115,20 @@ def capture(hwnd, path):
     png += chunk(b"IDAT", zlib.compress(bytes(raw), 6)) + chunk(b"IEND", b"")
     with open(path, "wb") as f:
         f.write(png)
-    return ok
+    return ok, w, h
 
 
 def main():
     # The console's code page (cp1252) can't print every character of a note or log line.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if sys.argv[1] == "--shot":
+        pid, path = int(sys.argv[2]), sys.argv[3]
+        hwnd = game_window(pid)
+        if not hwnd:
+            sys.exit("no game window")
+        ok, w, h = capture(hwnd, path)
+        print(f"captured {w}x{h} ok={bool(ok)} -> {path}")
+        return
     pid, steps_path, outdir, log_path = int(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
     hwnd = game_window(pid)
     if not hwnd:
@@ -144,7 +152,6 @@ def main():
             say(f"note {arg}")
             continue
         if op == "fromnow":
-            # Later waitlogs only see lines written after this point.
             with open(log_path, "rb") as f:
                 f.seek(0, 2)
                 log_pos = f.tell()
@@ -157,24 +164,28 @@ def main():
                 arg, timeout = pieces[0], float(pieces[1])
             pattern = re.compile(arg)
             deadline = time.time() + timeout
-            while True:
+            hit = None
+            while hit is None:
                 with open(log_path, "rb") as f:
                     f.seek(log_pos)
-                    chunk_text = f.read()
-                text = chunk_text.decode("utf-8", "replace")
-                lines = text.split("\n")
-                complete = lines[:-1]
-                hit = next((l for l in complete if pattern.search(l)), None)
+                    complete = f.read().split(b"\n")[:-1]
+                # The position moves by each line's bytes as read: a line that isn't valid UTF-8 decodes to
+                # replacement characters of another length.
+                for raw in complete:
+                    log_pos += len(raw) + 1
+                    text = raw.decode("utf-8", "replace")
+                    if pattern.search(text):
+                        hit = text
+                        say(f"waitlog hit: {hit.strip()}")
+                        break
                 if hit is not None:
-                    log_pos += len("\n".join(complete[:complete.index(hit) + 1]).encode("utf-8")) + 1
-                    say(f"waitlog hit: {hit.strip()}")
                     break
                 if time.time() > deadline:
                     sys.exit(f"waitlog timeout: {arg}")
                 time.sleep(0.02)
             continue
         if op == "shot":
-            ok = capture(hwnd, f"{outdir}/{arg}.png")
+            ok, _, _ = capture(hwnd, f"{outdir}/{arg}.png")
             say(f"shot {arg} ok={ok}")
             continue
         if not in_front(pid):
@@ -187,6 +198,8 @@ def main():
             user32.ClientToScreen(hwnd, ctypes.byref(pt))
             user32.SetCursorPos(pt.x, pt.y)
             mouse(0x1)
+            # A click right after a move can get lost at 4x.
+            time.sleep(0.3)
             say(f"move {x} {y}")
         elif op == "click":
             mouse(0x2)
@@ -200,7 +213,6 @@ def main():
             mouse(0x4)
             say(f"up {arg}".strip())
         elif op == "drag":
-            # Moves the cursor in steps from where it is to X Y (with the button held after "down"), 20 ms apart.
             x, y, steps = (int(v) for v in arg.split())
             start = wintypes.POINT()
             user32.GetCursorPos(ctypes.byref(start))

@@ -4,7 +4,7 @@
 
 - Upstream: https://github.com/akiver/cs-demo-manager
 - Imported from: `main` @ `cdb45a8` (2 Nov 2026), split commit `afd65d6`
-- Last synced: `main` @ `01f655f` (3 Nov 2026), split commit `1b704e9`. Newest plugin change in it: `c0a0cb9`, the #1458 fix
+- Last synced: `main` @ `upstream_commit` in [`tools/pins.txt`](tools/pins.txt) (3 Nov 2026), split commit `1b704e9`. Newest plugin change in it: `c0a0cb9`, the #1458 fix
 
 ## Pulling upstream changes
 
@@ -18,7 +18,7 @@ git subtree pull --prefix=plugin ../upstream/cs-demo-manager split/cs2-server-pl
 
 1. `git subtree pull` refuses to run with uncommitted changes. Conflicts are almost always in `main.cpp`: keep upstream's version and re-apply the hook points below.
 2. Update `.gitmodules` if upstream added or moved submodules (the split doesn't carry it).
-3. Set `UPSTREAM_COMMIT` in `tools/third_party.py` to the new upstream commit and run `python -I tools/third_party.py notices`. CI fails until `THIRD-PARTY-NOTICES.md` is current.
+3. Set `upstream_commit` in `tools/pins.txt` to the new upstream commit and run `python -I tools/third_party.py notices`. CI fails until `THIRD-PARTY-NOTICES.md` is current.
 
 ## Rules that keep rebases cheap
 

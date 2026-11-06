@@ -7,13 +7,14 @@
 
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\ingame\run.ps1 -Runs runs.json -OutDir ..\m4\<name> [-DryRun]
 
-  runs.json, an array of checks (Demo: a path, or relative to <workspace>\demos; Segment: one tick:player):
+  runs.json, an array of checks (Demo: a path, or relative to <workspace>\demos; Segment: tick:player, or several
+  separated by commas, each a launch of CS2):
     [ { "Name": "mm2-r10", "Demo": "shadow_1\\MM_2.dem", "Segment": "60555:3", "Seconds": 100 },
       { "Name": "mm1-4x", "Demo": "shadow_1\\MM_1.dem", "Segment": "97562:2", "Seconds": 35,
         "After": "demo_timescale 4", "Dll": "...\\server.dll", "History": "...\\MM_1.hudhist" } ]
   After, Dll and History are optional (validate.ps1 -AfterSeek, -Dll, -HistoryFile). Each check logs to
-  <OutDir>\<Name>.run.log and its results go to <OutDir>\<Name>. -DryRun prints the plan and starts nothing.
-  Keep a batch to about 10 minutes of play.
+  <OutDir>\<Name>.run.log and its results go to <OutDir>\<Name>; this prints its verdict. -DryRun prints the plan and
+  starts nothing. Keep a batch to about 10 minutes of play.
 #>
 param(
     [Parameter(Mandatory)] [string]$Runs,
@@ -23,36 +24,41 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'common.ps1')
-$GameRoot = Resolve-GameRoot $GameRoot
+Import-Module (Join-Path $PSScriptRoot '..\common.psm1') -Force
+$copy = Get-TestCopy $GameRoot
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
 # PS 5.1's ConvertFrom-Json outputs a JSON array as one object: unroll it.
 $list = @((Get-Content $Runs -Raw | ConvertFrom-Json) | ForEach-Object { $_ })
 $validate = Join-Path $Repo 'tools\validate.ps1'
+# CS2's start and the clean-up around each launch, for the time estimate.
+$launchSeconds = 40
 
 $plans = foreach ($r in $list) {
     if (-not $r.Name -or -not $r.Demo -or -not $r.Segment) { throw "each run needs Name, Demo and Segment: $r" }
-    # powershell -File can't pass a list to validate.ps1's [string[]] -Segments: one segment per check.
-    if ($r.Segment -match ',') { throw "$($r.Name): one tick:player per check; split it into several checks" }
+    $segments = @($r.Segment | ForEach-Object { $_ -split ',' } | Where-Object { $_ })
     $seconds = if ($r.Seconds) { $r.Seconds } else { 120 }
-    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $validate, '-Demo', (Resolve-Demo $r.Demo),
-        '-OutDir', (Join-Path $OutDir $r.Name), '-Segments', $r.Segment, '-PlaySeconds', $seconds)
-    if ($r.After) { $arguments += @('-AfterSeek', $r.After) }
-    if ($r.Dll) { $arguments += @('-Dll', (Resolve-Path $r.Dll).Path) }
-    if ($r.History) { $arguments += @('-HistoryFile', (Resolve-Path $r.History).Path) }
-    [pscustomobject]@{ Name = $r.Name; Seconds = $seconds; Arguments = $arguments }
+    $arguments = [ordered]@{
+        Demo = Resolve-Demo $r.Demo; OutDir = Join-Path $OutDir $r.Name; Segments = $segments; PlaySeconds = $seconds
+        GameRoot = $copy.Root
+    }
+    if ($r.After) { $arguments.AfterSeek = $r.After }
+    if ($r.Dll) { $arguments.Dll = (Resolve-Path $r.Dll).Path }
+    if ($r.History) { $arguments.HistoryFile = (Resolve-Path $r.History).Path }
+    [pscustomobject]@{ Name = $r.Name; Seconds = ($seconds + $launchSeconds) * $segments.Count; Arguments = $arguments }
 }
-"test copy: $GameRoot"
-"checks: $(@($plans).Count), about $([math]::Ceiling((($plans | Measure-Object Seconds -Sum).Sum + 40 * @($plans).Count) / 60)) min"
+"test copy: $($copy.Root)"
+"checks: $(@($plans).Count), about $([math]::Ceiling(($plans | Measure-Object Seconds -Sum).Sum / 60)) min"
 if ($DryRun) {
-    foreach ($p in $plans) { "$($p.Name): powershell $($p.Arguments -join ' ')" }
+    foreach ($p in $plans) {
+        "$($p.Name): $validate $(($p.Arguments.Keys | ForEach-Object { "-$_ $($p.Arguments[$_] -join ',')" }) -join ' ')"
+    }
     exit 0
 }
 
 Assert-NoCs2
 $store = Join-Path $OutDir 'steamcfg-backup'
-if (Invoke-SteamCfg backup $store) { throw 'Steam cfg backup failed' }
+if (-not (Invoke-SteamCfg backup $store)) { throw 'Steam cfg backup failed' }
 $startedSteam = $false
 $failed = @()
 try {
@@ -60,19 +66,30 @@ try {
     foreach ($p in $plans) {
         "===== $($p.Name) $(Get-Date -Format HH:mm:ss)"
         $log = Join-Path $OutDir "$($p.Name).run.log"
+        $summary = Join-Path $p.Arguments.OutDir 'summary.json'
+        $started = Get-Date
         $arguments = $p.Arguments
-        & powershell @arguments *>&1 | Out-File -Encoding utf8 $log
-        if ($LASTEXITCODE) { $failed += $p.Name }
-        "exit $LASTEXITCODE"
-        Select-String -Path $log -Pattern 'FAIL|PASS  |summary:|NOT RESTORED|refuse' | Select-Object -First 80 |
-            ForEach-Object { $_.Line }
+        $global:LASTEXITCODE = 0
+        try {
+            & $validate @arguments *>&1 | Out-File -Encoding utf8 $log
+            $code = $LASTEXITCODE
+        } catch {
+            "ERROR: $_" | Out-File -Append -Encoding utf8 $log
+            $code = 1
+        }
+        if ($code) { $failed += $p.Name }
+        "exit $code"
+        if ((Test-Path $summary) -and (Get-Item $summary).LastWriteTime -gt $started) {
+            "verdict: $((Get-Content $summary -Raw | ConvertFrom-Json).verdict) ($(Join-Path $p.Arguments.OutDir 'report.txt'))"
+        } else {
+            Get-Content $log -Tail 10
+        }
     }
 } finally {
-    Stop-TestCopy $GameRoot
-    $restore = Invoke-SteamCfg restore $store
-    if ($restore) { 'STEAM CFG NOT RESTORED: run tools\ingame\steamcfg.ps1 -Mode restore -Store ' + $store }
+    Stop-Gracefully @(Get-TestCopyProcess $copy) | Out-Null
+    if (-not (Invoke-SteamCfg restore $store)) { 'STEAM CFG NOT RESTORED: run tools\ingame\steamcfg.ps1 -Mode restore -Store ' + $store }
     if ($startedSteam) { Stop-Steam }
-    Test-Gameinfo $GameRoot
+    Test-Gameinfo $copy
     "failed checks: $(if ($failed) { $failed -join ', ' } else { 'none' })"
 }
 if ($failed) { exit 1 }
