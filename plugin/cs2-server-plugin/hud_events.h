@@ -1,8 +1,5 @@
 #pragma once
 
-#include <cstddef>
-#include <cstdint>
-
 // What the game hands the HUD (hud_state.cpp). Free of the HUD's own headers, for the hooks.
 
 // Game thread, after the frame hook's FRAME_START work (hud_frame_hook.cpp).
