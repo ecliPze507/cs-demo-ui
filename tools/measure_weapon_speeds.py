@@ -13,9 +13,9 @@ Grouped by item definition index, m_weaponMode and the scope flag. A group's max
 steps of 0.1 u/s, once at least MIN_PLATEAU_TICKS ticks sit on it. Crouch-walking and walking speeds are measured the
 same way, for their ratio to the max speed.
 
-With --table, each group is compared with the HUD's table, picking its speed the way the HUD does
-(SelectHudWeaponModeIndex in hud_weapon.cpp). The exit code is 1 if any measured group disagrees by more than
-AGREE_UNITS. Standard library only.
+Each group is compared with the HUD's table (--table, the generated one by default), picking its speed the way the
+HUD does (SelectHudWeaponModeIndex in hud_weapon.cpp). The exit code is 1 if any measured group disagrees by more
+than AGREE_UNITS. Standard library only.
 """
 
 import argparse
@@ -30,7 +30,6 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import compare_reference as cr  # noqa: E402
 import gen_weapon_speeds  # noqa: E402
 
-MOVEMENT_BITS = (1 << 3) | (1 << 4) | (1 << 9) | (1 << 10)  # W, S, A, D
 MIN_SPEED = 50.0
 BIN = 0.1  # u/s
 MIN_PLATEAU_TICKS = 200
@@ -41,7 +40,7 @@ ABOVE_MARGIN = 1.0  # u/s: ticks this far above the plateau are counted, they sh
 def gait(f, column):
     """'run', 'crouch' or 'walk' for a counted tick, None otherwise."""
     if (f[column["alive"]] != "1" or f[column["airborne"]] != "0" or f[column["freezetime"]] != "0"
-            or not int(f[column["buttons"]]) & MOVEMENT_BITS):
+            or not int(f[column["buttons"]]) & cr.MOVEMENT_BITS):
         return None
     ducking, walking = f[column["ducking"]] == "1", f[column["walking"]] == "1"
     if ducking:
@@ -127,7 +126,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     groups = measure(args.reference, args.jobs)
-    table = cr.load_weapon_recovery(args.table) if args.table else {}
+    table = cr.load_weapon_recovery(args.table)
 
     disagree = 0
     print(f"{'def':>4} {'class':<22} {'mode':>4} {'scope':>5} {'measured':>9} {'table':>7} {'ratio':>6}  "

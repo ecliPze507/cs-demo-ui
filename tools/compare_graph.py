@@ -14,9 +14,9 @@ each seek or switch of player rebuilt is compared: the plugin writes it ("restor
 in, as the graph up to the tick before.
 
 - every tick of the graph's window (kHudHistoryTicks back from its newest): speed and colour fraction bit for bit,
-  limit shown, keys, ground state, accuracy band, drawn or not;
+  limit shown, keys, ground state, accuracy band, drawn or not, hit or not;
 - the shot markers in that window: tick, speed bit for bit, verdict;
-- the last burst the shot row describes: tick, speed, limit, verdict, shots, timing.
+- the last burst the shot row describes: tick, speed, limit, verdict, shots, timing, whether its stop was a hit's.
 
 With --reference (tools/reference's CSV for the same demo, an independent parser), every rebuilt sample's speed is
 checked against it at the offset that matches best, so ticks the watched run never showed (after a switch of player)
@@ -32,11 +32,13 @@ import sys
 from collections import Counter, defaultdict
 
 HISTORY_TICKS = 640  # kHudHistoryTicks
-# hit and by_hit: dumps since 5 Nov 2026 (hud_hits.h); an older dump has neither, which compares equal.
+DUMP_COLUMNS = ["dump", "reason", "frame_tick", "steamid", "kind", "tick"]
 SAMPLE_FIELDS = ["speed", "fraction", "has_zone", "has_buttons", "on_ground", "buttons", "accuracy", "drawn", "hit"]
 FLOAT_FIELDS = {"speed", "fraction", "threshold"}
 SUMMARY_FIELDS = ["tick", "speed", "verdict", "threshold", "burst_shots", "accurate_before", "until_accurate",
                   "tick_read", "by_hit"]
+# In dumps since 5 Nov 2026 (hud_hits.h): left out of the comparison, and said so, when a file lacks them.
+NEWER_FIELDS = {"hit", "by_hit"}
 REFERENCE_STEP = 0.0015  # u/s: the reference writes speeds with 3 decimals, so a speed this close is its value
 MAX_OFFSET = 8  # ticks searched either way for the reference's offset
 
@@ -47,10 +49,16 @@ def float_bits(text):
 
 
 def load_dumps(path):
-    """{(frame_tick, steamid): [dumps in the order written]}, each with its samples, markers and summary."""
+    """({(frame_tick, steamid): [dumps in the order written]}, each with its samples, markers and summary; the
+    NEWER_FIELDS the file lacks). Exits when it lacks any other column."""
     by_number = {}
     with open(path, newline="", encoding="utf-8") as f:
-        for row in csv.DictReader(f):
+        reader = csv.DictReader(f)
+        header = reader.fieldnames or []
+        missing = {c for c in DUMP_COLUMNS + SAMPLE_FIELDS + SUMMARY_FIELDS if c not in header}
+        if missing - NEWER_FIELDS:
+            sys.exit(f"{path}: not a hud-graph.csv of this format, it has no column {', '.join(sorted(missing))}")
+        for row in reader:
             number = int(row["dump"])
             dump = by_number.get(number)
             if dump is None:
@@ -68,7 +76,7 @@ def load_dumps(path):
     for number in sorted(by_number):
         dump = by_number[number]
         dumps[(dump["frame_tick"], dump["steamid"])].append(dump)
-    return dumps
+    return dumps, missing
 
 
 def window(dump):
@@ -81,11 +89,15 @@ def window(dump):
 class Fields:
     """Compares the fields of two dumps. Speeds (and what's worked out from them) within `tolerance` u/s count as the
     same; 0: bit for bit. The game decodes the networked velocity about a millionth larger than the parser the history
-    file comes from (docs/history.md). Keeps the largest speed difference it saw."""
+    file comes from (docs/history.md). Keeps the largest speed difference it saw. left_out: fields not compared."""
 
-    def __init__(self, tolerance):
+    def __init__(self, tolerance, left_out=frozenset()):
         self.tolerance = tolerance
+        self.left_out = left_out
         self.largest_speed_difference = 0.0
+
+    def compared(self, names):
+        return [name for name in names if name not in self.left_out]
 
     def same(self, field, a, b):
         if field in FLOAT_FIELDS:
@@ -132,10 +144,10 @@ def compare_dump(watched, rebuilt, fields, shift):
         if r is None:
             result["missing"] += 1
             continue
-        differing = [field for field in SAMPLE_FIELDS if not fields.same(field, w.get(field), r.get(field))]
+        differing = [field for field in fields.compared(SAMPLE_FIELDS) if not fields.same(field, w[field], r[field])]
         if differing:
             result["fields"].update(differing)
-            result["differences"].append({"tick": tick, "fields": {f: (w.get(f), r.get(f)) for f in differing}})
+            result["differences"].append({"tick": tick, "fields": {f: (w[f], r[f]) for f in differing}})
         else:
             result["identical"] += 1
     if rebuilt_last != last + shift:
@@ -158,10 +170,10 @@ def compare_dump(watched, rebuilt, fields, shift):
         result["summary_difference"] = {"watched": w_summary is not None, "rebuilt": r_summary is not None}
     elif w_summary is not None:
         r_summary = {**r_summary, "tick": str(int(r_summary["tick"]) - shift)}
-        differing = [f for f in SUMMARY_FIELDS if not fields.same(f, w_summary.get(f), r_summary.get(f))]
+        differing = [f for f in fields.compared(SUMMARY_FIELDS) if not fields.same(f, w_summary[f], r_summary[f])]
         result["summary_identical"] = not differing
         if differing:
-            result["summary_difference"] = {f: (w_summary.get(f), r_summary.get(f)) for f in differing}
+            result["summary_difference"] = {f: (w_summary[f], r_summary[f]) for f in differing}
     result["summary"] = None if w_summary is None else {f: w_summary.get(f) for f in SUMMARY_FIELDS}
     return result
 
@@ -220,11 +232,10 @@ def main(argv=None):
     parser.add_argument("--json")
     args = parser.parse_args(argv)
     shift = args.shift
-    fields = Fields(args.speed_tolerance)
 
     if args.is_self:
         rebuilt_path = args.files[0]
-        dumps = load_dumps(rebuilt_path)
+        dumps, left_out = load_dumps(rebuilt_path)
         pairs = [(key, runs[0], runs[-1]) for key, runs in sorted(dumps.items()) if len(runs) > 1]
         if args.restores:
             pairs = [(key, runs[0], next(d for d in runs if d["reason"] == "restore"))
@@ -234,8 +245,8 @@ def main(argv=None):
         rebuilt_dumps = [runs[-1] for runs in dumps.values()]
         only_rebuilt = []
     else:
-        watched = load_dumps(args.files[0])
-        rebuilt = load_dumps(args.files[1])
+        (watched, watched_lacks), (rebuilt, rebuilt_lacks) = load_dumps(args.files[0]), load_dumps(args.files[1])
+        left_out = watched_lacks | rebuilt_lacks
         moved = lambda key: (key[0] + shift, key[1])
         pairs = [(key, watched[key][0], rebuilt[moved(key)][-1]) for key in sorted(watched) if moved(key) in rebuilt]
         if args.restores:
@@ -245,6 +256,7 @@ def main(argv=None):
         title = f"{args.files[1]} against {args.files[0]}"
         rebuilt_dumps = [runs[-1] for runs in rebuilt.values()]
         only_rebuilt = sorted(key for key in rebuilt if (key[0] - shift, key[1]) not in watched)
+    fields = Fields(args.speed_tolerance, left_out)
     results = [compare_dump(w, r, fields, shift) for _, w, r in pairs]
     if args.restores:
         rebuilt_dumps = [r for _, _, r in pairs] + [runs[-1] for key, runs in (rebuilt.items() if not args.is_self else [])
@@ -262,6 +274,8 @@ def main(argv=None):
     passed = True
     explained = Counter()
     print(f"{title}: {len(results)} frames")
+    if left_out:
+        print(f"not compared: {', '.join(sorted(left_out))} (a dump from before 5 Nov 2026 has no such column)")
     print(f"{'frame':>7} {'how':8} {'ticks':>5} {'same':>5} {'differ':>6} {'missing':>7} {'extra':>5}  markers  last burst")
     for r in results:
         differ = len(r["differences"])

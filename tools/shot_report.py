@@ -40,6 +40,9 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import third_party  # noqa: E402  (the pinned Go toolchain)
+
 ROOT = Path(__file__).resolve().parent.parent
 GO_SOURCE = ROOT / "tools" / "shotreport"
 GO_BINARY = ROOT / "out" / "shotreport" / ("shotreport.exe" if os.name == "nt" else "shotreport")
@@ -73,6 +76,10 @@ STATES = {
 OVER = {"to_walk", "fast", "full", "in_air"}
 # Left out of the accuracy share: the shots the demo can't call.
 UNCALLED = {"at_limit", "borderline"}
+# The Go tool's words for a shot the game's record judged (verdict_source) and a demo with those records (the meta's
+# shot_source).
+RECORD_SOURCE = "fb"
+RECORD_SHOTS = "fire_bullets"
 
 # "How early": milliseconds until the player got under the line, for clear over-the-line shots.
 EARLY_BINS = [(16, "1 tick"), (32, "2 ticks"), (47, "3 ticks"), (94, "4-6 ticks"), (188, "7-12 ticks"),
@@ -96,7 +103,7 @@ def shot_state(verdict, borderline, band, source):
         return "at_limit"
     if verdict == "recovering":
         return "recovering"
-    if borderline == "1" and source != "fb":
+    if borderline == "1" and source != RECORD_SOURCE:
         return "borderline"
     if verdict == "accurate":
         return "accurate"
@@ -107,9 +114,9 @@ def shot_state(verdict, borderline, band, source):
 
 def row_state(row, prefix=""):
     """shot_state of a shots.csv row, or with prefix "a_first_" / "b_first_" of a side's first shot in a duels.csv
-    row. Tables before format 5 have no verdict_source."""
+    row."""
     return shot_state(row[prefix + "verdict"], row[prefix + "borderline"], row[prefix + "band"],
-                      row.get(prefix + "verdict_source", ""))
+                      row[prefix + "verdict_source"])
 
 
 def state_class(state):
@@ -359,13 +366,14 @@ def load_manifest(path):
 
 
 def build_tool():
-    """Builds tools/shotreport when its binary is missing or older than a source file."""
+    """Builds tools/shotreport when its binary is missing or older than a source file, with the pinned Go, as
+    tools/build.ps1 does."""
     sources = list(GO_SOURCE.glob("*.go")) + [GO_SOURCE / "go.mod", GO_SOURCE / "go.sum"]
     if GO_BINARY.exists() and GO_BINARY.stat().st_mtime >= max(s.stat().st_mtime for s in sources):
         return
     print(f"Building {GO_BINARY}", flush=True)
     GO_BINARY.parent.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, GOFLAGS="-mod=readonly")
+    env = dict(os.environ, GOTOOLCHAIN=third_party.GO_TOOLCHAIN, GOFLAGS="-mod=readonly")
     subprocess.run(["go", "build", "-o", str(GO_BINARY), "."], cwd=GO_SOURCE, env=env, check=True)
 
 
@@ -510,7 +518,7 @@ def main(argv=None):
             "shots": sum(m["shots"] for m in metas),
             "duels": sum(m["duels"] for m in metas),
             # Demos without the game's per-shot records, judged by speed alone.
-            "speed_only_demos": sum(m.get("shot_source") != "fire_bullets" for m in metas),
+            "speed_only_demos": sum(m["shot_source"] != RECORD_SHOTS for m in metas),
             "walk_speed_percent": statistics.median(walk) if walk else None,
             "weapon_data": metas[0]["weapon_data"] if metas else "",
         },

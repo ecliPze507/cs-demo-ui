@@ -146,6 +146,10 @@ def run(reference, game, shots=None, limits=None, hurts=None):
 
 
 class CompareReferenceTest(unittest.TestCase):
+    def game_rows(self):
+        with open(self.game, newline="", encoding="utf-8") as f:
+            return list(csv.reader(f))
+
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
         self.reference = self.folder / "ref.csv"
@@ -182,7 +186,7 @@ class CompareReferenceTest(unittest.TestCase):
     def test_one_tick_of_jitter_is_tolerated(self):
         # Every row one tick late: values match the neighbouring tick, the strict figure drops.
         write_game(self.game, offset=-2)
-        rows = list(csv.reader(open(self.game, newline="", encoding="utf-8")))
+        rows = self.game_rows()
         for row in rows[1::7]:
             row[0] = str(int(row[0]) + 1) if row[0].isdigit() else row[0]
         rows = [rows[0]] + sorted(rows[1:], key=lambda r: int(r[0]))
@@ -195,7 +199,7 @@ class CompareReferenceTest(unittest.TestCase):
         """A log as at 4x: some rows' demo tick runs 1 or 2 ticks off the state they show, their keys_tick doesn't
         (keys_tick = server tick + 5000)."""
         write_game(self.game, offset=-2)
-        rows = list(csv.reader(open(self.game, newline="", encoding="utf-8")))
+        rows = self.game_rows()
         header = rows[0] + ["keys_tick", "shot_ticks"]
         shots_column = header.index("shots")
         out = []
@@ -256,7 +260,7 @@ class CompareReferenceTest(unittest.TestCase):
     def test_a_log_without_movement_is_no_data(self):
         # A paused match: nobody moves, so every offset matches and none can be trusted.
         write_game(self.game, offset=-2)
-        rows = list(csv.reader(open(self.game, newline="", encoding="utf-8")))
+        rows = self.game_rows()
         for row in rows[1:]:
             row[6] = "0.000"
         with open(self.game, "w", newline="", encoding="utf-8") as handle:
@@ -268,7 +272,7 @@ class CompareReferenceTest(unittest.TestCase):
 
     def test_without_key_data_key_timing_is_no_data(self):
         write_game(self.game, offset=-2)
-        rows = list(csv.reader(open(self.game, newline="", encoding="utf-8")))
+        rows = self.game_rows()
         for row in rows[1:]:
             row[14] = "0"
         with open(self.game, "w", newline="", encoding="utf-8") as handle:
@@ -281,7 +285,7 @@ class CompareReferenceTest(unittest.TestCase):
     def test_a_weapon_switch_is_ignored_near_the_switch(self):
         # The game switches 2 ticks early (shown before the reference has it): ignored within 2 ticks of the switch.
         write_game(self.game, offset=-2)
-        rows = list(csv.reader(open(self.game, newline="", encoding="utf-8")))
+        rows = self.game_rows()
         for row in rows[1:]:
             if int(row[0]) - 2 in (1298, 1299):
                 row[8] = "9"
@@ -317,7 +321,7 @@ class CompareReferenceTest(unittest.TestCase):
     def test_shots_are_checked_on_a_log_that_skips_ticks(self):
         # The game logs one row per frame: at ~35 fps, every other tick. A skipped tick's shots go into the next row.
         write_game(self.game, offset=-2)
-        rows = list(csv.reader(open(self.game, newline="", encoding="utf-8")))
+        rows = self.game_rows()
         header, kept, carried = rows[0], [], (0, "")
         shots_column, verdict_column = header.index("shots"), header.index("shot_verdict")
         for row in rows[1:]:

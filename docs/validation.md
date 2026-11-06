@@ -63,9 +63,10 @@ The HUD's numbers are checked tick by tick against an independent demo parser. [
 
 ## Running it
 
+The CI build makes the reference parser with the pinned Go (`out/reference/reference.exe`):
+
 ```bash
-cd tools/reference
-go build -o ../../out/reference/reference.exe .
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/build.ps1 -Ci
 ```
 
 ```bash

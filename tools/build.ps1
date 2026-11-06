@@ -117,7 +117,7 @@ if ($Ci) { Step 'history: Go modules = notices' { python -I tools\third_party.py
 
 Step 'launcher' {
     Build 'launcher\launcher.vcxproj' @(if ($Version) { "-p:HudVersion=$Version" })
-    if (-not $LASTEXITCODE) { & out\launcher-Release\hud-launcher.exe --version }
+    if (-not $LASTEXITCODE) { Assert-LauncherHashes out\launcher-Release\hud-launcher.exe $(if ($Version) { $Version } else { 'dev' }) }
 }
 
 Step 'build info' {

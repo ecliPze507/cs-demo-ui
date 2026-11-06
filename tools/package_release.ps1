@@ -24,10 +24,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$root = Split-Path -Parent $PSScriptRoot
+Import-Module (Join-Path $PSScriptRoot 'common.psm1') -Force
+$root = $Repo
 if (-not $Out) { $Out = Join-Path $root 'dist' }
 if (-not $NotesPath) { $NotesPath = Join-Path $root 'out\release-notes.md' }
-$repo = 'kauffinger/cs-demo-ui'
+# Not $repo: names ignore case, and common.psm1's $Repo is the checkout.
+$gitHubRepo = 'kauffinger/cs-demo-ui'
 Add-Type -AssemblyName System.IO.Compression
 
 $build = Join-Path $root 'out\launcher-Release'
@@ -39,15 +41,10 @@ foreach ($file in $exe, $dll, $history, (Join-Path $build 'hud-launcher.pdb'), (
     if (-not (Test-Path $file)) { throw "$file is missing: build with tools\build.ps1 -Version $Version first" }
 }
 
-# The launcher must carry this version and accept exactly this server.dll and hud-history.exe: hud-launcher --version
-# prints all three (launcher/src/main.cpp).
+Assert-LauncherHashes $exe $Version | Out-Null
 $dllHash = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLower()
 $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
 $historyHash = (Get-FileHash $history -Algorithm SHA256).Hash.ToLower()
-$reported = (& $exe --version) -join "`n"
-if ($reported -notmatch "(?m)^cs-demo-ui $([regex]::Escape($Version))$") { throw "hud-launcher.exe reports '$reported', not version $Version" }
-if ($reported -notmatch "server\.dll with SHA-256 $dllHash") { throw "hud-launcher.exe doesn't accept the server.dll next to it" }
-if ($reported -notmatch "hud-history\.exe with SHA-256 $historyHash") { throw "hud-launcher.exe doesn't run the hud-history.exe next to it" }
 
 # Fixed timestamp for zip entries: the commit's (zip times have 2 s resolution and start in 1980).
 $commit = (git -C $root rev-parse HEAD).Trim()
@@ -83,7 +80,7 @@ New-Item -ItemType Directory $stage | Out-Null
 
 # README.txt with the version and the attestation check filled in, Windows line endings for Notepad.
 $readme = (Get-Content (Join-Path $root 'docs\release-readme.txt') -Raw).Replace("`r`n", "`n")
-$check = if ($Attested) { "- With the GitHub CLI:`n  gh attestation verify server.dll -R $repo`n" } else { '' }
+$check = if ($Attested) { "- With the GitHub CLI:`n  gh attestation verify server.dll -R $gitHubRepo`n" } else { '' }
 if (-not $readme.Contains("{ATTESTATION}`n")) { throw 'release-readme.txt has no {ATTESTATION} line' }
 $readme = $readme.Replace('{VERSION}', $Version).Replace("{ATTESTATION}`n", $check).Replace("`n", "`r`n")
 [IO.File]::WriteAllText((Join-Path $stage 'README.txt'), $readme, (New-Object Text.UTF8Encoding($false)))
@@ -134,7 +131,7 @@ if ($Attested) {
         'Each file has a GitHub build attestation:'
         ''
         '```bash'
-        "gh attestation verify server.dll -R $repo"
+        "gh attestation verify server.dll -R $gitHubRepo"
         '```'
         ''
     )
@@ -147,7 +144,7 @@ $notes += @(
     "- MSVC $($built.msvc), Windows SDK $($built.windowsSdk), Go $($built.go -replace '^go', '') (hud-history.exe)"
     "- Weapon data: $weapons"
     ''
-    "The build runs twice, in two folders, and both must give identical binaries. See [docs/code-signing.md](https://github.com/$repo/blob/main/docs/code-signing.md)."
+    "The build runs twice, in two folders, and both must give identical binaries. See [docs/code-signing.md](https://github.com/$gitHubRepo/blob/main/docs/code-signing.md)."
 )
 New-Item -ItemType Directory (Split-Path $NotesPath) -Force | Out-Null
 [IO.File]::WriteAllText($NotesPath, ($notes -join "`n") + "`n")

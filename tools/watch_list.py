@@ -197,7 +197,7 @@ def main(argv=None):
         source = paths[demo]
         how = link_demo(source, folder / source.name)
         items.sort(key=lambda d: int(d["start_tick"]))
-        actions = build_actions([clip_for(d, args.pov) for d in items], rates.get(demo, 64), args.before, args.after,
+        actions = build_actions([clip_for(d, args.pov) for d in items], rates[demo], args.before, args.after,
                                 args.slowmo, args.pause)
         (folder / (source.name + ".json")).write_text(json.dumps([{"actions": actions}], indent=2) + "\n",
                                                       encoding="utf-8", newline="\n")

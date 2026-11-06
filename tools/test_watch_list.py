@@ -51,7 +51,9 @@ class Actions(unittest.TestCase):
     def test_pause_and_no_slow_motion(self):
         clips = [{"start": 1000, "end": 1100, "shot": 1010, "slot": 3}]
         actions = watch_list.build_actions(clips, 64, slowmo=1, pause=True)
-        self.assertEqual(ticks_of(actions, "demo_timescale 0"), [])
+        # No slow-motion stretch: the only speed change is the reset at the end.
+        self.assertEqual([a for a in actions if a["cmd"].startswith("demo_timescale")],
+                         [{"tick": 1100 + 128, "cmd": "demo_timescale 1"}])
         self.assertIn({"tick": 1011, "cmd": "demo_pause"}, actions)
 
 

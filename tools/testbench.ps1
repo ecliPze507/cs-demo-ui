@@ -26,12 +26,10 @@ param(
     [string]$GameRoot = '',
     [int]$Runs = 1,
     [int]$TimeoutSeconds = 120,
-    # Leave the game running after the first run so a person can check the overlay; clean up with -CleanupOnly.
+    # Leave the game running after the first run so a person can check the overlay; clean up with -CleanupOnly. Exits 1
+    # unless the plugin hooked, the demo played and the game still runs.
     [switch]$KeepRunning,
     [switch]$CleanupOnly,
-    # Turn the buttons overlay on through the plugin's settings file in the copy, since the developer console may be
-    # off (con_enable lives in Steam's per-account config, shared with the main install, so don't change it).
-    [switch]$ButtonsOverlay,
     # HUD build only: write the HUD's CSVs, keep playing this long after playback starts, and run these console
     # commands once the demo starts (e.g. "demo_gototick 20000;demo_timescale 2").
     [switch]$Csv,
@@ -148,10 +146,8 @@ if (Get-Process faceitservice, faceit -ErrorAction SilentlyContinue) { throw 'FA
 if (-not (Get-Process steam -ErrorAction SilentlyContinue)) { throw 'Steam must be running' }
 $Demo = (Resolve-Path $Demo).Path
 
-if ($ButtonsOverlay) { Set-HudSettings $copy ([pscustomobject]@{ csdm_buttons_overlay = $true }) }
-
-# What the plugin reads from its environment (hud_*.cpp). CS2 inherits them from this launch only; an empty value
-# unsets one, so none comes in from the shell.
+# What the plugin reads from its environment (hud_*.cpp, shared/hud_contract.h; tools/test_names_in_sync.py checks the
+# list). CS2 inherits them from this launch only; an empty value unsets one, so none comes in from the shell.
 $hudEnv = [ordered]@{
     HUD_CSV                      = if ($Csv) { '1' } else { '' }
     HUD_DEV_EXEC                 = $Exec
@@ -202,7 +198,7 @@ for ($run = 1; $run -le $Runs; $run++) {
 
     if ($KeepRunning -and $run -eq 1) {
         "run $run`: hooked=$([bool]$hooked) firstFrame=$firstFrame after=${hooked}s playback=$([bool]$started) alive=$alive (left running; clean up with -CleanupOnly)"
-        exit 0
+        exit ([int](-not ($hooked -and $started -and $alive)))
     }
 
     $clean = Remove-Plugin $originalHash

@@ -86,19 +86,25 @@ def main():
 
     files = list(sources())
     mode = ["--dry-run", "--Werror"] if args.check else ["-i"]
-    failed = []
+    failed, unexplained = [], False
     # In batches: Windows caps a command line at 32k characters.
     for start in range(0, len(files), 50):
         batch = files[start:start + 50]
         result = subprocess.run([clang_format, "--style=file", *mode, *batch], cwd=ROOT,
                                 capture_output=True, text=True)
         if result.returncode:
-            failed += sorted({line.split(":")[0] for line in result.stderr.splitlines() if ": error:" in line})
-            if not args.check:
+            named = sorted({line.split(":")[0] for line in result.stderr.splitlines() if ": error:" in line})
+            failed += named
+            # A failure that names no file (a bad .clang-format, a file it can't read) fails too.
+            unexplained |= not named
+            if not args.check or not named:
                 sys.stderr.write(result.stderr)
 
     if failed:
         print("Not formatted (run python -I tools/format.py):", *failed, sep="\n  ")
+    if unexplained:
+        print("clang-format failed; its output is above.")
+    if failed or unexplained:
         return 1
     print(f"{len(files)} files {'checked: all formatted' if args.check else 'formatted in place'}.")
     return 0

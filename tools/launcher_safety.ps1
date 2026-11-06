@@ -35,7 +35,7 @@ $gameinfo = $copy.Gameinfo
 $pluginFolder = Join-Path $copy.Csgo $SessionFolder
 $log = $copy.Log
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "cs-demo-ui-safety-$PID"
-$journals = Join-Path $scratch 'LocalAppData\cs-demo-ui\sessions'
+$journals = Join-Path $scratch "LocalAppData\$JournalFolder"
 $gameArgs = @('--', '-sw', '-width', '1280', '-height', '720')
 $steamUpdate = [Text.Encoding]::ASCII.GetBytes("// simulated Steam update (S2)`r`n")
 

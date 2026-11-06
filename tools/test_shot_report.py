@@ -21,7 +21,8 @@ def duel(group="G", a=ME, b=YOU, a_state=("accurate", "0", "under_line"), b_stat
     for side, sid, state, on in (("a", a, a_state, a_on), ("b", b, b_state, b_on)):
         row.update({f"{side}_steamid": sid, f"{side}_name": sid[-1], f"{side}_first_verdict": state[0],
                     f"{side}_first_borderline": state[1], f"{side}_first_band": state[2],
-                    f"{side}_first_category": category if state[0] else "", f"{side}_on_target_ms": on})
+                    f"{side}_first_category": category if state[0] else "",
+                    f"{side}_first_verdict_source": "speed" if state[0] else "", f"{side}_on_target_ms": on})
     return row
 
 
@@ -39,9 +40,6 @@ class States(unittest.TestCase):
         self.assertEqual(shot_report.shot_state("at_limit", "0", "at_limit", "speed"), "at_limit")
         self.assertEqual(shot_report.shot_state("at_limit", "1", "at_limit", "speed"), "at_limit")
         self.assertIsNone(shot_report.shot_state("", "0", "", ""))
-        # Tables before format 5 have no verdict_source: judged by speed.
-        self.assertEqual(shot_report.row_state({"verdict": "accurate", "borderline": "1", "band": "under_line"}),
-                         "borderline")
 
     def test_a_duel_side_is_read_with_its_source(self):
         row = {"b_first_verdict": "accurate", "b_first_borderline": "1", "b_first_band": "under_line",
@@ -64,10 +62,11 @@ class States(unittest.TestCase):
         self.assertNotIn("recovering", shot_report.OVER)
 
     def test_the_go_tools_words(self):
-        # The categories, verdicts and bands are the Go tool's (tools/shotreport), as is the table format.
+        # The categories, verdicts, bands and sources are the Go tool's (tools/shotreport), as is the table format.
         go = "\n".join(p.read_text(encoding="utf-8") for p in sorted(shot_report.GO_SOURCE.glob("*.go"))
                        if not p.name.endswith("_test.go"))
-        words = set(shot_report.STATES) | {c for _, _, categories in shot_report.FILTERS for c in categories}
+        words = set(shot_report.STATES) | {c for _, _, categories in shot_report.FILTERS for c in categories} | {
+            shot_report.RECORD_SOURCE, shot_report.RECORD_SHOTS}
         for word in sorted(words):
             self.assertIn(f'"{word}"', go, word)
         self.assertIsInstance(shot_report.format_version(), int)

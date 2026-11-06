@@ -52,7 +52,7 @@ $base = [IO.Path]::ChangeExtension($Reference, $null).TrimEnd('.') -replace '\.r
 $shots, $hurts, $rounds = "$base.shots.csv", "$base.hurts.csv", "$base.rounds.csv"
 if ($Reference, $shots, $hurts, $rounds | Where-Object { -not (Test-Path $_) }) {
     $tool = Join-Path $Repo 'out\reference\reference.exe'
-    if (-not (Test-Path $tool)) { throw "Build the reference tool first: go build -o out\reference\reference.exe .\tools\reference" }
+    if (-not (Test-Path $tool)) { throw "Build the reference tool first: tools\build.ps1 -Ci builds $tool" }
     & $tool -demo $Demo -out $Reference -shots $shots -hurts $hurts -rounds $rounds
     if ($LASTEXITCODE) { throw "reference.exe failed for $Demo" }
 }

@@ -9,10 +9,14 @@ $ErrorActionPreference = 'Stop'
 $Repo = Split-Path -Parent $PSScriptRoot
 $Workspace = Split-Path -Parent $Repo
 
+# Copies of names in the C++ sources, down to $LogLines; tools/test_names_in_sync.py checks them.
+#
 # hud-launcher's install (shared/gameinfo_session.h): the plugin folder under game\csgo, and the marker ending the
 # gameinfo.gi line it adds.
 $SessionFolder = 'cs_demo_ui'
 $SessionMarker = '// cs-demo-ui session'
+# Where hud-launcher keeps its session journals, under %LOCALAPPDATA% (launcher/src/main.cpp).
+$JournalFolder = 'cs-demo-ui\sessions'
 
 # The logs the plugin writes next to cs2.exe: csdm.log, and with HUD_CSV=1 the CSVs (hud_csv.cpp). Each has a suffix
 # in a run's set of logs, <name>.csv, <name>.players.csv..., the names compare_reference.py looks for.
@@ -27,8 +31,8 @@ $HudLogs = [ordered]@{
 }
 
 # Lines the scripts wait for or check, matched as regular expressions. The wording is the programs' own: the plugin's
-# in csdm.log (plugin/cs2-server-plugin/main.cpp, hud_frame_hook.cpp, hud_gameinfo.cpp), the launcher's on its console
-# (launcher/src/main.cpp, session.cpp).
+# in csdm.log (plugin/cs2-server-plugin/main.cpp, hud_frame_hook.cpp, hud_gameinfo.cpp, shared/hud_contract.h), the
+# launcher's on its console (launcher/src/main.cpp, session.cpp).
 $LogLines = @{
     Hooked             = 'Hooked FrameStageNotify'
     FirstFrame         = 'First hooked frame'
@@ -38,6 +42,20 @@ $LogLines = @{
     Swept              = 'Cleaning up after an earlier session'
     GameinfoChanged    = 'differs from before the session'
     RecordingSaved     = 'Saved the startmovie recording'
+}
+
+# Throws unless hud-launcher.exe --version names the server.dll and hud-history.exe next to it, the only ones it accepts
+# (launcher/src/main.cpp), and -Version as its version. Outputs what it printed.
+function Assert-LauncherHashes([string]$Launcher, [string]$Version) {
+    $Launcher = (Resolve-Path $Launcher).Path
+    $reported = (& $Launcher --version) -join "`n"
+    if ($LASTEXITCODE) { throw "$Launcher --version exited with $LASTEXITCODE" }
+    if ($reported -notmatch "(?m)^cs-demo-ui $([regex]::Escape($Version))$") { throw "hud-launcher.exe reports '$reported', not version $Version" }
+    foreach ($file in 'server.dll', 'hud-history.exe') {
+        $hash = (Get-FileHash (Join-Path (Split-Path -Parent $Launcher) $file) -Algorithm SHA256).Hash.ToLower()
+        if ($reported -notmatch "$([regex]::Escape($file)) with SHA-256 $hash") { throw "hud-launcher.exe doesn't accept the $file next to it" }
+    }
+    $reported
 }
 
 # A value from tools\pins.txt ("name = value" lines).
@@ -172,13 +190,17 @@ function Move-HudLogs($Copy, [string]$Prefix = '', [string]$Folder = '') {
     }
 }
 
-# The test copy's gameinfo.gi against the hash in <workspace>\baseline.
+# Prints how the test copy's gameinfo.gi compares with the hash in <workspace>\baseline. Returns $false when it differs.
 function Test-Gameinfo($Copy) {
     $hash = (Get-FileHash $Copy.Gameinfo).Hash
     $baseline = Join-Path $Workspace 'baseline\main-gameinfo.sha256.txt'
-    if (-not (Test-Path $baseline)) { return "gameinfo.gi $($hash.Substring(0, 8)) (no baseline file)" }
+    if (-not (Test-Path $baseline)) {
+        Write-Host "gameinfo.gi $($hash.Substring(0, 8)) (no baseline file)"
+        return $true
+    }
     $expected = (Select-String -Path $baseline -Pattern 'Hash\s*:\s*([0-9A-F]{64})').Matches[0].Groups[1].Value
-    "gameinfo.gi same as baseline: $($hash -eq $expected)"
+    Write-Host "gameinfo.gi same as baseline: $($hash -eq $expected)"
+    $hash -eq $expected
 }
 
 function Get-SteamPath {
@@ -261,4 +283,4 @@ function Invoke-SteamCfg([string]$Mode, [string]$Store) {
     $Mode -eq 'backup' -or -not ($results | Where-Object { -not $_.Identical })
 }
 
-Export-ModuleMember -Function * -Variable Repo, Workspace, SessionFolder, SessionMarker, HudLogs, LogLines
+Export-ModuleMember -Function * -Variable Repo, Workspace, SessionFolder, SessionMarker, JournalFolder, HudLogs, LogLines

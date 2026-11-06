@@ -94,13 +94,14 @@ if ($Mode -eq 'finish') {
     $keep = New-Item -ItemType Directory -Force (Join-Path $RunDir "run$($state.Runs)")
     try {
         & powershell -NoProfile -ExecutionPolicy Bypass -File $testbench -GameRoot $copy.Root -CleanupOnly
+        $cleanCode = $LASTEXITCODE
     } finally {
         Stop-Gracefully @(Get-TestCopyProcess $copy) | Out-Null
         Move-HudLogs $copy -Folder $keep.FullName
         if (Test-Path $copy.Settings) { Copy-Item $copy.Settings (Join-Path $keep.FullName 'csdm_settings.after.json') -Force }
         "kept in $($keep.FullName): $((Get-ChildItem $keep.FullName).Name -join ', ')"
     }
-    exit 0
+    exit $cleanCode
 }
 
 # restore
@@ -116,6 +117,6 @@ if ($state.HadSettings) {
 $restored = Invoke-SteamCfg restore $cfgStore
 if (-not $restored) { "STEAM CFG NOT RESTORED: run tools\ingame\steamcfg.ps1 -Mode restore -Store $cfgStore" }
 if ($state.StartedSteam) { Stop-Steam }
-Test-Gameinfo $copy
+$gameinfoSame = Test-Gameinfo $copy
 Remove-Item $statePath -Confirm:$false
-if (-not $restored) { exit 1 }
+if (-not $restored -or -not $gameinfoSame) { exit 1 }

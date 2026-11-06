@@ -195,7 +195,9 @@ HIT_CAUSE_TICKS = 3  # a hit's player_hurt is at most this many ticks before the
 # a second. Worked out from the shots, as the HUD does: the reference's own index agreed on 99.94% of 38,197 shots
 # (docs/validation.md, finding 39). The recovery times are the HUD's table, the game's weapon data.
 FALLBACK_BURST_GAP_TICKS = 16  # kHudFallbackBurstGapTicks: without the gun's data, shots 250 ms apart
-RECOIL_INDEX_DECAY_PER_SECOND = 2 * math.log(10)
+RECOIL_INDEX_DECAY_PER_SECOND = 4.605170185988091  # 2 ln 10
+# The ticks' shares of their recovery times have added up to one, give or take float rounding.
+RECOVERED_PROGRESS = 1.0 - 1e-9
 
 
 def float32(value):
@@ -286,7 +288,7 @@ class RecoveryClock:
                 progress += interval / time if time > 0 else 1.0
                 if g > delay:
                     index *= decay
-                if not recovered and progress >= 1.0 - 1e-9:
+                if not recovered and progress >= RECOVERED_PROGRESS:
                     recovered = True
                 if recovered and g > delay:
                     index *= decay ** (gap - g)
@@ -365,11 +367,9 @@ class FireBullets:
     the shot's tick (tools/reference fbHeader)."""
 
     __slots__ = ("tick", "item_def", "fb_mode", "inaccuracy", "spread", "recoil_index", "has_extra", "move", "air",
-                 "aim_punch", "penalty_before", "penalty_after", "on_ground_before", "on_ground_after",
-                 "ducking_before", "ducking_after", "scoped_before", "weapon_mode_before", "recoil_index_before",
-                 "scoped_after", "weapon_mode_after",
-                 "punch_before", "punch_base_before", "punch_after", "punch_base_after", "attack", "died", "pawn",
-                 "deaths")
+                 "penalty_before", "on_ground_before", "on_ground_after", "ducking_before", "ducking_after",
+                 "scoped_before", "weapon_mode_before", "recoil_index_before", "punch_before", "punch_base_before",
+                 "punch_after", "punch_base_after", "attack", "died", "pawn", "deaths")
 
     def __init__(self, r):
         def flag(name):
@@ -391,17 +391,11 @@ class FireBullets:
         self.has_extra = r["has_extra"] == "1"
         self.move = float32_or_none(r["inaccuracy_move"])
         self.air = float32_or_none(r["inaccuracy_air"])
-        self.aim_punch = (float32_or_none(r["aim_punch_pitch"]), float32_or_none(r["aim_punch_yaw"]))
         self.penalty_before = float32_or_none(r["penalty_before"])
-        self.penalty_after = float32_or_none(r["penalty_after"])
         self.on_ground_before, self.on_ground_after = flag("on_ground_before"), flag("on_ground_after")
         self.ducking_before, self.ducking_after = flag("ducking_before"), flag("ducking_after")
         self.scoped_before = flag("scoped_before")
         self.weapon_mode_before = r["weapon_mode_before"]
-        # The gun's mode as networked after the shot (a sniper rifle drops its scope on the tick it fires); references
-        # before revision 3 lack it.
-        self.scoped_after = flag("scoped_after")
-        self.weapon_mode_after = r.get("weapon_mode_after", "")
         self.recoil_index_before = float32_or_none(r.get("recoil_index_before", ""))
         self.punch_before, self.punch_base_before = angle("punch_before"), half_ticks("punch_base_tick_before")
         self.punch_after, self.punch_base_after = angle("punch_after"), half_ticks("punch_base_tick_after")
@@ -1626,6 +1620,9 @@ def expected_bursts(reference, steamid, shot_ticks, starts, stretches, offset, l
     return bursts
 
 
+FIRST_SHOT_COLUMNS = ("round_total", "round_accurate", "demo_total", "demo_accurate")  # hud-ticks.csv's counts
+
+
 def compare_first_shots(rows, reference, shots, rounds, offset, limits, tallies, mismatches, shot_rows=None,
                         rules=None, weapons=None):
     """The panel's first-shot count (hud-ticks.csv round_* / demo_* / partial_round) against what the reference's
@@ -1658,7 +1655,7 @@ def compare_first_shots(rows, reference, shots, rounds, offset, limits, tallies,
         if any(abs(b[0] - tick) <= SHOT_TOLERANCE for b in bursts) \
                 or any(abs(s - tick) <= ROUND_TOLERANCE for s in starts):
             continue
-        low = {"round_total": 0, "round_accurate": 0, "demo_total": 0, "demo_accurate": 0}
+        low = dict.fromkeys(FIRST_SHOT_COLUMNS, 0)
         high = dict(low)
         for first, b_round, verdicts, counted in bursts:
             if first > tick:
