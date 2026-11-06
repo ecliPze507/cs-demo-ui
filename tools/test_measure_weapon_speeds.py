@@ -8,18 +8,17 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
+import gen_weapon_speeds
 import measure_weapon_speeds
+from test_compare_reference import REFERENCE_HEADER
 
-HEADER = ["tick", "frame", "steamid", "name", "team", "alive", "x", "y", "z", "vx", "vy", "vz", "speed",
-          "velocity_prop", "weapon_def", "weapon_class", "weapon_mode", "is_scoped", "accuracy_penalty", "buttons",
-          "ducking", "walking", "freezetime", "airborne"]
 W = 1 << 3
-TABLE = '''constexpr HudWeaponSpeed kHudWeaponSpeeds[] = {
-    {7, "weapon_ak47", 215.0f, 215.0f, HudWeaponCategory::Rifle},
-    {9, "weapon_awp", 200.0f, 100.0f, HudWeaponCategory::Sniper},
-    {60, "weapon_m4a1_silencer", 225.0f, 225.0f, HudWeaponCategory::Rifle},
-};
-'''
+RECOVERY = (0.3, 0.3, 0.2, 0.2, 0, 0, 0.1, 0.1)  # not used here
+INACCURACY = ((0.01, 0.01), (0.01, 0.01), (0.01, 0.01))
+TABLE = gen_weapon_speeds.generate([(7, "weapon_ak47", 215.0, 215.0, "Rifle", RECOVERY, INACCURACY),
+                                    (9, "weapon_awp", 200.0, 100.0, "Sniper", RECOVERY, INACCURACY),
+                                    (60, "weapon_m4a1_silencer", 225.0, 225.0, "Rifle", RECOVERY, INACCURACY)],
+                                   "0" * 40)
 
 
 def row(tick, speed, weapon="7", mode="0", scoped=0, buttons=W, ducking=0, walking=0, airborne=0, freezetime=0):
@@ -30,7 +29,7 @@ def row(tick, speed, weapon="7", mode="0", scoped=0, buttons=W, ducking=0, walki
 def write_reference(path, rows):
     with open(path, "w", newline="", encoding="utf-8") as handle:
         w = csv.writer(handle)
-        w.writerow(HEADER)
+        w.writerow(REFERENCE_HEADER)
         w.writerows(rows)
 
 

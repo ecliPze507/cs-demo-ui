@@ -55,13 +55,14 @@ class Actions(unittest.TestCase):
         self.assertIn({"tick": 1011, "cmd": "demo_pause"}, actions)
 
 
-def duel(a, b, a_state, winner, demo="d1", b_state=("accurate", "0", "under_line"), category="rifle"):
+def duel(a, b, a_state, winner, demo="d1", b_state=("accurate", "0", "under_line"), category="rifle", source="speed"):
     row = {"demo": demo, "winner": winner, "start_tick": "100", "end_tick": "150", "ended": "kill"}
     for side, sid, state in (("a", a, a_state), ("b", b, b_state)):
         row.update({f"{side}_steamid": sid, f"{side}_name": sid[-1], f"{side}_slot": "2" if side == "a" else "7",
                     f"{side}_first_shot_tick": "110" if side == "a" else "112",
                     f"{side}_first_verdict": state[0], f"{side}_first_borderline": state[1],
-                    f"{side}_first_band": state[2], f"{side}_first_category": category})
+                    f"{side}_first_band": state[2], f"{side}_first_category": category,
+                    f"{side}_first_verdict_source": source})
     return row
 
 
@@ -86,6 +87,17 @@ class Select(unittest.TestCase):
         self.assertEqual(len(watch_list.select(self.duels, mine, opened="no")), 1)
         self.assertEqual(len(watch_list.select(self.duels, mine, demos={"d2"})), 1)
         self.assertEqual(len(watch_list.select(self.duels, mine, weapons="pistol")), 0)
+
+    def test_first_shots_are_the_reports_openers(self):
+        duels = [
+            duel(ME, YOU, ("accurate", "1", "under_line"), "a", source="fb"),  # the record settles the side
+            duel(ME, YOU, ("accurate", "1", "under_line"), "a"),  # by speed: borderline
+            duel(ME, YOU, ("recovering", "0", "under_line"), "b", source="fb"),
+            duel(ME, YOU, ("in_air", "0", "in_air"), "b"),
+        ]
+        picked = {first: len(watch_list.select(duels, {ME}, first=first))
+                  for first in ("accurate", "borderline", "recovering", "over")}
+        self.assertEqual(picked, {"accurate": 1, "borderline": 1, "recovering": 1, "over": 1})
 
     def test_clip_spectates_the_player_or_the_opponent(self):
         chosen = watch_list.select(self.duels, {ME}, opened="no")[0]

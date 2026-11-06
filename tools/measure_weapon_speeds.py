@@ -21,14 +21,14 @@ AGREE_UNITS. Standard library only.
 import argparse
 import csv
 import json
-import re
 import sys
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
-DEFAULT_TABLE = ROOT / "plugin" / "cs2-server-plugin" / "hud_weapon_speeds.generated.h"
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import compare_reference as cr  # noqa: E402
+import gen_weapon_speeds  # noqa: E402
 
 MOVEMENT_BITS = (1 << 3) | (1 << 4) | (1 << 9) | (1 << 10)  # W, S, A, D
 MIN_SPEED = 50.0
@@ -86,20 +86,9 @@ def plateau(counter):
     return (speed if ticks >= MIN_PLATEAU_TICKS else None), speed, ticks, total, above
 
 
-def load_table(path):
-    """{item definition index: (class name, unscoped, scoped)} from the generated header."""
-    pattern = re.compile(r'\{(\d+), "(\w+)", ([\d.]+)f, ([\d.]+)f,')
-    return {int(m[1]): (m[2], float(m[3]), float(m[4])) for m in pattern.finditer(path.read_text(encoding="utf-8"))}
-
-
-def table_speed(entry, weapon_mode, scoped):
-    """The table's max speed for a group, chosen as the HUD chooses it (SelectHudWeaponModeIndex)."""
-    _, unscoped, scoped_speed = entry
-    if weapon_mode == "1":
-        return scoped_speed
-    if scoped_speed != unscoped and scoped:
-        return scoped_speed
-    return unscoped
+def table_speed(weapon, weapon_def, weapon_mode, scoped):
+    """The table's max speed for a group (weapon: a row of cr.load_weapon_recovery), chosen as the HUD chooses it."""
+    return weapon["max_speed"][cr.mode_index(weapon, weapon_def, weapon_mode, scoped)]
 
 
 def measure(paths, jobs=None):
@@ -131,20 +120,21 @@ def measure(paths, jobs=None):
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("reference", type=Path, nargs="+", help="CSVs written by tools/reference")
-    parser.add_argument("--table", type=Path, default=DEFAULT_TABLE, help="the HUD's generated weapon table")
+    parser.add_argument("--table", type=Path, default=gen_weapon_speeds.OUTPUT,
+                        help="the HUD's generated weapon table")
     parser.add_argument("--json", type=Path, help="write the measured speeds here")
     parser.add_argument("--jobs", type=int, help="files read in parallel")
     args = parser.parse_args(argv)
 
     groups = measure(args.reference, args.jobs)
-    table = load_table(args.table) if args.table else {}
+    table = cr.load_weapon_recovery(args.table) if args.table else {}
 
     disagree = 0
     print(f"{'def':>4} {'class':<22} {'mode':>4} {'scope':>5} {'measured':>9} {'table':>7} {'ratio':>6}  "
           f"{'at max':>7} {'of':>8} {'above':>6}  {'crouch':>7} {'walk':>7}")
     for g in groups:
-        entry = table.get(g["weapon_def"])
-        expected = table_speed(entry, g["weapon_mode"], g["scoped"]) if entry else None
+        weapon = table.get(g["weapon_def"])
+        expected = table_speed(weapon, g["weapon_def"], g["weapon_mode"], g["scoped"]) if weapon else None
         g["table_speed"] = expected
         if g["max_speed"] is None or expected is None:
             g["agrees"] = None

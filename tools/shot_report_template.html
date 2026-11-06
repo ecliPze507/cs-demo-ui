@@ -282,12 +282,7 @@ input[type=number] { width: 72px; }
 <script>
 (() => {
   const DATA = JSON.parse(document.getElementById("data").textContent);
-  const STATES = [
-    ["accurate", "Under the line"], ["recovering", "Under, still recovering"], ["at_limit", "At the limit"],
-    ["borderline", "Borderline"],
-    ["to_walk", "Over, up to walking speed"],
-    ["fast", "Over, faster"], ["full", "Over, full speed"], ["in_air", "In the air"],
-  ];
+  const STATES = DATA.states;  // [[state, label]], from shot_report.py
   const STATE_LABEL = Object.fromEntries(STATES);
   const SVGNS = "http://www.w3.org/2000/svg";
   let filter = DATA.filters[0].key;

@@ -842,14 +842,6 @@ class TallyAndRoundTest(unittest.TestCase):
         self.assertEqual(tallies["first shots"].ok, 0)
 
 
-FB_COLUMNS = ["item_def", "fb_mode", "inaccuracy", "spread", "recoil_index", "has_extra", "inaccuracy_move",
-              "inaccuracy_air", "aim_punch_pitch", "aim_punch_yaw", "penalty_before", "penalty_after",
-              "on_ground_before", "on_ground_after", "ducking_before", "ducking_after", "scoped_before",
-              "weapon_mode_before", "recoil_index_before", "scoped_after", "weapon_mode_after",
-              "punch_before_pitch", "punch_before_yaw",
-              "punch_before_roll", "punch_base_tick_before", "punch_after_pitch", "punch_after_yaw",
-              "punch_after_roll", "punch_base_tick_after", "predictable_base_tick_after", "predictable_interp_after",
-              "died", "pawn", "deaths"]
 AK = 7
 AK_BASE = compare_reference.float32(0.00641)  # m_flInaccuracyStand
 AK_FIRE = compare_reference.float32(0.0078)   # m_flInaccuracyFire
@@ -1239,9 +1231,6 @@ class GameRulesTest(unittest.TestCase):
 class GameRuleChecksTest(unittest.TestCase):
     """The checks of a log that judges shots by the game's record (shot_source, shot_cause, ...), end to end."""
 
-    HEADER = ["demo_tick", "paused", "timescale", "skipping", "steamid", "alive", "speed", "speed_source",
-              "weapon_def", "is_scoped", "threshold", "shows_threshold", "above_threshold", "buttons",
-              "buttons_valid", "on_ground", "shots", "shot_verdict"]
     NEW = ["shot_cause", "shot_cause_ms", "shot_punch_deg", "shot_punched", "shot_source"]
     # Standing still with an AK-47 from 900 to 1500, jumping 1200-1209. Shots: 1100 (accurate), 1215 (a landing 5
     # ticks before: RECOVERING), 1300 (accurate, a hit punch 2 ticks before), 1400 (accurate).
@@ -1260,7 +1249,7 @@ class GameRuleChecksTest(unittest.TestCase):
                             int(1200 <= t < 1210)])
         self.punch = compare_reference.hit_punch_offset((-4.0, 0.0, 0.0), 1298.0, 1300.25)
         with open(self.shots, "w", newline="", encoding="utf-8") as handle:
-            w = csv.DictWriter(handle, ["tick", "steamid", "source", "weapon", "dry"] + FB_COLUMNS)
+            w = csv.DictWriter(handle, list(fb_row(0)))
             w.writeheader()
             for t in self.SHOTS:
                 w.writerow({"tick": t, "steamid": STEAMID, "source": "game_event", "weapon": "weapon_ak47", "dry": 0})
@@ -1273,7 +1262,7 @@ class GameRuleChecksTest(unittest.TestCase):
         shots = self.SHOTS if shots is None else shots
         with open(self.game, "w", newline="", encoding="utf-8") as handle:
             w = csv.writer(handle)
-            w.writerow(self.HEADER + (self.NEW if new_columns else []))
+            w.writerow(GAME_HEADER + (self.NEW if new_columns else []))
             for t in range(1000, 1480):
                 verdict, cause, ms = shots.get(t, ("", "", ""))
                 punch = (f"{self.punch:.2f}", "1") if t == 1300 else ("0.00", "0")
@@ -1323,6 +1312,15 @@ class GameRuleChecksTest(unittest.TestCase):
         self.write_game({**self.SHOTS, 1215: ("recovering", "landing", "110")})
         self.assertIn("FAIL", self.line(self.run_compare()[1], "shot cause"))
 
+    def test_a_row_cut_off_is_left_out_and_said(self):
+        self.write_game()
+        code, whole = self.run_compare()
+        with open(self.game, "a", encoding="utf-8") as handle:
+            handle.write(f"1480,0,1.000,0,{STEAMID}")
+        code, output = self.run_compare()
+        self.assertIn("1 row of the logs not read", output)
+        self.assertEqual([line for line in output.splitlines() if "not read" not in line], whole.splitlines())
+
     def test_an_old_log_keeps_the_speed_rule_and_skips_the_new_checks(self):
         # Before the record, the HUD called the landing shot accurate by its speed: right for that log.
         self.write_game({t: ("accurate", "", "") for t in self.SHOTS}, new_columns=False)
@@ -1338,25 +1336,24 @@ class GameRuleChecksTest(unittest.TestCase):
             reference, compare_reference.load_fire_bullets(self.shots, {STEAMID}), {("7", "0", False): THRESHOLD})
 
     def test_the_tally_reads_its_source_and_cause(self):
-        for source_column in ("verdict_source", "source"):  # the HUD's name, or a second "source"
-            path = self.folder / "tally.csv"
-            with open(path, "w", newline="", encoding="utf-8") as handle:
-                w = csv.writer(handle)
-                w.writerow(["demo_tick", "steamid", "round", "shots", "speed", "threshold", "on_ground", "verdict",
-                            "source", "record", "last_shot_time", "sim_time", "tick_read", source_column, "cause"])
-                w.writerow([1215, STEAMID, 1, 1, "1.000", "73.1", 1, "recovering", "watched", "added", "", "", 1,
-                            "fb", "landing"])
-            rows = compare_reference.load_tally_shots(path)
-            self.assertEqual((rows[0]["source"], rows[0]["shot_source"], rows[0]["cause"]),
-                             ("watched", "fb", "landing"))
-            reference, rules = self.rules()
-            tallies = {name: compare_reference.Tally() for name in compare_reference.CHECKS}
-            mismatches, unmeasured = defaultdict(list), {"shots": 0}
-            compare_reference.compare_tally_shots(rows, [(1000, 1480)], reference, {STEAMID: [1215]}, 0,
-                                                  {("7", "0", False): THRESHOLD}, tallies, mismatches, unmeasured,
-                                                  rules)
-            for name in ("tally verdict", "tally source", "tally cause"):
-                self.assertEqual((tallies[name].total, tallies[name].ok), (1, 1), (name, mismatches))
+        path = self.folder / "tally.csv"
+        with open(path, "w", newline="", encoding="utf-8") as handle:
+            w = csv.writer(handle)
+            w.writerow(["demo_tick", "steamid", "round", "shots", "speed", "threshold", "on_ground", "verdict",
+                        "source", "record", "last_shot_time", "sim_time", "tick_read", "verdict_source", "cause"])
+            w.writerow([1215, STEAMID, 1, 1, "1.000", "73.1", 1, "recovering", "watched", "added", "", "", 1,
+                        "fb", "landing"])
+            handle.write("1300," + STEAMID + ",1,1")  # cut off when the game closed
+        rows, left_out = compare_reference.load_tally_shots(path)
+        self.assertEqual(left_out, 1)
+        self.assertEqual((rows[0]["source"], rows[0]["shot_source"], rows[0]["cause"]), ("watched", "fb", "landing"))
+        reference, rules = self.rules()
+        tallies = {name: compare_reference.Tally() for name in compare_reference.CHECKS}
+        mismatches, unmeasured = defaultdict(list), {"shots": 0}
+        compare_reference.compare_tally_shots(rows, [(1000, 1480)], reference, {STEAMID: [1215]}, 0,
+                                              {("7", "0", False): THRESHOLD}, tallies, mismatches, unmeasured, rules)
+        for name in ("tally verdict", "tally source", "tally cause"):
+            self.assertEqual((tallies[name].total, tallies[name].ok), (1, 1), (name, mismatches))
 
     def test_a_recovering_shot_row_names_rule_fs_cause(self):
         reference, rules = self.rules()
