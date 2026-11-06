@@ -11,8 +11,8 @@ const (
 	// and 33). Within this of the threshold either way, the demo can't show which side the game's speed was on, and
 	// the side decides: the shot is at the limit. Crouch-walking at full speed is right there.
 	thresholdSlack = 0.05
-	// Shift-walking speed as a fraction of the max speed (CS:GO's value; the report's walk_ratio diagnostic checks it
-	// against each demo). Only a band edge in the report.
+	// Shift-walking speed as a fraction of the max speed (CS:GO's value; meta.json's walk_speed_peak_percent
+	// checks it against each demo). Only a band edge in the report.
 	walkSpeedFraction = 0.52
 	// Movement inaccuracy reaches its maximum here (CS:GO's weapon_csbase.cpp, as the HUD's amber gradient).
 	fullInaccuracyFraction = 0.95

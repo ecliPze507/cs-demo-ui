@@ -1,5 +1,5 @@
-# Pinned versions, one home each, read by tools/common.psm1 (Get-Pin) and tools/third_party.py. Each at least 3 days
-# old when adopted (UPSTREAM.md, "Release age"). clang-format's pin is tools/requirements-format.txt, which pip reads.
+# Pinned versions, one home each, read by tools/common.psm1 (Get-Pin) and tools/pins.py. Each at least 3 days old
+# when adopted (UPSTREAM.md, "Release age"). clang-format's pin is tools/requirements-format.txt, which pip reads.
 
 # The Go toolchain every Go build and check runs on (GOTOOLCHAIN); hud-history.exe must be built with it.
 go_toolchain = go1.27.3

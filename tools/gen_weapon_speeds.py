@@ -192,8 +192,9 @@ def weapon_rows(vdata_text: str, items_game_text: str) -> list:
 
 
 def source_lines(commit: str) -> list:
-    """Both tables' lines naming the source. Only these change with the commit (the nightly workflow leaves them out
-    when it compares)."""
+    """Both tables' lines naming the source. The first has the commit in it, as does the kHudWeaponDataSource /
+    weaponDataSource line (data_source); the nightly workflow (weapons.yml) compares the header without the lines
+    that name GameTracking-CS2."""
     return [
         f"// Source: SteamDatabase/GameTracking-CS2 @ {commit}",
         "//   game/csgo/pak01_dir/scripts/weapons.vdata (m_flMaxSpeed, m_WeaponType, m_flRecoveryTime*,",

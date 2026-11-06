@@ -20,21 +20,14 @@ import sys
 import uuid
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pins import pin  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 NOTICES = ROOT / "THIRD-PARTY-NOTICES.md"
 DEPS = "plugin/cs2-server-plugin/deps"
 HISTORY = ROOT / "tools" / "history"
 GO_LICENCES = "tools/history/licences"
-
-
-def pin(name: str) -> str:
-    """A value from tools/pins.txt ("name = value" lines)."""
-    for line in (ROOT / "tools" / "pins.txt").read_text(encoding="utf-8").splitlines():
-        key, equals, value = line.partition("=")
-        if equals and not key.lstrip().startswith("#") and key.strip() == name:
-            return value.strip()
-    raise KeyError(f"no pin {name!r} in tools/pins.txt")
-
 
 UPSTREAM_COMMIT = pin("upstream_commit")
 GO_TOOLCHAIN = pin("go_toolchain")
