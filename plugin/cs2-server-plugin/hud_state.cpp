@@ -1939,6 +1939,7 @@ static int updateFrames = 0;
 static std::chrono::steady_clock::time_point updateWindowStart = std::chrono::steady_clock::now();
 
 void HudOnFrameStart() {
+    HudMirrorPanelPositions();
     auto start = std::chrono::steady_clock::now();
     UpdateHud();
     auto end = std::chrono::steady_clock::now();

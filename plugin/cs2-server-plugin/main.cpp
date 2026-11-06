@@ -351,11 +351,10 @@ static void HookFrameStageNotify() {
     originalFrameStageNotify = (FrameStageNotifyFn)vtable[frameStageNotifyVtableIndex];
 #ifdef HUD_MINIMAL
     // cs-demo-ui: the wrapper from hud_frame_hook.cpp checks the slot, then runs NewFrameStageNotify and the HUD.
-    void* hook = HudFrameHook(vtable, frameStageNotifyVtableIndex);
+    if (!PatchVTableEntry(vtable, frameStageNotifyVtableIndex, HudFrameHook(vtable, frameStageNotifyVtableIndex))) {
 #else
-    void* hook = (void*)&NewFrameStageNotify;
+    if (!PatchVTableEntry(vtable, frameStageNotifyVtableIndex, (void*)&NewFrameStageNotify)) {
 #endif
-    if (!PatchVTableEntry(vtable, frameStageNotifyVtableIndex, hook)) {
         PluginError("Hooking FrameStageNotify failed.");
     }
     Log("Hooked FrameStageNotify");

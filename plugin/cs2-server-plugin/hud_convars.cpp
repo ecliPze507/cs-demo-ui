@@ -56,51 +56,72 @@ static CConVar<int32> hud_steps(kHudStepsSetting, FCVAR_RELEASE,
 // HudMirrorPanelPositions writing a convar: the panel's own place, not a new one.
 static bool isMirroring = false;
 
-// The default -1 -1 means docked. CS2 calls back with the default when it registers the convar, so the default can't be
-// a real place: the panel would leave the main one before the settings are even read.
-static void OnHudKeysPosChanged(CConVar<Vector2D>* convar, CSplitScreenSlot slot, const Vector2D* newValue,
-                                const Vector2D* oldValue) {
+// The keys and buttons panels' places. The default -1 -1 means docked. CS2 calls back with the default when it
+// registers the convar, so the default can't be a real place: the panel would leave the main one before the settings
+// are even read.
+struct PanelPlace {
+    CachedConVar convar;
+    const char* panel;   // in the log: "HUD keys panel ..."
+    const char* docked;  // "docked under the main panel"
+    void (*set)(float fractionX, float fractionY);
+    bool (*get)(float* fractionX, float* fractionY);
+    // The buttons panel docks again when dropped back on the main panel: then the convar goes back to -1 -1. Docked,
+    // the keys panel's convar keeps its value.
+    bool mirrorsDock;
+    const char* help;
+};
+
+static PanelPlace places[] = {
+    {{kHudKeysPositionSetting},
+     "keys",
+     "under",
+     HudSetKeysPanelPosition,
+     HudGetKeysPanelPosition,
+     false,
+     "Position of the HUD keys panel as fractions of the screen size, \"x y\" from 0 0 (top left) to 1 1 (bottom "
+     "right). -1 -1 (the default): docked under the main panel, following it."},
+    {{kHudButtonsPositionSetting},
+     "buttons",
+     "on",
+     HudSetButtonsPanelPosition,
+     HudGetButtonsPanelPosition,
+     true,
+     "Position of the HUD buttons panel (replay 2 s, the steps) as fractions of the screen size, \"x y\" from 0 0 "
+     "(top left) to 1 1 (bottom right). -1 -1 (the default): on top of the main panel, following it."},
+};
+constexpr int kPlaceCount = (int)(sizeof(places) / sizeof(places[0]));
+
+static void OnPlaceChanged(CConVar<Vector2D>* convar, CSplitScreenSlot slot, const Vector2D* newValue,
+                           const Vector2D* oldValue);
+
+template <size_t... I>
+static std::array<CConVar<Vector2D>, sizeof...(I)> MakePlaceConvars(std::index_sequence<I...>) {
+    return {{{places[I].convar.name, FCVAR_RELEASE, places[I].help, Vector2D(-1.f, -1.f), true, Vector2D(-1.f, -1.f),
+              true, Vector2D(1.f, 1.f), OnPlaceChanged}...}};
+}
+
+static std::array<CConVar<Vector2D>, kPlaceCount> placeConvars =
+    MakePlaceConvars(std::make_index_sequence<kPlaceCount>());
+
+static void OnPlaceChanged(CConVar<Vector2D>* convar, CSplitScreenSlot slot, const Vector2D* newValue,
+                           const Vector2D* oldValue) {
     // The panel writing its own position back while it's dragged.
     if (isMirroring) {
         return;
     }
 
-    HudSetKeysPanelPosition(newValue->x, newValue->y);
-    if (newValue->x < 0.f || newValue->y < 0.f) {
-        Log("HUD keys panel docked under the main panel");
-    } else {
-        Log("HUD keys panel moved to %.3f %.3f", newValue->x, newValue->y);
+    for (int i = 0; i < kPlaceCount; i++) {
+        if (convar != &placeConvars[(size_t)i]) {
+            continue;
+        }
+        places[i].set(newValue->x, newValue->y);
+        if (newValue->x < 0.f || newValue->y < 0.f) {
+            Log("HUD %s panel docked %s the main panel", places[i].panel, places[i].docked);
+        } else {
+            Log("HUD %s panel moved to %.3f %.3f", places[i].panel, newValue->x, newValue->y);
+        }
     }
 }
-
-static CConVar<Vector2D> hud_keys_pos(
-    kHudKeysPositionSetting, FCVAR_RELEASE,
-    "Position of the HUD keys panel as fractions of the screen size, \"x y\" from 0 0 "
-    "(top left) to 1 1 (bottom right). -1 -1 (the default): docked under the main "
-    "panel, following it.",
-    Vector2D(-1.f, -1.f), true, Vector2D(-1.f, -1.f), true, Vector2D(1.f, 1.f), OnHudKeysPosChanged);
-
-// As hud_keys_pos: -1 -1 is docked.
-static void OnHudButtonsPosChanged(CConVar<Vector2D>* convar, CSplitScreenSlot slot, const Vector2D* newValue,
-                                   const Vector2D* oldValue) {
-    if (isMirroring) {
-        return;
-    }
-
-    HudSetButtonsPanelPosition(newValue->x, newValue->y);
-    if (newValue->x < 0.f || newValue->y < 0.f) {
-        Log("HUD buttons panel docked on the main panel");
-    } else {
-        Log("HUD buttons panel moved to %.3f %.3f", newValue->x, newValue->y);
-    }
-}
-
-static CConVar<Vector2D> hud_buttons_pos(
-    kHudButtonsPositionSetting, FCVAR_RELEASE,
-    "Position of the HUD buttons panel (replay 2 s, the steps) as fractions of the "
-    "screen size, \"x y\" from 0 0 (top left) to 1 1 (bottom right). -1 -1 (the "
-    "default): on top of the main panel, following it.",
-    Vector2D(-1.f, -1.f), true, Vector2D(-1.f, -1.f), true, Vector2D(1.f, 1.f), OnHudButtonsPosChanged);
 
 // As overlay_positions.cpp's MirrorPosition: a panel kept on screen ends up a rounding error away from the value asked
 // for, which must not be written back forever.
@@ -118,19 +139,13 @@ static void MirrorPosition(CachedConVar& convar, float x, float y) {
 }
 
 void HudMirrorPanelPositions() {
-    static CachedConVar keysPosition = {kHudKeysPositionSetting};
-    static CachedConVar buttonsPosition = {kHudButtonsPositionSetting};
-    float x = 0.f;
-    float y = 0.f;
-    // Only once it has a place of its own: docked, the convar keeps its default.
-    if (HudGetKeysPanelPosition(&x, &y)) {
-        MirrorPosition(keysPosition, x, y);
+    for (PanelPlace& place : places) {
+        float x = -1.f;
+        float y = -1.f;
+        if (place.get(&x, &y) || place.mirrorsDock) {
+            MirrorPosition(place.convar, x, y);
+        }
     }
-    // The buttons panel docks again when dropped back on the main panel: then the convar goes back to -1 -1.
-    if (!HudGetButtonsPanelPosition(&x, &y)) {
-        x = y = -1.f;
-    }
-    MirrorPosition(buttonsPosition, x, y);
 }
 
 static bool isPanelHiddenInSettings = false;
@@ -143,13 +158,12 @@ void HudWriteSettings(nlohmann::json* settings) {
     s[kHudGraphSecondsSetting] = HudGraphSeconds();
     s[kHudStepsSetting] = (int)HudGetStepMode();
     // A docked panel isn't written: without its key, it stays docked.
-    float x = 0.f;
-    float y = 0.f;
-    if (HudGetKeysPanelPosition(&x, &y)) {
-        s[kHudKeysPositionSetting] = {x, y};
-    }
-    if (HudGetButtonsPanelPosition(&x, &y)) {
-        s[kHudButtonsPositionSetting] = {x, y};
+    for (const PanelPlace& place : places) {
+        float x = 0.f;
+        float y = 0.f;
+        if (place.get(&x, &y)) {
+            s[place.convar.name] = {x, y};
+        }
     }
 }
 
@@ -185,18 +199,12 @@ void HudReadSettings(const nlohmann::json& settings) {
         WriteConVarInt(convar, steps->get<int32_t>());
     }
 
-    float x = 0.f;
-    float y = 0.f;
-    // Placed even when the saved place is the convar's value already, which wouldn't call back.
-    if (ReadPosition(settings, kHudKeysPositionSetting, &x, &y)) {
-        CachedConVar convar = {kHudKeysPositionSetting};
-        WriteConVarVector2D(convar, x, y);
-        HudSetKeysPanelPosition(x, y);
-    }
-    if (ReadPosition(settings, kHudButtonsPositionSetting, &x, &y)) {
-        CachedConVar convar = {kHudButtonsPositionSetting};
-        WriteConVarVector2D(convar, x, y);
-        HudSetButtonsPanelPosition(x, y);
+    for (PanelPlace& place : places) {
+        float x = 0.f;
+        float y = 0.f;
+        if (ReadPosition(settings, place.convar.name, &x, &y)) {
+            WriteConVarVector2D(place.convar, x, y);
+        }
     }
 }
 
