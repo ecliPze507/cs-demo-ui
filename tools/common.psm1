@@ -270,13 +270,19 @@ function Sync-SteamCfg([ValidateSet('backup', 'restore', 'check')] [string]$Mode
     }
 }
 
+# Whether a Steam cfg store holds a backup: any file in it.
+function Test-SteamCfgBackup([string]$Store) {
+    [bool](Get-ChildItem $Store -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1)
+}
+
 # Sync-SteamCfg, printed as tools\ingame\steamcfg.ps1 prints it. True when the copies are identical. As testbench's
 # store: a backup refuses a store that holds one, and a restore that worked deletes it, so a rerun can't overwrite a
-# backup that wasn't put back.
-function Invoke-SteamCfg([ValidateSet('backup', 'restore', 'check')] [string]$Mode, [string]$Store) {
-    if ($Mode -eq 'backup' -and (Get-ChildItem $Store -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1)) {
-        throw "$Store holds a Steam cfg backup from an earlier run. If that run didn't put it back, restore it: " +
-            "tools\ingame\steamcfg.ps1 -Mode restore -Store $Store. Otherwise delete it."
+# backup that wasn't put back. -Retry: the command a failed restore names.
+function Invoke-SteamCfg([ValidateSet('backup', 'restore', 'check')] [string]$Mode, [string]$Store, [string]$Retry = '') {
+    if (-not $Retry) { $Retry = "tools\ingame\steamcfg.ps1 -Mode restore -Store $Store" }
+    if ($Mode -eq 'backup' -and (Test-SteamCfgBackup $Store)) {
+        throw "$Store holds a Steam cfg backup. A run whose restore failed leaves one (it said STEAM CFG NOT " +
+            "RESTORED): then put it back with $Retry. Runs before 6 Nov 2026 left one after every restore: then delete it."
     }
     try {
         $results = @(Sync-SteamCfg $Mode $Store)
@@ -291,11 +297,20 @@ function Invoke-SteamCfg([ValidateSet('backup', 'restore', 'check')] [string]$Mo
     }
     $lines | Out-Host
     $identical = $results.Count -gt 0 -and -not ($results | Where-Object { -not $_.Identical })
-    if ($Mode -eq 'restore' -and $identical) {
-        foreach ($r in $results) { Remove-Item (Join-Path $Store $r.Account) -Recurse -Force -Confirm:$false }
-        if (-not (Get-ChildItem $Store -Force)) { Remove-Item $Store -Force -Confirm:$false }
+    # The deletes only print what they can't remove: the restore's result stands.
+    if ($Mode -eq 'backup' -and -not $identical) {
+        # The store held no file before: its account folders hold this failed copy only.
+        Get-ChildItem $Store -Directory -ErrorAction SilentlyContinue | Where-Object { $_.Name -match '^\d+$' } |
+            Remove-Item -Recurse -Force -Confirm:$false -ErrorAction Continue
+    } elseif ($Mode -eq 'restore' -and $identical) {
+        foreach ($r in $results) {
+            Remove-Item (Join-Path $Store $r.Account) -Recurse -Force -Confirm:$false -ErrorAction Continue
+        }
+        if (-not (Get-ChildItem $Store -Force -ErrorAction SilentlyContinue)) {
+            Remove-Item $Store -Force -Confirm:$false -ErrorAction Continue
+        }
     } elseif ($Mode -eq 'restore') {
-        "STEAM CFG NOT RESTORED: run tools\ingame\steamcfg.ps1 -Mode restore -Store $Store" | Out-Host
+        "STEAM CFG NOT RESTORED: run $Retry" | Out-Host
     }
     $identical
 }

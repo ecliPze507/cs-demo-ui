@@ -48,6 +48,10 @@ $state = if (Test-Path $statePath) { Get-Content $statePath -Raw | ConvertFrom-J
 if ($Mode -eq 'start') {
     if (-not $Demo) { throw '-Demo is needed to start' }
     Assert-NoCs2
+    # The game would run with nothing to put back.
+    if ($state -and -not (Test-SteamCfgBackup $cfgStore)) {
+        throw "the session in $RunDir has no Steam cfg backup left: finish it with -Mode restore, then start again"
+    }
     if (-not $state) {
         if (-not (Invoke-SteamCfg backup $cfgStore)) { throw 'Steam cfg backup failed' }
         $hadSettings = Test-Path $copy.Settings
@@ -120,8 +124,19 @@ if ($state.HadSettings) {
     Remove-Item $copy.Settings -Confirm:$false
     'settings: removed (there were none before)'
 }
-$restored = Invoke-SteamCfg restore $cfgStore
-if ($state.StartedSteam) { Stop-Steam }
+# Put back by hand (steamcfg.ps1), the backup is gone.
+if (Test-SteamCfgBackup $cfgStore) {
+    $restored = Invoke-SteamCfg restore $cfgStore "tools\ingame\session.ps1 -Mode restore -RunDir $RunDir"
+} else {
+    "Steam cfg: no backup left in $cfgStore, put back already"
+    $restored = $true
+}
+# Once: a retried restore mustn't close a Steam started since.
+if ($state.StartedSteam) {
+    Stop-Steam
+    $state.StartedSteam = $false
+    Save-State $state
+}
 $gameinfoSame = Test-Gameinfo $copy
 # Kept while the backup is, so -Mode restore can be run again.
 if ($restored) { Remove-Item $statePath -Confirm:$false }

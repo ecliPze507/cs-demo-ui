@@ -109,14 +109,19 @@ function Obs([string]$type, $data = $null, [switch]$NoThrow) {
 }
 
 if (Get-Process obs64 -ErrorAction SilentlyContinue) { throw 'OBS is already running; close it first' }
-# A restore that worked deletes the backup, so one left here wasn't put back.
+# A restore that worked deletes the backup.
 if (Test-Path $backup) {
-    throw "$backup holds an OBS config backup from an earlier run. If that run didn't put it back, restore it: " +
-        "robocopy `"$backup`" `"$cfg`" /MIR. Otherwise delete it."
+    throw "$backup holds an OBS config backup. A run whose restore failed leaves one (it said obs config restored: " +
+        "False): then put it back with robocopy `"$backup`" `"$cfg`" /MIR. Runs before 6 Nov 2026 left one after every " +
+        "restore: then delete it."
 }
 robocopy $cfg $backup /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS | Out-Null
 # 8 and up: robocopy failed. The restore mirrors the backup over the config, so it must be whole.
-if ($LASTEXITCODE -ge 8) { throw "backing up the OBS config failed: robocopy exited with $LASTEXITCODE" }
+if ($LASTEXITCODE -ge 8) {
+    $code = $LASTEXITCODE
+    Remove-Item $backup -Recurse -Force -Confirm:$false -ErrorAction Continue
+    throw "backing up the OBS config failed: robocopy exited with $code"
+}
 try {
     $wsCfgPath = Join-Path $cfg 'plugin_config\obs-websocket\config.json'
     $wsCfg = Get-Content $wsCfgPath -Raw | ConvertFrom-Json
@@ -201,16 +206,19 @@ FPSCommon=60
     $obs = @(Get-Process obs64 -ErrorAction SilentlyContinue)
     foreach ($p in $obs) { "OBS windows: $([T8.W]::Windows([uint32]$p.Id) -join ' | ')" }
     if (Stop-Gracefully $obs 30) { 'OBS killed after 30 s' }
-    # OBS's config first: the game's clean-up and log moves can throw.
+    # OBS's config, then the game's, before anything that can throw. OBS's new log first: the restore mirrors it away.
     $newLog = Get-ChildItem (Join-Path $cfg 'logs') -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
-    if ($newLog -and -not (Test-Path (Join-Path $backup "logs\$($newLog.Name)"))) { Copy-Item $newLog.FullName (Join-Path $OutDir 'obs.log') }
+    if ($newLog -and -not (Test-Path (Join-Path $backup "logs\$($newLog.Name)"))) {
+        Copy-Item $newLog.FullName (Join-Path $OutDir 'obs.log') -ErrorAction Continue
+    }
     robocopy $backup $cfg /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS | Out-Null
     $configRestored = $LASTEXITCODE -lt 8 -and -not (Compare-Object @(Get-FolderHashes $backup) @(Get-FolderHashes $cfg))
     "obs config restored: $configRestored"
-    if ($configRestored) { Remove-Item $backup -Recurse -Force -Confirm:$false } else { "OBS config backup kept: $backup" }
-    $events | Export-Csv (Join-Path $OutDir 'events.csv') -NoTypeInformation
     & powershell -NoProfile -ExecutionPolicy Bypass -File $testbench -GameRoot $copy.Root -CleanupOnly
     $gameCleaned = $LASTEXITCODE -eq 0
+    if ($configRestored) { Remove-Item $backup -Recurse -Force -Confirm:$false -ErrorAction Continue }
+    else { "OBS config backup kept: $backup" }
+    $events | Export-Csv (Join-Path $OutDir 'events.csv') -NoTypeInformation
     Move-HudLogs $copy -Folder $OutDir
 }
 if (-not ($gameCleaned -and $configRestored)) { exit 1 }
