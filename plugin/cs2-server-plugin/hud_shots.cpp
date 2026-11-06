@@ -4,8 +4,8 @@
 #include <cmath>
 #include <cstdio>
 
-#include "hud_weapon.h"
 #include "hud_ticks.h"
+#include "hud_weapon.h"
 
 int HudShotDetector::Update(int demoTick, int pawnIndex, uint32_t weapon, int clip, bool hasLastShotTime,
                             float lastShotTime) {

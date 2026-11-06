@@ -15,10 +15,10 @@
 #include <vector>
 
 #include "hud_fire_bullets.h"
-#include "hud_live_shot.h"
 #include "hud_game_shot.h"
 #include "hud_history_file.h"
 #include "hud_history_store.h"
+#include "hud_live_shot.h"
 #include "hud_recovery.h"
 #include "hud_shot_index.h"
 #include "hud_shots.h"

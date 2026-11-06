@@ -62,6 +62,7 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_velocity.cpp" />
     <ClCompile Include="hud_weapon.cpp" />
     <ClCompile Include="hud_state.cpp" />
+    <ClCompile Include="hud_game_read.cpp" />
     <ClCompile Include="hud_dev.cpp" />
     <ClCompile Include="hud_csv.cpp" />
     <!-- HUD panel (M3), drawn in the buttons overlay's window. -->
