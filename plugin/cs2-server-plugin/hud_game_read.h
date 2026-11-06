@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <cstring>
+#include <string>
 
 #include "entity2/entityidentity.h"
 #include "hud_fields.h"
@@ -39,6 +40,11 @@ const HudFieldStatus& HudReadFieldStatus();
 
 // The pawn of a player controller: its own, else the observer pawn.
 CEntityIdentity* HudFindPawn(uint8_t* entitySystem, const CEntityIdentity* controller);
+
+// An engine message (CNetMessage::AsProto) as its protobuf bytes, through the object's own virtuals: the plugin has no
+// generated class for FireBullets (hud_fire_bullets.h reads the wire format itself). False when there's none.
+bool HudEngineMessageBytes(const void* engineMessage, std::string* bytes);
+
 bool HudReadActiveWeaponHandle(const uint8_t* pawn, CEntityHandle* handle);
 // m_bIsScoped: 1, 0, -1 unknown.
 int HudReadIsScoped(const uint8_t* pawn);

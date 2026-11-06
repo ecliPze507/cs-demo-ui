@@ -82,14 +82,8 @@ static bool NewUnserializeMessageInternal(void* thisptr, bf_read& buf, CNetMessa
 
     INetworkMessageInternal* netMessage = msg->GetNetMessage();
 #ifdef HUD_MINIMAL
-    // The engine's object as protobuf bytes, through its own virtuals: the plugin has no generated class for it
-    // (hud_fire_bullets.h reads the wire format itself).
     if (fireBulletsNetMessage != NULL && netMessage == fireBulletsNetMessage) {
-        const google::protobuf::MessageLite* engineMessage = (const google::protobuf::MessageLite*)msg->AsProto();
-        std::string bytes;
-        if (engineMessage != NULL && engineMessage->SerializePartialToString(&bytes)) {
-            HudOnFireBulletsMessage((const uint8_t*)bytes.data(), bytes.size());
-        }
+        HudOnFireBulletsMessage(msg->AsProto());
         return result;
     }
 #endif

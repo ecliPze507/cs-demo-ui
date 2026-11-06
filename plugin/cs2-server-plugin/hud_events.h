@@ -12,6 +12,6 @@ void HudOnFrameStart();
 // as the demo sent them, before TrueView's prediction can change them (HudCaptureSpectated, hud_game_read.h).
 void HudOnNetworkUpdate();
 
-// Game thread, where the engine unserializes a demo's messages (net_messages.cpp): a CMsgTEFireBullets, as its protobuf
-// bytes (hud_fire_bullets.h), kept for joining to the shot it records.
-void HudOnFireBulletsMessage(const uint8_t* bytes, size_t size);
+// Game thread, where the engine unserializes a demo's messages (net_messages.cpp): a CMsgTEFireBullets, the engine's
+// protobuf object (CNetMessage::AsProto), kept for joining to the shot it records.
+void HudOnFireBulletsMessage(const void* engineMessage);

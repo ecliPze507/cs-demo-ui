@@ -187,11 +187,15 @@ static int recordOnlyShots = 0;
 static int recordOnlyDying = 0;
 static int loggedRecordOnly = 0;
 
-void HudOnFireBulletsMessage(const uint8_t* bytes, size_t size) {
+void HudOnFireBulletsMessage(const void* engineMessage) {
+    std::string bytes;
+    if (!HudEngineMessageBytes(engineMessage, &bytes)) {
+        return;
+    }
     HudFireBullets record;
-    if (!HudDecodeFireBullets(bytes, size, &record)) {
+    if (!HudDecodeFireBullets((const uint8_t*)bytes.data(), bytes.size(), &record)) {
         if (fireBulletsUnreadable++ == 0) {
-            Log("HUD: a FireBullets record didn't decode (%zu bytes)", size);
+            Log("HUD: a FireBullets record didn't decode (%zu bytes)", bytes.size());
         }
         return;
     }

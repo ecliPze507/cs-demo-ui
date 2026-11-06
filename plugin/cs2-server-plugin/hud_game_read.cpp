@@ -1,5 +1,7 @@
 #include "hud_game_read.h"
 
+#include <google/protobuf/message_lite.h>
+
 #include <cmath>
 
 #include "entity_system.h"
@@ -167,6 +169,11 @@ int HudReadIsScoped(const uint8_t* pawn) {
 static const char* HudReadDesignerName(const CEntityIdentity* identity) {
     const char* name = identity->GetClassname();
     return IsReadableMemory(name, 1) ? name : NULL;
+}
+
+bool HudEngineMessageBytes(const void* engineMessage, std::string* bytes) {
+    return engineMessage != nullptr &&
+           ((const google::protobuf::MessageLite*)engineMessage)->SerializePartialToString(bytes);
 }
 
 bool HudReadActiveWeaponHandle(const uint8_t* pawn, CEntityHandle* handle) {
