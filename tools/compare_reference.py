@@ -2183,6 +2183,10 @@ def check_lines(tallies, leads, spikes, scope, unmeasured=None):
         if unmeasured.get("shots without details"):
             lines.append(f"  {'shot details':<13} {'info':<7} {unmeasured['shots without details']} shots logged "
                          "several on a row without per-shot values, not in the source, cause and punch checks")
+        n = unmeasured.get("rows left out")
+        if n:
+            lines.append(f"  {'left out':<13} {'info':<7} {n} {'row' if n == 1 else 'rows'} of the logs not read: a "
+                         "wrong number of fields (cut off when the game closed)")
 
     failed |= bool(spikes)
     lines.append(f"  {'spikes':<13} {'PASS' if not spikes else 'FAIL':<7} {len(spikes)} ticks above "
@@ -2284,6 +2288,8 @@ def main(argv=None):
         if rounds is not None and shots is not None:
             compare_first_shots(rows, reference, shots, rounds, demo_offset, limits, result["tallies"],
                                 result["mismatches"], tally_shots.get(path), log_rules, weapons)
+        if left_out[path]:
+            result["unmeasured"]["rows left out"] = left_out[path]
         verdict, lines = check_lines(result["tallies"], [lead], result["spikes"], result["scope"],
                                      result["unmeasured"])
         print(f"{path}: {len(rows)} rows, {result['eligible']} eligible, server tick = demo tick {offset:+d} "
@@ -2326,7 +2332,7 @@ def main(argv=None):
             "unmeasured": dict(total_unmeasured),
             "totals": {name: {"share": t.share(), "strict": t.strict_share(), "total": t.total, "target": CHECKS[name]}
                        for name, t in totals.items()},
-        }, indent=2) + "\n", encoding="utf-8")
+        }, indent=2) + "\n", encoding="utf-8", newline="\n")
     return 0 if verdict == "PASS" else 1
 
 

@@ -1312,6 +1312,15 @@ class GameRuleChecksTest(unittest.TestCase):
         self.write_game({**self.SHOTS, 1215: ("recovering", "landing", "110")})
         self.assertIn("FAIL", self.line(self.run_compare()[1], "shot cause"))
 
+    def test_a_row_cut_off_is_left_out_and_said(self):
+        self.write_game()
+        code, whole = self.run_compare()
+        with open(self.game, "a", encoding="utf-8") as handle:
+            handle.write(f"1480,0,1.000,0,{STEAMID}")
+        code, output = self.run_compare()
+        self.assertIn("1 row of the logs not read", output)
+        self.assertEqual([line for line in output.splitlines() if "not read" not in line], whole.splitlines())
+
     def test_an_old_log_keeps_the_speed_rule_and_skips_the_new_checks(self):
         # Before the record, the HUD called the landing shot accurate by its speed: right for that log.
         self.write_game({t: ("accurate", "", "") for t in self.SHOTS}, new_columns=False)
