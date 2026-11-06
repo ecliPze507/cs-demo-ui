@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "hud_panel_frame.h"
 #include "hud_ticks.h"
 #include "hud_weapon.h"
 
@@ -280,4 +281,25 @@ float HudTickClock::Update(int tick, bool isPaused, float timeScale, double nowS
     float fraction = (float)(demoSecondsInTick_ / interval);
     fraction_ = !isSmoothing ? 1.f : fraction < 0.f ? 0.f : fraction > 1.f ? 1.f : fraction;
     return fraction_;
+}
+
+void HudShowReading(const HudPanelReading& reading, int* shownTick, HudPanelFrame* frame) {
+    if (reading.tick != *shownTick) {
+        bool isNextTick = *shownTick >= 0 && reading.tick == *shownTick + 1;
+        frame->previousSpeed = isNextTick ? frame->speed : reading.speed;
+        *shownTick = reading.tick;
+    }
+    frame->speed = reading.speed;
+    frame->isSpeedNetworked = reading.isSpeedNetworked;
+    frame->showsThreshold = reading.showsThreshold;
+    frame->maxSpeed = reading.maxSpeed;
+    frame->threshold = reading.threshold;
+    frame->isScoped = reading.isScoped;
+    snprintf(frame->weaponName, sizeof(frame->weaponName), "%s", HudWeaponDisplayName(reading.weaponClassName));
+    frame->hasInputData = reading.hasButtons;
+    frame->buttons = reading.buttons;
+    frame->isOnGround = reading.isOnGround;
+    frame->history.Push(reading.tick, reading.speed, HudBarFraction(reading.speed, reading.maxSpeed),
+                        reading.showsThreshold, reading.buttons, reading.hasButtons, reading.isOnGround,
+                        HudSpeedAccuracyFor(reading.speed, reading.threshold), reading.isHit);
 }

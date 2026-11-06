@@ -189,6 +189,7 @@ struct Publisher {
     HudShotTracker tracker;
     HudFirstShotTally tally;  // the spectated player's shots only: the log has no one else's
     int lastTick = -1;
+    int panelTick = -1;  // the tick shown last (HudShowReading)
     unsigned long long steamId = 0;
     int pawn = 0;
     HudTickClock tickClock;
@@ -202,10 +203,6 @@ struct Publisher {
             row.buttons = 0;
         }
         bool isSeek = lastTick >= 0 && (row.tick < lastTick || row.tick - lastTick > kHudMaxTickJump);
-        bool isNextTick = lastTick >= 0 && row.tick == lastTick + 1;
-        if (row.tick != lastTick) {
-            frame.previousSpeed = isNextTick ? frame.speed : row.speed;
-        }
         lastTick = row.tick;
         timescale = row.timescale;
         isPaused = row.isPaused;
@@ -243,22 +240,22 @@ struct Publisher {
             tracker.Clear();
             steamId = row.steamId;
             pawn = row.pawn;
-            frame.previousSpeed = row.speed;
+            panelTick = -1;
         }
 
-        frame.speed = row.speed;
-        frame.isSpeedNetworked = true;
-        frame.showsThreshold = row.showsThreshold;
-        frame.maxSpeed = row.maxSpeed;
-        frame.threshold = row.threshold;
-        frame.isScoped = row.isScoped;
-        snprintf(frame.weaponName, sizeof(frame.weaponName), "%s", HudWeaponDisplayName(row.weaponClass.c_str()));
-        frame.hasInputData = row.hasButtons;
-        frame.buttons = row.buttons;
-        frame.isOnGround = row.isOnGround;
-        float fraction = HudBarFraction(row.speed, row.maxSpeed);
-        frame.history.Push(row.tick, row.speed, fraction, frame.showsThreshold, row.buttons, row.hasButtons,
-                           row.isOnGround, HudSpeedAccuracyFor(row.speed, row.threshold), row.isHit);
+        HudPanelReading reading;
+        reading.tick = row.tick;
+        reading.speed = row.speed;
+        reading.showsThreshold = row.showsThreshold;
+        reading.maxSpeed = row.maxSpeed;
+        reading.threshold = row.threshold;
+        reading.isScoped = row.isScoped;
+        reading.weaponClassName = row.weaponClass.c_str();
+        reading.buttons = row.buttons;
+        reading.hasButtons = row.hasButtons;
+        reading.isOnGround = row.isOnGround;
+        reading.isHit = row.isHit;
+        HudShowReading(reading, &panelTick, &frame);
         tracker.Update(row.tick, row.speed, row.threshold, frame.showsThreshold, row.isOnGround, row.shots,
                        {frame.showsThreshold, row.threshold}, row.isHit, {}, hasPunch ? &punch : nullptr);
         frame.shots = tracker;
@@ -267,7 +264,7 @@ struct Publisher {
                          true);
         }
         frame.firstShots = tally.Count(row.steamId, row.tick, row.round, false);
-        frame.tickInterval = 1.f / 64.f;
+        frame.tickInterval = kHudDefaultTickInterval;
         HudPublishPanelFrame(frame);
     }
 
@@ -276,7 +273,7 @@ struct Publisher {
         if (lastTick < 0) {
             return;
         }
-        frame.tickFraction = tickClock.Update(lastTick, isPaused, timescale, now, 1.f / 64.f);
+        frame.tickFraction = tickClock.Update(lastTick, isPaused, timescale, now, kHudDefaultTickInterval);
         HudPublishPanelFrame(frame);
     }
 };

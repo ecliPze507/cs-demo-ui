@@ -4,7 +4,7 @@
 #include <string>
 
 #include "hud_history_file.h"
-#include "hud_panel.h"
+#include "hud_panel_frame.h"
 #include "hud_state.h"
 
 // The review buttons: stepping through the followed player's bad shots in the whole demo (hud_shot_index.h) or the

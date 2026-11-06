@@ -835,24 +835,6 @@ static void PublishPanel(int tick) {
         }
     }
 
-    // The speed of the tick before, for the slow-motion blend: from the next tick only, else nothing to blend from.
-    bool isNextTick = panelTick >= 0 && tick == panelTick + 1;
-    if (tick != panelTick) {
-        panelFrame.previousSpeed = isNextTick ? panelFrame.speed : snapshot.velocity.speed;
-        panelTick = tick;
-    }
-    panelFrame.speed = snapshot.velocity.speed;
-    panelFrame.isSpeedNetworked = snapshot.velocity.source == HudSpeedSource::Networked;
-    panelFrame.showsThreshold = snapshot.isWeaponKnown && snapshot.showsThreshold;
-    panelFrame.maxSpeed = snapshot.maxSpeed;
-    panelFrame.threshold = snapshot.threshold;
-    // The pawn's own scope flag: m_weaponMode also flips for the M4A1-S silencer and the R8's alternate fire.
-    panelFrame.isScoped = snapshot.isScoped == 1;
-    snprintf(panelFrame.weaponName, sizeof(panelFrame.weaponName), "%s",
-             HudWeaponDisplayName(snapshot.weaponClassName));
-    panelFrame.hasInputData = snapshot.hasButtons;
-    panelFrame.buttons = snapshot.buttons;
-
     // What a CS2 update left unreadable (hud_fields.h): said in the header. A scoped gun whose scope can't be read has
     // no known limit: its state and shots are judged unknown, the way an unknown ground state is (G5), not by the
     // unscoped limit, which judged a scoped AWP shot at 50 u/s accurate before (finding 17).
@@ -862,13 +844,32 @@ static void PublishPanel(int tick) {
     const HudFieldStatus& fieldStatus = HudReadFieldStatus();
     HudFormatFieldsOff(fieldStatus, !fieldStatus.hasNetworkedSpeed || HudIsDeltaForced(), panelFrame.fieldsOff,
                        sizeof(panelFrame.fieldsOff));
-    panelFrame.isLimitUnknown = panelFrame.showsThreshold && HudIsLimitUnknown(fieldStatus, snapshot.hasScopedSpeed);
+    bool showsThreshold = snapshot.isWeaponKnown && snapshot.showsThreshold;
+    panelFrame.isLimitUnknown = showsThreshold && HudIsLimitUnknown(fieldStatus, snapshot.hasScopedSpeed);
     panelFrame.areShotsOff = !fieldStatus.hasShots;
-    int judgedGround = panelFrame.isLimitUnknown ? -1 : snapshot.isOnGround;
     // An unknown ground state stays unknown: the word, the verdicts and the curve say so (measurement spec G5).
-    panelFrame.isOnGround = judgedGround;
+    int judgedGround = panelFrame.isLimitUnknown ? -1 : snapshot.isOnGround;
+    // A hit: the velocity modifier dropped since the tick before (hud_hits.h). The graph marks it, and an accurate
+    // stretch that starts on it is the hit's, not the player's stop.
+    snapshot.isHit = hitDetector.Update(tick, snapshot.pawnIndex, snapshot.isAlive, snapshot.hasVelocityModifier,
+                                        snapshot.velocityModifier, snapshot.velocityModifierTick, tickInterval);
+    HudPanelReading reading;
+    reading.tick = tick;
+    reading.speed = snapshot.velocity.speed;
+    reading.isSpeedNetworked = snapshot.velocity.source == HudSpeedSource::Networked;
+    reading.showsThreshold = showsThreshold;
+    reading.maxSpeed = snapshot.maxSpeed;
+    reading.threshold = snapshot.threshold;
+    // The pawn's own scope flag: m_weaponMode also flips for the M4A1-S silencer and the R8's alternate fire.
+    reading.isScoped = snapshot.isScoped == 1;
+    reading.weaponClassName = snapshot.weaponClassName;
+    reading.buttons = snapshot.buttons;
+    reading.hasButtons = snapshot.hasButtons;
+    reading.isOnGround = judgedGround;
+    reading.isHit = snapshot.isHit;
+    HudShowReading(reading, &panelTick, &panelFrame);
     // This tick's shots are judged by the limit of the tick drawn before (HudShotLimit), when it's recent enough.
-    HudShotLimit tickLimit = {panelFrame.showsThreshold, snapshot.threshold, panelFrame.isLimitUnknown};
+    HudShotLimit tickLimit = {showsThreshold, snapshot.threshold, panelFrame.isLimitUnknown};
     // And put in bursts by that gun's recovery, at this tick's stance (hud_recovery.h).
     HudRecoveryInput tickRecovery;
     tickRecovery.itemDef = snapshot.weaponItemDef;
@@ -904,14 +905,6 @@ static void PublishPanel(int tick) {
     const HudWeaponSpeed* shotWeapon =
         snapshot.shotRecovery.itemDef != 0 ? FindHudWeapon(snapshot.shotRecovery.itemDef) : nullptr;
     int shotWindowTicks = HudRecoveryWindowTicks(shotWeapon, tickInterval);
-    // A hit: the velocity modifier dropped since the tick before (hud_hits.h). The graph marks it, and an accurate
-    // stretch that starts on it is the hit's, not the player's stop.
-    snapshot.isHit = hitDetector.Update(tick, snapshot.pawnIndex, snapshot.isAlive, snapshot.hasVelocityModifier,
-                                        snapshot.velocityModifier, snapshot.velocityModifierTick, tickInterval);
-    float fraction = HudBarFraction(snapshot.velocity.speed, snapshot.maxSpeed);
-    panelFrame.history.Push(tick, snapshot.velocity.speed, fraction, panelFrame.showsThreshold, snapshot.buttons,
-                            snapshot.hasButtons, panelFrame.isOnGround,
-                            HudSpeedAccuracyFor(snapshot.velocity.speed, snapshot.threshold), snapshot.isHit);
     // Kept for a later seek back or a switch back to this player (hud_history_store.h), with the shot tracker's calls.
     if (HudTickRecord* record = RetainSample(tick)) {
         // From the tick's first frame, as its sample (HudSpeedHistory::Store).
