@@ -438,7 +438,7 @@ def load_tables(groups, out):
 def write_rows(path, rows, columns=None):
     columns = columns or (list(rows[0].keys()) if rows else [])
     with open(path, "w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
+        w = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
 
