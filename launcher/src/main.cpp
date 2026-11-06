@@ -174,7 +174,6 @@ bool FindSteamCs2(std::wstring* root, std::string* error) {
     return false;
 }
 
-// hud-launcher.ini next to the launcher; nothing set when there is none.
 LauncherConfig ReadLauncherConfig() {
     std::string text, ignored;
     if (!ReadFileBytes(ExecutableFolder() + L"\\hud-launcher.ini", &text, &ignored)) {
@@ -183,7 +182,6 @@ LauncherConfig ReadLauncherConfig() {
     return ParseLauncherConfig(text);
 }
 
-// A folder from hud-launcher.ini, as a full path; empty when it isn't set.
 std::wstring ConfigPath(const std::string& value) { return value.empty() ? L"" : FullPath(Widen(value)); }
 
 // Where CS2 is: --game, then hud-launcher.ini, then Steam's libraries.
@@ -259,7 +257,6 @@ int Restore(const GamePaths& paths, const SessionEnv& env, int lockWaitSeconds) 
     return 2;
 }
 
-// False if one of the folders stays dirty.
 bool SweepLeftovers(const GamePaths& current, const SessionEnv& env) {
     bool ok = true;
     for (const std::wstring& root : FoldersToSweep(current, env)) {
@@ -626,17 +623,15 @@ void SaySettings(const GamePaths& paths) {
         ". Change them with CS2 closed: hud-launcher --settings opens the file.");
 }
 
-// --settings: the panel's settings in Notepad, while CS2 is closed (it writes the file when it closes).
+// --settings: the panel's settings in Notepad, while CS2 is closed (it writes the file whenever a setting changes).
 int OpenSettings(const GamePaths& paths) {
     std::wstring path = SettingsPath(paths);
     if (!RunningCs2().empty()) {
-        Say("Close CS2 first: it writes " + Narrow(path) + " when it closes, over any change.");
+        Say("Close CS2 first: it writes " + Narrow(path) + " whenever a setting changes, over any edit.");
         return 1;
     }
     if (!FileExists(path)) {
-        Say("No settings yet: " + Narrow(path) +
-            " is written the first time CS2 closes after playing a demo with "
-            "the HUD.");
+        Say("No settings yet: " + Narrow(path) + " is written once CS2 plays a demo with the HUD.");
         return 1;
     }
     Say("Opening " + Narrow(path) + " in Notepad. Deleting the file puts every setting back to its default.");

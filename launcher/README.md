@@ -6,7 +6,7 @@ Drag a `.dem` file onto `hud-launcher.exe`, or run it from a terminal. Keep its 
 
 - `hud-launcher.ini` next to the launcher sets `game`, `player` and `recordings` ([`core/config.h`](core/config.h)); an option on the command line wins.
 - `--player` reaches the plugin as `HUD_FOLLOW_PLAYER`. `auto` is the account in `HKCU\Software\Valve\Steam\ActiveProcess\ActiveUser`; `none` works as `off`; any case.
-- `--settings` is refused while CS2 runs, as CS2 rewrites the file when it closes.
+- `--settings` is refused while CS2 runs, as CS2 rewrites the file whenever a setting changes.
 - `--sheet` reads each demo as for watching (the same history file, reused when it's watched later). Exit code 1 when a sheet couldn't be written.
 
 ## What it does
