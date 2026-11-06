@@ -7,7 +7,9 @@ before it, spectate the player, slow down around their first shot, then go on to
 The manifest is the shot report's (tools/shot_report.py, which this runs first if its tables are missing). --player is
 a name from the manifest's "players" or a Steam ID. Filters on that player's duels:
 
-  --first over|accurate|at_limit|borderline|any   their first shot of the duel (default any)
+  --first accurate|recovering|at_limit|borderline|over|any
+                                         their first shot of the duel, as the report's duel openers (default any;
+                                         over: over the line or in the air)
   --result won|lost|any                  who got the kill (default any; "won"/"lost" drop duels without a kill)
   --opened yes|no|any                    whether they fired first (default any)
   --weapons rifle|pistol|smg|sniper|...  their first shot's weapon category (default any)
@@ -25,10 +27,8 @@ Only the standard library is used.
 """
 
 import argparse
-import csv
 import json
 import os
-import re
 import shutil
 import sys
 from pathlib import Path
@@ -103,12 +103,6 @@ def side_of(duel, steamids):
     return None
 
 
-def state_class(state):
-    if state is None:
-        return None
-    return "over" if state in shot_report.OVER else state
-
-
 def select(duels, steamids, first="any", result="any", opened="any", weapons="any", demos=None):
     """The duels of the player matching the filters, each with "side" (theirs) set."""
     chosen = []
@@ -117,7 +111,7 @@ def select(duels, steamids, first="any", result="any", opened="any", weapons="an
         if side is None or (demos and duel["demo"] not in demos):
             continue
         p = side + "_first_"
-        state = state_class(shot_report.shot_state(duel[p + "verdict"], duel[p + "borderline"], duel[p + "band"]))
+        state = shot_report.state_class(shot_report.row_state(duel, p))
         if first != "any" and state != first:
             continue
         if weapons != "any" and duel[p + "category"] != weapons:
@@ -160,7 +154,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("manifest")
     parser.add_argument("--player", required=True, help="a name from the manifest's players, or a Steam ID")
-    parser.add_argument("--first", choices=["over", "accurate", "at_limit", "borderline", "in_air", "any"], default="any")
+    parser.add_argument("--first", choices=[*shot_report.STATE_CLASSES, "any"], default="any")
     parser.add_argument("--result", choices=["won", "lost", "any"], default="any")
     parser.add_argument("--opened", choices=["yes", "no", "any"], default="any")
     parser.add_argument("--weapons", default="any", help="rifle, pistol, smg, sniper, shotgun, machinegun or any")
@@ -189,8 +183,8 @@ def main(argv=None):
 
     paths = {d.stem: d for g in manifest["groups"] for d in g["demos"]}
     rates = {Path(m["demo"]).stem: m["tick_rate"] for m in metas}
-    name = args.name or re.sub(r"[^a-z0-9]+", "-", "-".join(
-        [args.player, args.first, args.result] + ([args.weapons] if args.weapons != "any" else [])).lower()).strip("-")
+    name = args.name or shot_report.slug("-".join(
+        [args.player, args.first, args.result] + ([args.weapons] if args.weapons != "any" else [])))
     folder = out / "watch" / name
     folder.mkdir(parents=True, exist_ok=True)
 
@@ -206,7 +200,7 @@ def main(argv=None):
         actions = build_actions([clip_for(d, args.pov) for d in items], rates.get(demo, 64), args.before, args.after,
                                 args.slowmo, args.pause)
         (folder / (source.name + ".json")).write_text(json.dumps([{"actions": actions}], indent=2) + "\n",
-                                                      encoding="utf-8")
+                                                      encoding="utf-8", newline="\n")
         print(f"{demo}: {len(items)} duel(s), demo {how}")
         for d in items:
             side = d["side"]
@@ -216,8 +210,7 @@ def main(argv=None):
                 "demo": demo, "round": d["round"], "start_tick": d["start_tick"], "end_tick": d["end_tick"],
                 "player": d[side + "_name"], "opponent": d[other + "_name"],
                 "fired_first": "yes" if side == "a" else "no",
-                "first_shot": state_class(shot_report.shot_state(d[p + "verdict"], d[p + "borderline"], d[p + "band"]))
-                or "didn't fire",
+                "first_shot": shot_report.state_class(shot_report.row_state(d, p)) or "didn't fire",
                 "weapon": d[p + "weapon"], "ms_too_early": d[p + "ms_too_early"], "kept_moving": d[p + "kept_moving"],
                 "result": "won" if d["winner"] == side else ("lost" if d["winner"] else d["ended"]),
                 "distance_m": d["distance_m"],
@@ -231,7 +224,7 @@ def main(argv=None):
         + (", pauses after it (resume with the demo controls, Shift+F2)" if args.pause else "")
         + ", and pauses at the end of the last duel.\n"
         "The .dem files here are hard links (or copies) of the originals; deleting this folder doesn't touch them.\n",
-        encoding="utf-8")
+        encoding="utf-8", newline="\n")
     print(f"{len(chosen)} duel(s) in {len(by_demo)} demo(s) -> {folder}")
     return 0
 

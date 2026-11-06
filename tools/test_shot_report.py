@@ -30,15 +30,28 @@ MOVING = ("moving", "0", "fast")
 
 class States(unittest.TestCase):
     def test_states(self):
-        self.assertEqual(shot_report.shot_state("accurate", "0", "under_line"), "accurate")
-        self.assertEqual(shot_report.shot_state("accurate", "1", "under_line"), "borderline")
-        self.assertEqual(shot_report.shot_state("moving", "1", "to_walk"), "borderline")
-        self.assertEqual(shot_report.shot_state("moving", "0", "to_walk"), "to_walk")
-        self.assertEqual(shot_report.shot_state("in_air", "0", "in_air"), "in_air")
+        self.assertEqual(shot_report.shot_state("accurate", "0", "under_line", "speed"), "accurate")
+        self.assertEqual(shot_report.shot_state("accurate", "1", "under_line", "speed"), "borderline")
+        self.assertEqual(shot_report.shot_state("moving", "1", "to_walk", "speed"), "borderline")
+        self.assertEqual(shot_report.shot_state("moving", "0", "to_walk", "speed"), "to_walk")
+        self.assertEqual(shot_report.shot_state("in_air", "0", "in_air", "speed"), "in_air")
         # At the limit wins over a crossing in the shot's tick: the demo can't say which side either way.
-        self.assertEqual(shot_report.shot_state("at_limit", "0", "at_limit"), "at_limit")
-        self.assertEqual(shot_report.shot_state("at_limit", "1", "at_limit"), "at_limit")
-        self.assertIsNone(shot_report.shot_state("", "0", ""))
+        self.assertEqual(shot_report.shot_state("at_limit", "0", "at_limit", "speed"), "at_limit")
+        self.assertEqual(shot_report.shot_state("at_limit", "1", "at_limit", "speed"), "at_limit")
+        self.assertIsNone(shot_report.shot_state("", "0", "", ""))
+        # Tables before format 5 have no verdict_source: judged by speed.
+        self.assertEqual(shot_report.row_state({"verdict": "accurate", "borderline": "1", "band": "under_line"}),
+                         "borderline")
+
+    def test_a_duel_side_is_read_with_its_source(self):
+        row = {"b_first_verdict": "accurate", "b_first_borderline": "1", "b_first_band": "under_line",
+               "b_first_verdict_source": "fb"}
+        self.assertEqual(shot_report.row_state(row, "b_first_"), "accurate")
+
+    def test_state_classes(self):
+        self.assertEqual(shot_report.STATE_CLASSES, ["accurate", "recovering", "at_limit", "borderline", "over"])
+        self.assertEqual(shot_report.state_class("in_air"), "over")
+        self.assertIsNone(shot_report.state_class(None))
 
     def test_game_record_states(self):
         # The game's record settles the side: no borderline for a shot it judged.
@@ -49,6 +62,15 @@ class States(unittest.TestCase):
         self.assertEqual(shot_report.shot_state("recovering", "0", "under_line", "fb"), "recovering")
         self.assertEqual(shot_report.shot_state("recovering", "1", "under_line", "speed"), "recovering")
         self.assertNotIn("recovering", shot_report.OVER)
+
+    def test_the_go_tools_words(self):
+        # The categories, verdicts and bands are the Go tool's (tools/shotreport), as is the table format.
+        go = "\n".join(p.read_text(encoding="utf-8") for p in sorted(shot_report.GO_SOURCE.glob("*.go"))
+                       if not p.name.endswith("_test.go"))
+        words = set(shot_report.STATES) | {c for _, _, categories in shot_report.FILTERS for c in categories}
+        for word in sorted(words):
+            self.assertIn(f'"{word}"', go, word)
+        self.assertIsInstance(shot_report.format_version(), int)
 
     def test_bins(self):
         self.assertEqual(shot_report.bin_label(15.6, shot_report.EARLY_BINS), "1 tick")
