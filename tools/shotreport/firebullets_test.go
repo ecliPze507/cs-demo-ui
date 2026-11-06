@@ -191,10 +191,10 @@ func TestModeIndexAndElite(t *testing.T) {
 	if awp.modeIndex(true, 1, true) != 1 || awp.modeIndex(true, 0, true) != 1 || awp.modeIndex(true, 0, false) != 0 {
 		t.Error("AWP mode index")
 	}
-	if elite.modeIndex(true, 1, false) != 0 || shotMode(elite, gameRecord{mode: 1}) != 0 {
+	if elite.modeIndex(true, 1, false) != 0 || elite.inaccuracyMode(1) != 0 {
 		t.Error("Dual Berettas: their mode is the hand, the inaccuracy row is always the first")
 	}
-	if shotMode(awp, gameRecord{mode: 1}) != 1 {
+	if awp.inaccuracyMode(1) != 1 {
 		t.Error("AWP fired scoped: mode 1")
 	}
 	if awp.baseInaccuracy(false, 1) != float64(float32(0.002)) || awp.baseInaccuracy(true, 0) != float64(float32(0.0606)) {
@@ -536,7 +536,7 @@ func TestRuleFReference(t *testing.T) {
 	w, awp := ak(), findWeapon(9)
 	prev := akShot(100)
 	prev.penaltyUsed, prev.hasPenaltyUsed = 0.01, true
-	prev.penaltyAfter, prev.hasPenaltyAfter = 0.5, true // not used
+	prev.accuracyPenalty = 0.5 // not used
 	if got, want := shotAdded(prev, w), 0.01+w.fireInaccuracy(0)-w.baseInaccuracy(false, 0); got != want {
 		t.Errorf("AK: %v, want %v", got, want)
 	}
@@ -544,7 +544,7 @@ func TestRuleFReference(t *testing.T) {
 	// added is from the mode it fired in.
 	prev = akShot(100)
 	prev.weapon, prev.modeIndex = awp, 1
-	prev.penaltyAfter, prev.hasPenaltyAfter = 0.0808, true
+	prev.accuracyPenalty = 0.0808
 	prev.penaltyUsed, prev.hasPenaltyUsed = 0.002, true
 	want := 0.002 + awp.fireInaccuracy(1) - awp.baseInaccuracy(false, 1)
 	if got := shotAdded(prev, awp); math.Abs(got-want) > 1e-12 {

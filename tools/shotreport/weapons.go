@@ -101,14 +101,23 @@ func findWeapon(itemDefinitionIndex int) *weaponSpeed {
 	return nil
 }
 
-// maxSpeed is the weapon's max speed in its current mode, as SelectHudWeaponModeIndex picks it: the secondary mode
-// when m_weaponMode says so, else the pawn's scope flag when the weapon has a different scoped speed.
-func (w *weaponSpeed) maxSpeed(hasWeaponMode bool, weaponMode int, isScoped bool) (speed float64, scoped bool) {
-	if hasWeaponMode && weaponMode == 1 {
-		return w.maxSpeedScoped, w.maxSpeedScoped != w.maxSpeedUnscoped
+func (w *weaponSpeed) hasScopedSpeed() bool {
+	return w.maxSpeedScoped != w.maxSpeedUnscoped
+}
+
+// limitMode is SelectHudWeaponModeIndex: the mode the limit is taken in, 0 or 1. The secondary mode when m_weaponMode
+// says so, else the pawn's scope flag when the weapon has a scoped speed.
+func (w *weaponSpeed) limitMode(hasWeaponMode bool, weaponMode int, isScoped bool) int {
+	if hasWeaponMode && weaponMode == 1 || w.hasScopedSpeed() && isScoped {
+		return 1
 	}
-	if w.maxSpeedScoped != w.maxSpeedUnscoped && isScoped {
-		return w.maxSpeedScoped, true
+	return 0
+}
+
+// maxSpeed is the max speed in limitMode's mode, and whether it's the scoped speed.
+func (w *weaponSpeed) maxSpeed(hasWeaponMode bool, weaponMode int, isScoped bool) (speed float64, scoped bool) {
+	if w.limitMode(hasWeaponMode, weaponMode, isScoped) == 1 {
+		return w.maxSpeedScoped, w.hasScopedSpeed()
 	}
 	return w.maxSpeedUnscoped, false
 }
@@ -117,19 +126,17 @@ func (w *weaponSpeed) maxSpeed(hasWeaponMode bool, weaponMode int, isScoped bool
 // always uses the first mode's row.
 const eliteItemDefinitionIndex = 2
 
-// modeIndex is the weapon mode the limit and the inaccuracy table use, 0 or 1, by maxSpeed's rule (the HUD's
-// SelectHudWeaponModeIndex); 0 for the Dual Berettas.
-func (w *weaponSpeed) modeIndex(hasWeaponMode bool, weaponMode int, isScoped bool) int {
+// inaccuracyMode is the row of the inaccuracy table a weapon mode uses, 0 or 1.
+func (w *weaponSpeed) inaccuracyMode(mode int) int {
 	if w.itemDefinitionIndex == eliteItemDefinitionIndex {
 		return 0
 	}
-	if hasWeaponMode && weaponMode == 1 {
-		return 1
-	}
-	if w.maxSpeedScoped != w.maxSpeedUnscoped && isScoped {
-		return 1
-	}
-	return 0
+	return clampMode(mode)
+}
+
+// modeIndex is the inaccuracy row of limitMode's mode.
+func (w *weaponSpeed) modeIndex(hasWeaponMode bool, weaponMode int, isScoped bool) int {
+	return w.inaccuracyMode(w.limitMode(hasWeaponMode, weaponMode, isScoped))
 }
 
 // baseInaccuracy is the floor the firing penalty recovers to in mode k, standing or crouched, as the game's float.

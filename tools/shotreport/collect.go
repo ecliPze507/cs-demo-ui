@@ -121,8 +121,8 @@ type collector struct {
 	afterRoundEnd  bool
 	// Each track's scope state at the end of the last tick it was alive.
 	lastScoped map[int]scopeState
-	// Each player's magazine at the end of the last tick read, by Steam ID: a weapon_fire with it empty before and after
-	// is a click on an empty magazine.
+	// Each player's magazine at the end of the last tick read, by Steam ID: a weapon_fire with it empty before and
+	// after is a click on an empty magazine.
 	lastClip map[uint64]int
 	// The shots of both sources; collect keeps one.
 	weaponFireShots []*shot
@@ -181,11 +181,6 @@ func intProperty(entity *sendtables.Entity, name string) (int, bool) {
 	return 0, false
 }
 
-func floatProperty(entity *sendtables.Entity, name string) float64 {
-	v, _ := float32Property(entity, name)
-	return float64(v)
-}
-
 // float32Property is a float field as networked, and whether the entity has it.
 func float32Property(entity *sendtables.Entity, name string) (float32, bool) {
 	if entity == nil {
@@ -240,14 +235,16 @@ func hitPunch(pawn *sendtables.Entity) ([3]float32, int, bool) {
 	return angle, tick, ok
 }
 
-// weaponState is the weapon's table entry and its current max speed and threshold.
-func weaponState(player *common.Player, weapon *common.Equipment) (w *weaponSpeed, maxSpeed float64, scoped bool) {
-	w, maxSpeed, scoped, _ = weaponModeState(player, weapon)
-	return w, maxSpeed, scoped
+// limitOf is the gun's current max speed, whether it's the scoped one, and the mode index (weaponSpeed.modeIndex),
+// from the weapon entity's m_weaponMode (nil: unknown) and the pawn's scope flag.
+func limitOf(w *weaponSpeed, player *common.Player, weapon *sendtables.Entity) (maxSpeed float64, scoped bool, k int) {
+	mode, hasMode := intProperty(weapon, "m_weaponMode")
+	maxSpeed, scoped = w.maxSpeed(hasMode, mode, player.IsScoped())
+	return maxSpeed, scoped, w.modeIndex(hasMode, mode, player.IsScoped())
 }
 
-// weaponModeState is weaponState with the mode index (weaponSpeed.modeIndex).
-func weaponModeState(player *common.Player, weapon *common.Equipment) (w *weaponSpeed, maxSpeed float64, scoped bool,
+// weaponState is the weapon's table entry and its limit (limitOf); w is nil when the table doesn't know it.
+func weaponState(player *common.Player, weapon *common.Equipment) (w *weaponSpeed, maxSpeed float64, scoped bool,
 	k int) {
 	if weapon == nil || weapon.Entity == nil {
 		return nil, 0, false, 0
@@ -256,13 +253,11 @@ func weaponModeState(player *common.Player, weapon *common.Equipment) (w *weapon
 	if !ok {
 		return nil, 0, false, 0
 	}
-	w = findWeapon(index)
-	if w == nil {
+	if w = findWeapon(index); w == nil {
 		return nil, 0, false, 0
 	}
-	mode, hasMode := intProperty(weapon.Entity, "m_weaponMode")
-	maxSpeed, scoped = w.maxSpeed(hasMode, mode, player.IsScoped())
-	return w, maxSpeed, scoped, w.modeIndex(hasMode, mode, player.IsScoped())
+	maxSpeed, scoped, k = limitOf(w, player, weapon.Entity)
+	return w, maxSpeed, scoped, k
 }
 
 // firingWeapon is the player's weapon of this item definition: the active one, else one in the inventory (a shot on
@@ -286,7 +281,18 @@ func firingWeapon(player *common.Player, itemDefinitionIndex int) *common.Equipm
 	return nil
 }
 
-// clipOf is the player's active weapon's magazine, and whether there is one.
+func isGunEquipment(e *common.Equipment) bool {
+	if e == nil {
+		return false
+	}
+	switch e.Type.Class() {
+	case common.EqClassPistols, common.EqClassSMG, common.EqClassHeavy, common.EqClassRifle:
+		return true
+	default:
+		return false
+	}
+}
+
 func clipOf(player *common.Player) (int, bool) {
 	weapon := player.ActiveWeapon()
 	if weapon == nil || weapon.Entity == nil {
@@ -342,12 +348,8 @@ func collect(path string) (data *demoData, err error) {
 
 	parser.RegisterEventHandler(func(e events.WeaponFire) {
 		state := parser.GameState()
-		if c.round == 0 || state.IsWarmupPeriod() || e.Shooter == nil || e.Shooter.SteamID64 == 0 || e.Weapon == nil {
-			return
-		}
-		switch e.Weapon.Type.Class() {
-		case common.EqClassPistols, common.EqClassSMG, common.EqClassHeavy, common.EqClassRifle:
-		default:
+		if c.round == 0 || state.IsWarmupPeriod() || e.Shooter == nil || e.Shooter.SteamID64 == 0 ||
+			!isGunEquipment(e.Weapon) {
 			return
 		}
 		c.pending = append(c.pending, pendingShot{tick: state.IngameTick(), shooter: e.Shooter, weapon: e.Weapon})
@@ -366,12 +368,7 @@ func collect(path string) (data *demoData, err error) {
 	})
 
 	parser.RegisterEventHandler(func(e events.PlayerHurt) {
-		if c.round == 0 || parser.GameState().IsWarmupPeriod() || e.Weapon == nil {
-			return
-		}
-		switch e.Weapon.Type.Class() {
-		case common.EqClassPistols, common.EqClassSMG, common.EqClassHeavy, common.EqClassRifle:
-		default:
+		if c.round == 0 || parser.GameState().IsWarmupPeriod() || !isGunEquipment(e.Weapon) {
 			return
 		}
 		attacker, victim := c.trackOf(e.Attacker), c.trackOf(e.Player)
@@ -398,7 +395,7 @@ func collect(path string) (data *demoData, err error) {
 		}
 		data.deaths = append(data.deaths, death{
 			tick: parser.GameState().IngameTick(), round: c.round, killer: c.trackOf(e.Killer), victim: victim,
-			weapon: weapon, headshot: e.IsHeadshot, wallbang: e.IsWallBang(),
+			weapon: weapon, headshot: e.IsHeadshot,
 		})
 	})
 
@@ -434,7 +431,9 @@ func collect(path string) (data *demoData, err error) {
 		return nil, fmt.Errorf("parsing %s: %w", path, parseErr)
 	}
 	data.truncated = parseErr != nil
-	data.tickRate = parser.TickRate()
+	if data.tickRate = parser.TickRate(); data.tickRate <= 0 {
+		return nil, fmt.Errorf("%s: no tick rate", path)
+	}
 	data.lastTick = c.lastTick
 	data.shots, data.shotSource = chooseShots(c.gameShots, c.weaponFireShots, &data.diag)
 	return data, nil
@@ -473,7 +472,6 @@ func chooseShots(game, weaponFire []*shot, diag *collectDiagnostics) ([]*shot, s
 	return game, shotSourceGame
 }
 
-// playerByPawn is the player whose pawn has this entity index.
 func (c *collector) playerByPawn(index int) *common.Player {
 	for _, player := range c.parser.GameState().Participants().All() {
 		if pawn := player.PlayerPawnEntity(); pawn != nil && pawn.ID() == index {
@@ -503,22 +501,48 @@ func (c *collector) receiveFire(m *msg.CMsgTEFireBullets, tick int) {
 	if extra := m.GetExtra(); extra != nil {
 		p.record.hasExtra, p.record.move, p.record.air = true, extra.GetInaccuracyMove(), extra.GetInaccuracyAir()
 	}
-	mode, hasMode := 0, false
 	if weapon := firingWeapon(player, def); weapon != nil {
 		p.weapon = weapon.Entity
 		p.penaltyBefore, p.hasPenaltyBefore = float32Property(weapon.Entity, "m_fAccuracyPenalty")
 		p.recoilBefore, p.hasRecoilBefore = float32Property(weapon.Entity, "m_flRecoilIndex")
-		mode, hasMode = intProperty(weapon.Entity, "m_weaponMode")
 	} else {
 		c.data.diag.fireBulletsNoWeapon++
 	}
 	// The limit the shot was fired with is the tick before's (the HUD's rule since finding 17).
-	scoped := player.IsScoped()
-	p.maxSpeed, p.scoped = w.maxSpeed(hasMode, mode, scoped)
-	p.modeBefore = w.modeIndex(hasMode, mode, scoped)
+	p.maxSpeed, p.scoped, p.modeBefore = limitOf(w, player, p.weapon)
 	p.groundBefore, p.crouchedBefore, p.walkingBefore = !player.IsAirborne(), player.IsDucking(), player.IsWalking()
 	p.punchBefore, p.punchBeforeTick, p.hasPunch = hitPunch(p.pawn)
 	c.pendingFires = append(c.pendingFires, p)
+}
+
+// newShot is a shot with what both sources read alike: the round, the shooter at the end of the shot's tick, the
+// limit, and the weapon's mode and penalty after the shot.
+func (c *collector) newShot(tick, player int, shooter *common.Player, w *weaponSpeed, weapon *sendtables.Entity,
+	maxSpeed float64, scoped bool) *shot {
+	eye, _ := shooter.PositionEyes()
+	sh := &shot{
+		tick:          tick,
+		round:         c.round,
+		roundTime:     float64(tick - c.roundStartTick),
+		afterRoundEnd: c.afterRoundEnd,
+		player:        player,
+		slot:          shooter.EntityID,
+		team:          int(shooter.Team),
+		weapon:        w,
+		scoped:        scoped,
+		maxSpeed:      maxSpeed,
+		threshold:     accuracyThreshold(maxSpeed),
+		ducking:       shooter.IsDucking(),
+		walking:       shooter.IsWalking(),
+		eye:           [3]float64{eye.X, eye.Y, eye.Z},
+		view:          viewVector(float64(shooter.ViewDirectionY()), float64(shooter.ViewDirectionX())),
+	}
+	if mode, ok := intProperty(weapon, "m_weaponMode"); ok && mode == 1 {
+		sh.weaponMode = 1
+	}
+	penalty, _ := float32Property(weapon, "m_fAccuracyPenalty")
+	sh.accuracyPenalty = float64(penalty)
+	return sh
 }
 
 // completeFire turns a record into a shot, with the shooter's state at the end of the shot's tick.
@@ -529,57 +553,26 @@ func (c *collector) completeFire(p pendingFire) {
 		return
 	}
 	w, shooter := p.w, p.shooter
-	if w.maxSpeedScoped != w.maxSpeedUnscoped {
+	if w.hasScopedSpeed() {
 		c.data.diag.sniperShots++
 		if shooter.IsScoped() != p.scoped {
 			c.data.diag.sniperScopeFlips++
 		}
 	}
-	sh := &shot{
-		tick:          p.tick,
-		round:         c.round,
-		roundTime:     float64(p.tick - c.roundStartTick),
-		afterRoundEnd: c.afterRoundEnd,
-		player:        player,
-		slot:          shooter.EntityID,
-		team:          int(shooter.Team),
-		weapon:        w,
-		modeIndex:     shotMode(w, p.record),
-		scoped:        p.scoped,
-		maxSpeed:      p.maxSpeed,
-		threshold:     accuracyThreshold(p.maxSpeed),
-		ducking:       shooter.IsDucking(),
-		walking:       shooter.IsWalking(),
-		fb:            p.record,
-		groundBefore:  p.groundBefore,
-		diedThisTick:  !shooter.IsAlive(),
-
-		penaltyBefore:    p.penaltyBefore,
-		hasPenaltyBefore: p.hasPenaltyBefore,
-		recoilBefore:     p.recoilBefore,
-		hasRecoilBefore:  p.hasRecoilBefore,
-	}
+	sh := c.newShot(p.tick, player, shooter, w, p.weapon, p.maxSpeed, p.scoped)
+	sh.modeIndex = w.inaccuracyMode(p.record.mode)
+	sh.fb, sh.groundBefore, sh.diedThisTick = p.record, p.groundBefore, !shooter.IsAlive()
+	sh.penaltyBefore, sh.hasPenaltyBefore = p.penaltyBefore, p.hasPenaltyBefore
+	sh.recoilBefore, sh.hasRecoilBefore = p.recoilBefore, p.hasRecoilBefore
 	if sh.diedThisTick {
 		// The dead pawn's flags are cleared on the tick it died (m_fFlags 0x20010000 or so, no ground): the tick
 		// before's stance stands in, as its sample does for the speed and ground (analyzeShot).
 		sh.ducking, sh.walking = p.crouchedBefore, p.walkingBefore
+		c.data.diag.fireBulletsShooterDied++
 	}
 	if sh.modeIndex != p.modeBefore {
 		c.data.diag.fireBulletsModeChanged++
 	}
-	modeNow, hasModeNow := intProperty(p.weapon, "m_weaponMode")
-	if hasModeNow && modeNow == 1 {
-		sh.weaponMode = 1
-	}
-	sh.penaltyAfter, sh.hasPenaltyAfter = float32Property(p.weapon, "m_fAccuracyPenalty")
-	sh.accuracyPenalty = float64(sh.penaltyAfter)
-	if sh.diedThisTick {
-		c.data.diag.fireBulletsShooterDied++
-	}
-
-	eye, _ := shooter.PositionEyes()
-	sh.eye = [3]float64{eye.X, eye.Y, eye.Z}
-	sh.view = viewVector(float64(shooter.ViewDirectionY()), float64(shooter.ViewDirectionX()))
 	if p.hasPunch {
 		sh.punch.has = true
 		sh.punch.before, sh.punch.beforeTick = p.punchBefore, p.punchBeforeTick
@@ -602,10 +595,10 @@ func (c *collector) completeShot(p pendingShot) {
 			return
 		}
 	}
-	w, maxSpeed, scoped := weaponState(p.shooter, p.weapon)
+	w, maxSpeed, scoped, _ := weaponState(p.shooter, p.weapon)
 	if w == nil {
 		// The event's weapon may lack its entity; the active weapon is the one that fired.
-		w, maxSpeed, scoped = weaponState(p.shooter, p.shooter.ActiveWeapon())
+		w, maxSpeed, scoped, _ = weaponState(p.shooter, p.shooter.ActiveWeapon())
 	}
 	if w == nil || !w.category.isGun() {
 		c.data.diag.shotsUnknownWeapon++
@@ -613,7 +606,7 @@ func (c *collector) completeShot(p pendingShot) {
 	}
 	// A bolt-action sniper drops out of its scope on the tick it fires (about half the AWP shots in the M4 corpus
 	// show it), so the tick before says whether the shot was scoped.
-	if w.maxSpeedScoped != w.maxSpeedUnscoped {
+	if w.hasScopedSpeed() {
 		c.data.diag.sniperShots++
 		if previous, ok := c.lastScoped[player]; ok && previous.tick == p.tick-1 && previous.scoped != scoped {
 			c.data.diag.sniperScopeFlips++
@@ -625,37 +618,13 @@ func (c *collector) completeShot(p pendingShot) {
 		}
 	}
 
-	var weaponEntity *sendtables.Entity
+	var weapon *sendtables.Entity
 	if p.weapon != nil {
-		weaponEntity = p.weapon.Entity
+		weapon = p.weapon.Entity
 	}
-	eye, _ := p.shooter.PositionEyes()
-	weaponMode := 0
-	mode, hasMode := intProperty(weaponEntity, "m_weaponMode")
-	if hasMode && mode == 1 {
-		weaponMode = 1
-	}
-	sh := &shot{
-		tick:          p.tick,
-		round:         c.round,
-		roundTime:     float64(p.tick - c.roundStartTick),
-		afterRoundEnd: c.afterRoundEnd,
-		player:        player,
-		slot:          p.shooter.EntityID,
-		team:          int(p.shooter.Team),
-		weapon:        w,
-		weaponMode:    weaponMode,
-		modeIndex:     w.modeIndex(hasMode, mode, scoped),
-		scoped:        scoped,
-		maxSpeed:      maxSpeed,
-		threshold:     accuracyThreshold(maxSpeed),
-		ducking:       p.shooter.IsDucking(),
-		walking:       p.shooter.IsWalking(),
-		eye:           [3]float64{eye.X, eye.Y, eye.Z},
-		view:          viewVector(float64(p.shooter.ViewDirectionY()), float64(p.shooter.ViewDirectionX())),
-	}
-	sh.penaltyAfter, sh.hasPenaltyAfter = float32Property(weaponEntity, "m_fAccuracyPenalty")
-	sh.accuracyPenalty = float64(sh.penaltyAfter)
+	sh := c.newShot(p.tick, player, p.shooter, w, weapon, maxSpeed, scoped)
+	mode, hasMode := intProperty(weapon, "m_weaponMode")
+	sh.modeIndex = w.modeIndex(hasMode, mode, scoped)
 	// The tick before: the track's newest sample (this tick's comes after), if it held this gun.
 	if t := c.data.tracks[player]; len(t.samples) > 0 {
 		if last := t.samples[len(t.samples)-1]; last.tick < p.tick && last.item == w.itemDefinitionIndex {
@@ -717,7 +686,7 @@ func (c *collector) recordTick(tick int, players []*common.Player) {
 			pawn:      int32(pawn.ID()),
 		}
 		active := p.ActiveWeapon()
-		w, maxSpeed, scoped, k := weaponModeState(p, active)
+		w, maxSpeed, scoped, k := weaponState(p, active)
 		if w != nil {
 			s.item, s.mode = w.itemDefinitionIndex, int8(k)
 			s.penalty, s.hasPenalty = float32Property(active.Entity, "m_fAccuracyPenalty")

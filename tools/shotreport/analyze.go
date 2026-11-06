@@ -8,6 +8,32 @@ import (
 // The analysis is pure: it works on what the collector read from the demo (collect.go), so the tests feed it made-up
 // tracks and shots.
 
+type result struct {
+	data  *demoData
+	tm    timing
+	duels []*duel
+	hits  hitStats
+}
+
+// analyze judges a demo's shots in three passes, each reading what the one before set: every shot on its own (Rule V,
+// Rule P, the enemies around it), each player's shots in order (bursts, Rule F), then the hurt events and deaths
+// (hits, targets, duels).
+func analyze(data *demoData) *result {
+	tm := newTiming(data.tickRate)
+	shots := data.shots
+	sort.SliceStable(shots, func(i, j int) bool { return shots[i].tick < shots[j].tick })
+	sort.SliceStable(data.deaths, func(i, j int) bool { return data.deaths[i].tick < data.deaths[j].tick })
+	for _, sh := range shots {
+		analyzeShot(data.tracks[sh.player], sh, tm)
+		punchMark(sh)
+		findCandidates(sh, data.tracks)
+	}
+	assignBursts(shots, data.tracks, tm)
+	hits := matchHits(shots, data.hurts, data.deaths, tm)
+	duels := buildDuels(shots, data.deaths, data.roundEnds, tm)
+	return &result{data: data, tm: tm, duels: duels, hits: hits}
+}
+
 // sample is one player's state at the end of one server tick, while alive.
 type sample struct {
 	tick int
@@ -96,7 +122,6 @@ func (t *track) at(tick int) int {
 	return sort.Search(len(t.samples), func(i int) bool { return t.samples[i].tick > tick }) - 1
 }
 
-// contiguous says whether samples i-1 and i are consecutive ticks.
 func (t *track) contiguous(i int) bool {
 	return i > 0 && i < len(t.samples) && t.samples[i].tick-t.samples[i-1].tick == 1
 }
@@ -128,7 +153,7 @@ func (v verdict) String() string {
 	}
 }
 
-// overTheLine says whether the shot was fired moving or in the air: the shots with a "too early" timing.
+// overTheLine: the verdicts with a "too early" timing.
 func (v verdict) overTheLine() bool {
 	return v == verdictMoving || v == verdictInAir
 }
@@ -187,9 +212,6 @@ type timing struct {
 }
 
 func newTiming(tickRate float64) timing {
-	if tickRate <= 0 {
-		tickRate = 64
-	}
 	ticks := func(seconds float64) int { return int(math.Round(seconds * tickRate)) }
 	return timing{tickRate: tickRate, fallbackBurstGap: ticks(0.25), lateStop: ticks(0.5), duelGap: ticks(2),
 		hitWindow: 2}
@@ -228,7 +250,6 @@ type death struct {
 	victim   int
 	weapon   string
 	headshot bool
-	wallbang bool
 }
 
 type shot struct {
@@ -241,8 +262,8 @@ type shot struct {
 	team          int
 	weapon        *weaponSpeed
 	weaponMode    int // m_weaponMode, 0 or 1; for the burst rule's cycle
-	// The mode the shot used, 0 or 1, for its inaccuracy (weaponSpeed.modeIndex): the record's (shotMode), else the
-	// limit's of the tick before.
+	// The inaccuracy row of the mode the shot used (weaponSpeed.inaccuracyMode): the record's, else the limit's of the
+	// tick before.
 	modeIndex int
 	scoped    bool
 	maxSpeed  float64 // of the tick before (the limit the shot was fired with)
@@ -251,12 +272,9 @@ type shot struct {
 	walking   bool
 	// m_fAccuracyPenalty of the weapon (shot recovery), as networked at the shot's tick, after the shot.
 	accuracyPenalty float64
-	// The same field on the tick before (P1) and on the shot's tick (P_after), as the game's float, and the weapon's
-	// m_flRecoilIndex on the tick before.
+	// The same field on the tick before (P1), as the game's float, and the weapon's m_flRecoilIndex on the tick before.
 	penaltyBefore    float32
 	hasPenaltyBefore bool
-	penaltyAfter     float32
-	hasPenaltyAfter  bool
 	recoilBefore     float32
 	hasRecoilBefore  bool
 	// The shooter's eyes and view direction (a unit vector) at the shot's tick.
@@ -297,8 +315,8 @@ type shot struct {
 	ticksSincePrevious int
 	previous           *shot // the player's shot before, the one the recovery clock compared with
 
-	// From freshPenalty (Rule F): tested (an accurate burst's first shot), whether its penalty was down to a tenth,
-	// and for a recovering one the cause and how many ticks before the shot it was.
+	// From freshPenalty (Rule F, in assignBursts): tested (an accurate burst's first shot), whether its penalty was
+	// down to a tenth, and for a recovering one the cause and how many ticks before the shot it was.
 	freshTested bool
 	recovered   bool
 	cause       freshCause
@@ -315,7 +333,7 @@ type shot struct {
 	punchCleanTicks float64
 	punchGoneTicks  float64
 
-	// From matchHits and pickTargets.
+	// From matchHits.
 	hits          []hurt
 	hitDamage     int  // to enemies
 	hitGroup      int  // of the hurt with the most damage, -1 without a hit
@@ -383,7 +401,8 @@ func analyzeShot(t *track, sh *shot, tm timing) {
 }
 
 // assignBursts numbers each player's shots into bursts, by the burst rule (recovery.go), the stance from the shooter's
-// track. shots must be in tick order.
+// track, and applies Rule F to each (freshPenalty), which compares a burst's first shot with the clock's shot before.
+// shots must be in tick order, judged by analyzeShot.
 func assignBursts(shots []*shot, tracks []*track, tm timing) {
 	last := map[int]*shot{}
 	clocks := map[int]*recoveryClock{}
@@ -399,18 +418,12 @@ func assignBursts(shots []*shot, tracks []*track, tm timing) {
 			clock = &recoveryClock{}
 			clocks[sh.player] = clock
 		}
-		var t *track
-		if sh.player >= 0 && sh.player < len(tracks) {
-			t = tracks[sh.player]
-		}
+		t := tracks[sh.player]
 		crouched := func(tick int) bool {
-			if t == nil {
-				return false
-			}
 			i := t.at(tick)
 			return i >= 0 && t.samples[i].tick == tick && t.samples[i].crouched
 		}
-		start := clock.shot(sh.tick, sh.weapon, sh.weaponMode, 1, 1/tm.tickRate, tm.fallbackBurstGap, crouched)
+		start := clock.shot(sh.tick, sh.weapon, sh.weaponMode, 1/tm.tickRate, tm.fallbackBurstGap, crouched)
 		sh.previous = previous
 		if previous == nil || start != burstContinues {
 			burst++
@@ -419,6 +432,7 @@ func assignBursts(shots []*shot, tracks []*track, tm timing) {
 			sh.burst, sh.burstShot = previous.burst, previous.burstShot+1
 		}
 		last[sh.player] = sh
+		freshPenalty(sh, t)
 	}
 }
 
@@ -429,7 +443,8 @@ type hitStats struct {
 }
 
 // matchHits gives each gun hurt event to the attacker's nearest shot on its tick or up to hitWindow ticks before,
-// else one tick after, and marks the shots that killed. shots must be in tick order.
+// else one tick after, marks the shots that killed and names each shot's target (pickTargets). shots must be in tick
+// order, with their candidates (findCandidates).
 func matchHits(shots []*shot, hurts []hurt, deaths []death, tm timing) hitStats {
 	stats := hitStats{offsets: map[int]int{}}
 	byPlayer := map[int][]*shot{}
@@ -480,6 +495,7 @@ func matchHits(shots []*shot, hurts []hurt, deaths []death, tm timing) hitStats 
 			}
 		}
 	}
+	pickTargets(shots)
 	return stats
 }
 
@@ -593,14 +609,19 @@ func (d *duel) firstShot(player int) *shot {
 	return nil
 }
 
-// hurtOther says whether the shot damaged the player other.
-func (sh *shot) hurtOther(other int) bool {
+// hurtOn is the shot's first hurt event on the enemy other, and whether there is one.
+func (sh *shot) hurtOn(other int) (hurt, bool) {
 	for _, h := range sh.hits {
 		if h.victim == other && !h.teammate {
-			return true
+			return h, true
 		}
 	}
-	return false
+	return hurt{}, false
+}
+
+func (sh *shot) hurtOther(other int) bool {
+	_, ok := sh.hurtOn(other)
+	return ok
 }
 
 // buildDuels groups the shots between two enemies into duels: from the first shot either fires at the other to a
