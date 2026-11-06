@@ -121,11 +121,12 @@ if (Test-Path $backup) {
 # Cut short, the run changed nothing yet.
 if (Test-Path $partial) { Remove-Item $partial -Recurse -Force -Confirm:$false }
 robocopy $cfg $partial /MIR /R:2 /W:1 /NFL /NDL /NJH /NJS | Out-Null
-# 8 and up: robocopy failed. The restore mirrors the backup over the config, so it must be whole.
-if ($LASTEXITCODE -ge 8) {
-    $code = $LASTEXITCODE
+# The restore mirrors the backup over the config, so it must be whole: robocopy under 8 and every file the same (a
+# robocopy killed from outside exits 1).
+$code = $LASTEXITCODE
+if ($code -lt 0 -or $code -ge 8 -or (Compare-Object @(Get-FolderHashes $cfg) @(Get-FolderHashes $partial))) {
     Remove-Quietly $partial
-    throw "backing up the OBS config failed: robocopy exited with $code"
+    throw "backing up the OBS config failed: robocopy exited with $code, or the copy differs"
 }
 Rename-Item $partial (Split-Path $backup -Leaf)
 try {

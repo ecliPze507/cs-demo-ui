@@ -95,7 +95,8 @@ try {
         if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -Force -Confirm:$false }
     }
 } finally {
-    Get-Process cs2 -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$game*" } | Stop-Process -Force -Confirm:$false
+    Get-Process cs2 -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$game*" } |
+        Stop-Process -Force -Confirm:$false -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 2
     if (Test-Path "$gameinfo.backup") {
         Copy-Item "$gameinfo.backup" $gameinfo -Force
