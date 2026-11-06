@@ -65,8 +65,10 @@ type collectDiagnostics struct {
 	// Records whose mode differs from the limit's mode index on the tick before (Dual Berettas aside): scoped in on
 	// the shot's own tick.
 	fireBulletsModeChanged int
-	// The weapon_fire source in the match, against the records: shots in both (same player, same tick), weapon_fire
-	// only (empty-magazine clicks), records only (shooter died on the tick, Glock burst bullets 2 and 3).
+	// The weapon_fire source in the match: its clicks on an empty magazine, left out (finding 15), then its shots
+	// against the records: in both (same player, same tick), weapon_fire only, records only (shooter died on the tick,
+	// Glock burst bullets 2 and 3).
+	weaponFireDry       int
 	weaponFireShots     int
 	bothSources         int
 	weaponFireOnly      int
@@ -119,6 +121,9 @@ type collector struct {
 	afterRoundEnd  bool
 	// Each track's scope state at the end of the last tick it was alive.
 	lastScoped map[int]scopeState
+	// Each player's magazine at the end of the last tick read, by Steam ID: a weapon_fire with it empty before and after
+	// is a click on an empty magazine.
+	lastClip map[uint64]int
 	// The shots of both sources; collect keeps one.
 	weaponFireShots []*shot
 	gameShots       []*shot
@@ -281,6 +286,15 @@ func firingWeapon(player *common.Player, itemDefinitionIndex int) *common.Equipm
 	return nil
 }
 
+// clipOf is the player's active weapon's magazine, and whether there is one.
+func clipOf(player *common.Player) (int, bool) {
+	weapon := player.ActiveWeapon()
+	if weapon == nil || weapon.Entity == nil {
+		return 0, false
+	}
+	return weapon.AmmoInMagazine(), true
+}
+
 func collect(path string) (data *demoData, err error) {
 	in, err := os.Open(path)
 	if err != nil {
@@ -298,7 +312,7 @@ func collect(path string) (data *demoData, err error) {
 		diag:      collectDiagnostics{walkPercent: map[int]int{}},
 	}
 	c := &collector{parser: parser, data: data, bySteamID: map[uint64]int{}, lastTick: -1,
-		lastScoped: map[int]scopeState{}}
+		lastScoped: map[int]scopeState{}, lastClip: map[uint64]int{}}
 
 	parser.RegisterNetMessageHandler(func(m *msg.CDemoFileHeader) {
 		data.mapName, data.server = m.GetMapName(), m.GetServerName()
@@ -395,21 +409,24 @@ func collect(path string) (data *demoData, err error) {
 			return
 		}
 		c.lastTick = tick
-		if c.round == 0 || state.IsWarmupPeriod() {
-			c.pending = c.pending[:0]
-			c.pendingFires = c.pendingFires[:0]
-			return
-		}
-
-		for _, p := range c.pending {
-			c.completeShot(p)
+		if c.round > 0 && !state.IsWarmupPeriod() {
+			for _, p := range c.pending {
+				c.completeShot(p)
+			}
+			for _, p := range c.pendingFires {
+				c.completeFire(p)
+			}
+			c.recordTick(tick, state.Participants().Playing())
 		}
 		c.pending = c.pending[:0]
-		for _, p := range c.pendingFires {
-			c.completeFire(p)
-		}
 		c.pendingFires = c.pendingFires[:0]
-		c.recordTick(tick, state.Participants().Playing())
+		for _, player := range state.Participants().Playing() {
+			if clip, ok := clipOf(player); ok {
+				c.lastClip[player.SteamID64] = clip
+			} else {
+				delete(c.lastClip, player.SteamID64)
+			}
+		}
 	})
 
 	parseErr := parser.ParseToEnd(context.Background())
@@ -578,6 +595,12 @@ func (c *collector) completeShot(p pendingShot) {
 	player := c.trackOf(p.shooter)
 	if player < 0 {
 		return
+	}
+	if before, seen := c.lastClip[p.shooter.SteamID64]; seen && before == 0 {
+		if now, ok := clipOf(p.shooter); ok && now == 0 {
+			c.data.diag.weaponFireDry++
+			return
+		}
 	}
 	w, maxSpeed, scoped := weaponState(p.shooter, p.weapon)
 	if w == nil {
