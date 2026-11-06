@@ -5,21 +5,6 @@
 #include "hud_history_store.h"
 #include "hud_ticks.h"
 
-const char* HudMoveKeysName(HudMoveKeys keys) {
-    switch (keys) {
-        case HudMoveKeys::Holding:
-            return "holding";
-        case HudMoveKeys::Gliding:
-            return "gliding";
-        case HudMoveKeys::CounterStrafing:
-            return "counter_strafing";
-        case HudMoveKeys::Other:
-            return "other";
-        default:
-            return "unknown";
-    }
-}
-
 HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count) {
     if (count <= 0) {
         return HudMoveKeys::Unknown;
@@ -220,7 +205,8 @@ bool HudKeepsLandedShot(int landedShotTick, int tick, bool isLanding) {
     if (landedShotTick < 0) {
         return false;
     }
-    return isLanding || (tick >= landedShotTick - kHudLandLeadTicks - 64 && tick <= landedShotTick + 192);
+    return isLanding || (tick >= landedShotTick - kHudLandLeadTicks - kHudLandSlackTicks &&
+                         tick <= landedShotTick + kHudKeepLandedAfterTicks);
 }
 
 void HudLandingTracker::Start(int shotTick, int tickOnScreen) {
@@ -260,7 +246,7 @@ HudLandingStep HudLandingTracker::Update(int tick, bool isSeek, bool isSkipping,
         }
         return HudLandingStep::None;
     }
-    if (tick < landing_.seekTick - 64 || tick > landing_.pauseTick + 64) {
+    if (tick < landing_.seekTick - kHudLandSlackTicks || tick > landing_.pauseTick + kHudLandSlackTicks) {
         isActive_ = false;
         return HudLandingStep::Dropped;
     }

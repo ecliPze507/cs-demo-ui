@@ -139,7 +139,8 @@ int HudKillPosition(const std::vector<int>& killTicks, int tick, int landed) {
 }
 
 bool HudKeepsLandedKill(const HudLanding& landing, int tick, bool isLanding) {
-    return isLanding || (tick >= landing.seekTick - 64 && tick <= landing.pauseTick + 192);
+    return isLanding ||
+           (tick >= landing.seekTick - kHudLandSlackTicks && tick <= landing.pauseTick + kHudKeepLandedAfterTicks);
 }
 
 void HudFormatRoundClock(const HudFileKill& kill, char* out, size_t size) {

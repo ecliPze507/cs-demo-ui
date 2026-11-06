@@ -461,3 +461,49 @@ TEST_CASE("shot markers: a press is a click when released near where it went dow
     CHECK_FALSE(HudIsMarkerClick(100.f, 50.f, 112.f, 50.f));
     CHECK_FALSE(HudIsMarkerClick(100.f, 50.f, 100.f, 30.f));
 }
+
+TEST_CASE("move keys: what the keys did before a shot") {
+    constexpr uint64_t A = 0x200, D = 0x400, W = 0x8;
+    uint64_t keys[kHudMoveKeysWindow] = {};
+    bool known[kHudMoveKeysWindow];
+    for (bool& k : known) {
+        k = true;
+    }
+    auto Kind = [&]() { return HudMoveKeysFor(keys, known, kHudMoveKeysWindow); };
+    // A held throughout: running.
+    for (uint64_t& k : keys) {
+        k = A;
+    }
+    CHECK(Kind() == HudMoveKeys::Holding);
+    // A let go 10 ticks before the shot, nothing after: gliding.
+    for (int i = kHudMoveKeysWindow - 10; i < kHudMoveKeysWindow; i++) {
+        keys[i] = 0;
+    }
+    CHECK(Kind() == HudMoveKeys::Gliding);
+    // D tapped after A: a counter-strafe, whether D is still held at the shot or not.
+    keys[kHudMoveKeysWindow - 6] = D;
+    keys[kHudMoveKeysWindow - 5] = D;
+    CHECK(Kind() == HudMoveKeys::CounterStrafing);
+    keys[kHudMoveKeysWindow - 1] = D;
+    CHECK(Kind() == HudMoveKeys::CounterStrafing);
+    // D held longer than a counter-strafe takes to stop: running the other way (a strafe back and forth).
+    for (int i = kHudMoveKeysWindow - kHudCounterStrafeTicks - 1; i < kHudMoveKeysWindow; i++) {
+        keys[i] = D;
+    }
+    CHECK(Kind() == HudMoveKeys::Holding);
+    keys[kHudMoveKeysWindow - kHudCounterStrafeTicks - 1] = 0;  // one tick less: still braking
+    CHECK(Kind() == HudMoveKeys::CounterStrafing);
+    // W held on the other axis, A and D on neither: running forward.
+    for (uint64_t& k : keys) {
+        k = W;
+    }
+    CHECK(Kind() == HudMoveKeys::Holding);
+    // No movement key at all: something else moved them.
+    for (uint64_t& k : keys) {
+        k = 0x1;  // fire only
+    }
+    CHECK(Kind() == HudMoveKeys::Other);
+    // A tick without key data: unknown.
+    known[3] = false;
+    CHECK(Kind() == HudMoveKeys::Unknown);
+}

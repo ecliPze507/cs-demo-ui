@@ -28,7 +28,6 @@ constexpr int kHudMoveKeysWindow = 24;  // 375 ms at 64 ticks
 // A counter-strafe brakes a rifle from full speed to a stop in about 6 ticks (friction 5.2 plus acceleration 5.5
 // against it); the opposite key held longer than this is running the other way.
 constexpr int kHudCounterStrafeTicks = 8;
-const char* HudMoveKeysName(HudMoveKeys keys);
 
 // keys[i] for the window's ticks, oldest first, the shot's tick last; known[i] false where the demo had none.
 HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count);
@@ -105,6 +104,11 @@ int HudBadShotPosition(const std::vector<int>& demoTicks, int tick, int landed);
 // Where a jump to a shot lands: playback from kHudLandLeadTicks before it, so the graph leads up to it, then paused
 // kHudLateStopTicks after it, when its timing is final ("94 ms too early", or "no stop within 0.5 s").
 constexpr int kHudLandLeadTicks = 96;  // 1.5 s at 64 ticks
+// How long the stop landed on stays the counter's around its landing (HudKeepsLandedShot, HudKeepsLandedKill): from 1 s
+// before the lead-in to 3 s after. A landing that strays further than kHudLandSlackTicks from its lead-in or its pause
+// drops (HudLandingTracker).
+constexpr int kHudLandSlackTicks = 64;
+constexpr int kHudKeepLandedAfterTicks = 192;
 struct HudLanding {
     int seekTick = 0;
     int pauseTick = 0;
