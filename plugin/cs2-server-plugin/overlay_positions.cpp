@@ -4,9 +4,6 @@
 
 #include "buttons_overlay.h"
 #include "convars.h"
-#ifdef HUD_MINIMAL
-#include "hud_convars.h"
-#endif
 #include "playback_overlay.h"
 #include "voice_indicator.h"
 
@@ -43,9 +40,6 @@ void UpdateOverlayPositionConVars() {
     MirrorPosition(playbackPanelPositionConVar, x, y);
     GetVoiceIndicatorPosition(&x, &y);
     MirrorPosition(voiceIndicatorPositionConVar, x, y);
-#ifdef HUD_MINIMAL
-    HudMirrorPanelPositions();
-#endif
 }
 
 bool IsMirroringOverlayPositions() { return isMirroring; }

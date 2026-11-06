@@ -275,8 +275,7 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
     // Each row is its setting; the first holds the two step choices; the rest of the box takes the click.
     for (int i = 1; i < kHudMenuRows; i++) {
         const HudRect& row = open.menuRows[i];
-        CHECK(HudControlAt(open, (row.x0 + row.x1) * 0.5f, (row.y0 + row.y1) * 0.5f) == kHudMenu[i].control);
-        CHECK(HudMenuRowOf(kHudMenu[i].control) == i);
+        CHECK(HudControlAt(open, (row.x0 + row.x1) * 0.5f, (row.y0 + row.y1) * 0.5f) == kHudMenu[i]);
     }
     const HudRect& first = open.menuRows[0];
     float firstY = (first.y0 + first.y1) * 0.5f;
@@ -285,8 +284,6 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
     CHECK(HudControlAt(open, (open.menuStepBadShots.x0 + open.menuStepBadShots.x1) * 0.5f, firstY) ==
           HudControl::MenuStepBadShots);
     CHECK(HudControlAt(open, first.x0 + 2.f, firstY) == HudControl::MenuArea);
-    CHECK(HudMenuRowOf(HudControl::MenuStepBadShots) == 0);
-    CHECK(HudMenuRowOf(HudControl::ReplayBack) == -1);
     // The open menu covers the graph's shots and controls under it.
     CHECK(HudControlAt(open, open.menu.x0 + 2.f, open.menu.y1 - 2.f) == HudControl::MenuArea);
 }

@@ -494,10 +494,6 @@ int main(int argc, char** argv) {
             noPlayerPath = next();
         else if (arg == "--no-input")
             isInputHidden = true;
-        else if (arg == "--keyboard")
-            HudSetOn(HudToggle::KeysPanel, next() != "off");
-        else if (arg == "--lanes")
-            HudSetOn(HudToggle::KeyLanes, next() != "off");
         else if (arg == "--graph-seconds")
             HudSetGraphSeconds((float)atof(next().c_str()));
         else if (arg == "--controls")
@@ -551,17 +547,7 @@ int main(int argc, char** argv) {
         else if (arg == "--menu") {
             isMouseUsable = true;
             isMenuOpen = true;
-        } else if (arg == "--replay-buttons")
-            HudSetOn(HudToggle::ReplayButtons, next() != "off");
-        else if (arg == "--hit-marks")
-            HudSetOn(HudToggle::HitMarks, next() != "off");
-        else if (arg == "--punch-line")
-            HudSetOn(HudToggle::Punch, next() != "off");
-        else if (arg == "--shot-details")
-            HudSetOn(HudToggle::ShotDetails, next() != "off");
-        else if (arg == "--kills-of-player")
-            HudSetOn(HudToggle::KillsOfPlayer, next() == "on");
-        else if (arg == "--bad-shots") {
+        } else if (arg == "--bad-shots") {
             std::string value = next();
             if (value == "waiting") {
                 badShotState = HudBadShotState::NotReady;
@@ -588,8 +574,17 @@ int main(int argc, char** argv) {
             framesTo = atoi(next().c_str());
             framesDir = next();
         } else {
-            fprintf(stderr, "Unknown argument %s\n", arg.c_str());
-            return 2;
+            // A menu toggle's flag (kHudToggles).
+            int toggle = 0;
+            while (toggle < kHudToggleCount && arg != kHudToggles[toggle].previewFlag) {
+                toggle++;
+            }
+            if (toggle == kHudToggleCount) {
+                fprintf(stderr, "Unknown argument %s\n", arg.c_str());
+                return 2;
+            }
+            std::string value = next();
+            HudSetOn((HudToggle)toggle, kHudToggles[toggle].isOnByDefault ? value != "off" : value == "on");
         }
     }
     if (game.empty() || (csv.empty() && noPlayerPath.empty())) {
@@ -638,6 +633,7 @@ int main(int argc, char** argv) {
         HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
         style.isMouseUsable = isMouseUsable;
         style.isMenuOpen = isMenuOpen;
+        style.hasCursor = cursorX >= 0.f;
         style.cursorX = cursorX;
         style.cursorY = cursorY;
         style.activeControl = activeControl;
@@ -775,6 +771,7 @@ int main(int argc, char** argv) {
         HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
         style.isMouseUsable = isMouseUsable;
         style.isMenuOpen = isMenuOpen;
+        style.hasCursor = cursorX >= 0.f;
         style.cursorX = cursorX;
         style.cursorY = cursorY;
         style.activeControl = activeControl;

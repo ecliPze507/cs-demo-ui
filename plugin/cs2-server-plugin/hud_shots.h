@@ -165,6 +165,17 @@ struct HudShotSummary : HudJudgedShot {
 inline bool HudIsTaggedStop(const HudShotSummary& shot) {
     return shot.isStopFromHit && shot.verdict == HudShotVerdict::Accurate;
 }
+// Whether a shot's timing is before it (accurate: the stop; recovering: the fresh penalty's cause) or after it (the
+// stop that came too late).
+inline bool HudIsTimingBefore(HudShotVerdict verdict) {
+    return verdict == HudShotVerdict::Accurate || verdict == HudShotVerdict::Recovering;
+}
+// The ticks a shot's timing counts: ticksAccurateBefore, freshTicks or ticksUntilAccurate, by its verdict.
+inline int HudTimingTicks(const HudShotSummary& shot) {
+    return shot.verdict == HudShotVerdict::Accurate     ? shot.ticksAccurateBefore
+           : shot.verdict == HudShotVerdict::Recovering ? shot.freshTicks
+                                                        : shot.ticksUntilAccurate;
+}
 // How much later than the shot the aim punch stopped costing it, in ms (hasPunchTimes).
 inline double HudPunchCleanInMs(const HudJudgedShot& shot) {
     return (shot.punchCleanTicks - shot.punchShotTicks) * kHudPunchTickMs;

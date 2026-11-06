@@ -2,42 +2,47 @@
 
 #include <string>
 
+#include "hud_game_shot.h"
 #include "hud_panel_model.h"
+#include "hud_shots.h"
 #include "hud_weapon.h"
 
-TEST_CASE("Bar fraction is speed over max speed, clamped") {
-    CHECK(HudBarFraction(0.f, 215.f) == 0.f);
-    CHECK(HudBarFraction(73.1f, 215.f) == doctest::Approx(0.34f));
-    CHECK(HudBarFraction(400.f, 215.f) == 1.f);
-    CHECK(HudBarFraction(100.f, 0.f) == 0.f);
-    CHECK(HudBarFraction(-5.f, 215.f) == 0.f);
+TEST_CASE("State looks: one per state, a shot's by its verdict") {
+    for (int i = 0; i <= (int)HudShotVerdict::Recovering; i++) {
+        HudShotVerdict verdict = (HudShotVerdict)i;
+        CHECK(std::string(HudLiveStateName(HudLiveStateOf(verdict))) == HudShotVerdictName(verdict));
+    }
+    CHECK(std::string(HudLookOf(HudShotVerdict::Accurate).word) == "ACCURATE");
+    CHECK(HudLookOf(HudShotVerdict::Accurate).icon == HudIcon::Check);
+    CHECK(HudLookOf(HudShotVerdict::Accurate).color.g == kHudGreen.g);
+    // A fresh penalty: inaccurate, like a shot on the move.
+    CHECK(std::string(HudLookOf(HudShotVerdict::Recovering).word) == "RECOVERING");
+    CHECK(HudLookOf(HudShotVerdict::Recovering).icon == HudIcon::Cross);
+    CHECK(HudLookOf(HudShotVerdict::Recovering).color.g == kHudAmber.g);
+    CHECK(HudLookOf(HudShotVerdict::InAir).color.g == kHudRed.g);
+    CHECK(HudLookOf(HudShotVerdict::Borderline).icon == HudIcon::Equal);
+    CHECK(HudLookOf(HudLiveState::NoLimit).icon == HudIcon::None);
+    // Live, moving turns red past full inaccuracy; a shot's MOVING stays amber.
+    CHECK(HudLiveColor(HudLiveState::Moving, 0.95f).g == kHudAmber.g);
+    CHECK(HudLiveColor(HudLiveState::Moving, 0.96f).g == kHudRed.g);
+    CHECK(HudLookOf(HudShotVerdict::Moving).color.g == kHudAmber.g);
+    CHECK(HudLiveColor(HudLiveState::NoLimit, 1.f).g == kHudInk.g);
 }
 
-TEST_CASE("Zones: accurate up to 34%, penalty up to 95%, then full") {
-    CHECK(HudZoneFor(0.f) == HudSpeedZone::Accurate);
-    CHECK(HudZoneFor(0.34f) == HudSpeedZone::Accurate);
-    CHECK(HudZoneFor(0.35f) == HudSpeedZone::Penalty);
-    // Colors only, no slack: the accuracy rule's slack is in u/s (HudSpeedAccuracyFor).
-    CHECK(HudZoneFor(0.3401f) == HudSpeedZone::Penalty);
-    CHECK(HudZoneFor(0.95f) == HudSpeedZone::Penalty);
-    CHECK(HudZoneFor(0.96f) == HudSpeedZone::Full);
-}
-
-TEST_CASE("Zone colors: green, then one amber across the penalty zone, then red") {
-    HudRgba green = HudZoneColor(0.2f);
-    CHECK(green.g > green.r);
-    HudRgba amber = HudZoneColor(0.343f);
-    CHECK(amber.r == 242);
-    CHECK(amber.g == 179);
-    // The same amber up to full inaccuracy: amber means "moving", not how fast.
-    HudRgba lateAmber = HudZoneColor(0.95f);
-    CHECK(lateAmber.r == amber.r);
-    CHECK(lateAmber.g == amber.g);
-    HudRgba red = HudZoneColor(1.f);
-    CHECK(red.r == 239);
-    CHECK(red.g == 75);
-    CHECK(HudZoneColor(0.34f).g == green.g);
-    CHECK(HudZoneColor(0.3401f).g == amber.g);
+TEST_CASE("Shot note: why a shot has no timing") {
+    HudShotSummary shot;
+    shot.hasShot = true;
+    shot.verdict = HudShotVerdict::Unknown;
+    shot.isTickRead = false;
+    CHECK(std::string(HudShotNote(shot)) == "tick skipped, play slower");
+    shot.isTickRead = true;
+    CHECK(std::string(HudShotNote(shot)) == "ground state unknown");
+    shot.isLimitUnknown = true;
+    CHECK(std::string(HudShotNote(shot)) == "scope unknown");
+    shot.verdict = HudShotVerdict::Borderline;
+    CHECK(std::string(HudShotNote(shot)) == "may be inaccurate");
+    shot.verdict = HudShotVerdict::Moving;
+    CHECK(std::string(HudShotNote(shot)) == "\xE2\x80\x94");
 }
 
 TEST_CASE("Weapon display names") {
@@ -138,9 +143,11 @@ TEST_CASE("Distance to the limit agrees with the word") {
 }
 
 TEST_CASE("Inaccurate color: amber, red past full inaccuracy") {
-    CHECK(HudInaccurateColor(0.3f).g == HudZoneColor(0.5f).g);
-    CHECK(HudInaccurateColor(0.95f).g == HudZoneColor(0.5f).g);
-    CHECK(HudInaccurateColor(0.96f).g == HudZoneColor(1.f).g);
+    CHECK(HudInaccurateColor(0.3f).g == kHudAmber.g);
+    CHECK(HudInaccurateColor(0.95f).g == kHudAmber.g);
+    CHECK(HudInaccurateColor(0.96f).g == kHudRed.g);
+    CHECK(kHudAmber.r == 242);
+    CHECK(kHudRed.g == 75);
 }
 
 TEST_CASE("Drawn speed: blends the two ticks, never beyond them") {

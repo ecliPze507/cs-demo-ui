@@ -73,15 +73,6 @@ static bool CopyEngineMessage(const CNetMessage* msg, T* copy) {
     return copy->ParseFromString(bytes);
 }
 
-#ifdef HUD_MINIMAL
-// The engine's object as protobuf bytes, through its own virtuals, for a message the plugin has no generated class for
-// (hud_fire_bullets.h reads the wire format itself).
-static bool SerializeEngineMessage(const CNetMessage* msg, std::string* bytes) {
-    const google::protobuf::MessageLite* engineMessage = (const google::protobuf::MessageLite*)msg->AsProto();
-    return engineMessage != NULL && engineMessage->SerializePartialToString(bytes);
-}
-#endif
-
 static bool NewUnserializeMessageInternal(void* thisptr, bf_read& buf, CNetMessage* msg) {
     bool result = originalUnserializeMessageInternal(thisptr, buf, msg);
 
@@ -91,9 +82,12 @@ static bool NewUnserializeMessageInternal(void* thisptr, bf_read& buf, CNetMessa
 
     INetworkMessageInternal* netMessage = msg->GetNetMessage();
 #ifdef HUD_MINIMAL
+    // The engine's object as protobuf bytes, through its own virtuals: the plugin has no generated class for it
+    // (hud_fire_bullets.h reads the wire format itself).
     if (fireBulletsNetMessage != NULL && netMessage == fireBulletsNetMessage) {
+        const google::protobuf::MessageLite* engineMessage = (const google::protobuf::MessageLite*)msg->AsProto();
         std::string bytes;
-        if (SerializeEngineMessage(msg, &bytes)) {
+        if (engineMessage != NULL && engineMessage->SerializePartialToString(&bytes)) {
             HudOnFireBulletsMessage((const uint8_t*)bytes.data(), bytes.size());
         }
         return result;
@@ -154,13 +148,6 @@ static INetworkMessageInternal* FindVoiceDataNetMessage() {
     return FindSvcNetMessage("Voice data", voiceDataMessageId, "SVCMsg_VoiceData");
 }
 
-#ifdef HUD_MINIMAL
-// client.dll names it CMsgTEFireBullets (and GE_FireBulletsId): either has the fragment, CTEFireBullets too.
-static INetworkMessageInternal* FindFireBulletsNetMessage() {
-    return FindSvcNetMessage("FireBullets", fireBulletsMessageId, "FireBullets");
-}
-#endif
-
 static INetworkMessages* GetNetworkMessages() {
     if (gNetworkMessages == NULL) {
         gNetworkMessages =
@@ -186,16 +173,18 @@ void HookNetMessageUnserialize() {
     if (voiceDataNetMessage == NULL) {
         voiceDataNetMessage = FindVoiceDataNetMessage();
     }
-    bool hasHudMessage = false;
-#ifdef HUD_MINIMAL
-    if (fireBulletsNetMessage == NULL) {
-        fireBulletsNetMessage = FindFireBulletsNetMessage();
-    }
-    hasHudMessage = fireBulletsNetMessage != NULL;
-#endif
 
+#ifdef HUD_MINIMAL
+    // client.dll names it CMsgTEFireBullets (and GE_FireBulletsId): either has the fragment, CTEFireBullets too. The
+    // hook installs when only it is found.
+    if (fireBulletsNetMessage == NULL) {
+        fireBulletsNetMessage = FindSvcNetMessage("FireBullets", fireBulletsMessageId, "FireBullets");
+    }
     if (originalUnserializeMessageInternal != NULL ||
-        (userCmdsNetMessage == NULL && voiceDataNetMessage == NULL && !hasHudMessage)) {
+        (userCmdsNetMessage == NULL && voiceDataNetMessage == NULL && fireBulletsNetMessage == NULL)) {
+#else
+    if (originalUnserializeMessageInternal != NULL || (userCmdsNetMessage == NULL && voiceDataNetMessage == NULL)) {
+#endif
         return;
     }
 

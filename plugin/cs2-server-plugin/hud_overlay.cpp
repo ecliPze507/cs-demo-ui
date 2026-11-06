@@ -299,10 +299,10 @@ static void Press(HudControl control) {
             break;
         default: {
             // A menu row: the setting's convar, so it's logged and saved like the console's.
-            int row = HudMenuRowOf(control);
+            HudToggle toggle = HudToggle::KeysPanel;
             std::string command = control == HudControl::MenuStepKills      ? HudStepsCommand(HudStepMode::Kills)
                                   : control == HudControl::MenuStepBadShots ? HudStepsCommand(HudStepMode::BadShots)
-                                  : row >= 0 && kHudMenu[row].isToggle      ? HudFlipCommand(kHudMenu[row].toggle)
+                                  : HudToggleOf(control, &toggle)           ? HudFlipCommand(toggle)
                                                                             : "";
             if (!command.empty()) {
                 Log("HUD: %s pressed: %s", HudControlName(control), command.c_str());
@@ -499,7 +499,8 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
     displayWidth = width;
     displayHeight = height;
     if (!isShown) {
-        // Empty rects, so hidden panels stop swallowing the mouse.
+        // Empty rects, so hidden panels stop swallowing the mouse. The menu comes back closed.
+        isMenuOpen = false;
         mainPanel.Publish(ImVec2(), ImVec2());
         keysPanel.Publish(ImVec2(), ImVec2());
         buttonsPanel.Publish(ImVec2(), ImVec2());
@@ -530,11 +531,8 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
         isMenuOpen = false;
     }
     style.isMenuOpen = isMenuOpen;
-    HudPanelStyle mainStyle = style;
-    if (under != PanelUnder::Main && under != PanelUnder::Menu) {
-        mainStyle.cursorX = mainStyle.cursorY = -1.e6f;
-    }
-    HudPanelLayout drawn = DrawHudPanel(mainStyle, displaySize);
+    style.hasCursor = under == PanelUnder::Main || under == PanelUnder::Menu;
+    HudPanelLayout drawn = DrawHudPanel(style, displaySize);
     mainPanel.Publish(drawn.position, drawn.size);
 
     HudButtonsPanelStyle buttonsStyle = {

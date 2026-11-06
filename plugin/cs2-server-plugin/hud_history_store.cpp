@@ -3,7 +3,6 @@
 #include <cmath>
 #include <map>
 
-#include "hud_panel_model.h"
 #include "hud_player_key.h"
 #include "hud_ticks.h"
 #include "hud_velocity.h"

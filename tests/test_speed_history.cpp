@@ -2,6 +2,14 @@
 
 #include "hud_speed_history.h"
 
+TEST_CASE("Bar fraction is speed over max speed, clamped") {
+    CHECK(HudBarFraction(0.f, 215.f) == 0.f);
+    CHECK(HudBarFraction(73.1f, 215.f) == doctest::Approx(0.34f));
+    CHECK(HudBarFraction(400.f, 215.f) == 1.f);
+    CHECK(HudBarFraction(100.f, 0.f) == 0.f);
+    CHECK(HudBarFraction(-5.f, 215.f) == 0.f);
+}
+
 TEST_CASE("History keeps the last 640 ticks (10 s at 64 ticks), the stretched graph's longest window") {
     CHECK(kHudHistoryTicks == 640);
     HudSpeedHistory history;

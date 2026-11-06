@@ -19,26 +19,37 @@ enum class HudToggle : uint8_t {
     Punch,          // a punched shot's "punched 1.4 deg, clean in 60 ms" and its strip
     ShotDetails,    // the shot row's "18 u/s · 1st of 2 · 0.1 s ago"
 };
-constexpr int kHudToggleCount = 7;
+constexpr int kHudToggleCount = (int)HudToggle::ShotDetails + 1;
 
 struct HudToggleSetting {
     const char* name;  // the convar
     bool isOnByDefault;
     const char* help;
+    const char* label;        // its row in the panel's menu (kHudMenu, hud_panel_layout.h)
+    const char* controlName;  // that row's control in the logs and in hud_preview's --active
+    const char* previewFlag;  // hud_preview's "--flag on|off"
 };
 // By HudToggle.
-inline constexpr HudToggleSetting kHudToggles[kHudToggleCount] = {
-    {"hud_keyboard", true, "Draws the keys panel (the keys held right now), 0 to hide it, 1 to show it."},
-    {"hud_key_lanes", true, "Draws the key lanes under the HUD panel's speed graph, 0 to hide them, 1 to show them."},
+inline constexpr HudToggleSetting kHudToggles[] = {
+    {"hud_keyboard", true, "Draws the keys panel (the keys held right now), 0 to hide it, 1 to show it.", "Keys panel",
+     "menu_keys_panel", "--keyboard"},
+    {"hud_key_lanes", true, "Draws the key lanes under the HUD panel's speed graph, 0 to hide them, 1 to show them.",
+     "Key lanes", "menu_key_lanes", "--lanes"},
     {"hud_kills_of_player", false,
-     "With hud_steps 1: 1 steps through the kills of the player on screen only, 0 through everyone's."},
-    {"hud_replay_buttons", true, "Draws the HUD panel's replay buttons (back or forward 2 s), 0 to hide them."},
-    {"hud_hit_marks", true, "Marks hits on the HUD panel's speed graph (the pink drop and impact), 0 to hide them."},
+     "With hud_steps 1: 1 steps through the kills of the player on screen only, 0 through everyone's.",
+     "Only this player's kills", "menu_kills_of_player", "--kills-of-player"},
+    {"hud_replay_buttons", true, "Draws the HUD panel's replay buttons (back or forward 2 s), 0 to hide them.",
+     "Replay 2 s buttons", "menu_replay_buttons", "--replay-buttons"},
+    {"hud_hit_marks", true, "Marks hits on the HUD panel's speed graph (the pink drop and impact), 0 to hide them.",
+     "Hit marks", "menu_hit_marks", "--hit-marks"},
     {"hud_punch", true,
-     "Shows a punched shot's \"punched 1.4 deg, clean in 60 ms\" and its strip in the HUD panel, 0 to hide them."},
+     "Shows a punched shot's \"punched 1.4 deg, clean in 60 ms\" and its strip in the HUD panel, 0 to hide them.",
+     "Punch line and strip", "menu_punch", "--punch-line"},
     {"hud_shot_details", true,
-     "Shows the shot row's details line (speed, burst, how long ago) in the HUD panel, 0 to hide it."},
+     "Shows the shot row's details line (speed, burst, how long ago) in the HUD panel, 0 to hide it.",
+     "Shot details line", "menu_shot_details", "--shot-details"},
 };
+static_assert(sizeof(kHudToggles) / sizeof(kHudToggles[0]) == kHudToggleCount, "one entry per HudToggle");
 
 bool HudIsOn(HudToggle toggle);
 void HudSetOn(HudToggle toggle, bool isOn);

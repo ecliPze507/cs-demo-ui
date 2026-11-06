@@ -27,7 +27,7 @@
 #include "hud_keys.h"
 #include "hud_live_shot.h"
 #include "hud_memory_probe.h"
-#include "hud_panel.h"
+#include "hud_panel_frame.h"
 #include "hud_panel_model.h"
 #include "hud_playback.h"
 #include "hud_player_key.h"
@@ -712,9 +712,7 @@ static void NoteShownForLogs() {
     const HudShotSummary& shot = shotTracker.Summary();
     snapshot.burstTick = shot.hasShot ? shot.tick : -1;
     snapshot.burstVerdict = shot.verdict;
-    snapshot.timingTicks = shot.verdict == HudShotVerdict::Accurate     ? shot.ticksAccurateBefore
-                           : shot.verdict == HudShotVerdict::Recovering ? shot.freshTicks
-                                                                        : shot.ticksUntilAccurate;
+    snapshot.timingTicks = HudTimingTicks(shot);
     snapshot.isBurstStopFromHit = shot.hasShot && shot.isStopFromHit;
     HudFormatShotTiming(shot, panelFrame.tickInterval, snapshot.timingText, sizeof(snapshot.timingText));
     snapshot.previousSpeed = panelFrame.previousSpeed;
@@ -1913,6 +1911,7 @@ static int updateFrames = 0;
 static std::chrono::steady_clock::time_point updateWindowStart = std::chrono::steady_clock::now();
 
 void HudOnFrameStart() {
+    HudMirrorPanelPositions();
     auto start = std::chrono::steady_clock::now();
     UpdateHud();
     auto end = std::chrono::steady_clock::now();
