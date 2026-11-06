@@ -15,30 +15,6 @@
 // over one that exists: it holds his notes. Shared by the plugin and the launcher; all but WriteKillSheetFile is pure,
 // for the unit tests.
 
-// The columns, for the tests and the docs.
-enum KillSheetColumn : int {
-    kKillSheetNumber,
-    kKillSheetRound,
-    kKillSheetClock,
-    kKillSheetKiller,
-    kKillSheetVictim,
-    kKillSheetWeapon,
-    kKillSheetHow,
-    kKillSheetDistance,
-    kKillSheetKillerShot,
-    kKillSheetKillerTiming,
-    kKillSheetKillerShots,
-    kKillSheetVictimShot,
-    kKillSheetVictimFirstShot,
-    kKillSheetTick,
-    kKillSheetCall,
-    kKillSheetNotes,
-    kKillSheetColumns,
-};
-
-// The answers the call column offers; anything else can still be typed.
-extern const char* const kKillSheetCalls[3];
-
 // The sheet's rows from the file's review (HudReviewFile, with its kills): players' names from the file.
 XlsxSheet KillSheetFor(const HudHistoryFile& file, const HudFileReview& fileReview);
 

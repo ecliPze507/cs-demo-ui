@@ -1,12 +1,58 @@
 #include "kill_sheet.h"
 
 #include <cmath>
+#include <iterator>
 
 #include "hud_contract.h"
 #include "hud_shot_index.h"
 #include "win_files.h"
 
-const char* const kKillSheetCalls[3] = {"accurate", "inaccurate", "unsure"};
+enum KillSheetColumn : int {
+    kKillSheetNumber,
+    kKillSheetRound,
+    kKillSheetClock,
+    kKillSheetKiller,
+    kKillSheetVictim,
+    kKillSheetWeapon,
+    kKillSheetHow,
+    kKillSheetDistance,
+    kKillSheetKillerShot,
+    kKillSheetKillerTiming,
+    kKillSheetKillerShots,
+    kKillSheetVictimShot,
+    kKillSheetVictimFirstShot,
+    kKillSheetTick,
+    kKillSheetCall,
+    kKillSheetNotes,
+    kKillSheetColumns,
+};
+
+// In KillSheetColumn's order: the header, and the width in characters.
+static const struct {
+    const char* header;
+    double width;
+} kKillSheetLayout[] = {
+    {"#", 5},
+    {"Round", 7},
+    {"Clock", 7},
+    {"Killer", 18},
+    {"Victim", 18},
+    {"Weapon", 13},
+    {"How", 16},
+    {"Distance (m)", 12},
+    {"Killer's first shot", 18},
+    {"Timing", 22},
+    {"Killer's shots", 13},
+    {"Victim shot", 11},
+    {"Victim's first shot", 18},
+    {"Tick", 9},
+    {"Your call", 12},
+    {"Notes", 48},
+};
+static_assert(std::size(kKillSheetLayout) == kKillSheetColumns);
+
+// The answers the call column offers; anything else can still be typed.
+static const char* const kKillSheetCalls[] = {"accurate", "inaccurate", "unsure"};
 
 // A unit is an inch.
 constexpr double kMetresPerUnit = 0.0254;
@@ -14,25 +60,12 @@ constexpr double kMetresPerUnit = 0.0254;
 XlsxSheet KillSheetFor(const HudHistoryFile& file, const HudFileReview& fileReview) {
     XlsxSheet sheet;
     sheet.name = "Kills";
-    sheet.header = {"#",
-                    "Round",
-                    "Clock",
-                    "Killer",
-                    "Victim",
-                    "Weapon",
-                    "How",
-                    "Distance (m)",
-                    "Killer's first shot",
-                    "Timing",
-                    "Killer's shots",
-                    "Victim shot",
-                    "Victim's first shot",
-                    "Tick",
-                    "Your call",
-                    "Notes"};
-    sheet.widths = {5, 7, 7, 18, 18, 13, 16, 12, 18, 22, 13, 11, 18, 9, 12, 48};
+    for (const auto& column : kKillSheetLayout) {
+        sheet.header.push_back(column.header);
+        sheet.widths.push_back(column.width);
+    }
     sheet.listColumn = kKillSheetCall;
-    sheet.listValues.assign(kKillSheetCalls, kKillSheetCalls + 3);
+    sheet.listValues.assign(std::begin(kKillSheetCalls), std::end(kKillSheetCalls));
 
     auto name = [&](int row) { return row >= 0 && row < file.PlayerCount() ? file.PlayerName(row) : std::string(); };
     float interval = file.TickInterval();
