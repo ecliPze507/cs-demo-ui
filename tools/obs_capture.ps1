@@ -4,7 +4,7 @@
   starts OBS with its own test profile and scene collection, and drives it over obs-websocket: runs a stretch with no
   capture, adds a Game Capture of the CS2 window, records, and saves screenshots of the capture once a second.
   Afterwards it closes OBS, cleans up the game copy and restores OBS's whole config folder from a backup, so the
-  person's own profiles, scenes and websocket setting are left as they were.
+  person's own profiles, scenes and websocket setting are left as they were. Exits 1 when either cleanup fails.
 
   Outputs in -OutDir: the recording, source-NN.png (the capture) and program-NN.png (what OBS records), events.csv
   (wall time and demo tick at each step, for frame-rate windows), csdm.log and the HUD's CSVs, obs.log,
@@ -44,10 +44,12 @@ $OutDir = (Resolve-Path $OutDir).Path
 $events = New-Object System.Collections.ArrayList
 function Mark($what) { $t = Get-CsvTick; $e = [pscustomobject]@{ time = (Get-Date).ToString('HH:mm:ss.fff'); tick = $t; what = $what }; [void]$events.Add($e); "$($e.time) tick=$t $what" }
 
+# The HUD's per-tick log: the one a run's set of logs names <name>.csv (common.psm1).
+$ticksLog = Join-Path $copy.Bin @($HudLogs.Keys | Where-Object { $HudLogs[$_] -eq '.csv' })[0]
+
 function Get-CsvTick {
-    $p = Join-Path $copy.Bin 'hud-ticks.csv'
-    if (-not (Test-Path $p)) { return $null }
-    $fs = [IO.File]::Open($p, 'Open', 'Read', 'ReadWrite')
+    if (-not (Test-Path $ticksLog)) { return $null }
+    $fs = [IO.File]::Open($ticksLog, 'Open', 'Read', 'ReadWrite')
     try {
         $n = [Math]::Min(8192, $fs.Length); $fs.Seek(-$n, 'End') | Out-Null
         $buf = New-Object byte[] $n; [void]$fs.Read($buf, 0, $n)
@@ -108,6 +110,8 @@ function Obs([string]$type, $data = $null, [switch]$NoThrow) {
 
 if (Get-Process obs64 -ErrorAction SilentlyContinue) { throw 'OBS is already running; close it first' }
 robocopy $cfg $backup /MIR /NFL /NDL /NJH /NJS | Out-Null
+# 8 and up: robocopy failed. The restore mirrors the backup over the config, so it must be whole.
+if ($LASTEXITCODE -ge 8) { throw "backing up the OBS config failed: robocopy exited with $LASTEXITCODE" }
 $wsCfgPath = Join-Path $cfg 'plugin_config\obs-websocket\config.json'
 $wsCfg = Get-Content $wsCfgPath -Raw | ConvertFrom-Json
 $password = $wsCfg.server_password
@@ -174,7 +178,7 @@ try {
         (Obs 'GetSceneItemTransform' @{ sceneName = $scene; sceneItemId = $item.sceneItemId }).sceneItemTransform.sourceWidth -gt 0
     }
     if (-not $hooked) { 'the game capture has no picture after 30 s; recording anyway' }
-    $rec = Obs 'StartRecord'
+    Obs 'StartRecord' | Out-Null
     Mark 'record start'
     $stats = @()
     for ($i = 1; $i -le $RecordSeconds; $i++) {
@@ -193,10 +197,13 @@ try {
     foreach ($p in $obs) { "OBS windows: $([T8.W]::Windows([uint32]$p.Id) -join ' | ')" }
     if (Stop-Gracefully $obs 30) { 'OBS killed after 30 s' }
     & powershell -NoProfile -ExecutionPolicy Bypass -File $testbench -GameRoot $copy.Root -CleanupOnly
+    $gameCleaned = $LASTEXITCODE -eq 0
     Move-HudLogs $copy -Folder $OutDir
     $newLog = Get-ChildItem (Join-Path $cfg 'logs') | Sort-Object LastWriteTime | Select-Object -Last 1
     if ($newLog -and -not (Test-Path (Join-Path $backup "logs\$($newLog.Name)"))) { Copy-Item $newLog.FullName (Join-Path $OutDir 'obs.log') }
     robocopy $backup $cfg /MIR /NFL /NDL /NJH /NJS | Out-Null
-    "obs config restored: $(-not (Compare-Object @(Get-FolderHashes $backup) @(Get-FolderHashes $cfg)))"
+    $configRestored = $LASTEXITCODE -lt 8 -and -not (Compare-Object @(Get-FolderHashes $backup) @(Get-FolderHashes $cfg))
+    "obs config restored: $configRestored"
     $events | Export-Csv (Join-Path $OutDir 'events.csv') -NoTypeInformation
 }
+if (-not ($gameCleaned -and $configRestored)) { exit 1 }

@@ -11,7 +11,8 @@
   R1  a startmovie recording in the plugin folder is moved to the recordings folder before the folder goes.
 
   The launcher runs with LOCALAPPDATA pointed at a scratch folder, so its journals, history files and progress.csv
-  start empty and the person's own %LOCALAPPDATA%\cs-demo-ui stays untouched.
+  start empty and the person's own %LOCALAPPDATA%\cs-demo-ui stays untouched. The Steam account's CS2 cfg folder is
+  backed up first and restored at the end; a failed restore counts as a failed test.
 
   S4 (plugin loaded without -insecure) is not here: run it by hand, on a throwaway offline account only.
 
@@ -117,6 +118,9 @@ function Add-Result([string]$test, [bool]$pass, [string]$detail) {
 $launchArgs = @('--game', (Quote $copy.Root), (Quote $Demo)) + $gameArgs
 $realLocalAppData = $env:LOCALAPPDATA
 New-Item -ItemType Directory -Force (Join-Path $scratch 'LocalAppData') | Out-Null
+# The test copy writes the Steam account's cfg folder, which the main install shares: put back at the end.
+$cfgStore = Join-Path $scratch 'steamcfg-backup'
+if (-not (Invoke-SteamCfg backup $cfgStore)) { throw 'Steam cfg backup failed' }
 # Inherited by the launcher, and by CS2 through it.
 $env:LOCALAPPDATA = Join-Path $scratch 'LocalAppData'
 try {
@@ -168,7 +172,7 @@ try {
     $run = Start-Launcher $launchArgs
     $null = Wait-Cs2
     $hooked = Wait-Log $LogLines.Hooked
-    [IO.File]::AppendAllText($gameinfo, "// simulated Steam update (S2)`r`n")
+    [IO.File]::WriteAllBytes($gameinfo, [IO.File]::ReadAllBytes($gameinfo) + $steamUpdate)
     Get-TestCopyProcess $copy | Stop-Process -Force
     $result = Wait-Launcher $run
     $state = Get-State
@@ -207,10 +211,14 @@ try {
     }
 } finally {
     $env:LOCALAPPDATA = $realLocalAppData
-    Remove-Item $scratch -Recurse -Force -ErrorAction SilentlyContinue
+    Stop-Gracefully @(Get-TestCopyProcess $copy) | Out-Null
+    $cfgRestored = Invoke-SteamCfg restore $cfgStore
+    # Without a restore, the backup stays.
+    if ($cfgRestored) { Remove-Item $scratch -Recurse -Force -ErrorAction SilentlyContinue }
+    else { "STEAM CFG NOT RESTORED: run tools\ingame\steamcfg.ps1 -Mode restore -Store $cfgStore" }
 }
 
 ''
 $failed = @($results | Where-Object { -not $_.Pass }).Count
-"$($results.Count - $failed) of $($results.Count) passed; gameinfo.gi back to baseline: $((Get-FileHash $gameinfo).Hash -eq $baselineHash)"
-exit $failed
+"$($results.Count - $failed) of $($results.Count) passed; gameinfo.gi back to baseline: $((Get-FileHash $gameinfo).Hash -eq $baselineHash); Steam cfg restored: $cfgRestored"
+exit ($failed + [int](-not $cfgRestored))
