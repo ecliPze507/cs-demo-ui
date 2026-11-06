@@ -15,5 +15,11 @@ std::wstring QuoteArgument(const std::wstring& argument, bool forceQuotes = fals
 // Whether any argument after the program is exactly this one (case-sensitive, as the plugin checks).
 bool HasArgument(const std::wstring& commandLine, const std::wstring& argument);
 
+// CS2 loads plugins only in this mode, with VAC off.
+inline constexpr wchar_t kInsecure[] = L"-insecure";
+
+// cs2.exe -insecure -novid +playdemo "<demo>", then the extra launch options.
+std::wstring Cs2CommandLine(const std::wstring& exe, const std::wstring& demo, const std::vector<std::wstring>& extra);
+
 // Only ASCII (U+0000 to U+007F). CS2 fails to play demos from paths with other characters.
 bool IsBasicLatin(const std::wstring& text);

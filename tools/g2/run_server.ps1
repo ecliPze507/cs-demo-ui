@@ -95,7 +95,8 @@ try {
         if (-not $p.WaitForExit(30000)) { Stop-Process -Id $p.Id -Force -Confirm:$false }
     }
 } finally {
-    Get-Process cs2 -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$game*" } | Stop-Process -Force -Confirm:$false
+    Get-Process cs2 -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$game*" } |
+        Stop-Process -Force -Confirm:$false -ErrorAction SilentlyContinue
     Start-Sleep -Seconds 2
     if (Test-Path "$gameinfo.backup") {
         Copy-Item "$gameinfo.backup" $gameinfo -Force
@@ -110,7 +111,8 @@ try {
         if (Test-Path $replays) { Get-ChildItem $replays -Filter '*.dem' | Move-Item -Destination $OutDir -Force }
     }
     if (Test-Path $shimFolder) {
-        "left in the shim folder: $((Get-ChildItem $shimFolder -Recurse -File | ForEach-Object { $_.FullName.Substring($shimFolder.Length) }) -join ', ')"
+        # To the host: on Ctrl+C, output stops a finally where it stands.
+        Write-Host "left in the shim folder: $((Get-ChildItem $shimFolder -Recurse -File | ForEach-Object { $_.FullName.Substring($shimFolder.Length) }) -join ', ')"
         Remove-Item $shimFolder -Recurse -Force -Confirm:$false
     }
     if (Test-Path $config) { Remove-Item $config -Force -Confirm:$false }
@@ -118,7 +120,7 @@ try {
     if (-not $hadReplays -and (Test-Path $replays) -and -not (Get-ChildItem $replays)) { Remove-Item $replays -Confirm:$false }
 
     $clean = ((Get-FileHash $gameinfo).Hash -eq $baseline) -and -not (Test-Path $shimFolder) -and -not (Test-Path $config)
-    if ($clean) { 'test copy restored' } else { 'TEST COPY NOT RESTORED' }
-    $steamAfter = SteamConfigHashes
-    if (Compare-Object $steamBefore $steamAfter) { 'STEAM CFG CHANGED:'; Compare-Object $steamBefore $steamAfter } else { 'steam cfg unchanged' }
+    Write-Host $(if ($clean) { 'test copy restored' } else { 'TEST COPY NOT RESTORED' })
+    $steamChanges = Compare-Object $steamBefore (SteamConfigHashes)
+    if ($steamChanges) { Write-Host 'STEAM CFG CHANGED:'; $steamChanges | Out-Host } else { Write-Host 'steam cfg unchanged' }
 }

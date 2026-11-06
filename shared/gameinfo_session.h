@@ -19,7 +19,7 @@ constexpr const char* kGameinfoTempSuffix = ".cs-demo-ui.tmp";
 // the SearchPaths block, with that line's indent and line ending, so the plugin's folder is searched first.
 // sessionId may hold only letters, digits and '-'. Fails if a session line is already there (sweep first).
 bool InsertSessionLine(const std::string& content, const std::string& sessionId, std::string* result,
-                       std::string* insertedLine, std::string* error);
+                       std::string* error);
 
 // Removes every line cs-demo-ui added: lines with the marker, and any search path pointing at csgo/cs_demo_ui.
 // Returns how many lines were removed; *result is the content without them.

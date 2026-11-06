@@ -10,7 +10,7 @@
 #include "plugin.h"
 #include "schemasystem/schemasystem.h"
 #ifdef HUD_MINIMAL
-#include "hud_fields.h"
+#include "hud_dev.h"
 #endif
 
 #ifdef _WIN32
@@ -152,14 +152,9 @@ bool ResolveSchemaFields() {
             }
         }
 #ifdef HUD_MINIMAL
-        // Test runs: a field missed on purpose, as after a CS2 update that renamed it (hud_fields.h).
+        // Test runs: a field missed on purpose, as after a CS2 update that renamed it (hud_dev.h).
         if (lookup.offset != -1 && HudIsFieldHidden(lookup.className, lookup.fieldName)) {
             lookup.offset = -1;
-            static bool hasLoggedHidden[FIELD_COUNT] = {};
-            if (!hasLoggedHidden[i]) {
-                hasLoggedHidden[i] = true;
-                Log("Schema: %s::%s hidden (HUD_DEV_HIDE_FIELD)", lookup.className, lookup.fieldName);
-            }
         }
 #endif
 

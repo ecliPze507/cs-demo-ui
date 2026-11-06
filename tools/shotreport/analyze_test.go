@@ -26,7 +26,7 @@ func trackOf(start int, speeds []float64, air ...int) *track {
 func akShot(tick int) *shot {
 	w := ak()
 	return &shot{tick: tick, player: 0, team: 2, weapon: w, maxSpeed: w.maxSpeedUnscoped,
-		threshold: accuracyThreshold(w.maxSpeedUnscoped)}
+		threshold: accuracyThreshold(w.maxSpeedUnscoped), stretchThreshold: accuracyThreshold(w.maxSpeedUnscoped)}
 }
 
 func TestWeaponTable(t *testing.T) {
@@ -101,6 +101,20 @@ func TestMovingShotTiming(t *testing.T) {
 	}
 	if got := tm64.ms(2); math.Abs(got-31.25) > 1e-9 {
 		t.Errorf("2 ticks = %v ms", got)
+	}
+}
+
+func TestTimingTakesTheTickBeforesLine(t *testing.T) {
+	// MM_1 73345's case: the record's mode has a lower line than the tick before's (an AWP scoped in on the shot's
+	// tick). The verdict takes the record's (30), the stopped-before stretch the tick before's (73.1), as the HUD reads
+	// the unscoped ticks before.
+	tr := trackOf(95, []float64{200, 60, 50, 20, 10})
+	sh := akShot(99)
+	sh.threshold = 30
+	analyzeShot(tr, sh, tm64)
+	if sh.verdict != verdictAccurate || sh.ticksAccurateBefore != 3 {
+		t.Errorf("got %v before %d, want accurate, under the tick before's line since 96", sh.verdict,
+			sh.ticksAccurateBefore)
 	}
 }
 
@@ -199,7 +213,7 @@ func TestBursts(t *testing.T) {
 	}
 }
 
-// The same ticks as tests/test_recovery.cpp, so the two languages can't drift apart.
+// The recovery clock's cases of tests/test_recovery.cpp, copied by hand: nothing checks the two stay alike.
 func TestBurstRecovery(t *testing.T) {
 	firstShots := func(ticks []int, crouched bool, weapons ...*weaponSpeed) []int {
 		tr := &track{}

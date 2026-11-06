@@ -74,12 +74,9 @@ func (r gameRecord) cone() float64 {
 	return math.Atan(float64(r.inaccuracy)+float64(r.spread)) * 180 / math.Pi
 }
 
-// shotMode is the weapon mode a shot with this record used (0 or 1): the record's, 0 for the Dual Berettas.
-func shotMode(w *weaponSpeed, r gameRecord) int {
-	if w != nil && w.itemDefinitionIndex == eliteItemDefinitionIndex {
-		return 0
-	}
-	return clampMode(r.mode)
+// extraTerms are Extra's movement term and the penalty the shot used: the inaccuracy less the movement and air terms.
+func (r gameRecord) extraTerms() (term, penalty float64) {
+	return float64(r.move), float64(r.inaccuracy) - float64(r.move) - float64(r.air)
 }
 
 type verdictSource int
@@ -110,13 +107,14 @@ func gameMoveTerm(r gameRecord, penaltyBefore, recoilBefore float32, hasPenaltyB
 	if !r.has {
 		return 0, 0, false
 	}
-	inaccuracy := float64(r.inaccuracy)
 	if r.hasExtra {
-		return float64(r.move), inaccuracy - float64(r.move) - float64(r.air), true
+		term, penalty = r.extraTerms()
+		return term, penalty, true
 	}
-	if !groundBefore || !hasPenaltyBefore || w == nil {
+	if !groundBefore || !hasPenaltyBefore {
 		return 0, 0, false
 	}
+	inaccuracy := float64(r.inaccuracy)
 	p := float64(penaltyBefore)
 	if d := inaccuracy - p; d >= 0 {
 		return d, p, true
@@ -140,9 +138,8 @@ func judgeShot(sh *shot, tm timing) {
 	if !sh.onGround {
 		sh.source = sourceGame // in the air, whatever the record says
 		if sh.fb.hasExtra {
-			sh.moveTerm, sh.hasMoveTerm = float64(sh.fb.move), true
-			sh.penaltyUsed = float64(sh.fb.inaccuracy) - float64(sh.fb.move) - float64(sh.fb.air)
-			sh.hasPenaltyUsed = true
+			sh.moveTerm, sh.penaltyUsed = sh.fb.extraTerms()
+			sh.hasMoveTerm, sh.hasPenaltyUsed = true, true
 		}
 		return
 	}
@@ -192,7 +189,7 @@ type tickState struct {
 	tick     int
 	onGround bool
 	crouched bool // FL_DUCKING
-	item     int  // the active weapon's item definition index, 0 for none
+	item     int  // the active weapon's item definition index, -1 for none (sample.item)
 	mode     int  // its mode index (weaponSpeed.modeIndex)
 }
 
@@ -209,10 +206,11 @@ func latestEvent(states []tickState, from, item int) (freshCause, int) {
 			continue
 		}
 		c := causeNone
+		held := g.item >= 0 && before.item >= 0 // nothing held is unknown, as in the HUD
 		switch {
-		case g.item == item && before.item != item:
+		case held && g.item == item && before.item != item:
 			c = causeDrew
-		case g.item == item && g.mode != before.mode:
+		case held && g.item == item && g.mode != before.mode:
 			c = causeScoped
 		case g.onGround && !before.onGround:
 			c = causeLanding
@@ -224,15 +222,16 @@ func latestEvent(states []tickState, from, item int) (freshCause, int) {
 	return cause, at
 }
 
-// freshPenalty applies Rule F to a burst's first shot the game called accurate (assignBursts ran): RECOVERING when
-// what's left of its penalty above the gun's standing floor for its mode, X, is more than a tenth of what the clock's
-// shot before added (shotAdded, if it was the same gun in the same life; else what a shot in this mode adds) and
-// there was an event (latestEvent) on a tick within freshEventWindowTicks and after that shot before. X is measured from
-// the standing floor whatever the stance, so a crouch, whose lower floor the penalty takes a recovery time to reach,
-// never makes a shot unrecovered; nor is a shot before a tick short of its own recovery a cause.
+// freshPenalty applies Rule F to a burst's first shot the game called accurate (assignBursts calls it once the burst
+// is known): RECOVERING when what's left of its penalty above the gun's standing floor for its mode, X, is more than a
+// tenth of what the clock's shot before added (shotAdded, if it was the same gun in the same life; else what a shot in
+// this mode adds) and there was an event (latestEvent) on a tick within freshEventWindowTicks and after that shot
+// before. X is measured from the standing floor whatever the stance, so a crouch, whose lower floor the penalty takes
+// a recovery time to reach, never makes a shot unrecovered; nor is a shot before a tick short of its own recovery a
+// cause.
 func freshPenalty(sh *shot, t *track) {
 	sh.freshTested, sh.recovered, sh.cause, sh.causeTicks = false, false, causeNone, 0
-	if sh.burstShot != 1 || sh.verdict != verdictAccurate || !sh.hasPenaltyUsed || sh.weapon == nil {
+	if sh.burstShot != 1 || sh.verdict != verdictAccurate || !sh.hasPenaltyUsed {
 		return
 	}
 	sh.freshTested = true
@@ -241,7 +240,7 @@ func freshPenalty(sh *shot, t *track) {
 	added := w.fireInaccuracy(k)
 	// The shot before counts in the same life only, as on the HUD, whose clock restarts on a death or a new pawn.
 	previous := sh.previous
-	sameGun := previous != nil && previous.weapon == w && t != nil && t.sameLife(previous.tick, sh.tick)
+	sameGun := previous != nil && previous.weapon == w && t.sameLife(previous.tick, sh.tick)
 	if sameGun && previous.hasPenaltyUsed {
 		added = shotAdded(previous, w)
 	}
@@ -253,6 +252,7 @@ func freshPenalty(sh *shot, t *track) {
 	if sameGun && previous.tick+1 > from {
 		from = previous.tick + 1
 	}
+	from = t.lifeFrom(sh.tick, from) // events in the shot's life only: the HUD's clock restarts at its start
 	cause, at := latestEvent(shooterStates(t, sh, from-1), from, w.itemDefinitionIndex)
 	if cause == causeNone {
 		return
@@ -272,16 +272,10 @@ func shotAdded(previous *shot, w *weaponSpeed) float64 {
 // shot's own: on the ground and crouched as at the shot, holding its gun in its mode.
 func shooterStates(t *track, sh *shot, first int) []tickState {
 	var states []tickState
-	if t != nil {
-		i := t.at(first)
-		if i < 0 {
-			i = 0
-		}
-		for ; i < len(t.samples) && t.samples[i].tick < sh.tick; i++ {
-			s := t.samples[i]
-			states = append(states, tickState{tick: s.tick, onGround: s.onGround, crouched: s.crouched, item: s.item,
-				mode: int(s.mode)})
-		}
+	for i := max(t.at(first), 0); i < len(t.samples) && t.samples[i].tick < sh.tick; i++ {
+		s := t.samples[i]
+		states = append(states, tickState{tick: s.tick, onGround: s.onGround, crouched: s.crouched, item: s.item,
+			mode: int(s.mode)})
 	}
 	return append(states, tickState{tick: sh.tick, onGround: sh.onGround, crouched: sh.ducking,
 		item: sh.weapon.itemDefinitionIndex, mode: sh.modeIndex})
@@ -335,12 +329,12 @@ func punchStep(a, v [3]float64) ([3]float64, [3]float64) {
 }
 
 // punchValue is a punch part's angle n half-tick steps after its base time (its base angle before it), linear between
-// steps; under punchCutoffDegrees long it reads 0.
+// steps; under punchCutoffDegrees long, past punchMaxSteps or for a step that isn't a number it reads 0.
 func punchValue(a0, v0 [3]float64, n float64) [3]float64 {
 	if n < 0 {
 		n = 0
 	}
-	if n > punchMaxSteps {
+	if n > punchMaxSteps || math.IsNaN(n) {
 		return [3]float64{}
 	}
 	steps := int(math.Floor(n))

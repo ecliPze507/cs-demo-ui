@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
   A CS2 TEST COPY session driven by scripted input (drive.py) for screenshots and UX checks, with the Steam cfg folder
-  and the copy's csdm_settings.json put back afterwards. Replaces the one-off keys/guide/ux run scripts.
+  and the copy's csdm_settings.json put back afterwards.
   Only with the user's OK in chat for this run: it launches CS2 and, with -Mode steps, moves the mouse in its window.
 
     $s = 'powershell -NoProfile -ExecutionPolicy Bypass -File tools\ingame\session.ps1'
@@ -15,7 +15,7 @@
   setting keeps the originals), applies -Settings (a JSON object of settings, e.g. {"csdm_overlay_scale": 1.2}),
   starts Steam -silent if needed, hard-links the demo into <RunDir>\demo with -Sequence as its <demo>.dem.json, then
   testbench.ps1 -Csv -KeepRunning. -Sequence is a file, not a string: JSON loses its quotes through powershell -File.
-  finish: testbench.ps1 -CleanupOnly; csdm.log, hud-*.csv and the saved settings go to <RunDir>\run<N>.
+  finish: testbench.ps1 -CleanupOnly; csdm.log, the HUD's CSVs and the saved settings go to <RunDir>\run<N>.
   Always end with restore, also after a failed run.
 #>
 param(
@@ -33,13 +33,12 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-. (Join-Path $PSScriptRoot 'common.ps1')
-$GameRoot = Resolve-GameRoot $GameRoot
+Import-Module (Join-Path $PSScriptRoot '..\common.psm1') -Force
+$copy = Get-TestCopy $GameRoot
 New-Item -ItemType Directory -Force $RunDir | Out-Null
 $RunDir = (Resolve-Path $RunDir).Path
-$bin = Join-Path $GameRoot 'game\bin\win64'
-$settingsPath = Join-Path $GameRoot 'game\csgo\cfg\csdm_settings.json'
 $statePath = Join-Path $RunDir 'session.json'
+$cfgStore = Join-Path $RunDir 'steamcfg-backup'
 $testbench = Join-Path $Repo 'tools\testbench.ps1'
 $utf8 = New-Object Text.UTF8Encoding($false)
 
@@ -49,38 +48,33 @@ $state = if (Test-Path $statePath) { Get-Content $statePath -Raw | ConvertFrom-J
 if ($Mode -eq 'start') {
     if (-not $Demo) { throw '-Demo is needed to start' }
     Assert-NoCs2
+    # The game would run with nothing to put back.
+    if ($state -and -not (Test-SteamCfgBackup $cfgStore)) {
+        throw "the session in $RunDir has no Steam cfg backup left: finish it with -Mode restore, then start again"
+    }
     if (-not $state) {
-        if (Invoke-SteamCfg backup (Join-Path $RunDir 'steamcfg-backup')) { throw 'Steam cfg backup failed' }
-        $hadSettings = Test-Path $settingsPath
-        if ($hadSettings) { Copy-Item $settingsPath (Join-Path $RunDir 'csdm_settings.before.json') }
+        if (-not (Invoke-SteamCfg backup $cfgStore)) { throw 'Steam cfg backup failed' }
+        $hadSettings = Test-Path $copy.Settings
+        if ($hadSettings) { Copy-Item $copy.Settings (Join-Path $RunDir 'csdm_settings.before.json') }
         $state = [pscustomobject]@{ StartedSteam = $false; HadSettings = $hadSettings; Runs = 0 }
         Save-State $state
     }
     if ($Settings) {
-        $json = if (Test-Path $settingsPath) { Get-Content $settingsPath -Raw | ConvertFrom-Json } else { [pscustomobject]@{} }
         $patch = Get-Content $Settings -Raw | ConvertFrom-Json
-        foreach ($p in $patch.PSObject.Properties) { $json | Add-Member -NotePropertyName $p.Name -NotePropertyValue $p.Value -Force }
-        [IO.File]::WriteAllText($settingsPath, ($json | ConvertTo-Json -Depth 5), $utf8)
+        Set-HudSettings $copy $patch
         "settings: $(($patch.PSObject.Properties | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ', ')"
     }
     if (Start-SteamIfNeeded) { $state.StartedSteam = $true; Save-State $state }
 
-    # The actions file sits next to the demo, so play a hard link of it from the run folder.
-    $source = Resolve-Demo $Demo
-    $demoDir = New-Item -ItemType Directory -Force (Join-Path $RunDir 'demo')
-    $linked = Join-Path $demoDir.FullName (Split-Path -Leaf $source)
-    if (-not (Test-Path $linked)) {
-        try { New-Item -ItemType HardLink -Path $linked -Target $source | Out-Null } catch { Copy-Item $source $linked }
-    }
-    if ($Sequence) { Copy-Item $Sequence "$linked.json" -Force }
-    elseif (Test-Path "$linked.json") { Remove-Item "$linked.json" -Confirm:$false }
+    $actions = if ($Sequence) { [IO.File]::ReadAllText((Resolve-Path $Sequence).Path) } else { '' }
+    $linked = New-DemoLink (Resolve-Demo $Demo) (Join-Path $RunDir 'demo') $actions
 
-    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $testbench, '-Demo', $linked, '-GameRoot', $GameRoot,
+    $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $testbench, '-Demo', $linked, '-GameRoot', $copy.Root,
         '-Csv', '-KeepRunning', '-Width', $Width, '-Height', $Height)
     if ($Exec) { $arguments += @('-Exec', $Exec) }
-    if ($Dll) { $arguments += @('-Dll', (Resolve-Path $Dll).Path) }
-    $dllPath = if ($Dll) { (Resolve-Path $Dll).Path } else { Join-Path $Repo 'out\plugin-hud-Release\server.dll' }
-    "run $($state.Runs + 1) dll $dllPath sha256 $((Get-FileHash $dllPath).Hash)" | Tee-Object -Append (Join-Path $RunDir 'dll.txt')
+    $dllPath = Get-PluginDll $Dll
+    if ($Dll) { $arguments += @('-Dll', $dllPath) }
+    "run $($state.Runs + 1) dll $dllPath sha256 $((Get-FileHash $dllPath).Hash)" | Write-Utf8Tee (Join-Path $RunDir 'dll.txt') -Append
     & powershell @arguments
     exit $LASTEXITCODE
 }
@@ -89,14 +83,19 @@ if (-not $state) { throw "no session in ${RunDir}: run -Mode start first" }
 
 if ($Mode -eq 'steps') {
     if (-not $Steps) { throw '-Steps is needed' }
-    $proc = Get-TestCopyProcess $GameRoot | Select-Object -First 1
+    $proc = Get-TestCopyProcess $copy | Select-Object -First 1
     if (-not $proc) { throw 'the test copy is not running' }
     New-Item -ItemType Directory -Force (Join-Path $RunDir 'shots') | Out-Null
     $name = [IO.Path]::GetFileNameWithoutExtension($Steps)
-    $timeline = Join-Path $RunDir "timeline-$name.txt"
-    & python -I (Join-Path $IngameDir 'drive.py') $proc.ProcessId (Resolve-Path $Steps).Path (Join-Path $RunDir 'shots') `
-        (Join-Path $bin 'csdm.log') | Tee-Object $timeline
-    exit $LASTEXITCODE
+    # drive.py prints UTF-8; PowerShell decodes a program's output with the console's encoding.
+    $consoleEncoding = [Console]::OutputEncoding
+    [Console]::OutputEncoding = $utf8
+    try {
+        & python -I (Join-Path $PSScriptRoot 'drive.py') $proc.Id (Resolve-Path $Steps).Path (Join-Path $RunDir 'shots') $copy.Log |
+            Write-Utf8Tee (Join-Path $RunDir "timeline-$name.txt")
+        $driveCode = $LASTEXITCODE
+    } finally { [Console]::OutputEncoding = $consoleEncoding }
+    exit $driveCode
 }
 
 if ($Mode -eq 'finish') {
@@ -104,31 +103,41 @@ if ($Mode -eq 'finish') {
     Save-State $state
     $keep = New-Item -ItemType Directory -Force (Join-Path $RunDir "run$($state.Runs)")
     try {
-        $demoFile = Get-ChildItem (Join-Path $RunDir 'demo') -Filter '*.dem' | Select-Object -First 1
-        & powershell -NoProfile -ExecutionPolicy Bypass -File $testbench -Demo $demoFile.FullName -GameRoot $GameRoot -CleanupOnly
+        & powershell -NoProfile -ExecutionPolicy Bypass -File $testbench -GameRoot $copy.Root -CleanupOnly
+        $cleanCode = $LASTEXITCODE
     } finally {
-        Stop-TestCopy $GameRoot
-        if (Test-Path (Join-Path $bin 'csdm.log')) { Copy-Item (Join-Path $bin 'csdm.log') $keep.FullName -Force }
-        Get-ChildItem $bin -Filter 'hud-*.csv' | Move-Item -Destination $keep.FullName -Force
-        if (Test-Path $settingsPath) { Copy-Item $settingsPath (Join-Path $keep.FullName 'csdm_settings.after.json') -Force }
+        try { Stop-Gracefully @(Get-TestCopyProcess $copy) | Out-Null } catch { Write-Host $_ }
+        Move-HudLogs $copy -Folder $keep.FullName
+        if (Test-Path $copy.Settings) { Copy-Item $copy.Settings (Join-Path $keep.FullName 'csdm_settings.after.json') -Force }
         "kept in $($keep.FullName): $((Get-ChildItem $keep.FullName).Name -join ', ')"
     }
-    exit 0
+    exit $cleanCode
 }
 
 # restore
-if (Get-TestCopyProcess $GameRoot) { throw 'the test copy is still running: run -Mode finish first' }
+if (Get-TestCopyProcess $copy) { throw 'the test copy is still running: run -Mode finish first' }
 $before = Join-Path $RunDir 'csdm_settings.before.json'
 if ($state.HadSettings) {
-    Copy-Item $before $settingsPath -Force
-    "settings restored: $((Get-FileHash $settingsPath).Hash -eq (Get-FileHash $before).Hash)"
-} elseif (Test-Path $settingsPath) {
-    Remove-Item $settingsPath -Confirm:$false
+    Copy-Item $before $copy.Settings -Force
+    "settings restored: $((Get-FileHash $copy.Settings).Hash -eq (Get-FileHash $before).Hash)"
+} elseif (Test-Path $copy.Settings) {
+    Remove-Item $copy.Settings -Confirm:$false
     'settings: removed (there were none before)'
 }
-$restore = Invoke-SteamCfg restore (Join-Path $RunDir 'steamcfg-backup')
-if ($restore) { "STEAM CFG NOT RESTORED: run tools\ingame\steamcfg.ps1 -Mode restore -Store $RunDir\steamcfg-backup" }
-if ($state.StartedSteam) { Stop-Steam }
-Test-Gameinfo $GameRoot
-Remove-Item $statePath -Confirm:$false
-if ($restore) { exit 1 }
+# Put back by hand (steamcfg.ps1), the backup is gone.
+if (Test-SteamCfgBackup $cfgStore) {
+    $restored = Invoke-SteamCfg restore $cfgStore "tools\ingame\session.ps1 -Mode restore -RunDir $RunDir"
+} else {
+    "Steam cfg: no backup left in $cfgStore, put back already"
+    $restored = $true
+}
+# Once: a retried restore mustn't close a Steam started since.
+if ($state.StartedSteam) {
+    Stop-Steam
+    $state.StartedSteam = $false
+    Save-State $state
+}
+$gameinfoSame = Test-Gameinfo $copy
+# Kept while the backup is, so -Mode restore can be run again.
+if ($restored) { Remove-Item $statePath -Confirm:$false }
+if (-not $restored -or -not $gameinfoSame) { exit 1 }

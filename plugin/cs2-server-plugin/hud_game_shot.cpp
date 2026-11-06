@@ -4,12 +4,26 @@
 #include <limits>
 
 #include "hud_recovery.h"
+#include "hud_ticks.h"
+#include "hud_weapon.h"
 
 int HudGameModeIndex(const HudWeaponSpeed* weapon, int modeIndex) {
     if (weapon != nullptr && weapon->itemDefinitionIndex == kHudEliteItemDefinitionIndex) {
         return 0;
     }
     return modeIndex == 1 ? 1 : 0;
+}
+
+bool HudIsGameModeKnown(const HudWeaponSpeed* weapon, int weaponMode, int isScoped) {
+    if (weapon == nullptr || !weapon->hasModes || weaponMode != -1) {
+        return true;
+    }
+    return weapon->maxSpeedScoped != weapon->maxSpeedUnscoped && isScoped != -1;
+}
+
+bool HudModeChangeLeavesPenalty(const HudWeaponSpeed& weapon, int k) {
+    int index = k == 1 ? 1 : 0;
+    return weapon.hasModes && weapon.inaccuracy.stand[index] < weapon.inaccuracy.stand[1 - index];
 }
 
 // One half-tick step of a punch part: the angle decays exponentially, then linearly along its direction (to nothing
@@ -98,20 +112,16 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
     HudShotGame game;
     game.hasRecord = facts.hasRecord;
     const HudWeaponSpeed* weapon = facts.weapon;
-    // The shot's mode: the record's (the mode it was fired in), else the tick before's.
     int k = HudGameModeIndex(weapon, facts.hasRecord && facts.record.mode >= 0 ? facts.record.mode : facts.modeIndex);
     game.modeIndex = k;
     bool isCrouched = facts.isCrouched == 1;
     if (weapon != nullptr) {
-        int after = HudGameModeIndex(weapon, facts.modeIndexAfter >= 0 ? facts.modeIndexAfter : k);
         game.hasBase = true;
         game.base = weapon->inaccuracy.stand[k];
         game.fire = weapon->inaccuracy.fire[k];
-        game.baseAfter = weapon->inaccuracy.stand[after];
-        game.isModeChanged = after != k;
+        game.hasThreshold = facts.hasRecord && HudWeaponShowsThreshold(weapon->category);
+        game.threshold = GetHudAccuracyThreshold(GetHudWeaponMaxSpeed(*weapon, k));
     }
-    game.hasPenaltyAfter = facts.hasPenaltyAfter;
-    game.penaltyAfter = facts.penaltyAfter;
     // Without a record (or when only the speed rule can tell), the penalty the shot used is the tick before's.
     game.hasPenalty = facts.hasPenaltyBefore;
     game.penalty = facts.penaltyBefore;
@@ -141,6 +151,13 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
         }
     }
 
+    // With Extra, the penalty the shot used is the inaccuracy less its movement and air terms, in the air too: on a
+    // take-off tick the tick before's isn't it.
+    double inaccuracy = record.inaccuracy;
+    if (facts.hasRecord && record.hasExtra && facts.isOnGround != -1) {
+        game.hasPenalty = true;
+        game.penalty = (float)(inaccuracy - record.inaccuracyMove - record.inaccuracyAir);
+    }
     // Rule V. In the air whatever the record says.
     if (facts.isOnGround == 0) {
         game.isJudged = facts.hasRecord;
@@ -150,12 +167,9 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
     if (facts.isOnGround != 1 || !facts.hasRecord) {
         return game;
     }
-    double inaccuracy = record.inaccuracy;
     double term;
     if (record.hasExtra) {
         term = record.inaccuracyMove;
-        game.hasPenalty = true;
-        game.penalty = (float)(inaccuracy - record.inaccuracyMove - record.inaccuracyAir);
     } else if (facts.wasOnGround != 1 || !facts.hasPenaltyBefore) {
         // A landing tick: its penalty went in before the shot and can't be told from a movement term.
         return game;
@@ -168,11 +182,10 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
             if (weapon == nullptr) {
                 return game;
             }
-            // Towards the floor of the shot tick's stance.
             double base = isCrouched ? weapon->inaccuracy.crouch[k] : weapon->inaccuracy.stand[k];
             double index = facts.hasRecoilIndexBefore ? facts.recoilIndexBefore : record.recoilIndex;
             double time = HudRecoveryTimeFor(weapon->recovery, isCrouched, (int)std::floor(index));
-            double interval = tickInterval > 0.f ? tickInterval : 1.0 / 64.0;
+            double interval = HudTickIntervalOrDefault(tickInterval);
             if (time > 0.0) {
                 penalty = base + (penalty - base) * std::pow(10.0, -interval / time);
             }
@@ -202,6 +215,8 @@ const char* HudFreshCauseName(HudFreshCause cause) {
             return "drew";
         case HudFreshCause::Scoped:
             return "scoped";
+        case HudFreshCause::Unknown:
+            return "unknown";
         default:
             return "";
     }
@@ -235,7 +250,9 @@ void HudGameTicks::Clear() {
     }
 }
 
-bool HudPunchStatesFrom(const HudGameTick* before, const HudGameTick& after, HudShotFacts* facts) {
+// The hit punch states of a shot: before's, and after's when it differs, against the attack time from after's own
+// recoil base (kHudPunchBaseLeadTicks). False when the attack time isn't known.
+static bool HudPunchStatesFrom(const HudGameTick* before, const HudGameTick& after, HudShotFacts* facts) {
     facts->punchStates = 0;
     if (!after.hasPunch || after.recoilBaseTick <= 0) {
         return false;
@@ -279,14 +296,11 @@ void HudFactsFromTicks(const HudGameTicks& ticks, int shotTick, const HudWeaponS
     facts->modeIndex = holdsGun(before) && before->modeIndex >= 0 ? before->modeIndex
                        : holdsGun(after) && after->modeIndex >= 0 ? after->modeIndex
                                                                   : 0;
-    facts->modeIndexAfter = holdsGun(after) && after->modeIndex >= 0 ? after->modeIndex : -1;
     facts->isOnGround = after != nullptr ? after->isOnGround : -1;
     facts->wasOnGround = before != nullptr ? before->isOnGround : -1;
     facts->isCrouched = after != nullptr ? after->isCrouched : -1;
     facts->hasPenaltyBefore = holdsGun(before) && before->hasPenalty;
     facts->penaltyBefore = facts->hasPenaltyBefore ? before->penalty : 0.f;
-    facts->hasPenaltyAfter = holdsGun(after) && after->hasPenalty;
-    facts->penaltyAfter = facts->hasPenaltyAfter ? after->penalty : 0.f;
     facts->hasRecoilIndexBefore = holdsGun(before) && before->hasRecoilIndex;
     facts->recoilIndexBefore = facts->hasRecoilIndexBefore ? before->recoilIndex : 0.f;
     facts->punchStates = 0;

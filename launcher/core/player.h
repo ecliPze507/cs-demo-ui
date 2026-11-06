@@ -1,7 +1,6 @@
 #pragma once
 
-// Whom the plugin's camera follows (hud_follow.h in the plugin), passed to CS2 as HUD_FOLLOW_PLAYER. Pure, for the
-// unit tests.
+// Whom the plugin's camera follows (hud_follow.h in the plugin), passed to CS2 as HUD_FOLLOW_PLAYER.
 
 #include <cstdint>
 #include <string>
@@ -19,5 +18,6 @@ struct FollowChoice {
 };
 
 // setting: --player, else hud-launcher.ini's "player", else empty. "" or "auto": the Steam account signed in
-// (activeAccount, 0 when none is); "off": nobody; a SteamID64: that player. source names where the setting came from.
+// (activeAccount, 0 when none is); "off" (or "none"): nobody; a SteamID64: that player. Any case. source names where
+// the setting came from.
 FollowChoice ChooseFollowPlayer(const std::string& setting, const char* source, uint32_t activeAccount);

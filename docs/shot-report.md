@@ -52,8 +52,9 @@ The Go tool alone: `shotreport -out DIR [-jobs N] a.dem b.dem`.
 python -I tools/watch_list.py ../reports/video1.json --player Me --first over --result lost
 ```
 
-- **Filters** (that player's duels): `--first over|accurate|at_limit|borderline|in_air|any` (their first shot),
-  `--result won|lost|any`, `--opened yes|no|any` (whether they fired first), `--weapons rifle|...`, `--demo NAME`.
+- **Filters** (that player's duels): `--first accurate|recovering|at_limit|borderline|over|any` (their first shot;
+  over includes in the air), `--result won|lost|any`, `--opened yes|no|any` (whether they fired first),
+  `--weapons rifle|...`, `--demo NAME`.
 - **Playback**: `--before`/`--after` seconds around each duel (3 and 2), `--slowmo` speed around the first shot (0.25;
   1 for none), `--pause` after it, `--pov opponent` to watch from the other side.
 
@@ -79,7 +80,8 @@ The ticks are the server's, a few behind the demo's own count; the lead-in cover
   takes in shots fired on the tick the shooter died (the gun is dropped in the same update, so `weapon_fire` has no
   shooter) and every bullet of a Glock burst, and leaves out clicks on an empty magazine (no record). Warmup and
   rounds before the first are left out, as before. A demo without any record (none in the corpus) falls back on
-  `weapon_fire` / `m_fLastShotTime` and says so (`shot_source` in `meta.json`).
+  `weapon_fire` / `m_fLastShotTime`, less clicks on an empty magazine (empty before and after), and says so
+  (`shot_source` in `meta.json`).
 - **The verdict** (Rule V, [`firebullets.go`](../tools/shotreport/firebullets.go), the HUD's too):
   - `in_air`: not on the ground on the shot's tick.
   - On the ground, the game's **movement term** decides: matchmaking demos carry it (the record's Extra,
@@ -178,8 +180,9 @@ Combined, in the manifest's `out`: `first_shots.csv` (first shots of bursts insi
 `sniper_scope_flips`, `walk_speed_peak_percent` (most common speed while shift-walking, as a share of max speed),
 `hits_on_spotted_enemy`; `shot_source`; and `shot_checks`: the records (`fire_bullets`, outside the match, without a
 shooter or gun, fired on the tick the shooter died, `fire_bullets_mode_changed`: scoped in on the shot's own tick)
-against the `weapon_fire` source (`both_sources`, `weapon_fire_only`: empty-magazine clicks, `fire_bullets_only`:
-death-tick shots and Glock burst bullets), the verdicts by source, the recovering causes and the punched shots.
+against the `weapon_fire` source (`weapon_fire_dry`: empty-magazine clicks, left out; `both_sources`,
+`weapon_fire_only`, `fire_bullets_only`: death-tick shots and Glock burst bullets), the verdicts by source, the
+recovering causes and the punched shots.
 
 ## How it was checked
 

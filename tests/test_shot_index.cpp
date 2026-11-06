@@ -70,15 +70,15 @@ TEST_CASE("burst index: each burst's first shot with the shot row's verdict and 
 
     const std::vector<HudIndexedBurst>& bursts = indexer.Bursts();
     REQUIRE(bursts.size() == 3);
-    CHECK(bursts[0].fileTick == movingShot);
+    CHECK(bursts[0].tick == movingShot);
     CHECK(bursts[0].verdict == HudShotVerdict::Moving);
     CHECK(bursts[0].ticksUntilAccurate == 3);  // "47 ms too early"
     CHECK(bursts[0].itemDef == 7);
-    CHECK(bursts[1].fileTick == accurateShot);
+    CHECK(bursts[1].tick == accurateShot);
     CHECK(bursts[1].verdict == HudShotVerdict::Accurate);
-    CHECK(bursts[1].shots == 3);
+    CHECK(bursts[1].burstShots == 3);
     CHECK(bursts[1].ticksAccurateBefore == 41);  // from the 70 u/s tick, already under the limit
-    CHECK(bursts[2].fileTick == airShot);
+    CHECK(bursts[2].tick == airShot);
     CHECK(bursts[2].verdict == HudShotVerdict::InAir);
     CHECK(bursts[2].ticksUntilAccurate == kHudKeptMoving);
     CHECK(HudIsBadShot(bursts[0].verdict));
@@ -115,12 +115,12 @@ TEST_CASE("burst index: the same bursts as a live tracker given the same frames"
     REQUIRE(indexer.Bursts().size() == liveBursts.size());
     REQUIRE(liveBursts.size() > 100);
     for (size_t i = 0; i < liveBursts.size(); i++) {
-        CHECK(indexer.Bursts()[i].fileTick == liveBursts[i]);
+        CHECK(indexer.Bursts()[i].tick == liveBursts[i]);
     }
     // The last burst's state matches the live shot row exactly.
     const HudIndexedBurst& last = indexer.Bursts().back();
     CHECK(last.verdict == live.Summary().verdict);
-    CHECK(last.shots == live.Summary().burstShots);
+    CHECK(last.burstShots == live.Summary().burstShots);
     CHECK(last.ticksAccurateBefore == live.Summary().ticksAccurateBefore);
     CHECK(last.ticksUntilAccurate == live.Summary().ticksUntilAccurate);
 }
@@ -145,8 +145,8 @@ TEST_CASE("burst index: ticks the demo skipped are a gap a spray goes on across,
     }
     indexer.Add(Ak(0.f, 1), tick++);  // 40616: the spray's 4th shot
     REQUIRE(indexer.Bursts().size() == 1);
-    CHECK(indexer.Bursts()[0].fileTick == 40597);
-    CHECK(indexer.Bursts()[0].shots == 4);
+    CHECK(indexer.Bursts()[0].tick == 40597);
+    CHECK(indexer.Bursts()[0].burstShots == 4);
 }
 
 TEST_CASE("burst index: death, a new pawn or a long gap start the tracker over") {
@@ -175,6 +175,30 @@ TEST_CASE("burst index: death, a new pawn or a long gap start the tracker over")
     CHECK(bursts[1].ticksAccurateBefore == 5);
     CHECK(bursts[2].verdict == HudShotVerdict::Accurate);
     CHECK(bursts[2].ticksAccurateBefore == -1);  // since before the tracker started over
+}
+
+TEST_CASE("burst index: a death on the same pawn, or more than 32 ticks unseen, start over; 32 don't") {
+    // A moving shot on tick 10 waits for its stop: a gap makes its timing unknown, starting over leaves it pending.
+    auto timing = [](int apart, bool dies) {
+        HudBurstIndexer indexer;
+        int tick = 0;
+        for (; tick < 10; tick++) {
+            indexer.Add(Ak(200.f), tick);
+        }
+        indexer.Add(Ak(200.f, 1), tick);
+        if (dies) {
+            indexer.Add(Dead(), tick + 1);
+        }
+        for (int t = tick + apart; t < tick + apart + 5; t++) {
+            indexer.Add(Ak(0.f), t);  // the same pawn: CS2 keeps it over a respawn
+        }
+        REQUIRE(indexer.Bursts().size() == 1);
+        return indexer.Bursts()[0].ticksUntilAccurate;
+    };
+    CHECK(timing(1, false) >= 0);
+    CHECK(timing(2, true) == kHudTimingPending);
+    CHECK(timing(kHudMaxTickJump, false) == kHudTimingUnknown);
+    CHECK(timing(kHudMaxTickJump + 1, false) == kHudTimingPending);
 }
 
 TEST_CASE("bad shot steps: from the tick on screen, or from the shot landed on") {
@@ -371,7 +395,7 @@ TEST_CASE("panel layout: the top line has the panel's width, left of the menu's 
 
 namespace {
 
-// One frame of a landing, as hud_state.cpp feeds it: the tick, whether it jumped, skipping and paused.
+// One frame of a landing, as hud_review.cpp feeds it: the tick, whether it jumped, skipping and paused.
 HudLandingStep LandingFrame(HudLandingTracker& landing, int tick, bool isSeek = false, bool isSkipping = false,
                             bool isPaused = false) {
     return landing.Update(tick, isSeek, isSkipping, isPaused, 1.0);
@@ -460,4 +484,50 @@ TEST_CASE("shot markers: a press is a click when released near where it went dow
     CHECK(HudIsMarkerClick(100.f, 50.f, 105.f, 53.f));
     CHECK_FALSE(HudIsMarkerClick(100.f, 50.f, 112.f, 50.f));
     CHECK_FALSE(HudIsMarkerClick(100.f, 50.f, 100.f, 30.f));
+}
+
+TEST_CASE("move keys: what the keys did before a shot") {
+    constexpr uint64_t A = 0x200, D = 0x400, W = 0x8;
+    uint64_t keys[kHudMoveKeysWindow] = {};
+    bool known[kHudMoveKeysWindow];
+    for (bool& k : known) {
+        k = true;
+    }
+    auto Kind = [&]() { return HudMoveKeysFor(keys, known, kHudMoveKeysWindow); };
+    // A held throughout: running.
+    for (uint64_t& k : keys) {
+        k = A;
+    }
+    CHECK(Kind() == HudMoveKeys::Holding);
+    // A let go 10 ticks before the shot, nothing after: gliding.
+    for (int i = kHudMoveKeysWindow - 10; i < kHudMoveKeysWindow; i++) {
+        keys[i] = 0;
+    }
+    CHECK(Kind() == HudMoveKeys::Gliding);
+    // D tapped after A: a counter-strafe, whether D is still held at the shot or not.
+    keys[kHudMoveKeysWindow - 6] = D;
+    keys[kHudMoveKeysWindow - 5] = D;
+    CHECK(Kind() == HudMoveKeys::CounterStrafing);
+    keys[kHudMoveKeysWindow - 1] = D;
+    CHECK(Kind() == HudMoveKeys::CounterStrafing);
+    // D held longer than a counter-strafe takes to stop: running the other way (a strafe back and forth).
+    for (int i = kHudMoveKeysWindow - kHudCounterStrafeTicks - 1; i < kHudMoveKeysWindow; i++) {
+        keys[i] = D;
+    }
+    CHECK(Kind() == HudMoveKeys::Holding);
+    keys[kHudMoveKeysWindow - kHudCounterStrafeTicks - 1] = 0;  // one tick less: still braking
+    CHECK(Kind() == HudMoveKeys::CounterStrafing);
+    // W held on the other axis, A and D on neither: running forward.
+    for (uint64_t& k : keys) {
+        k = W;
+    }
+    CHECK(Kind() == HudMoveKeys::Holding);
+    // No movement key at all: something else moved them.
+    for (uint64_t& k : keys) {
+        k = 0x1;  // fire only
+    }
+    CHECK(Kind() == HudMoveKeys::Other);
+    // A tick without key data: unknown.
+    known[3] = false;
+    CHECK(Kind() == HudMoveKeys::Unknown);
 }

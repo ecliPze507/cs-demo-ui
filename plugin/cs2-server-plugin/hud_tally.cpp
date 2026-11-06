@@ -3,7 +3,19 @@
 #include <algorithm>
 #include <climits>
 
-#include "hud_velocity.h"
+#include "hud_ticks.h"
+
+void HudSteadyLead::Update(bool isSkipping, float timeScale, int tick, bool hasLead, int lead) {
+    if (isSkipping || timeScale != timeScale_ || count_ == 0) {
+        Clear();
+        timeScale_ = isSkipping ? 0.f : timeScale;
+        tick_ = -1;
+    }
+    if (!isSkipping && hasLead && tick != tick_) {
+        Add(lead);
+        tick_ = tick;
+    }
+}
 
 void HudSteadyLead::Add(int lead) {
     Entry* entry = nullptr;
@@ -164,7 +176,6 @@ HudFirstShotCounts HudFirstShotTally::Count(uint64_t player, int tick, int round
         }
     }
 
-    // Oldest first.
     counts.recentCount = recentTotal < kHudBurstHistory ? recentTotal : kHudBurstHistory;
     if (recentTotal > kHudBurstHistory) {
         HudShotVerdict ordered[kHudBurstHistory];

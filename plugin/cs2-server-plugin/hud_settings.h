@@ -1,0 +1,95 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+
+// The HUD's settings. Each has a convar (hud_convars.cpp) and is saved with CS Demo Manager's in csdm_settings.json,
+// under the convar's name. The panel's menu (≡) and controls change them through their convars, so a change is
+// logged and saved the same way from anywhere.
+
+// The ones the menu switches on and off.
+enum class HudToggle : uint8_t {
+    KeysPanel,      // the keys held right now, in a panel of its own
+    KeyLanes,       // the key lanes under the speed graph; the KEYS toggle left of the graph flips it too
+    KillsOfPlayer,  // with the kill steps: only the player on screen's kills, not everyone's
+    // The parts of the panel the menu can turn off (kill review, 6 Nov 2026: "some config toggle now that allows us to
+    // activate/deactivate stuff so we don't get too crowded").
+    ReplayButtons,  // back or forward 2 s
+    HitMarks,       // the hits on the graph
+    Punch,          // a punched shot's "punched 1.4 deg, clean in 60 ms" and its strip
+    ShotDetails,    // the shot row's "18 u/s · 1st of 2 · 0.1 s ago"
+};
+constexpr int kHudToggleCount = (int)HudToggle::ShotDetails + 1;
+
+struct HudToggleSetting {
+    const char* name;  // the convar
+    bool isOnByDefault;
+    const char* help;
+    const char* label;        // its row in the panel's menu (kHudMenu, hud_panel_layout.h)
+    const char* controlName;  // that row's control in the logs and in hud_preview's --active
+    const char* previewFlag;  // hud_preview's "--flag on|off"
+};
+// By HudToggle.
+inline constexpr HudToggleSetting kHudToggles[] = {
+    {"hud_keyboard", true, "Draws the keys panel (the keys held right now), 0 to hide it, 1 to show it.", "Keys panel",
+     "menu_keys_panel", "--keyboard"},
+    {"hud_key_lanes", true, "Draws the key lanes under the HUD panel's speed graph, 0 to hide them, 1 to show them.",
+     "Key lanes", "menu_key_lanes", "--lanes"},
+    {"hud_kills_of_player", false,
+     "With hud_steps 1: 1 steps through the kills of the player on screen only, 0 through everyone's.",
+     "Only this player's kills", "menu_kills_of_player", "--kills-of-player"},
+    {"hud_replay_buttons", true, "Draws the HUD panel's replay buttons (back or forward 2 s), 0 to hide them.",
+     "Replay 2 s buttons", "menu_replay_buttons", "--replay-buttons"},
+    {"hud_hit_marks", true, "Marks hits on the HUD panel's speed graph (the pink drop and impact), 0 to hide them.",
+     "Hit marks", "menu_hit_marks", "--hit-marks"},
+    {"hud_punch", true,
+     "Shows a punched shot's \"punched 1.4 deg, clean in 60 ms\" and its strip in the HUD panel, 0 to hide them.",
+     "Punch line and strip", "menu_punch", "--punch-line"},
+    {"hud_shot_details", true,
+     "Shows the shot row's details line (speed, burst, how long ago) in the HUD panel, 0 to hide it.",
+     "Shot details line", "menu_shot_details", "--shot-details"},
+};
+static_assert(sizeof(kHudToggles) / sizeof(kHudToggles[0]) == kHudToggleCount, "one entry per HudToggle");
+
+bool HudIsOn(HudToggle toggle);
+void HudSetOn(HudToggle toggle, bool isOn);
+// The console command that flips it: "hud_punch 0" while it's on.
+std::string HudFlipCommand(HudToggle toggle);
+
+// The other settings' convars.
+inline constexpr char kHudGraphSecondsSetting[] = "hud_graph_seconds";
+inline constexpr char kHudStepsSetting[] = "hud_steps";
+inline constexpr char kHudKeysPositionSetting[] = "hud_keys_pos";
+inline constexpr char kHudButtonsPositionSetting[] = "hud_buttons_pos";
+
+// The graph's time window. The default is the panel's original 2 seconds; the drag stops at the longest.
+constexpr float kHudGraphMinSeconds = 2.f;
+constexpr float kHudGraphMaxSeconds = 10.f;
+// Not a number counts as the minimum.
+float HudClampGraphSeconds(float seconds);
+
+// How many seconds the speed graph shows (hud_graph_seconds), clamped. The minimum by default; dragging the panel's
+// left edge sets it.
+float HudGraphSeconds();
+void HudSetGraphSeconds(float seconds);
+
+// What the panel's ◁ ▷ step through (hud_steps): the bad shots of the player on screen (the default), or every kill
+// in the demo (hud_kills.h).
+enum class HudStepMode : int { BadShots = 0, Kills = 1 };
+HudStepMode HudGetStepMode();
+void HudSetStepMode(HudStepMode mode);
+// "hud_steps 1" for the kills.
+std::string HudStepsCommand(HudStepMode mode);
+
+// Where the keys panel is (hud_keys_pos): its right middle point as fractions of the display size, like the main
+// panel's csdm_buttons_overlay_pos. Until it's first dragged or the convar is set, it is docked under the main panel
+// and follows it. Negative fractions dock it again (hud_keys_pos -1 -1, the default). False while docked. The state is
+// in hud_overlay.cpp, with the dragging.
+void HudSetKeysPanelPosition(float fractionX, float fractionY);
+bool HudGetKeysPanelPosition(float* fractionX, float* fractionY);
+
+// Where the buttons panel is (hud_buttons_pos): its row's right middle point as fractions of the display size. Until
+// it's first dragged or the convar is set, it sits on top of the main panel and follows it; dropped back there, it
+// docks again. Negative fractions dock it (the default). False while docked.
+void HudSetButtonsPanelPosition(float fractionX, float fractionY);
+bool HudGetButtonsPanelPosition(float* fractionX, float* fractionY);

@@ -96,7 +96,7 @@ HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes, uint32_t version) {
 // A float of the table, NaN unknown.
 static bool Known(float value) { return !std::isnan(value); }
 
-HudFileShot HudDecodeHistoryShot(const uint8_t* bytes) {
+static HudFileShot DecodeShot(const uint8_t* bytes) {
     HudFileShot shot;
     shot.player = (int)U32(bytes);
     shot.tick = (int)U32(bytes + 4);
@@ -135,7 +135,7 @@ HudFileShot HudDecodeHistoryShot(const uint8_t* bytes) {
     return shot;
 }
 
-HudFileKill HudDecodeHistoryKill(const uint8_t* bytes) {
+static HudFileKill DecodeKill(const uint8_t* bytes) {
     HudFileKill kill;
     auto player = [](uint32_t value) { return value == kNoPlayer ? -1 : (int)value; };
     // NaN (unknown) reads as -1.
@@ -169,8 +169,24 @@ void HudHistoryFile::Close() {
     kills_.clear();
 }
 
+// Shared, so the launcher can still remove an older file while the game reads this one.
 bool HudHistoryFile::Open(const char* path, std::string* error) {
+#ifdef _WIN32
+    return Read(_fsopen(path, "rb", _SH_DENYNO), error);
+#else
+    return Read(std::fopen(path, "rb"), error);
+#endif
+}
+
+#ifdef _WIN32
+bool HudHistoryFile::Open(const wchar_t* path, std::string* error) {
+    return Read(_wfsopen(path, L"rb", _SH_DENYNO), error);
+}
+#endif
+
+bool HudHistoryFile::Read(std::FILE* file, std::string* error) {
     Close();
+    file_ = file;
     auto fail = [&](const char* reason) {
         if (error != nullptr) {
             *error = reason;
@@ -179,14 +195,8 @@ bool HudHistoryFile::Open(const char* path, std::string* error) {
         return false;
     };
 
-#ifdef _WIN32
-    // Shared, so the launcher can still remove an older file while the game reads this one.
-    file_ = _fsopen(path, "rb", _SH_DENYNO);
-#else
-    file_ = std::fopen(path, "rb");
-#endif
     if (file_ == nullptr) {
-        return fail("can't be opened");
+        return fail(kNotOpened);
     }
 
     uint8_t header[kHeaderSize];
@@ -208,7 +218,6 @@ bool HudHistoryFile::Open(const char* path, std::string* error) {
     firstTick_ = (int)U32(header + 28);
     tickCount_ = (int)U32(header + 32);
     tickInterval_ = F32(header + 36);
-    demoSize_ = U64(header + 40);
     flags_ = U32(header + 48);
     mapName_ = FixedString(header + kMapNameOffset, kMapNameSize);
     if (headerSize_ < kHeaderSize || playerEntrySize_ < kPlayerEntrySize || recordSize != kHudHistoryRecordSize ||
@@ -270,7 +279,7 @@ bool HudHistoryFile::Open(const char* path, std::string* error) {
         }
         shots_.reserve(shotCount);
         for (uint32_t i = 0; i < shotCount; i++) {
-            HudFileShot shot = HudDecodeHistoryShot(table.data() + (size_t)i * entrySize);
+            HudFileShot shot = DecodeShot(table.data() + (size_t)i * entrySize);
             if (shot.player < 0 || shot.player >= (int)playerCount || shot.tick < firstTick_ ||
                 shot.tick > LastTick()) {
                 return fail("shot table out of range");
@@ -294,7 +303,7 @@ bool HudHistoryFile::Open(const char* path, std::string* error) {
         }
         kills_.reserve(killCount);
         for (uint32_t i = 0; i < killCount; i++) {
-            HudFileKill kill = HudDecodeHistoryKill(table.data() + (size_t)i * killEntrySize);
+            HudFileKill kill = DecodeKill(table.data() + (size_t)i * killEntrySize);
             if (kill.victim < 0 || kill.victim >= (int)playerCount || kill.killer >= (int)playerCount ||
                 kill.assister >= (int)playerCount || kill.tick < firstTick_ || kill.tick > LastTick()) {
                 return fail("kill table out of range");

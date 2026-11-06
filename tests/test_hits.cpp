@@ -5,8 +5,8 @@
 #include "hud_history_file.h"
 #include "hud_history_store.h"
 #include "hud_hits.h"
-#include "hud_panel_model.h"
 #include "hud_shots.h"
+#include "hud_speed_history.h"
 
 // Values from MM_2, tick 69986 on (docs/validation.md, finding 37): an AK hit at 69986, the modifier drops two ticks
 // later, recovers 0.00625 a tick, and a second hit at 69993 drops it again at 69995.

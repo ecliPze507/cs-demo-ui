@@ -44,8 +44,9 @@
       <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebug</RuntimeLibrary>
       <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreaded</RuntimeLibrary>
       <Optimization Condition="'$(Configuration)' == 'Release'">MaxSpeed</Optimization>
-      <PreprocessorDefinitions>HUD_MINIMAL=1;NOMINMAX;_CRT_SECURE_NO_WARNINGS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\..\plugin\cs2-server-plugin;..\..\plugin\cs2-server-plugin\deps\imgui;..\..\plugin\cs2-server-plugin\deps\imgui\backends;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <!-- IMGUI_USE_WCHAR32: as the plugin (cs2-server-plugin.vcxproj), so ImWchar and the font ranges match. -->
+      <PreprocessorDefinitions>HUD_MINIMAL=1;NOMINMAX;_CRT_SECURE_NO_WARNINGS;IMGUI_USE_WCHAR32;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>..\..\plugin\cs2-server-plugin;..\..\plugin\cs2-server-plugin\deps\imgui;..\..\plugin\cs2-server-plugin\deps\imgui\backends;..\..\shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 /external:I "$(MSBuildThisFileDirectory)..\..\plugin\cs2-server-plugin\deps" %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ResourceCompile>
@@ -61,11 +62,13 @@
     <ClCompile Include="hud_preview.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_panel.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_speed_history.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_panel_layout.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_playback.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_settings.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_recovery.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_game_shot.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_shots.cpp" />
-    <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_tally.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_weapon.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_velocity.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_fonts.cpp" />

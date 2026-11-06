@@ -8,9 +8,9 @@
 // while watching: the pawn's networked velocity (the demo's m_vecVelocity, which the game decodes into the
 // m_vecServerVelocity the plugin reads), m_hGroundEntity, m_lifeState and m_bIsScoped, the active weapon's item
 // definition index and m_weaponMode, the pawn's FL_DUCKING (m_fFlags), the keys of the user command the server ran on
-// the tick, and whether the pawn's
-// m_flVelocityModifier dropped since the tick before (a hit, hud_hits.h in the plugin). The plugin turns
-// those into speed, limit and colours with its own code, so the HUD's rules live in one place.
+// the tick, and whether the pawn's m_flVelocityModifier dropped since the tick before (a hit, hud_hits.h in the
+// plugin). The plugin turns those into speed, limit and colours with its own code, so the HUD's rules live in one
+// place.
 //
 // Shots are the game's own record of each one, the server's FireBullets temp entity (CMsgTEFireBullets), on the tick
 // it arrived with: one per trigger pull, the shooter from its pawn handle, so shots fired on the tick the shooter died
@@ -46,35 +46,48 @@ func main() {
 	demoPath := flag.String("demo", "", "CS2 demo (.dem) to read")
 	outPath := flag.String("out", "", "history file to write")
 	csvPath := flag.String("csv", "", "also write the records as CSV, for checking")
-	props := flag.Bool("props", false, "print the property names of the first pawn and weapon found, then stop")
 	flag.Parse()
-	if *demoPath == "" || (*outPath == "" && !*props) {
+	if *demoPath == "" || *outPath == "" {
 		flag.Usage()
 		os.Exit(2)
 	}
 
-	if err := run(*demoPath, *outPath, *csvPath, *props); err != nil {
+	if err := run(*demoPath, *outPath, *csvPath); err != nil {
 		fmt.Fprintln(os.Stderr, "history:", err)
 		os.Exit(1)
 	}
 }
 
-// Bots have no Steam ID, so they're told apart by their controller, as in the plugin (PlayerKey in hud_state.cpp).
-func playerKey(steamID uint64, controllerIndex int) uint64 {
-	if steamID != 0 {
-		return steamID
+// botKeyBase: bots have no Steam ID, so they're told apart by their controller, as in the plugin
+// (kHudBotKeyMark, hud_player_key.h).
+const botKeyBase = 0xB0700000000
+
+func playerKey(player *common.Player) uint64 {
+	if player.SteamID64 != 0 {
+		return player.SteamID64
 	}
-	return 0xB0700000000 | uint64(controllerIndex)
+	return botKeyBase | uint64(player.EntityID)
 }
 
+func hasIdentity(player *common.Player) bool {
+	return player.SteamID64 != 0 || player.IsBot
+}
+
+// shotSource is where a demo's shots come from. The file takes the first of these the demo has.
+type shotSource int
+
+const (
+	fromFireBullets  shotSource = iota // the game's FireBullets records
+	fromGameEvents                     // the server's weapon_fire game events
+	fromLastShotTime                   // the weapons' m_fLastShotTime changes
+	shotSourceCount
+)
+
 type track struct {
-	entry   playerEntry
-	records []record // by tick - firstTick
-	// Shots by tick - firstTick, from each source; the file takes one.
-	gameEventShots   []uint8
-	lastShotShots    []uint8
-	fireBulletsShots []uint8
-	hasButtons       bool
+	entry      playerEntry
+	records    []record                 // by tick - firstTick
+	shots      [shotSourceCount][]uint8 // by tick - firstTick
+	hasButtons bool
 	// The velocity modifier on the last tick read, for the hit flag: a drop since the tick before.
 	hasModifier  bool
 	modifier     float32
@@ -88,12 +101,13 @@ type collector struct {
 	lastTick  int
 	tracks    map[uint64]*track
 	order     []uint64
-	frames    int
 	// Gun shots seen during the current frame, written once the frame's magazines are known (dry clicks).
 	pending []pendingShot
 	// Each player's active weapon's magazine at the end of the previous frame.
 	lastClip map[uint64]int
-	counts   map[string]int
+	// The weapon_fire and m_fLastShotTime shots kept, and the dry clicks left out.
+	fired, dry [shotSourceCount]int
+	counts     map[string]int
 	// A round's freeze time has ended outside warmup (recordInMatch).
 	isMatchStarted bool
 	// FireBullets records that arrived during the current frame, finished once its entity update is in; then every
@@ -116,7 +130,7 @@ type collectedKill struct {
 type pendingShot struct {
 	tick   int
 	player *common.Player
-	source string
+	source shotSource
 }
 
 // pendingFireBullets is a FireBullets record read on arrival, with the shooter's state of the tick before (the record
@@ -139,7 +153,7 @@ type firedShot struct {
 const handleIndexMask = 1<<14 - 1
 
 func (c *collector) trackOf(player *common.Player) *track {
-	key := playerKey(player.SteamID64, player.EntityID)
+	key := playerKey(player)
 	t := c.tracks[key]
 	if t == nil {
 		t = &track{entry: playerEntry{steamID: player.SteamID64, controllerIndex: uint32(player.EntityID), name: player.Name}}
@@ -154,9 +168,9 @@ func (t *track) index(tick, firstTick int) int {
 	i := tick - firstTick
 	for len(t.records) <= i {
 		t.records = append(t.records, record{})
-		t.gameEventShots = append(t.gameEventShots, 0)
-		t.lastShotShots = append(t.lastShotShots, 0)
-		t.fireBulletsShots = append(t.fireBulletsShots, 0)
+		for source := range t.shots {
+			t.shots[source] = append(t.shots[source], 0)
+		}
 	}
 	return i
 }
@@ -236,7 +250,7 @@ func itemDefOf(entity *sendtables.Entity) (int64, bool) {
 	return def, ok
 }
 
-// recordOf reads one player's state, as the plugin's ReadPawn and ReadWeaponAt do.
+// recordOf reads one player's state, as the plugin's HudReadPawn and HudReadWeaponAt do (hud_game_read.cpp).
 func recordOf(player *common.Player, hasButtons bool) record {
 	var r record
 	pawn := player.PlayerPawnEntity()
@@ -266,7 +280,7 @@ func recordOf(player *common.Player, hasButtons bool) record {
 	if scoped, ok := boolProperty(pawn, "m_bIsScoped"); ok {
 		r.isScoped = triOf(scoped, true)
 	}
-	// FL_DUCKING, which the game times a gun's recovery by (ReadIsCrouched in the plugin).
+	// FL_DUCKING, which the game times a gun's recovery by (HudReadIsCrouched in the plugin).
 	if flags, ok := intProperty(pawn, "m_fFlags"); ok {
 		r.isCrouched = triOf(flags&flDucking != 0, true)
 	}
@@ -276,7 +290,7 @@ func recordOf(player *common.Player, hasButtons bool) record {
 		if ok && def > 0 && def <= math.MaxUint16 {
 			r.itemDef = uint16(def)
 		}
-		// The plugin takes m_weaponMode only when it's 0 or 1 (ReadWeaponAt).
+		// The plugin takes m_weaponMode only when it's 0 or 1 (HudReadWeaponMode).
 		if mode, ok := intProperty(weapon.Entity, "m_weaponMode"); ok && (mode == 0 || mode == 1) {
 			r.weaponMode = triOf(mode == 1, true)
 		}
@@ -320,8 +334,7 @@ func (c *collector) onFireBullets(m *msg.CMsgTEFireBullets) {
 	// The shooter from the record's pawn handle, which a pawn still holds on the tick its player dies.
 	player := state.Participants().FindByPawnHandle(uint64(m.GetPlayer()))
 	pawn := player.PlayerPawnEntity()
-	if player == nil || pawn == nil || pawn.ID() != int(m.GetPlayer()&handleIndexMask) ||
-		(player.SteamID64 == 0 && !player.IsBot) {
+	if player == nil || pawn == nil || pawn.ID() != int(m.GetPlayer()&handleIndexMask) || !hasIdentity(player) {
 		c.counts["fire_bullets without a shooter"]++
 		return
 	}
@@ -345,24 +358,7 @@ func (c *collector) onFireBullets(m *msg.CMsgTEFireBullets) {
 		}
 	}
 
-	// The firing weapon: the active one, which it is on every switch tick in the corpus, else the shooter's gun of the
-	// record's definition.
-	var weapon *sendtables.Entity
-	if active := player.ActiveWeapon(); active != nil && active.Entity != nil {
-		if d, ok := itemDefOf(active.Entity); ok && d == int64(def) {
-			weapon = active.Entity
-		}
-	}
-	for _, held := range player.Weapons() {
-		if weapon != nil {
-			break
-		}
-		if held != nil && held.Entity != nil {
-			if d, ok := itemDefOf(held.Entity); ok && d == int64(def) {
-				weapon = held.Entity
-			}
-		}
-	}
+	weapon := firingWeapon(player, def)
 	if weapon != nil {
 		if penalty, ok := floatProperty(weapon, "m_fAccuracyPenalty"); ok {
 			e.penaltyBefore = penalty
@@ -374,8 +370,7 @@ func (c *collector) onFireBullets(m *msg.CMsgTEFireBullets) {
 		c.counts["fire_bullets without the weapon"]++
 	}
 
-	pending := pendingFireBullets{key: playerKey(player.SteamID64, player.EntityID), pawn: pawn, weapon: weapon,
-		punchBaseBefore: math.NaN()}
+	pending := pendingFireBullets{key: playerKey(player), pawn: pawn, weapon: weapon, punchBaseBefore: math.NaN()}
 	if angle, ok := angleProperty(pawn, "m_pAimPunchServices.m_unpredictableBaseAngle"); ok {
 		if base, ok := intProperty(pawn, "m_pAimPunchServices.m_unpredictableBaseTick"); ok {
 			e.punchBefore, pending.punchBaseBefore = angle, float64(base)/2
@@ -384,6 +379,27 @@ func (c *collector) onFireBullets(m *msg.CMsgTEFireBullets) {
 	pending.entry = e
 	c.trackOf(player)
 	c.pendingFireBullets = append(c.pendingFireBullets, pending)
+}
+
+// firingWeapon is the weapon of a FireBullets record: the active one, which it is on every switch tick in the corpus,
+// else the shooter's gun of the record's definition. Nil if neither.
+func firingWeapon(player *common.Player, def uint32) *sendtables.Entity {
+	isDef := func(weapon *common.Equipment) bool {
+		if weapon == nil || weapon.Entity == nil {
+			return false
+		}
+		d, ok := itemDefOf(weapon.Entity)
+		return ok && d == int64(def)
+	}
+	if active := player.ActiveWeapon(); isDef(active) {
+		return active.Entity
+	}
+	for _, held := range player.Weapons() {
+		if isDef(held) {
+			return held.Entity
+		}
+	}
+	return nil
 }
 
 // finishFireBullets completes a record with the shooter's state at the end of the shot's tick.
@@ -421,11 +437,12 @@ func (c *collector) finishFireBullets(f pendingFireBullets) {
 	}
 	t := c.tracks[f.key]
 	i := t.index(int(e.tick), c.firstTick)
-	if t.fireBulletsShots[i] == math.MaxUint8 {
+	counts := t.shots[fromFireBullets]
+	if counts[i] == math.MaxUint8 {
 		c.counts["fire_bullets over 255 a tick"]++
 		return
 	}
-	t.fireBulletsShots[i]++
+	counts[i]++
 	c.fireBullets = append(c.fireBullets, firedShot{f.key, e})
 	if e.flags&shotShooterDied != 0 {
 		c.counts["fire_bullets died"]++
@@ -441,16 +458,14 @@ func clipOf(player *common.Player) (int, bool) {
 }
 
 func (c *collector) onFrameDone() {
-	c.frames++
 	state := c.parser.GameState()
 
 	// The frame's shots, on the tick they were seen, unless the magazine was empty before and after (a dry click).
 	for _, shot := range c.pending {
-		key := playerKey(shot.player.SteamID64, shot.player.EntityID)
-		before, seen := c.lastClip[key]
+		before, seen := c.lastClip[playerKey(shot.player)]
 		now, ok := clipOf(shot.player)
 		if seen && ok && before == 0 && now == 0 {
-			c.counts[shot.source+" dry"]++
+			c.dry[shot.source]++
 			continue
 		}
 		if c.firstTick < 0 || shot.tick < c.firstTick {
@@ -458,14 +473,10 @@ func (c *collector) onFrameDone() {
 		}
 		t := c.trackOf(shot.player)
 		i := t.index(shot.tick, c.firstTick)
-		counts := t.lastShotShots
-		if shot.source == "game_event" {
-			counts = t.gameEventShots
-		}
-		if counts[i] < math.MaxUint8 {
+		if counts := t.shots[shot.source]; counts[i] < math.MaxUint8 {
 			counts[i]++
 		}
-		c.counts[shot.source]++
+		c.fired[shot.source]++
 	}
 	c.pending = c.pending[:0]
 
@@ -478,7 +489,7 @@ func (c *collector) onFrameDone() {
 			c.lastTick = tick
 		}
 		for _, player := range state.Participants().Playing() {
-			if player == nil || (player.SteamID64 == 0 && !player.IsBot) {
+			if player == nil || !hasIdentity(player) {
 				continue
 			}
 			t := c.trackOf(player)
@@ -501,7 +512,7 @@ func (c *collector) onFrameDone() {
 	c.pendingFireBullets = c.pendingFireBullets[:0]
 
 	for _, player := range state.Participants().Playing() {
-		key := playerKey(player.SteamID64, player.EntityID)
+		key := playerKey(player)
 		if clip, ok := clipOf(player); ok {
 			c.lastClip[key] = clip
 		} else {
@@ -540,21 +551,17 @@ func (c *collector) onKill(e events.Kill) {
 			k.flags |= flag
 		}
 	}
-	interval := 1.0 / 64
-	if rate := c.parser.TickRate(); rate > 0 {
-		interval = 1 / rate
-	}
-	if c.freezeEndTick >= 0 && tick >= c.freezeEndTick {
-		k.roundSeconds = float32(float64(tick-c.freezeEndTick) * interval)
+	if rate := c.parser.TickRate(); rate > 0 && c.freezeEndTick >= 0 && tick >= c.freezeEndTick {
+		k.roundSeconds = float32(float64(tick-c.freezeEndTick) * (1 / rate))
 	}
 	if roundTime, err := state.Rules().RoundTime(); err == nil && roundTime > 0 {
 		k.roundTimeSeconds = float32(roundTime.Seconds())
 	}
 
-	collected := collectedKill{entry: k, victim: playerKey(e.Victim.SteamID64, e.Victim.EntityID)}
+	collected := collectedKill{entry: k, victim: playerKey(e.Victim)}
 	c.trackOf(e.Victim)
 	if e.Killer != nil {
-		collected.killer = playerKey(e.Killer.SteamID64, e.Killer.EntityID)
+		collected.killer = playerKey(e.Killer)
 		c.trackOf(e.Killer)
 		if e.Killer != e.Victim {
 			if e.Killer.Team == e.Victim.Team {
@@ -564,7 +571,7 @@ func (c *collector) onKill(e events.Kill) {
 		}
 	}
 	if e.Assister != nil {
-		collected.assister = playerKey(e.Assister.SteamID64, e.Assister.EntityID)
+		collected.assister = playerKey(e.Assister)
 		c.trackOf(e.Assister)
 	}
 	c.kills = append(c.kills, collected)
@@ -591,31 +598,7 @@ func (t *track) noteModifier(player *common.Player, tick int, r *record) {
 	t.hasModifier, t.modifier, t.modifierTick, t.modifierPawn = true, modifier, tick, r.pawnIndex
 }
 
-func printProperties(parser *demoinfocs.Parser) bool {
-	for _, player := range parser.GameState().Participants().Playing() {
-		pawn := player.PlayerPawnEntity()
-		weapon := player.ActiveWeapon()
-		if pawn == nil || weapon == nil || weapon.Entity == nil {
-			continue
-		}
-		for _, entity := range []*sendtables.Entity{pawn, weapon.Entity} {
-			fmt.Printf("%s (%d):\n", entity.ServerClass().Name(), entity.ID())
-			names := []string{}
-			for _, prop := range entity.Properties() {
-				names = append(names, prop.Name())
-			}
-			sort.Strings(names)
-			for _, name := range names {
-				value, _ := entity.PropertyValue(name)
-				fmt.Printf("  %s = %v\n", name, value.Any)
-			}
-		}
-		return true
-	}
-	return false
-}
-
-func run(demoPath, outPath, csvPath string, props bool) (err error) {
+func run(demoPath, outPath, csvPath string) (err error) {
 	started := time.Now()
 	in, err := os.Open(demoPath)
 	if err != nil {
@@ -633,24 +616,6 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 	c := &collector{parser: parser, firstTick: -1, lastTick: -1, tracks: map[uint64]*track{}, lastClip: map[uint64]int{},
 		counts: map[string]int{}, freezeEndTick: -1}
 
-	if props {
-		ctx, cancel := context.WithCancel(context.Background())
-		defer cancel()
-		done := false
-		parser.RegisterEventHandler(func(events.FrameDone) {
-			if !done && parser.GameState().IngameTick() > 2000 {
-				done = printProperties(parser)
-				if done {
-					cancel()
-				}
-			}
-		})
-		if err := parser.ParseToEnd(ctx); err != nil && !done {
-			return err
-		}
-		return nil
-	}
-
 	parser.RegisterNetMessageHandler(c.onFireBullets)
 	parser.RegisterEventHandler(func(e events.PlayerButtonsStateUpdate) {
 		if e.Player != nil {
@@ -659,7 +624,7 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 	})
 	parser.RegisterEventHandler(func(e events.WeaponFire) {
 		if e.Shooter != nil && e.Weapon != nil && isGun(e.Weapon.Type) {
-			c.pending = append(c.pending, pendingShot{parser.GameState().IngameTick(), e.Shooter, "last_shot_time"})
+			c.pending = append(c.pending, pendingShot{parser.GameState().IngameTick(), e.Shooter, fromLastShotTime})
 		}
 	})
 	parser.RegisterEventHandler(func(e events.GenericGameEvent) {
@@ -682,7 +647,7 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 			player = parser.GameState().Participants().FindByPawnHandle(uint64(e.Data["userid_pawn"].GetValLong()))
 		}
 		if player != nil {
-			c.pending = append(c.pending, pendingShot{parser.GameState().IngameTick(), player, "game_event"})
+			c.pending = append(c.pending, pendingShot{parser.GameState().IngameTick(), player, fromGameEvents})
 		}
 	})
 
@@ -722,12 +687,13 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 	if fileHeaderMessage != nil {
 		header.mapName = fileHeaderMessage.GetMapName()
 	}
-	useFireBullets := len(c.fireBullets) > 0
-	useGameEvents := !useFireBullets && c.counts["game_event"] > 0
+	source := fromLastShotTime
 	switch {
-	case useFireBullets:
+	case len(c.fireBullets) > 0:
+		source = fromFireBullets
 		header.flags |= flagShotTable
-	case useGameEvents:
+	case c.fired[fromGameEvents] > 0:
+		source = fromGameEvents
 		header.flags |= flagShotsFromGameEvents
 	}
 
@@ -737,21 +703,13 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 	for _, key := range c.order {
 		t := c.tracks[key]
 		t.index(c.lastTick, c.firstTick)
-		shots := t.lastShotShots
-		switch {
-		case useFireBullets:
-			shots = t.fireBulletsShots
-		case useGameEvents:
-			shots = t.gameEventShots
-		}
 		for i := range t.records {
-			t.records[i].shots = shots[i]
+			t.records[i].shots = t.shots[source][i]
 		}
 		playerIndex[key] = uint32(len(players))
 		players = append(players, t.entry)
 		rows = append(rows, t.records)
 	}
-	header.playerCount = uint32(len(players))
 	table := make([]shotEntry, 0, len(c.fireBullets))
 	for _, f := range c.fireBullets {
 		e := f.entry
@@ -807,12 +765,12 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 		return err
 	}
 
-	switch {
-	case useFireBullets:
+	switch source {
+	case fromFireBullets:
 		fmt.Printf("%s: map %s, %d players, ticks %d to %d, %d shots from FireBullets records (%d fired on the tick "+
 			"the shooter died; %d weapon_fire game events, %d dry), %.1f s\n", demoPath, header.mapName, len(players),
-			c.firstTick, c.lastTick, len(table), c.counts["fire_bullets died"], c.counts["game_event"],
-			c.counts["game_event dry"], time.Since(started).Seconds())
+			c.firstTick, c.lastTick, len(table), c.counts["fire_bullets died"], c.fired[fromGameEvents],
+			c.dry[fromGameEvents], time.Since(started).Seconds())
 		for _, kind := range []string{"fire_bullets not a gun", "fire_bullets without a shooter",
 			"fire_bullets without the weapon", "fire_bullets before the first tick", "fire_bullets over 255 a tick"} {
 			if c.counts[kind] > 0 {
@@ -820,15 +778,13 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 			}
 		}
 	default:
-		source := "m_fLastShotTime"
-		if useGameEvents {
-			source = "weapon_fire game events"
+		name := "m_fLastShotTime"
+		if source == fromGameEvents {
+			name = "weapon_fire game events"
 		}
 		fmt.Printf("%s: map %s, %d players, ticks %d to %d, no FireBullets records: %d shots from %s (%d dry clicks "+
-			"left out), %.1f s\n", demoPath, header.mapName, len(players), c.firstTick, c.lastTick,
-			c.counts["game_event"]*boolInt(useGameEvents)+c.counts["last_shot_time"]*boolInt(!useGameEvents), source,
-			c.counts["game_event dry"]*boolInt(useGameEvents)+c.counts["last_shot_time dry"]*boolInt(!useGameEvents),
-			time.Since(started).Seconds())
+			"left out), %.1f s\n", demoPath, header.mapName, len(players), c.firstTick, c.lastTick, c.fired[source],
+			name, c.dry[source], time.Since(started).Seconds())
 	}
 	inMatch := 0
 	for _, k := range kills {
@@ -848,47 +804,85 @@ func run(demoPath, outPath, csvPath string, props bool) (err error) {
 	return nil
 }
 
-func boolInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
+// csvRow is a line of the -csv file: a player's record on a tick.
+type csvRow struct {
+	record
+	tick   int
+	player playerEntry
 }
 
+func (r csvRow) flag(bit uint8) string {
+	if r.flags&bit != 0 {
+		return "1"
+	}
+	return "0"
+}
+
+func triText(t triState) string {
+	switch t {
+	case yes:
+		return "1"
+	case no:
+		return "0"
+	}
+	return "-1"
+}
+
+// velocityText is a velocity or speed to 4 decimals.
+func velocityText(v float32) string {
+	return strconv.FormatFloat(float64(v), 'f', 4, 32)
+}
+
+// csvColumns are the -csv file's columns: a name, and its value in a row.
+var csvColumns = []struct {
+	name  string
+	value func(r csvRow) string
+}{
+	{"tick", func(r csvRow) string { return strconv.Itoa(r.tick) }},
+	{"steamid", func(r csvRow) string { return strconv.FormatUint(r.player.steamID, 10) }},
+	{"controller", func(r csvRow) string { return strconv.Itoa(int(r.player.controllerIndex)) }},
+	{"present", func(csvRow) string { return "1" }},
+	{"alive", func(r csvRow) string { return r.flag(recordAlive) }},
+	{"has_velocity", func(r csvRow) string { return r.flag(recordHasVelocity) }},
+	{"vx", func(r csvRow) string { return velocityText(r.vx) }},
+	{"vy", func(r csvRow) string { return velocityText(r.vy) }},
+	{"speed", func(r csvRow) string { return velocityText(float32(math.Sqrt(float64(r.vx*r.vx + r.vy*r.vy)))) }},
+	{"has_buttons", func(r csvRow) string { return r.flag(recordHasButtons) }},
+	{"buttons", func(r csvRow) string { return strconv.FormatUint(r.buttons, 10) }},
+	{"item_def", func(r csvRow) string { return strconv.Itoa(int(r.itemDef)) }},
+	{"pawn", func(r csvRow) string { return strconv.Itoa(int(r.pawnIndex)) }},
+	{"on_ground", func(r csvRow) string { return triText(r.onGround) }},
+	{"scoped", func(r csvRow) string { return triText(r.isScoped) }},
+	{"weapon_mode", func(r csvRow) string { return triText(r.weaponMode) }},
+	{"shots", func(r csvRow) string { return strconv.Itoa(int(r.shots)) }},
+	{"has_modifier", func(r csvRow) string { return r.flag(recordHasModifier) }},
+	{"hit", func(r csvRow) string { return r.flag(recordHit) }},
+	{"in_match", func(r csvRow) string { return r.flag(recordInMatch) }},
+	{"crouched", func(r csvRow) string { return triText(r.isCrouched) }},
+}
+
+// writeCSV writes every present record.
 func writeCSV(path string, header fileHeader, players []playerEntry, rows [][]record) error {
 	file, err := os.Create(path)
 	if err != nil {
 		return err
 	}
 	w := csv.NewWriter(file)
-	w.Write([]string{"tick", "steamid", "controller", "present", "alive", "has_velocity", "vx", "vy", "speed",
-		"has_buttons", "buttons", "item_def", "pawn", "on_ground", "scoped", "weapon_mode", "shots", "has_modifier", "hit", "in_match",
-		"crouched"})
-	tri := func(t triState) string {
-		switch t {
-		case yes:
-			return "1"
-		case no:
-			return "0"
-		}
-		return "-1"
+	line := make([]string, len(csvColumns))
+	for i, c := range csvColumns {
+		line[i] = c.name
 	}
-	flag := func(r record, bit uint8) string { return strconv.Itoa(boolInt(r.flags&bit != 0)) }
-	for p, row := range rows {
-		for i, r := range row {
+	w.Write(line)
+	for p, records := range rows {
+		for i, r := range records {
 			if r.flags&recordPresent == 0 {
 				continue
 			}
-			speed := math.Sqrt(float64(r.vx*r.vx + r.vy*r.vy))
-			w.Write([]string{
-				strconv.Itoa(int(header.firstTick) + i), strconv.FormatUint(players[p].steamID, 10),
-				strconv.Itoa(int(players[p].controllerIndex)), "1", flag(r, recordAlive), flag(r, recordHasVelocity),
-				strconv.FormatFloat(float64(r.vx), 'f', 4, 32), strconv.FormatFloat(float64(r.vy), 'f', 4, 32),
-				strconv.FormatFloat(float64(float32(speed)), 'f', 4, 32), flag(r, recordHasButtons),
-				strconv.FormatUint(r.buttons, 10), strconv.Itoa(int(r.itemDef)), strconv.Itoa(int(r.pawnIndex)),
-				tri(r.onGround), tri(r.isScoped), tri(r.weaponMode), strconv.Itoa(int(r.shots)),
-				flag(r, recordHasModifier), flag(r, recordHit), flag(r, recordInMatch), tri(r.isCrouched),
-			})
+			row := csvRow{record: r, tick: int(header.firstTick) + i, player: players[p]}
+			for k, c := range csvColumns {
+				line[k] = c.value(row)
+			}
+			w.Write(line)
 		}
 	}
 	w.Flush()

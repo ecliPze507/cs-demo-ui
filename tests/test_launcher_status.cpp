@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "hud_fields.h"
 #include "hud_shot_index.h"
 #include "player.h"
 #include "status.h"
@@ -27,7 +28,14 @@ TEST_CASE("launcher status: the plugin's log lines, in any chunks, said once eac
 
 TEST_CASE("launcher status: what a CS2 update broke, by feature") {
     HudLogWatch watch;
-    std::vector<std::string> said = watch.Feed("HUD fields: off: scope, hits\n");
+    // The plugin's own line (hud_fields.h).
+    HudFieldStatus status;
+    status.hasScope = false;
+    status.hasHits = false;
+    char line[96];
+    HudFormatFieldsLog(status, line, sizeof(line));
+    REQUIRE(std::string(line) == "HUD fields: off: scope, hits");
+    std::vector<std::string> said = watch.Feed(std::string(line) + "\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0] ==
           "CS2 update: the HUD can't read scoping (a scoped gun's state and shots read unknown), hits (no hit marks "
@@ -42,7 +50,7 @@ TEST_CASE("launcher status: what a CS2 update broke, by feature") {
 
     HudLogWatch inactive;
     said = inactive.Feed(
-        "FrameStageNotify received stage 99, outside 0..9: vtable slot 36 is not FrameStageNotify. "
+        "FrameStageNotify received stage 99, outside -1..63: vtable slot 36 is not FrameStageNotify. "
         "Unhooking, the plugin is inactive for this session.\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0].find("The HUD is off for this session") == 0);
@@ -95,7 +103,10 @@ TEST_CASE("launcher status: the kill sheet the panel's menu wrote, kept or could
           "a new one.");
     said = watch.Feed("HUD: kill sheet not written: can't create C:\\demos\\match.kills.xlsx.partial (error 5)\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0] == "No kill sheet: can't create C:\\demos\\match.kills.xlsx.partial (error 5)");
+    CHECK(said[0] == "No kill sheet: can't create C:\\demos\\match.kills.xlsx.partial (error 5).");
+    // --sheet says the same from its own write.
+    CHECK(KillSheetSentence(KillSheetResult::WrittenToFallback, "C:\\sheets\\match.kills.xlsx", 3, "") ==
+          "Kill sheet: C:\\sheets\\match.kills.xlsx, 3 kills numbered as the panel steps through them.");
 }
 
 TEST_CASE("launcher status: the HUD's cost from its last cost lines, unreadable reads added up") {
@@ -357,49 +368,28 @@ TEST_CASE("launcher summary: a rerun replaces its row, each demo pools once, the
     CHECK(PoolProgress(fixed, kMe, "z.dem", 5).demos == 2);
 }
 
-TEST_CASE("move keys: what the keys did before a shot") {
-    constexpr uint64_t A = 0x200, D = 0x400, W = 0x8;
-    uint64_t keys[kHudMoveKeysWindow] = {};
-    bool known[kHudMoveKeysWindow];
-    for (bool& k : known) {
-        k = true;
-    }
-    auto Kind = [&]() { return HudMoveKeysFor(keys, known, kHudMoveKeysWindow); };
-    // A held throughout: running.
-    for (uint64_t& k : keys) {
-        k = A;
-    }
-    CHECK(Kind() == HudMoveKeys::Holding);
-    // A let go 10 ticks before the shot, nothing after: gliding.
-    for (int i = kHudMoveKeysWindow - 10; i < kHudMoveKeysWindow; i++) {
-        keys[i] = 0;
-    }
-    CHECK(Kind() == HudMoveKeys::Gliding);
-    // D tapped after A: a counter-strafe, whether D is still held at the shot or not.
-    keys[kHudMoveKeysWindow - 6] = D;
-    keys[kHudMoveKeysWindow - 5] = D;
-    CHECK(Kind() == HudMoveKeys::CounterStrafing);
-    keys[kHudMoveKeysWindow - 1] = D;
-    CHECK(Kind() == HudMoveKeys::CounterStrafing);
-    // D held longer than a counter-strafe takes to stop: running the other way (a strafe back and forth).
-    for (int i = kHudMoveKeysWindow - kHudCounterStrafeTicks - 1; i < kHudMoveKeysWindow; i++) {
-        keys[i] = D;
-    }
-    CHECK(Kind() == HudMoveKeys::Holding);
-    keys[kHudMoveKeysWindow - kHudCounterStrafeTicks - 1] = 0;  // one tick less: still braking
-    CHECK(Kind() == HudMoveKeys::CounterStrafing);
-    // W held on the other axis, A and D on neither: running forward.
-    for (uint64_t& k : keys) {
-        k = W;
-    }
-    CHECK(Kind() == HudMoveKeys::Holding);
-    // No movement key at all: something else moved them.
-    for (uint64_t& k : keys) {
-        k = 0x1;  // fire only
-    }
-    CHECK(Kind() == HudMoveKeys::Other);
-    // A tick without key data: unknown.
-    known[3] = false;
-    CHECK(Kind() == HudMoveKeys::Unknown);
-    CHECK(std::string(HudMoveKeysName(HudMoveKeys::CounterStrafing)) == "counter_strafing");
+TEST_CASE("launcher summary: progress.csv counts recovering, and a file from before that column still reads") {
+    constexpr uint64_t kMe = 76561197997372351ULL;
+    DemoSummary s;
+    s.firstShots = 40;
+    s.accurate = 20;
+    s.counterStrafing = 2;
+    s.recovering = 3;
+    CHECK(ProgressCsvHeader().find(",counter_strafing,recovering\n") != std::string::npos);
+    std::string row = ProgressCsvRow("2026-11-06", "b.dem", "m", kMe, s);
+    CHECK(row.substr(row.size() - 5) == ",2,3\n");
+
+    const std::string oldRow = "2026-11-01,a.dem,m,76561197997372351,30,15,0,0,-1,0,0,0,0,0,0,0,0\n";
+    std::string old =
+        "date,demo,map,steamid,first_shots,accurate,tagged,too_early,median_too_early_ms,kept_moving,moving_other,"
+        "in_air,at_limit,unknown,holding,gliding,counter_strafing\n" +
+        oldRow;
+    PooledProgress pooled = PoolProgress(old, kMe, "b.dem", 5);
+    CHECK(pooled.demos == 1);
+    CHECK(pooled.firstShots == 30);
+    CHECK(pooled.accurate == 15);
+    // The current header goes in place of the old one; the old row stays as it is.
+    std::string updated = ProgressCsvWith(old, row, kMe, "b.dem");
+    CHECK(updated == ProgressCsvHeader() + oldRow + row);
+    CHECK(PoolProgress(updated, kMe, "c.dem", 5).firstShots == 70);
 }

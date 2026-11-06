@@ -164,6 +164,25 @@ func TestShotSources(t *testing.T) {
 	if source != shotSourceWeaponFire || len(shots) != 2 {
 		t.Errorf("no records: %s %d, want the weapon_fire shots", source, len(shots))
 	}
+
+	// The sniper counts are the kept source's alone.
+	awpShot := func(tick int, flip bool) *shot {
+		sh := akShot(tick)
+		sh.weapon, sh.scopeFlip = findWeapon(9), flip
+		return sh
+	}
+	game := []*shot{awpShot(100, true), awpShot(200, false), a}
+	weaponFire := []*shot{awpShot(100, true), awpShot(200, true)}
+	diag = collectDiagnostics{fireBullets: 3}
+	chooseShots(game, weaponFire, &diag)
+	if diag.sniperShots != 2 || diag.sniperScopeFlips != 1 {
+		t.Errorf("records kept: %d sniper shots, %d flips, want 2 and 1", diag.sniperShots, diag.sniperScopeFlips)
+	}
+	diag = collectDiagnostics{}
+	chooseShots(nil, weaponFire, &diag)
+	if diag.sniperShots != 2 || diag.sniperScopeFlips != 2 {
+		t.Errorf("weapon_fire kept: %d sniper shots, %d flips, want 2 and 2", diag.sniperShots, diag.sniperScopeFlips)
+	}
 }
 
 func TestGlockBurstBullets(t *testing.T) {
@@ -191,14 +210,27 @@ func TestModeIndexAndElite(t *testing.T) {
 	if awp.modeIndex(true, 1, true) != 1 || awp.modeIndex(true, 0, true) != 1 || awp.modeIndex(true, 0, false) != 0 {
 		t.Error("AWP mode index")
 	}
-	if elite.modeIndex(true, 1, false) != 0 || shotMode(elite, gameRecord{mode: 1}) != 0 {
+	if elite.modeIndex(true, 1, false) != 0 || elite.inaccuracyMode(1) != 0 {
 		t.Error("Dual Berettas: their mode is the hand, the inaccuracy row is always the first")
 	}
-	if shotMode(awp, gameRecord{mode: 1}) != 1 {
+	if awp.inaccuracyMode(1) != 1 {
 		t.Error("AWP fired scoped: mode 1")
 	}
 	if awp.baseInaccuracy(false, 1) != float64(float32(0.002)) || awp.baseInaccuracy(true, 0) != float64(float32(0.0606)) {
 		t.Error("AWP bases")
+	}
+	// The limit is the record's mode's: MM_1 73345, an AWP scoped in on the shot tick, the tick before unscoped.
+	if speed, scoped := awp.recordLimit(1); speed != 100 || !scoped {
+		t.Errorf("AWP fired scoped: %v %v", speed, scoped)
+	}
+	if speed, scoped := awp.recordLimit(0); speed != 200 || scoped {
+		t.Errorf("AWP fired unscoped: %v %v", speed, scoped)
+	}
+	if speed, scoped := findWeapon(7).recordLimit(1); speed != 215 || scoped {
+		t.Errorf("an AK-47's mode 1 has no scoped speed: %v %v", speed, scoped)
+	}
+	if speed, _ := elite.recordLimit(1); speed != elite.maxSpeedUnscoped {
+		t.Errorf("Dual Berettas' right hand: %v", speed)
 	}
 }
 
@@ -390,6 +422,66 @@ func TestRuleFDrewAndScoped(t *testing.T) {
 	}
 }
 
+func TestRuleFHeldAndLife(t *testing.T) {
+	w := ak()
+	base := w.baseInaccuracy(false, 0)
+	// Nothing held before the AK (item -1): no draw, as in the HUD; a landing on that tick still counts.
+	tr := freshTrack(0, 199, func(s *sample) {
+		if s.tick < 195 {
+			s.item = -1
+		}
+	})
+	sh := freshShot(200, base+0.001, -1, 0)
+	freshPenalty(sh, tr)
+	if sh.verdict != verdictAccurate || sh.recovered {
+		t.Errorf("nothing held, then the AK: %v %v", sh.verdict, sh.cause)
+	}
+	tr.samples[194].onGround = false
+	sh = freshShot(200, base+0.001, -1, 0)
+	freshPenalty(sh, tr)
+	if sh.cause != causeLanding || sh.causeTicks != 5 {
+		t.Errorf("nothing held, landed: %v %d", sh.cause, sh.causeTicks)
+	}
+	// A landing in the life before (dead on 150 to 159): none, as the HUD's clock restarts at the respawn. One on the
+	// life's second tick counts.
+	tr = freshTrack(0, 199, func(s *sample) {
+		s.onGround = s.tick != 100
+		s.newLife = s.tick == 160
+	})
+	tr.samples = append(tr.samples[:150], tr.samples[160:]...)
+	sh = freshShot(200, base+0.001, -1, 0)
+	freshPenalty(sh, tr)
+	if sh.verdict != verdictAccurate || sh.recovered {
+		t.Errorf("landed in the life before: %v %v", sh.verdict, sh.cause)
+	}
+	tr.samples[150].onGround = false
+	sh = freshShot(200, base+0.001, -1, 0)
+	freshPenalty(sh, tr)
+	if sh.cause != causeLanding || sh.causeTicks != 39 {
+		t.Errorf("landed on the life's second tick: %v %d", sh.cause, sh.causeTicks)
+	}
+	// A shot 41 ticks after the last sample starts a life: the landing before is none.
+	tr = freshTrack(0, 109, func(s *sample) { s.onGround = s.tick != 100 })
+	sh = freshShot(150, base+0.001, -1, 0)
+	freshPenalty(sh, tr)
+	if sh.verdict != verdictAccurate || sh.recovered {
+		t.Errorf("a shot after a gap: %v %v", sh.verdict, sh.cause)
+	}
+	// So do more than 32 ticks between samples; 32 don't (samples again from 142, or 141).
+	for _, c := range []struct {
+		from  int
+		cause freshCause
+	}{{142, causeNone}, {141, causeLanding}} {
+		tr = freshTrack(0, 199, func(s *sample) { s.onGround = s.tick != 100 })
+		tr.samples = append(tr.samples[:110], tr.samples[c.from:]...)
+		sh = freshShot(150, base+0.001, -1, 0)
+		freshPenalty(sh, tr)
+		if sh.cause != c.cause {
+			t.Errorf("samples again from %d: %v, want %v", c.from, sh.cause, c.cause)
+		}
+	}
+}
+
 func TestRuleFNotCauses(t *testing.T) {
 	w := ak()
 	// X is measured from the standing floor whatever the stance: crouched with the penalty still at the standing
@@ -478,6 +570,14 @@ func TestPunchModel(t *testing.T) {
 	if a := punchValue([3]float64{}, [3]float64{-10, 0, 0}, 1); math.Abs(a[0]-(-10.0/256*(1+math.Exp(-4.5/128)))) > 1e-12 {
 		t.Errorf("velocity step: %v", a)
 	}
+	// Past every punch's end it reads 0, as for a step that isn't a number (the HUD and the comparison too).
+	big := [3]float64{-36, 0, 27}
+	if a := punchValue(big, [3]float64{}, punchMaxSteps+1); a != ([3]float64{}) {
+		t.Errorf("past the end: %v", a)
+	}
+	if a := punchValue(big, [3]float64{}, math.NaN()); a != ([3]float64{}) {
+		t.Errorf("not a number: %v", a)
+	}
 }
 
 func TestPunchMark(t *testing.T) {
@@ -536,7 +636,7 @@ func TestRuleFReference(t *testing.T) {
 	w, awp := ak(), findWeapon(9)
 	prev := akShot(100)
 	prev.penaltyUsed, prev.hasPenaltyUsed = 0.01, true
-	prev.penaltyAfter, prev.hasPenaltyAfter = 0.5, true // not used
+	prev.accuracyPenalty = 0.5 // not used
 	if got, want := shotAdded(prev, w), 0.01+w.fireInaccuracy(0)-w.baseInaccuracy(false, 0); got != want {
 		t.Errorf("AK: %v, want %v", got, want)
 	}
@@ -544,7 +644,7 @@ func TestRuleFReference(t *testing.T) {
 	// added is from the mode it fired in.
 	prev = akShot(100)
 	prev.weapon, prev.modeIndex = awp, 1
-	prev.penaltyAfter, prev.hasPenaltyAfter = 0.0808, true
+	prev.accuracyPenalty = 0.0808
 	prev.penaltyUsed, prev.hasPenaltyUsed = 0.002, true
 	want := 0.002 + awp.fireInaccuracy(1) - awp.baseInaccuracy(false, 1)
 	if got := shotAdded(prev, awp); math.Abs(got-want) > 1e-12 {
@@ -614,5 +714,22 @@ func TestRuleFShotBeforeInAnotherLife(t *testing.T) {
 	}
 	if !died.sameLife(0, 99) || died.sameLife(50, 390) || !died.sameLife(250, 399) || newPawn.sameLife(150, 250) {
 		t.Error("sameLife")
+	}
+	// As the HUD's: a death ends a life however soon the player is back on the same pawn, and a gap of up to 32 ticks
+	// without one doesn't.
+	quick := freshTrack(0, 399, func(s *sample) { s.newLife = s.tick == 120 })
+	quick.samples = append(quick.samples[:110], quick.samples[120:]...)
+	unseen := freshTrack(0, 399, func(s *sample) {})
+	unseen.samples = append(unseen.samples[:110], unseen.samples[141:]...)
+	away := freshTrack(0, 399, func(s *sample) {})
+	away.samples = append(away.samples[:110], away.samples[142:]...)
+	if quick.sameLife(100, 130) || !quick.sameLife(120, 130) || !unseen.sameLife(100, 150) || away.sameLife(100, 150) {
+		t.Error("sameLife: a quick respawn or a gap")
+	}
+	// A shot on a tick without a sample: the gap counts from the sample before it (109), and up to a later one.
+	long := freshTrack(0, 399, func(s *sample) {})
+	long.samples = append(long.samples[:110], long.samples[200:]...)
+	if !unseen.sameLife(120, 150) || away.sameLife(120, 150) || !long.sameLife(100, 141) || long.sameLife(100, 142) {
+		t.Error("sameLife: a shot inside a gap")
 	}
 }

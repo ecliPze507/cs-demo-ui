@@ -13,7 +13,7 @@
 // each one, switched the camera to the killer and went back a few seconds. The panel's ◁ ▷ can step through the kills
 // instead of the bad shots (hud_steps): each jump plays the fight from 2 s before the killer's first shot, on the
 // killer, and pauses just after the kill. The menu writes a sheet with one row per kill, numbered the same, with the
-// panel's verdicts filled in (shared/kill_sheet.h). Both read the history file's kill table (version 6).
+// panel's verdicts filled in (hud_kill_sheet.h). Both read the history file's kill table (version 6).
 // Pure, for the unit tests.
 
 // A fight is the killer's shots that end in the kill: no gap between two of them over kHudFightGapSeconds, none more
@@ -81,9 +81,9 @@ std::string HudKillWeaponName(const HudFileKill& kill);
 // "blind", "team kill", joined by " · ". Empty for none.
 std::string HudKillNotes(const HudFileKill& kill);
 
-// The panel's kill line while a kill is landed on: "R7  1:37  ·  b1t ▸ YEKINDAR  ·  M4A4  ·  HS".
-void HudFormatKillCaption(const HudFileKill& kill, const std::string& killer, const std::string& victim, char* out,
-                          size_t size);
+// The panel's kill line while a kill is landed on, either side of the names (drawn with an arrow between them):
+// "R7 1:37" and "M4A4 · HS".
+void HudFormatKillLine(const HudFileKill& kill, char* left, size_t leftSize, char* right, size_t rightSize);
 
 // One row of the kill sheet: the kill, and what the panel's rules say about both players' shots in the fight.
 struct HudKillReview {
@@ -106,9 +106,12 @@ struct HudKillReview {
 std::vector<HudKillReview> HudReviewKills(const HudHistoryFile& file, const std::vector<HudKillStop>& stops,
                                           const std::vector<std::vector<HudIndexedBurst>>& bursts);
 
-// A burst's first shot in the panel's words, lower case for the sheet: "accurate", "moving", "in air", "recovering",
-// "at limit", "unknown".
-const char* HudVerdictName(HudShotVerdict verdict);
-// Its timing as the panel's shot row says it: "stopped 31 ms before", "94 ms too early", "landed 47 ms before", "no
-// stop within 0.5 s"; empty when there's none.
-void HudFormatBurstTiming(const HudIndexedBurst& burst, float tickInterval, char* out, size_t size);
+// The whole file by the panel's rules, for ◁ ▷ and the kill sheet: every player's bursts, and the kills to step
+// through when the file has a kill table.
+struct HudFileReview {
+    std::vector<std::vector<HudIndexedBurst>> bursts;  // by player row
+    bool hasKills = false;
+    std::vector<HudKillStop> killStops;
+};
+// False, with why, when the file can't be read.
+bool HudReviewFile(const HudHistoryFile& file, HudFileReview* review, std::string* error);

@@ -2,7 +2,6 @@ package main
 
 import (
 	"bufio"
-	"bytes"
 	"encoding/binary"
 	"fmt"
 	"io"
@@ -10,26 +9,22 @@ import (
 )
 
 // The history file (.hudhist) the plugin reads to draw the graph after a seek: every player's state on every demo
-// tick, laid out so one player's stretch of ticks is one read. hud_history_file.h in the plugin reads the same layout;
-// keep the two in sync. All numbers little-endian.
+// tick, laid out so one player's stretch of ticks is one read. hud_history_file.h in the plugin reads it; the plugin's
+// tests read tests/fixtures/history.hudhist, which TestFixture writes. All numbers little-endian.
 //
 //	header   headerSize bytes (see writeFile)
 //	players  playerCount entries of playerEntrySize bytes: Steam ID, controller entity index, name
 //	records  playerCount x tickCount records of recordSize bytes, player by player, tick by tick from firstTick
-//	shots    shotCount entries of shotEntrySize bytes (version 5, with flagShotTable): the game's own record of each
-//	         gun shot, sorted by tick and player (see shotEntry)
-//	kills    killCount entries of killEntrySize bytes (version 6): every death the game reported (player_death), by
-//	         tick (see killEntry)
+//	shots    shotCount entries of shotEntrySize bytes (with flagShotTable): the game's own record of each gun shot,
+//	         sorted by tick and player (see shotEntry)
+//	kills    killCount entries of killEntrySize bytes: every death the game reported (player_death), by tick (see
+//	         killEntry)
 const (
-	fileMagic = "HUDHIST\x00"
-	// 2: the hit flags (recordHasModifier, recordHit); 3: recordInMatch; 4: isCrouched; 5: the shot table; 6: the kill
-	// table, with its count and entry size in 8 more header bytes. The plugin still reads 1 to 5.
-	fileVersion = 6
-	headerSize  = 104
-	// The shot table's entry count and entry size (version 5; zero before).
+	fileMagic             = "HUDHIST\x00"
+	fileVersion           = 6 // what each version added, and which ones the plugin reads: docs/history.md
+	headerSize            = 104
 	headerShotCountAt     = 88
 	headerShotEntrySizeAt = 92
-	// The kill table's entry count and entry size (version 6).
 	headerKillCountAt     = 96
 	headerKillEntrySizeAt = 100
 	playerEntrySize       = 64
@@ -100,7 +95,6 @@ func triOf(value, known bool) triState {
 }
 
 type fileHeader struct {
-	playerCount  uint32
 	firstTick    int32
 	tickCount    int32
 	tickInterval float32
@@ -141,23 +135,6 @@ func (r record) encode(out []byte) {
 	out[23] = 0
 }
 
-func decodeRecord(in []byte) record {
-	state := in[21]
-	return record{
-		vx:         math.Float32frombits(binary.LittleEndian.Uint32(in[0:])),
-		vy:         math.Float32frombits(binary.LittleEndian.Uint32(in[4:])),
-		buttons:    binary.LittleEndian.Uint64(in[8:]),
-		itemDef:    binary.LittleEndian.Uint16(in[16:]),
-		pawnIndex:  binary.LittleEndian.Uint16(in[18:]),
-		flags:      in[20],
-		onGround:   triState(state & 3),
-		isScoped:   triState(state >> 2 & 3),
-		weaponMode: triState(state >> 4 & 3),
-		isCrouched: triState(state >> 6 & 3),
-		shots:      in[22],
-	}
-}
-
 // shotEntry is one gun shot as the game recorded it (CMsgTEFireBullets, docs/history.md), with the shooter's fields
 // the HUD's rules judge it by. NaN: unknown (no Extra, or a field the demo doesn't have).
 type shotEntry struct {
@@ -186,7 +163,7 @@ type shotEntry struct {
 	punchSinceBefore float32
 	punchAfter       [3]float32
 	punchSinceAfter  float32
-	// The record's Extra: the aim punch at the shot (pitch, yaw).
+	// The record's Extra: the aim punch at the shot (pitch, yaw). The plugin doesn't read them.
 	aimPunchPitch float32
 	aimPunchYaw   float32
 }
@@ -212,31 +189,6 @@ func (s shotEntry) encode(out []byte) {
 	f32(68, s.punchSinceAfter)
 	f32(72, s.aimPunchPitch)
 	f32(76, s.aimPunchYaw)
-}
-
-func decodeShotEntry(in []byte) shotEntry {
-	f32 := func(at int) float32 { return math.Float32frombits(binary.LittleEndian.Uint32(in[at:])) }
-	s := shotEntry{
-		playerIndex:       binary.LittleEndian.Uint32(in[0:]),
-		tick:              int32(binary.LittleEndian.Uint32(in[4:])),
-		itemDef:           binary.LittleEndian.Uint16(in[8:]),
-		flags:             binary.LittleEndian.Uint16(in[10:]),
-		inaccuracy:        f32(12),
-		spread:            f32(16),
-		recoilIndexBefore: f32(20),
-		inaccuracyMove:    f32(24),
-		inaccuracyAir:     f32(28),
-		penaltyBefore:     f32(32),
-		penaltyAfter:      f32(36),
-		punchSinceBefore:  f32(52),
-		punchSinceAfter:   f32(68),
-		aimPunchPitch:     f32(72),
-		aimPunchYaw:       f32(76),
-	}
-	for i := 0; i < 3; i++ {
-		s.punchBefore[i], s.punchAfter[i] = f32(40+4*i), f32(56+4*i)
-	}
-	return s
 }
 
 // Kill entry flags.
@@ -287,23 +239,6 @@ func (k killEntry) encode(out []byte) {
 	f32(28, k.roundTimeSeconds)
 	f32(32, k.distance)
 	putString(out[36:36+killWeaponSize], k.weapon)
-}
-
-func decodeKillEntry(in []byte) killEntry {
-	f32 := func(at int) float32 { return math.Float32frombits(binary.LittleEndian.Uint32(in[at:])) }
-	return killEntry{
-		tick:             int32(binary.LittleEndian.Uint32(in[0:])),
-		killer:           binary.LittleEndian.Uint32(in[4:]),
-		victim:           binary.LittleEndian.Uint32(in[8:]),
-		assister:         binary.LittleEndian.Uint32(in[12:]),
-		itemDef:          binary.LittleEndian.Uint16(in[16:]),
-		flags:            binary.LittleEndian.Uint16(in[18:]),
-		round:            binary.LittleEndian.Uint16(in[20:]),
-		roundSeconds:     f32(24),
-		roundTimeSeconds: f32(28),
-		distance:         f32(32),
-		weapon:           string(bytes.TrimRight(in[36:36+killWeaponSize], "\x00")),
-	}
 }
 
 // unknownFloat is the shot table's "unknown".

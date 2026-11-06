@@ -53,39 +53,37 @@ struct HudTickState {
     int8_t isCrouched = -1;     // FL_DUCKING: 1, 0, -1 unknown (counted as standing)
     int8_t isOnGround = -1;     // 1, 0, -1 unknown
     uint16_t heldItemDef = 0;   // the active weapon's item definition index (the table's), 0 none
-    int8_t heldModeIndex = -1;  // its mode index (HudGameModeIndex); -1: the weapon held isn't known
+    int8_t heldModeIndex = -1;  // its mode index (HudGameModeIndex); -1 unknown: the weapon, or its mode (finding 51)
 };
 
 // Rule F's answer for a shot (HudRecoveryClock::Shot): its penalty is fresh, and the latest event still pending.
 struct HudFreshPenalty {
     bool isTested = false;  // a burst's candidate with a known penalty and gun
     bool isFresh = false;
+    // Over the line with no event seen, but a mode change Rule F can't see may have been one (finding 51).
+    bool isUnknown = false;
     HudFreshCause cause = HudFreshCause::None;
     int ticks = -1;          // shot tick less the event's
     double excess = 0.0;     // X: the penalty above the gun's base
     double reference = 0.0;  // what the shot before added (E_ref)
 };
 
-// A burst's first shot (start not Continues) accurate by Rule V and fresh (Rule F) is RECOVERING.
+// A burst's first shot (start not Continues) accurate by Rule V and fresh (Rule F) is RECOVERING; UNKNOWN when Rule F
+// can't tell.
 HudShotVerdict HudFreshVerdict(HudShotVerdict verdict, HudBurstStart start, const HudFreshPenalty& fresh);
 
 // One player's gun recovery, tick by tick, for the burst rule.
 class HudRecoveryClock {
    public:
-    // The player's stance on this tick: 1 crouched (the pawn's FL_DUCKING), 0 not, -1 unknown (counted as standing).
-    // Once per tick shown; the same tick again replaces it. Ticks never noted count as standing.
-    void Note(int tick, int isCrouched) {
-        HudTickState state;
-        state.isCrouched = (int8_t)isCrouched;
-        Note(tick, state);
-    }
-    // The same, with what Rule F's events need.
+    // The player's stance on this tick, and what Rule F's events need. Once per tick shown; the same tick again
+    // replaces it. Ticks never noted count as standing.
     void Note(int tick, const HudTickState& state);
     // shots fired on tick by this gun (weapon: its row, NULL unknown; weaponMode 0 or 1 picks its cycle). Whether they
     // start a burst. A tick at or before the last shot's (fast playback: shots placed after the newest) continues it.
     // game: the shot's Rule V answer (hud_game_shot.h), for Rule F: fresh gets its answer, worked out against the
-    // shot before and the ticks since, and the shot's penalty after is kept for the next one's. Rule F's events on the
-    // shot's own tick see the shot's gun in its mode (game->modeIndex): a sniper drops its scope on the tick it fires.
+    // shot before and the ticks since, and what the shot added (HudShotAdded) is kept for the next one's. Rule F's
+    // events on the shot's own tick see the shot's gun in its mode (game->modeIndex): a sniper drops its scope on the
+    // tick it fires.
     HudBurstStart Shot(int tick, const HudWeaponSpeed* weapon, int weaponMode, int shots, float tickInterval,
                        const HudShotGame* game = nullptr, HudFreshPenalty* fresh = nullptr);
     // A seek or a new player: the shots before are forgotten.
@@ -93,7 +91,7 @@ class HudRecoveryClock {
 
    private:
     struct Kept {
-        int tick;
+        int tick = INT32_MIN;  // none yet: a slot never noted matches no tick
         HudTickState state;
     };
     Kept ticks_[kHudRecoveryStanceTicks] = {};
@@ -108,5 +106,5 @@ class HudRecoveryClock {
     double lastAdded_ = 0.0;
     int StanceAt(int tick) const;
     const HudTickState* StateAt(int tick) const;
-    HudFreshPenalty Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game, float tickInterval) const;
+    HudFreshPenalty Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game) const;
 };

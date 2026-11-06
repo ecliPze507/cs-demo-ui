@@ -2,10 +2,11 @@
 
 #include <cmath>
 #include <limits>
+#include <set>
 #include <string>
 
 #include "hud_panel_layout.h"
-#include "hud_panel_model.h"
+#include "hud_speed_history.h"
 
 // The tester's changelog v1 (5 Nov 2026), item by item: 1 the graph stretches to show more time, 2 the keyboard is a
 // W / A S D / WALK DUCK JUMP cluster with the mouse beside it, 3 the first-shot count is gone (hud_panel.cpp draws no
@@ -100,7 +101,7 @@ TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons
     const HudKeyCap* keys = panel.keys;
     auto find = [&](const char* label) -> const HudKeyCap& {
         for (const HudKeyCap& key : panel.keys) {
-            if (std::string(key.label) == label) {
+            if (std::string(key.key.label) == label) {
                 return key;
             }
         }
@@ -119,9 +120,9 @@ TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons
 
     // Our action names, not the tester's SHIFT / CTRL / SPACE.
     for (const HudKeyCap& key : panel.keys) {
-        CHECK(std::string(key.label) != "SHIFT");
-        CHECK(std::string(key.label) != "CTRL");
-        CHECK(std::string(key.label) != "SPACE");
+        CHECK(std::string(key.key.label) != "SHIFT");
+        CHECK(std::string(key.key.label) != "CTRL");
+        CHECK(std::string(key.key.label) != "SPACE");
     }
 
     // Three rows, top to bottom.
@@ -140,12 +141,12 @@ TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons
     CHECK((a.x + d.x + d.width) * 0.5f == doctest::Approx((walk.x + jump.x + jump.width) * 0.5f));
     // The mouse: both buttons right of every key, level with A S D.
     for (const HudKeyCap& key : panel.keys) {
-        if (!key.isMouse) {
+        if (!key.key.isMouse) {
             CHECK(key.x + key.width < left.x);
         }
     }
-    CHECK(left.isMouse);
-    CHECK(right.isMouse);
+    CHECK(left.key.isMouse);
+    CHECK(right.key.isMouse);
     CHECK(left.x < right.x);
     CHECK(left.y == s.y);
     CHECK(right.y == s.y);
@@ -163,8 +164,8 @@ TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons
         for (int j = i + 1; j < kHudKeyCaps; j++) {
             bool isApart = keys[i].x + keys[i].width <= keys[j].x || keys[j].x + keys[j].width <= keys[i].x ||
                            keys[i].y + keys[i].height <= keys[j].y || keys[j].y + keys[j].height <= keys[i].y;
-            CAPTURE(keys[i].label);
-            CAPTURE(keys[j].label);
+            CAPTURE(keys[i].key.label);
+            CAPTURE(keys[j].key.label);
             CHECK(isApart);
         }
     }
@@ -282,4 +283,39 @@ TEST_CASE("Control names for the logs") {
     CHECK(std::string(HudControlName(HudControl::LanesToggle)) == "lanes_toggle");
     CHECK(std::string(HudControlName(HudControl::GraphResize)) == "graph_resize");
     CHECK(std::string(HudControlName(HudControl::None)) == "none");
+}
+
+TEST_CASE("Each control has a name of its own, up to kHudControlCount") {
+    std::set<std::string> names;
+    for (int control = 1; control < kHudControlCount; control++) {
+        std::string name = HudControlName((HudControl)control);
+        CHECK_MESSAGE(name != "none", control);
+        CHECK_MESSAGE(names.insert(name).second, name);
+    }
+    // A control added after MenuFirstToggle would have a name here: it must stay last.
+    CHECK(std::string(HudControlName((HudControl)kHudControlCount)) == "none");
+}
+
+TEST_CASE("A panel's place: the middle of its right edge, there and back, kept on the display") {
+    HudRect rect = HudPlacedRect(0.75f, 0.5f, 400.f, 200.f, 1920.f, 1080.f);
+    CHECK(rect.x0 == 1040.f);
+    CHECK(rect.y0 == 440.f);
+    CHECK(rect.x1 == 1440.f);
+    CHECK(rect.y1 == 640.f);
+    float x = 0.f;
+    float y = 0.f;
+    HudPlaceOf(rect, 1920.f, 1080.f, &x, &y);
+    CHECK(x == 0.75f);
+    CHECK(y == 0.5f);
+    // Off the display: back on it, and the top at least minTop (room for the buttons panel's kill line).
+    rect = HudPlacedRect(0.05f, 0.f, 400.f, 200.f, 1920.f, 1080.f, 30.f);
+    CHECK(rect.x0 == 0.f);
+    CHECK(rect.y0 == 30.f);
+    rect = HudPlacedRect(1.f, 1.f, 400.f, 200.f, 1920.f, 1080.f);
+    CHECK(rect.x1 == 1920.f);
+    CHECK(rect.y1 == 1080.f);
+    // Bigger than the display: its top left on it.
+    rect = HudPlacedRect(0.5f, 0.5f, 2000.f, 1200.f, 1920.f, 1080.f);
+    CHECK(rect.x0 == 0.f);
+    CHECK(rect.y0 == 0.f);
 }

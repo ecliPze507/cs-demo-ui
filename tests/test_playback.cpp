@@ -2,8 +2,8 @@
 
 #include <vector>
 
-#include "hud_panel_model.h"
 #include "hud_playback.h"
+#include "hud_speed_history.h"
 
 namespace {
 
@@ -181,4 +181,83 @@ TEST_CASE("Resume speed: nothing to do otherwise") {
         keeper.Reset();
         CHECK(keeper.Update(false, 1.f, false) == 0.f);
     }
+}
+
+TEST_CASE("Tick clock: no blending at normal speed") {
+    HudTickClock clock;
+    CHECK(clock.Update(100, false, 1.f, 0.0, 1.f / 64.f) == 1.f);
+    CHECK(clock.Update(101, false, 1.f, 0.016, 1.f / 64.f) == 1.f);
+    CHECK(clock.Update(101, false, 1.f, 0.020, 1.f / 64.f) == 1.f);
+}
+
+TEST_CASE("Tick clock: glides from the previous tick to this one in slow motion") {
+    const float interval = 1.f / 64.f;  // 156 ms of real time per tick at 0.1x
+    HudTickClock clock;
+    clock.Update(100, false, 0.1f, 0.0, interval);
+    // 1 ms of demo time into the tick.
+    CHECK(clock.Update(101, false, 0.1f, 0.010, interval) == doctest::Approx(0.064f).epsilon(0.01));
+    CHECK(clock.Update(101, false, 0.1f, 0.010 + 0.078125, interval) == doctest::Approx(0.564f).epsilon(0.01));
+    // Stops at the tick if the next one is late.
+    CHECK(clock.Update(101, false, 0.1f, 0.010 + 0.2, interval) == 1.f);
+}
+
+TEST_CASE("Tick clock: carries the time past the tick into the next one") {
+    const float interval = 1.f / 64.f;
+    HudTickClock clock;
+    clock.Update(100, false, 0.1f, 0.0, interval);
+    clock.Update(101, false, 0.1f, 0.0, interval);
+    clock.Update(101, false, 0.1f, 0.15, interval);  // 0.96 of a tick
+    // 0.02 s more: 1.088 ticks counted, the tick moves on 0.088 in.
+    CHECK(clock.Update(102, false, 0.1f, 0.17, interval) == doctest::Approx(0.088f).epsilon(0.01));
+}
+
+TEST_CASE("Tick clock: back in step on the tick after a seek") {
+    const float interval = 1.f / 64.f;
+    const double frame = 1.0 / 30.0;  // 0.21 of a tick at 0.1x; a tick lasts 4.7 frames
+    HudTickClock clock;
+    double now = 0.0;
+    clock.Update(5000, false, 0.1f, now, interval);  // the seek: on the tick
+    int tick = 5000;
+    double tickEnds = interval / 0.1;
+    float firstOfTick = 1.f;
+    for (int i = 0; i < 60; i++) {
+        now += frame;
+        if (now >= tickEnds) {
+            tick++;
+            tickEnds += interval / 0.1;
+            firstOfTick = clock.Update(tick, false, 0.1f, now, interval);
+            // Each tick starts within one frame's worth of its start, never most of a tick ahead.
+            CHECK(firstOfTick <= 0.22f);
+        } else {
+            clock.Update(tick, false, 0.1f, now, interval);
+        }
+    }
+}
+
+TEST_CASE("Tick clock: holds while paused, restarts on a seek, ignores hitches") {
+    const float interval = 1.f / 64.f;
+    HudTickClock clock;
+    clock.Update(100, false, 0.25f, 0.0, interval);
+    clock.Update(101, false, 0.25f, 0.0, interval);
+    float half = clock.Update(101, false, 0.25f, 0.03125, interval);
+    CHECK(half == doctest::Approx(0.5f));
+    CHECK(clock.Update(101, true, 0.25f, 5.0, interval) == doctest::Approx(half));
+    CHECK(clock.Update(101, false, 0.25f, 5.01, interval) == doctest::Approx(0.66f).epsilon(0.01));
+    // A seek lands on its tick.
+    CHECK(clock.Update(5000, false, 0.25f, 5.02, interval) == 1.f);
+    // A long frame (loading) doesn't jump ahead.
+    float before = clock.Update(5001, false, 0.25f, 5.03, interval);
+    CHECK(clock.Update(5001, false, 0.25f, 9.0, interval) == doctest::Approx(before));
+}
+
+TEST_CASE("Tick clock: turns blending on and off with the timescale") {
+    const float interval = 1.f / 64.f;
+    HudTickClock clock;
+    clock.Update(100, false, 1.f, 0.0, interval);
+    clock.Update(101, false, 1.f, 0.016, interval);
+    // Slowed down mid-tick: it was at the tick at full speed, and stays there until the next one.
+    CHECK(clock.Update(101, false, 0.1f, 0.03, interval) == 1.f);
+    // The clock was past the tick, but carries at most this frame's 1 ms.
+    CHECK(clock.Update(102, false, 0.1f, 0.04, interval) == doctest::Approx(0.064f).epsilon(0.01));
+    CHECK(clock.Update(102, false, 2.f, 0.05, interval) == 1.f);
 }

@@ -1,0 +1,54 @@
+#include <doctest/doctest.h>
+
+#include <cstring>
+#include <string>
+
+#include "hud_contract.h"
+#include "hud_panel_layout.h"
+#include "hud_settings.h"
+
+static bool IsShownByLauncher(const char* name) {
+    for (const char* shown : kHudShownSettings) {
+        if (strcmp(shown, name) == 0) {
+            return true;
+        }
+    }
+    return false;
+}
+
+TEST_CASE("settings: the launcher's window shows every HUD setting") {
+    for (const HudToggleSetting& toggle : kHudToggles) {
+        CHECK_MESSAGE(IsShownByLauncher(toggle.name), toggle.name);
+    }
+    for (const char* name :
+         {kHudGraphSecondsSetting, kHudStepsSetting, kHudKeysPositionSetting, kHudButtonsPositionSetting}) {
+        CHECK_MESSAGE(IsShownByLauncher(name), name);
+    }
+}
+
+TEST_CASE("settings: each toggle has one row in the menu, and starts at its default") {
+    for (int i = 0; i < kHudToggleCount; i++) {
+        int rows = 0;
+        for (HudControl row : kHudMenu) {
+            rows += row == HudToggleControl((HudToggle)i) ? 1 : 0;
+        }
+        CHECK_MESSAGE(rows == 1, kHudToggles[i].name);
+        CHECK(HudIsOn((HudToggle)i) == kHudToggles[i].isOnByDefault);
+        HudToggle toggle = HudToggle::KeysPanel;
+        CHECK(HudToggleOf(HudToggleControl((HudToggle)i), &toggle));
+        CHECK(toggle == (HudToggle)i);
+    }
+    HudToggle toggle = HudToggle::KeysPanel;
+    CHECK_FALSE(HudToggleOf(HudControl::MenuKillSheet, &toggle));
+    CHECK(std::string(HudControlName(HudToggleControl(HudToggle::KeysPanel))) == "menu_keys_panel");
+}
+
+TEST_CASE("settings: the commands the panel's controls queue") {
+    CHECK(HudFlipCommand(HudToggle::Punch) == "hud_punch 0");
+    HudSetOn(HudToggle::Punch, false);
+    CHECK(HudFlipCommand(HudToggle::Punch) == "hud_punch 1");
+    HudSetOn(HudToggle::Punch, true);
+    CHECK(HudFlipCommand(HudToggle::KillsOfPlayer) == "hud_kills_of_player 1");
+    CHECK(HudStepsCommand(HudStepMode::Kills) == "hud_steps 1");
+    CHECK(HudStepsCommand(HudStepMode::BadShots) == "hud_steps 0");
+}

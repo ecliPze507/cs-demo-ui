@@ -45,35 +45,31 @@ Right edge of the screen, styled like CS2's HUD. Drag to move.
 - At 1x every tick is read and checked against the demo ([docs/validation.md](docs/validation.md)). At 2x/4x ticks are skipped: a shot keeps its own tick but gets a verdict only if the ticks around it prove it, else "tick skipped, play slower"; its speed shows as "~108 u/s" and its timing is left out.
 - After a seek or player switch the graph still shows the seconds before: from the last 32 s watched, or from the history file the launcher writes while CS2 starts ([docs/history.md](docs/history.md)).
 - A tick with no drawn frame still shows its keys, with a faint mark under the graph. The lanes read "no key data in this demo" until the demo sends a full user command for the player (after a seek, usually at once).
-- Off switches: `csdm_buttons_overlay 0` (both panels), `hud_keyboard 0` (keys panel), or the same keys in `game/csgo/cfg/csdm_settings.json`. The plugin's own toolbar (gear → **Pressed keys** → **Keyboard**) only appears after the `csdm_ui` console command; the default toolbar is CS2's.
+- Off switches: `csdm_buttons_overlay 0` (both panels); for the keys panel, **Keys panel** in the panel's menu (≡) or `hud_keyboard 0`; or the same keys in `game/csgo/cfg/csdm_settings.json`.
 
 ## Build (Windows)
 
-Needs Visual Studio 2026 or Build Tools with the C++ desktop workload (toolset v145), and Go 1.21+ (it fetches the pinned Go 1.27.3 itself).
+Needs Visual Studio 2026 or Build Tools with the C++ desktop workload (toolset v145), Go 1.21+ (it fetches the Go toolchain pinned in [`tools/pins.txt`](tools/pins.txt) itself) and Python 3.
 
 ```bash
-git submodule update --init --recursive
-msbuild plugin/cs2-server-plugin.sln -p:Configuration=Release -p:Platform=x64
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/history/build.ps1
-msbuild launcher/launcher.vcxproj -p:Configuration=Release -p:Platform=x64
-msbuild tests/tests.vcxproj -p:Configuration=Release -p:Platform=x64
-out/tests-Release/hud_tests.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File tools/build.ps1
 ```
+
+It fetches missing submodules, builds the plugin, the history reader, the launcher and the unit tests in that order, and runs the tests. `-Ci` adds every check CI runs, `-Clean` rebuilds from nothing, `-Version <x.y.z>` sets the launcher's version, and `-Upstream` builds only the plugin as upstream CSDM builds it. CI runs the same script.
 
 | Output | Notes |
 |---|---|
 | `out/plugin-hud-Release/server.dll` | The plugin. |
-| `out/history/hud-history.exe` | History reader. Same bytes on any machine. Built without the demo parser's network code; the build fails if any is left ([`build.ps1`](tools/history/build.ps1)). |
+| `out/history/hud-history.exe` | History reader. Same bytes on any machine. Built without the demo parser's network code; the build fails if any is left ([`tools/history/build.ps1`](tools/history/build.ps1)). |
 | `out/launcher-Release/hud-launcher.exe` | Launcher, with copies of both files above. Accepts only those builds: rebuild it after either changes. |
-| `out/plugin-upstream-Release/` | With `-p:HudMinimal=false`: upstream CSDM's behaviour, for comparison. |
+| `out/plugin-upstream-Release/` | With `-Upstream`: upstream CSDM's behaviour, for comparison. |
 
 Build settings: [`hud.props`](plugin/cs2-server-plugin/hud.props). Our C++ (plugin `hud_*` files, launcher, tests, `hud_preview`) builds at `/W4` with warnings as errors; upstream's files keep their own settings. The unit tests run under AddressSanitizer.
 
-**Formatting** (CI checks it): clang-format 23, our files only. Install the pinned version once, then format before committing:
+**Formatting** (CI checks it): our files only, with the clang-format pinned in `tools/requirements-format.txt`. Format before committing; `--install` fetches the pinned version into `out/clang-format` the first time:
 
 ```bash
-python -m pip install --target out/clang-format --only-binary=:all: --require-hashes -r tools/requirements-format.txt
-python -I tools/format.py
+python -I tools/format.py --install
 ```
 
 Go code: `gofmt -w`.
@@ -82,7 +78,7 @@ Go code: `gofmt -w`.
 |---|---|
 | `plugin/` | Fork of CS Demo Manager's CS2 server plugin (MIT, © AkiVer), with its history. Syncing: [UPSTREAM.md](UPSTREAM.md). |
 | `launcher/` | `hud-launcher.exe`: installs the plugin for one `-insecure` session, then removes it. [launcher/README.md](launcher/README.md). |
-| `shared/` | `gameinfo.gi` editing used by both. |
+| `shared/` | What the plugin and the launcher both use: the names and log lines they agree on (`hud_contract.h`), `gameinfo.gi` editing, the kill sheet's file, Windows file and text helpers. |
 
 ## Tools
 
@@ -90,7 +86,7 @@ Go code: `gofmt -w`.
 |---|---|
 | [`testbench.ps1`](tools/testbench.ps1) | Installs a local build into a *separate copy* of CS2, plays a demo with `-insecure`, collects the logs, removes everything. Refuses Steam's own install. |
 | [`launcher_safety.ps1`](tools/launcher_safety.ps1) | Launcher safety tests S1–S3 on that copy. |
-| Per-tick logs | `HUD_CSV=1` env var or `hud_csv 1`. Writes next to `cs2.exe`: `hud-ticks.csv` (spectated player, incl. first-shot counts `round_accurate`…`demo_total`), `hud-players.csv`, `hud-shots.csv`, `hud-undrawn.csv`, and in slow motion `hud-frames.csv`. `tools/analyze_hud_csv.py` summarises them (tests T1, T4). |
+| Per-tick logs | `HUD_CSV=1` env var or `hud_csv 1`. Writes next to `cs2.exe`: `hud-ticks.csv` (spectated player, incl. first-shot counts `round_accurate`…`demo_total`), `hud-players.csv`, `hud-shots.csv`, `hud-undrawn.csv`, and in slow motion `hud-frames.csv`. |
 | `hud_tests.exe --replay [--spikes] hud-ticks.csv` | Replays a logged run with the networked velocity hidden and scores the position fallback against it. Tunes it without CS2. |
 | `hud_preview` | Draws the panel with the plugin's code offscreen and saves PNGs. Build `tools\hud_preview\hud_preview.vcxproj`; flags at the top of [`hud_preview.cpp`](tools/hud_preview/hud_preview.cpp). |
 | [`tools/history`](tools/history/main.go) | Builds `hud-history.exe`. `tools/compare_graph.py` checks a graph rebuilt after a seek ([docs/history.md](docs/history.md)). |

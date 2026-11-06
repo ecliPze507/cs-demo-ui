@@ -2,21 +2,12 @@
 
 Plays a CS2 demo with the cs-demo-ui HUD: installs the plugin for that one session and removes everything it added when CS2 closes.
 
-```
-hud-launcher <demo.dem> [--game <CS2 folder>] [--player auto|off|<SteamID64>] [-- <CS2 launch options>]
-hud-launcher --restore [--game <CS2 folder>]
-hud-launcher --settings [--game <CS2 folder>]
-hud-launcher --sheet <demo.dem> [<more.dem> ...]
-```
+Drag a `.dem` file onto `hud-launcher.exe`, or run it from a terminal. Keep its window open while you watch (its title says so); it cleans up when CS2 closes. `hud-launcher --help` lists the options and the exit codes. Beyond that:
 
-- Drag a `.dem` file onto `hud-launcher.exe`, or run it from a terminal. Keep its window open while you watch (its title says so); it cleans up when CS2 closes.
-- `--game`: the CS2 folder (holding `game\bin\win64\cs2.exe`). Default: `game = <folder>` in `hud-launcher.ini` next to the launcher, else Steam's CS2.
-- `--player`: whom the camera follows, passed to the plugin as `HUD_FOLLOW_PLAYER`: `auto` (the Steam account signed in, from `HKCU\Software\Valve\Steam\ActiveProcess\ActiveUser`), `off`, or a SteamID64. Default: `player = …` in `hud-launcher.ini`, else `auto`.
-- `--restore`: only remove what an earlier session left behind.
-- `--settings`: open the panel's `csdm_settings.json` in Notepad; refused while CS2 runs, as CS2 rewrites the file when it closes.
-- `--sheet`: write each demo's kill sheet (below) without starting CS2: the demo is read as for watching (the same history file, reused when it's watched later). Exit code 1 when a sheet couldn't be written.
-- After `--`: passed to CS2, e.g. `-- -sw -width 1280 -height 720`.
-- Exit codes: 0 done and clean; 1 refused, or failed before CS2 ran; 2 something left to clean up.
+- `hud-launcher.ini` next to the launcher sets `game`, `player` and `recordings` ([`core/config.h`](core/config.h)); an option on the command line wins.
+- `--player` reaches the plugin as `HUD_FOLLOW_PLAYER`. `auto` is the account in `HKCU\Software\Valve\Steam\ActiveProcess\ActiveUser`; `none` works as `off`; any case.
+- `--settings` is refused while CS2 runs, as CS2 rewrites the file whenever a setting changes.
+- `--sheet` reads each demo as for watching (the same history file, reused when it's watched later). Exit code 1 when a sheet couldn't be written.
 
 ## What it does
 
@@ -30,12 +21,12 @@ hud-launcher --sheet <demo.dem> [<more.dem> ...]
    - `server.dll` next to the launcher isn't the exact build it was compiled with (SHA-256 built in).
 3. **Sweeps leftovers** from earlier sessions, in this folder and any folder an unfinished journal names. Won't start on a folder it couldn't clean.
 4. **Installs,** in this order, so a crash at any point leaves a journal for the next start:
-   1. a journal, `%LOCALAPPDATA%\cs-demo-ui\sessions\<session>.journal`, with `gameinfo.gi`'s hash before and after, the line it adds and the plugin's hash;
+   1. a journal, `%LOCALAPPDATA%\cs-demo-ui\sessions\<session>.journal`, naming the CS2 folder and `gameinfo.gi`'s hash before the session;
    2. `game\csgo\cs_demo_ui\bin\server.dll`, read back and checked;
    3. one line in `game\csgo\gameinfo.gi`, directly above `Game csgo`: `Game	csgo/cs_demo_ui	// cs-demo-ui session <id>`.
 
    Each file is written to a temp file and renamed into place, never half-written.
-5. **Reads the demo for the graph's history** in the background at low priority while CS2 starts: `hud-history.exe` (next to the launcher) writes every player's state on every tick to `%LOCALAPPDATA%\cs-demo-ui\history\<demo>-<hash>.hudhist`; CS2 gets the path in `HUD_HISTORY_FILE`, so after a seek the graph shows the seconds before it ([docs/history.md](../docs/history.md)). The same demo reuses its file; the name also hashes the reader, so another release's reader writes its own. `hud-history.exe` must be the exact build the launcher was compiled with (SHA-256 built in), held open against changes from the check until it has started. Missing or different: the launcher says so and continues without history. A reading still running when CS2 closes is stopped.
+5. **Reads the demo for the graph's history** in the background at low priority while CS2 starts: `hud-history.exe` (next to the launcher) writes every player's state on every tick to `%LOCALAPPDATA%\cs-demo-ui\history\<demo>-<hash>.hudhist`; CS2 gets the path in `HUD_HISTORY_FILE`, so after a seek the graph shows the seconds before it ([docs/history.md](../docs/history.md)). The same demo reuses its file; the name also hashes the reader, so another release's reader writes its own. `hud-history.exe` must be the exact build the launcher was compiled with (SHA-256 built in), held open against changes from the check until it has started. Missing or different: the launcher says so and continues without history. A reading still running when CS2 closes is stopped, and its unfinished file removed.
 6. **Starts `cs2.exe` suspended** with `-insecure -novid +playdemo "<demo>"`, reads its command line back, and resumes it only if `-insecure` is there.
 7. **Watches** until no `cs2.exe` from that folder runs. One that appears without `-insecure` is ended.
 8. **Restores:** removes only its own line from `gameinfo.gi`, even if Steam changed the file meanwhile (it says so), then the plugin folder. A locked `server.dll` is retried for 60 s, then it offers to end the CS2 holding it. The journal is deleted once the folder is clean.
@@ -58,9 +49,9 @@ Besides the steps above ([`core/status.h`](core/status.h), [`core/summary.h`](co
 ## What it leaves
 
 - `game\bin\win64\csdm.log` (plugin log) and `game\csgo\cfg\csdm_settings.json` (panel position and visibility), as CS Demo Manager's plugin does. Neither loads anything.
-- History files in `%LOCALAPPDATA%\cs-demo-ui\history`, outside the game folder: the newest five, about 60 MB each per hour of match. Older ones and unfinished readings are removed at the next start.
-- The kill sheet, `<demo>.kills.xlsx` next to the demo (in `%LOCALAPPDATA%\cs-demo-ui\sheets` where the demo's folder can't be written): one row per kill in the match, numbered as the panel's kill steps count them, with the panel's verdicts and two columns for the viewer's own call and notes ([`shared/kill_sheet.h`](../shared/kill_sheet.h), written by [`shared/xlsx.h`](../shared/xlsx.h) without a library). Only when asked: the panel's menu writes it (the launcher names the place in `HUD_KILL_SHEET`), and so does `--sheet`. Never over an existing one, which holds the viewer's notes.
-- `%LOCALAPPDATA%\cs-demo-ui\progress.csv`: one row per demo summed up (date, demo, map, SteamID64, counts). Delete it to start over.
+- History files in `%LOCALAPPDATA%\cs-demo-ui\history`, outside the game folder: the newest five, about 60 MB each per hour of match. Older ones are removed at the next start, and an unfinished reading's `.partial` file once it's an hour old.
+- The kill sheet, `<demo>.kills.xlsx` next to the demo (in `%LOCALAPPDATA%\cs-demo-ui\sheets` where the demo's folder can't be written): one row per kill in the match, numbered as the panel's kill steps count them, with the panel's verdicts and two columns for the viewer's own call and notes ([`hud_kill_sheet.h`](../plugin/cs2-server-plugin/hud_kill_sheet.h), written by [`shared/xlsx.h`](../shared/xlsx.h) without a library). Only when asked: the panel's menu writes it (the launcher names the place in `HUD_KILL_SHEET`), and so does `--sheet`. Never over an existing one, which holds the viewer's notes ([`shared/kill_sheet.h`](../shared/kill_sheet.h)).
+- `%LOCALAPPDATA%\cs-demo-ui\progress.csv`: one row per demo summed up (date, demo, map, SteamID64, counts). A new count goes on as the last column, so older rows read blank there. Delete it to start over.
 
 ## Choices that differ from the plan
 

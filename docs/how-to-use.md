@@ -32,7 +32,7 @@ The console window (titled "cs-demo-ui: keep this window open while CS2 runs") s
 ```
 cs-demo-ui <version>
 CS2: C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive (from Steam)
-CS2 1.41.9.5: the version this release was checked on.
+CS2 1.41.9.6: the version this release was checked on.
 The camera follows you (the Steam account signed in, 7656…) when you're in the demo ("player = off" in hud-launcher.ini turns it off).
 Panel settings: …\game\csgo\cfg\csdm_settings.json (…). Change them with CS2 closed: hud-launcher --settings opens the file.
 Installed the plugin for this session (…).

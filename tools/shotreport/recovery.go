@@ -58,19 +58,13 @@ type recoveryClock struct {
 	recoilIndex  float32 // right after the last shot (a float, as the plugin keeps it)
 }
 
-// shot is HudRecoveryClock::Shot. crouched gives the player's stance on a tick; fallbackGap is the rule for a gun
-// without data (kHudFallbackBurstGapTicks).
-func (c *recoveryClock) shot(tick int, w *weaponSpeed, weaponMode, shots int, tickInterval float64, fallbackGap int,
+// shot is HudRecoveryClock::Shot for one shot. crouched gives the player's stance on a tick; fallbackGap is the rule
+// for a gun without data (kHudFallbackBurstGapTicks).
+func (c *recoveryClock) shot(tick int, w *weaponSpeed, weaponMode int, tickInterval float64, fallbackGap int,
 	crouched func(tick int) bool) burstStart {
-	if shots <= 0 {
-		return burstContinues
-	}
 	if c.hasShot && tick <= c.lastShotTick {
-		c.recoilIndex += float32(shots)
+		c.recoilIndex++
 		return burstContinues
-	}
-	if tickInterval <= 0 {
-		tickInterval = 1.0 / 64
 	}
 	decay := math.Exp(-recoilIndexDecayPerSecond * tickInterval)
 	var start burstStart
@@ -86,11 +80,7 @@ func (c *recoveryClock) shot(tick int, w *weaponSpeed, weaponMode, shots int, ti
 			start = burstStarts
 		}
 	default:
-		mode := 0
-		if c.weaponMode == 1 {
-			mode = 1
-		}
-		delay := int(math.Floor(c.weapon.cycle[mode]/tickInterval + 1))
+		delay := int(math.Floor(c.weapon.cycle[clampMode(c.weaponMode)]/tickInterval + 1))
 		gap := tick - c.lastShotTick
 		progress := 0.0
 		recovered := false
@@ -126,7 +116,7 @@ func (c *recoveryClock) shot(tick int, w *weaponSpeed, weaponMode, shots int, ti
 	c.hasShot = true
 	c.lastShotTick = tick
 	c.weaponMode = weaponMode
-	c.recoilIndex = float32(index + float64(shots))
+	c.recoilIndex = float32(index + 1)
 	c.weapon = w
 	return start
 }

@@ -2,6 +2,10 @@
 
 #include <cstdint>
 
+#include "hud_input_bits.h"
+#include "hud_settings.h"
+#include "hud_ticks.h"
+
 // Where the panel's parts go and which control a point is on, as plain data: no ImGui, so it is unit-tested without
 // CS2. Coordinates are 1080p units from the panel's top left; the panel scales them to the screen.
 //
@@ -11,9 +15,6 @@
 // apart from the main one (HudKeysPanelLayoutFor, HudDockedKeysPanel). Kill review (6 Nov 2026): so are the buttons
 // (HudButtonsPanelLayoutFor).
 
-// The graph's time window. The default is the panel's original 2 seconds; the drag stops at the longest.
-constexpr float kHudGraphMinSeconds = 2.f;
-constexpr float kHudGraphMaxSeconds = 10.f;
 // How far the replay buttons jump.
 constexpr float kHudReplaySeconds = 2.f;
 
@@ -43,32 +44,41 @@ enum class HudControl : uint8_t {
     MenuArea,
     MenuStepKills,
     MenuStepBadShots,
-    MenuKillsOfPlayer,
     MenuKillSheet,  // writes the kill sheet now (not a setting)
-    MenuReplayButtons,
-    MenuKeyLanes,
-    MenuKeysPanel,
-    MenuHitMarks,
-    MenuPunch,
-    MenuShotDetails,
+    // A toggle's row, MenuFirstToggle + (int)HudToggle: HudToggleControl. Last: the toggles' rows follow it.
+    MenuFirstToggle,
 };
+constexpr int kHudControlCount = (int)HudControl::MenuFirstToggle + kHudToggleCount;
+
+constexpr HudControl HudToggleControl(HudToggle toggle) {
+    return (HudControl)((int)HudControl::MenuFirstToggle + (int)toggle);
+}
+// The toggle a menu row's control switches; false for any other control.
+bool HudToggleOf(HudControl control, HudToggle* toggle);
 
 struct HudPanelOptions {
     float graphSeconds = kHudGraphMinSeconds;
-    float tickInterval = 1.f / 64.f;
+    float tickInterval = kHudDefaultTickInterval;
     bool showsLanes = true;
     bool isMenuOpen = false;
 };
 
-// The menu's rows, top to bottom. The first holds two choices; the second is grey while the steps are bad shots; the
-// third is an action. A rule sets the parts that can be turned off (from kHudMenuFirstPart) apart.
-constexpr int kHudMenuRows = 9;
-constexpr int kHudMenuFirstPart = 3;
-struct HudMenuRow {
-    HudControl control;  // MenuStepKills for the first row (its left choice), the row's control for the others
-    const char* label;
+// The menu's rows, top to bottom. The first holds two choices, MenuStepKills and MenuStepBadShots; only this player's
+// kills is grey while the steps are bad shots; the kill sheet's row is an action. A rule sets the parts that can be
+// turned off (from kHudMenuFirstPart) apart.
+inline constexpr HudControl kHudMenu[] = {
+    HudControl::MenuStepKills,
+    HudToggleControl(HudToggle::KillsOfPlayer),
+    HudControl::MenuKillSheet,
+    HudToggleControl(HudToggle::ReplayButtons),
+    HudToggleControl(HudToggle::KeyLanes),
+    HudToggleControl(HudToggle::KeysPanel),
+    HudToggleControl(HudToggle::HitMarks),
+    HudToggleControl(HudToggle::Punch),
+    HudToggleControl(HudToggle::ShotDetails),
 };
-extern const HudMenuRow kHudMenu[kHudMenuRows];
+constexpr int kHudMenuRows = (int)(sizeof(kHudMenu) / sizeof(kHudMenu[0]));
+constexpr int kHudMenuFirstPart = 3;
 
 struct HudPanelGeometry {
     float width = 0.f;
@@ -144,21 +154,18 @@ bool HudIsNearDock(float rowRight, float rowTop, float dockedRight, float docked
 // The panel's top line in the room it has (0 to HudPanelGeometry::headerRight while the controls are shown). Given
 // its width at full size with the weapon name and without it (restWidth: what follows the name; 0 when there's
 // nothing to leave out), whether to keep the name and how much to shrink it (1: full size). A little shrinking first;
-// then the name goes, as CS2's own HUD shows the weapon; then more shrinking. In game, 5 Nov 2026: beside ◁ 4/17 ▷,
-// "AWP · limit ? · scope off · hits off" ran under ▷.
+// then the name goes, as CS2's own HUD shows the weapon; then more shrinking, never below least (the kill line's is
+// 0.6). In game, 5 Nov 2026: beside ◁ 4/17 ▷, "AWP · limit ? · scope off · hits off" ran under ▷.
 struct HudHeaderFit {
     bool hasWeapon = true;
     float scale = 1.f;
 };
 constexpr float kHudHeaderShrink = 0.85f;  // before the weapon name goes
-constexpr float kHudHeaderLeast = 0.7f;    // never smaller
-HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room);
+constexpr float kHudHeaderLeast = 0.7f;    // the top line's least
+HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room, float least = kHudHeaderLeast);
 
-// The panel's layout for these settings.
 HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options);
 
-// The graph's window, clamped to kHudGraphMinSeconds..kHudGraphMaxSeconds. Not a number counts as the minimum.
-float HudClampGraphSeconds(float seconds);
 // Ticks across a graph of this many seconds: at least 2, at most what the history keeps (kHudHistoryTicks).
 int HudGraphWindowTicks(float seconds, float tickInterval);
 // Dragging the left edge: the graph seconds that make the panel this wide (1080p units), clamped.
@@ -167,8 +174,6 @@ float HudGraphSecondsForWidth(float width, float tickInterval);
 // Which control is at this point (panel units from the panel's top left). Controls only, None elsewhere, even inside
 // the panel. The open menu covers what's under it.
 HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y);
-// The menu row of a menu control, -1 for another control (MenuStepBadShots is row 0, as MenuStepKills).
-int HudMenuRowOf(HudControl control);
 // "replay_back" and so on, for the logs.
 const char* HudControlName(HudControl control);
 
@@ -192,15 +197,27 @@ int HudMarkerAt(const HudMarkerHit* markers, int count, float x, float y);
 constexpr float kHudMarkerClickSlop = 8.f;
 bool HudIsMarkerClick(float pressX, float pressY, float releaseX, float releaseY);
 
-// The keys panel (hud_keyboard): the keys held right now, in a panel of its own that moves apart from the main one.
-// One key, from the keys panel's top left, in 1080p units.
-struct HudKeyCap {
+// The keys the panels show: the keys panel's caps in this order, and the key lanes under the graph the first
+// kHudLaneKeys.
+struct HudKey {
     const char* label;
     uint64_t bit;  // InputBitMask_t
     bool isMouse;
+};
+inline constexpr HudKey kHudKeys[] = {
+    {"W", kHudInForward, false},   {"A", kHudInMoveLeft, false}, {"S", kHudInBack, false},
+    {"D", kHudInMoveRight, false}, {"WALK", kHudInSpeed, false}, {"DUCK", kHudInDuck, false},
+    {"JUMP", kHudInJump, false},   {"L", kHudInAttack, true},    {"R", kHudInAttack2, true},
+};
+constexpr int kHudKeyCaps = (int)(sizeof(kHudKeys) / sizeof(kHudKeys[0]));
+constexpr int kHudLaneKeys = 6;
+
+// The keys panel (hud_keyboard): the keys held right now, in a panel of its own that moves apart from the main one.
+// One key, from the keys panel's top left, in 1080p units.
+struct HudKeyCap {
+    HudKey key;
     float x, y, width, height;
 };
-constexpr int kHudKeyCaps = 9;
 
 struct HudKeysPanelGeometry {
     float width = 0.f;
@@ -212,6 +229,14 @@ struct HudKeysPanelGeometry {
 };
 
 HudKeysPanelGeometry HudKeysPanelLayoutFor();
+
+// A moved panel's place (csdm_buttons_overlay_pos, hud_keys_pos, hud_buttons_pos) is the middle of its right edge,
+// as fractions of the display size. The rect, in display pixels, of a panel this big placed there: always on the
+// display, its top at least minTop.
+HudRect HudPlacedRect(float fractionX, float fractionY, float width, float height, float displayWidth,
+                      float displayHeight, float minTop = 0.f);
+// The place of a panel drawn at this rect.
+void HudPlaceOf(const HudRect& rect, float displayWidth, float displayHeight, float* fractionX, float* fractionY);
 
 // Where the keys panel sits until it's first moved, in display pixels: right under the main panel, right edges lined
 // up, or right above it when there's no room below; always on the display.

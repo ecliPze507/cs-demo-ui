@@ -1,11 +1,12 @@
-// Kill review (6 Nov 2026): the kill steps (hud_kills.h), the kill sheet (shared/kill_sheet.h, xlsx.h), the panel's
-// menu, and the buttons panel with the kill line (hud_panel_layout.h).
+// Kill review (6 Nov 2026): the kill steps (hud_kills.h), the kill sheet's file (shared/kill_sheet.h, xlsx.h), the
+// panel's menu, and the buttons panel with the kill line (hud_panel_layout.h).
 #include <doctest/doctest.h>
 
 #include <cstring>
 #include <string>
 #include <vector>
 
+#include "hud_kill_sheet.h"
 #include "hud_kills.h"
 #include "hud_panel_layout.h"
 #include "kill_sheet.h"
@@ -163,28 +164,21 @@ TEST_CASE("kill line: CS2's clock, the weapon's name and what sets the kill apar
     m4.weapon = "M4A4";
     CHECK(HudKillWeaponName(m4) == "M4A4");
 
-    char caption[128];
+    char left[24], right[64];
     kill.flags = kHudKillInMatch | kHudKillHeadshot;
     kill.roundSeconds = 17.9f;
-    HudFormatKillCaption(kill, "b1t", "YEKINDAR", caption, sizeof(caption));
-    CHECK(std::string(caption) == "R7  1:38  \xC2\xB7  b1t > YEKINDAR  \xC2\xB7  AK-47  \xC2\xB7  HS");
+    HudFormatKillLine(kill, left, sizeof(left), right, sizeof(right));
+    CHECK(std::string(left) == "R7 1:38");
+    CHECK(std::string(right) == "AK-47 \xC2\xB7 HS");
 }
 
-TEST_CASE("kill sheet: the verdict's word and the shot row's timing") {
-    CHECK(std::string(HudVerdictName(HudShotVerdict::Accurate)) == "accurate");
-    CHECK(std::string(HudVerdictName(HudShotVerdict::Moving)) == "moving");
-    CHECK(std::string(HudVerdictName(HudShotVerdict::InAir)) == "in air");
-    CHECK(std::string(HudVerdictName(HudShotVerdict::Recovering)) == "recovering");
-    HudIndexedBurst burst;
-    burst.verdict = HudShotVerdict::Moving;
-    burst.ticksUntilAccurate = 6;
-    char timing[48];
-    HudFormatBurstTiming(burst, kTick, timing, sizeof(timing));
-    CHECK(std::string(timing) == "94 ms too early");
-    burst.verdict = HudShotVerdict::Accurate;
-    burst.ticksAccurateBefore = 2;
-    HudFormatBurstTiming(burst, kTick, timing, sizeof(timing));
-    CHECK(std::string(timing) == "stopped 31 ms before");
+TEST_CASE("kill sheet: the verdict's word, the panel's in lower case") {
+    CHECK(HudKillSheetWord(HudShotVerdict::Accurate) == "accurate");
+    CHECK(HudKillSheetWord(HudShotVerdict::Moving) == "moving");
+    CHECK(HudKillSheetWord(HudShotVerdict::InAir) == "in air");
+    CHECK(HudKillSheetWord(HudShotVerdict::Recovering) == "recovering");
+    CHECK(HudKillSheetWord(HudShotVerdict::Borderline) == "at limit");
+    CHECK(HudKillSheetWord(HudShotVerdict::Unknown) == "unknown");
 }
 
 TEST_CASE("xlsx: column names, escaping and the zip's CRC") {
@@ -284,8 +278,7 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
     // Each row is its setting; the first holds the two step choices; the rest of the box takes the click.
     for (int i = 1; i < kHudMenuRows; i++) {
         const HudRect& row = open.menuRows[i];
-        CHECK(HudControlAt(open, (row.x0 + row.x1) * 0.5f, (row.y0 + row.y1) * 0.5f) == kHudMenu[i].control);
-        CHECK(HudMenuRowOf(kHudMenu[i].control) == i);
+        CHECK(HudControlAt(open, (row.x0 + row.x1) * 0.5f, (row.y0 + row.y1) * 0.5f) == kHudMenu[i]);
     }
     const HudRect& first = open.menuRows[0];
     float firstY = (first.y0 + first.y1) * 0.5f;
@@ -294,8 +287,6 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
     CHECK(HudControlAt(open, (open.menuStepBadShots.x0 + open.menuStepBadShots.x1) * 0.5f, firstY) ==
           HudControl::MenuStepBadShots);
     CHECK(HudControlAt(open, first.x0 + 2.f, firstY) == HudControl::MenuArea);
-    CHECK(HudMenuRowOf(HudControl::MenuStepBadShots) == 0);
-    CHECK(HudMenuRowOf(HudControl::ReplayBack) == -1);
     // The open menu covers the graph's shots and controls under it.
     CHECK(HudControlAt(open, open.menu.x0 + 2.f, open.menu.y1 - 2.f) == HudControl::MenuArea);
 }
@@ -456,9 +447,20 @@ TEST_CASE("kill sheet file: where the demo's folder can't be written, in the fal
     std::wstring nowhere = blocker + L"\\sheets";
     write = WriteKillSheetFile(folder.base + L"\\read-only\\other.kills.xlsx", nowhere, "sheet");
     CHECK(write.result == KillSheetResult::Failed);
-    CHECK(write.error.find("other.kills.xlsx") != std::string::npos);
+    CHECK(write.error.find("read-only\\other.kills.xlsx") != std::string::npos);
+    CHECK(write.error.find("read-only\\sheets") != std::string::npos);
     write = WriteKillSheetFile(folder.base + L"\\read-only\\other.kills.xlsx", L"", "sheet");
     CHECK(write.result == KillSheetResult::Failed);
-    CHECK(KillSheetFallbackFolder(L"C:\\Users\\a\\AppData\\Local") ==
+    CHECK(KillSheetFallbackFolder(L"C:\\Users\\a\\AppData\\Local\\cs-demo-ui") ==
           L"C:\\Users\\a\\AppData\\Local\\cs-demo-ui\\sheets");
+    CHECK(KillSheetFallbackFolder(L"").empty());
+}
+
+TEST_CASE("the data folder: LOCALAPPDATA's cs-demo-ui, none without it") {
+    std::wstring before = GetEnv(L"LOCALAPPDATA");
+    SetEnvironmentVariableW(L"LOCALAPPDATA", L"C:\\Users\\a\\AppData\\Local");
+    CHECK(HudDataFolder() == L"C:\\Users\\a\\AppData\\Local\\cs-demo-ui");
+    SetEnvironmentVariableW(L"LOCALAPPDATA", nullptr);
+    CHECK(HudDataFolder().empty());
+    SetEnvironmentVariableW(L"LOCALAPPDATA", before.empty() ? nullptr : before.c_str());
 }

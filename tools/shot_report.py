@@ -40,13 +40,16 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from pins import pin  # noqa: E402
+
 ROOT = Path(__file__).resolve().parent.parent
 GO_SOURCE = ROOT / "tools" / "shotreport"
 GO_BINARY = ROOT / "out" / "shotreport" / ("shotreport.exe" if os.name == "nt" else "shotreport")
 TEMPLATE = Path(__file__).resolve().parent / "shot_report_template.html"
-FORMAT_VERSION = 6  # tools/shotreport/main.go formatVersion
 
-# Weapon filters, in the order the page offers them. Rifles first: they're what the AD-AD debate is about.
+# Weapon filters, in the order the page offers them, by the Go tool's categories. Rifles first: they're what the AD-AD
+# debate is about.
 FILTERS = [
     ("rifle", "Rifles", {"rifle"}),
     ("all", "All guns", {"rifle", "pistol", "smg", "sniper", "shotgun", "machinegun"}),
@@ -55,15 +58,28 @@ FILTERS = [
     ("sniper", "Snipers", {"sniper"}),
 ]
 
-# Where a shot sits: accurate (the game's record shows no movement term), recovering (no movement term, but a fresh
-# landing, re-draw or scope penalty still on the gun: not accurate), or over the line by speed. Shots the record can't
-# judge (a landing tick without matchmaking's Extra, a demo without records) fall back on speed: at the limit (within
-# 0.05 u/s of the line, where the demo can't show the side: the HUD's AT LIMIT) or borderline (the line was crossed
-# during the shot's tick).
-STATES = ["accurate", "recovering", "at_limit", "borderline", "to_walk", "fast", "full", "in_air"]
+# Where a shot sits, and the page's name for it: accurate (the game's record shows no movement term), recovering (no
+# movement term, but a fresh landing, re-draw or scope penalty still on the gun: not accurate), or over the line by
+# speed. Shots the record can't judge (a landing tick without matchmaking's Extra, a demo without records) fall back on
+# speed: at the limit (within 0.05 u/s of the line, where the demo can't show the side: the HUD's AT LIMIT) or
+# borderline (the line was crossed during the shot's tick). The keys are the Go tool's verdicts and speed bands.
+STATES = {
+    "accurate": "Under the line",
+    "recovering": "Under, still recovering",
+    "at_limit": "At the limit",
+    "borderline": "Borderline",
+    "to_walk": "Over, up to walking speed",
+    "fast": "Over, faster",
+    "full": "Over, full speed",
+    "in_air": "In the air",
+}
 OVER = {"to_walk", "fast", "full", "in_air"}
 # Left out of the accuracy share: the shots the demo can't call.
 UNCALLED = {"at_limit", "borderline"}
+# The Go tool's words for a shot the game's record judged (verdict_source) and a demo with those records (the meta's
+# shot_source).
+RECORD_SOURCE = "fb"
+RECORD_SHOTS = "fire_bullets"
 
 # "How early": milliseconds until the player got under the line, for clear over-the-line shots.
 EARLY_BINS = [(16, "1 tick"), (32, "2 ticks"), (47, "3 ticks"), (94, "4-6 ticks"), (188, "7-12 ticks"),
@@ -78,7 +94,7 @@ RESPONSE_BINS = [(125, "up to 125 ms"), (250, "126-250 ms"), (500, "251-500 ms")
                  (None, "over 1 s")]
 
 
-def shot_state(verdict, borderline, band, source=""):
+def shot_state(verdict, borderline, band, source):
     """The STATES entry for a shot (or a duel's first shot), None without a verdict. source is verdict_source: a shot
     the game's record judged ("fb") isn't borderline, since the record settles the side."""
     if not verdict:
@@ -87,13 +103,28 @@ def shot_state(verdict, borderline, band, source=""):
         return "at_limit"
     if verdict == "recovering":
         return "recovering"
-    if borderline == "1" and source != "fb":
+    if borderline == "1" and source != RECORD_SOURCE:
         return "borderline"
     if verdict == "accurate":
         return "accurate"
     if verdict == "in_air":
         return "in_air"
     return band if band in OVER else "fast"
+
+
+def row_state(row, prefix=""):
+    """shot_state of a shots.csv row, or with prefix "a_first_" / "b_first_" of a side's first shot in a duels.csv
+    row."""
+    return shot_state(row[prefix + "verdict"], row[prefix + "borderline"], row[prefix + "band"],
+                      row[prefix + "verdict_source"])
+
+
+def state_class(state):
+    """A state as the duel openers group them: every state over the line is "over"."""
+    return "over" if state in OVER else state
+
+
+STATE_CLASSES = list(dict.fromkeys(state_class(s) for s in STATES))
 
 
 def bin_label(value, bins):
@@ -127,7 +158,7 @@ class Tally:
         self.early_ms = []
         self.early_unknown = 0
         # Duel openers: {state class: [won, decided]}
-        self.open = {"accurate": [0, 0], "recovering": [0, 0], "at_limit": [0, 0], "borderline": [0, 0], "over": [0, 0]}
+        self.open = {c: [0, 0] for c in STATE_CLASSES}
         self.trade = {"moving_first": [0, 0], "accurate_first": [0, 0]}
         self.on_target = {label: [0, 0] for _, label in ON_TARGET_BINS}
         self.response = {label: [0, 0] for _, label in RESPONSE_BINS}
@@ -136,7 +167,7 @@ class Tally:
         self.duels_opened = 0
 
     def add_burst(self, row):
-        state = shot_state(row["verdict"], row["borderline"], row["band"], row.get("verdict_source", ""))
+        state = row_state(row)
         if state is None:
             return
         self.states[state] += 1
@@ -155,8 +186,7 @@ class Tally:
 
     def add_first_shot(self, duel, side):
         """One side's first shot of a duel: on-target and response timing against its accuracy."""
-        p = side + "_first_"
-        state = shot_state(duel[p + "verdict"], duel[p + "borderline"], duel[p + "band"], duel.get(p + "verdict_source", ""))
+        state = row_state(duel, side + "_first_")
         if state is None:
             return
         accurate = state == "accurate"
@@ -171,16 +201,14 @@ class Tally:
 
     def add_opener(self, duel):
         """The duel's first shot (player a) against who won."""
-        state = shot_state(duel["a_first_verdict"], duel["a_first_borderline"], duel["a_first_band"],
-                           duel.get("a_first_verdict_source", ""))
+        state = row_state(duel, "a_first_")
         if state is None or duel["winner"] not in ("a", "b"):
             return
-        cell = self.open["over" if state in OVER else state]
+        cell = self.open[state_class(state)]
         cell[0] += duel["winner"] == "a"
         cell[1] += 1
 
-        other = shot_state(duel["b_first_verdict"], duel["b_first_borderline"], duel["b_first_band"],
-                           duel.get("b_first_verdict_source", ""))
+        other = row_state(duel, "b_first_")
         if state in OVER and other == "accurate":
             self.trade["moving_first"][0] += duel["winner"] == "b"
             self.trade["moving_first"][1] += 1
@@ -230,15 +258,11 @@ class Tally:
         }
 
 
-def in_filter(category, categories):
-    return category in categories
-
-
 def tally_rows(bursts, duels, categories, keep_burst, keep_side):
     """One Tally from the bursts and duels that keep_burst(row) / keep_side(duel, side) select."""
     t = Tally()
     for row in bursts:
-        if in_filter(row["category"], categories) and keep_burst(row):
+        if row["category"] in categories and keep_burst(row):
             t.add_burst(row)
     for duel in duels:
         sides = [side for side in ("a", "b") if keep_side(duel, side)]
@@ -247,10 +271,10 @@ def tally_rows(bursts, duels, categories, keep_burst, keep_side):
         for side in sides:
             t.duels_won += duel["winner"] == side
             t.duels_opened += side == "a"
-            if in_filter(duel[side + "_first_category"], categories):
+            if duel[side + "_first_category"] in categories:
                 t.add_first_shot(duel, side)
         # The opener counts for the row that holds player a, by a's weapon.
-        if "a" in sides and in_filter(duel["a_first_category"], categories):
+        if "a" in sides and duel["a_first_category"] in categories:
             t.add_opener(duel)
     return t
 
@@ -342,17 +366,27 @@ def load_manifest(path):
 
 
 def build_tool():
-    """Builds tools/shotreport when its binary is missing or older than a source file."""
+    """Builds tools/shotreport when its binary is missing or older than a source file, with the pinned Go, as
+    tools/build.ps1 does."""
     sources = list(GO_SOURCE.glob("*.go")) + [GO_SOURCE / "go.mod", GO_SOURCE / "go.sum"]
     if GO_BINARY.exists() and GO_BINARY.stat().st_mtime >= max(s.stat().st_mtime for s in sources):
         return
     print(f"Building {GO_BINARY}", flush=True)
     GO_BINARY.parent.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, GOFLAGS="-mod=readonly")
+    env = dict(os.environ, GOTOOLCHAIN=pin("go_toolchain"), GOFLAGS="-mod=readonly")
     subprocess.run(["go", "build", "-o", str(GO_BINARY), "."], cwd=GO_SOURCE, env=env, check=True)
 
 
-def stale(demo, folder):
+def format_version():
+    """The table format the Go tool writes (its formatVersion)."""
+    for path in sorted(GO_SOURCE.glob("*.go")):
+        match = re.search(r"\bformatVersion\s*=\s*(\d+)", path.read_text(encoding="utf-8"))
+        if match and not path.name.endswith("_test.go"):
+            return int(match.group(1))
+    raise SystemExit(f"no formatVersion in {GO_SOURCE}")
+
+
+def stale(demo, folder, version):
     """Whether the demo's tables are missing, older than the demo or the tool, or from another format version."""
     meta = folder / (demo.stem + ".meta.json")
     if not meta.exists():
@@ -360,16 +394,17 @@ def stale(demo, folder):
     if meta.stat().st_mtime < max(demo.stat().st_mtime, GO_BINARY.stat().st_mtime):
         return True
     try:
-        return json.loads(meta.read_text(encoding="utf-8")).get("format_version") != FORMAT_VERSION
+        return json.loads(meta.read_text(encoding="utf-8")).get("format_version") != version
     except (OSError, ValueError):
         return True
 
 
 def ensure_tables(groups, out, jobs, rebuild):
+    version = format_version()
     for g in groups:
         folder = out / "tables" / g["slug"]
         folder.mkdir(parents=True, exist_ok=True)
-        todo = [d for d in g["demos"] if rebuild or stale(d, folder)]
+        todo = [d for d in g["demos"] if rebuild or stale(d, folder, version)]
         if not todo:
             continue
         print(f"{g['label']}: reading {len(todo)} demo(s)", flush=True)
@@ -403,7 +438,7 @@ def load_tables(groups, out):
 def write_rows(path, rows, columns=None):
     columns = columns or (list(rows[0].keys()) if rows else [])
     with open(path, "w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
+        w = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
 
@@ -462,11 +497,13 @@ def main(argv=None):
     write_rows(out / "summary_players.csv",
                [dict(weapons=label, **p) for key, label, _ in FILTERS for p in stats[key]["players"]])
 
-    walk = [m["diagnostics"]["walk_speed_peak_percent"] for m in metas if m["diagnostics"]["walk_speed_peak_tick_count"]]
+    walk = [m["diagnostics"]["walk_speed_peak_percent"] for m in metas
+            if m["diagnostics"]["walk_speed_peak_tick_count"]]
     payload = {
         "title": manifest["title"],
         "generated": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "filters": [{"key": k, "label": label} for k, label, _ in FILTERS],
+        "states": list(STATES.items()),
         "earlyLabels": EARLY_LABELS,
         "onTargetLabels": [label for _, label in ON_TARGET_BINS],
         "responseLabels": [label for _, label in RESPONSE_BINS],
@@ -481,12 +518,13 @@ def main(argv=None):
             "shots": sum(m["shots"] for m in metas),
             "duels": sum(m["duels"] for m in metas),
             # Demos without the game's per-shot records, judged by speed alone.
-            "speed_only_demos": sum(m.get("shot_source") != "fire_bullets" for m in metas),
+            "speed_only_demos": sum(m["shot_source"] != RECORD_SHOTS for m in metas),
             "walk_speed_percent": statistics.median(walk) if walk else None,
             "weapon_data": metas[0]["weapon_data"] if metas else "",
         },
     }
-    (out / "report.html").write_text(render(TEMPLATE.read_text(encoding="utf-8"), payload), encoding="utf-8")
+    (out / "report.html").write_text(render(TEMPLATE.read_text(encoding="utf-8"), payload), encoding="utf-8",
+                                     newline="\n")
     print(f"{len(metas)} demos, {len(bursts)} first shots in duels, {len(duels)} duels -> {out / 'report.html'}")
     return 0
 

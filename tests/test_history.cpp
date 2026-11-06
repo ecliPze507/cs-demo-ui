@@ -11,132 +11,16 @@
 #include <string>
 #include <vector>
 
+#include "history_test_file.h"
 #include "hud_history_file.h"
 #include "hud_history_store.h"
 #include "hud_panel_model.h"
 #include "hud_shot_index.h"
 #include "hud_shots.h"
 #include "hud_weapon.h"
+#include "win_files.h"
 
 namespace {
-
-// A history file in the layout tools/history/format.go writes, for the reader to read back.
-struct TestPlayer {
-    uint64_t steamId;
-    uint32_t controllerIndex;
-    std::string name;
-    std::vector<HudFileRecord> records;  // one per tick from firstTick
-};
-
-void Put16(std::vector<uint8_t>& out, size_t at, uint16_t v) {
-    out[at] = (uint8_t)v;
-    out[at + 1] = (uint8_t)(v >> 8);
-}
-
-void Put32(std::vector<uint8_t>& out, size_t at, uint32_t v) {
-    for (int i = 0; i < 4; i++) {
-        out[at + i] = (uint8_t)(v >> (8 * i));
-    }
-}
-
-void Put64(std::vector<uint8_t>& out, size_t at, uint64_t v) {
-    Put32(out, at, (uint32_t)v);
-    Put32(out, at + 4, (uint32_t)(v >> 32));
-}
-
-void PutF(std::vector<uint8_t>& out, size_t at, float v) {
-    uint32_t bits;
-    memcpy(&bits, &v, sizeof(bits));
-    Put32(out, at, bits);
-}
-
-uint8_t Tri(int value) { return value < 0 ? 0 : value > 0 ? 2 : 1; }
-
-std::string TempPath(const char* name) {
-    const char* dir = getenv("TEMP");
-    if (dir == nullptr) {
-        dir = getenv("TMPDIR");
-    }
-    return std::string(dir != nullptr ? dir : ".") + "/" + name;
-}
-
-// A kill for the kill table (version 6), as tools/history/format.go writes it.
-void PutKill(std::vector<uint8_t>& out, size_t at, const HudFileKill& kill) {
-    Put32(out, at, (uint32_t)kill.tick);
-    Put32(out, at + 4, kill.killer < 0 ? 0xFFFFFFFFu : (uint32_t)kill.killer);
-    Put32(out, at + 8, (uint32_t)kill.victim);
-    Put32(out, at + 12, kill.assister < 0 ? 0xFFFFFFFFu : (uint32_t)kill.assister);
-    Put16(out, at + 16, kill.itemDef);
-    Put16(out, at + 18, kill.flags);
-    Put16(out, at + 20, (uint16_t)kill.round);
-    float nan = std::nanf("");
-    PutF(out, at + 24, kill.roundSeconds < 0.f ? nan : kill.roundSeconds);
-    PutF(out, at + 28, kill.roundTimeSeconds < 0.f ? nan : kill.roundTimeSeconds);
-    PutF(out, at + 32, kill.distance < 0.f ? nan : kill.distance);
-    memcpy(out.data() + at + 36, kill.weapon.data(), std::min<size_t>(kill.weapon.size(), 27));
-}
-
-std::vector<uint8_t> FileBytes(int firstTick, int tickCount, const std::vector<TestPlayer>& players,
-                               uint32_t version = kHudHistoryFileVersion, const std::vector<HudFileKill>& kills = {}) {
-    // Version 6 has 8 more header bytes: the kill table's count and entry size. Its kills follow the records (no shot
-    // table here).
-    size_t headerSize = version >= 6 ? 104 : 96;
-    size_t recordsEnd = headerSize + players.size() * 64 + players.size() * (size_t)tickCount * 24;
-    std::vector<uint8_t> out(recordsEnd + (version >= 6 ? kills.size() * 64 : 0));
-    memcpy(out.data(), "HUDHIST\0", 8);
-    Put32(out, 8, version);
-    Put32(out, 12, (uint32_t)headerSize);
-    if (version >= 6) {
-        Put32(out, 96, (uint32_t)kills.size());
-        Put32(out, 100, 64);
-        for (size_t i = 0; i < kills.size(); i++) {
-            PutKill(out, recordsEnd + i * 64, kills[i]);
-        }
-    }
-    Put32(out, 16, 64);
-    Put32(out, 20, 24);
-    Put32(out, 24, (uint32_t)players.size());
-    Put32(out, 28, (uint32_t)firstTick);
-    Put32(out, 32, (uint32_t)tickCount);
-    PutF(out, 36, 1.f / 64.f);
-    Put64(out, 40, 123456789);
-    Put32(out, 48, kHudHistoryShotsFromGameEvents);
-    memcpy(out.data() + 56, "de_ancient", 10);
-    for (size_t p = 0; p < players.size(); p++) {
-        size_t at = headerSize + p * 64;
-        Put64(out, at, players[p].steamId);
-        Put32(out, at + 8, players[p].controllerIndex);
-        memcpy(out.data() + at + 16, players[p].name.data(), players[p].name.size());
-    }
-    size_t records = headerSize + players.size() * 64;
-    for (size_t p = 0; p < players.size(); p++) {
-        for (int t = 0; t < tickCount; t++) {
-            const HudFileRecord& r = players[p].records[(size_t)t];
-            size_t at = records + (p * (size_t)tickCount + (size_t)t) * 24;
-            PutF(out, at, r.vx);
-            PutF(out, at + 4, r.vy);
-            Put64(out, at + 8, r.buttons);
-            Put16(out, at + 16, r.itemDef);
-            Put16(out, at + 18, r.pawnIndex);
-            out[at + 20] = (uint8_t)((r.isPresent ? 1 : 0) | (r.isAlive ? 2 : 0) | (r.hasVelocity ? 4 : 0) |
-                                     (r.hasButtons ? 8 : 0) | (r.hasModifier ? 16 : 0) | (r.isHit ? 32 : 0) |
-                                     (r.isInMatch ? 64 : 0));
-            out[at + 21] =
-                (uint8_t)(Tri(r.isOnGround) | Tri(r.isScoped) << 2 | Tri(r.weaponMode) << 4 | Tri(r.isCrouched) << 6);
-            out[at + 22] = (uint8_t)r.shots;
-        }
-    }
-    return out;
-}
-
-std::string WriteFile(const char* name, const std::vector<uint8_t>& bytes) {
-    std::string path = TempPath(name);
-    std::FILE* file = std::fopen(path.c_str(), "wb");
-    REQUIRE(file != nullptr);
-    REQUIRE(std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size());
-    std::fclose(file);
-    return path;
-}
 
 HudFileRecord Moving(float vx, float vy, uint16_t itemDef = 7, uint16_t pawn = 104) {
     HudFileRecord r;
@@ -220,7 +104,7 @@ TEST_CASE("history file: reads back what the generator's layout holds") {
         b.buttons = 0;
         players[1].records.push_back(b);
     }
-    std::string path = WriteFile("hud_test_history.hudhist", FileBytes(1000, 50, players));
+    std::string path = WriteTestFile("hud_test_history.hudhist", TestFileBytes(1000, 50, players));
 
     HudHistoryFile file;
     std::string error;
@@ -229,7 +113,6 @@ TEST_CASE("history file: reads back what the generator's layout holds") {
     CHECK(file.LastTick() == 1049);
     CHECK(file.PlayerCount() == 2);
     CHECK(file.MapName() == "de_ancient");
-    CHECK(file.DemoSize() == 123456789);
     CHECK(file.TickInterval() == 1.f / 64.f);
     CHECK(file.PlayerName(0) == "b1t");
     CHECK(file.FindPlayer(76561197960690195ULL, 99) == 0);
@@ -277,41 +160,183 @@ TEST_CASE("history file: reads back what the generator's layout holds") {
     std::remove(path.c_str());
 }
 
+// tools/history wrote the fixture (TestFixture in format_test.go): what the writer writes, the reader reads.
+TEST_CASE("history file: reads tools/history's fixture field by field") {
+    std::string source = __FILE__;
+    std::string path = source.substr(0, source.find_last_of("\\/") + 1) + "fixtures/history.hudhist";
+    HudHistoryFile file;
+    std::string error;
+    REQUIRE_MESSAGE(file.Open(path.c_str(), &error), (path + ": " + error));
+    CHECK(file.Version() == kHudHistoryFileVersion);
+    CHECK(file.FirstTick() == 100);
+    CHECK(file.LastTick() == 102);
+    CHECK(file.TickInterval() == 1.f / 64.f);
+    CHECK(file.Flags() == kHudHistoryShotTable);
+    CHECK(file.MapName() == "de_ancient");
+    REQUIRE(file.PlayerCount() == 3);
+    CHECK(file.PlayerSteamId(0) == 76561198246607476ULL);
+    CHECK(file.PlayerControllerIndex(0) == 9);
+    CHECK(file.PlayerName(0) == "b1t");
+    CHECK(file.PlayerSteamId(1) == 0);
+    CHECK(file.PlayerControllerIndex(1) == 3);
+    CHECK(file.PlayerName(1) == "BOT Kurt with a name far too long to fit in for");  // 47 bytes and the NUL
+    CHECK(file.PlayerName(2) == "c");
+
+    std::vector<HudFileRecord> records;
+    REQUIRE(file.Read(0, 100, 102, &records));
+    CHECK_FALSE(records[0].isPresent);
+    const HudFileRecord a = records[1];
+    CHECK(a.vx == -144.3f);
+    CHECK(a.vy == 5.98f);
+    CHECK(a.buttons == (0x8 | (uint64_t)1 << 33));
+    CHECK(a.itemDef == 7);
+    CHECK(a.pawnIndex == 104);
+    CHECK(a.isPresent);
+    CHECK(a.isAlive);
+    CHECK(a.hasVelocity);
+    CHECK(a.hasButtons);
+    CHECK(a.isInMatch);
+    CHECK_FALSE(a.hasModifier);
+    CHECK_FALSE(a.isHit);
+    CHECK(a.isOnGround == 1);
+    CHECK(a.isScoped == 0);
+    CHECK(a.weaponMode == -1);
+    CHECK(a.isCrouched == 1);
+    CHECK(a.shots == 1);
+    REQUIRE(file.Read(1, 100, 100, &records));
+    const HudFileRecord b = records[0];
+    CHECK(b.vx == 0.5f);
+    CHECK(b.vy == -250.f);
+    CHECK(b.itemDef == 9);
+    CHECK(b.pawnIndex == 200);
+    CHECK_FALSE(b.hasButtons);
+    CHECK(b.hasModifier);
+    CHECK(b.isHit);
+    CHECK_FALSE(b.isInMatch);
+    CHECK(b.isOnGround == 0);
+    CHECK(b.isScoped == 1);
+    CHECK(b.weaponMode == 1);
+    CHECK(b.isCrouched == 0);
+    CHECK(b.shots == 2);
+
+    REQUIRE(file.HasShotTable());
+    REQUIRE(file.Shots().size() == 4);
+    int count = 0;
+    const HudFileShot* died = file.ShotAt(1, 100, &count);
+    REQUIRE(died != nullptr);
+    CHECK(count == 2);
+    CHECK(died->itemDef == 4);
+    CHECK(died->isShooterDying);
+    CHECK_FALSE(died->hasExtra);
+    CHECK(died->record.mode == 0);
+    CHECK(died->record.inaccuracy == 0.0056f);
+    CHECK(died->record.spread == 0.002f);
+    CHECK(died->hasRecoilIndexBefore);
+    CHECK(died->recoilIndexBefore == 0.f);
+    CHECK_FALSE(died->record.hasExtra);  // NaN: unknown
+    CHECK(died->hasPenaltyBefore);
+    CHECK(died->penaltyBefore == 0.0056f);
+    CHECK_FALSE(died->hasPenaltyAfter);
+    CHECK(died->hasPunchBefore);
+    CHECK(died->punchBefore.ticksSinceBase == 4252.0713f);
+    CHECK_FALSE(died->hasPunchAfter);
+    CHECK_FALSE(file.Shots()[1].isShooterDying);
+    const HudFileShot* extra = file.ShotAt(0, 101);
+    REQUIRE(extra != nullptr);
+    CHECK(extra->itemDef == 9);
+    CHECK(extra->hasExtra);
+    CHECK(extra->record.mode == 1);
+    CHECK(extra->record.inaccuracy == 0.0169429f);
+    CHECK(extra->record.spread == 0.0006f);
+    CHECK(extra->recoilIndexBefore == 1.25f);
+    CHECK(extra->record.recoilIndex == 1.25f);
+    CHECK(extra->record.hasExtra);
+    CHECK(extra->record.inaccuracyMove == 0.0084862f);
+    CHECK(extra->record.inaccuracyAir == 0.f);
+    CHECK(extra->penaltyBefore == 0.0084567f);
+    CHECK(extra->penaltyAfter == 0.0162367f);
+    CHECK(extra->punchBefore.angle[0] == -3.564f);
+    CHECK(extra->punchBefore.angle[1] == 0.25f);
+    CHECK(extra->punchBefore.angle[2] == 27.f);
+    CHECK(extra->punchBefore.ticksSinceBase == 7.0714f);
+    CHECK(extra->punchAfter.angle[0] == -1.5f);
+    CHECK(extra->punchAfter.angle[2] == -0.75f);
+    CHECK(extra->punchAfter.ticksSinceBase == -0.4286f);
+    CHECK(file.ShotAt(2, 101) != nullptr);
+
+    REQUIRE(file.HasKillTable());
+    REQUIRE(file.Kills().size() == 2);
+    const HudFileKill& headshot = file.Kills()[0];
+    CHECK(headshot.tick == 101);
+    CHECK(headshot.killer == 0);
+    CHECK(headshot.victim == 1);
+    CHECK(headshot.assister == 2);
+    CHECK(headshot.itemDef == 7);
+    CHECK(headshot.flags ==
+          (kHudKillHeadshot | kHudKillThroughSmoke | kHudKillAttackerBlind | kHudKillInMatch | kHudKillAfterPlant));
+    CHECK(headshot.round == 14);
+    CHECK(headshot.roundSeconds == 37.25f);
+    CHECK(headshot.roundTimeSeconds == 115.f);
+    CHECK(headshot.distance == 512.5f);
+    CHECK(headshot.weapon == "AK-47");
+    const HudFileKill& world = file.Kills()[1];
+    CHECK(world.killer == -1);
+    CHECK(world.assister == -1);
+    CHECK(world.flags == (kHudKillWallbang | kHudKillNoScope | kHudKillTeamKill | kHudKillFlashAssist));
+    CHECK(world.roundSeconds == -1.f);
+    CHECK(world.roundTimeSeconds == -1.f);
+    CHECK(world.distance == -1.f);
+    CHECK(world.weapon == "World with a name far too l");  // 27 bytes and the NUL
+}
+
 TEST_CASE("history file: refuses what isn't a whole file of this version") {
     std::vector<TestPlayer> players = {{1, 2, "a", std::vector<HudFileRecord>(10)}};
-    std::vector<uint8_t> good = FileBytes(0, 10, players);
+    std::vector<uint8_t> good = TestFileBytes(0, 10, players);
     std::string error;
     HudHistoryFile file;
 
     std::vector<uint8_t> cut(good.begin(), good.end() - 1);
-    std::string path = WriteFile("hud_test_cut.hudhist", cut);
+    std::string path = WriteTestFile("hud_test_cut.hudhist", cut);
     CHECK_FALSE(file.Open(path.c_str(), &error));
     CHECK(error == "cut short in its records");
 
     std::vector<uint8_t> magic = good;
     magic[0] = 'X';
-    path = WriteFile("hud_test_magic.hudhist", magic);
+    path = WriteTestFile("hud_test_magic.hudhist", magic);
     CHECK_FALSE(file.Open(path.c_str(), &error));
     CHECK(error == "not a history file");
 
     std::vector<uint8_t> version = good;
     version[8] = (uint8_t)(kHudHistoryFileVersion + 1);
-    path = WriteFile("hud_test_version.hudhist", version);
+    path = WriteTestFile("hud_test_version.hudhist", version);
     CHECK_FALSE(file.Open(path.c_str(), &error));
     CHECK(error == "another version of the history file");
 
     // Version 1, from before the hit flags: still read, without hits.
-    std::vector<uint8_t> old = FileBytes(0, 10, players, 1);
-    path = WriteFile("hud_test_version1.hudhist", old);
+    std::vector<uint8_t> old = TestFileBytes(0, 10, players, {}, {}, 1);
+    path = WriteTestFile("hud_test_version1.hudhist", old);
     CHECK(file.Open(path.c_str(), &error));
     file.Close();
     std::remove(path.c_str());
 
-    CHECK_FALSE(file.Open(TempPath("hud_test_none.hudhist").c_str(), &error));
-    CHECK(error == "can't be opened");
+#ifdef _WIN32
+    // By a wide path, as the plugin opens the launcher's: a name outside the ANSI code page.
+    std::wstring wide = Widen(TestTempPath("hud_test_\xd0\xa2\xd0\xb5\xd1\x81\xd1\x82.hudhist"));
+    std::FILE* wideFile = _wfopen(wide.c_str(), L"wb");
+    REQUIRE(wideFile != nullptr);
+    REQUIRE(std::fwrite(old.data(), 1, old.size(), wideFile) == old.size());
+    std::fclose(wideFile);
+    CHECK(file.Open(wide.c_str(), &error));
+    file.Close();
+    _wremove(wide.c_str());
+#endif
+
+    CHECK_FALSE(file.Open(TestTempPath("hud_test_none.hudhist").c_str(), &error));
+    CHECK(error == HudHistoryFile::kNotOpened);
+    CHECK(std::string(HudHistoryFile::kNotOpened) == "can't be opened");  // --sheet prints it
     CHECK_FALSE(file.IsOpen());
     for (const char* name : {"hud_test_cut.hudhist", "hud_test_magic.hudhist", "hud_test_version.hudhist"}) {
-        std::remove(TempPath(name).c_str());
+        std::remove(TestTempPath(name).c_str());
     }
 }
 
@@ -337,7 +362,7 @@ TEST_CASE("history file: version 6's kill table, read back as format.go writes i
     std::string error;
     HudHistoryFile file;
 
-    std::string path = WriteFile("hud_test_kills.hudhist", FileBytes(100, 10, players, 6, {world, headshot}));
+    std::string path = WriteTestFile("hud_test_kills.hudhist", TestFileBytes(100, 10, players, {}, {world, headshot}));
     REQUIRE(file.Open(path.c_str(), &error));
     CHECK(file.Version() == 6);
     CHECK(file.HasKillTable());
@@ -367,26 +392,26 @@ TEST_CASE("history file: version 6's kill table, read back as format.go writes i
     file.Close();
 
     // Version 5 has none.
-    path = WriteFile("hud_test_kills5.hudhist", FileBytes(100, 10, players, 5));
+    path = WriteTestFile("hud_test_kills5.hudhist", TestFileBytes(100, 10, players, {}, {}, 5));
     REQUIRE(file.Open(path.c_str(), &error));
     CHECK_FALSE(file.HasKillTable());
     CHECK(file.Kills().empty());
     file.Close();
 
-    std::vector<uint8_t> cut = FileBytes(100, 10, players, 6, {headshot});
+    std::vector<uint8_t> cut = TestFileBytes(100, 10, players, {}, {headshot});
     cut.resize(cut.size() - 1);
-    path = WriteFile("hud_test_kills_cut.hudhist", cut);
+    path = WriteTestFile("hud_test_kills_cut.hudhist", cut);
     CHECK_FALSE(file.Open(path.c_str(), &error));
     CHECK(error == "cut short in its kill table");
 
     HudFileKill stranger = headshot;
     stranger.victim = 2;
-    path = WriteFile("hud_test_kills_range.hudhist", FileBytes(100, 10, players, 6, {stranger}));
+    path = WriteTestFile("hud_test_kills_range.hudhist", TestFileBytes(100, 10, players, {}, {stranger}));
     CHECK_FALSE(file.Open(path.c_str(), &error));
     CHECK(error == "kill table out of range");
     for (const char* name : {"hud_test_kills.hudhist", "hud_test_kills5.hudhist", "hud_test_kills_cut.hudhist",
                              "hud_test_kills_range.hudhist"}) {
-        std::remove(TempPath(name).c_str());
+        std::remove(TestTempPath(name).c_str());
     }
 }
 
@@ -437,6 +462,17 @@ TEST_CASE("history record: the HUD's own speed, limit and colours") {
     record = HudRecordFromFile(Moving(10.f, 0.f, 9999), 1, 42, nullptr);
     CHECK_FALSE(record.limit.hasThreshold);
     CHECK(record.limit.threshold == 0.f);
+
+    // The weapon held, for Rule F's events: a gun in its mode, any other item by its def; dead or holding nothing
+    // (item 0) unknown, as live.
+    record = HudRecordFromFile(awp, 1, 42, nullptr);
+    CHECK(record.gun.heldItemDef == 9);
+    CHECK(record.gun.heldModeIndex == 1);
+    record = HudRecordFromFile(Moving(0.f, 0.f, 42), 1, 42, nullptr);
+    CHECK(record.gun.heldItemDef == 42);
+    CHECK(record.gun.heldModeIndex == 0);
+    CHECK(HudRecordFromFile(Moving(0.f, 0.f, 0), 1, 42, nullptr).gun.heldModeIndex == -1);
+    CHECK(HudRecordFromFile(knife, 1, 42, nullptr).gun.heldModeIndex == -1);
 }
 
 TEST_CASE("history record: calls that change nothing aren't kept") {
@@ -491,12 +527,10 @@ struct LiveRun {
         record.timeScale = 1.f;
         record.limit = {threshold > 0.f, threshold};
         if (gap) {
-            tracker.MarkGap();
             HudTrackerCall call;
             call.kind = HudTrackerCallKind::Gap;
-            HudRecordCall(&record, call);
+            Apply(&record, call);
         }
-        tracker.Update(tick, speed, threshold, threshold > 0.f, ground, shots, limit);
         HudTrackerCall update;
         update.tick = tick;
         update.speed = speed;
@@ -505,11 +539,15 @@ struct LiveRun {
         update.isOnGround = (int8_t)ground;
         update.shots = shots;
         update.shotLimit = limit;
-        HudRecordCall(&record, update);
+        Apply(&record, update);
         for (const HudTrackerCall& call : added) {
-            tracker.AddShot(call.tick, call.speed, call.threshold, call.verdict, call.shots, call.isTickRead);
-            HudRecordCall(&record, call);
+            Apply(&record, call);
         }
+    }
+
+    void Apply(HudTickRecord* record, const HudTrackerCall& call) {
+        tracker.Apply(call);
+        HudRecordCall(record, call);
     }
 
     void Undrawn(int tick, uint64_t buttons) {
@@ -639,7 +677,7 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
         }
         players[0].records.push_back(r);
     }
-    std::string path = WriteFile("hud_test_restore.hudhist", FileBytes(1000, 2000, players));
+    std::string path = WriteTestFile("hud_test_restore.hudhist", TestFileBytes(1000, 2000, players));
     HudHistoryFile file;
     std::string error;
     REQUIRE(file.Open(path.c_str(), &error));
@@ -647,8 +685,6 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
     HudRestoreRequest request;
     request.tick = 2801;  // demo tick
     request.player = 76561198000000001ULL;
-    request.steamId = 76561198000000001ULL;
-    request.controllerIndex = 4;
     request.pawnIndex = 104;
     request.file = &file;
     request.fileOffset = -1;
@@ -696,12 +732,12 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
     // Dead, or not in the file: the graph stops there.
     file.Close();
     players[0].records[1700 - 1000].isAlive = false;
-    path = WriteFile("hud_test_restore.hudhist", FileBytes(1000, 2000, players));
+    path = WriteTestFile("hud_test_restore.hudhist", TestFileBytes(1000, 2000, players));
     REQUIRE(file.Open(path.c_str(), &error));
     request.tick = 1801;
     result = HudRestoreGraph(request, &history, &tracker);
     CHECK(result.firstTick == 1702);
-    request.steamId = 5;
+    request.player = 5;
     request.tick = 1801;
     CHECK(HudRestoreGraph(request, &history, &tracker).fileTicks == 0);
     file.Close();
@@ -716,7 +752,7 @@ TEST_CASE("restore: the file's ticks first, kept live ticks where it has none") 
         r.isPresent = t < 2100 || t >= 2200;
         players[0].records.push_back(r);
     }
-    std::string path = WriteFile("hud_test_mixed.hudhist", FileBytes(0, 3000, players));
+    std::string path = WriteTestFile("hud_test_mixed.hudhist", TestFileBytes(0, 3000, players));
     HudHistoryFile file;
     std::string error;
     REQUIRE(file.Open(path.c_str(), &error));
@@ -733,8 +769,6 @@ TEST_CASE("restore: the file's ticks first, kept live ticks where it has none") 
     HudRestoreRequest request;
     request.tick = 2301;
     request.player = 77;
-    request.steamId = 77;
-    request.controllerIndex = 1;
     request.pawnIndex = 104;
     request.retention = &run.retention;
     request.file = &file;
@@ -779,7 +813,7 @@ TEST_CASE("alignment: lines the file up by the shown tick, at any playback speed
             player.records.push_back(Moving(speed * 0.6f, speed * 0.8f));
         }
     }
-    std::string path = WriteFile("hud_test_align.hudhist", FileBytes(0, 1000, players));
+    std::string path = WriteTestFile("hud_test_align.hudhist", TestFileBytes(0, 1000, players));
     HudHistoryFile file;
     std::string error;
     REQUIRE(file.Open(path.c_str(), &error));
@@ -843,7 +877,7 @@ TEST_CASE("alignment: lines the file up by the shown tick, at any playback speed
             r.vx += 3.f;
         }
     }
-    std::string otherPath = WriteFile("hud_test_align_other.hudhist", FileBytes(0, 1000, other));
+    std::string otherPath = WriteTestFile("hud_test_align_other.hudhist", TestFileBytes(0, 1000, other));
     HudHistoryFile otherFile;
     REQUIRE(otherFile.Open(otherPath.c_str(), &error));
     HudAlignment wrong = HudAlignHistoryFile(retention, otherFile);
@@ -866,7 +900,7 @@ TEST_CASE("burst index: the whole file, read in chunks, gives each player's burs
     }
     players[0].records[8191].shots = 1;  // file tick 8691, at 100 u/s: moving, under the limit 2 ticks later
     players[1].records[19990].shots = 2;
-    std::string path = WriteFile("hud-test-index.hudhist", FileBytes(firstTick, tickCount, players));
+    std::string path = WriteTestFile("hud-test-index.hudhist", TestFileBytes(firstTick, tickCount, players));
     HudHistoryFile file;
     std::string error;
     REQUIRE(file.Open(path.c_str(), &error));
@@ -874,14 +908,14 @@ TEST_CASE("burst index: the whole file, read in chunks, gives each player's burs
     std::vector<HudIndexedBurst> bursts;
     REQUIRE(HudIndexBursts(file, 0, &bursts));
     REQUIRE(bursts.size() == 1);
-    CHECK(bursts[0].fileTick == firstTick + 8191);
+    CHECK(bursts[0].tick == firstTick + 8191);
     CHECK(bursts[0].verdict == HudShotVerdict::Moving);
     CHECK(bursts[0].ticksUntilAccurate == 2);
     REQUIRE(HudIndexBursts(file, 1, &bursts));
     REQUIRE(bursts.size() == 1);
-    CHECK(bursts[0].fileTick == firstTick + 19990);
+    CHECK(bursts[0].tick == firstTick + 19990);
     CHECK(bursts[0].verdict == HudShotVerdict::Accurate);
-    CHECK(bursts[0].shots == 2);
+    CHECK(bursts[0].burstShots == 2);
     CHECK(bursts[0].ticksAccurateBefore == -1);  // still since the first tick: before the stretch began
     CHECK_FALSE(HudIndexBursts(file, 2, &bursts));
     file.Close();

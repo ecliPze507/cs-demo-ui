@@ -16,7 +16,8 @@
 //     tenth of what the shot before added and a landing, a re-draw or a mode change (scope) came since then
 //     (HudRecoveryClock::Shot in hud_recovery.h, which knows the ticks before). No clock on the event: a re-draw's
 //     penalty outlasts one recovery time, and 182 landings 1 to 3 recovery times old were still over the line (spec
-//     revision 2, 5 Nov 2026); the penalty's own test decides.
+//     revision 2, 5 Nov 2026); the penalty's own test decides. With the gun's mode unreadable, see
+//     HudRecoveryClock::Fresh (finding 51).
 //   - Rule P, the punch mark: the hit punch (the aim punch of being shot) moved the bullet further than the gun's
 //     spread cone. It doesn't change the verdict.
 // Pure, for the unit tests.
@@ -31,9 +32,7 @@ enum class HudShotVerdict : uint8_t {
 };
 
 // The rules' constants, the shot report's too: tools/test_rules_in_sync.py compares them with
-// tools/shotreport/firebullets.go (moveTermLimit, freshPenaltyShare, freshPenaltySlack, freshEventWindowTicks,
-// punchStepSeconds, punchDecayExponential, punchDecayLinear, punchVelocityDecay, punchCutoffDegrees,
-// punchStepsPerTick, punchMaxSteps, punchBulletScale, punchBaseLeadTicks, eliteItemDefinitionIndex).
+// tools/shotreport/firebullets.go (weapons.go for the Dual Berettas' index) and tools/compare_reference.py.
 //
 // Rule V: a movement term over this is one. Without Extra the term is worked out from the penalty; on matchmaking
 // shots without a term its model error is at most 1.9e-9, and the smallest real term is 4.5e-5.
@@ -71,6 +70,14 @@ constexpr int kHudPunchSolveSteps = 40;
 constexpr uint16_t kHudEliteItemDefinitionIndex = 2;
 // The mode index the rules take: modeIndex, 0 or 1 (0 for the Dual Berettas).
 int HudGameModeIndex(const HudWeaponSpeed* weapon, int modeIndex);
+// Whether that index can be told from what was read (weaponMode, isScoped: -1 unread): a gun without a second mode
+// (hasModes) is always in mode 0; else m_weaponMode, or the scope flag for a gun with a scoped speed. Unknown, Rule F
+// can't see a mode change (finding 51).
+bool HudIsGameModeKnown(const HudWeaponSpeed* weapon, int weaponMode, int isScoped);
+// A mode change into mode k can leave the penalty over the gun's new floor: the gun has a second mode and k's standing
+// floor is the lower one (a scope-in). Into the other mode, or between alike floors (a silencer), it can't (finding
+// 51).
+bool HudModeChangeLeavesPenalty(const HudWeaponSpeed& weapon, int k);
 
 // A punch part n half-tick steps after its base time (n < 0: still its base angle), linear between steps, 0 when its
 // length is under kHudPunchCutoffDegrees. angle and velocity: pitch, yaw, roll, in degrees (a second for velocity).
@@ -109,10 +116,8 @@ struct HudHitPunchState {
 struct HudShotFacts {
     const HudWeaponSpeed* weapon = nullptr;  // the gun that fired, nullptr not in the table
     // k: its mode index (SelectHudWeaponModeIndex): the record's mode when it has one (spec revision 3), else the
-    // tick before's. modeIndexAfter: the gun's on the shot tick after the shot (an AWP or SSG 08 unscopes as it
-    // fires), -1 unknown (k), for the next shot's reference (HudShotGame::baseAfter).
+    // tick before's.
     int modeIndex = 0;
-    int modeIndexAfter = -1;
     int isOnGround = -1;     // on the shot tick: 1, 0, -1 unknown
     int wasOnGround = -1;    // on the tick before
     int isCrouched = -1;     // FL_DUCKING on the shot tick; unknown counts as standing
@@ -120,8 +125,6 @@ struct HudShotFacts {
     HudFireRecord record;
     bool hasPenaltyBefore = false;  // P1: the gun's m_fAccuracyPenalty on the tick before
     float penaltyBefore = 0.f;
-    bool hasPenaltyAfter = false;  // P_after: on the shot tick, after the shot
-    float penaltyAfter = 0.f;
     // The gun's networked m_flRecoilIndex on the tick before: what the shot tick's own recovery is timed by when it
     // ran before the shot (the record's index is the decayed one on exactly those shots: 280 of 281 matchmaking shots
     // match Extra by it, 277 by the record's). Unknown: the record's.
@@ -140,18 +143,16 @@ struct HudShotGame {
     HudShotVerdict verdict = HudShotVerdict::Accurate;
     bool hasPenalty = false;  // P: the penalty the shot used (P1 without a record)
     float penalty = 0.f;
-    bool hasPenaltyAfter = false;
-    float penaltyAfter = 0.f;
     // The gun is known: its standing floor in mode k (Rule F's X is measured from it whatever the stance: crouching
-    // never makes a shot unrecovered, spec revision 3), what a shot in that mode adds, and the standing floor of its
-    // mode on the shot tick after the shot; isModeChanged: that mode isn't k (an AWP or SSG 08 unscopes as it fires).
-    // The last two are for the logs only since spec revision 4 (HudShotAdded uses neither, nor penaltyAfter).
+    // never makes a shot unrecovered, spec revision 3), and what a shot in that mode adds.
     bool hasBase = false;
     float base = 0.f;
     float fire = 0.f;
-    float baseAfter = 0.f;
-    bool isModeChanged = false;
-    int modeIndex = 0;      // k as the rules took it
+    int modeIndex = 0;  // k as the rules took it
+    // With a record and the gun known: the accuracy threshold of the record's mode, the one the game fired in. The
+    // speed rule takes it when the record can't decide (finding 49); else the tick before's.
+    bool hasThreshold = false;
+    float threshold = 0.f;
     bool hasPunch = false;  // Rule P could be worked out (a record and the punch fields)
     float punchDegrees = 0.f;
     float coneDegrees = 0.f;
@@ -167,6 +168,11 @@ struct HudShotGame {
 
 HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval);
 
+// Rule V: the record's verdict when it decided, else the speed rule's. game may be null (no record looked for).
+inline HudShotVerdict HudRecordVerdict(const HudShotGame* game, HudShotVerdict bySpeed) {
+    return game != nullptr && game->isJudged ? game->verdict : bySpeed;
+}
+
 // What a shot left above its gun's standing floor, the next shot's reference in Rule F (E_ref) when it's the same gun
 // (spec revision 4): the penalty it used plus what a shot in its mode adds, less that mode's standing floor. Not its
 // penalty after it: after every scoped AWP and SSG 08 shot the game sets that exactly to the unscoped floor (they
@@ -176,11 +182,12 @@ bool HudShotAdded(const HudShotGame& game, double* added);
 // What put a fresh penalty on a burst's first shot (Rule F).
 enum class HudFreshCause : uint8_t {
     None,
-    Landed,  // landed from a jump or fall: its penalty
-    Drew,    // the gun was drawn: its deploy penalty
-    Scoped,  // the gun's mode changed (scoped in or out)
+    Landed,   // landed from a jump or fall: its penalty
+    Drew,     // the gun was drawn: its deploy penalty
+    Scoped,   // the gun's mode changed (scoped in or out)
+    Unknown,  // fresh, but a mode change Rule F can't see may be the latest event (finding 51)
 };
-// For the logs: "", "landing", "drew", "scoped" (the shot report's words).
+// For the logs: "", "landing", "drew", "scoped", "unknown" (the shot report's words).
 const char* HudFreshCauseName(HudFreshCause cause);
 // For the shot row: "landed", "drew", "scoped".
 const char* HudFreshCauseVerb(HudFreshCause cause);
@@ -231,9 +238,6 @@ class HudGameTicks {
 // The facts of a shot on shotTick (simulation numbering) by this gun from the ticks kept: k, ground, stance, the
 // penalties and the punch. The record's part is the caller's.
 void HudFactsFromTicks(const HudGameTicks& ticks, int shotTick, const HudWeaponSpeed* weapon, HudShotFacts* facts);
-// The hit punch states of a shot: before's, and after's when it differs, against the attack time from after's own
-// recoil base (kHudPunchBaseLeadTicks). False when the attack time isn't known.
-bool HudPunchStatesFrom(const HudGameTick* before, const HudGameTick& after, HudShotFacts* facts);
-// The same against a given attack time (ticks), e.g. Extra's attack_tick_count + attack_tick_frac; either tick may be
-// missing (nullptr). False without any state.
+// The hit punch states of a shot against a given attack time (ticks), e.g. Extra's attack_tick_count +
+// attack_tick_frac; either tick may be missing (nullptr). False without any state.
 bool HudPunchStatesAt(const HudGameTick* before, const HudGameTick* after, double attack, HudShotFacts* facts);

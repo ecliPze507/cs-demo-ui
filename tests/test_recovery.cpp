@@ -34,12 +34,29 @@ const HudWeaponSpeed kNegev = {28,
 constexpr float kTick = 1.f / 64.f;
 
 void Stance(HudRecoveryClock& clock, int from, int to, int isCrouched) {
+    HudTickState state;
+    state.isCrouched = (int8_t)isCrouched;
     for (int tick = from; tick <= to; tick++) {
-        clock.Note(tick, isCrouched);
+        clock.Note(tick, state);
     }
 }
 
 }  // namespace
+
+TEST_CASE("A tick's shots: the gun of the tick before, this tick's stance and held weapon") {
+    HudRecoveryInput before = {7, 0, 0, 7, 0};
+    HudRecoveryInput tick = {9, 1, 1, 9, 1};
+    HudRecoveryInput shot = HudShotRecovery(&before, tick);
+    CHECK(shot.itemDef == 7);
+    CHECK(shot.weaponMode == 0);
+    CHECK(shot.isCrouched == 1);
+    CHECK(shot.heldItemDef == 9);
+    CHECK(shot.heldModeIndex == 1);
+    // No gun before, or no tick before: this tick's.
+    HudRecoveryInput none;
+    CHECK(HudShotRecovery(&none, tick).itemDef == 9);
+    CHECK(HudShotRecovery(nullptr, tick).itemDef == 9);
+}
 
 TEST_CASE("Recovery time: standing, crouched, and the final one late in a spray") {
     CHECK(HudRecoveryTimeFor(kAk.recovery, false, 0) == doctest::Approx(0.368f));
@@ -225,6 +242,6 @@ TEST_CASE("Shot index: a shot on the tick the player switches away is the gun's,
         indexer.Add(r, tick);
     }
     REQUIRE(indexer.Bursts().size() == 1);
-    CHECK(indexer.Bursts()[0].fileTick == 10);
-    CHECK(indexer.Bursts()[0].shots == 3);
+    CHECK(indexer.Bursts()[0].tick == 10);
+    CHECK(indexer.Bursts()[0].burstShots == 3);
 }

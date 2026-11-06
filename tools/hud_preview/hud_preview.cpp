@@ -45,11 +45,11 @@
 
 #include "hud_fonts.h"
 #include "hud_game_shot.h"
-#include "hud_keyboard.h"
 #include "hud_panel.h"
 #include "hud_panel_model.h"
+#include "hud_playback.h"
+#include "hud_settings.h"
 #include "hud_shots.h"
-#include "hud_tally.h"
 #include "hud_velocity.h"
 #include "hud_weapon.h"
 #include "imgui.h"
@@ -85,7 +85,6 @@ struct Row {
     bool hasButtons = false;
     int isOnGround = 1;  // -1 unknown
     int shots = 0;
-    int round = -1;      // the game's round counter, when the log has it
     bool isHit = false;  // the HUD marked a hit on this tick (hud_hits.h), when the log has it
 };
 
@@ -159,9 +158,6 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
         row.hasButtons = get("buttons_valid") == "1";
         row.isOnGround = get("on_ground") == "0" ? 0 : get("on_ground") == "-1" ? -1 : 1;
         row.shots = atoi(get("shots").c_str());
-        if (column.find("round") != column.end()) {
-            row.round = atoi(get("round").c_str());
-        }
         if (column.find("is_hit") != column.end()) {
             row.isHit = get("is_hit") == "1";
         }
@@ -173,7 +169,7 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
 // hud_state.cpp's HandleSeek and PublishPanel, on logged values.
 struct Publisher {
     bool isInputHidden = false;  // --no-input: as if the demo had no key data
-    // --bad-shots: the bad-shot steps' state (the plugin's comes from the history file, hud_state.cpp).
+    // --bad-shots: the bad-shot steps' state (the plugin's comes from the history file, hud_review.cpp).
     HudBadShotState badShotState = HudBadShotState::NoFile;
     int badShotPosition = 0;
     int badShotCount = 0;
@@ -187,8 +183,8 @@ struct Publisher {
     HudKillSheetState killSheet = HudKillSheetState::Unavailable;  // --kill-sheet
     HudPanelFrame frame;
     HudShotTracker tracker;
-    HudFirstShotTally tally;  // the spectated player's shots only: the log has no one else's
     int lastTick = -1;
+    int panelTick = -1;  // the tick shown last (HudShowReading)
     unsigned long long steamId = 0;
     int pawn = 0;
     HudTickClock tickClock;
@@ -202,19 +198,13 @@ struct Publisher {
             row.buttons = 0;
         }
         bool isSeek = lastTick >= 0 && (row.tick < lastTick || row.tick - lastTick > kHudMaxTickJump);
-        bool isNextTick = lastTick >= 0 && row.tick == lastTick + 1;
-        if (row.tick != lastTick) {
-            frame.previousSpeed = isNextTick ? frame.speed : row.speed;
-        }
         lastTick = row.tick;
         timescale = row.timescale;
         isPaused = row.isPaused;
         if (isSeek) {
             frame.history.Clear();
             tracker.Clear();
-            tally.Break();
         }
-        tally.Watch(row.tick, row.round);
 
         frame.hasPlayer = row.hasPlayer;
         frame.badShotState = badShotState;
@@ -243,31 +233,26 @@ struct Publisher {
             tracker.Clear();
             steamId = row.steamId;
             pawn = row.pawn;
-            frame.previousSpeed = row.speed;
+            panelTick = -1;
         }
 
-        frame.speed = row.speed;
-        frame.isSpeedNetworked = true;
-        frame.showsThreshold = row.showsThreshold;
-        frame.maxSpeed = row.maxSpeed;
-        frame.threshold = row.threshold;
-        frame.isScoped = row.isScoped;
-        snprintf(frame.weaponName, sizeof(frame.weaponName), "%s", HudWeaponDisplayName(row.weaponClass.c_str()));
-        frame.hasInputData = row.hasButtons;
-        frame.buttons = row.buttons;
-        frame.isOnGround = row.isOnGround;
-        float fraction = HudBarFraction(row.speed, row.maxSpeed);
-        frame.history.Push(row.tick, row.speed, fraction, frame.showsThreshold, row.buttons, row.hasButtons,
-                           row.isOnGround, HudSpeedAccuracyFor(row.speed, row.threshold), row.isHit);
+        HudPanelReading reading;
+        reading.tick = row.tick;
+        reading.speed = row.speed;
+        reading.showsThreshold = row.showsThreshold;
+        reading.maxSpeed = row.maxSpeed;
+        reading.threshold = row.threshold;
+        reading.isScoped = row.isScoped;
+        reading.weaponClassName = row.weaponClass.c_str();
+        reading.buttons = row.buttons;
+        reading.hasButtons = row.hasButtons;
+        reading.isOnGround = row.isOnGround;
+        reading.isHit = row.isHit;
+        HudShowReading(reading, &panelTick, &frame);
         tracker.Update(row.tick, row.speed, row.threshold, frame.showsThreshold, row.isOnGround, row.shots,
                        {frame.showsThreshold, row.threshold}, row.isHit, {}, hasPunch ? &punch : nullptr);
         frame.shots = tracker;
-        if (row.shots > 0 && frame.showsThreshold) {
-            tally.Record(row.steamId, row.tick, row.round, HudShotVerdictFor(row.speed, row.threshold, row.isOnGround),
-                         true);
-        }
-        frame.firstShots = tally.Count(row.steamId, row.tick, row.round, false);
-        frame.tickInterval = 1.f / 64.f;
+        frame.tickInterval = kHudDefaultTickInterval;
         HudPublishPanelFrame(frame);
     }
 
@@ -276,7 +261,7 @@ struct Publisher {
         if (lastTick < 0) {
             return;
         }
-        frame.tickFraction = tickClock.Update(lastTick, isPaused, timescale, now, 1.f / 64.f);
+        frame.tickFraction = tickClock.Update(lastTick, isPaused, timescale, now, kHudDefaultTickInterval);
         HudPublishPanelFrame(frame);
     }
 };
@@ -459,6 +444,7 @@ int main(int argc, char** argv) {
     std::string noPlayerPath;
     bool isInputHidden = false;
     bool isMouseUsable = false;
+    bool isMenuOpen = false;
     float cursorX = -1.f, cursorY = -1.f;
     HudControl activeControl = HudControl::None;
     bool isKeysPlaced = false;
@@ -508,10 +494,6 @@ int main(int argc, char** argv) {
             noPlayerPath = next();
         else if (arg == "--no-input")
             isInputHidden = true;
-        else if (arg == "--keyboard")
-            HudSetKeyboardVisible(next() != "off");
-        else if (arg == "--lanes")
-            HudSetKeyLanesVisible(next() != "off");
         else if (arg == "--graph-seconds")
             HudSetGraphSeconds((float)atof(next().c_str()));
         else if (arg == "--controls")
@@ -540,7 +522,7 @@ int main(int argc, char** argv) {
             sscanf_s(next().c_str(), "%f,%f", &cursorX, &cursorY);
         } else if (arg == "--active") {
             std::string name = next();
-            for (int control = 1; control <= (int)HudControl::MenuShotDetails; control++) {
+            for (int control = 1; control < kHudControlCount; control++) {
                 if (name == HudControlName((HudControl)control)) activeControl = (HudControl)control;
             }
         } else if (arg == "--steps") {
@@ -564,18 +546,8 @@ int main(int argc, char** argv) {
             isVictimView = true;
         else if (arg == "--menu") {
             isMouseUsable = true;
-            HudSetMenuOpen(true);
-        } else if (arg == "--replay-buttons")
-            HudSetReplayButtonsVisible(next() != "off");
-        else if (arg == "--hit-marks")
-            HudSetHitMarksVisible(next() != "off");
-        else if (arg == "--punch-line")
-            HudSetPunchVisible(next() != "off");
-        else if (arg == "--shot-details")
-            HudSetShotDetailsVisible(next() != "off");
-        else if (arg == "--kills-of-player")
-            HudSetKillsOfPlayerOnly(next() == "on");
-        else if (arg == "--bad-shots") {
+            isMenuOpen = true;
+        } else if (arg == "--bad-shots") {
             std::string value = next();
             if (value == "waiting") {
                 badShotState = HudBadShotState::NotReady;
@@ -602,8 +574,17 @@ int main(int argc, char** argv) {
             framesTo = atoi(next().c_str());
             framesDir = next();
         } else {
-            fprintf(stderr, "Unknown argument %s\n", arg.c_str());
-            return 2;
+            // A menu toggle's flag (kHudToggles).
+            int toggle = 0;
+            while (toggle < kHudToggleCount && arg != kHudToggles[toggle].previewFlag) {
+                toggle++;
+            }
+            if (toggle == kHudToggleCount) {
+                fprintf(stderr, "Unknown argument %s\n", arg.c_str());
+                return 2;
+            }
+            std::string value = next();
+            HudSetOn((HudToggle)toggle, kHudToggles[toggle].isOnByDefault ? value != "off" : value == "on");
         }
     }
     if (game.empty() || (csv.empty() && noPlayerPath.empty())) {
@@ -651,6 +632,8 @@ int main(int argc, char** argv) {
         }
         HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
         style.isMouseUsable = isMouseUsable;
+        style.isMenuOpen = isMenuOpen;
+        style.hasCursor = cursorX >= 0.f;
         style.cursorX = cursorX;
         style.cursorY = cursorY;
         style.activeControl = activeControl;
@@ -731,14 +714,14 @@ int main(int argc, char** argv) {
     if (!framesDir.empty()) {
         CreateDirectoryA(framesDir.c_str(), nullptr);
     }
-    // Start shortly before the earliest tick asked for, so the graph has its full history.
     int firstWanted = framesFrom;
     for (const Shot& shot : shots) {
         firstWanted = firstWanted < 0 || shot.tick < firstWanted ? shot.tick : firstWanted;
     }
-    // Rendering starts 256 ticks (two default graph widths) before it, so the slow-motion glide has settled; the rows
-    // before that only fill the history, which keeps up to 640 ticks either way. Fixed rather than tied to the
-    // history length, so a render lands on the same frame as before the history grew (tester changelog v1).
+    // Rendering starts 256 ticks (two default graph widths) before the first tick asked for, so the slow-motion glide
+    // has settled; the rows before that only fill the history, which keeps up to 640 ticks either way. Fixed rather
+    // than tied to the history length, so a render lands on the same frame as before the history grew (tester
+    // changelog v1).
     int warmFrom = firstWanted - 256;
 
     // Fast-forward: no rendering until then.
@@ -787,6 +770,8 @@ int main(int argc, char** argv) {
         // With the same cursor and controls as the render (--controls, --cursor, --active), so their cost counts too.
         HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
         style.isMouseUsable = isMouseUsable;
+        style.isMenuOpen = isMenuOpen;
+        style.hasCursor = cursorX >= 0.f;
         style.cursorX = cursorX;
         style.cursorY = cursorY;
         style.activeControl = activeControl;

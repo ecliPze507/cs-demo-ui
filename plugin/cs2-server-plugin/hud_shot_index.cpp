@@ -3,22 +3,8 @@
 #include <algorithm>
 
 #include "hud_history_store.h"
-#include "hud_velocity.h"
-
-const char* HudMoveKeysName(HudMoveKeys keys) {
-    switch (keys) {
-        case HudMoveKeys::Holding:
-            return "holding";
-        case HudMoveKeys::Gliding:
-            return "gliding";
-        case HudMoveKeys::CounterStrafing:
-            return "counter_strafing";
-        case HudMoveKeys::Other:
-            return "other";
-        default:
-            return "unknown";
-    }
-}
+#include "hud_input_bits.h"
+#include "hud_ticks.h"
 
 HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count) {
     if (count <= 0) {
@@ -29,8 +15,8 @@ HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count) {
             return HudMoveKeys::Unknown;
         }
     }
-    // InputBitMask_t: A and D, W and S. Each pair is one axis of movement.
-    constexpr uint64_t kAxes[2][2] = {{0x200, 0x400}, {0x8, 0x10}};
+    // A and D, W and S: each pair is one axis of movement.
+    constexpr uint64_t kAxes[2][2] = {{kHudInMoveLeft, kHudInMoveRight}, {kHudInForward, kHudInBack}};
     bool isCounter = false;
     bool isHolding = false;
     bool isGliding = false;
@@ -42,7 +28,6 @@ HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count) {
             hasSecond = hasSecond || (keys[i] & axis[1]) != 0;
         }
         uint64_t heldAtShot = keys[count - 1] & (axis[0] | axis[1]);
-        // How long the key held at the shot had been held, unbroken.
         int heldTicks = 0;
         for (int i = count - 1; heldAtShot != 0 && i >= 0 && (keys[i] & heldAtShot) == heldAtShot; i--) {
             heldTicks++;
@@ -63,22 +48,18 @@ HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count) {
                        : HudMoveKeys::Other;
 }
 
+static int RecentSlot(int tick) { return ((tick % kHudMoveKeysWindow) + kHudMoveKeysWindow) % kHudMoveKeysWindow; }
+
 void HudBurstIndexer::FillContext(HudIndexedBurst* burst, int tick) const {
     uint64_t keys[kHudMoveKeysWindow];
     bool known[kHudMoveKeysWindow];
     for (int i = 0; i < kHudMoveKeysWindow; i++) {
         int t = tick - (kHudMoveKeysWindow - 1) + i;
-        const Recent& recent = recent_[((t % kHudMoveKeysWindow) + kHudMoveKeysWindow) % kHudMoveKeysWindow];
+        const Recent& recent = recent_[RecentSlot(t)];
         known[i] = recent.tick == t && recent.hasKeys;
         keys[i] = known[i] ? recent.keys : 0;
     }
     burst->keys = HudMoveKeysFor(keys, known, kHudMoveKeysWindow);
-    auto speedAt = [&](int t) {
-        const Recent& recent = recent_[((t % kHudMoveKeysWindow) + kHudMoveKeysWindow) % kHudMoveKeysWindow];
-        return recent.tick == t ? recent.speed : -1.f;
-    };
-    burst->speedBefore1 = speedAt(tick - 1);
-    burst->speedBefore2 = speedAt(tick - 2);
 }
 
 void HudBurstIndexer::Restart() {
@@ -127,11 +108,10 @@ void HudBurstIndexer::Add(const HudFileRecord& record, int tick, const HudFileSh
 
 void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const HudFileShot* shot) {
     pawn_ = record.pawnIndex;
-    Recent& recent = recent_[((tick % kHudMoveKeysWindow) + kHudMoveKeysWindow) % kHudMoveKeysWindow];
+    Recent& recent = recent_[RecentSlot(tick)];
     recent.tick = tick;
     recent.hasKeys = record.hasButtons;
     recent.keys = record.buttons;
-    recent.speed = HudFileSpeed(record);
 
     // The record a live frame would have made, its shots judged by the tick before's limit (HudShotLimit), and by the
     // game's own record of them when the file has it.
@@ -143,9 +123,7 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
     }
     HudTickRecord made = HudRecordFromFile(record, tick, 0, hasPrevious_ ? &previousLimit_ : nullptr,
                                            hasPrevious_ ? &previousGun_ : nullptr, hasGame ? &game : nullptr);
-    const HudTrackerCall& call = made.calls[0];
-    tracker_.Update(call.tick, call.speed, call.threshold, call.hasThreshold, call.isOnGround, call.shots,
-                    call.shotLimit, call.isHit, call.recovery, call.hasGame ? &call.game : nullptr);
+    tracker_.Apply(made.calls[0]);
     previousLimit_ = made.limit;
     previousGun_ = made.gun;
     previousRecord_ = record;
@@ -156,7 +134,7 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
     if (!summary.hasShot) {
         return;
     }
-    bool isNew = !isLatestOpen_ || bursts_.back().fileTick != summary.tick;
+    bool isNew = !isLatestOpen_ || bursts_.back().tick != summary.tick;
     if (isNew) {
         bursts_.push_back(HudIndexedBurst());
         bursts_.back().itemDef = record.itemDef;
@@ -165,24 +143,7 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
         isLatestOpen_ = true;
     }
     // The latest burst as the shot row has it now: its shot count and timing settle over the next ticks.
-    HudIndexedBurst& burst = bursts_.back();
-    burst.fileTick = summary.tick;
-    burst.verdict = summary.verdict;
-    burst.shots = summary.burstShots;
-    burst.ticksAccurateBefore = summary.ticksAccurateBefore;
-    burst.ticksUntilAccurate = summary.ticksUntilAccurate;
-    burst.isStopFromHit = summary.isStopFromHit;
-    burst.speed = summary.speed;
-    burst.threshold = summary.threshold;
-    burst.isFromRecord = summary.isFromRecord;
-    burst.freshCause = summary.freshCause;
-    burst.freshTicks = summary.freshTicks;
-    burst.isPunched = summary.isPunched;
-    burst.punchDegrees = summary.punchDegrees;
-    burst.hasPunchTimes = summary.hasPunchTimes;
-    burst.punchShotTicks = summary.punchShotTicks;
-    burst.punchCleanTicks = summary.punchCleanTicks;
-    burst.punchGoneTicks = summary.punchGoneTicks;
+    static_cast<HudShotSummary&>(bursts_.back()) = summary;
 }
 
 bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndexedBurst>* out) {
@@ -213,7 +174,6 @@ bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndex
 }
 
 int HudPreviousBadShot(const std::vector<int>& demoTicks, int tick, int landed) {
-    // The last one before the shot landed on; else the last at or before the tick on screen.
     auto end = landed >= 0 ? std::lower_bound(demoTicks.begin(), demoTicks.end(), landed)
                            : std::upper_bound(demoTicks.begin(), demoTicks.end(), tick);
     return end == demoTicks.begin() ? -1 : *(end - 1);
@@ -239,7 +199,8 @@ bool HudKeepsLandedShot(int landedShotTick, int tick, bool isLanding) {
     if (landedShotTick < 0) {
         return false;
     }
-    return isLanding || (tick >= landedShotTick - kHudLandLeadTicks - 64 && tick <= landedShotTick + 192);
+    return isLanding || (tick >= landedShotTick - kHudLandLeadTicks - kHudLandSlackTicks &&
+                         tick <= landedShotTick + kHudKeepLandedAfterTicks);
 }
 
 void HudLandingTracker::Start(int shotTick, int tickOnScreen) {
@@ -279,7 +240,7 @@ HudLandingStep HudLandingTracker::Update(int tick, bool isSeek, bool isSkipping,
         }
         return HudLandingStep::None;
     }
-    if (tick < landing_.seekTick - 64 || tick > landing_.pauseTick + 64) {
+    if (tick < landing_.seekTick - kHudLandSlackTicks || tick > landing_.pauseTick + kHudLandSlackTicks) {
         isActive_ = false;
         return HudLandingStep::Dropped;
     }

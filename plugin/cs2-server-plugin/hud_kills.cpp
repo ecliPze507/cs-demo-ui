@@ -6,13 +6,12 @@
 #include <cstring>
 
 #include "hud_shots.h"
+#include "hud_ticks.h"
 #include "hud_weapon.h"
 
-static float SafeInterval(float tickInterval) {
-    return tickInterval > 0.f && tickInterval < 1.f ? tickInterval : 1.f / 64.f;
+static int Ticks(float seconds, float tickInterval) {
+    return (int)std::lround(seconds / HudTickIntervalOrDefault(tickInterval));
 }
-
-static int Ticks(float seconds, float tickInterval) { return (int)std::lround(seconds / SafeInterval(tickInterval)); }
 
 int HudFightStartTick(const std::vector<int>& shotTicks, int killTick, float tickInterval) {
     auto it = std::upper_bound(shotTicks.begin(), shotTicks.end(), killTick);
@@ -140,7 +139,8 @@ int HudKillPosition(const std::vector<int>& killTicks, int tick, int landed) {
 }
 
 bool HudKeepsLandedKill(const HudLanding& landing, int tick, bool isLanding) {
-    return isLanding || (tick >= landing.seekTick - 64 && tick <= landing.pauseTick + 192);
+    return isLanding ||
+           (tick >= landing.seekTick - kHudLandSlackTicks && tick <= landing.pauseTick + kHudKeepLandedAfterTicks);
 }
 
 void HudFormatRoundClock(const HudFileKill& kill, char* out, size_t size) {
@@ -180,16 +180,12 @@ std::string HudKillNotes(const HudFileKill& kill) {
     return notes;
 }
 
-void HudFormatKillCaption(const HudFileKill& kill, const std::string& killer, const std::string& victim, char* out,
-                          size_t size) {
-    if (size == 0) {
-        return;
-    }
+void HudFormatKillLine(const HudFileKill& kill, char* left, size_t leftSize, char* right, size_t rightSize) {
     char clock[16];
     HudFormatRoundClock(kill, clock, sizeof(clock));
+    snprintf(left, leftSize, "R%d%s%s", kill.round, clock[0] != '\0' ? " " : "", clock);
     std::string notes = HudKillNotes(kill);
-    snprintf(out, size, "R%d%s%s  \xC2\xB7  %s > %s  \xC2\xB7  %s%s%s", kill.round, clock[0] != '\0' ? "  " : "", clock,
-             killer.c_str(), victim.c_str(), HudKillWeaponName(kill).c_str(), notes.empty() ? "" : "  \xC2\xB7  ",
+    snprintf(right, rightSize, "%s%s%s", HudKillWeaponName(kill).c_str(), notes.empty() ? "" : " \xC2\xB7 ",
              notes.c_str());
 }
 
@@ -200,17 +196,17 @@ static void BurstsIn(const std::vector<HudIndexedBurst>& bursts, int from, int t
     *shots = 0;
     *first = nullptr;
     for (const HudIndexedBurst& burst : bursts) {
-        if (burst.fileTick < from) {
+        if (burst.tick < from) {
             continue;
         }
-        if (burst.fileTick > to) {
+        if (burst.tick > to) {
             break;
         }
         if (*first == nullptr) {
             *first = &burst;
         }
         (*count)++;
-        *shots += burst.shots;
+        *shots += burst.burstShots;
     }
 }
 
@@ -232,15 +228,15 @@ std::vector<HudKillReview> HudReviewKills(const HudHistoryFile& file, const std:
             BurstsIn(bursts[(size_t)stop.killer], stop.fightStartTick, stop.killTick, &count, &shots, &first);
             // A fight's first shot can be a burst's later one (a spray that began before the gap): its burst is the
             // one before.
-            if (first == nullptr || first->fileTick > stop.fightStartTick) {
+            if (first == nullptr || first->tick > stop.fightStartTick) {
                 for (const HudIndexedBurst& burst : bursts[(size_t)stop.killer]) {
-                    if (burst.fileTick > stop.fightStartTick) {
+                    if (burst.tick > stop.fightStartTick) {
                         break;
                     }
                     first = &burst;
                 }
-                if (first != nullptr && first->fileTick <= stop.fightStartTick) {
-                    BurstsIn(bursts[(size_t)stop.killer], first->fileTick, stop.killTick, &count, &shots, &first);
+                if (first != nullptr && first->tick <= stop.fightStartTick) {
+                    BurstsIn(bursts[(size_t)stop.killer], first->tick, stop.killTick, &count, &shots, &first);
                 }
             }
         }
@@ -259,7 +255,7 @@ std::vector<HudKillReview> HudReviewKills(const HudHistoryFile& file, const std:
             if (victimFirst != nullptr) {
                 row.hasVictimShot = true;
                 row.victimFirst = *victimFirst;
-                row.didVictimShootFirst = !row.hasKillerShot || victimFirst->fileTick < row.killerFirst.fileTick;
+                row.didVictimShootFirst = !row.hasKillerShot || victimFirst->tick < row.killerFirst.tick;
             }
         }
         rows.push_back(row);
@@ -267,33 +263,23 @@ std::vector<HudKillReview> HudReviewKills(const HudHistoryFile& file, const std:
     return rows;
 }
 
-const char* HudVerdictName(HudShotVerdict verdict) {
-    switch (verdict) {
-        case HudShotVerdict::Accurate:
-            return "accurate";
-        case HudShotVerdict::Moving:
-            return "moving";
-        case HudShotVerdict::InAir:
-            return "in air";
-        case HudShotVerdict::Recovering:
-            return "recovering";
-        case HudShotVerdict::Borderline:
-            return "at limit";
-        default:
-            return "unknown";
+bool HudReviewFile(const HudHistoryFile& file, HudFileReview* review, std::string* error) {
+    *review = HudFileReview();
+    review->bursts.resize((size_t)file.PlayerCount());
+    for (int player = 0; player < file.PlayerCount(); player++) {
+        if (!HudIndexBursts(file, player, &review->bursts[(size_t)player])) {
+            *error = "the history file can't be read";
+            return false;
+        }
     }
-}
-
-void HudFormatBurstTiming(const HudIndexedBurst& burst, float tickInterval, char* out, size_t size) {
-    HudShotSummary summary;
-    summary.hasShot = true;
-    summary.tick = burst.fileTick;
-    summary.verdict = burst.verdict;
-    summary.burstShots = burst.shots;
-    summary.ticksAccurateBefore = burst.ticksAccurateBefore;
-    summary.ticksUntilAccurate = burst.ticksUntilAccurate;
-    summary.isStopFromHit = burst.isStopFromHit;
-    summary.freshCause = burst.freshCause;
-    summary.freshTicks = burst.freshTicks;
-    HudFormatShotTiming(summary, tickInterval, out, size);
+    if (file.HasKillTable()) {
+        std::vector<std::vector<int>> shotTicks;
+        if (!HudPlayerShotTicks(file, &shotTicks)) {
+            *error = "the history file can't be read";
+            return false;
+        }
+        review->killStops = HudKillStops(file, shotTicks);
+        review->hasKills = true;
+    }
+    return true;
 }

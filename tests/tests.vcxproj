@@ -45,7 +45,7 @@
       <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebug</RuntimeLibrary>
       <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreaded</RuntimeLibrary>
       <PreprocessorDefinitions>HUD_MINIMAL=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>deps\doctest;..\plugin\cs2-server-plugin;..\shared;..\launcher\core;..\launcher\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>deps\doctest;..\plugin\cs2-server-plugin;..\plugin\cs2-server-plugin\deps\json\include;..\shared;..\launcher\core;..\launcher\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Brepro /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
@@ -67,6 +67,7 @@
     <ClCompile Include="test_velocity.cpp" />
     <ClCompile Include="test_weapon.cpp" />
     <ClCompile Include="test_panel_model.cpp" />
+    <ClCompile Include="test_speed_history.cpp" />
     <ClCompile Include="test_panel_layout.cpp" />
     <ClCompile Include="test_gameinfo_session.cpp" />
     <ClCompile Include="test_launcher_core.cpp" />
@@ -84,21 +85,28 @@
     <ClCompile Include="test_launcher_status.cpp" />
     <ClCompile Include="test_game_shot.cpp" />
     <ClCompile Include="test_kills.cpp" />
+    <ClCompile Include="test_csv.cpp" />
+    <ClCompile Include="test_settings.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_follow.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_fields.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_shot_index.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_kills.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_kill_sheet.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_speed_history.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_layout.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_settings.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_recovery.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_game_shot.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_fire_bullets.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_live_shot.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_shots.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_tally.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_playback.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_hits.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_history_file.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_history_store.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_csv_rows.cpp" />
     <!-- Plugin units with no SDK dependency. -->
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_velocity.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_weapon.cpp" />
@@ -113,8 +121,10 @@
     <ClCompile Include="..\launcher\core\player.cpp" />
     <ClCompile Include="..\launcher\core\status.cpp" />
     <ClCompile Include="..\launcher\core\summary.cpp" />
+    <ClCompile Include="..\shared\text.cpp" />
     <ClCompile Include="..\shared\kill_sheet.cpp" />
     <ClCompile Include="..\shared\xlsx.cpp" />
+    <ClCompile Include="..\shared\win_files.cpp" />
     <ClCompile Include="..\launcher\src\session.cpp" />
     <ClCompile Include="..\launcher\src\win.cpp" />
   </ItemGroup>

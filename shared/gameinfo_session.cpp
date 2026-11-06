@@ -3,6 +3,8 @@
 #include <cctype>
 #include <vector>
 
+#include "text.h"
+
 namespace {
 
 struct Line {
@@ -35,13 +37,6 @@ std::vector<Line> SplitLines(const std::string& content) {
         start = line.end;
     }
     return lines;
-}
-
-std::string Lower(std::string text) {
-    for (char& c : text) {
-        c = (char)std::tolower((unsigned char)c);
-    }
-    return text;
 }
 
 // The KeyValues tokens of a line, up to a "//" comment. Quotes around a token are dropped.
@@ -114,7 +109,7 @@ bool IsValidSessionId(const std::string& id) {
 }  // namespace
 
 bool InsertSessionLine(const std::string& content, const std::string& sessionId, std::string* result,
-                       std::string* insertedLine, std::string* error) {
+                       std::string* error) {
     if (!IsValidSessionId(sessionId)) {
         *error = "invalid session id";
         return false;
@@ -156,7 +151,6 @@ bool InsertSessionLine(const std::string& content, const std::string& sessionId,
     std::string indent = target->text.substr(0, indentLength == std::string::npos ? 0 : indentLength);
     std::string line = indent + "Game\tcsgo/" + kSessionFolder + "\t" + kSessionMarker + " " + sessionId;
 
-    *insertedLine = line;
     *result = content.substr(0, target->start) + line + ending + content.substr(target->start);
     return true;
 }

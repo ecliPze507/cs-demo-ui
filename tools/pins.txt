@@ -1,0 +1,8 @@
+# Pinned versions, one home each, read by tools/common.psm1 (Get-Pin) and tools/pins.py. Each at least 3 days old
+# when adopted (UPSTREAM.md, "Release age"). clang-format's pin is tools/requirements-format.txt, which pip reads.
+
+# The Go toolchain every Go build and check runs on (GOTOOLCHAIN); hud-history.exe must be built with it.
+go_toolchain = go1.27.3
+
+# The CS Demo Manager commit plugin/ was last synced from (UPSTREAM.md), named in THIRD-PARTY-NOTICES.md.
+upstream_commit = 01f655f20141d366e07a5869f84554df3a61c64a

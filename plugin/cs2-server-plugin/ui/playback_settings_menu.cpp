@@ -30,19 +30,6 @@ void DrawSettingsMenu(const PlaybackPanelState& state, PlaybackPanelActions& act
         if (ImGui::Checkbox("Pressed keys", &isButtonsOverlayVisible)) {
             AddAction(actions, MakeAction(PLAYBACK_ACTION_TOGGLE_BUTTONS_OVERLAY));
         }
-#ifdef HUD_MINIMAL
-        ImGui::Indent();
-        ImGui::BeginDisabled(!state.isButtonsOverlayVisible);
-        bool isHudKeyboardVisible = state.isHudKeyboardVisible;
-        if (ImGui::Checkbox("Keyboard", &isHudKeyboardVisible)) {
-            AddAction(actions, MakeAction(PLAYBACK_ACTION_TOGGLE_HUD_KEYBOARD));
-        }
-        ImGui::EndDisabled();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-            SetPanelTooltip(state, "Show the keys held right now as a keyboard under the key lanes");
-        }
-        ImGui::Unindent();
-#endif
         bool isMatchTimelineVisible = state.isMatchTimelineVisible;
         if (ImGui::Checkbox("Match timeline", &isMatchTimelineVisible)) {
             AddAction(actions, MakeAction(PLAYBACK_ACTION_TOGGLE_MATCH_TIMELINE));

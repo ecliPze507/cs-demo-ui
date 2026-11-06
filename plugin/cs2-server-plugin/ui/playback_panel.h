@@ -13,8 +13,6 @@ struct PlaybackPanelState {
     float speed;
     bool isXrayEnabled;
     bool isButtonsOverlayVisible;
-    // cs-demo-ui: the HUD panel's keyboard row (hud_keyboard).
-    bool isHudKeyboardVisible;
     bool isVoiceIndicatorVisible;
     bool isMatchTimelineVisible;
     bool isRoundTimelineVisible;

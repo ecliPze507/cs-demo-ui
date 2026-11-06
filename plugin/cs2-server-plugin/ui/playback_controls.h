@@ -233,8 +233,6 @@ enum PlaybackActionType {
     PLAYBACK_ACTION_SET_AUTO_HIDE_DELAY,
     PLAYBACK_ACTION_SET_SCALE,
     PLAYBACK_ACTION_SET_SKIP_SECONDS,
-    // cs-demo-ui: last, so the values above stay as upstream numbers them.
-    PLAYBACK_ACTION_TOGGLE_HUD_KEYBOARD,
 };
 
 // On Linux the action goes from the Vulkan layer to the plugin, two libraries built separately, so it keeps a plain C

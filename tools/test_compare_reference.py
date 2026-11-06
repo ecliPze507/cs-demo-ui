@@ -146,6 +146,10 @@ def run(reference, game, shots=None, limits=None, hurts=None):
 
 
 class CompareReferenceTest(unittest.TestCase):
+    def game_rows(self):
+        with open(self.game, newline="", encoding="utf-8") as f:
+            return list(csv.reader(f))
+
     def setUp(self):
         self.folder = Path(tempfile.mkdtemp())
         self.reference = self.folder / "ref.csv"
@@ -182,7 +186,7 @@ class CompareReferenceTest(unittest.TestCase):
     def test_one_tick_of_jitter_is_tolerated(self):
         # Every row one tick late: values match the neighbouring tick, the strict figure drops.
         write_game(self.game, offset=-2)
-        rows = list(csv.reader(open(self.game, newline="", encoding="utf-8")))
+        rows = self.game_rows()
         for row in rows[1::7]:
             row[0] = str(int(row[0]) + 1) if row[0].isdigit() else row[0]
         rows = [rows[0]] + sorted(rows[1:], key=lambda r: int(r[0]))
@@ -195,7 +199,7 @@ class CompareReferenceTest(unittest.TestCase):
         """A log as at 4x: some rows' demo tick runs 1 or 2 ticks off the state they show, their keys_tick doesn't
         (keys_tick = server tick + 5000)."""
         write_game(self.game, offset=-2)
-        rows = list(csv.reader(open(self.game, newline="", encoding="utf-8")))
+        rows = self.game_rows()
         header = rows[0] + ["keys_tick", "shot_ticks"]
         shots_column = header.index("shots")
         out = []
@@ -256,7 +260,7 @@ class CompareReferenceTest(unittest.TestCase):
     def test_a_log_without_movement_is_no_data(self):
         # A paused match: nobody moves, so every offset matches and none can be trusted.
         write_game(self.game, offset=-2)
-        rows = list(csv.reader(open(self.game, newline="", encoding="utf-8")))
+        rows = self.game_rows()
         for row in rows[1:]:
             row[6] = "0.000"
         with open(self.game, "w", newline="", encoding="utf-8") as handle:
@@ -268,7 +272,7 @@ class CompareReferenceTest(unittest.TestCase):
 
     def test_without_key_data_key_timing_is_no_data(self):
         write_game(self.game, offset=-2)
-        rows = list(csv.reader(open(self.game, newline="", encoding="utf-8")))
+        rows = self.game_rows()
         for row in rows[1:]:
             row[14] = "0"
         with open(self.game, "w", newline="", encoding="utf-8") as handle:
@@ -281,7 +285,7 @@ class CompareReferenceTest(unittest.TestCase):
     def test_a_weapon_switch_is_ignored_near_the_switch(self):
         # The game switches 2 ticks early (shown before the reference has it): ignored within 2 ticks of the switch.
         write_game(self.game, offset=-2)
-        rows = list(csv.reader(open(self.game, newline="", encoding="utf-8")))
+        rows = self.game_rows()
         for row in rows[1:]:
             if int(row[0]) - 2 in (1298, 1299):
                 row[8] = "9"
@@ -317,7 +321,7 @@ class CompareReferenceTest(unittest.TestCase):
     def test_shots_are_checked_on_a_log_that_skips_ticks(self):
         # The game logs one row per frame: at ~35 fps, every other tick. A skipped tick's shots go into the next row.
         write_game(self.game, offset=-2)
-        rows = list(csv.reader(open(self.game, newline="", encoding="utf-8")))
+        rows = self.game_rows()
         header, kept, carried = rows[0], [], (0, "")
         shots_column, verdict_column = header.index("shots"), header.index("shot_verdict")
         for row in rows[1:]:
@@ -842,14 +846,6 @@ class TallyAndRoundTest(unittest.TestCase):
         self.assertEqual(tallies["first shots"].ok, 0)
 
 
-FB_COLUMNS = ["item_def", "fb_mode", "inaccuracy", "spread", "recoil_index", "has_extra", "inaccuracy_move",
-              "inaccuracy_air", "aim_punch_pitch", "aim_punch_yaw", "penalty_before", "penalty_after",
-              "on_ground_before", "on_ground_after", "ducking_before", "ducking_after", "scoped_before",
-              "weapon_mode_before", "recoil_index_before", "scoped_after", "weapon_mode_after",
-              "punch_before_pitch", "punch_before_yaw",
-              "punch_before_roll", "punch_base_tick_before", "punch_after_pitch", "punch_after_yaw",
-              "punch_after_roll", "punch_base_tick_after", "predictable_base_tick_after", "predictable_interp_after",
-              "died", "pawn", "deaths"]
 AK = 7
 AK_BASE = compare_reference.float32(0.00641)  # m_flInaccuracyStand
 AK_FIRE = compare_reference.float32(0.0078)   # m_flInaccuracyFire
@@ -901,7 +897,7 @@ class GameRulesTest(unittest.TestCase):
 
     def term(self, shot, item_def=AK):
         weapon = self.weapons[item_def]
-        k = compare_reference.mode_index(weapon, item_def, shot.weapon_mode_before, shot.scoped_before)
+        k = compare_reference.record_mode_index(item_def, shot.fb_mode)
         return compare_reference.movement_term(shot, weapon, k)
 
     def test_rule_v_with_extra(self):
@@ -948,6 +944,9 @@ class GameRulesTest(unittest.TestCase):
         # Crouched on the shot's tick: the crouched base and time.
         crouched = fb(100, extra=False, penalty=p1, ducking_after=1, inaccuracy=repr(compare_reference.float32(used)))
         self.assertEqual(self.term(crouched)[0], "moving")
+        # A gun with no recovery time (the Zeus): the penalty stays, as in the HUD and the report.
+        zeus = fb(100, item_def=31, extra=False, penalty=p1, inaccuracy=repr(compare_reference.float32(0.019)))
+        self.assertEqual(self.term(zeus, item_def=31), ("accurate", p1))
 
     def test_rule_v_one_more_tick_goes_by_the_tick_befores_recoil_index(self):
         # MM_1 tick 81156, a Glock with Extra's term 0: the record's index (2.88) has decayed past 3, the tick before's
@@ -1047,6 +1046,37 @@ class GameRulesTest(unittest.TestCase):
         rules = self.rules_for([fb(1060, penalty=AK_BASE + line)], airborne=range(1040, 1050))
         self.assertEqual(rules.at(STEAMID, 1060).verdicts, {"accurate", "recovering"})
 
+    def test_rule_f_nothing_held_and_the_life_before(self):
+        # Nothing held before the AK-47 (no weapon_def): no draw, as in the HUD; a landing then still counts. A knife
+        # (not in the table) before it: a draw.
+        nothing = {t: "" for t in range(0, 1050)}
+        rules = self.rules_for([fb(1060, penalty=0.03)], weapons=nothing)
+        self.assertEqual(rules.at(STEAMID, 1060).fresh, {("accurate", None, None)})
+        rules = self.rules_for([fb(1060, penalty=0.03)], weapons=nothing, airborne=range(1040, 1050))
+        self.assertEqual(rules.at(STEAMID, 1060).fresh, {("recovering", "landing", 10)})
+        rules = self.rules_for([fb(1060, penalty=0.03)], weapons={t: "42" for t in range(0, 1050)})
+        self.assertEqual(rules.at(STEAMID, 1060).fresh, {("recovering", "drew", 10)})
+        # Dead on 1030-1040, back on 1041 with the AK: a dead row has no state (in the air or holding a Glock, it
+        # isn't a landing or a draw), and a landing in the life before (1020) is none either, as the HUD's clock
+        # restarts at the respawn. One on the life's second tick counts.
+        for airborne, dead_weapon, expected in [(range(1010, 1020), "", {("accurate", None, None)}),
+                                                (range(1030, 1041), "4", {("accurate", None, None)}),
+                                                (range(1041, 1042), "", {("recovering", "landing", 18)})]:
+            reference = standing_reference(range(0, 2000), airborne=airborne)
+            for t in range(1030, 1041):
+                reference.rows[(STEAMID, t)].alive = False
+                reference.rows[(STEAMID, t)].weapon_def = dead_weapon
+            rules = compare_reference.GameRules(reference, {STEAMID: [fb(1060, penalty=0.03)]}, self.LIMITS,
+                                                self.weapons)
+            self.assertEqual(rules.at(STEAMID, 1060).fresh, expected, airborne)
+        # More than 32 ticks without a row starts a life too; 32 don't (a landing on 1015, rows again from 1048).
+        for gap, expected in [(range(1016, 1048), {("accurate", None, None)}),
+                              (range(1016, 1047), {("recovering", "landing", 45)})]:
+            reference = standing_reference([t for t in range(0, 2000) if t not in gap], airborne=range(1010, 1015))
+            rules = compare_reference.GameRules(reference, {STEAMID: [fb(1060, penalty=0.03)]}, self.LIMITS,
+                                                self.weapons)
+            self.assertEqual(rules.at(STEAMID, 1060).fresh, expected, gap)
+
     def test_rule_f_tie_order_and_the_shots_own_tick(self):
         # Drawn and landed on the same tick: the cause is the draw.
         rules = self.rules_for([fb(1060, penalty=0.03)], airborne=range(1040, 1050),
@@ -1084,6 +1114,27 @@ class GameRulesTest(unittest.TestCase):
         self.assertEqual(rules.at(STEAMID, 1060).fresh, {("accurate", None, None)})
         self.assertEqual(compare_reference.record_mode_index(2, 1), 0)  # the Berettas' hand
         self.assertEqual(compare_reference.record_mode_index(4, 1), 1)
+
+    def test_the_speed_rule_takes_the_records_limit(self):
+        # MM_1 73345's case: an AWP scoped in on the shot's tick (the tick before reads mode 0, the record mode 1), on a
+        # landing tick without Extra, so the speed rule judges it, by the measured limit of the record's mode. At 37 u/s
+        # it's under a measured scoped limit of 40 (the HUD's table says 34) and the unscoped one (68); at 45, over the
+        # scoped one. A mode that wasn't measured takes the tick before's.
+        from types import SimpleNamespace
+        floor = self.weapons[9]["inaccuracy_stand"][1]
+        measured = {("9", "0", False): 68.0, ("9", "1", True): 40.0}
+        for speed, limits, mode, verdicts in ((37.0, measured, 1, {"accurate"}), (45.0, measured, 1, {"moving"}),
+                                              (45.0, measured, 0, {"accurate"}),
+                                              (45.0, {("9", "0", False): 68.0}, 1, {"accurate"})):
+            reference = compare_reference.Reference({
+                (STEAMID, t): SimpleNamespace(alive=True, speed=speed, weapon_def="9", weapon_mode="0", scoped=False,
+                                              airborne=False, buttons=0, modifier=1.0, ducking=False, freezetime=False)
+                for t in range(0, 200)})
+            shot = fb(100, item_def=9, extra=False, on_ground_before=0, penalty=floor, fb_mode=mode)
+            rules = compare_reference.GameRules(reference, {STEAMID: [shot]}, limits, self.weapons)
+            judged = rules.at(STEAMID, 100)
+            self.assertFalse(judged.exact)
+            self.assertEqual(judged.verdicts, verdicts, (speed, limits, mode))
 
     def test_rule_f_measures_from_the_standing_floor(self):
         # Crouched, at or under the standing floor (above the crouched one): no fresh penalty, whatever happened.
@@ -1124,14 +1175,16 @@ class GameRulesTest(unittest.TestCase):
         # in between resets it, as the HUD's burst clock does: then a tenth of one shot's fire penalty, and events in
         # the 256 ticks before.
         excess = 0.009
-        for before, expected in [
-                (fb(1000, penalty=AK_BASE + 0.1), {("accurate", None, None)}),
-                (fb(1000, penalty=AK_BASE + 0.1, died=1), {("recovering", "landing", 5)}),
-                (fb(1000, penalty=AK_BASE + 0.1, deaths=3), {("recovering", "landing", 5)}),
-                (fb(1000, penalty=AK_BASE + 0.1, pawn=101), {("recovering", "landing", 5)})]:
-            rules = self.rules_for([before, fb(1055, penalty=AK_BASE + excess)], airborne=range(1040, 1050))
-            self.assertEqual(rules.at(STEAMID, 1055).fresh, expected, before.__class__)
-        # References without the death count: a tick the player was dead on.
+        for before, deaths, expected in [
+                (fb(1000, penalty=AK_BASE + 0.1), 0, {("accurate", None, None)}),
+                (fb(1000, penalty=AK_BASE + 0.1, died=1), 0, {("recovering", "landing", 5)}),
+                (fb(1000, penalty=AK_BASE + 0.1, deaths=2), 3, {("recovering", "landing", 5)}),
+                (fb(1000, penalty=AK_BASE + 0.1, deaths=3), 0, {("accurate", None, None)}),  # a reset, no death
+                (fb(1000, penalty=AK_BASE + 0.1, pawn=101), 0, {("recovering", "landing", 5)})]:
+            shots = [before, fb(1055, penalty=AK_BASE + excess, deaths=deaths)]
+            rules = self.rules_for(shots, airborne=range(1040, 1050))
+            self.assertEqual(rules.at(STEAMID, 1055).fresh, expected, (before.deaths, deaths))
+        # A tick the player was dead on, with or without the death count (it can reset early in a match).
         old = [fb(1000, penalty=AK_BASE + 0.1, deaths=""), fb(1055, penalty=AK_BASE + excess, deaths="")]
         reference = standing_reference(range(0, 2000), airborne=range(1040, 1050))
         rules = compare_reference.GameRules(reference, {STEAMID: old}, self.LIMITS, self.weapons)
@@ -1139,6 +1192,33 @@ class GameRulesTest(unittest.TestCase):
         reference.rows[(STEAMID, 1020)].alive = False
         rules = compare_reference.GameRules(reference, {STEAMID: old}, self.LIMITS, self.weapons)
         self.assertEqual(rules.at(STEAMID, 1055).fresh, {("recovering", "landing", 5)})
+        counted = [fb(1000, penalty=AK_BASE + 0.1, deaths=0), fb(1055, penalty=AK_BASE + excess, deaths=0)]
+        rules = compare_reference.GameRules(reference, {STEAMID: counted}, self.LIMITS, self.weapons)
+        self.assertEqual(rules.at(STEAMID, 1055).fresh, {("recovering", "landing", 5)})
+        # As the HUD's: rows more than 32 ticks apart are another life, even with no death between; up to 32 aren't.
+        # Ticks outside the rows loaded aren't a gap.
+        shots = [fb(1000, penalty=AK_BASE + 0.1), fb(1055, penalty=AK_BASE + excess)]
+        for ticks, expected in [
+                ([t for t in range(0, 2000) if not 1005 <= t < 1037], {("recovering", "landing", 5)}),
+                ([t for t in range(0, 2000) if not 1005 <= t < 1036], {("accurate", None, None)}),
+                (range(1030, 2000), {("accurate", None, None)})]:
+            reference = standing_reference(ticks, airborne=range(1040, 1050))
+            rules = compare_reference.GameRules(reference, {STEAMID: shots}, self.LIMITS, self.weapons)
+            self.assertEqual(rules.at(STEAMID, 1055).fresh, expected, (ticks[0], len(ticks)))
+        # The gap counts from the last row at or before the earlier shot (here on a tick without a row) ...
+        shots = [fb(1010, penalty=AK_BASE + 0.1), fb(1055, penalty=AK_BASE + excess)]
+        for gap, expected in [(range(1001, 1033), {("recovering", "landing", 5)}),
+                              (range(1001, 1032), {("accurate", None, None)})]:
+            reference = standing_reference([t for t in range(0, 2000) if t not in gap], airborne=range(1040, 1050))
+            rules = compare_reference.GameRules(reference, {STEAMID: shots}, self.LIMITS, self.weapons)
+            self.assertEqual(rules.at(STEAMID, 1055).fresh, expected, gap)
+        # ... to the later one. A shot more than 32 ticks after its last row starts a life: no event before it counts.
+        shots = [fb(1000, penalty=AK_BASE + 0.1), fb(1055, penalty=AK_BASE + excess)]
+        for gap, expected in [(range(1023, 1056), {("accurate", None, None)}),
+                              (range(1024, 1056), {("accurate", None, None)})]:
+            reference = standing_reference([t for t in range(0, 2000) if t not in gap], airborne=range(1010, 1015))
+            rules = compare_reference.GameRules(reference, {STEAMID: shots}, self.LIMITS, self.weapons)
+            self.assertEqual(rules.at(STEAMID, 1055).fresh, expected, gap)
 
     def test_a_dead_shooter_has_the_tick_befores_ground_and_stance(self):
         # The dead pawn's flags are cleared on the tick it died: no ground, no stance.
@@ -1184,9 +1264,13 @@ class GameRulesTest(unittest.TestCase):
         with_roll = offset((-36.0, 0.0, 27.0), 100.0, 110.0)
         without = offset((-36.0, 0.0, 0.0), 100.0, 110.0)
         self.assertGreater(with_roll, without)
-        # Under 1/32 degree it reads 0; long after the hit, nothing is left.
+        # Under 1/32 degree it reads 0; long after the hit, nothing is left. Past every punch's end it reads 0, as for a
+        # step that isn't a number (the HUD and the report too).
         self.assertEqual(offset((-0.03, 0.0, 0.0), 100.0, 100.0), 0.0)
         self.assertEqual(offset((-3.564, 0.0, 0.0), 100.0, 200.0), 0.0)
+        punch_at = compare_reference.punch_at
+        self.assertEqual(punch_at((-36.0, 0.0, 27.0), compare_reference.PUNCH_MAX_STEPS + 1), [0.0, 0.0, 0.0])
+        self.assertEqual(punch_at((-36.0, 0.0, 27.0), float("nan")), [0.0, 0.0, 0.0])
 
     def test_rule_p_takes_the_smaller_of_the_two_punch_states(self):
         # Hit 3 ticks before the shot (tick before's state) and again in the shot's own tick, base after the attack
@@ -1239,9 +1323,6 @@ class GameRulesTest(unittest.TestCase):
 class GameRuleChecksTest(unittest.TestCase):
     """The checks of a log that judges shots by the game's record (shot_source, shot_cause, ...), end to end."""
 
-    HEADER = ["demo_tick", "paused", "timescale", "skipping", "steamid", "alive", "speed", "speed_source",
-              "weapon_def", "is_scoped", "threshold", "shows_threshold", "above_threshold", "buttons",
-              "buttons_valid", "on_ground", "shots", "shot_verdict"]
     NEW = ["shot_cause", "shot_cause_ms", "shot_punch_deg", "shot_punched", "shot_source"]
     # Standing still with an AK-47 from 900 to 1500, jumping 1200-1209. Shots: 1100 (accurate), 1215 (a landing 5
     # ticks before: RECOVERING), 1300 (accurate, a hit punch 2 ticks before), 1400 (accurate).
@@ -1260,7 +1341,7 @@ class GameRuleChecksTest(unittest.TestCase):
                             int(1200 <= t < 1210)])
         self.punch = compare_reference.hit_punch_offset((-4.0, 0.0, 0.0), 1298.0, 1300.25)
         with open(self.shots, "w", newline="", encoding="utf-8") as handle:
-            w = csv.DictWriter(handle, ["tick", "steamid", "source", "weapon", "dry"] + FB_COLUMNS)
+            w = csv.DictWriter(handle, list(fb_row(0)))
             w.writeheader()
             for t in self.SHOTS:
                 w.writerow({"tick": t, "steamid": STEAMID, "source": "game_event", "weapon": "weapon_ak47", "dry": 0})
@@ -1273,7 +1354,7 @@ class GameRuleChecksTest(unittest.TestCase):
         shots = self.SHOTS if shots is None else shots
         with open(self.game, "w", newline="", encoding="utf-8") as handle:
             w = csv.writer(handle)
-            w.writerow(self.HEADER + (self.NEW if new_columns else []))
+            w.writerow(GAME_HEADER + (self.NEW if new_columns else []))
             for t in range(1000, 1480):
                 verdict, cause, ms = shots.get(t, ("", "", ""))
                 punch = (f"{self.punch:.2f}", "1") if t == 1300 else ("0.00", "0")
@@ -1323,6 +1404,15 @@ class GameRuleChecksTest(unittest.TestCase):
         self.write_game({**self.SHOTS, 1215: ("recovering", "landing", "110")})
         self.assertIn("FAIL", self.line(self.run_compare()[1], "shot cause"))
 
+    def test_a_row_cut_off_is_left_out_and_said(self):
+        self.write_game()
+        code, whole = self.run_compare()
+        with open(self.game, "a", encoding="utf-8") as handle:
+            handle.write(f"1480,0,1.000,0,{STEAMID}")
+        code, output = self.run_compare()
+        self.assertIn("1 row of the logs not read", output)
+        self.assertEqual([line for line in output.splitlines() if "not read" not in line], whole.splitlines())
+
     def test_an_old_log_keeps_the_speed_rule_and_skips_the_new_checks(self):
         # Before the record, the HUD called the landing shot accurate by its speed: right for that log.
         self.write_game({t: ("accurate", "", "") for t in self.SHOTS}, new_columns=False)
@@ -1338,25 +1428,24 @@ class GameRuleChecksTest(unittest.TestCase):
             reference, compare_reference.load_fire_bullets(self.shots, {STEAMID}), {("7", "0", False): THRESHOLD})
 
     def test_the_tally_reads_its_source_and_cause(self):
-        for source_column in ("verdict_source", "source"):  # the HUD's name, or a second "source"
-            path = self.folder / "tally.csv"
-            with open(path, "w", newline="", encoding="utf-8") as handle:
-                w = csv.writer(handle)
-                w.writerow(["demo_tick", "steamid", "round", "shots", "speed", "threshold", "on_ground", "verdict",
-                            "source", "record", "last_shot_time", "sim_time", "tick_read", source_column, "cause"])
-                w.writerow([1215, STEAMID, 1, 1, "1.000", "73.1", 1, "recovering", "watched", "added", "", "", 1,
-                            "fb", "landing"])
-            rows = compare_reference.load_tally_shots(path)
-            self.assertEqual((rows[0]["source"], rows[0]["shot_source"], rows[0]["cause"]),
-                             ("watched", "fb", "landing"))
-            reference, rules = self.rules()
-            tallies = {name: compare_reference.Tally() for name in compare_reference.CHECKS}
-            mismatches, unmeasured = defaultdict(list), {"shots": 0}
-            compare_reference.compare_tally_shots(rows, [(1000, 1480)], reference, {STEAMID: [1215]}, 0,
-                                                  {("7", "0", False): THRESHOLD}, tallies, mismatches, unmeasured,
-                                                  rules)
-            for name in ("tally verdict", "tally source", "tally cause"):
-                self.assertEqual((tallies[name].total, tallies[name].ok), (1, 1), (name, mismatches))
+        path = self.folder / "tally.csv"
+        with open(path, "w", newline="", encoding="utf-8") as handle:
+            w = csv.writer(handle)
+            w.writerow(["demo_tick", "steamid", "round", "shots", "speed", "threshold", "on_ground", "verdict",
+                        "source", "record", "last_shot_time", "sim_time", "tick_read", "verdict_source", "cause"])
+            w.writerow([1215, STEAMID, 1, 1, "1.000", "73.1", 1, "recovering", "watched", "added", "", "", 1,
+                        "fb", "landing"])
+            handle.write("1300," + STEAMID + ",1,1")  # cut off when the game closed
+        rows, left_out = compare_reference.load_tally_shots(path)
+        self.assertEqual(left_out, 1)
+        self.assertEqual((rows[0]["source"], rows[0]["shot_source"], rows[0]["cause"]), ("watched", "fb", "landing"))
+        reference, rules = self.rules()
+        tallies = {name: compare_reference.Tally() for name in compare_reference.CHECKS}
+        mismatches, unmeasured = defaultdict(list), {"shots": 0}
+        compare_reference.compare_tally_shots(rows, [(1000, 1480)], reference, {STEAMID: [1215]}, 0,
+                                              {("7", "0", False): THRESHOLD}, tallies, mismatches, unmeasured, rules)
+        for name in ("tally verdict", "tally source", "tally cause"):
+            self.assertEqual((tallies[name].total, tallies[name].ok), (1, 1), (name, mismatches))
 
     def test_a_recovering_shot_row_names_rule_fs_cause(self):
         reference, rules = self.rules()
@@ -1378,6 +1467,18 @@ class GameRuleChecksTest(unittest.TestCase):
         self.assertEqual(timing("landed 94 ms before", 6), [(1, 1), (1, 1)])  # a tick off
         self.assertEqual(timing("drew 78 ms before", 5), [(1, 1), (1, 0)])    # the wrong cause
         self.assertEqual(timing("landed 94 ms before", 5), [(1, 0), (1, 1)])  # text and ticks disagree
+        self.assertEqual(timing("", -1), [(0, 0), (0, 0)])  # no cause the HUD could tell (finding 51): not checked
+
+    def test_a_cause_the_hud_couldnt_tell_isnt_checked(self):
+        # Finding 51: with the mode unreadable the HUD names no cause ("unknown"); the verdict is still checked.
+        reference, rules = self.rules()
+        judged = rules.at(STEAMID, 1215)
+        self.assertTrue(any(f[0] == "recovering" for f in judged.fresh))
+        for text, counted in (("unknown", 0), ("landing", 1)):
+            tallies = {name: compare_reference.Tally() for name in compare_reference.CHECKS}
+            compare_reference.check_cause("tally cause", "label", "recovering", text, "", judged, rules.interval,
+                                          tallies, defaultdict(list))
+            self.assertEqual(tallies["tally cause"].total, counted, text)
 
 
 if __name__ == "__main__":

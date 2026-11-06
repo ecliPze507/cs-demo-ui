@@ -1,16 +1,11 @@
 #include "hud_gameinfo.h"
 
-#include <cstdio>
 #include <fstream>
 #include <sstream>
 
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <Windows.h>
-#endif
-
 #include "gameinfo_session.h"
 #include "log.h"
+#include "win_files.h"
 
 void HudRemoveSessionLine(const std::string& gameDirectory) {
     std::string path = gameDirectory + "/csgo/gameinfo.gi";
@@ -33,26 +28,9 @@ void HudRemoveSessionLine(const std::string& gameDirectory) {
         return;
     }
 
-    // Write a temp file, then rename it over gameinfo.gi in one step.
-    std::string tempPath = path + kGameinfoTempSuffix;
-    {
-        std::ofstream file(tempPath, std::ios::binary | std::ios::trunc);
-        file.write(cleaned.data(), (std::streamsize)cleaned.size());
-        file.flush();
-        if (!file) {
-            Log("gameinfo.gi: can't write %s", tempPath.c_str());
-            remove(tempPath.c_str());
-            return;
-        }
-    }
-#ifdef _WIN32
-    bool isRenamed = MoveFileExA(tempPath.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH);
-#else
-    bool isRenamed = rename(tempPath.c_str(), path.c_str()) == 0;
-#endif
-    if (!isRenamed) {
-        Log("gameinfo.gi: can't replace it");
-        remove(tempPath.c_str());
+    std::string error;
+    if (!WriteFileAtomic(WidenCLibraryPath(path), WidenCLibraryPath(path + kGameinfoTempSuffix), cleaned, &error)) {
+        Log("gameinfo.gi: %s", error.c_str());
         return;
     }
     Log("Removed %d cs-demo-ui line(s) from gameinfo.gi", removed);

@@ -3,18 +3,8 @@
 #include <algorithm>
 #include <cmath>
 
-#include "hud_panel_model.h"
-
-// InputBitMask_t values, as in ui/buttons_panel.cpp.
-constexpr uint64_t kButtonAttack = 0x1;
-constexpr uint64_t kButtonJump = 0x2;
-constexpr uint64_t kButtonDuck = 0x4;
-constexpr uint64_t kButtonForward = 0x8;
-constexpr uint64_t kButtonBack = 0x10;
-constexpr uint64_t kButtonMoveLeft = 0x200;
-constexpr uint64_t kButtonMoveRight = 0x400;
-constexpr uint64_t kButtonAttack2 = 0x800;
-constexpr uint64_t kButtonSpeed = 0x10000;
+#include "hud_speed_history.h"
+#include "hud_ticks.h"
 
 // The original panel: 360 wide, the lane labels left of the plot, 128 ticks at 64 ticks a second across 298 units.
 // A longer window adds width at that same rate, so a second takes the same room at any length.
@@ -23,7 +13,6 @@ constexpr float kLeftGutter = 56.f;
 constexpr float kRightMargin = 6.f;
 constexpr float kBasePlotWidth = kBaseWidth - kLeftGutter - kRightMargin;
 constexpr float kUnitsPerSecond = kBasePlotWidth / (127.f / 64.f);
-constexpr float kDefaultTickInterval = 1.f / 64.f;
 
 constexpr float kGraphTop = 106.f;
 constexpr float kGraphBottom = 166.f;
@@ -62,18 +51,6 @@ constexpr float kViewWidth = 42.f;
 constexpr float kViewHeight = 16.f;
 constexpr float kViewGap = 4.f;
 
-const HudMenuRow kHudMenu[kHudMenuRows] = {
-    {HudControl::MenuStepKills, "STEP THROUGH"},
-    {HudControl::MenuKillsOfPlayer, "Only this player's kills"},
-    {HudControl::MenuKillSheet, "Write kill sheet"},
-    {HudControl::MenuReplayButtons, "Replay 2 s buttons"},
-    {HudControl::MenuKeyLanes, "Key lanes"},
-    {HudControl::MenuKeysPanel, "Keys panel"},
-    {HudControl::MenuHitMarks, "Hit marks"},
-    {HudControl::MenuPunch, "Punch line and strip"},
-    {HudControl::MenuShotDetails, "Shot details line"},
-};
-
 // The keys panel: caps about the size of CS2's key prompts, letters square-ish and the action keys half as wide again,
 // like the keys under the hand. The padding leaves room for the caps' shadow and the hover outline.
 constexpr float kKeyHeight = 26.f;
@@ -85,24 +62,13 @@ constexpr float kMouseGap = 10.f;
 constexpr float kKeyRadius = 4.f;
 constexpr float kKeysPadding = 6.f;
 
-static float SafeInterval(float tickInterval) {
-    return tickInterval > 0.f && tickInterval < 1.f ? tickInterval : kDefaultTickInterval;
-}
-
 static float Clamp(float value, float low, float high) {
     // A panel bigger than the display keeps its top left on it.
     return value > high ? (high > low ? high : low) : (value < low ? low : value);
 }
 
-float HudClampGraphSeconds(float seconds) {
-    if (!(seconds >= kHudGraphMinSeconds)) {  // NaN too
-        return kHudGraphMinSeconds;
-    }
-    return seconds > kHudGraphMaxSeconds ? kHudGraphMaxSeconds : seconds;
-}
-
 int HudGraphWindowTicks(float seconds, float tickInterval) {
-    long ticks = std::lround(HudClampGraphSeconds(seconds) / SafeInterval(tickInterval));
+    long ticks = std::lround(HudClampGraphSeconds(seconds) / HudTickIntervalOrDefault(tickInterval));
     if (ticks < 2) {
         return 2;
     }
@@ -111,12 +77,12 @@ int HudGraphWindowTicks(float seconds, float tickInterval) {
 
 float HudGraphSecondsForWidth(float width, float tickInterval) {
     float plotWidth = width - kLeftGutter - kRightMargin;
-    return HudClampGraphSeconds(plotWidth / kUnitsPerSecond + SafeInterval(tickInterval));
+    return HudClampGraphSeconds(plotWidth / kUnitsPerSecond + HudTickIntervalOrDefault(tickInterval));
 }
 
 HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options) {
     HudPanelGeometry g;
-    float interval = SafeInterval(options.tickInterval);
+    float interval = HudTickIntervalOrDefault(options.tickInterval);
     g.windowTicks = HudGraphWindowTicks(options.graphSeconds, interval);
     g.windowSeconds = g.windowTicks * interval;
     g.tickStep = interval * kUnitsPerSecond;
@@ -254,7 +220,7 @@ HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y) {
         }
         for (int i = 1; i < kHudMenuRows; i++) {
             if (geometry.menuRows[i].Contains(x, y)) {
-                return kHudMenu[i].control;
+                return kHudMenu[i];
             }
         }
         return HudControl::MenuArea;
@@ -271,7 +237,20 @@ HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y) {
     return HudControl::None;
 }
 
+bool HudToggleOf(HudControl control, HudToggle* toggle) {
+    int index = (int)control - (int)HudControl::MenuFirstToggle;
+    if (index < 0 || index >= kHudToggleCount) {
+        return false;
+    }
+    *toggle = (HudToggle)index;
+    return true;
+}
+
 const char* HudControlName(HudControl control) {
+    HudToggle toggle = HudToggle::KeysPanel;
+    if (HudToggleOf(control, &toggle)) {
+        return kHudToggles[(int)toggle].controlName;
+    }
     switch (control) {
         case HudControl::ReplayBack:
             return "replay_back";
@@ -299,37 +278,11 @@ const char* HudControlName(HudControl control) {
             return "menu_step_kills";
         case HudControl::MenuStepBadShots:
             return "menu_step_bad_shots";
-        case HudControl::MenuKillsOfPlayer:
-            return "menu_kills_of_player";
         case HudControl::MenuKillSheet:
             return "menu_kill_sheet";
-        case HudControl::MenuReplayButtons:
-            return "menu_replay_buttons";
-        case HudControl::MenuKeyLanes:
-            return "menu_key_lanes";
-        case HudControl::MenuKeysPanel:
-            return "menu_keys_panel";
-        case HudControl::MenuHitMarks:
-            return "menu_hit_marks";
-        case HudControl::MenuPunch:
-            return "menu_punch";
-        case HudControl::MenuShotDetails:
-            return "menu_shot_details";
         default:
             return "none";
     }
-}
-
-int HudMenuRowOf(HudControl control) {
-    if (control == HudControl::MenuStepBadShots) {
-        return 0;
-    }
-    for (int i = 0; i < kHudMenuRows; i++) {
-        if (kHudMenu[i].control == control) {
-            return i;
-        }
-    }
-    return -1;
 }
 
 int HudMarkerAt(const HudMarkerHit* markers, int count, float x, float y) {
@@ -349,7 +302,7 @@ int HudMarkerAt(const HudMarkerHit* markers, int count, float x, float y) {
 }
 
 int HudReplayTargetTick(int tick, float seconds, float tickInterval, int totalTicks) {
-    long target = (long)tick + std::lround(seconds / SafeInterval(tickInterval));
+    long target = (long)tick + std::lround(seconds / HudTickIntervalOrDefault(tickInterval));
     if (totalTicks > 0 && target > totalTicks) {
         target = totalTicks;
     }
@@ -367,20 +320,21 @@ HudKeysPanelGeometry HudKeysPanelLayoutFor() {
     float top = kKeysPadding;
     float rowStep = kKeyHeight + kKeyGap;
 
-    HudKeyCap* keys = g.keys;
-    int i = 0;
-    keys[i++] = {"W", kButtonForward, false, middleLeft + kLetterWidth + kKeyGap, top, kLetterWidth, kKeyHeight};
-    keys[i++] = {"A", kButtonMoveLeft, false, middleLeft, top + rowStep, kLetterWidth, kKeyHeight};
-    keys[i++] = {"S", kButtonBack, false, middleLeft + kLetterWidth + kKeyGap, top + rowStep, kLetterWidth, kKeyHeight};
-    keys[i++] = {"D",           kButtonMoveRight, false,     middleLeft + 2.f * (kLetterWidth + kKeyGap),
-                 top + rowStep, kLetterWidth,     kKeyHeight};
-    keys[i++] = {"WALK", kButtonSpeed, false, blockLeft, top + 2.f * rowStep, kActionWidth, kKeyHeight};
-    keys[i++] = {"DUCK",       kButtonDuck, false, blockLeft + kActionWidth + kKeyGap, top + 2.f * rowStep,
-                 kActionWidth, kKeyHeight};
-    keys[i++] = {"JUMP",       kButtonJump, false, blockLeft + 2.f * (kActionWidth + kKeyGap), top + 2.f * rowStep,
-                 kActionWidth, kKeyHeight};
-    keys[i++] = {"L", kButtonAttack, true, mouseLeft, top + rowStep, kMouseWidth, kKeyHeight};
-    keys[i++] = {"R", kButtonAttack2, true, mouseLeft + kMouseWidth + kKeyGap, top + rowStep, kMouseWidth, kKeyHeight};
+    // By kHudKeys: x, y, width.
+    const float spots[kHudKeyCaps][3] = {
+        {middleLeft + kLetterWidth + kKeyGap, top, kLetterWidth},
+        {middleLeft, top + rowStep, kLetterWidth},
+        {middleLeft + kLetterWidth + kKeyGap, top + rowStep, kLetterWidth},
+        {middleLeft + 2.f * (kLetterWidth + kKeyGap), top + rowStep, kLetterWidth},
+        {blockLeft, top + 2.f * rowStep, kActionWidth},
+        {blockLeft + kActionWidth + kKeyGap, top + 2.f * rowStep, kActionWidth},
+        {blockLeft + 2.f * (kActionWidth + kKeyGap), top + 2.f * rowStep, kActionWidth},
+        {mouseLeft, top + rowStep, kMouseWidth},
+        {mouseLeft + kMouseWidth + kKeyGap, top + rowStep, kMouseWidth},
+    };
+    for (int i = 0; i < kHudKeyCaps; i++) {
+        g.keys[i] = {kHudKeys[i], spots[i][0], spots[i][1], spots[i][2], kKeyHeight};
+    }
 
     g.width = mouseLeft + 2.f * kMouseWidth + kKeyGap + kKeysPadding;
     g.height = top + 3.f * kKeyHeight + 2.f * kKeyGap + kKeysPadding;
@@ -400,7 +354,19 @@ HudRect HudDockedKeysPanel(const HudRect& mainPanel, float width, float height, 
     return {x0, y0, x0 + width, y0 + height};
 }
 
-HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room) {
+HudRect HudPlacedRect(float fractionX, float fractionY, float width, float height, float displayWidth,
+                      float displayHeight, float minTop) {
+    float x0 = Clamp(fractionX * displayWidth - width, 0.f, displayWidth - width);
+    float y0 = Clamp(fractionY * displayHeight - height * 0.5f, minTop, displayHeight - height);
+    return {x0, y0, x0 + width, y0 + height};
+}
+
+void HudPlaceOf(const HudRect& rect, float displayWidth, float displayHeight, float* fractionX, float* fractionY) {
+    *fractionX = rect.x1 / displayWidth;
+    *fractionY = (rect.y0 + rect.y1) * 0.5f / displayHeight;
+}
+
+HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room, float least) {
     HudHeaderFit fit;
     if (fullWidth <= room || room <= 0.f) {
         return fit;
@@ -414,7 +380,7 @@ HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room) {
         fit.hasWeapon = false;
         width = restWidth;
     }
-    fit.scale = width <= room ? 1.f : std::max(kHudHeaderLeast, room / width);
+    fit.scale = width <= room ? 1.f : std::max(least, room / width);
     return fit;
 }
 

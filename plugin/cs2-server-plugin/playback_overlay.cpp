@@ -8,9 +8,6 @@
 #include <string>
 
 #include "buttons_overlay.h"
-#ifdef HUD_MINIMAL
-#include "hud_keyboard.h"
-#endif
 #include "convars.h"
 #include "log.h"
 #include "playback_cameras.h"
@@ -249,12 +246,6 @@ void ApplyPlaybackAction(const PlaybackAction& action) {
 
         case PLAYBACK_ACTION_TOGGLE_BUTTONS_OVERLAY:
             QueueEngineCommand(IsButtonsOverlayVisible() ? "csdm_buttons_overlay 0" : "csdm_buttons_overlay 1");
-            break;
-
-        case PLAYBACK_ACTION_TOGGLE_HUD_KEYBOARD:
-#ifdef HUD_MINIMAL
-            QueueEngineCommand(HudIsKeyboardVisible() ? "hud_keyboard 0" : "hud_keyboard 1");
-#endif
             break;
 
         case PLAYBACK_ACTION_TOGGLE_VOICE_INDICATOR:

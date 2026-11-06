@@ -9,8 +9,8 @@
 #include "hud_velocity.h"
 #include "hud_weapon_types.h"
 
-// What the HUD knows about the spectated player this frame. Filled on the game thread by HudOnFrameStart; the HUD
-// panel (M3) and the CSV logger read it.
+// What the HUD knows about the spectated player this frame. Filled on the game thread by HudOnFrameStart; the CSV
+// logger and the review (hud_review.h) read it. The panel draws from its own frame (HudPanelFrame).
 struct HudSnapshot {
     bool isValid = false;  // a demo plays and someone is spectated
     int tick = -1;
@@ -56,8 +56,10 @@ struct HudSnapshot {
     bool isHit = false;             // it dropped on this tick: the player was hit (HudHitDetector)
 
     uint64_t buttons = 0;
-    bool hasButtons = false;  // buttons is real input, not a default 0 (see hud_keys.h)
-    int keysTick = -1;        // the server tick whose keys buttons holds, -1 when the tick on screen isn't known
+    bool hasButtons = false;     // buttons is real input, not a default 0 (see hud_keys.h)
+    int keysTick = -1;           // the server tick whose keys buttons holds, -1 when the tick on screen isn't known
+    bool isKeysTickOwn = false;  // keysTick is the spectated player's own simulation tick (nobody else counted)
+    int networkTick = -1;        // the last network update's newest tick of the others alive, -1 none (finding 50)
 
     int isOnGround = -1;     // m_hGroundEntity set; -1 unknown
     int isCrouched = -1;     // FL_DUCKING in m_fFlags, as the demo sent it; -1 unknown (hud_recovery.h)
@@ -67,10 +69,14 @@ struct HudSnapshot {
     HudRecoveryInput shotRecovery;
     uint16_t weaponItemDef = 0;  // the item definition index of the weapon's table row, 0 none: the burst rule's gun
     char shotList[128] = {};     // the shots the panel took this frame, "tick:verdict " each, for the logs (G15)
+    // How many of them are this tick's (shots above, with those a frame repeating the tick before held), and whether
+    // this frame repeats the tick the panel showed last (it takes no shots then): the logs write what the panel took.
+    int shotsTaken = 0;
+    bool isRepeatFrame = false;
     // The shots the shot row took on this frame's tick, as it judged them (hud_game_shot.h): the verdict, whether the
     // game's record decided it, a recovering shot's cause, the punch mark.
     bool hasShotAdded = false;
-    HudAddedShot shotAdded;
+    HudJudgedShot shotAdded;
     int shotCauseMs = -1;
 
     // What the panel shows after this frame, for the logs (filled by the panel update, measurement spec G3, G4).
@@ -86,31 +92,9 @@ struct HudSnapshot {
     float drawnSpeed = 0.f;           // HudDrawnSpeed: the number, word, distance and bar
     HudLiveState liveState = HudLiveState::NoPlayer;
     char distanceText[48] = {};
-    // The game's round counter (m_nRoundStartCount), -1 unknown, and the first-shot counts shown (G12).
+    // The game's round counter (m_nRoundStartCount), -1 unknown, and the first-shot counts (G12; hud-ticks.csv).
     int round = -1;
     HudFirstShotCounts firstShots;
 };
 
-// Game thread, after the frame hook's FRAME_START work (hud_frame_hook.cpp).
-void HudOnFrameStart();
-
-// Game thread, after FRAME_NET_UPDATE_POSTDATAUPDATE_END: notes the spectated player's weapon, ground state and shots
-// as the demo sent them, before TrueView's prediction can change them (see hud_state.cpp).
-void HudOnNetworkUpdate();
-
-// Game thread, where the engine unserializes a demo's messages (net_messages.cpp): a CMsgTEFireBullets, as its protobuf
-// bytes (hud_fire_bullets.h), kept for joining to the shot it records.
-void HudOnFireBulletsMessage(const uint8_t* bytes, size_t size);
-
 const HudSnapshot& GetHudSnapshot();
-
-// Mouse handlers (buttons_overlay.cpp): land on the followed player's previous (-1) or next (1) bad shot in the whole
-// demo (hud_shot_index.h), or on the shot at this demo tick (a click on the graph): played into from 1.5 s before, at
-// 1x at most, and paused 0.5 s after. Done on the next frame, which has the shots and the tick on screen.
-void HudRequestBadShotStep(int direction);
-void HudRequestShotReplay(int demoTick);
-// The kill line's views (hud_kills.h): replay the kill landed on through the victim's eyes, or the killer's again.
-void HudRequestKillView(bool isVictim);
-// The menu's "Write kill sheet": the sheet made when the demo was indexed, written where the launcher said
-// (HUD_KILL_SHEET, next to the demo) on a thread of its own, never over one that's there (shared/kill_sheet.h).
-void HudRequestKillSheet();

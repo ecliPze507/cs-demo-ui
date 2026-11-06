@@ -14,10 +14,12 @@
 #include <string>
 #include <vector>
 
+#include "history_test_file.h"
 #include "hud_fire_bullets.h"
 #include "hud_game_shot.h"
 #include "hud_history_file.h"
 #include "hud_history_store.h"
+#include "hud_live_shot.h"
 #include "hud_recovery.h"
 #include "hud_shot_index.h"
 #include "hud_shots.h"
@@ -82,7 +84,8 @@ const HudWeaponSpeed kGlock = {4,
                                HudWeaponCategory::Pistol,
                                {0.2f, 0.33f, 0.2f, 0.33f, 0, 5},
                                {0.15f, 0.3f},
-                               {{0.0056f, 0.0056f}, {0.0042f, 0.003f}, {0.056f, 0.045f}}};
+                               {{0.0056f, 0.0056f}, {0.0042f, 0.003f}, {0.056f, 0.045f}},
+                               true};
 const HudWeaponSpeed kUsp = {61,
                              "weapon_usp_silencer",
                              240.f,
@@ -90,7 +93,8 @@ const HudWeaponSpeed kUsp = {61,
                              HudWeaponCategory::Pistol,
                              {0.349532f, 0.349532f, 0.291277f, 0.291277f, 3, 10},
                              {0.17f, 0.17f},
-                             {{0.0049f, 0.0049f}, {0.00368f, 0.00368f}, {0.071f, 0.052f}}};
+                             {{0.0049f, 0.0049f}, {0.00368f, 0.00368f}, {0.071f, 0.052f}},
+                             true};
 const HudWeaponSpeed kP2000 = {32,
                                "weapon_hkp2000",
                                240.f,
@@ -122,7 +126,27 @@ const HudWeaponSpeed kAwp = {9,
                              HudWeaponCategory::Sniper,
                              {0.34539f, 0.34539f, 0.24671f, 0.24671f, 2, 5},
                              {1.455f, 1.455f},
-                             {{0.0808f, 0.002f}, {0.0606f, 0.0015f}, {0.05385f, 0.05385f}}};
+                             {{0.0808f, 0.002f}, {0.0606f, 0.0015f}, {0.05385f, 0.05385f}},
+                             true,
+                             true};
+const HudWeaponSpeed kAug = {8,
+                             "weapon_aug",
+                             220.f,
+                             150.f,
+                             HudWeaponCategory::Rifle,
+                             {0.429727f, 0.429727f, 0.30552f, 0.30552f, 2, 5},
+                             {0.1f, 0.1f},
+                             {{0.0049f, 0.00368f}, {0.00368f, 0.00311f}, {0.00729f, 0.00729f}},
+                             true};
+// Two rows whose floors differ, but no second mode.
+const HudWeaponSpeed kTec9 = {30,
+                              "weapon_tec9",
+                              240.f,
+                              240.f,
+                              HudWeaponCategory::Pistol,
+                              {0.391f, 0.391f, 0.315f, 0.315f, 3, 10},
+                              {0.12f, 0.12f},
+                              {{0.0049f, 0.00903f}, {0.00368f, 0.00727f}, {0.045f, 0.03688f}}};
 const HudWeaponSpeed kElite = {2,
                                "weapon_elite",
                                240.f,
@@ -179,7 +203,7 @@ void Note(HudRecoveryClock& clock, int from, int to, const HudTickState& state) 
 }
 
 // A shot's Rule V answer as the clock needs it: accurate, its penalty above the base by excess.
-HudShotGame Fired(const HudWeaponSpeed& weapon, int modeIndex, float excess, float penaltyAfter = -1.f) {
+HudShotGame Fired(const HudWeaponSpeed& weapon, int modeIndex, float excess) {
     HudShotGame g;
     g.hasRecord = true;
     g.isJudged = true;
@@ -187,12 +211,9 @@ HudShotGame Fired(const HudWeaponSpeed& weapon, int modeIndex, float excess, flo
     g.hasBase = true;
     g.modeIndex = modeIndex;
     g.base = weapon.inaccuracy.stand[modeIndex];
-    g.baseAfter = g.base;
     g.fire = weapon.inaccuracy.fire[modeIndex];
     g.hasPenalty = true;
     g.penalty = g.base + excess;
-    g.hasPenaltyAfter = penaltyAfter >= 0.f;
-    g.penaltyAfter = penaltyAfter;
     return g;
 }
 
@@ -326,8 +347,6 @@ TEST_CASE("Rule V: Extra's movement term, else the inaccuracy less the penalty o
     // MM_1 2284: a Glock on the move, Extra says 0.00997947715 of it is movement.
     HudShotFacts moving =
         Grounded(&kGlock, 0, WithExtra(Record(0.015579477f, 0.00200000009f, 0.f), 0.00997947715f, 0.f), 0.0055999998f);
-    moving.hasPenaltyAfter = true;
-    moving.penaltyAfter = 0.0533585176f;
     HudShotGame game = HudJudgeShot(moving, kTick);
     CHECK(game.hasRecord);
     CHECK(game.isJudged);
@@ -336,7 +355,6 @@ TEST_CASE("Rule V: Extra's movement term, else the inaccuracy less the penalty o
     CHECK(game.penalty == doctest::Approx(0.0055999998).epsilon(1e-6));
     CHECK(game.base == 0.0056f);
     CHECK(game.fire == 0.056f);
-    CHECK(game.penaltyAfter == 0.0533585176f);
 
     // MM_1 2819: a USP-S (silencer: mode 1) without a term: inaccuracy equal to the penalty bit for bit.
     HudShotFacts still = Grounded(&kUsp, 1, WithExtra(Record(0.00490000239f, 0.0015f, 0.f), 0.f, 0.f), 0.00490000239f);
@@ -429,6 +447,25 @@ TEST_CASE("Rule V: in the air, a landing tick, no record, no ground state") {
     game = HudJudgeShot(air, kTick);
     CHECK(game.isJudged);
     CHECK(game.verdict == HudShotVerdict::InAir);
+    CHECK(game.penalty == 0.2f);
+    // MM_4 67663's numbers (an AK-47 shot on its take-off tick; any gun gives the same): with Extra the penalty it used
+    // is the inaccuracy less the movement and air terms (0.1472), not the tick before's (0.0179), as in the report and
+    // the comparison.
+    HudShotFacts takeOff =
+        Grounded(&kMp9, 0, WithExtra(Record(0.39647114f, 0.0006f, 5.f), 0.15020165f, 0.0990995f), 0.017918732f);
+    takeOff.isOnGround = 0;
+    game = HudJudgeShot(takeOff, kTick);
+    CHECK(game.verdict == HudShotVerdict::InAir);
+    CHECK(game.hasPenalty);
+    CHECK(game.penalty == doctest::Approx(0.39647114 - 0.15020165 - 0.0990995).epsilon(1e-6));
+    takeOff.hasPenaltyBefore = false;  // the tick before had no penalty: Extra's still
+    CHECK(HudJudgeShot(takeOff, kTick).hasPenalty);
+    // With no ground state the tick before's stays, Extra or not.
+    takeOff.hasPenaltyBefore = true;
+    takeOff.isOnGround = -1;
+    game = HudJudgeShot(takeOff, kTick);
+    CHECK(game.hasPenalty);
+    CHECK(game.penalty == 0.017918732f);
     // No ground state: nothing to say (the speed rule says unknown).
     air.isOnGround = -1;
     CHECK_FALSE(HudJudgeShot(air, kTick).isJudged);
@@ -461,10 +498,6 @@ TEST_CASE("Rule V: the mode index picks the base; the Dual Berettas' is always 0
     game = HudJudgeShot(awp, kTick);
     CHECK(game.modeIndex == 1);
     CHECK(game.base == 0.002f);
-    // The next shot's reference: the floor of the gun's mode on the shot tick after it, unscoped for an AWP.
-    CHECK(game.baseAfter == 0.002f);  // not known: the shot's own mode
-    awp.modeIndexAfter = 0;
-    CHECK(HudJudgeShot(awp, kTick).baseAfter == 0.0808f);
     awp.record.mode = 0;
     CHECK(HudJudgeShot(awp, kTick).base == 0.0808f);
     HudShotFacts elite = Grounded(&kElite, 1, Record(0.01f, 0.f, 0.f), 0.01f);
@@ -473,6 +506,73 @@ TEST_CASE("Rule V: the mode index picks the base; the Dual Berettas' is always 0
     CHECK(HudGameModeIndex(&kAwp, 1) == 1);
     CHECK(HudGameModeIndex(nullptr, 1) == 1);
     CHECK(HudGameModeIndex(&kAwp, -1) == 0);
+}
+
+TEST_CASE("Speed rule with a record: the limit of the record's mode; a scope that can't be read stays unknown") {
+    // MM_1 73345: an AWP scoped in on the shot tick. The tick before reads unscoped, the record says scoped.
+    HudShotFacts awp = Grounded(&kAwp, 0, Record(0.0808f, 0.0002f, 0.f), 0.0808f);
+    awp.record.mode = 1;
+    HudShotGame game = HudJudgeShot(awp, kTick);
+    CHECK(game.hasThreshold);
+    CHECK(game.threshold == GetHudAccuracyThreshold(100.f));
+    awp.record.mode = 0;
+    CHECK(HudJudgeShot(awp, kTick).threshold == GetHudAccuracyThreshold(200.f));
+    awp.hasRecord = false;  // no record: the tick before's
+    CHECK_FALSE(HudJudgeShot(awp, kTick).hasThreshold);
+    awp.hasRecord = true;
+    awp.weapon = nullptr;  // the gun unknown: none
+    CHECK_FALSE(HudJudgeShot(awp, kTick).hasThreshold);
+    // The Dual Berettas' mode 1 is the other hand, one row: the gun's one limit.
+    const HudWeaponSpeed* elite = FindHudWeapon(2);
+    REQUIRE(elite != nullptr);
+    HudShotFacts berettas = Grounded(elite, 0, Record(0.01f, 0.0002f, 0.f), 0.01f);
+    berettas.record.mode = 1;
+    HudShotGame hand = HudJudgeShot(berettas, kTick);
+    CHECK(hand.modeIndex == 0);
+    CHECK(hand.hasThreshold);
+    CHECK(hand.threshold == GetHudAccuracyThreshold(240.f));
+    // A gun without an accuracy threshold (the Zeus): none from the record either.
+    const HudWeaponSpeed* zeus = FindHudWeapon(31);
+    REQUIRE(zeus != nullptr);
+    CHECK_FALSE(HudJudgeShot(Grounded(zeus, 0, Record(0.01f, 0.0002f, 0.f), 0.01f), kTick).hasThreshold);
+
+    // A landing tick without Extra, so the record can't judge: 50 u/s is under the unscoped limit (68) and over the
+    // scoped one (34). The record's limit judges it.
+    HudShotTracker tracker;
+    HudRecoveryInput gun;
+    gun.itemDef = 9;
+    gun.isCrouched = 0;
+    gun.heldItemDef = 9;
+    gun.heldModeIndex = 0;
+    float unscoped = GetHudAccuracyThreshold(200.f);
+    HudShotLimit limit = {true, unscoped};
+    for (int tick = 0; tick < 100; tick++) {
+        tracker.Update(tick, 50.f, unscoped, true, 1, 0, limit, false, gun);
+    }
+    HudShotGame speed = Fired(kAwp, 1, 0.f);
+    speed.isJudged = false;
+    speed.hasThreshold = true;
+    speed.threshold = GetHudAccuracyThreshold(100.f);
+    tracker.Update(100, 50.f, unscoped, true, 1, 1, limit, false, gun, &speed);
+    CHECK(tracker.Summary().verdict == HudShotVerdict::Moving);
+    CHECK(tracker.Summary().threshold == GetHudAccuracyThreshold(100.f));
+    // Without the record's limit, the tick before's.
+    speed.hasThreshold = false;
+    tracker.Update(200, 50.f, unscoped, true, 1, 1, limit, false, gun, &speed);
+    CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
+    CHECK(tracker.Summary().threshold == unscoped);
+    // The scope can't be read: the speed rule says unknown, with the record's limit too; a record that judges still
+    // decides.
+    HudShotLimit unknown = {true, unscoped, true};
+    speed.hasThreshold = true;
+    tracker.Update(300, 50.f, unscoped, true, 1, 1, unknown, false, gun, &speed);
+    CHECK(tracker.Summary().verdict == HudShotVerdict::Unknown);
+    CHECK(tracker.Summary().isLimitUnknown);
+    HudShotGame judged = speed;
+    judged.isJudged = true;
+    judged.verdict = HudShotVerdict::Accurate;
+    tracker.Update(400, 50.f, unscoped, true, 1, 1, unknown, false, gun, &judged);
+    CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
 }
 
 TEST_CASE("Rule P: the hit punch's decay, stepped every half tick") {
@@ -488,12 +588,15 @@ TEST_CASE("Rule P: the hit punch's decay, stepped every half tick") {
     // Before its base time it is its base.
     HudPunchValue(one, none, -3.0, p);
     CHECK(p[0] == 1.0);
-    // Under 1/32 of a degree it reads 0; past every punch's end, 0.
+    // Under 1/32 of a degree it reads 0; past every punch's end, 0, as for a step that isn't a number (the report and
+    // the comparison too).
     const float small[3] = {0.03f, 0.f, 0.f};
     HudPunchValue(small, none, 0.0, p);
     CHECK(p[0] == 0.0);
     const float big[3] = {-36.f, 0.f, 27.f};
     HudPunchValue(big, none, kHudPunchMaxSteps + 1.0, p);
+    CHECK(p[0] == 0.0);
+    HudPunchValue(big, none, std::nan(""), p);
     CHECK(p[0] == 0.0);
     // The own recoil's velocity: from 0, one step moves it by h/2 (v + v exp(-4.5 h)).
     const float velocity[3] = {10.f, 0.f, 0.f};
@@ -598,7 +701,6 @@ TEST_CASE("Shot facts: the ticks kept at the network updates, the gun's own pena
     CHECK(f.isCrouched == 0);
     CHECK(f.modeIndex == 0);
     CHECK(f.penaltyBefore == 0.0278836228f);
-    CHECK(f.penaltyAfter == 0.0707449988f);
     CHECK(f.hasRecoilIndexBefore);
     CHECK(f.recoilIndexBefore == 3.f);
     REQUIRE(f.punchStates == 1);  // the shot tick's punch is the tick before's
@@ -615,7 +717,6 @@ TEST_CASE("Shot facts: the ticks kept at the network updates, the gun's own pena
     CHECK(f.punch[1].ticksSinceBase == doctest::Approx(-0.575978637).epsilon(1e-6));
     CHECK_FALSE(f.hasPenaltyBefore);
     CHECK_FALSE(f.hasRecoilIndexBefore);
-    CHECK(f.hasPenaltyAfter);
     // A tick never read: unknown.
     HudFactsFromTicks(ticks, 44300, &kP2000, &f);
     CHECK(f.isOnGround == -1);
@@ -746,10 +847,12 @@ TEST_CASE("Rule F: a draw and a scope change are causes, the latest pending one;
     Note(blind, 105, 200, Held(1, 4, 0));
     blind.Shot(110, &kGlock, 0, 1, kTick, &shot, &fresh);
     CHECK_FALSE(fresh.isFresh);
-    // The old stance-only notes have no events.
+    // Notes of the stance only (the weapon held not known) have no events.
     HudRecoveryClock old;
+    HudTickState standing;
+    standing.isCrouched = 0;
     for (int tick = 60; tick <= 200; tick++) {
-        old.Note(tick, 0);
+        old.Note(tick, standing);
     }
     old.Shot(110, &kGlock, 0, 1, kTick, &shot, &fresh);
     CHECK_FALSE(fresh.isFresh);
@@ -763,6 +866,166 @@ TEST_CASE("Rule F: a draw and a scope change are causes, the latest pending one;
     CHECK_FALSE(fresh.isFresh);
 }
 
+TEST_CASE("Rule F with the gun's mode unreadable: no cause it can't see (finding 51)") {
+    // The mode is known from m_weaponMode, or the scope flag for a gun with a scoped speed; a gun without a second
+    // mode is in mode 0. The scope flag doesn't tell the USP-S's silencer.
+    CHECK(HudIsGameModeKnown(&kAwp, 1, -1));
+    CHECK(HudIsGameModeKnown(&kAwp, -1, 1));
+    CHECK_FALSE(HudIsGameModeKnown(&kAwp, -1, -1));
+    CHECK_FALSE(HudIsGameModeKnown(&kUsp, -1, 0));
+    CHECK_FALSE(HudIsGameModeKnown(&kGlock, -1, -1));
+    CHECK(HudIsGameModeKnown(&kTec9, -1, -1));
+    CHECK(HudIsGameModeKnown(&kP90, -1, -1));
+    CHECK(HudIsGameModeKnown(&kElite, -1, -1));
+    CHECK(HudIsGameModeKnown(nullptr, -1, -1));
+    // A change into the mode with the lower standing floor can leave a penalty over it: a scope-in. A silencer or the
+    // Glock's burst can't, nor a gun without a second mode, the Tec-9's floors aside.
+    CHECK(HudModeChangeLeavesPenalty(kAwp, 1));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kAwp, 0));
+    CHECK(HudModeChangeLeavesPenalty(kAug, 1));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kUsp, 1));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kUsp, 0));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kGlock, 1));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kTec9, 0));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kElite, 1));
+
+    HudFreshPenalty fresh;
+    // A USP-S fired with its silencer on, its mode unknown before: no scope change on the shot's tick, so accurate.
+    HudShotGame usp = Fired(kUsp, 1, 0.05f);
+    HudRecoveryClock silenced;
+    Note(silenced, 60, 200, Held(1, 61, -1));
+    HudBurstStart start = silenced.Shot(110, &kUsp, 1, 1, kTick, &usp, &fresh);
+    CHECK(fresh.isTested);
+    CHECK_FALSE(fresh.isFresh);
+    CHECK_FALSE(fresh.isUnknown);
+    CHECK(HudFreshVerdict(HudShotVerdict::Accurate, start, fresh) == HudShotVerdict::Accurate);
+    // Its landing and its draw keep their cause and ticks: no mode change could come after them.
+    HudRecoveryClock landed;
+    Note(landed, 60, 100, Held(0, 61, -1));
+    Note(landed, 101, 200, Held(1, 61, -1));
+    landed.Shot(110, &kUsp, 1, 1, kTick, &usp, &fresh);
+    CHECK(fresh.cause == HudFreshCause::Landed);
+    CHECK(fresh.ticks == 9);
+    HudRecoveryClock drew;
+    Note(drew, 60, 104, Held(1, 42, -1));
+    Note(drew, 105, 200, Held(1, 61, -1));
+    drew.Shot(110, &kUsp, 1, 1, kTick, &usp, &fresh);
+    CHECK(fresh.cause == HudFreshCause::Drew);
+    CHECK(fresh.ticks == 5);
+
+    // An AUG fired scoped: a landing or a draw found, but a scope-in since may be the latest event, so no cause.
+    HudShotGame aug = Fired(kAug, 1, 0.05f);
+    HudRecoveryClock augLanded;
+    Note(augLanded, 60, 100, Held(0, 8, -1));
+    Note(augLanded, 101, 200, Held(1, 8, -1));
+    start = augLanded.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    CHECK(fresh.isFresh);
+    CHECK(fresh.cause == HudFreshCause::Unknown);
+    CHECK(fresh.ticks == -1);
+    CHECK(HudFreshVerdict(HudShotVerdict::Accurate, start, fresh) == HudShotVerdict::Recovering);
+    HudRecoveryClock augDrew;
+    Note(augDrew, 60, 104, Held(1, 42, -1));
+    Note(augDrew, 105, 200, Held(1, 8, -1));
+    augDrew.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    CHECK(fresh.isFresh);
+    CHECK(fresh.cause == HudFreshCause::Unknown);
+    // Landed on the shot's own tick: nothing after it.
+    HudRecoveryClock augNow;
+    Note(augNow, 60, 109, Held(0, 8, -1));
+    Note(augNow, 110, 200, Held(1, 8, -1));
+    augNow.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    CHECK(fresh.cause == HudFreshCause::Landed);
+    CHECK(fresh.ticks == 0);
+    // No event seen: a scope-in may be one, or nothing was: UNKNOWN.
+    HudRecoveryClock augNone;
+    Note(augNone, 60, 200, Held(1, 8, -1));
+    start = augNone.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    CHECK_FALSE(fresh.isFresh);
+    CHECK(fresh.isUnknown);
+    CHECK(HudFreshVerdict(HudShotVerdict::Accurate, start, fresh) == HudShotVerdict::Unknown);
+    CHECK(HudFreshVerdict(HudShotVerdict::Moving, start, fresh) == HudShotVerdict::Moving);
+    // Unscoped, the AUG's higher floor: a scope change can't leave the penalty over it.
+    HudShotGame augUnscoped = Fired(kAug, 0, 0.05f);
+    HudRecoveryClock augOut;
+    Note(augOut, 60, 200, Held(1, 8, -1));
+    augOut.Shot(110, &kAug, 0, 1, kTick, &augUnscoped, &fresh);
+    CHECK_FALSE(fresh.isFresh);
+    CHECK_FALSE(fresh.isUnknown);
+    // The mode known on every tick: as before.
+    HudRecoveryClock augSeen;
+    Note(augSeen, 60, 200, Held(1, 8, 1));
+    augSeen.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    CHECK_FALSE(fresh.isFresh);
+    CHECK_FALSE(fresh.isUnknown);
+
+    // An AWP fired scoped leaves its scope as it fires: scoped since its shot before, fresh by that, cause not given.
+    HudShotGame scoped = Fired(kAwp, 1, 0.001f);
+    HudShotGame over = Fired(kAwp, 1, 0.006f);
+    HudRecoveryClock awp;
+    Note(awp, 0, 300, Held(1, 9, -1));
+    awp.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
+    start = awp.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    CHECK(fresh.isFresh);
+    CHECK(fresh.cause == HudFreshCause::Unknown);
+    CHECK(fresh.ticks == -1);
+    CHECK(HudFreshVerdict(HudShotVerdict::Accurate, start, fresh) == HudShotVerdict::Recovering);
+    // Its mode read, but the scope-in fell in ticks not read between two read ones (fast playback): the same.
+    HudRecoveryClock awpGap;
+    Note(awpGap, 0, 100, Held(1, 9, 0));
+    Note(awpGap, 104, 300, Held(1, 9, 1));
+    awpGap.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
+    awpGap.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    CHECK(fresh.isFresh);
+    CHECK(fresh.cause == HudFreshCause::Unknown);
+    // Fast playback: one tick read in three, never two in a row.
+    HudRecoveryClock awpSparse;
+    for (int t = 0; t <= 300; t += 3) {
+        awpSparse.Note(t, Held(1, 9, t < 105 ? 0 : 1));
+    }
+    awpSparse.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
+    awpSparse.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    CHECK(fresh.isFresh);
+    CHECK(fresh.cause == HudFreshCause::Unknown);
+    // A landing on 120 after the gap keeps its cause; before it, not.
+    HudRecoveryClock awpLate;
+    Note(awpLate, 0, 100, Held(1, 9, 0));
+    Note(awpLate, 104, 119, Held(0, 9, 1));
+    Note(awpLate, 120, 300, Held(1, 9, 1));
+    awpLate.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
+    awpLate.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    CHECK(fresh.cause == HudFreshCause::Landed);
+    CHECK(fresh.ticks == 30);
+    HudRecoveryClock awpEarly;
+    Note(awpEarly, 0, 89, Held(0, 9, 0));
+    Note(awpEarly, 90, 100, Held(1, 9, 0));
+    Note(awpEarly, 104, 300, Held(1, 9, 1));
+    awpEarly.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
+    awpEarly.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    CHECK(fresh.cause == HudFreshCause::Unknown);
+    // Nothing read before the clock's first tick isn't a gap: an AUG read scoped since then, no event.
+    HudRecoveryClock augFirst;
+    Note(augFirst, 100, 200, Held(1, 8, 1));
+    augFirst.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    CHECK_FALSE(fresh.isFresh);
+    CHECK_FALSE(fresh.isUnknown);
+    // A gun whose mode change can't leave a penalty: a gap changes nothing.
+    HudRecoveryClock uspGap;
+    Note(uspGap, 60, 100, Held(1, 61, 1));
+    Note(uspGap, 104, 200, Held(1, 61, 1));
+    uspGap.Shot(110, &kUsp, 1, 1, kTick, &usp, &fresh);
+    CHECK_FALSE(fresh.isFresh);
+    CHECK_FALSE(fresh.isUnknown);
+
+    // Within a tenth of what the shot before added: accurate, whatever came before.
+    HudShotGame within = Fired(kAwp, 1, 0.003f);
+    HudRecoveryClock awpWithin;
+    Note(awpWithin, 0, 300, Held(1, 9, -1));
+    awpWithin.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
+    awpWithin.Shot(150, &kAwp, 1, 1, kTick, &within, &fresh);
+    CHECK_FALSE(fresh.isFresh);
+    CHECK_FALSE(fresh.isUnknown);
+}
+
 TEST_CASE("Rule F: against what the shot before added, and only events since it, when it was the same gun") {
     // A Glock tap on 50 used 0.001 over the floor and added a shot's 0.056 (spec revision 4: what it used plus a
     // shot's, less the floor): a tenth is 0.0057. The next shot, recovered by the burst rule (40 ticks later), still
@@ -771,7 +1034,7 @@ TEST_CASE("Rule F: against what the shot before added, and only events since it,
     Note(clock, 0, 84, Held(1, 4, 0));
     Note(clock, 85, 85, Held(0, 4, 0));
     Note(clock, 86, 200, Held(1, 4, 0));
-    HudShotGame first = Fired(kGlock, 0, 0.001f, 0.0616f);
+    HudShotGame first = Fired(kGlock, 0, 0.001f);
     HudFreshPenalty fresh;
     clock.Shot(50, &kGlock, 0, 1, kTick, &first, &fresh);
     HudShotGame next = Fired(kGlock, 0, 0.007f);
@@ -787,7 +1050,7 @@ TEST_CASE("Rule F: against what the shot before added, and only events since it,
     Note(spray, 0, 84, Held(1, 4, 0));
     Note(spray, 85, 85, Held(0, 4, 0));
     Note(spray, 86, 200, Held(1, 4, 0));
-    HudShotGame sprayed = Fired(kGlock, 0, 0.1f, 0.2f);
+    HudShotGame sprayed = Fired(kGlock, 0, 0.1f);
     spray.Shot(50, &kGlock, 0, 1, kTick, &sprayed, &fresh);
     spray.Shot(90, &kGlock, 0, 1, kTick, &next, &fresh);
     CHECK_FALSE(fresh.isFresh);
@@ -804,24 +1067,22 @@ TEST_CASE("Rule F: against what the shot before added, and only events since it,
     HudRecoveryClock switched;
     Note(switched, 0, 44, Held(0, 61, 1));
     Note(switched, 45, 200, Held(1, 4, 0));
-    HudShotGame usp = Fired(kUsp, 1, 0.001f, 0.1f);
+    HudShotGame usp = Fired(kUsp, 1, 0.001f);
     switched.Shot(40, &kUsp, 1, 1, kTick, &usp, &fresh);
     switched.Shot(56, &kGlock, 0, 1, kTick, &next, &fresh);
     CHECK(fresh.reference == doctest::Approx(0.056));
     CHECK(fresh.isFresh);
     CHECK(fresh.cause == HudFreshCause::Drew);  // the Glock drawn on 45, the same tick as the landing
 
-    // A scoped AWP shot leaves its penalty after it on the unscoped floor (it unscopes as it fires), which swallows
-    // the shot's own: what it added is the penalty it used plus a shot's, less the scoped floor, not 0.0808 - 0.0808.
-    HudShotGame scoped = Fired(kAwp, 1, 0.001f, 0.0808f);
-    scoped.baseAfter = kAwp.inaccuracy.stand[0];
-    scoped.isModeChanged = true;
+    // A scoped AWP shot (it unscopes as it fires): what it added is the penalty it used plus a shot's, less the
+    // scoped floor.
+    HudShotGame scoped = Fired(kAwp, 1, 0.001f);
     double added = 0.0;
     REQUIRE(HudShotAdded(scoped, &added));
     CHECK(added == doctest::Approx(0.001 + 0.05385).epsilon(1e-4));
-    HudShotGame tap = Fired(kGlock, 0, 0.001f, 0.5f);
+    HudShotGame tap = Fired(kGlock, 0, 0.001f);
     REQUIRE(HudShotAdded(tap, &added));
-    CHECK(added == doctest::Approx(0.057).epsilon(1e-4));  // its penalty after it doesn't count
+    CHECK(added == doctest::Approx(0.057).epsilon(1e-4));
     tap.hasPenalty = false;
     CHECK_FALSE(HudShotAdded(tap, &added));
     // The next AWP shot, scoped in again 40 ticks before (a landing on 110 too): 0.003 over the floor is under a tenth
@@ -867,7 +1128,7 @@ TEST_CASE("Tracker: the game's record decides the verdict, RECOVERING for a fres
     }
     const HudWeaponSpeed* row = FindHudWeapon(7);
     REQUIRE(row != nullptr);
-    HudShotGame landed = Fired(*row, 0, 0.1f, 0.15f);
+    HudShotGame landed = Fired(*row, 0, 0.1f);
     landed.hasPunch = true;
     landed.punchDegrees = 2.5f;
     landed.coneDegrees = 0.4f;
@@ -888,7 +1149,7 @@ TEST_CASE("Tracker: the game's record decides the verdict, RECOVERING for a fres
     HudFormatShotTiming(shot, kTick, text, sizeof(text));
     CHECK(std::string(text) == "landed 156 ms before");
     // The next shot, a spray's, keeps Rule V's verdict.
-    HudShotGame spray = Fired(*row, 0, 0.2f, 0.25f);
+    HudShotGame spray = Fired(*row, 0, 0.2f);
     tracker.Update(1011, 0.f, threshold, true, 1, 0, limit, false, ak);
     tracker.Update(1016, 0.f, threshold, true, 1, 1, limit, false, ak, &spray);
     CHECK(tracker.Summary().burstShots == 2);
@@ -944,6 +1205,12 @@ TEST_CASE("Timing text: what put the fresh penalty on a recovering shot") {
     s.freshCause = HudFreshCause::None;
     HudFormatShotTiming(s, kTick, text, sizeof(text));
     CHECK(std::string(text).empty());
+    // A cause Rule F can't tell (finding 51): no text.
+    s.freshCause = HudFreshCause::Unknown;
+    s.freshTicks = -1;
+    HudFormatShotTiming(s, kTick, text, sizeof(text));
+    CHECK(std::string(text).empty());
+    CHECK(std::string(HudFreshCauseName(HudFreshCause::Unknown)) == "unknown");
     CHECK(std::string(HudShotVerdictName(HudShotVerdict::Recovering)) == "recovering");
     CHECK(std::string(HudFreshCauseName(HudFreshCause::Landed)) == "landing");
     CHECK(std::string(HudFreshCauseVerb(HudFreshCause::Landed)) == "landed");
@@ -968,91 +1235,6 @@ TEST_CASE("Tally: a recovering first shot counts, and not as accurate") {
 
 namespace {
 
-// A version 5 history file, in the layout tools/history/format.go writes: header, players, records, shot table.
-struct FilePlayer {
-    uint64_t steamId;
-    uint32_t controllerIndex;
-    std::vector<HudFileRecord> records;
-};
-
-struct FileShot {
-    uint32_t player;
-    int32_t tick;
-    uint16_t itemDef;
-    uint16_t flags;
-    float values[17];  // inaccuracy, spread, recoil, move, air, before, after, punch before x3, since, after x3, since,
-                       // aim pitch, aim yaw (offsets 12 to 76)
-};
-
-void Put(std::vector<uint8_t>& out, size_t at, const void* value, size_t size) { memcpy(out.data() + at, value, size); }
-
-uint8_t Tri(int value) { return value < 0 ? 0 : value > 0 ? 2 : 1; }
-
-std::vector<uint8_t> FileV5(int firstTick, int tickCount, const std::vector<FilePlayer>& players,
-                            const std::vector<FileShot>& shots, uint32_t version = 5, bool hasTable = true) {
-    size_t records = 96 + players.size() * 64;
-    size_t table = records + players.size() * (size_t)tickCount * 24;
-    std::vector<uint8_t> out(table + shots.size() * 80);
-    memcpy(out.data(), "HUDHIST\0", 8);
-    uint32_t u = version;
-    Put(out, 8, &u, 4);
-    u = 96;
-    Put(out, 12, &u, 4);
-    u = 64;
-    Put(out, 16, &u, 4);
-    u = 24;
-    Put(out, 20, &u, 4);
-    u = (uint32_t)players.size();
-    Put(out, 24, &u, 4);
-    Put(out, 28, &firstTick, 4);
-    Put(out, 32, &tickCount, 4);
-    float interval = kTick;
-    Put(out, 36, &interval, 4);
-    u = hasTable ? kHudHistoryShotTable : 0;
-    Put(out, 48, &u, 4);
-    u = (uint32_t)shots.size();
-    Put(out, 88, &u, 4);
-    u = 80;
-    Put(out, 92, &u, 4);
-    for (size_t p = 0; p < players.size(); p++) {
-        Put(out, 96 + p * 64, &players[p].steamId, 8);
-        Put(out, 96 + p * 64 + 8, &players[p].controllerIndex, 4);
-        for (int t = 0; t < tickCount; t++) {
-            const HudFileRecord& r = players[p].records[(size_t)t];
-            size_t at = records + (p * (size_t)tickCount + (size_t)t) * 24;
-            Put(out, at, &r.vx, 4);
-            Put(out, at + 4, &r.vy, 4);
-            Put(out, at + 8, &r.buttons, 8);
-            Put(out, at + 16, &r.itemDef, 2);
-            Put(out, at + 18, &r.pawnIndex, 2);
-            out[at + 20] = (uint8_t)((r.isPresent ? 1 : 0) | (r.isAlive ? 2 : 0) | (r.hasVelocity ? 4 : 0) |
-                                     (r.hasButtons ? 8 : 0) | (r.isInMatch ? 64 : 0));
-            out[at + 21] =
-                (uint8_t)(Tri(r.isOnGround) | Tri(r.isScoped) << 2 | Tri(r.weaponMode) << 4 | Tri(r.isCrouched) << 6);
-            out[at + 22] = (uint8_t)r.shots;
-        }
-    }
-    for (size_t i = 0; i < shots.size(); i++) {
-        size_t at = table + i * 80;
-        Put(out, at, &shots[i].player, 4);
-        Put(out, at + 4, &shots[i].tick, 4);
-        Put(out, at + 8, &shots[i].itemDef, 2);
-        Put(out, at + 10, &shots[i].flags, 2);
-        Put(out, at + 12, shots[i].values, sizeof(shots[i].values));
-    }
-    return out;
-}
-
-std::string WriteTemp(const char* name, const std::vector<uint8_t>& bytes) {
-    const char* dir = getenv("TEMP");
-    std::string path = std::string(dir != nullptr ? dir : ".") + "/" + name;
-    FILE* file = fopen(path.c_str(), "wb");
-    REQUIRE(file != nullptr);
-    REQUIRE(fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size());
-    fclose(file);
-    return path;
-}
-
 HudFileRecord Ak(float speed, int ground = 1, int shots = 0, uint16_t pawn = 104) {
     HudFileRecord r;
     r.isPresent = true;
@@ -1070,8 +1252,8 @@ HudFileRecord Ak(float speed, int ground = 1, int shots = 0, uint16_t pawn = 104
     return r;
 }
 
-FileShot Shot(uint32_t player, int tick, float inaccuracy, float before, float after, uint16_t flags = 0) {
-    FileShot s = {player, tick, 7, flags, {}};
+TestShot Shot(uint32_t player, int tick, float inaccuracy, float before, float after, uint16_t flags = 0) {
+    TestShot s = {player, tick, 7, flags, {}};
     float nan = std::nanf("");
     for (float& v : s.values) {
         v = nan;
@@ -1088,12 +1270,12 @@ FileShot Shot(uint32_t player, int tick, float inaccuracy, float before, float a
 
 TEST_CASE("History file v5: the shot table read whole; versions before it and files without it still read") {
     const float nan = std::nanf("");
-    std::vector<FilePlayer> players = {{76561197960690195ULL, 3, {}}, {0, 7, {}}};
+    std::vector<TestPlayer> players = {{76561197960690195ULL, 3, "", {}}, {0, 7, "", {}}};
     for (int t = 0; t < 40; t++) {
         players[0].records.push_back(Ak(0.f, 1, t == 10 ? 1 : 0));
         players[1].records.push_back(Ak(0.f, 1, t == 10 || t == 20 ? 1 : 0, 200));
     }
-    std::vector<FileShot> shots = {Shot(0, 1010, 0.00641f, 0.00641f, 0.01421f, 4), Shot(1, 1010, 0.2f, 0.1f, nan, 1),
+    std::vector<TestShot> shots = {Shot(0, 1010, 0.00641f, 0.00641f, 0.01421f, 4), Shot(1, 1010, 0.2f, 0.1f, nan, 1),
                                    Shot(1, 1020, 0.05f, 0.05f, 0.06f, 2)};
     // A hit punch on the tick before, its base 0.42 ticks before the attack, and the same on the shot tick.
     const float punch[4] = {-3.5f, 0.f, 0.f, 0.42f};
@@ -1104,7 +1286,7 @@ TEST_CASE("History file v5: the shot table read whole; versions before it and fi
     shots[1].values[2] = 1.5f;  // the weapon's recoil index on the tick before
     shots[1].values[3] = 0.1f;  // Extra
     shots[1].values[4] = 0.f;
-    std::string path = WriteTemp("hud_test_v5.hudhist", FileV5(1000, 40, players, shots));
+    std::string path = WriteTestFile("hud_test_v5.hudhist", TestFileBytes(1000, 40, players, shots, {}, 5));
     HudHistoryFile file;
     std::string error;
     REQUIRE(file.Open(path.c_str(), &error));
@@ -1142,22 +1324,22 @@ TEST_CASE("History file v5: the shot table read whole; versions before it and fi
     file.Close();
 
     // Cut short in the table: refused, like a file cut short in its records.
-    std::vector<uint8_t> bytes = FileV5(1000, 40, players, shots);
+    std::vector<uint8_t> bytes = TestFileBytes(1000, 40, players, shots, {}, 5);
     bytes.resize(bytes.size() - 1);
-    path = WriteTemp("hud_test_v5_cut.hudhist", bytes);
+    path = WriteTestFile("hud_test_v5_cut.hudhist", bytes);
     CHECK_FALSE(file.Open(path.c_str(), &error));
     CHECK(error == "cut short in its shot table");
     // A shot outside the file's ticks or players: refused.
-    std::vector<FileShot> outside = shots;
+    std::vector<TestShot> outside = shots;
     outside[2].tick = 2000;
-    path = WriteTemp("hud_test_v5_out.hudhist", FileV5(1000, 40, players, outside));
+    path = WriteTestFile("hud_test_v5_out.hudhist", TestFileBytes(1000, 40, players, outside, {}, 5));
     CHECK_FALSE(file.Open(path.c_str(), &error));
     CHECK(error == "shot table out of range");
     // Version 5 without the table's flag (a demo without records): no table. Version 4: none either.
-    path = WriteTemp("hud_test_v5_none.hudhist", FileV5(1000, 40, players, {}, 5, false));
+    path = WriteTestFile("hud_test_v5_none.hudhist", TestFileBytes(1000, 40, players, {}, {}, 5));
     REQUIRE(file.Open(path.c_str(), &error));
     CHECK_FALSE(file.HasShotTable());
-    path = WriteTemp("hud_test_v4.hudhist", FileV5(1000, 40, players, {}, 4, false));
+    path = WriteTestFile("hud_test_v4.hudhist", TestFileBytes(1000, 40, players, {}, {}, 4));
     REQUIRE(file.Open(path.c_str(), &error));
     CHECK(file.Version() == 4u);
     CHECK_FALSE(file.HasShotTable());
@@ -1227,8 +1409,8 @@ TEST_CASE("Shot index and restore with the shot table: the game's verdicts, RECO
     // the limit, which the record calls accurate. A shot on 1400 on the tick the shooter died, accurate by its record.
     const float nan = std::nanf("");
     float threshold = GetHudAccuracyThreshold(215.f);
-    std::vector<FilePlayer> players = {{76561197960690195ULL, 3, {}}};
-    std::vector<FileShot> shots;
+    std::vector<TestPlayer> players = {{76561197960690195ULL, 3, "", {}}};
+    std::vector<TestShot> shots;
     const int first = 1000;
     for (int t = first; t < first + 500; t++) {
         HudFileRecord r = Ak(t < 1050 ? 240.f : t >= 1150 && t <= 1200 ? threshold : 0.f, t < 1050 ? 0 : 1);
@@ -1247,23 +1429,23 @@ TEST_CASE("Shot index and restore with the shot table: the game's verdicts, RECO
     }
     shots.push_back(Shot(0, 1060, 0.10641f, 0.10641f, 0.11421f));
     shots.push_back(Shot(0, 1200, 0.00481f, 0.00481f, 0.01261f));
-    FileShot dying = Shot(0, 1400, 0.00641f, 0.00641f, nan, 2);
+    TestShot dying = Shot(0, 1400, 0.00641f, 0.00641f, nan, 2);
     shots.push_back(dying);
-    std::string path = WriteTemp("hud_test_v5_index.hudhist", FileV5(first, 500, players, shots));
+    std::string path = WriteTestFile("hud_test_v5_index.hudhist", TestFileBytes(first, 500, players, shots, {}, 5));
     HudHistoryFile file;
     std::string error;
     REQUIRE(file.Open(path.c_str(), &error));
     std::vector<HudIndexedBurst> bursts;
     REQUIRE(HudIndexBursts(file, 0, &bursts));
     REQUIRE(bursts.size() == 3);
-    CHECK(bursts[0].fileTick == 1060);
+    CHECK(bursts[0].tick == 1060);
     CHECK(bursts[0].verdict == HudShotVerdict::Recovering);
     CHECK(bursts[0].isFromRecord);
     CHECK(bursts[0].freshCause == HudFreshCause::Landed);
     CHECK(bursts[0].freshTicks == 10);
-    CHECK(bursts[1].fileTick == 1200);
+    CHECK(bursts[1].tick == 1200);
     CHECK(bursts[1].verdict == HudShotVerdict::Accurate);  // AT LIMIT by speed, accurate by the record
-    CHECK(bursts[2].fileTick == 1400);
+    CHECK(bursts[2].tick == 1400);
     CHECK(bursts[2].verdict == HudShotVerdict::Accurate);
     CHECK(bursts[2].speed == 0.f);
 
@@ -1271,8 +1453,6 @@ TEST_CASE("Shot index and restore with the shot table: the game's verdicts, RECO
     HudRestoreRequest request;
     request.tick = 1100;
     request.player = 76561197960690195ULL;
-    request.steamId = 76561197960690195ULL;
-    request.controllerIndex = 3;
     request.pawnIndex = 104;
     request.file = &file;
     HudSpeedHistory history;
@@ -1288,7 +1468,7 @@ TEST_CASE("Shot index and restore with the shot table: the game's verdicts, RECO
 
     // The same file as version 4 (no table): the speed rule, no RECOVERING, AT LIMIT for the crouch-walking shot, and
     // no death-tick shot.
-    path = WriteTemp("hud_test_v4_index.hudhist", FileV5(first, 500, players, {}, 4, false));
+    path = WriteTestFile("hud_test_v4_index.hudhist", TestFileBytes(first, 500, players, {}, {}, 4));
     REQUIRE(file.Open(path.c_str(), &error));
     REQUIRE(HudIndexBursts(file, 0, &bursts));
     REQUIRE(bursts.size() == 2);
@@ -1521,7 +1701,7 @@ TEST_CASE("Live shot facts: the history file's entry first, its punch times writ
 
     // With the history file lined up: its entry, the shot's punch 3.4725 ticks after its base on both ticks.
     const float nan = std::nanf("");
-    std::vector<FilePlayer> players = {{76561197991272318ULL, 5, {}}};
+    std::vector<TestPlayer> players = {{76561197991272318ULL, 5, "", {}}};
     for (int t = 6000; t < 6100; t++) {
         HudFileRecord r = Ak(0.f, 1, t == 6047 ? 1 : 0, 189);
         r.itemDef = 61;
@@ -1529,12 +1709,12 @@ TEST_CASE("Live shot facts: the history file's entry first, its punch times writ
         r.isCrouched = 1;
         players[0].records.push_back(r);
     }
-    FileShot entry = {0, 6047, 61, 4, {}};  // flag bit 2: the record's mode is 1
+    TestShot entry = {0, 6047, 61, 4, {}};  // flag bit 2: the record's mode is 1
     const float values[17] = {
         0.00530795194f, 0.0015f,     0.180772483f, nan, nan,  0.00530795194f, 0.0510767028f, -36.f, 0.f,
         27.f,           3.47249496f, -36.f,        0.f, 27.f, 3.47249496f,    nan,           nan};
     memcpy(entry.values, values, sizeof(values));
-    std::string path = WriteTemp("hud_test_live_file.hudhist", FileV5(6000, 100, players, {entry}));
+    std::string path = WriteTestFile("hud_test_live_file.hudhist", TestFileBytes(6000, 100, players, {entry}, {}, 5));
     HudHistoryFile file;
     std::string error;
     REQUIRE(file.Open(path.c_str(), &error));

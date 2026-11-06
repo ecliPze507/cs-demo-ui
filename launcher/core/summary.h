@@ -2,9 +2,8 @@
 
 // The summary hud-launcher prints when CS2 closes (UX pass, 5 Nov 2026): after a demo, a player took nothing away.
 // It runs the plugin's own unit-tested code over the history file hud-history.exe wrote (hud_shot_index.h), so the
-// numbers follow the panel's rules exactly, for the player the launcher followed (the Steam account signed in). Each
-// burst's first shot in the match (warmup left out), as the panel's shot row has it; no duels or damage, which the
-// history file doesn't hold. Pure, for the unit tests.
+// numbers follow the panel's rules exactly, for the player the launcher followed. Each burst's first shot in the match
+// (warmup left out), as the panel's shot row has it; no duels or damage, which the history file doesn't hold.
 
 #include <cstdint>
 #include <string>
@@ -26,12 +25,11 @@ struct DemoSummary {
     int atLimit = 0;
     int unknown = 0;
     int medianTooEarlyMs = -1;
-    // The moving first shots on the ground, by what the keys did (HudMoveKeys), and how early each kind was.
+    // The moving first shots on the ground the keys held, glided or counter-strafed into (HudMoveKeys), and how early
+    // the counter-strafed ones were.
     int holding = 0;
     int gliding = 0;
     int counterStrafing = 0;
-    int otherKeys = 0;
-    int unknownKeys = 0;
     int medianCounterStrafingMs = -1;
 };
 
@@ -50,18 +48,20 @@ std::vector<std::string> FormatSummary(const DemoSummary& summary, const std::st
 std::string SummaryOwner(const std::string& name);
 
 // progress.csv in %LOCALAPPDATA%\cs-demo-ui: one row per demo summed up, to compare demos pooled, never one by one
-// (about 46 first shots a demo is roughly ±14 points on its own).
+// (about 46 first shots a demo is roughly ±14 points on its own). A column only ever goes on at the end, so a row
+// written before it was added reads as blank there (recovering, 6 Nov 2026).
 std::string ProgressCsvHeader();
 std::string ProgressCsvRow(const std::string& date, const std::string& demo, const std::string& map, uint64_t steamId,
                            const DemoSummary& summary);
 // progress.csv's text with this row in: a rerun of the same demo by the same player replaces its row rather than adding
-// one (review of 5 Nov 2026: five reruns pooled as "your last 5 other demos"); the header when the text is empty; a
-// last line without its newline (saved by hand) gets one first.
+// one (review of 5 Nov 2026: five reruns pooled as "your last 5 other demos"); the current header first, in place of
+// any older one; a last line without its newline (saved by hand) gets one first.
 std::string ProgressCsvWith(const std::string& csvText, const std::string& row, uint64_t steamId,
                             const std::string& demo);
 
 // The player's last `last` demos in progress.csv's text, pooled, each once (its latest row). demo: this demo, left out
 // (a rerun of it too), matched as the row stores it (commas as spaces).
+constexpr int kPooledDemos = 5;
 struct PooledProgress {
     int demos = 0;
     int firstShots = 0;

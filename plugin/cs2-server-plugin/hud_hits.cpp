@@ -1,6 +1,6 @@
 #include "hud_hits.h"
 
-#include "hud_velocity.h"
+#include "hud_ticks.h"
 
 float HudHitDetector::LineAt(int stateTick, float tickInterval) const {
     if (lineModifier_ >= 1.f) {
@@ -68,7 +68,7 @@ bool HudHitDetector::Update(int tick, int pawnIndex, bool isAlive, bool hasModif
         isNewTick = true;
     }
     pawnIndex_ = pawnIndex;
-    float interval = tickInterval > 0.f ? tickInterval : 1.f / 64.f;
+    float interval = HudTickIntervalOrDefault(tickInterval);
 
     bool isStateTick = stateTick >= 0;
     int readingTick = isStateTick ? stateTick : tick;

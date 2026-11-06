@@ -122,7 +122,6 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
                     sampleCount_++;
                 }
 
-                // The most recent position change at least kHudDeltaMinTicks back, else the oldest one kept.
                 int age = 1;
                 while (age < sampleCount_ - 1 && input.tick - SampleAt(age).tick < kHudDeltaMinTicks) {
                     age++;
@@ -131,7 +130,7 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
                 float seconds = (input.tick - oldest.tick) * tickInterval_;
                 float dx = input.x - oldest.x;
                 float dy = input.y - oldest.y;
-                deltaSpeed_ = std::sqrt(dx * dx + dy * dy) / seconds;
+                deltaSpeed_ = HudHorizontalSpeed(dx, dy) / seconds;
                 hasNewDelta = true;
             }
         } else if (input.tick - newest.tick > kHudStationaryTicks) {
@@ -149,7 +148,7 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
     bool isNetworkedSane = input.hasNetworkedVelocity && IsAxisSane(input.networkedX) && IsAxisSane(input.networkedY) &&
                            IsAxisSane(input.networkedZ);
     if (isNetworkedSane) {
-        networkedSpeed = std::sqrt(input.networkedX * input.networkedX + input.networkedY * input.networkedY);
+        networkedSpeed = HudHorizontalSpeed(input.networkedX, input.networkedY);
         if (networkedSpeed > 1.f) {
             networkedState_ = NetworkedState::Trusted;
             emptyFieldSnapshots_ = 0;

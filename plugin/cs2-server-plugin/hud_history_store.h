@@ -4,8 +4,8 @@
 #include <vector>
 
 #include "hud_history_file.h"
-#include "hud_panel_model.h"
 #include "hud_shots.h"
+#include "hud_speed_history.h"
 
 // The graph after a seek or a switch of player. Without this, a seek starts the graph and the shot row empty, as a new
 // stretch of watching. Now they're rebuilt from the ticks before the one shown:
@@ -18,26 +18,8 @@
 // The ticks are replayed through the graph and the shot tracker in order, the same calls a live frame makes, so the
 // shot markers, the last burst and its timing come back as watching would have left them. Pure, for the unit tests.
 
-// One call the panel made to its shot tracker (HudShotTracker), to replay.
-enum class HudTrackerCallKind : uint8_t { Gap, Update, AddShot };
-
-struct HudTrackerCall {
-    HudTrackerCallKind kind = HudTrackerCallKind::Update;
-    int tick = 0;  // Update: the tick; AddShot: the shot's own tick
-    float speed = 0.f;
-    float threshold = 0.f;
-    bool hasThreshold = false;  // Update
-    int8_t isOnGround = -1;     // Update
-    int shots = 0;
-    HudShotLimit shotLimit;                             // Update
-    bool isHit = false;                                 // Update: the player was hit on this tick (hud_hits.h)
-    HudShotVerdict verdict = HudShotVerdict::Accurate;  // AddShot
-    bool isTickRead = true;                             // AddShot
-    HudRecoveryInput recovery;                          // the burst rule's gun (both) and stance (Update)
-    // The shots' answer from the game's own record (hud_game_shot.h), both; none for shots without one.
-    bool hasGame = false;
-    HudShotGame game;
-};
+// The file's row of the player with this key (HudPlayerKey), -1 none.
+int HudFindFilePlayer(const HudHistoryFile& file, uint64_t key);
 
 // The calls one tick can hold. A tick has one Update with an effect (later ones on the same tick without shots change
 // nothing), a gap before it, and the shots of skipped ticks after it (fast playback).
@@ -71,7 +53,6 @@ struct HudTickRecord {
 // updated, an AddShot without shots, a gap right after a gap.
 void HudRecordCall(HudTickRecord* record, const HudTrackerCall& call);
 
-// Replays one record: its sample into the graph, its calls into the tracker.
 void HudReplayRecord(const HudTickRecord& record, HudSpeedHistory* history, HudShotTracker* tracker);
 
 // 32 s at 64 ticks: a seek back of up to 22 s still has a full 10 s graph before it.
@@ -83,7 +64,6 @@ class HudRetention {
     HudRetention();
     // The record of this tick for this pass: the kept one when it's this pass's, else a fresh one in its place.
     HudTickRecord& Live(int tick, uint64_t player, int pawnIndex, uint32_t pass);
-    // The kept record of this tick and player, nullptr when there's none.
     const HudTickRecord* Find(int tick, uint64_t player) const;
     void Clear();
     int Capacity() const { return (int)slots_.size(); }
@@ -99,9 +79,6 @@ class HudRetention {
 HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player,
                                 const HudShotLimit* previousLimit, const HudRecoveryInput* previousGun = nullptr,
                                 const HudShotGame* game = nullptr);
-
-// The weapon held on a tick of the file and its mode index, for Rule F's events (HudRecoveryInput).
-void HudHeldFromFile(const HudFileRecord& file, HudRecoveryInput* recovery);
 
 // Rule V and P for a shot of the file's shot table (version 5): its record, and the shooter's ground, stance and mode
 // from the records of its tick and the tick before (before: nullptr when the file has none). A shot on the tick its
@@ -148,10 +125,8 @@ bool HudShownLead(const HudRetention& retention, float timeScale, int* lead);
 constexpr int kHudReplayTicks = 1280;
 
 struct HudRestoreRequest {
-    int tick = 0;  // the frame's demo tick: the graph is filled up to tick - 1
-    uint64_t player = 0;
-    uint64_t steamId = 0;
-    int controllerIndex = 0;
+    int tick = 0;         // the frame's demo tick: the graph is filled up to tick - 1
+    uint64_t player = 0;  // HudPlayerKey
     int pawnIndex = 0;
     int ticks = kHudReplayTicks;
     const HudRetention* retention = nullptr;
