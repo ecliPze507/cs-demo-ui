@@ -129,12 +129,10 @@ class RulesInSync(unittest.TestCase):
         go_ducking = re.search(r"^const flDucking\s*=\s*(.+?)\s*$", go, re.MULTILINE)
         self.assertTrue(cpp_ducking and go_ducking, "kFlDucking / flDucking not found")
         self.assertEqual(integer(cpp_ducking.group(1)), integer(go_ducking.group(1)))
-        cpp_key = re.search(r"PlayerKey\(uint64_t.*?\n\}", hud, re.DOTALL)
-        go_key = re.search(r"func playerKey\(.*?\n\}", go, re.DOTALL)
-        self.assertTrue(cpp_key and go_key, "PlayerKey / playerKey not found")
-        bot_tag = r"0x[0-9A-Fa-f]+\w*"
-        self.assertEqual(integer(re.search(bot_tag, cpp_key.group(0)).group(0)),
-                         integer(re.search(bot_tag, go_key.group(0)).group(0)))
+        cpp_key = re.search(r"constexpr\s+\w+\s+kHudBotKeyMark\s*=\s*([^;]+);", hud)
+        go_key = re.search(r"^const botKeyBase\s*=\s*(.+?)\s*$", go, re.MULTILINE)
+        self.assertTrue(cpp_key and go_key, "kHudBotKeyMark / botKeyBase not found")
+        self.assertEqual(integer(cpp_key.group(1)), integer(go_key.group(1)))
 
 
 if __name__ == "__main__":

@@ -59,8 +59,8 @@ func main() {
 	}
 }
 
-// botKeyBase: bots have no Steam ID, so they're told apart by their controller, as in the plugin (PlayerKey in
-// hud_state.cpp).
+// botKeyBase: bots have no Steam ID, so they're told apart by their controller, as in the plugin
+// (kHudBotKeyMark, hud_player_key.h).
 const botKeyBase = 0xB0700000000
 
 func playerKey(player *common.Player) uint64 {
