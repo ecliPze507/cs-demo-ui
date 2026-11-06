@@ -1701,13 +1701,12 @@ static void UpdateOnNetwork() {
     }
     int newestOtherTick = latest > 0.f ? HudSimulationTick(latest, tickInterval) : -1;
     CountOtherPlayersShots(entitySystem, newestOtherTick);
-    if (latest > 0.f) {
-        int stateTick = HudSimulationTick(latest, tickInterval);
-        if (lastStateTick >= 0 && stateTick >= lastStateTick) {
-            int step = stateTick - lastStateTick;
+    if (newestOtherTick >= 0) {
+        if (lastStateTick >= 0 && newestOtherTick >= lastStateTick) {
+            int step = newestOtherTick - lastStateTick;
             stateTickSteps[step < 3 ? step : 3]++;
         }
-        lastStateTick = stateTick;
+        lastStateTick = newestOtherTick;
     }
     if (snapshot.pawnIndex <= 0) {
         RecordOnlyShots(entitySystem, newestOtherTick, IsDemoSkipping());
