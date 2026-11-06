@@ -52,12 +52,8 @@ std::string Unescape(const std::string& value) {
 
 std::string SerializeJournal(const Journal& journal) {
     std::string text = std::string(kHeader) + "\n";
-    text += "session " + Escape(journal.sessionId) + "\n";
     text += "game_root " + Escape(journal.gameRoot) + "\n";
     text += "gameinfo_before " + Escape(journal.gameinfoBefore) + "\n";
-    text += "gameinfo_after " + Escape(journal.gameinfoAfter) + "\n";
-    text += "inserted_line " + Escape(journal.insertedLine) + "\n";
-    text += "plugin_sha256 " + Escape(journal.pluginSha256) + "\n";
     return text;
 }
 
@@ -76,18 +72,10 @@ bool ParseJournal(const std::string& text, Journal* journal, std::string* error)
         size_t space = line.find(' ');
         std::string key = line.substr(0, space);
         std::string value = space == std::string::npos ? "" : Unescape(line.substr(space + 1));
-        if (key == "session") {
-            journal->sessionId = value;
-        } else if (key == "game_root") {
+        if (key == "game_root") {
             journal->gameRoot = value;
         } else if (key == "gameinfo_before") {
             journal->gameinfoBefore = value;
-        } else if (key == "gameinfo_after") {
-            journal->gameinfoAfter = value;
-        } else if (key == "inserted_line") {
-            journal->insertedLine = value;
-        } else if (key == "plugin_sha256") {
-            journal->pluginSha256 = value;
         }
     }
     if (journal->gameRoot.empty()) {

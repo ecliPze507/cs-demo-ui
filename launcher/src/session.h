@@ -9,8 +9,6 @@
 #include <string>
 #include <vector>
 
-#include "journal.h"
-
 struct GamePaths {
     std::wstring root;          // the folder holding game\bin\win64\cs2.exe
     std::wstring binFolder;     // game\bin\win64: working folder, and where the plugin writes its log
@@ -21,7 +19,6 @@ struct GamePaths {
     std::wstring pluginBin;     // game\csgo\cs_demo_ui\bin
     std::wstring pluginDll;     // game\csgo\cs_demo_ui\bin\server.dll
     std::wstring pluginMovie;   // game\csgo\cs_demo_ui\movie, where startmovie writes (the first Game search path)
-    std::wstring csdmFolder;    // game\csgo\csdm, CS Demo Manager's plugin folder
 };
 
 GamePaths MakeGamePaths(const std::wstring& root);
@@ -36,35 +33,26 @@ struct SessionEnv {
     SayFn say;
 };
 
-// Whether the folder holds anything cs-demo-ui adds: a session line, the plugin folder or a temp file.
+// Whether the folder holds anything cs-demo-ui adds: a session line, the plugin folder or the gameinfo.gi temp file.
 bool HasLeftovers(const GamePaths& paths);
 
 // CS Demo Manager's "Game csgo/csdm" line is in gameinfo.gi: its plugin would load ahead of ours.
 bool HasCsdmInstall(const GamePaths& paths);
 
-struct InstalledSession {
-    std::string id;
-    std::wstring journalPath;
-    Journal journal;
-};
-
-// Checks pluginSource against expectedSha256 (hex, any case), then installs. On failure, *error says why and the
-// caller must run CleanUpGameFolder. The folder must have no leftovers.
+// Checks pluginSource against expectedSha256 (hex, any case), then installs. *sessionId: the id in the journal's name
+// and the gameinfo.gi line. On failure, *error says why and the caller must run CleanUpGameFolder. The folder must
+// have no leftovers, and the caller has checked HasCsdmInstall.
 bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, const std::string& expectedSha256,
-                    const SessionEnv& env, InstalledSession* session, std::string* error);
+                    const SessionEnv& env, std::string* sessionId, std::string* error);
 
 struct CleanupResult {
-    bool clean = false;  // no session line and no plugin folder left
-    int linesRemoved = 0;
-    bool folderRemoved = false;
-    bool dllLocked = false;       // server.dll couldn't be deleted: something still has it loaded
-    bool matchesOriginal = true;  // gameinfo.gi is byte-identical to before the session (when a journal says)
-    int recordingsSaved = 0;      // startmovie recordings moved to SessionEnv::recordingsFolder
-    std::string problem;          // why it isn't clean
+    bool clean = false;      // no leftovers (HasLeftovers)
+    bool dllLocked = false;  // server.dll couldn't be deleted: something still has it loaded
+    std::string problem;     // why it isn't clean
 };
 
-// Removes the session line(s), the plugin folder and stale temp files from one folder, retrying a locked server.dll
-// for up to lockWaitSeconds. Deletes that folder's journals once it is clean.
+// Removes the session line(s), the plugin folder and the temp file from one folder, retrying a locked server.dll for
+// up to lockWaitSeconds. Deletes that folder's journals once it is clean.
 //
 // startmovie recordings in the plugin folder are moved to env.recordingsFolder first. When that fails, the folder
 // stays, without server.dll and without the line CS2 would load it through, so the next start can try again.
@@ -73,5 +61,5 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
 // Game folders named by journals of earlier sessions that didn't finish cleaning up.
 std::vector<std::wstring> JournaledGameRoots(const SessionEnv& env);
 
-// A new session id: local date and time plus the process id, e.g. 20261103-142501-8124.
-std::string MakeSessionId();
+// The folders to clean before a session: each one a journal names, and `current` when it has leftovers.
+std::vector<std::wstring> FoldersToSweep(const GamePaths& current, const SessionEnv& env);

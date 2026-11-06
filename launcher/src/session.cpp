@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "gameinfo_session.h"
+#include "journal.h"
 #include "win.h"
 
 namespace {
@@ -12,22 +13,11 @@ struct JournalFile {
     Journal journal;
 };
 
-bool EndsWith(const std::wstring& text, const std::wstring& suffix) {
-    return text.size() >= suffix.size() &&
-           CompareStringOrdinal(text.c_str() + text.size() - suffix.size(), (int)suffix.size(), suffix.c_str(),
-                                (int)suffix.size(), TRUE) == CSTR_EQUAL;
-}
-
 std::vector<JournalFile> ReadJournals(const SessionEnv& env) {
     std::vector<JournalFile> journals;
-    WIN32_FIND_DATAW data = {};
-    HANDLE find = FindFirstFileW((env.journalFolder + L"\\*.journal").c_str(), &data);
-    if (find == INVALID_HANDLE_VALUE) {
-        return journals;
-    }
-    do {
-        std::wstring path = env.journalFolder + L"\\" + data.cFileName;
-        if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || !EndsWith(path, L".journal")) {
+    for (const std::wstring& name : ListFolder(env.journalFolder)) {
+        std::wstring path = env.journalFolder + L"\\" + name;
+        if (!EndsWithIgnoreCase(name, L".journal") || !FileExists(path)) {
             continue;
         }
         std::string text, error;
@@ -38,8 +28,7 @@ std::vector<JournalFile> ReadJournals(const SessionEnv& env) {
             continue;
         }
         journals.push_back({path, journal});
-    } while (FindNextFileW(find, &data));
-    FindClose(find);
+    }
     return journals;
 }
 
@@ -53,23 +42,19 @@ std::vector<JournalFile> JournalsFor(const GamePaths& paths, const SessionEnv& e
     return matching;
 }
 
-bool CreateDirectories(const std::wstring& path, std::string* error) {
-    for (size_t slash = path.find(L'\\', 3);; slash = path.find(L'\\', slash + 1)) {
-        std::wstring prefix = slash == std::wstring::npos ? path : path.substr(0, slash);
-        if (!DirectoryExists(prefix) && !CreateDirectoryW(prefix.c_str(), nullptr) &&
-            GetLastError() != ERROR_ALREADY_EXISTS) {
-            *error = "can't create " + Narrow(prefix) + ": " + ErrorText(GetLastError());
-            return false;
-        }
-        if (slash == std::wstring::npos) {
-            return true;
-        }
-    }
+// gameinfo: the file's text, empty when it can't be read.
+bool LeftoversIn(const GamePaths& paths, const std::string& gameinfo) {
+    return HasSessionLine(gameinfo) || PathExists(paths.pluginFolder) || FileExists(paths.gameinfoTemp);
 }
 
-bool EqualsIgnoreCaseAscii(const std::string& a, const std::string& b) {
-    return a.size() == b.size() &&
-           CompareStringOrdinal(Widen(a).c_str(), (int)a.size(), Widen(b).c_str(), (int)b.size(), TRUE) == CSTR_EQUAL;
+// Local date and time plus the process id, e.g. 20261103-142501-8124.
+std::string MakeSessionId() {
+    SYSTEMTIME time = {};
+    GetLocalTime(&time);
+    char id[64] = {};
+    snprintf(id, sizeof(id), "%04u%02u%02u-%02u%02u%02u-%lu", time.wYear, time.wMonth, time.wDay, time.wHour,
+             time.wMinute, time.wSecond, GetCurrentProcessId());
+    return id;
 }
 
 }  // namespace
@@ -87,16 +72,15 @@ GamePaths MakeGamePaths(const std::wstring& root) {
     paths.pluginBin = paths.pluginFolder + L"\\bin";
     paths.pluginDll = paths.pluginBin + L"\\server.dll";
     paths.pluginMovie = paths.pluginFolder + L"\\movie";
-    paths.csdmFolder = csgo + L"\\csdm";
     return paths;
 }
 
 bool HasLeftovers(const GamePaths& paths) {
-    if (PathExists(paths.pluginFolder) || FileExists(paths.gameinfoTemp)) {
-        return true;
-    }
     std::string content, error;
-    return ReadFileBytes(paths.gameinfo, &content, &error) && HasSessionLine(content);
+    if (!ReadFileBytes(paths.gameinfo, &content, &error)) {
+        content.clear();
+    }
+    return LeftoversIn(paths, content);
 }
 
 bool HasCsdmInstall(const GamePaths& paths) {
@@ -105,14 +89,14 @@ bool HasCsdmInstall(const GamePaths& paths) {
 }
 
 bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, const std::string& expectedSha256,
-                    const SessionEnv& env, InstalledSession* session, std::string* error) {
+                    const SessionEnv& env, std::string* sessionId, std::string* error) {
     // The plugin: hashed once, and exactly those bytes are written (no alternate data streams, no attributes).
     std::string plugin;
     if (!ReadFileBytes(pluginSource, &plugin, error)) {
         return false;
     }
-    std::string pluginHash = Sha256Hex(plugin);
-    if (pluginHash.empty() || !EqualsIgnoreCaseAscii(pluginHash, expectedSha256)) {
+    std::string pluginHash;
+    if (!Sha256Matches(plugin, expectedSha256, &pluginHash)) {
         *error = "server.dll next to the launcher isn't the one this launcher was built with (SHA-256 " + pluginHash +
                  ", expected " + expectedSha256 + "). Use hud-launcher.exe and server.dll from the same release.";
         return false;
@@ -122,10 +106,6 @@ bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, co
     if (!ReadFileBytes(paths.gameinfo, &original, error)) {
         return false;
     }
-    if (HasCsdmLine(original)) {
-        *error = "CS Demo Manager's plugin is installed in this CS2 folder (gameinfo.gi has a \"Game csgo/csdm\" line)";
-        return false;
-    }
     std::string id = MakeSessionId();
     std::string patched, line;
     if (!InsertSessionLine(original, id, &patched, &line, error)) {
@@ -133,22 +113,18 @@ bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, co
     }
 
     // 1. The journal, before anything in the game folder changes.
-    session->id = id;
-    session->journal.sessionId = id;
-    session->journal.gameRoot = Narrow(paths.root);
-    session->journal.gameinfoBefore = Sha256Hex(original);
-    session->journal.gameinfoAfter = Sha256Hex(patched);
-    session->journal.insertedLine = line;
-    session->journal.pluginSha256 = pluginHash;
-    session->journalPath = env.journalFolder + L"\\" + Widen(id) + L".journal";
-    if (!CreateDirectories(env.journalFolder, error) ||
-        !WriteFileAtomic(session->journalPath, session->journalPath + L".tmp", SerializeJournal(session->journal),
-                         error)) {
+    *sessionId = id;
+    Journal journal;
+    journal.gameRoot = Narrow(paths.root);
+    journal.gameinfoBefore = Sha256Hex(original);
+    std::wstring journalPath = env.journalFolder + L"\\" + Widen(id) + L".journal";
+    if (!CreateFolderTree(env.journalFolder, error) ||
+        !WriteFileAtomic(journalPath, journalPath + L".tmp", SerializeJournal(journal), error)) {
         return false;
     }
 
     // 2. The DLL, read back and checked once written.
-    if (!CreateDirectories(paths.pluginBin, error) ||
+    if (!CreateFolderTree(paths.pluginBin, error) ||
         !WriteFileAtomic(paths.pluginDll, paths.pluginDll + L".tmp", plugin, error)) {
         return false;
     }
@@ -186,7 +162,7 @@ bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, co
 
 // Moves what startmovie wrote (pluginMovie: a folder per recording, or loose files) to env.recordingsFolder. Links
 // are left behind for DeleteTree. True when nothing is left to save.
-static bool SaveRecordings(const GamePaths& paths, const SessionEnv& env, int* saved, std::string* error) {
+static bool SaveRecordings(const GamePaths& paths, const SessionEnv& env, std::string* error) {
     DWORD attributes = GetFileAttributesW(paths.pluginMovie.c_str());
     if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY) ||
         (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
@@ -219,9 +195,8 @@ static bool SaveRecordings(const GamePaths& paths, const SessionEnv& env, int* s
         }
         size_t slash = target.find_last_of(L'\\');
         names += (names.empty() ? "" : ", ") + Narrow(target.substr(slash + 1));
-        (*saved)++;
     }
-    env.say("Saved the startmovie recording" + std::string(*saved == 1 ? "" : "s") + " to " +
+    env.say("Saved the startmovie recording" + std::string(recordings.size() == 1 ? "" : "s") + " to " +
             Narrow(env.recordingsFolder) + ": " + names + ".");
     return true;
 }
@@ -240,8 +215,7 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
             return result;
         }
         std::string cleaned;
-        result.linesRemoved = RemoveSessionLines(content, &cleaned);
-        if (result.linesRemoved > 0) {
+        if (RemoveSessionLines(content, &cleaned) > 0) {
             if (!WriteFileAtomic(paths.gameinfo, paths.gameinfoTemp, cleaned, &error)) {
                 result.problem = error;
                 return result;
@@ -250,8 +224,9 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
             env.say("Removed the cs-demo-ui line from gameinfo.gi.");
         }
     }
-    if (FileExists(paths.gameinfoTemp)) {
-        DeleteFileW(paths.gameinfoTemp.c_str());
+    if (FileExists(paths.gameinfoTemp) && !DeleteFileW(paths.gameinfoTemp.c_str())) {
+        DWORD code = GetLastError();
+        result.problem = "can't remove " + Narrow(paths.gameinfoTemp) + ": " + ErrorText(code);
     }
 
     // 2. The plugin folder. CS2 writes into the first Game search path too (ServerConfig.vdf, _iconcache), so it holds
@@ -278,19 +253,17 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
         // Not while server.dll is locked: CS2 is still running and may still be writing them.
         if (result.dllLocked) {
             result.problem = Narrow(paths.pluginDll) + " is still in use. Is CS2 still running?";
-        } else if (!SaveRecordings(paths, env, &result.recordingsSaved, &error)) {
+        } else if (!SaveRecordings(paths, env, &error)) {
             result.problem = "couldn't save the startmovie recordings in " + Narrow(paths.pluginMovie) + " (" + error +
                              "). They stay there, and hud-launcher tries again the next time it starts.";
         } else {
             std::string written;
             for (const std::wstring& name : ListFolder(paths.pluginFolder)) {
-                if (CompareStringOrdinal(name.c_str(), -1, L"bin", -1, TRUE) != CSTR_EQUAL &&
-                    CompareStringOrdinal(name.c_str(), -1, L"movie", -1, TRUE) != CSTR_EQUAL) {
+                if (!EqualsIgnoreCase(name, L"bin") && !EqualsIgnoreCase(name, L"movie")) {
                     written += (written.empty() ? "" : ", ") + Narrow(name);
                 }
             }
-            result.folderRemoved = DeleteTree(paths.pluginFolder);
-            if (result.folderRemoved) {
+            if (DeleteTree(paths.pluginFolder)) {
                 env.say("Removed the plugin folder " + Narrow(paths.pluginFolder) +
                         (written.empty() ? "" : ", with what CS2 wrote there (" + written + ")") + ".");
             } else {
@@ -302,18 +275,18 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
     // 3. Compare with the journal's hash from before the session.
     if (hasGameinfo && !journals.empty()) {
         std::string hash = Sha256Hex(content);
-        result.matchesOriginal = false;
+        bool matchesOriginal = false;
         for (const JournalFile& file : journals) {
-            result.matchesOriginal = result.matchesOriginal || file.journal.gameinfoBefore == hash;
+            matchesOriginal = matchesOriginal || file.journal.gameinfoBefore == hash;
         }
-        if (!result.matchesOriginal) {
+        if (!matchesOriginal) {
             env.say(
                 "Note: gameinfo.gi differs from before the session, probably from a Steam update meanwhile. "
                 "Only the cs-demo-ui line was removed.");
         }
     }
 
-    result.clean = !HasSessionLine(content) && !PathExists(paths.pluginFolder);
+    result.clean = !LeftoversIn(paths, content);
     if (result.clean) {
         for (const JournalFile& file : journals) {
             DeleteFileW(file.path.c_str());
@@ -326,22 +299,17 @@ std::vector<std::wstring> JournaledGameRoots(const SessionEnv& env) {
     std::vector<std::wstring> roots;
     for (const JournalFile& file : ReadJournals(env)) {
         std::wstring root = Widen(file.journal.gameRoot);
-        bool isKnown = false;
-        for (const std::wstring& known : roots) {
-            isKnown = isKnown || SamePath(known, root);
-        }
-        if (!isKnown) {
+        if (!ContainsPath(roots, root)) {
             roots.push_back(root);
         }
     }
     return roots;
 }
 
-std::string MakeSessionId() {
-    SYSTEMTIME time = {};
-    GetLocalTime(&time);
-    char id[64] = {};
-    snprintf(id, sizeof(id), "%04u%02u%02u-%02u%02u%02u-%lu", time.wYear, time.wMonth, time.wDay, time.wHour,
-             time.wMinute, time.wSecond, GetCurrentProcessId());
-    return id;
+std::vector<std::wstring> FoldersToSweep(const GamePaths& current, const SessionEnv& env) {
+    std::vector<std::wstring> folders = JournaledGameRoots(env);
+    if (!ContainsPath(folders, current.root) && HasLeftovers(current)) {
+        folders.push_back(current.root);
+    }
+    return folders;
 }

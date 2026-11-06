@@ -3,10 +3,11 @@
 #include <algorithm>
 #include <cctype>
 
+#include "text.h"
+
 FollowChoice ChooseFollowPlayer(const std::string& setting, const char* source, uint32_t activeAccount) {
     FollowChoice choice;
-    std::string value = setting;
-    std::transform(value.begin(), value.end(), value.begin(), [](unsigned char c) { return (char)std::tolower(c); });
+    std::string value = Lower(setting);
     if (value.empty() || value == "auto") {
         if (activeAccount != 0) {
             choice.steamId = kSteamId64Base + activeAccount;

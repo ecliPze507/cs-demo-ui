@@ -6,7 +6,8 @@
 #include <tlhelp32.h>
 
 #include <algorithm>
-#include <cctype>
+
+#include "text.h"
 
 #pragma comment(lib, "bcrypt.lib")
 #pragma comment(lib, "ole32.lib")    // CoTaskMemFree
@@ -44,6 +45,16 @@ std::string ErrorText(DWORD error) {
     }
     return Narrow(text) + " (error " + std::to_string(error) + ")";
 }
+
+bool EqualsIgnoreCase(const std::wstring& a, const std::wstring& b) {
+    return CompareStringOrdinal(a.c_str(), (int)a.size(), b.c_str(), (int)b.size(), TRUE) == CSTR_EQUAL;
+}
+
+bool EndsWithIgnoreCase(const std::wstring& text, const std::wstring& end) {
+    return text.size() >= end.size() && EqualsIgnoreCase(text.substr(text.size() - end.size()), end);
+}
+
+static uint64_t Join(DWORD high, DWORD low) { return (uint64_t)high << 32 | low; }
 
 // Reads an open file from its start. Doesn't close it.
 static bool ReadOpenFile(HANDLE file, const std::wstring& path, std::string* bytes, std::string* error) {
@@ -122,6 +133,22 @@ bool DirectoryExists(const std::wstring& path) {
 }
 
 bool PathExists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
+
+bool FileSizeAndTime(const std::wstring& path, uint64_t* size, uint64_t* lastWrite) {
+    WIN32_FILE_ATTRIBUTE_DATA data;
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) {
+        return false;
+    }
+    *size = Join(data.nFileSizeHigh, data.nFileSizeLow);
+    *lastWrite = Join(data.ftLastWriteTime.dwHighDateTime, data.ftLastWriteTime.dwLowDateTime);
+    return true;
+}
+
+uint64_t FileTimeNow() {
+    FILETIME now;
+    GetSystemTimeAsFileTime(&now);
+    return Join(now.dwHighDateTime, now.dwLowDateTime);
+}
 
 std::vector<std::wstring> ListFolder(const std::wstring& path) {
     std::vector<std::wstring> names;
@@ -248,10 +275,10 @@ std::wstring FullPath(const std::wstring& path) {
     return full;
 }
 
-bool SamePath(const std::wstring& a, const std::wstring& b) {
-    std::wstring fullA = FullPath(a);
-    std::wstring fullB = FullPath(b);
-    return CompareStringOrdinal(fullA.c_str(), (int)fullA.size(), fullB.c_str(), (int)fullB.size(), TRUE) == CSTR_EQUAL;
+bool SamePath(const std::wstring& a, const std::wstring& b) { return EqualsIgnoreCase(FullPath(a), FullPath(b)); }
+
+bool ContainsPath(const std::vector<std::wstring>& paths, const std::wstring& path) {
+    return std::any_of(paths.begin(), paths.end(), [&](const std::wstring& known) { return SamePath(known, path); });
 }
 
 std::wstring ExecutableFolder() {
@@ -312,6 +339,26 @@ bool Sha256File(const std::wstring& path, std::string* hex, std::string* error) 
     return true;
 }
 
+bool Sha256Matches(const std::string& bytes, const std::string& expectedHex, std::string* actual) {
+    *actual = Sha256Hex(bytes);
+    return !actual->empty() && *actual == Lower(expectedHex);
+}
+
+bool StartProcess(const std::wstring& application, const std::wstring& commandLine, DWORD creationFlags,
+                  const std::wstring& workingFolder, PROCESS_INFORMATION* process, DWORD* errorCode) {
+    std::vector<wchar_t> buffer(commandLine.begin(), commandLine.end());
+    buffer.push_back(L'\0');
+    STARTUPINFOW startup = {};
+    startup.cb = sizeof(startup);
+    if (!CreateProcessW(application.empty() ? nullptr : application.c_str(), buffer.data(), nullptr, nullptr, FALSE,
+                        creationFlags, nullptr, workingFolder.empty() ? nullptr : workingFolder.c_str(), &startup,
+                        process)) {
+        *errorCode = GetLastError();
+        return false;
+    }
+    return true;
+}
+
 bool StartVerifiedProcess(const std::wstring& path, const std::string& expectedSha256, const std::wstring& commandLine,
                           DWORD creationFlags, const std::wstring& workingFolder, PROCESS_INFORMATION* process,
                           std::string* error) {
@@ -328,26 +375,17 @@ bool StartVerifiedProcess(const std::wstring& path, const std::string& expectedS
         CloseHandle(file);
         return false;
     }
-    std::string hash = Sha256Hex(bytes);
-    std::string expected = expectedSha256;
-    for (char& c : expected) {
-        c = (char)tolower((unsigned char)c);
-    }
-    if (hash.empty() || hash != expected) {
+    std::string hash;
+    if (!Sha256Matches(bytes, expectedSha256, &hash)) {
         CloseHandle(file);
         *error = Narrow(path) + " has SHA-256 " + (hash.empty() ? std::string("(unknown)") : hash) + ", not " +
-                 expected + ". Use the files of one release together.";
+                 Lower(expectedSha256) + ". Use the files of one release together.";
         return false;
     }
-    std::vector<wchar_t> buffer(commandLine.begin(), commandLine.end());
-    buffer.push_back(L'\0');
-    STARTUPINFOW startup = {};
-    startup.cb = sizeof(startup);
-    bool started = CreateProcessW(path.c_str(), buffer.data(), nullptr, nullptr, FALSE, creationFlags, nullptr,
-                                  workingFolder.empty() ? nullptr : workingFolder.c_str(), &startup, process);
-    DWORD startError = GetLastError();
+    DWORD startError = 0;
+    bool isStarted = StartProcess(path, commandLine, creationFlags, workingFolder, process, &startError);
     CloseHandle(file);
-    if (!started) {
+    if (!isStarted) {
         *error = "can't start " + Narrow(path) + ": " + ErrorText(startError);
         return false;
     }
@@ -369,12 +407,6 @@ std::wstring ImagePath(DWORD pid) {
     return path;
 }
 
-bool EqualsIgnoreCase(const std::wstring& a, const std::wstring& b) {
-    return CompareStringOrdinal(a.c_str(), (int)a.size(), b.c_str(), (int)b.size(), TRUE) == CSTR_EQUAL;
-}
-
-}  // namespace
-
 std::vector<ProcessInfo> ListProcesses() {
     std::vector<ProcessInfo> processes;
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -389,6 +421,8 @@ std::vector<ProcessInfo> ListProcesses() {
     CloseHandle(snapshot);
     return processes;
 }
+
+}  // namespace
 
 std::vector<ProcessInfo> FindProcesses(const std::vector<std::wstring>& names) {
     std::vector<ProcessInfo> found;
@@ -471,12 +505,16 @@ Elevation GetProcessElevation(DWORD pid) {
 
 bool IsCurrentProcessElevated() { return GetProcessElevation(GetCurrentProcessId()) == Elevation::Yes; }
 
+bool EndProcess(HANDLE process) {
+    return TerminateProcess(process, 1) && WaitForSingleObject(process, 10000) == WAIT_OBJECT_0;
+}
+
 bool EndProcess(DWORD pid) {
     HANDLE process = OpenProcess(PROCESS_TERMINATE | SYNCHRONIZE, FALSE, pid);
     if (process == nullptr) {
         return false;
     }
-    bool ok = TerminateProcess(process, 1) && WaitForSingleObject(process, 10000) == WAIT_OBJECT_0;
+    bool ok = EndProcess(process);
     CloseHandle(process);
     return ok;
 }
@@ -490,6 +528,10 @@ std::wstring GetEnv(const wchar_t* name) {
     length = GetEnvironmentVariableW(name, value.data(), length);
     value.resize(length);
     return value;
+}
+
+void SetEnv(const std::wstring& name, const std::wstring& value) {
+    SetEnvironmentVariableW(name.c_str(), value.empty() ? nullptr : value.c_str());
 }
 
 bool ReadRegistryDword(HKEY root, const wchar_t* subKey, const wchar_t* valueName, DWORD* value) {
