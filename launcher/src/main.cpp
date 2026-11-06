@@ -12,6 +12,7 @@
 #include "history_cache.h"
 #include "hud_contract.h"
 #include "hud_history_file.h"
+#include "hud_kill_sheet.h"
 #include "hud_shot_index.h"
 #include "kill_sheet.h"
 #include "player.h"
@@ -234,6 +235,10 @@ bool Confirm(const std::string& question) {
     return read > 0 && (answer[0] == L'y' || answer[0] == L'Y');
 }
 
+void SayClean(const GamePaths& paths) {
+    Say("Clean: no cs-demo-ui files or lines are left in " + Narrow(paths.root) + ".");
+}
+
 // Cleans the folder, waiting up to lockWaitSeconds for server.dll to be released, and offers to end a CS2 that hangs
 // on to it. Returns the exit code: 0 clean, 2 not.
 int Restore(const GamePaths& paths, const SessionEnv& env, int lockWaitSeconds) {
@@ -249,7 +254,7 @@ int Restore(const GamePaths& paths, const SessionEnv& env, int lockWaitSeconds) 
         }
     }
     if (result.clean) {
-        Say("Clean: no cs-demo-ui files or lines are left in " + Narrow(paths.root) + ".");
+        SayClean(paths);
         return 0;
     }
     Say("Not fully cleaned up: " + result.problem);
@@ -358,40 +363,26 @@ struct HistoryJob {
     ULONGLONG started = 0;
 };
 
-// --sheet's kill sheet (shared/kill_sheet.h), once the history file is there: next to the demo unless one is there
-// already (it holds the viewer's notes); where the demo's folder can't be written, in %LOCALAPPDATA%\cs-demo-ui\sheets.
-// In a session the panel's menu writes it instead, when asked (HUD_KILL_SHEET). True when there's a sheet afterwards.
-bool WriteKillSheet(const std::wstring& historyFile, const std::wstring& demo, const std::wstring& localAppData) {
+// --sheet's kill sheet (kill_sheet.h), once the history file is there. True when there's a sheet afterwards.
+bool WriteKillSheet(const std::wstring& historyFile, const std::wstring& demo, const std::wstring& dataFolder) {
     if (historyFile.empty() || !FileExists(historyFile)) {
         return false;
     }
     HudHistoryFile file;
-    std::string error;
-    if (!file.Open(historyFile.c_str(), &error)) {
-        Say("No kill sheet: the history file " + error + ".");
-        return false;
-    }
     XlsxSheet sheet;
     int kills = 0;
-    if (!BuildKillSheet(file, &sheet, &kills, &error)) {
-        Say("No kill sheet: " + error + ".");
-        return false;
+    KillSheetWrite write;
+    if (!file.Open(historyFile.c_str(), &write.error)) {
+        write.error = "the history file " + write.error;
+    } else if (BuildKillSheet(file, &sheet, &kills, &write.error)) {
+        write = WriteKillSheetFile(KillSheetPathFor(demo), KillSheetFallbackFolder(dataFolder), XlsxWorkbook(sheet));
     }
-    KillSheetWrite write =
-        WriteKillSheetFile(KillSheetPathFor(demo), KillSheetFallbackFolder(localAppData), XlsxWorkbook(sheet));
-    switch (write.result) {
-        case KillSheetResult::Written:
-        case KillSheetResult::WrittenToFallback:
-            Say("Kill sheet: " + Narrow(write.path) + ", " + std::to_string(kills) +
-                " kills numbered as the panel steps through them (\xE2\x89\xA1 on the panel, STEP THROUGH: KILLS).");
-            return true;
-        case KillSheetResult::AlreadyThere:
-            Say("Kill sheet: " + Narrow(write.path) + " is there already, kept as it is.");
-            return true;
-        default:
-            Say("No kill sheet: " + write.error);
-            return false;
+    std::string sentence = KillSheetSentence(write.result, Narrow(write.path), kills, write.error);
+    if (write.result == KillSheetResult::Written || write.result == KillSheetResult::WrittenToFallback) {
+        sentence += " In CS2: \xE2\x89\xA1 on the panel, STEP THROUGH: KILLS.";
     }
+    Say(sentence);
+    return write.result != KillSheetResult::Failed;
 }
 
 // Picks the demo's history file in %LOCALAPPDATA%\cs-demo-ui\history and starts hud-history.exe on it unless an
@@ -604,14 +595,10 @@ WatchEnd WatchGame(const GamePaths& paths, HANDLE child, DWORD childPid, const s
 // The CS2 version this release was last checked on (docs/validation.md). Bump with each release that's checked.
 constexpr const char* kCheckedCs2Version = "1.41.9.5";
 
-std::wstring SettingsPath(const GamePaths& paths) {
-    return paths.root + L"\\game\\csgo\\cfg\\" + Widen(kHudSettingsFile);
-}
-
 // Where the panel's settings are and what they hold, since the developer console may be off.
 void SaySettings(const GamePaths& paths) {
     std::string text, error;
-    std::wstring path = SettingsPath(paths);
+    const std::wstring& path = paths.settings;
     if (!ReadFileBytes(path, &text, &error)) {
         return;
     }
@@ -625,7 +612,7 @@ void SaySettings(const GamePaths& paths) {
 
 // --settings: the panel's settings in Notepad, while CS2 is closed (it writes the file whenever a setting changes).
 int OpenSettings(const GamePaths& paths) {
-    std::wstring path = SettingsPath(paths);
+    const std::wstring& path = paths.settings;
     if (!RunningCs2().empty()) {
         Say("Close CS2 first: it writes " + Narrow(path) + " whenever a setting changes, over any edit.");
         return 1;
@@ -727,8 +714,7 @@ void SaySummary(const std::wstring& historyFile, const FollowChoice& follow, con
 
 // --sheet: each demo's kill sheet without CS2. The demo is read as for watching (the same history file, reused when
 // it's watched later), the sheet written next to it unless one is there.
-int WriteSheetsOnly(const std::vector<std::wstring>& demos, const std::wstring& localAppData,
-                    const std::wstring& dataFolder) {
+int WriteSheetsOnly(const std::vector<std::wstring>& demos, const std::wstring& dataFolder) {
     int failed = 0;
     for (const std::wstring& given : demos) {
         std::wstring demo = FullPath(given);
@@ -740,13 +726,18 @@ int WriteSheetsOnly(const std::vector<std::wstring>& demos, const std::wstring& 
         HistoryJob job = StartHistory(demo, dataFolder);
         if (job.process != nullptr) {
             Say("Reading " + Narrow(demo) + " (hud-history.exe).");
-            WaitForSingleObject(job.process, INFINITE);
+            HANDLE handles[2] = {g_stopRequested, job.process};
+            if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) {
+                StopHistory(&job);
+                Say("Stopped.");
+                return 1;
+            }
             int seconds = CheckHistory(&job);
             if (seconds >= 0) {
                 Say("Read in " + std::to_string(seconds) + " s.");
             }
         }
-        if (!WriteKillSheet(job.file, demo, localAppData)) {
+        if (!WriteKillSheet(job.file, demo, dataFolder)) {
             failed++;
         }
     }
@@ -778,16 +769,15 @@ int Run(int argc, wchar_t** argv) {
         return 1;
     }
 
-    std::wstring localAppData = GetEnv(L"LOCALAPPDATA");
-    if (localAppData.empty()) {
+    std::wstring dataFolder = HudDataFolder();
+    if (dataFolder.empty()) {
         Say("Error: LOCALAPPDATA isn't set.");
         return 1;
     }
-    std::wstring dataFolder = localAppData + L"\\" + Widen(kHudDataFolder);
     if (options.sheet) {
         std::vector<std::wstring> demos = {options.demo};
         demos.insert(demos.end(), options.moreDemos.begin(), options.moreDemos.end());
-        return WriteSheetsOnly(demos, localAppData, dataFolder);
+        return WriteSheetsOnly(demos, dataFolder);
     }
     LauncherConfig config = ReadLauncherConfig();
     SessionEnv env;
@@ -812,7 +802,7 @@ int Run(int argc, wchar_t** argv) {
     // Is this CS2 newer than the one this release was checked on? A patch can move what the plugin reads.
     std::string steamInf;
     std::string versionError;
-    if (ReadFileBytes(paths.root + L"\\game\\csgo\\steam.inf", &steamInf, &versionError)) {
+    if (ReadFileBytes(paths.steamInf, &steamInf, &versionError)) {
         std::string versionLine = Cs2VersionLine(Cs2PatchVersion(steamInf), kCheckedCs2Version);
         if (!versionLine.empty()) {
             Say(versionLine);
@@ -829,7 +819,7 @@ int Run(int argc, wchar_t** argv) {
         return 2;
     }
     if (options.restore) {
-        Say("Clean: no cs-demo-ui files or lines are left in " + Narrow(paths.root) + ".");
+        SayClean(paths);
         return 0;
     }
 
@@ -880,7 +870,7 @@ int Run(int argc, wchar_t** argv) {
         Say("Reading the demo for the graph's history while CS2 starts (hud-history.exe).");
     }
     LogTail log;
-    StartLogTail(&log, paths.binFolder + L"\\" + Widen(kHudLogFile));
+    StartLogTail(&log, paths.log);
     PluginEnvironment plugin;
     plugin.followPlayer = follow.steamId;
     plugin.historyFile = history.file;

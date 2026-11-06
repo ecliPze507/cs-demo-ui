@@ -10,15 +10,19 @@
 #include <vector>
 
 struct GamePaths {
-    std::wstring root;          // the folder holding game\bin\win64\cs2.exe
-    std::wstring binFolder;     // game\bin\win64: working folder, and where the plugin writes its log
-    std::wstring exe;           // game\bin\win64\cs2.exe
-    std::wstring gameinfo;      // game\csgo\gameinfo.gi
-    std::wstring gameinfoTemp;  // written, then renamed over gameinfo.gi
-    std::wstring pluginFolder;  // game\csgo\cs_demo_ui
-    std::wstring pluginBin;     // game\csgo\cs_demo_ui\bin
-    std::wstring pluginDll;     // game\csgo\cs_demo_ui\bin\server.dll
-    std::wstring pluginMovie;   // game\csgo\cs_demo_ui\movie, where startmovie writes (the first Game search path)
+    std::wstring root;           // the folder holding game\bin\win64\cs2.exe
+    std::wstring binFolder;      // game\bin\win64: CS2's working folder
+    std::wstring exe;            // game\bin\win64\cs2.exe
+    std::wstring log;            // game\bin\win64\csdm.log, the plugin's log
+    std::wstring gameinfo;       // game\csgo\gameinfo.gi
+    std::wstring gameinfoTemp;   // written, then renamed over gameinfo.gi
+    std::wstring steamInf;       // game\csgo\steam.inf, with CS2's version
+    std::wstring settings;       // game\csgo\cfg\csdm_settings.json, the panel's settings
+    std::wstring pluginFolder;   // game\csgo\cs_demo_ui
+    std::wstring pluginBin;      // game\csgo\cs_demo_ui\bin
+    std::wstring pluginDll;      // game\csgo\cs_demo_ui\bin\server.dll
+    std::wstring pluginDllTemp;  // written, then renamed to server.dll
+    std::wstring pluginMovie;    // game\csgo\cs_demo_ui\movie, where startmovie writes (the first Game search path)
 };
 
 GamePaths MakeGamePaths(const std::wstring& root);

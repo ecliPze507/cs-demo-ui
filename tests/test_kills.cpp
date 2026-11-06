@@ -1,5 +1,5 @@
-// Kill review (6 Nov 2026): the kill steps (hud_kills.h), the kill sheet (shared/kill_sheet.h, xlsx.h), the panel's
-// menu, and the buttons panel with the kill line (hud_panel_layout.h).
+// Kill review (6 Nov 2026): the kill steps (hud_kills.h), the kill sheet's file (shared/kill_sheet.h, xlsx.h), the
+// panel's menu, and the buttons panel with the kill line (hud_panel_layout.h).
 #include <doctest/doctest.h>
 
 #include <cstring>
@@ -451,6 +451,7 @@ TEST_CASE("kill sheet file: where the demo's folder can't be written, in the fal
     CHECK(write.error.find("read-only\\sheets") != std::string::npos);
     write = WriteKillSheetFile(folder.base + L"\\read-only\\other.kills.xlsx", L"", "sheet");
     CHECK(write.result == KillSheetResult::Failed);
-    CHECK(KillSheetFallbackFolder(L"C:\\Users\\a\\AppData\\Local") ==
+    CHECK(KillSheetFallbackFolder(L"C:\\Users\\a\\AppData\\Local\\cs-demo-ui") ==
           L"C:\\Users\\a\\AppData\\Local\\cs-demo-ui\\sheets");
+    CHECK(KillSheetFallbackFolder(L"").empty());
 }

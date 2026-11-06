@@ -11,6 +11,11 @@ std::wstring WidenCLibraryPath(const std::string& path);
 // The system's message for a GetLastError code, with the code: "Access is denied (error 5)".
 std::string ErrorText(unsigned long error);
 
+// A variable of this process's environment; empty when it isn't set.
+std::wstring GetEnv(const wchar_t* name);
+// %LOCALAPPDATA%\cs-demo-ui (kHudDataFolder); empty when LOCALAPPDATA isn't set.
+std::wstring HudDataFolder();
+
 bool FileExists(const std::wstring& path);
 bool DirectoryExists(const std::wstring& path);
 std::wstring FullPath(const std::wstring& path);

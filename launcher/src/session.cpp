@@ -3,6 +3,7 @@
 #include <cstdio>
 
 #include "gameinfo_session.h"
+#include "hud_contract.h"
 #include "journal.h"
 #include "win.h"
 
@@ -65,12 +66,16 @@ GamePaths MakeGamePaths(const std::wstring& root) {
     std::wstring game = paths.root + L"\\game";
     paths.binFolder = game + L"\\bin\\win64";
     paths.exe = paths.binFolder + L"\\cs2.exe";
+    paths.log = paths.binFolder + L"\\" + Widen(kHudLogFile);
     std::wstring csgo = game + L"\\csgo";
     paths.gameinfo = csgo + L"\\gameinfo.gi";
     paths.gameinfoTemp = paths.gameinfo + Widen(kGameinfoTempSuffix);
+    paths.steamInf = csgo + L"\\steam.inf";
+    paths.settings = csgo + L"\\cfg\\" + Widen(kHudSettingsFile);
     paths.pluginFolder = csgo + L"\\" + Widen(kSessionFolder);
     paths.pluginBin = paths.pluginFolder + L"\\bin";
     paths.pluginDll = paths.pluginBin + L"\\server.dll";
+    paths.pluginDllTemp = paths.pluginDll + L".tmp";
     paths.pluginMovie = paths.pluginFolder + L"\\movie";
     return paths;
 }
@@ -112,7 +117,7 @@ bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, co
         return false;
     }
 
-    // 1. The journal, before anything in the game folder changes.
+    // The journal, before anything in the game folder changes.
     *sessionId = id;
     Journal journal;
     journal.gameRoot = Narrow(paths.root);
@@ -123,9 +128,8 @@ bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, co
         return false;
     }
 
-    // 2. The DLL, read back and checked once written.
     if (!CreateFolderTree(paths.pluginBin, error) ||
-        !WriteFileAtomic(paths.pluginDll, paths.pluginDll + L".tmp", plugin, error)) {
+        !WriteFileAtomic(paths.pluginDll, paths.pluginDllTemp, plugin, error)) {
         return false;
     }
     std::string copiedHash;
@@ -137,7 +141,7 @@ bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, co
         return false;
     }
 
-    // 3. The search path line, last. If gameinfo.gi changed since it was read (Steam updating CS2), stop.
+    // The search path line, last. If gameinfo.gi changed since it was read (Steam updating CS2), stop.
     std::string current;
     if (!ReadFileBytes(paths.gameinfo, &current, error)) {
         return false;
@@ -203,10 +207,13 @@ static bool SaveRecordings(const GamePaths& paths, const SessionEnv& env, std::s
 
 CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, int lockWaitSeconds) {
     CleanupResult result;
+    auto addProblem = [&](const std::string& problem) {
+        result.problem += (result.problem.empty() ? "" : "; ") + problem;
+    };
     std::vector<JournalFile> journals = JournalsFor(paths, env);
     std::string error;
 
-    // 1. The search path line first: without it CS2 never loads the plugin, even if the DLL stays.
+    // The search path line first: without it CS2 never loads the plugin, even if the DLL stays.
     std::string content;
     bool hasGameinfo = FileExists(paths.gameinfo);
     if (hasGameinfo) {
@@ -226,16 +233,16 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
     }
     if (FileExists(paths.gameinfoTemp) && !DeleteFileW(paths.gameinfoTemp.c_str())) {
         DWORD code = GetLastError();
-        result.problem = "can't remove " + Narrow(paths.gameinfoTemp) + ": " + ErrorText(code);
+        addProblem("can't remove " + Narrow(paths.gameinfoTemp) + ": " + ErrorText(code));
     }
 
-    // 2. The plugin folder. CS2 writes into the first Game search path too (ServerConfig.vdf, _iconcache), so it holds
+    // The plugin folder. CS2 writes into the first Game search path too (ServerConfig.vdf, _iconcache), so it holds
     // more than the DLL. The folder's name is cs-demo-ui's alone, so all of it goes; links inside are never followed.
     if (PathExists(paths.pluginFolder)) {
         ULONGLONG deadline = GetTickCount64() + (ULONGLONG)lockWaitSeconds * 1000;
         bool isWaiting = false;
         while (true) {
-            DeleteFileW((paths.pluginDll + L".tmp").c_str());
+            DeleteFileW(paths.pluginDllTemp.c_str());
             if (!FileExists(paths.pluginDll) || DeleteFileW(paths.pluginDll.c_str())) {
                 break;
             }
@@ -252,10 +259,10 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
         // startmovie writes there too, and those frames are the user's: they're moved out before the folder goes.
         // Not while server.dll is locked: CS2 is still running and may still be writing them.
         if (result.dllLocked) {
-            result.problem = Narrow(paths.pluginDll) + " is still in use. Is CS2 still running?";
+            addProblem(Narrow(paths.pluginDll) + " is still in use. Is CS2 still running?");
         } else if (!SaveRecordings(paths, env, &error)) {
-            result.problem = "couldn't save the startmovie recordings in " + Narrow(paths.pluginMovie) + " (" + error +
-                             "). They stay there, and hud-launcher tries again the next time it starts.";
+            addProblem("couldn't save the startmovie recordings in " + Narrow(paths.pluginMovie) + " (" + error +
+                       "). They stay there, and hud-launcher tries again the next time it starts.");
         } else {
             std::string written;
             for (const std::wstring& name : ListFolder(paths.pluginFolder)) {
@@ -267,12 +274,11 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
                 env.say("Removed the plugin folder " + Narrow(paths.pluginFolder) +
                         (written.empty() ? "" : ", with what CS2 wrote there (" + written + ")") + ".");
             } else {
-                result.problem = "can't remove " + Narrow(paths.pluginFolder) + ": " + ErrorText(GetLastError());
+                addProblem("can't remove " + Narrow(paths.pluginFolder) + ": " + ErrorText(GetLastError()));
             }
         }
     }
 
-    // 3. Compare with the journal's hash from before the session.
     if (hasGameinfo && !journals.empty()) {
         std::string hash = Sha256Hex(content);
         bool matchesOriginal = false;

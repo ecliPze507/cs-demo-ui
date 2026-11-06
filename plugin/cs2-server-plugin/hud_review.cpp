@@ -12,6 +12,7 @@
 #include "hud_contract.h"
 #include "hud_follow.h"
 #include "hud_history_store.h"
+#include "hud_kill_sheet.h"
 #include "hud_kills.h"
 #include "hud_player_key.h"
 #include "hud_settings.h"
@@ -149,7 +150,7 @@ struct BadShotIndexJob {
     std::vector<uint64_t> playerSteamIds;
     std::vector<int> playerControllers;
     std::vector<std::string> playerNames;
-    // The kill sheet (shared/kill_sheet.h), made here and written only when the menu asks for it. Empty without kills.
+    // The kill sheet (hud_kill_sheet.h), made here and written only when the menu asks for it. Empty without kills.
     std::string sheetBytes;
     double milliseconds = 0.0;
     std::string error;
@@ -204,10 +205,8 @@ static void UpdateKillSheet(bool isIndexed, HudPanelFrame& panel) {
     if (!hasReadKillSheetPath) {
         hasReadKillSheetPath = true;
         const wchar_t* path = _wgetenv(Widen(kHudEnvKillSheet).c_str());
-        const wchar_t* localAppData = _wgetenv(L"LOCALAPPDATA");
         killSheetPath = path != nullptr ? path : L"";
-        killSheetFallback = localAppData != nullptr && localAppData[0] != L'\0' ? KillSheetFallbackFolder(localAppData)
-                                                                                : std::wstring();
+        killSheetFallback = KillSheetFallbackFolder(HudDataFolder());
         if (killSheetPath.empty()) {
             Log("HUD: no kill sheet path from the launcher: the menu can't write one");
         }

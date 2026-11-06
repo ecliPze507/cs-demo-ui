@@ -81,7 +81,6 @@ bool EndProcess(HANDLE process);
 bool EndProcess(DWORD pid);
 
 // Environment and registry
-std::wstring GetEnv(const wchar_t* name);
 // Sets a variable of this process's environment, which the processes it starts inherit; an empty value removes it.
 void SetEnv(const std::wstring& name, const std::wstring& value);
 bool ReadRegistryString(HKEY root, const wchar_t* subKey, const wchar_t* valueName, std::wstring* value);

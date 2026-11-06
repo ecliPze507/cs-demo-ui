@@ -1,8 +1,7 @@
 #pragma once
 
 // What hud-launcher and the plugin agree on, byte for byte: the names the launcher sets and the plugin reads, and the
-// lines the plugin logs and the launcher's window reads (launcher/core/status.cpp). Nothing from plugin/: the launcher
-// builds without it.
+// lines the plugin logs and the launcher's window reads (launcher/core/status.cpp). Nothing from plugin/.
 
 // The plugin's environment, set by the launcher for cs2.exe.
 inline constexpr char kHudEnvFollowPlayer[] = "HUD_FOLLOW_PLAYER";  // the SteamID64 the camera follows (hud_follow.h)

@@ -106,14 +106,12 @@ std::vector<std::string> HudLogWatch::Line(const std::string& line) {
         std::string rest = After(line, kHudLogKillSheetWritten);
         size_t open = rest.rfind(" (");
         std::string path = open == std::string::npos ? rest : rest.substr(0, open);
-        long kills = open == std::string::npos ? 0 : strtol(rest.c_str() + open + 2, nullptr, 10);
-        said.push_back("Kill sheet: " + path + ", " + std::to_string(kills) +
-                       " kills numbered as the panel steps through them.");
+        int kills = open == std::string::npos ? 0 : (int)strtol(rest.c_str() + open + 2, nullptr, 10);
+        said.push_back(KillSheetSentence(KillSheetResult::Written, path, kills, ""));
     } else if (Has(line, kHudLogKillSheetKept)) {
-        said.push_back("Kill sheet: " + After(line, kHudLogKillSheetKept) +
-                       " is there already, kept as it is. Delete or rename it for a new one.");
+        said.push_back(KillSheetSentence(KillSheetResult::AlreadyThere, After(line, kHudLogKillSheetKept), 0, ""));
     } else if (Has(line, kHudLogKillSheetFailed)) {
-        said.push_back("No kill sheet: " + After(line, kHudLogKillSheetFailed));
+        said.push_back(KillSheetSentence(KillSheetResult::Failed, "", 0, After(line, kHudLogKillSheetFailed)));
     } else if (Has(line, kHudLogFollowPlayer)) {
         FollowLine(line, &said);
     }
@@ -180,6 +178,19 @@ std::string HudLogWatch::CostLine() const {
              panelMicroseconds_ > 0.0 ? panelMicroseconds_ : 0.0, updateMicroseconds_ > 0.0 ? updateMicroseconds_ : 0.0,
              unreadableProbes_);
     return line;
+}
+
+std::string KillSheetSentence(KillSheetResult result, const std::string& path, int kills, const std::string& error) {
+    switch (result) {
+        case KillSheetResult::Written:
+        case KillSheetResult::WrittenToFallback:
+            return "Kill sheet: " + path + ", " + std::to_string(kills) +
+                   " kills numbered as the panel steps through them.";
+        case KillSheetResult::AlreadyThere:
+            return "Kill sheet: " + path + " is there already, kept as it is. Delete or rename it for a new one.";
+        default:
+            return "No kill sheet: " + error + ".";
+    }
 }
 
 std::string Cs2PatchVersion(const std::string& steamInf) {

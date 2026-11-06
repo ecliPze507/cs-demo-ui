@@ -203,6 +203,26 @@ TEST_CASE("a locked server.dll keeps the journal until it can be deleted") {
     CHECK(JournaledGameRoots(f.env).empty());
 }
 
+TEST_CASE("every problem of a clean-up is said, not only the last") {
+    Fixture f;
+    f.Install();
+    WriteFile(f.paths.gameinfo, kGameinfo);  // the plugin removed the line in Connect
+    WriteFile(f.paths.gameinfoTemp, "left over");
+    HANDLE temp = CreateFileW(f.paths.gameinfoTemp.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE dll = CreateFileW(f.paths.pluginDll.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                             FILE_ATTRIBUTE_NORMAL, nullptr);
+    REQUIRE(temp != INVALID_HANDLE_VALUE);
+    REQUIRE(dll != INVALID_HANDLE_VALUE);
+    CleanupResult result = CleanUpGameFolder(f.paths, f.env, 0);
+    CloseHandle(temp);
+    CloseHandle(dll);
+    CHECK_FALSE(result.clean);
+    CHECK(result.problem.find("can't remove " + Narrow(f.paths.gameinfoTemp)) == 0);
+    CHECK(result.problem.find("; " + Narrow(f.paths.pluginDll) + " is still in use") != std::string::npos);
+    CHECK(CleanUpGameFolder(f.paths, f.env, 0).clean);
+}
+
 TEST_CASE("what CS2 writes into the plugin folder goes with it") {
     Fixture f;
     f.Install();
@@ -367,6 +387,16 @@ TEST_CASE("UnusedPath counts up past what exists") {
     CreateDirectoryW(path.c_str(), nullptr);
     CreateDirectoryW((path + L" (2)").c_str(), nullptr);
     CHECK(UnusedPath(path) == path + L" (3)");
+}
+
+TEST_CASE("a folder tree that can't be made says why: the file in the way, not the folders missing after it") {
+    Fixture f;
+    WriteFile(f.base + L"\\blocked", "a file");
+    std::string error;
+    CHECK_FALSE(CreateFolderTree(f.base + L"\\blocked\\a\\b", &error));
+    CHECK(error.find("(error 183)") != std::string::npos);  // ERROR_ALREADY_EXISTS, not ERROR_PATH_NOT_FOUND (3)
+    CHECK(CreateFolderTree(f.base + L"\\made\\a\\b", &error));
+    CHECK(DirectoryExists(f.base + L"\\made\\a\\b"));
 }
 
 TEST_CASE("installing twice without cleaning up is refused") {

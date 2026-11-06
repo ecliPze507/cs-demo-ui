@@ -52,7 +52,7 @@ The firing weapon is the active one, or the shooter's gun of the record's defini
 
 ### The kill table (version 6)
 
-Every death the game reported (`player_death`), for the panel's kill steps and the kill sheet ([`hud_kills.h`](../plugin/cs2-server-plugin/hud_kills.h), [`kill_sheet.h`](../shared/kill_sheet.h)). The plugin works out where each fight started from the shot table: the killer's shots ending in the kill, no gap over 2 s, none over 10 s back, the last within 1 s of it.
+Every death the game reported (`player_death`), for the panel's kill steps and the kill sheet ([`hud_kills.h`](../plugin/cs2-server-plugin/hud_kills.h), [`hud_kill_sheet.h`](../plugin/cs2-server-plugin/hud_kill_sheet.h)). The plugin works out where each fight started from the shot table: the killer's shots ending in the kill, no gap over 2 s, none over 10 s back, the last within 1 s of it.
 
 Header bytes 96–99: entry count; 100–103: entry size, 64. The table follows the shot table (or the records, without one). Entries sorted by tick; little-endian, NaN unknown:
 
