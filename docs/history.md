@@ -48,7 +48,7 @@ Header bytes 88–91: entry count; 92–95: entry size, 80. The table starts at 
 
 The firing weapon is the active one, or the shooter's gun of the record's definition; its entity is read again at the frame's end even when the shooter dropped it (death) or switched away. The attack time is the shot tick's `m_predictableBaseTick` / 2 + `m_predictableBaseTickInterpAmount` − 0.5: a shot writes its own recoil's base half a tick after itself (14,945 of 14,945 matchmaking shots). The difference is stored rather than the two times, so it keeps float32 precision.
 
-**Checked** (`hud-history.exe` from `build.ps1`, against the investigation's own FireBullets extractor on MM_1, FACEIT 1 and FURIA vs NaVi Cache): 8,351 of 8,351 shots, the same player and tick, the count in each record equal to the table's, every field bit for bit equal (the recoil index before against the extractor's `m_flRecoilIndex` of the tick before; it differs from the record's own on 31 shots) except `penalty after` on 26: 21 death ticks (the extractor has no active weapon there) and 5 switches on the shot's tick (it reads the new active weapon; the file the firing gun). `tools/reference -shots` writes the same records with its own code: 8,351 of 8,351 equal in every field. Dead shooters: 5, 5 and 11, all at 0 health on the shot's tick. (A scoped AWP shot's penalty after is 0.0808, the unscoped standing base: the AWP drops its scope on the tick it fires.)
+**Checked** (`hud-history.exe` from `tools/history/build.ps1`, against the investigation's own FireBullets extractor on MM_1, FACEIT 1 and FURIA vs NaVi Cache): 8,351 of 8,351 shots, the same player and tick, the count in each record equal to the table's, every field bit for bit equal (the recoil index before against the extractor's `m_flRecoilIndex` of the tick before; it differs from the record's own on 31 shots) except `penalty after` on 26: 21 death ticks (the extractor has no active weapon there) and 5 switches on the shot's tick (it reads the new active weapon; the file the firing gun). `tools/reference -shots` writes the same records with its own code: 8,351 of 8,351 equal in every field. Dead shooters: 5, 5 and 11, all at 0 health on the shot's tick. (A scoped AWP shot's penalty after is 0.0808, the unscoped standing base: the AWP drops its scope on the tick it fires.)
 
 ### The kill table (version 6)
 
@@ -80,7 +80,7 @@ The launcher keeps the files in `%LOCALAPPDATA%\cs-demo-ui\history`, named after
 
 ### No network code
 
-demoinfocs-golang can also read a live CSTV broadcast over HTTP. One check in its `NewParser` (was it given a broadcast reader?) links Go's `net/http`, dialler included, into any program using the parser, though nothing calls it. [`build.ps1`](../tools/history/build.ps1) builds `hud-history.exe` without it:
+demoinfocs-golang can also read a live CSTV broadcast over HTTP. One check in its `NewParser` (was it given a broadcast reader?) links Go's `net/http`, dialler included, into any program using the parser, though nothing calls it. [`tools/history/build.ps1`](../tools/history/build.ps1) builds `hud-history.exe` without it:
 
 - verifies every module against `go.sum` (`go mod verify`) and `pkg/demoinfocs/parser.go` against its SHA-256;
 - removes exactly the import and the three-line check from a copy of the module and builds against the copy through its own `go.mod` (`-modfile` with a `replace`), so `tools/history/go.mod` stays the plain pin;

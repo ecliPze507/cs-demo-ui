@@ -60,7 +60,7 @@ It fetches missing submodules, builds the plugin, the history reader, the launch
 | Output | Notes |
 |---|---|
 | `out/plugin-hud-Release/server.dll` | The plugin. |
-| `out/history/hud-history.exe` | History reader. Same bytes on any machine. Built without the demo parser's network code; the build fails if any is left ([`build.ps1`](tools/history/build.ps1)). |
+| `out/history/hud-history.exe` | History reader. Same bytes on any machine. Built without the demo parser's network code; the build fails if any is left ([`tools/history/build.ps1`](tools/history/build.ps1)). |
 | `out/launcher-Release/hud-launcher.exe` | Launcher, with copies of both files above. Accepts only those builds: rebuild it after either changes. |
 | `out/plugin-upstream-Release/` | With `-Upstream`: upstream CSDM's behaviour, for comparison. |
 
