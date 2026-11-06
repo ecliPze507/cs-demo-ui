@@ -18,6 +18,7 @@
 #include "hud_shot_index.h"
 #include "hud_shots.h"
 #include "hud_weapon.h"
+#include "win_files.h"
 
 namespace {
 
@@ -315,6 +316,18 @@ TEST_CASE("history file: refuses what isn't a whole file of this version") {
     CHECK(file.Open(path.c_str(), &error));
     file.Close();
     std::remove(path.c_str());
+
+#ifdef _WIN32
+    // By a wide path, as the plugin opens the launcher's: a name outside the ANSI code page.
+    std::wstring wide = Widen(TestTempPath("hud_test_\xd0\xa2\xd0\xb5\xd1\x81\xd1\x82.hudhist"));
+    std::FILE* wideFile = _wfopen(wide.c_str(), L"wb");
+    REQUIRE(wideFile != nullptr);
+    REQUIRE(std::fwrite(old.data(), 1, old.size(), wideFile) == old.size());
+    std::fclose(wideFile);
+    CHECK(file.Open(wide.c_str(), &error));
+    file.Close();
+    _wremove(wide.c_str());
+#endif
 
     CHECK_FALSE(file.Open(TestTempPath("hud_test_none.hudhist").c_str(), &error));
     CHECK(error == "can't be opened");

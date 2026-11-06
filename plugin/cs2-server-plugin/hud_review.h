@@ -13,9 +13,9 @@
 
 // What the review reads of this frame.
 struct HudReviewFrame {
-    const HudSnapshot& snapshot;         // its tick: the tick on screen
-    bool isSeek;                         // the tick jumped this frame
-    const std::string& historyFilePath;  // HUD_HISTORY_FILE, "" without one
+    const HudSnapshot& snapshot;          // its tick: the tick on screen
+    bool isSeek;                          // the tick jumped this frame
+    const std::wstring& historyFilePath;  // HUD_HISTORY_FILE, empty without one
     const HudHistoryFile& historyFile;
     // The file's tick for a demo tick: file tick = demo tick + offset. False until the file lines up.
     bool (*fileOffset)(int tick, int* offset);

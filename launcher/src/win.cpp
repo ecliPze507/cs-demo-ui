@@ -433,22 +433,6 @@ bool ReadRegistryDword(HKEY root, const wchar_t* subKey, const wchar_t* valueNam
     return RegGetValueW(root, subKey, valueName, RRF_RT_REG_DWORD, nullptr, value, &size) == ERROR_SUCCESS;
 }
 
-std::string CLibraryPath(const std::wstring& path) {
-    DWORD size = GetShortPathNameW(path.c_str(), nullptr, 0);
-    if (size > 0) {
-        std::wstring shortPath(size, L'\0');
-        DWORD written = GetShortPathNameW(path.c_str(), shortPath.data(), size);
-        if (written > 0 && written < size) {
-            shortPath.resize(written);
-            bool isAscii = std::all_of(shortPath.begin(), shortPath.end(), [](wchar_t c) { return c < 0x80; });
-            if (isAscii) {
-                return Narrow(shortPath);
-            }
-        }
-    }
-    return Narrow(path);
-}
-
 bool ReadRegistryString(HKEY root, const wchar_t* subKey, const wchar_t* valueName, std::wstring* value) {
     DWORD size = 0;
     if (RegGetValueW(root, subKey, valueName, RRF_RT_REG_SZ, nullptr, nullptr, &size) != ERROR_SUCCESS || size == 0) {

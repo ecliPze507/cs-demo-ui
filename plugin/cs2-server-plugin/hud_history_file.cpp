@@ -169,8 +169,24 @@ void HudHistoryFile::Close() {
     kills_.clear();
 }
 
+// Shared, so the launcher can still remove an older file while the game reads this one.
 bool HudHistoryFile::Open(const char* path, std::string* error) {
+#ifdef _WIN32
+    return Read(_fsopen(path, "rb", _SH_DENYNO), error);
+#else
+    return Read(std::fopen(path, "rb"), error);
+#endif
+}
+
+#ifdef _WIN32
+bool HudHistoryFile::Open(const wchar_t* path, std::string* error) {
+    return Read(_wfsopen(path, L"rb", _SH_DENYNO), error);
+}
+#endif
+
+bool HudHistoryFile::Read(std::FILE* file, std::string* error) {
     Close();
+    file_ = file;
     auto fail = [&](const char* reason) {
         if (error != nullptr) {
             *error = reason;
@@ -179,12 +195,6 @@ bool HudHistoryFile::Open(const char* path, std::string* error) {
         return false;
     };
 
-#ifdef _WIN32
-    // Shared, so the launcher can still remove an older file while the game reads this one.
-    file_ = _fsopen(path, "rb", _SH_DENYNO);
-#else
-    file_ = std::fopen(path, "rb");
-#endif
     if (file_ == nullptr) {
         return fail("can't be opened");
     }

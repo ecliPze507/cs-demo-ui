@@ -120,6 +120,10 @@ class HudHistoryFile {
     // Reads the header and the player table, and keeps the file open for Read. False, with the reason in error, when
     // it isn't a history file of this version or is cut short.
     bool Open(const char* path, std::string* error);
+#ifdef _WIN32
+    // The same, by a wide path: what the launcher hands over can hold characters outside the ANSI code page.
+    bool Open(const wchar_t* path, std::string* error);
+#endif
     void Close();
     bool IsOpen() const { return file_ != nullptr; }
 
@@ -153,6 +157,7 @@ class HudHistoryFile {
     const std::vector<HudFileKill>& Kills() const { return kills_; }
 
    private:
+    bool Read(std::FILE* file, std::string* error);
     struct Player {
         uint64_t steamId = 0;
         int controllerIndex = 0;

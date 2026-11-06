@@ -271,7 +271,7 @@ static void UpdateKillSheet(bool isIndexed, HudPanelFrame& panel) {
                                                 : killSheetState;
 }
 
-static void StartBadShotIndex(const std::string& path) {
+static void StartBadShotIndex(const std::wstring& path) {
     auto job = std::make_shared<BadShotIndexJob>();
     badShotJob = job;
     hasLoggedBadShotJob = false;

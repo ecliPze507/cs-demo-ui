@@ -40,6 +40,7 @@
 #include "player_controllers.h"
 #include "plugin.h"
 #include "schema.h"
+#include "win_files.h"
 
 static HudSnapshot snapshot;
 static HudVelocityTracker velocityTracker;
@@ -279,7 +280,7 @@ static bool isGraphRestorePending = true;
 static bool wasGraphRestoredThisFrame = false;
 static int historyFilePollFrames = 0;
 static bool hasReadHistoryFilePath = false;
-static std::string historyFilePath;
+static std::wstring historyFilePath;
 static std::string historyFileError;
 // How the file lines up with the shown ticks, worked out from the live ticks kept (HudAlignHistoryFile), and the tick
 // it was last tried on.
@@ -619,10 +620,10 @@ static void RestoreGraph(int tick) {
 static void UpdateHistoryFile(int tick) {
     if (!hasReadHistoryFilePath) {
         hasReadHistoryFilePath = true;
-        const char* path = getenv(kHudEnvHistoryFile);
-        historyFilePath = path != NULL ? path : "";
+        const wchar_t* path = _wgetenv(Widen(kHudEnvHistoryFile).c_str());
+        historyFilePath = path != NULL ? path : L"";
         if (!historyFilePath.empty()) {
-            Log("HUD: history file expected at %s", historyFilePath.c_str());
+            Log("HUD: history file expected at %s", Narrow(historyFilePath).c_str());
         }
     }
     if (historyFilePath.empty()) {

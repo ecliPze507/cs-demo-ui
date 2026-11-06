@@ -367,7 +367,7 @@ bool WriteKillSheet(const std::wstring& historyFile, const std::wstring& demo, c
     }
     HudHistoryFile file;
     std::string error;
-    if (!file.Open(CLibraryPath(historyFile).c_str(), &error)) {
+    if (!file.Open(historyFile.c_str(), &error)) {
         Say("No kill sheet: the history file " + error + ".");
         return false;
     }
@@ -671,7 +671,7 @@ void SaySummary(const std::wstring& historyFile, const FollowChoice& follow, con
     }
     HudHistoryFile file;
     std::string error;
-    if (!file.Open(CLibraryPath(historyFile).c_str(), &error)) {
+    if (!file.Open(historyFile.c_str(), &error)) {
         Say("No summary of " + SummaryOwner(name) + " shots: the history file " + error + ".");
         return;
     }
