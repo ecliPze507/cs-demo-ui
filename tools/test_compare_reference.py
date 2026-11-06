@@ -1467,6 +1467,18 @@ class GameRuleChecksTest(unittest.TestCase):
         self.assertEqual(timing("landed 94 ms before", 6), [(1, 1), (1, 1)])  # a tick off
         self.assertEqual(timing("drew 78 ms before", 5), [(1, 1), (1, 0)])    # the wrong cause
         self.assertEqual(timing("landed 94 ms before", 5), [(1, 0), (1, 1)])  # text and ticks disagree
+        self.assertEqual(timing("", -1), [(0, 0), (0, 0)])  # no cause the HUD could tell (finding 51): not checked
+
+    def test_a_cause_the_hud_couldnt_tell_isnt_checked(self):
+        # Finding 51: with the mode unreadable the HUD names no cause ("unknown"); the verdict is still checked.
+        reference, rules = self.rules()
+        judged = rules.at(STEAMID, 1215)
+        self.assertTrue(any(f[0] == "recovering" for f in judged.fresh))
+        for text, counted in (("unknown", 0), ("landing", 1)):
+            tallies = {name: compare_reference.Tally() for name in compare_reference.CHECKS}
+            compare_reference.check_cause("tally cause", "label", "recovering", text, "", judged, rules.interval,
+                                          tallies, defaultdict(list))
+            self.assertEqual(tallies["tally cause"].total, counted, text)
 
 
 if __name__ == "__main__":

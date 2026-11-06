@@ -519,7 +519,9 @@ HudStateSample HudReadStateSample(uint8_t* entitySystem, const uint8_t* pawn, CE
         game->itemDef = reading.weapon != NULL              ? reading.weapon->itemDefinitionIndex
                         : reading.weaponDefinitionIndex > 0 ? (uint16_t)reading.weaponDefinitionIndex
                                                             : 0;
-        game->modeIndex = (int8_t)(!isWeaponRead ? -1 : HudGameModeIndex(reading.weapon, limit.modeIndex));
+        bool isModeKnown = HudIsGameModeKnown(reading.weapon, reading.weaponMode, reading.isScoped);
+        game->modeIndex =
+            (int8_t)(!isWeaponRead || !isModeKnown ? -1 : HudGameModeIndex(reading.weapon, limit.modeIndex));
         game->hasPenalty = reading.hasAccuracyPenalty && std::isfinite(reading.accuracyPenalty);
         game->penalty = reading.accuracyPenalty;
         game->hasRecoilIndex = reading.hasRecoilIndex && std::isfinite(reading.recoilIndex);

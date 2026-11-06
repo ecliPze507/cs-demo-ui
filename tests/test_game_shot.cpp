@@ -84,7 +84,8 @@ const HudWeaponSpeed kGlock = {4,
                                HudWeaponCategory::Pistol,
                                {0.2f, 0.33f, 0.2f, 0.33f, 0, 5},
                                {0.15f, 0.3f},
-                               {{0.0056f, 0.0056f}, {0.0042f, 0.003f}, {0.056f, 0.045f}}};
+                               {{0.0056f, 0.0056f}, {0.0042f, 0.003f}, {0.056f, 0.045f}},
+                               true};
 const HudWeaponSpeed kUsp = {61,
                              "weapon_usp_silencer",
                              240.f,
@@ -92,7 +93,8 @@ const HudWeaponSpeed kUsp = {61,
                              HudWeaponCategory::Pistol,
                              {0.349532f, 0.349532f, 0.291277f, 0.291277f, 3, 10},
                              {0.17f, 0.17f},
-                             {{0.0049f, 0.0049f}, {0.00368f, 0.00368f}, {0.071f, 0.052f}}};
+                             {{0.0049f, 0.0049f}, {0.00368f, 0.00368f}, {0.071f, 0.052f}},
+                             true};
 const HudWeaponSpeed kP2000 = {32,
                                "weapon_hkp2000",
                                240.f,
@@ -124,7 +126,27 @@ const HudWeaponSpeed kAwp = {9,
                              HudWeaponCategory::Sniper,
                              {0.34539f, 0.34539f, 0.24671f, 0.24671f, 2, 5},
                              {1.455f, 1.455f},
-                             {{0.0808f, 0.002f}, {0.0606f, 0.0015f}, {0.05385f, 0.05385f}}};
+                             {{0.0808f, 0.002f}, {0.0606f, 0.0015f}, {0.05385f, 0.05385f}},
+                             true,
+                             true};
+const HudWeaponSpeed kAug = {8,
+                             "weapon_aug",
+                             220.f,
+                             150.f,
+                             HudWeaponCategory::Rifle,
+                             {0.429727f, 0.429727f, 0.30552f, 0.30552f, 2, 5},
+                             {0.1f, 0.1f},
+                             {{0.0049f, 0.00368f}, {0.00368f, 0.00311f}, {0.00729f, 0.00729f}},
+                             true};
+// Two rows whose floors differ, but no second mode.
+const HudWeaponSpeed kTec9 = {30,
+                              "weapon_tec9",
+                              240.f,
+                              240.f,
+                              HudWeaponCategory::Pistol,
+                              {0.391f, 0.391f, 0.315f, 0.315f, 3, 10},
+                              {0.12f, 0.12f},
+                              {{0.0049f, 0.00903f}, {0.00368f, 0.00727f}, {0.045f, 0.03688f}}};
 const HudWeaponSpeed kElite = {2,
                                "weapon_elite",
                                240.f,
@@ -844,6 +866,166 @@ TEST_CASE("Rule F: a draw and a scope change are causes, the latest pending one;
     CHECK_FALSE(fresh.isFresh);
 }
 
+TEST_CASE("Rule F with the gun's mode unreadable: no cause it can't see (finding 51)") {
+    // The mode is known from m_weaponMode, or the scope flag for a gun with a scoped speed; a gun without a second
+    // mode is in mode 0. The scope flag doesn't tell the USP-S's silencer.
+    CHECK(HudIsGameModeKnown(&kAwp, 1, -1));
+    CHECK(HudIsGameModeKnown(&kAwp, -1, 1));
+    CHECK_FALSE(HudIsGameModeKnown(&kAwp, -1, -1));
+    CHECK_FALSE(HudIsGameModeKnown(&kUsp, -1, 0));
+    CHECK_FALSE(HudIsGameModeKnown(&kGlock, -1, -1));
+    CHECK(HudIsGameModeKnown(&kTec9, -1, -1));
+    CHECK(HudIsGameModeKnown(&kP90, -1, -1));
+    CHECK(HudIsGameModeKnown(&kElite, -1, -1));
+    CHECK(HudIsGameModeKnown(nullptr, -1, -1));
+    // A change into the mode with the lower standing floor can leave a penalty over it: a scope-in. A silencer or the
+    // Glock's burst can't, nor a gun without a second mode, the Tec-9's floors aside.
+    CHECK(HudModeChangeLeavesPenalty(kAwp, 1));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kAwp, 0));
+    CHECK(HudModeChangeLeavesPenalty(kAug, 1));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kUsp, 1));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kUsp, 0));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kGlock, 1));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kTec9, 0));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kElite, 1));
+
+    HudFreshPenalty fresh;
+    // A USP-S fired with its silencer on, its mode unknown before: no scope change on the shot's tick, so accurate.
+    HudShotGame usp = Fired(kUsp, 1, 0.05f);
+    HudRecoveryClock silenced;
+    Note(silenced, 60, 200, Held(1, 61, -1));
+    HudBurstStart start = silenced.Shot(110, &kUsp, 1, 1, kTick, &usp, &fresh);
+    CHECK(fresh.isTested);
+    CHECK_FALSE(fresh.isFresh);
+    CHECK_FALSE(fresh.isUnknown);
+    CHECK(HudFreshVerdict(HudShotVerdict::Accurate, start, fresh) == HudShotVerdict::Accurate);
+    // Its landing and its draw keep their cause and ticks: no mode change could come after them.
+    HudRecoveryClock landed;
+    Note(landed, 60, 100, Held(0, 61, -1));
+    Note(landed, 101, 200, Held(1, 61, -1));
+    landed.Shot(110, &kUsp, 1, 1, kTick, &usp, &fresh);
+    CHECK(fresh.cause == HudFreshCause::Landed);
+    CHECK(fresh.ticks == 9);
+    HudRecoveryClock drew;
+    Note(drew, 60, 104, Held(1, 42, -1));
+    Note(drew, 105, 200, Held(1, 61, -1));
+    drew.Shot(110, &kUsp, 1, 1, kTick, &usp, &fresh);
+    CHECK(fresh.cause == HudFreshCause::Drew);
+    CHECK(fresh.ticks == 5);
+
+    // An AUG fired scoped: a landing or a draw found, but a scope-in since may be the latest event, so no cause.
+    HudShotGame aug = Fired(kAug, 1, 0.05f);
+    HudRecoveryClock augLanded;
+    Note(augLanded, 60, 100, Held(0, 8, -1));
+    Note(augLanded, 101, 200, Held(1, 8, -1));
+    start = augLanded.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    CHECK(fresh.isFresh);
+    CHECK(fresh.cause == HudFreshCause::Unknown);
+    CHECK(fresh.ticks == -1);
+    CHECK(HudFreshVerdict(HudShotVerdict::Accurate, start, fresh) == HudShotVerdict::Recovering);
+    HudRecoveryClock augDrew;
+    Note(augDrew, 60, 104, Held(1, 42, -1));
+    Note(augDrew, 105, 200, Held(1, 8, -1));
+    augDrew.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    CHECK(fresh.isFresh);
+    CHECK(fresh.cause == HudFreshCause::Unknown);
+    // Landed on the shot's own tick: nothing after it.
+    HudRecoveryClock augNow;
+    Note(augNow, 60, 109, Held(0, 8, -1));
+    Note(augNow, 110, 200, Held(1, 8, -1));
+    augNow.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    CHECK(fresh.cause == HudFreshCause::Landed);
+    CHECK(fresh.ticks == 0);
+    // No event seen: a scope-in may be one, or nothing was: UNKNOWN.
+    HudRecoveryClock augNone;
+    Note(augNone, 60, 200, Held(1, 8, -1));
+    start = augNone.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    CHECK_FALSE(fresh.isFresh);
+    CHECK(fresh.isUnknown);
+    CHECK(HudFreshVerdict(HudShotVerdict::Accurate, start, fresh) == HudShotVerdict::Unknown);
+    CHECK(HudFreshVerdict(HudShotVerdict::Moving, start, fresh) == HudShotVerdict::Moving);
+    // Unscoped, the AUG's higher floor: a scope change can't leave the penalty over it.
+    HudShotGame augUnscoped = Fired(kAug, 0, 0.05f);
+    HudRecoveryClock augOut;
+    Note(augOut, 60, 200, Held(1, 8, -1));
+    augOut.Shot(110, &kAug, 0, 1, kTick, &augUnscoped, &fresh);
+    CHECK_FALSE(fresh.isFresh);
+    CHECK_FALSE(fresh.isUnknown);
+    // The mode known on every tick: as before.
+    HudRecoveryClock augSeen;
+    Note(augSeen, 60, 200, Held(1, 8, 1));
+    augSeen.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    CHECK_FALSE(fresh.isFresh);
+    CHECK_FALSE(fresh.isUnknown);
+
+    // An AWP fired scoped leaves its scope as it fires: scoped since its shot before, fresh by that, cause not given.
+    HudShotGame scoped = Fired(kAwp, 1, 0.001f);
+    HudShotGame over = Fired(kAwp, 1, 0.006f);
+    HudRecoveryClock awp;
+    Note(awp, 0, 300, Held(1, 9, -1));
+    awp.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
+    start = awp.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    CHECK(fresh.isFresh);
+    CHECK(fresh.cause == HudFreshCause::Unknown);
+    CHECK(fresh.ticks == -1);
+    CHECK(HudFreshVerdict(HudShotVerdict::Accurate, start, fresh) == HudShotVerdict::Recovering);
+    // Its mode read, but the scope-in fell in ticks not read between two read ones (fast playback): the same.
+    HudRecoveryClock awpGap;
+    Note(awpGap, 0, 100, Held(1, 9, 0));
+    Note(awpGap, 104, 300, Held(1, 9, 1));
+    awpGap.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
+    awpGap.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    CHECK(fresh.isFresh);
+    CHECK(fresh.cause == HudFreshCause::Unknown);
+    // Fast playback: one tick read in three, never two in a row.
+    HudRecoveryClock awpSparse;
+    for (int t = 0; t <= 300; t += 3) {
+        awpSparse.Note(t, Held(1, 9, t < 105 ? 0 : 1));
+    }
+    awpSparse.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
+    awpSparse.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    CHECK(fresh.isFresh);
+    CHECK(fresh.cause == HudFreshCause::Unknown);
+    // A landing on 120 after the gap keeps its cause; before it, not.
+    HudRecoveryClock awpLate;
+    Note(awpLate, 0, 100, Held(1, 9, 0));
+    Note(awpLate, 104, 119, Held(0, 9, 1));
+    Note(awpLate, 120, 300, Held(1, 9, 1));
+    awpLate.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
+    awpLate.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    CHECK(fresh.cause == HudFreshCause::Landed);
+    CHECK(fresh.ticks == 30);
+    HudRecoveryClock awpEarly;
+    Note(awpEarly, 0, 89, Held(0, 9, 0));
+    Note(awpEarly, 90, 100, Held(1, 9, 0));
+    Note(awpEarly, 104, 300, Held(1, 9, 1));
+    awpEarly.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
+    awpEarly.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    CHECK(fresh.cause == HudFreshCause::Unknown);
+    // Nothing read before the clock's first tick isn't a gap: an AUG read scoped since then, no event.
+    HudRecoveryClock augFirst;
+    Note(augFirst, 100, 200, Held(1, 8, 1));
+    augFirst.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    CHECK_FALSE(fresh.isFresh);
+    CHECK_FALSE(fresh.isUnknown);
+    // A gun whose mode change can't leave a penalty: a gap changes nothing.
+    HudRecoveryClock uspGap;
+    Note(uspGap, 60, 100, Held(1, 61, 1));
+    Note(uspGap, 104, 200, Held(1, 61, 1));
+    uspGap.Shot(110, &kUsp, 1, 1, kTick, &usp, &fresh);
+    CHECK_FALSE(fresh.isFresh);
+    CHECK_FALSE(fresh.isUnknown);
+
+    // Within a tenth of what the shot before added: accurate, whatever came before.
+    HudShotGame within = Fired(kAwp, 1, 0.003f);
+    HudRecoveryClock awpWithin;
+    Note(awpWithin, 0, 300, Held(1, 9, -1));
+    awpWithin.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
+    awpWithin.Shot(150, &kAwp, 1, 1, kTick, &within, &fresh);
+    CHECK_FALSE(fresh.isFresh);
+    CHECK_FALSE(fresh.isUnknown);
+}
+
 TEST_CASE("Rule F: against what the shot before added, and only events since it, when it was the same gun") {
     // A Glock tap on 50 used 0.001 over the floor and added a shot's 0.056 (spec revision 4: what it used plus a
     // shot's, less the floor): a tenth is 0.0057. The next shot, recovered by the burst rule (40 ticks later), still
@@ -1023,6 +1205,12 @@ TEST_CASE("Timing text: what put the fresh penalty on a recovering shot") {
     s.freshCause = HudFreshCause::None;
     HudFormatShotTiming(s, kTick, text, sizeof(text));
     CHECK(std::string(text).empty());
+    // A cause Rule F can't tell (finding 51): no text.
+    s.freshCause = HudFreshCause::Unknown;
+    s.freshTicks = -1;
+    HudFormatShotTiming(s, kTick, text, sizeof(text));
+    CHECK(std::string(text).empty());
+    CHECK(std::string(HudFreshCauseName(HudFreshCause::Unknown)) == "unknown");
     CHECK(std::string(HudShotVerdictName(HudShotVerdict::Recovering)) == "recovering");
     CHECK(std::string(HudFreshCauseName(HudFreshCause::Landed)) == "landing");
     CHECK(std::string(HudFreshCauseVerb(HudFreshCause::Landed)) == "landed");

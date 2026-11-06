@@ -9,7 +9,9 @@ Inputs (from SteamDatabase/GameTracking-CS2, pinned to a commit):
                                                     between which they take over) and the cycle time, for the burst
                                                     rule (plugin/cs2-server-plugin/hud_recovery.h); the inaccuracy
                                                     standing, crouched and added per shot [primary, secondary], for
-                                                    the recovered-gun check (hud_game_shot.h)
+                                                    the recovered-gun check (hud_game_shot.h); whether the gun
+                                                    has a second mode and unzooms after each shot, for Rule F
+                                                    without the scope fields
   game/csgo/pak01_dir/scripts/items/items_game.txt  item definition index -> weapon class
 
 Usage:
@@ -63,6 +65,11 @@ NUMBER_KEYS = (
 )
 # [primary, secondary] inaccuracy: the floor the firing penalty falls to standing and crouched, and what a shot adds.
 INACCURACY_KEYS = ("m_flInaccuracyStand", "m_flInaccuracyCrouch", "m_flInaccuracyFire")
+# true or false: the gun leaves its scope as it fires (the AWP, the SSG 08).
+UNZOOMS_KEY = "m_bUnzoomsAfterShot"
+# A gun has a second mode with zoom levels, a burst mode, a detachable silencer or the R8's alt fire; without one, its
+# m_weaponMode stays 0 (48,850 shots in 17 demos, finding 51).
+MODE_KEYS = ("m_nZoomLevels", "m_bHasBurstMode", "m_bIsRevolver", "m_eSilencerType")
 
 
 def fetch(commit: str, path: str) -> str:
@@ -89,7 +96,7 @@ def parse_vdata(text: str) -> dict:
         if not match:
             continue
         key, value = match.groups()
-        if key in ("_base", "_class", "m_WeaponType", "m_szName"):
+        if key in ("_base", "_class", "m_WeaponType", "m_szName", UNZOOMS_KEY) or key in MODE_KEYS:
             current[key] = value.strip('"')
         elif key == "m_flMaxSpeed":
             pair = PAIR_RE.match(value)
@@ -166,9 +173,16 @@ def inaccuracy_of(entries: dict, name: str):
     return None if any(value is None for value in values) else values
 
 
+def has_modes(entries: dict, name: str) -> bool:
+    zoom, burst, revolver, silencer = (resolve(entries, name, key) for key in MODE_KEYS)
+    return (zoom is not None and zoom.isdigit() and int(zoom) > 0) or burst == "true" or revolver == "true" or \
+        silencer == "WEAPONSILENCER_DETACHABLE"
+
+
 def weapon_rows(vdata_text: str, items_game_text: str) -> list:
-    """(item definition index, class name, unscoped max speed, scoped max speed, category, recovery, inaccuracy),
-    sorted by index. recovery: recovery_of's tuple; inaccuracy: inaccuracy_of's."""
+    """(item definition index, class name, unscoped max speed, scoped max speed, category, recovery, inaccuracy,
+    has a second mode, unzooms after a shot), sorted by index. recovery: recovery_of's tuple; inaccuracy:
+    inaccuracy_of's."""
     entries = parse_vdata(vdata_text)
     item_names = parse_item_names(items_game_text)
 
@@ -184,7 +198,9 @@ def weapon_rows(vdata_text: str, items_game_text: str) -> list:
         if speeds is None or weapon_type is None or recovery is None or inaccuracy is None:
             continue
         category = CATEGORIES.get(weapon_type, "Other")
-        rows.append((def_index, name, speeds[0], speeds[1], category, recovery, inaccuracy))
+        unzooms = resolve(entries, name, UNZOOMS_KEY) == "true"
+        rows.append(
+            (def_index, name, speeds[0], speeds[1], category, recovery, inaccuracy, has_modes(entries, name), unzooms))
 
     if len(rows) < 30:
         raise SystemExit(f"Only {len(rows)} weapons found, the input format probably changed")
@@ -198,7 +214,8 @@ def source_lines(commit: str) -> list:
     return [
         f"// Source: SteamDatabase/GameTracking-CS2 @ {commit}",
         "//   game/csgo/pak01_dir/scripts/weapons.vdata (m_flMaxSpeed, m_WeaponType, m_flRecoveryTime*,",
-        "//   m_nRecoveryTransition*Bullet, m_flCycleTime, m_flInaccuracyStand/Crouch/Fire)",
+        "//   m_nRecoveryTransition*Bullet, m_flCycleTime, m_flInaccuracyStand/Crouch/Fire, m_nZoomLevels,",
+        "//   m_bHasBurstMode, m_bIsRevolver, m_eSilencerType, m_bUnzoomsAfterShot)",
         "//   game/csgo/pak01_dir/scripts/items/items_game.txt (item definition indices)",
     ]
 
@@ -232,13 +249,13 @@ def generate(rows: list, commit: str) -> str:
         "// clang-format off",
         "constexpr HudWeaponSpeed kHudWeaponSpeeds[] = {",
     ]
-    for def_index, name, unscoped, scoped, category, recovery, inaccuracy in rows:
+    for def_index, name, unscoped, scoped, category, recovery, inaccuracy, modes, unzooms in rows:
         stand, stand_final, crouch, crouch_final, start, end, cycle0, cycle1 = recovery
         pairs = ", ".join(f"{{{f(a)}, {f(b)}}}" for a, b in inaccuracy)
         lines.append(f'    {{{def_index}, "{name}", {f(unscoped)}, {f(scoped)}, HudWeaponCategory::{category},')
         lines.append(f"     {{{f(stand)}, {f(stand_final)}, {f(crouch)}, {f(crouch_final)}, {start}, {end}}},")
         lines.append(f"     {{{f(cycle0)}, {f(cycle1)}}},")
-        lines.append(f"     {{{pairs}}}}},")
+        lines.append(f"     {{{pairs}}}, {str(modes).lower()}, {str(unzooms).lower()}}},")
     lines.append("};")
     lines.append("// clang-format on")
     lines.append("")
@@ -259,13 +276,14 @@ def generate_go(rows: list, commit: str) -> str:
         "// weaponSpeeds is sorted by item definition index.",
         "var weaponSpeeds = []weaponSpeed{",
     ]
-    for def_index, name, unscoped, scoped, category, recovery, inaccuracy in rows:
+    for def_index, name, unscoped, scoped, category, recovery, inaccuracy, modes, unzooms in rows:
         stand, stand_final, crouch, crouch_final, start, end, cycle0, cycle1 = recovery
         go_inaccuracy = "weaponInaccuracy{" + ", ".join(f"[2]float64{{{n(a)}, {n(b)}}}" for a, b in inaccuracy) + "}"
         go_recovery = f"weaponRecovery{{{n(stand)}, {n(stand_final)}, {n(crouch)}, {n(crouch_final)}, {start}, {end}}}"
         lines.append(
             f'\t{{{def_index}, "{name}", {n(unscoped)}, {n(scoped)}, category{category}, '
-            f"{go_recovery}, [2]float64{{{n(cycle0)}, {n(cycle1)}}}, {go_inaccuracy}}},"
+            f"{go_recovery}, [2]float64{{{n(cycle0)}, {n(cycle1)}}}, {go_inaccuracy}, "
+            f"{str(modes).lower()}, {str(unzooms).lower()}}},"
         )
     lines.append("}")
     lines.append("")
@@ -277,12 +295,12 @@ _N = r"([0-9.]+)"
 _CPP_ROW = re.compile(
     rf'\{{(\d+), "(\w+)", {_N}f, {_N}f, HudWeaponCategory::(\w+),\s*'
     rf"\{{{_N}f, {_N}f, {_N}f, {_N}f, (\d+), (\d+)\}},\s*\{{{_N}f, {_N}f\}},\s*"
-    rf"\{{\{{{_N}f, {_N}f\}}, \{{{_N}f, {_N}f\}}, \{{{_N}f, {_N}f\}}\}}\}}"
+    rf"\{{\{{{_N}f, {_N}f\}}, \{{{_N}f, {_N}f\}}, \{{{_N}f, {_N}f\}}\}}, (true|false), (true|false)\}}"
 )
 _GO_ROW = re.compile(
     rf'\{{(\d+), "(\w+)", {_N}, {_N}, category(\w+), weaponRecovery\{{{_N}, {_N}, {_N}, {_N}, (\d+), (\d+)\}}, '
     rf"\[2\]float64\{{{_N}, {_N}\}}, weaponInaccuracy\{{\[2\]float64\{{{_N}, {_N}\}}, \[2\]float64\{{{_N}, {_N}\}}, "
-    rf"\[2\]float64\{{{_N}, {_N}\}}\}}\}}"
+    rf"\[2\]float64\{{{_N}, {_N}\}}\}}, (true|false), (true|false)\}}"
 )
 _SOURCE = re.compile(r"^// Source: SteamDatabase/GameTracking-CS2 @ (\w+)$", re.MULTILINE)
 
@@ -297,7 +315,7 @@ def _read_rows(pattern, text: str) -> list:
 
         recovery = (f(5), f(6), f(7), f(8), int(g[9]), int(g[10]), f(11), f(12))
         inaccuracy = ((f(13), f(14)), (f(15), f(16)), (f(17), f(18)))
-        rows.append((int(g[0]), g[1], f(2), f(3), g[4], recovery, inaccuracy))
+        rows.append((int(g[0]), g[1], f(2), f(3), g[4], recovery, inaccuracy, g[19] == "true", g[20] == "true"))
     return rows
 
 

@@ -60,9 +60,10 @@ int HudRecoveryClock::StanceAt(int tick) const {
 }
 
 HudShotVerdict HudFreshVerdict(HudShotVerdict verdict, HudBurstStart start, const HudFreshPenalty& fresh) {
-    return verdict == HudShotVerdict::Accurate && start != HudBurstStart::Continues && fresh.isFresh
-               ? HudShotVerdict::Recovering
-               : verdict;
+    if (verdict != HudShotVerdict::Accurate || start == HudBurstStart::Continues) {
+        return verdict;
+    }
+    return fresh.isFresh ? HudShotVerdict::Recovering : fresh.isUnknown ? HudShotVerdict::Unknown : verdict;
 }
 
 // Rule F (hud_game_shot.h): X, the penalty the shot used above its gun's standing floor, against what the shot before
@@ -71,6 +72,12 @@ HudShotVerdict HudFreshVerdict(HudShotVerdict verdict, HudBurstStart start, cons
 // clock on the event: the penalty's own test decides (spec revisions 2 and 3). On one tick a draw comes before a mode
 // change, and both before a landing. A crouch or a stance change is no cause, nor is a shot before a tick short of its
 // own recovery.
+//
+// A mode change can't be seen on ticks that held the gun with its mode unreadable, nor across ticks not read after one
+// that was (fast playback reads one tick in a few; finding 51). It matters only for a gun with a second mode and a shot
+// in the mode with the lower floor (HudModeChangeLeavesPenalty): then no cause is given, and with no event seen the
+// shot is UNKNOWN, unless the gun leaves its scope as it fires and fired scoped, which means it scoped in since its
+// shot before or its draw.
 HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game) const {
     HudFreshPenalty result;
     if (weapon == nullptr || !game.hasPenalty || !game.hasBase) {
@@ -97,26 +104,43 @@ HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, 
     shotState.heldItemDef = weapon->itemDefinitionIndex;
     shotState.heldModeIndex = (int8_t)game.modeIndex;
     auto stateOf = [&](int t) { return t == tick ? &shotState : StateAt(t); };
+    bool mayHideModeChange = HudModeChangeLeavesPenalty(*weapon, game.modeIndex);
+    bool isModeUnseen = false;  // after the event found: the gun held with its mode unknown, or ticks not read
+    bool isUnread = false;      // a tick not read since the shot
     for (int g = tick; g >= from; g--) {
         const HudTickState* state = stateOf(g);
         const HudTickState* before = stateOf(g - 1);
-        if (state != nullptr && before != nullptr) {
-            bool isHeldKnown = state->heldModeIndex >= 0 && before->heldModeIndex >= 0;
+        isModeUnseen = isModeUnseen || (isUnread && state != nullptr);
+        if (state == nullptr || before == nullptr) {
+            isUnread = true;
+        } else {
+            bool isHeld = state->heldItemDef != 0 && before->heldItemDef != 0;
             bool isGun = state->heldItemDef == weapon->itemDefinitionIndex;
+            bool isModeKnown = state->heldModeIndex >= 0 && before->heldModeIndex >= 0;
             HudFreshCause cause = HudFreshCause::None;
-            if (isHeldKnown && isGun && before->heldItemDef != weapon->itemDefinitionIndex) {
+            if (isHeld && isGun && before->heldItemDef != weapon->itemDefinitionIndex) {
                 cause = HudFreshCause::Drew;
-            } else if (isHeldKnown && isGun && state->heldModeIndex != before->heldModeIndex) {
+            } else if (isHeld && isGun && isModeKnown && state->heldModeIndex != before->heldModeIndex) {
                 cause = HudFreshCause::Scoped;
             } else if (state->isOnGround == 1 && before->isOnGround == 0) {
                 cause = HudFreshCause::Landed;
             }
             if (cause != HudFreshCause::None) {
+                bool isHidden = isModeUnseen && mayHideModeChange;
                 result.isFresh = true;
-                result.cause = cause;
-                result.ticks = tick - g;
+                result.cause = isHidden ? HudFreshCause::Unknown : cause;
+                result.ticks = isHidden ? -1 : tick - g;
                 return result;
             }
+            isModeUnseen = isModeUnseen || (isHeld && isGun && !isModeKnown);
+        }
+    }
+    if (isModeUnseen && mayHideModeChange) {
+        if (weapon->unzoomsAfterShot && game.modeIndex == 1) {
+            result.isFresh = true;
+            result.cause = HudFreshCause::Unknown;
+        } else {
+            result.isUnknown = true;
         }
     }
     return result;

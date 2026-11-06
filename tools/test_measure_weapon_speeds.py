@@ -15,9 +15,10 @@ from test_compare_reference import REFERENCE_HEADER
 W = 1 << 3
 RECOVERY = (0.3, 0.3, 0.2, 0.2, 0, 0, 0.1, 0.1)  # not used here
 INACCURACY = ((0.01, 0.01), (0.01, 0.01), (0.01, 0.01))
-TABLE = gen_weapon_speeds.generate([(7, "weapon_ak47", 215.0, 215.0, "Rifle", RECOVERY, INACCURACY),
-                                    (9, "weapon_awp", 200.0, 100.0, "Sniper", RECOVERY, INACCURACY),
-                                    (60, "weapon_m4a1_silencer", 225.0, 225.0, "Rifle", RECOVERY, INACCURACY)],
+TABLE = gen_weapon_speeds.generate([(7, "weapon_ak47", 215.0, 215.0, "Rifle", RECOVERY, INACCURACY, False, False),
+                                    (9, "weapon_awp", 200.0, 100.0, "Sniper", RECOVERY, INACCURACY, True, True),
+                                    (60, "weapon_m4a1_silencer", 225.0, 225.0, "Rifle", RECOVERY, INACCURACY, True,
+                                     False)],
                                    "0" * 40)
 
 

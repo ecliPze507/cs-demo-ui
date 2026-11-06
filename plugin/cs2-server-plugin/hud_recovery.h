@@ -53,20 +53,23 @@ struct HudTickState {
     int8_t isCrouched = -1;     // FL_DUCKING: 1, 0, -1 unknown (counted as standing)
     int8_t isOnGround = -1;     // 1, 0, -1 unknown
     uint16_t heldItemDef = 0;   // the active weapon's item definition index (the table's), 0 none
-    int8_t heldModeIndex = -1;  // its mode index (HudGameModeIndex); -1: the weapon held isn't known
+    int8_t heldModeIndex = -1;  // its mode index (HudGameModeIndex); -1 unknown: the weapon, or its mode (finding 51)
 };
 
 // Rule F's answer for a shot (HudRecoveryClock::Shot): its penalty is fresh, and the latest event still pending.
 struct HudFreshPenalty {
     bool isTested = false;  // a burst's candidate with a known penalty and gun
     bool isFresh = false;
+    // Over the line with no event seen, but a mode change Rule F can't see may have been one (finding 51).
+    bool isUnknown = false;
     HudFreshCause cause = HudFreshCause::None;
     int ticks = -1;          // shot tick less the event's
     double excess = 0.0;     // X: the penalty above the gun's base
     double reference = 0.0;  // what the shot before added (E_ref)
 };
 
-// A burst's first shot (start not Continues) accurate by Rule V and fresh (Rule F) is RECOVERING.
+// A burst's first shot (start not Continues) accurate by Rule V and fresh (Rule F) is RECOVERING; UNKNOWN when Rule F
+// can't tell.
 HudShotVerdict HudFreshVerdict(HudShotVerdict verdict, HudBurstStart start, const HudFreshPenalty& fresh);
 
 // One player's gun recovery, tick by tick, for the burst rule.
@@ -88,7 +91,7 @@ class HudRecoveryClock {
 
    private:
     struct Kept {
-        int tick;
+        int tick = INT32_MIN;  // none yet: a slot never noted matches no tick
         HudTickState state;
     };
     Kept ticks_[kHudRecoveryStanceTicks] = {};

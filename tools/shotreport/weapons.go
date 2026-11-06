@@ -88,6 +88,10 @@ type weaponSpeed struct {
 	recovery            weaponRecovery
 	cycle               [2]float64
 	inaccuracy          weaponInaccuracy
+	// A second mode, and leaving the scope as it fires: the HUD's Rule F without the scope fields (the report reads
+	// them).
+	hasModes         bool
+	unzoomsAfterShot bool
 }
 
 // findWeapon looks a weapon up by item definition index; nil when the table doesn't have it.

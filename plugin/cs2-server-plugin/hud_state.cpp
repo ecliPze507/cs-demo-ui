@@ -890,7 +890,9 @@ static void PublishPanel(int tick) {
         const HudWeaponSpeed* held = FindHudWeapon(snapshot.weaponItemDef);
         tickRecovery.heldItemDef =
             snapshot.weaponItemDef != 0 ? snapshot.weaponItemDef : (uint16_t)snapshot.weaponDefinitionIndex;
-        tickRecovery.heldModeIndex = (int8_t)HudGameModeIndex(held, snapshot.modeIndex);
+        tickRecovery.heldModeIndex = HudIsGameModeKnown(held, snapshot.weaponMode, snapshot.isScoped)
+                                         ? (int8_t)HudGameModeIndex(held, snapshot.modeIndex)
+                                         : (int8_t)-1;
     }
     if (tick != lastTickLimitTick) {
         bool isRecent =

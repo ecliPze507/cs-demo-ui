@@ -211,7 +211,7 @@ def load_weapon_recovery(path=gen_weapon_speeds.OUTPUT):
     crouch_final, start, end, cycle: (primary, secondary), inaccuracy_stand, inaccuracy_crouch, inaccuracy_fire:
     (primary, secondary)}}, as the HUD's floats."""
     weapons = {}
-    for def_index, name, unscoped, scoped, _, recovery, inaccuracy in gen_weapon_speeds.read_table(path):
+    for def_index, name, unscoped, scoped, _, recovery, inaccuracy, *_ in gen_weapon_speeds.read_table(path):
         stand, stand_final, crouch, crouch_final, start, end, cycle0, cycle1 = recovery
 
         def pair(a, b):
@@ -1324,8 +1324,11 @@ def compare_timing(rows, reference, offset, shots, limits, tallies, mismatches, 
 
 def compare_recovering_timing(steamid, demo_tick, burst, rules, shots, offset, tallies, mismatches):
     """A RECOVERING burst's shot row: its text is what its ticks read with the word for its cause ("timing text"), and
-    the cause and ticks are Rule F's for the reference's shot within a tick ("shot timing")."""
+    the cause and ticks are Rule F's for the reference's shot within a tick ("shot timing"). Not checked without a
+    cause line and ticks: the HUD couldn't tell the cause (a mode change it can't see, finding 51)."""
     ticks, text = burst["ticks"], burst["text"]
+    if ticks < 0 and text == "":
+        return
     cause = next((c for c, verb in CAUSE_VERBS.items() if text.split(" ")[0] == verb), None)
     expected = timing_text("recovering", ticks, cause=cause) if cause is not None and ticks >= 0 else None
     ok = expected is not None and text == expected
@@ -1852,11 +1855,12 @@ def check_fresh(label, verdict, judged, tallies, mismatches):
 
 
 def check_cause(check, label, verdict, cause_text, ms_text, judged, interval, tallies, mismatches):
-    """A RECOVERING shot's cause against Rule F's, and its time (ms_text; "" when the log has none) within a tick."""
+    """A RECOVERING shot's cause against Rule F's, and its time (ms_text; "" when the log has none) within a tick. Not
+    checked when the HUD names none it could tell ("unknown": a mode change it can't see, finding 51)."""
     options = {(f[1], f[2]) for f in judged.fresh or () if f[0] == "recovering"}
-    if verdict != "recovering" or not options:
-        return
     cause = cause_name(cause_text)
+    if verdict != "recovering" or not options or cause == "unknown":
+        return
     ms = number(ms_text)
     interval_ms = 1000 * interval
     if ms is not None:

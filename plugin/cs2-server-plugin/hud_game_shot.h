@@ -16,7 +16,8 @@
 //     tenth of what the shot before added and a landing, a re-draw or a mode change (scope) came since then
 //     (HudRecoveryClock::Shot in hud_recovery.h, which knows the ticks before). No clock on the event: a re-draw's
 //     penalty outlasts one recovery time, and 182 landings 1 to 3 recovery times old were still over the line (spec
-//     revision 2, 5 Nov 2026); the penalty's own test decides.
+//     revision 2, 5 Nov 2026); the penalty's own test decides. With the gun's mode unreadable, see
+//     HudRecoveryClock::Fresh (finding 51).
 //   - Rule P, the punch mark: the hit punch (the aim punch of being shot) moved the bullet further than the gun's
 //     spread cone. It doesn't change the verdict.
 // Pure, for the unit tests.
@@ -69,6 +70,14 @@ constexpr int kHudPunchSolveSteps = 40;
 constexpr uint16_t kHudEliteItemDefinitionIndex = 2;
 // The mode index the rules take: modeIndex, 0 or 1 (0 for the Dual Berettas).
 int HudGameModeIndex(const HudWeaponSpeed* weapon, int modeIndex);
+// Whether that index can be told from what was read (weaponMode, isScoped: -1 unread): a gun without a second mode
+// (hasModes) is always in mode 0; else m_weaponMode, or the scope flag for a gun with a scoped speed. Unknown, Rule F
+// can't see a mode change (finding 51).
+bool HudIsGameModeKnown(const HudWeaponSpeed* weapon, int weaponMode, int isScoped);
+// A mode change into mode k can leave the penalty over the gun's new floor: the gun has a second mode and k's standing
+// floor is the lower one (a scope-in). Into the other mode, or between alike floors (a silencer), it can't (finding
+// 51).
+bool HudModeChangeLeavesPenalty(const HudWeaponSpeed& weapon, int k);
 
 // A punch part n half-tick steps after its base time (n < 0: still its base angle), linear between steps, 0 when its
 // length is under kHudPunchCutoffDegrees. angle and velocity: pitch, yaw, roll, in degrees (a second for velocity).
@@ -173,11 +182,12 @@ bool HudShotAdded(const HudShotGame& game, double* added);
 // What put a fresh penalty on a burst's first shot (Rule F).
 enum class HudFreshCause : uint8_t {
     None,
-    Landed,  // landed from a jump or fall: its penalty
-    Drew,    // the gun was drawn: its deploy penalty
-    Scoped,  // the gun's mode changed (scoped in or out)
+    Landed,   // landed from a jump or fall: its penalty
+    Drew,     // the gun was drawn: its deploy penalty
+    Scoped,   // the gun's mode changed (scoped in or out)
+    Unknown,  // fresh, but a mode change Rule F can't see may be the latest event (finding 51)
 };
-// For the logs: "", "landing", "drew", "scoped" (the shot report's words).
+// For the logs: "", "landing", "drew", "scoped", "unknown" (the shot report's words).
 const char* HudFreshCauseName(HudFreshCause cause);
 // For the shot row: "landed", "drew", "scoped".
 const char* HudFreshCauseVerb(HudFreshCause cause);

@@ -14,6 +14,18 @@ int HudGameModeIndex(const HudWeaponSpeed* weapon, int modeIndex) {
     return modeIndex == 1 ? 1 : 0;
 }
 
+bool HudIsGameModeKnown(const HudWeaponSpeed* weapon, int weaponMode, int isScoped) {
+    if (weapon == nullptr || !weapon->hasModes || weaponMode != -1) {
+        return true;
+    }
+    return weapon->maxSpeedScoped != weapon->maxSpeedUnscoped && isScoped != -1;
+}
+
+bool HudModeChangeLeavesPenalty(const HudWeaponSpeed& weapon, int k) {
+    int index = k == 1 ? 1 : 0;
+    return weapon.hasModes && weapon.inaccuracy.stand[index] < weapon.inaccuracy.stand[1 - index];
+}
+
 // One half-tick step of a punch part: the angle decays exponentially, then linearly along its direction (to nothing
 // when less is left), then moves by its velocity, which decays too.
 static void PunchStep(double a[3], double v[3]) {
@@ -203,6 +215,8 @@ const char* HudFreshCauseName(HudFreshCause cause) {
             return "drew";
         case HudFreshCause::Scoped:
             return "scoped";
+        case HudFreshCause::Unknown:
+            return "unknown";
         default:
             return "";
     }
