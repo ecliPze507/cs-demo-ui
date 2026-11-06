@@ -1,16 +1,10 @@
 #include "kill_sheet.h"
 
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-
 #include <cmath>
 
+#include "hud_contract.h"
 #include "hud_shot_index.h"
+#include "win_files.h"
 
 const char* const kKillSheetCalls[3] = {"accurate", "inaccurate", "unsure"};
 
@@ -105,62 +99,7 @@ std::wstring KillSheetPathFor(const std::wstring& demo) {
 }
 
 std::wstring KillSheetFallbackFolder(const std::wstring& localAppData) {
-    return localAppData + L"\\cs-demo-ui\\sheets";
-}
-
-std::string KillSheetUtf8(const std::wstring& text) {
-    if (text.empty()) {
-        return "";
-    }
-    int length = WideCharToMultiByte(CP_UTF8, 0, text.data(), (int)text.size(), nullptr, 0, nullptr, nullptr);
-    std::string utf8((size_t)(length > 0 ? length : 0), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, text.data(), (int)text.size(), utf8.data(), length, nullptr, nullptr);
-    return utf8;
-}
-
-static bool IsFile(const std::wstring& path) {
-    DWORD attributes = GetFileAttributesW(path.c_str());
-    return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
-}
-
-static std::string WhyNot(const char* what, const std::wstring& path, DWORD error) {
-    return std::string(what) + " " + KillSheetUtf8(path) + " (error " + std::to_string(error) + ")";
-}
-
-// Writes bytes to path + ".partial", then renames it to path, which must not exist. alreadyThere: it did.
-static bool WriteNew(const std::wstring& path, const std::string& bytes, bool* alreadyThere, std::string* error) {
-    std::wstring partial = path + L".partial";
-    HANDLE file =
-        CreateFileW(partial.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) {
-        *error = WhyNot("can't create", partial, GetLastError());
-        return false;
-    }
-    size_t done = 0;
-    bool isOk = true;
-    while (isOk && done < bytes.size()) {
-        DWORD written = 0;
-        DWORD chunk = (DWORD)(bytes.size() - done < (1u << 20) ? bytes.size() - done : (1u << 20));
-        isOk = WriteFile(file, bytes.data() + done, chunk, &written, nullptr) && written > 0;
-        done += written;
-    }
-    isOk = isOk && FlushFileBuffers(file);
-    DWORD writeError = GetLastError();
-    CloseHandle(file);
-    if (!isOk) {
-        DeleteFileW(partial.c_str());
-        *error = WhyNot("can't write", partial, writeError);
-        return false;
-    }
-    // No MOVEFILE_REPLACE_EXISTING: a sheet that appeared meanwhile stays.
-    if (!MoveFileExW(partial.c_str(), path.c_str(), MOVEFILE_WRITE_THROUGH)) {
-        DWORD moveError = GetLastError();
-        DeleteFileW(partial.c_str());
-        *alreadyThere = moveError == ERROR_ALREADY_EXISTS || moveError == ERROR_FILE_EXISTS;
-        *error = WhyNot("can't create", path, moveError);
-        return false;
-    }
-    return true;
+    return localAppData + L"\\" + Widen(kHudDataFolder) + L"\\sheets";
 }
 
 KillSheetWrite WriteKillSheetFile(const std::wstring& path, const std::wstring& fallbackFolder,
@@ -172,7 +111,7 @@ KillSheetWrite WriteKillSheetFile(const std::wstring& path, const std::wstring& 
         fallbackFolder.empty() ? std::wstring()
                                : fallbackFolder + L"\\" + (slash == std::wstring::npos ? path : path.substr(slash + 1));
     for (const std::wstring& existing : {path, fallback}) {
-        if (!existing.empty() && IsFile(existing)) {
+        if (!existing.empty() && FileExists(existing)) {
             write.result = KillSheetResult::AlreadyThere;
             write.path = existing;
             return write;
@@ -180,7 +119,7 @@ KillSheetWrite WriteKillSheetFile(const std::wstring& path, const std::wstring& 
     }
     bool alreadyThere = false;
     std::string error;
-    if (WriteNew(path, bytes, &alreadyThere, &error)) {
+    if (WriteNewFileAtomic(path, path + L".partial", bytes, &alreadyThere, &error)) {
         write.result = KillSheetResult::Written;
         write.path = path;
         return write;
@@ -195,13 +134,9 @@ KillSheetWrite WriteKillSheetFile(const std::wstring& path, const std::wstring& 
         return write;
     }
     // The demo's folder can't be written (a read-only share, say): the fallback folder, made with its parents.
-    for (size_t i = 0; i <= fallbackFolder.size(); i++) {
-        if (i == fallbackFolder.size() || fallbackFolder[i] == L'\\' || fallbackFolder[i] == L'/') {
-            CreateDirectoryW(fallbackFolder.substr(0, i).c_str(), nullptr);
-        }
-    }
     std::string fallbackError;
-    if (WriteNew(fallback, bytes, &alreadyThere, &fallbackError)) {
+    if (CreateFolderTree(fallbackFolder, &fallbackError) &&
+        WriteNewFileAtomic(fallback, fallback + L".partial", bytes, &alreadyThere, &fallbackError)) {
         write.result = KillSheetResult::WrittenToFallback;
         write.path = fallback;
         return write;

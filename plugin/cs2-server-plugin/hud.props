@@ -103,6 +103,7 @@ if exist *.lib del *.lib</Command>
     <!-- Launcher session (M5): the plugin removes only the launcher's gameinfo.gi line. -->
     <ClCompile Include="hud_gameinfo.cpp" />
     <ClCompile Include="..\..\shared\gameinfo_session.cpp" />
+    <ClCompile Include="..\..\shared\win_files.cpp" />
   </ItemGroup>
 
   <!-- Our files build strict (/W4, warnings as errors, conversions on), like the launcher and tests. Upstream's

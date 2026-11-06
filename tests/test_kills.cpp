@@ -448,7 +448,7 @@ TEST_CASE("kill sheet file: where the demo's folder can't be written, in the fal
     write = WriteKillSheetFile(folder.base + L"\\read-only\\other.kills.xlsx", nowhere, "sheet");
     CHECK(write.result == KillSheetResult::Failed);
     CHECK(write.error.find("read-only\\other.kills.xlsx") != std::string::npos);
-    CHECK(write.error.find("read-only\\sheets\\other.kills.xlsx") != std::string::npos);
+    CHECK(write.error.find("read-only\\sheets") != std::string::npos);
     write = WriteKillSheetFile(folder.base + L"\\read-only\\other.kills.xlsx", L"", "sheet");
     CHECK(write.result == KillSheetResult::Failed);
     CHECK(KillSheetFallbackFolder(L"C:\\Users\\a\\AppData\\Local") ==

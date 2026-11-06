@@ -14,20 +14,14 @@
 #include <string>
 #include <vector>
 
-std::wstring Widen(const std::string& utf8);
-std::string Narrow(const std::wstring& wide);
-std::string ErrorText(DWORD error);
+#include "win_files.h"
+
 // Windows' case-insensitive comparison of names, as the file system makes it.
 bool EqualsIgnoreCase(const std::wstring& a, const std::wstring& b);
 bool EndsWithIgnoreCase(const std::wstring& text, const std::wstring& end);
 
 // Files
 bool ReadFileBytes(const std::wstring& path, std::string* bytes, std::string* error);
-// Writes tempPath, flushes it to disk, then renames it over path in one step, so path is never half-written.
-bool WriteFileAtomic(const std::wstring& path, const std::wstring& tempPath, const std::string& bytes,
-                     std::string* error);
-bool FileExists(const std::wstring& path);
-bool DirectoryExists(const std::wstring& path);
 bool PathExists(const std::wstring& path);
 // Size in bytes, last write time as FILETIME's 100 ns units.
 bool FileSizeAndTime(const std::wstring& path, uint64_t* size, uint64_t* lastWrite);
@@ -38,8 +32,6 @@ uint64_t FileTimeNow();
 bool DeleteTree(const std::wstring& path);
 // Names of the entries directly inside a folder.
 std::vector<std::wstring> ListFolder(const std::wstring& path);
-// Creates a folder and any missing parents. True when it exists as a folder afterwards.
-bool CreateFolderTree(const std::wstring& path, std::string* error);
 // Moves a file or folder, also to another drive (copied, then deleted). Links inside a folder are skipped: they stay
 // behind for DeleteTree, so nothing outside is copied. The target must not exist.
 bool MoveTree(const std::wstring& from, const std::wstring& to, std::string* error);
@@ -50,7 +42,6 @@ bool MoveFolderContents(const std::wstring& from, const std::wstring& to, std::s
 std::wstring UnusedPath(const std::wstring& path);
 // The user's Videos folder (wherever they moved it), %USERPROFILE%\Videos if Windows can't say.
 std::wstring VideosFolder();
-std::wstring FullPath(const std::wstring& path);
 // Same file system path, ignoring case and a trailing backslash.
 bool SamePath(const std::wstring& a, const std::wstring& b);
 bool ContainsPath(const std::vector<std::wstring>& paths, const std::wstring& path);

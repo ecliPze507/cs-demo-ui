@@ -23,6 +23,7 @@
 #include "player_controllers.h"
 #include "player_slots.h"
 #include "plugin.h"
+#include "win_files.h"
 
 // --- The camera on one player (hud_follow.h) ---------------------------------------------------------------------
 
@@ -203,8 +204,7 @@ static HudKillSheetState killSheetState = HudKillSheetState::Ready;
 static void UpdateKillSheet(bool isIndexed, HudPanelFrame& panel) {
     if (!hasReadKillSheetPath) {
         hasReadKillSheetPath = true;
-        std::wstring name(kHudEnvKillSheet, kHudEnvKillSheet + sizeof(kHudEnvKillSheet) - 1);
-        const wchar_t* path = _wgetenv(name.c_str());
+        const wchar_t* path = _wgetenv(Widen(kHudEnvKillSheet).c_str());
         const wchar_t* localAppData = _wgetenv(L"LOCALAPPDATA");
         killSheetPath = path != nullptr ? path : L"";
         killSheetFallback = localAppData != nullptr && localAppData[0] != L'\0' ? KillSheetFallbackFolder(localAppData)
@@ -218,7 +218,7 @@ static void UpdateKillSheet(bool isIndexed, HudPanelFrame& panel) {
 
     if (killSheetJob != nullptr && killSheetJob->isDone) {
         const KillSheetWrite& write = killSheetJob->write;
-        std::string where = KillSheetUtf8(write.path);
+        std::string where = Narrow(write.path);
         size_t kills = job != nullptr ? job->killStops.size() : 0;
         switch (write.result) {
             case KillSheetResult::Written:
@@ -262,7 +262,7 @@ static void UpdateKillSheet(bool isIndexed, HudPanelFrame& panel) {
                 }
                 write->isDone = true;
             }).detach();
-            Log("HUD: writing the kill sheet: %s", KillSheetUtf8(path).c_str());
+            Log("HUD: writing the kill sheet: %s", Narrow(path).c_str());
         }
     }
 

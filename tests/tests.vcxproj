@@ -117,6 +117,7 @@
     <ClCompile Include="..\launcher\core\text.cpp" />
     <ClCompile Include="..\shared\kill_sheet.cpp" />
     <ClCompile Include="..\shared\xlsx.cpp" />
+    <ClCompile Include="..\shared\win_files.cpp" />
     <ClCompile Include="..\launcher\src\session.cpp" />
     <ClCompile Include="..\launcher\src\win.cpp" />
   </ItemGroup>

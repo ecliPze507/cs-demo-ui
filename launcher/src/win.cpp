@@ -13,39 +13,6 @@
 #pragma comment(lib, "ole32.lib")    // CoTaskMemFree
 #pragma comment(lib, "shell32.lib")  // SHGetKnownFolderPath
 
-std::wstring Widen(const std::string& utf8) {
-    if (utf8.empty()) {
-        return L"";
-    }
-    int length = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), (int)utf8.size(), nullptr, 0);
-    std::wstring wide(length, L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), (int)utf8.size(), wide.data(), length);
-    return wide;
-}
-
-std::string Narrow(const std::wstring& wide) {
-    if (wide.empty()) {
-        return "";
-    }
-    int length = WideCharToMultiByte(CP_UTF8, 0, wide.data(), (int)wide.size(), nullptr, 0, nullptr, nullptr);
-    std::string utf8(length, '\0');
-    WideCharToMultiByte(CP_UTF8, 0, wide.data(), (int)wide.size(), utf8.data(), length, nullptr, nullptr);
-    return utf8;
-}
-
-std::string ErrorText(DWORD error) {
-    wchar_t* buffer = nullptr;
-    DWORD length =
-        FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-                       nullptr, error, 0, (LPWSTR)&buffer, 0, nullptr);
-    std::wstring text = length > 0 ? std::wstring(buffer, length) : L"";
-    LocalFree(buffer);
-    while (!text.empty() && (text.back() == L'\n' || text.back() == L'\r' || text.back() == L'.')) {
-        text.pop_back();
-    }
-    return Narrow(text) + " (error " + std::to_string(error) + ")";
-}
-
 bool EqualsIgnoreCase(const std::wstring& a, const std::wstring& b) {
     return CompareStringOrdinal(a.c_str(), (int)a.size(), b.c_str(), (int)b.size(), TRUE) == CSTR_EQUAL;
 }
@@ -89,49 +56,6 @@ bool ReadFileBytes(const std::wstring& path, std::string* bytes, std::string* er
     return ok;
 }
 
-bool WriteFileAtomic(const std::wstring& path, const std::wstring& tempPath, const std::string& bytes,
-                     std::string* error) {
-    HANDLE file =
-        CreateFileW(tempPath.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file == INVALID_HANDLE_VALUE) {
-        *error = "can't create " + Narrow(tempPath) + ": " + ErrorText(GetLastError());
-        return false;
-    }
-    size_t done = 0;
-    bool ok = true;
-    while (ok && done < bytes.size()) {
-        DWORD written = 0;
-        DWORD chunk = (DWORD)std::min<size_t>(bytes.size() - done, 1 << 20);
-        ok = WriteFile(file, bytes.data() + done, chunk, &written, nullptr) && written > 0;
-        done += written;
-    }
-    ok = ok && FlushFileBuffers(file);
-    DWORD writeError = GetLastError();
-    CloseHandle(file);
-    if (!ok) {
-        DeleteFileW(tempPath.c_str());
-        *error = "can't write " + Narrow(tempPath) + ": " + ErrorText(writeError);
-        return false;
-    }
-    if (!MoveFileExW(tempPath.c_str(), path.c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        DWORD moveError = GetLastError();
-        DeleteFileW(tempPath.c_str());
-        *error = "can't replace " + Narrow(path) + ": " + ErrorText(moveError);
-        return false;
-    }
-    return true;
-}
-
-bool FileExists(const std::wstring& path) {
-    DWORD attributes = GetFileAttributesW(path.c_str());
-    return attributes != INVALID_FILE_ATTRIBUTES && !(attributes & FILE_ATTRIBUTE_DIRECTORY);
-}
-
-bool DirectoryExists(const std::wstring& path) {
-    DWORD attributes = GetFileAttributesW(path.c_str());
-    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY);
-}
-
 bool PathExists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
 bool FileSizeAndTime(const std::wstring& path, uint64_t* size, uint64_t* lastWrite) {
@@ -165,22 +89,6 @@ std::vector<std::wstring> ListFolder(const std::wstring& path) {
     } while (FindNextFileW(find, &data));
     FindClose(find);
     return names;
-}
-
-bool CreateFolderTree(const std::wstring& path, std::string* error) {
-    std::wstring full = FullPath(path);
-    // Every prefix ending before a backslash, then the whole path. Creating the drive or an existing folder fails
-    // harmlessly; what counts is whether the folder is there at the end.
-    for (size_t i = 0; i <= full.size(); i++) {
-        if (i == full.size() || full[i] == L'\\' || full[i] == L'/') {
-            CreateDirectoryW(full.substr(0, i).c_str(), nullptr);
-        }
-    }
-    if (!DirectoryExists(full)) {
-        *error = "can't create " + Narrow(full) + ": " + ErrorText(GetLastError());
-        return false;
-    }
-    return true;
 }
 
 bool MoveTree(const std::wstring& from, const std::wstring& to, std::string* error) {
@@ -259,20 +167,6 @@ bool DeleteTree(const std::wstring& path) {
         RemoveDirectoryW(path.c_str());  // a junction or directory symlink: removes the link, not its target
     }
     return !PathExists(path);
-}
-
-std::wstring FullPath(const std::wstring& path) {
-    DWORD length = GetFullPathNameW(path.c_str(), 0, nullptr, nullptr);
-    if (length == 0) {
-        return path;
-    }
-    std::wstring full(length, L'\0');
-    length = GetFullPathNameW(path.c_str(), length, full.data(), nullptr);
-    full.resize(length);
-    while (full.size() > 3 && (full.back() == L'\\' || full.back() == L'/')) {
-        full.pop_back();
-    }
-    return full;
 }
 
 bool SamePath(const std::wstring& a, const std::wstring& b) { return EqualsIgnoreCase(FullPath(a), FullPath(b)); }

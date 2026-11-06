@@ -61,5 +61,3 @@ struct KillSheetWrite {
 // renamed into place only if nothing has appeared there meanwhile.
 KillSheetWrite WriteKillSheetFile(const std::wstring& path, const std::wstring& fallbackFolder,
                                   const std::string& bytes);
-// UTF-8, for logs and the launcher's window.
-std::string KillSheetUtf8(const std::wstring& text);
