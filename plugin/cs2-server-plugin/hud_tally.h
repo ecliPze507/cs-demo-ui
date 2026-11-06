@@ -37,6 +37,9 @@ enum class HudTallyRecord : uint8_t {
     Replaced,   // a watched shot took the place of the background reading of it
     Duplicate,  // already kept
 };
+inline const char* HudTallyRecordName(HudTallyRecord record) {
+    return record == HudTallyRecord::Added ? "added" : record == HudTallyRecord::Replaced ? "replaced" : "duplicate";
+}
 
 // The tick on screen (in the simulation time's numbering, the shots' own) less the demo's tick counter, which the
 // tally counts in, held steady: the most common over the demo's frames, kept until another is more common. At 1x it

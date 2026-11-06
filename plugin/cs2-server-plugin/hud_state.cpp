@@ -303,10 +303,6 @@ static void ApplyWeapon(const HudPawnReading& reading) {
     snapshot.isWeaponKnown = reading.weapon != NULL;
     snapshot.weaponClassName = reading.weapon != NULL ? reading.weapon->className : reading.designerName;
     snapshot.weaponCategory = reading.weapon != NULL ? reading.weapon->category : HudWeaponCategory::Other;
-    snapshot.modeIndex = 0;
-    snapshot.maxSpeed = 0.f;
-    snapshot.threshold = 0.f;
-    snapshot.showsThreshold = false;
     snapshot.hasScopedSpeed =
         reading.weapon != NULL && reading.weapon->maxSpeedScoped != reading.weapon->maxSpeedUnscoped;
     HudWeaponLimit limit = HudLimitOf(reading);
@@ -498,17 +494,9 @@ static void LogPauseChanges(int readTick, int tick) {
 // This frame's tick jumped (HandleSeek), for the camera follow (hud_review.h).
 static bool wasSeekThisFrame = false;
 
-// A seek clears the speed graph. The keys need nothing here: hud_keys.cpp notices the break in the command numbers.
-// Clearing the decoder's baselines here lost the keys for minutes after some seeks (M4): the game reports several tick
-// jumps during one seek, some after it has already decoded the full commands of the snapshot it jumped to.
-static void HandleSeek(int tick) {
-    bool isSeek = lastFrameTick >= 0 && (tick < lastFrameTick || tick - lastFrameTick > kHudMaxTickJump);
-    lastFrameTick = tick;
-    wasSeekThisFrame = isSeek;
-    if (!isSeek) {
-        return;
-    }
-
+// Playback jumped, or the demo stopped: the graph starts over, and no shot or reading in flight belongs to what plays
+// next.
+static void ForgetShotsInFlight() {
     panelFrame.history.Clear();
     RequestGraphRestore();
     // The magazine jumps with the rest of the state: the detector starts over on the tick jump, and anything counted
@@ -532,6 +520,19 @@ static void HandleSeek(int tick) {
     fireBullets.SetWatchedFrom(INT_MAX);
     firstShotTally.Break();
     steadyLead.Clear();
+}
+
+// A seek clears the speed graph. The keys need nothing here: hud_keys.cpp notices the break in the command numbers.
+// Clearing the decoder's baselines here lost the keys for minutes after some seeks (M4): the game reports several tick
+// jumps during one seek, some after it has already decoded the full commands of the snapshot it jumped to.
+static void HandleSeek(int tick) {
+    bool isSeek = lastFrameTick >= 0 && (tick < lastFrameTick || tick - lastFrameTick > kHudMaxTickJump);
+    lastFrameTick = tick;
+    wasSeekThisFrame = isSeek;
+    if (!isSeek) {
+        return;
+    }
+    ForgetShotsInFlight();
     Log("HUD: seek to tick %d", tick);
 }
 
@@ -728,6 +729,27 @@ static void NoteShownForLogs() {
     if (panelFrame.isLimitUnknown && snapshot.liveState == HudLiveState::Unknown) {
         snprintf(snapshot.distanceText, sizeof(snapshot.distanceText), "scope unknown");  // as the panel
     }
+}
+
+// A shot the shot row took, as it judged it: counted for the log, filed in the first-shot tally and written to
+// hud-shots.csv. row: what only the caller knows.
+static void NoteRowShot(uint64_t player, const HudJudgedShot& judged, bool hasRecord, int tallyTick, int windowTicks,
+                        HudFactsSource facts, HudShotRow row) {
+    rowShotsJudged++;
+    rowShotsJoined += hasRecord ? 1 : 0;
+    rowShotsByRecord += judged.isFromRecord ? 1 : 0;
+    recoveringShots += judged.verdict == HudShotVerdict::Recovering ? 1 : 0;
+    HudTallyRecord record = firstShotTally.Record(player, tallyTick, gameRound.number, judged.verdict, true,
+                                                  shotTracker.LastShotStart(), windowTicks);
+    row.tick = tallyTick;
+    row.steamId = snapshot.steamId;
+    row.round = gameRound.number;
+    row.verdict = HudShotVerdictName(judged.verdict);
+    row.verdictSource = HudVerdictSourceName(judged.isFromRecord);
+    row.cause = HudFreshCauseName(judged.freshCause);
+    row.facts = HudFactsSourceName(facts);
+    row.record = HudTallyRecordName(record);
+    HudCsvWriteShotRow(row);
 }
 
 static void PublishPanel(int tick) {
@@ -938,36 +960,19 @@ static void PublishPanel(int tick) {
     if (shots > 0 && snapshot.shotLimit.hasThreshold) {
         // As the shot row judged them: the game's record, RECOVERING included (HudShotTracker::LastAdded).
         const HudJudgedShot& added = shotTracker.LastAdded();
-        HudShotVerdict verdict = added.verdict;
         snapshot.hasShotAdded = true;
         snapshot.shotAdded = added;
         snapshot.shotCauseMs = added.freshTicks >= 0 ? (int)std::lround(added.freshTicks * tickInterval * 1000.f) : -1;
-        rowShotsJudged++;
-        rowShotsJoined += game.hasRecord ? 1 : 0;
-        rowShotsByRecord += added.isFromRecord ? 1 : 0;
-        recoveringShots += verdict == HudShotVerdict::Recovering ? 1 : 0;
-        int tallyTick = TallyTick(shotSimulationTime >= 0.f ? shotTick : -1, tick);
-        HudTallyRecord record = firstShotTally.Record(player, tallyTick, gameRound.number, verdict, true,
-                                                      shotTracker.LastShotStart(), shotWindowTicks);
         HudShotRow row;
-        row.tick = tallyTick;
-        row.steamId = snapshot.steamId;
-        row.round = gameRound.number;
         row.shots = shots;
         row.speed = snapshot.velocity.speed;
         row.threshold = snapshot.shotLimit.threshold;
         row.isOnGround = snapshot.isOnGround;
-        row.verdict = HudShotVerdictName(verdict);
         row.source = "watched";
-        row.verdictSource = HudVerdictSourceName(added.isFromRecord);
-        row.cause = HudFreshCauseName(added.freshCause);
-        row.facts = HudFactsSourceName(factsSource);
         row.lastShotTime = frameShotTime;
         row.simulationTime = frameShotSimulationTime;
-        row.record = record == HudTallyRecord::Added      ? "added"
-                     : record == HudTallyRecord::Replaced ? "replaced"
-                                                          : "duplicate";
-        HudCsvWriteShotRow(row);
+        NoteRowShot(player, added, game.hasRecord, TallyTick(shotSimulationTime >= 0.f ? shotTick : -1, tick),
+                    shotWindowTicks, factsSource, row);
     }
     // The log's list of this frame's shots, each on its own tick.
     snapshot.shotList[0] = '\0';
@@ -1017,34 +1022,18 @@ static void PublishPanel(int tick) {
             added.game = unreadGame;
             ApplyCall(tick, added);
             const HudJudgedShot& judged = shotTracker.LastAdded();
-            rowShotsJudged++;
-            rowShotsJoined += unreadGame.hasRecord ? 1 : 0;
-            rowShotsByRecord += judged.isFromRecord ? 1 : 0;
-            recoveringShots += judged.verdict == HudShotVerdict::Recovering ? 1 : 0;
-            int tallyTick = TallyTick(unreadTick, unread.tick);
-            HudTallyRecord record = firstShotTally.Record(player, tallyTick, gameRound.number, judged.verdict, true,
-                                                          shotTracker.LastShotStart(), shotWindowTicks);
             listShot(unread.tick, judged.verdict, unread.shots);
             HudShotRow row;
-            row.tick = tallyTick;
-            row.steamId = snapshot.steamId;
-            row.round = gameRound.number;
             row.shots = unread.shots;
             row.speed = unread.isTickRead ? unread.speed : -1.f;
             row.threshold = unread.threshold;
             row.isOnGround = -1;
-            row.verdict = HudShotVerdictName(judged.verdict);
             row.source = unread.hasGame ? "record" : "watched";
-            row.verdictSource = HudVerdictSourceName(judged.isFromRecord);
-            row.cause = HudFreshCauseName(judged.freshCause);
-            row.facts = HudFactsSourceName(unreadFacts);
-            row.record = record == HudTallyRecord::Added      ? "added"
-                         : record == HudTallyRecord::Replaced ? "replaced"
-                                                              : "duplicate";
             row.lastShotTime = unread.lastShotTime;
             row.simulationTime = unread.simulationTime;
             row.isTickRead = unread.isTickRead;
-            HudCsvWriteShotRow(row);
+            NoteRowShot(player, judged, unreadGame.hasRecord, TallyTick(unreadTick, unread.tick), shotWindowTicks,
+                        unreadFacts, row);
         }
         heldUnreadShots.clear();
         panelFrame.shots = shotTracker;
@@ -1573,7 +1562,7 @@ static void RecordOtherPlayersShots(uint8_t* entitySystem, int tick) {
                                                       false, pending.start, pending.windowTicks);
         pending.row.tick = tallyTick;
         pending.row.round = gameRound.number;
-        pending.row.record = record == HudTallyRecord::Added ? "added" : "duplicate";
+        pending.row.record = HudTallyRecordName(record);
         HudCsvWriteShotRow(pending.row);
     }
     pendingOtherShots.clear();
@@ -1788,17 +1777,13 @@ static void UpdateHud() {
         shotDetector.Reset();
         pendingShots = 0;
         if (wasPlayingDemo) {
+            ForgetShotsInFlight();
             velocityTracker.Reset();
             firstShotTally.Clear();
-            steadyLead.Clear();
             for (OtherPlayer& other : otherPlayers) {
                 other = OtherPlayer();
             }
-            for (size_t i = 0; i < otherClocks.size(); i++) {
-                otherClocks[i].Clear();
-                otherClockDead[i] = false;
-            }
-            pendingRecordOnly.clear();
+            otherClockDead.assign(otherClockDead.size(), false);
             fireBullets.Clear();
             for (HudGameTicks& ticks : gameTicks) {
                 ticks.Clear();
@@ -1806,7 +1791,6 @@ static void UpdateHud() {
             hasLoggedFireBullets = false;
             loggedRecordOnly = 0;
             lastTickLimitTick = -1;
-            pendingOtherShots.clear();
             otherShotsFrameTick = -1;
             HudGameReadOnDemoStop();
             isNetworkedVelocityTrusted = false;
@@ -1814,7 +1798,6 @@ static void UpdateHud() {
             if (retention != NULL) {
                 retention->Clear();
             }
-            RequestGraphRestore();
             historyAlignment = HudAlignment();
             historyAlignmentTick = -1;
             hasLoggedAlignmentFailure = false;
