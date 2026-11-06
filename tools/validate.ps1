@@ -77,10 +77,12 @@ foreach ($segment in $Segments) {
     if ($AfterSeek) { $commands += ";$AfterSeek" }
     $label = Join-Path $OutDir ("$name-$tick" + $(if ($player) { "-p$player" } else { '' }))
 
-    # In-process, so -GameArgs stays an array; testbench.ps1 throws on failure.
+    # In-process, so -GameArgs stays an array. testbench.ps1 throws when the cleanup fails, exits 1 when the plugin
+    # didn't hook or the demo didn't play.
     & (Join-Path $PSScriptRoot 'testbench.ps1') -Flavour hud -Runs 1 -Csv -PlaySeconds $PlaySeconds -Exec $commands `
         -GameArgs $GameArgs -Demo $playDemo -ForceGroundUnknown:$ForceGroundUnknown -Dll $Dll -HistoryFile $HistoryFile `
         -GameRoot $GameRoot -LogName $label
+    if ($LASTEXITCODE) { throw "segment ${segment}: the plugin didn't hook or the demo didn't play" }
 
     if (-not (Test-Path "$label.csv")) { throw "No HUD log for segment $segment" }
     $logs += "$label.csv"

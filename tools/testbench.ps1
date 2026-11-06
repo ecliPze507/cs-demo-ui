@@ -10,6 +10,7 @@
 
   The game is closed through its window, so the HUD writes its last CSV rows, and killed only if it is still running
   30 s later. The run's logs then go to <GameRoot>\testbench-run<N>.csv, .players.csv, ..., .log (or -LogName).
+  Exits 1 when a run's plugin didn't hook or the demo didn't play.
 
   Runs turn off CS2's sleep while its window isn't focused (engine_no_focus_sleep, 20 ms a frame by default), which
   held runs at about 35 fps whenever another window had focus. The Steam account's CS2 cfg folder keeps that setting,
@@ -210,3 +211,4 @@ for ($run = 1; $run -le $Runs; $run++) {
 }
 
 "summary: $(@($results | Where-Object Hooked).Count) of $Runs hooked, $(@($results | Where-Object Played).Count) played the demo, $(@($results | Where-Object Alive).Count) still running at the end, all clean: $(-not ($results | Where-Object { -not $_.Clean }))"
+exit ([int][bool]($results | Where-Object { -not ($_.Hooked -and $_.Played) }))

@@ -83,9 +83,15 @@ if ($Mode -eq 'steps') {
     if (-not $proc) { throw 'the test copy is not running' }
     New-Item -ItemType Directory -Force (Join-Path $RunDir 'shots') | Out-Null
     $name = [IO.Path]::GetFileNameWithoutExtension($Steps)
-    & python -I (Join-Path $PSScriptRoot 'drive.py') $proc.Id (Resolve-Path $Steps).Path (Join-Path $RunDir 'shots') $copy.Log |
-        Write-Utf8Tee (Join-Path $RunDir "timeline-$name.txt")
-    exit $LASTEXITCODE
+    # drive.py prints UTF-8; PowerShell decodes a program's output with the console's encoding.
+    $consoleEncoding = [Console]::OutputEncoding
+    [Console]::OutputEncoding = $utf8
+    try {
+        & python -I (Join-Path $PSScriptRoot 'drive.py') $proc.Id (Resolve-Path $Steps).Path (Join-Path $RunDir 'shots') $copy.Log |
+            Write-Utf8Tee (Join-Path $RunDir "timeline-$name.txt")
+        $driveCode = $LASTEXITCODE
+    } finally { [Console]::OutputEncoding = $consoleEncoding }
+    exit $driveCode
 }
 
 if ($Mode -eq 'finish') {
