@@ -8,6 +8,65 @@ import (
 	"testing"
 )
 
+func decodeRecord(in []byte) record {
+	state := in[21]
+	return record{
+		vx:         math.Float32frombits(binary.LittleEndian.Uint32(in[0:])),
+		vy:         math.Float32frombits(binary.LittleEndian.Uint32(in[4:])),
+		buttons:    binary.LittleEndian.Uint64(in[8:]),
+		itemDef:    binary.LittleEndian.Uint16(in[16:]),
+		pawnIndex:  binary.LittleEndian.Uint16(in[18:]),
+		flags:      in[20],
+		onGround:   triState(state & 3),
+		isScoped:   triState(state >> 2 & 3),
+		weaponMode: triState(state >> 4 & 3),
+		isCrouched: triState(state >> 6 & 3),
+		shots:      in[22],
+	}
+}
+
+func decodeShotEntry(in []byte) shotEntry {
+	f32 := func(at int) float32 { return math.Float32frombits(binary.LittleEndian.Uint32(in[at:])) }
+	s := shotEntry{
+		playerIndex:       binary.LittleEndian.Uint32(in[0:]),
+		tick:              int32(binary.LittleEndian.Uint32(in[4:])),
+		itemDef:           binary.LittleEndian.Uint16(in[8:]),
+		flags:             binary.LittleEndian.Uint16(in[10:]),
+		inaccuracy:        f32(12),
+		spread:            f32(16),
+		recoilIndexBefore: f32(20),
+		inaccuracyMove:    f32(24),
+		inaccuracyAir:     f32(28),
+		penaltyBefore:     f32(32),
+		penaltyAfter:      f32(36),
+		punchSinceBefore:  f32(52),
+		punchSinceAfter:   f32(68),
+		aimPunchPitch:     f32(72),
+		aimPunchYaw:       f32(76),
+	}
+	for i := 0; i < 3; i++ {
+		s.punchBefore[i], s.punchAfter[i] = f32(40+4*i), f32(56+4*i)
+	}
+	return s
+}
+
+func decodeKillEntry(in []byte) killEntry {
+	f32 := func(at int) float32 { return math.Float32frombits(binary.LittleEndian.Uint32(in[at:])) }
+	return killEntry{
+		tick:             int32(binary.LittleEndian.Uint32(in[0:])),
+		killer:           binary.LittleEndian.Uint32(in[4:]),
+		victim:           binary.LittleEndian.Uint32(in[8:]),
+		assister:         binary.LittleEndian.Uint32(in[12:]),
+		itemDef:          binary.LittleEndian.Uint16(in[16:]),
+		flags:            binary.LittleEndian.Uint16(in[18:]),
+		round:            binary.LittleEndian.Uint16(in[20:]),
+		roundSeconds:     f32(24),
+		roundTimeSeconds: f32(28),
+		distance:         f32(32),
+		weapon:           string(bytes.TrimRight(in[36:36+killWeaponSize], "\x00")),
+	}
+}
+
 // The layout hud_history_file.cpp reads: the offsets here are the plugin's.
 func TestFileLayout(t *testing.T) {
 	header := fileHeader{firstTick: 100, tickCount: 3, tickInterval: 1.0 / 64, demoSize: 461318231,
@@ -81,7 +140,7 @@ func sameBits(a, b shotEntry) bool {
 	return bytes.Equal(x, y)
 }
 
-// Version 5's shot table, as hud_history_file.cpp reads it: after the records, sorted by tick and player.
+// The shot table, as hud_history_file.cpp reads it: after the records, sorted by tick and player.
 func TestShotTableLayout(t *testing.T) {
 	header := fileHeader{firstTick: 100, tickCount: 3, tickInterval: 1.0 / 64, flags: flagShotTable, mapName: "de_dust2"}
 	players := []playerEntry{{steamID: 1, controllerIndex: 2, name: "a"}, {steamID: 3, controllerIndex: 4, name: "b"},
@@ -177,7 +236,7 @@ func TestShotTableMustMatchTheRecords(t *testing.T) {
 	}
 }
 
-// Version 6's kill table, as hud_history_file.cpp reads it: after the shot table, by tick.
+// The kill table, as hud_history_file.cpp reads it: after the shot table, by tick.
 func TestKillTableLayout(t *testing.T) {
 	header := fileHeader{firstTick: 100, tickCount: 3, tickInterval: 1.0 / 64, flags: flagShotTable}
 	players := []playerEntry{{steamID: 1, name: "a"}, {steamID: 2, name: "b"}}
