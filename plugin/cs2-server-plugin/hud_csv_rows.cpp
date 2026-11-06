@@ -120,6 +120,9 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     // TrueView: T3 compares runs with cl_demo_predict 0 and 2.
     line.IntIf("demo_predict", demoPredict != nullptr, demoPredict != nullptr ? *demoPredict : 0);
     line.Int("keys_tick", s.keysTick);
+    // S13: the shown tick from the spectated player's own time, and the network side's newest other tick.
+    line.Int("keys_tick_own", s.isKeysTickOwn);
+    line.Int("network_tick", s.networkTick);
     line.Int("on_ground", s.isOnGround);
 
     line.Int("shots", s.shotsTaken);

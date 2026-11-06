@@ -58,6 +58,8 @@ static HudResumeSpeed resumeSpeed;
 static float tickInterval = kHudDefaultTickInterval;
 // The server tick of the snapshot on screen this frame, -1 when unknown (see HudReadShownTick).
 static int shownTick = -1;
+// The newest tick of the players not spectated at the last network update, for the log (S13).
+static int lastNetworkOtherTick = -1;
 static HudPanelFrame panelFrame;
 static HudTickClock tickClock;
 static int panelTick = -1;
@@ -386,10 +388,12 @@ static bool UpdateSpectated(uint8_t* entitySystem, int tick) {
 
     // The keys of the tick on screen, not the latest decoded ones, which run ahead of it (hud_keys.h).
     int playerSlot = spectated.controllerEntityIndex - 1;
-    if (!HudReadShownTick(entitySystem, spectated.steamId, reading, tickInterval, &shownTick)) {
+    if (!HudReadShownTick(entitySystem, reading.pawnIndex, reading, tickInterval, &shownTick,
+                          &snapshot.isKeysTickOwn)) {
         shownTick = -1;
     }
     snapshot.keysTick = shownTick;
+    snapshot.networkTick = lastNetworkOtherTick;
     // The ground state read at the newest network update runs ahead of the screen while TrueView does: jumps and
     // landings came 2 ticks early (50 ticks in 100 s on FURIA vs NaVi, 4 Nov 2026). The networked velocity doesn't, and
     // in the demos it is never vertical on the ground (2.2 million ticks) and vertical in the air but on the first
@@ -1534,7 +1538,7 @@ static void RecordOtherPlayersShots(uint8_t* entitySystem, int tick) {
     // On the tick of the frame by how far the shot is behind the tick it shows, as the shot row's: a player's state
     // can come a tick behind the others' (1 shot in 134 filed a tick late on Cache, 4 Nov 2026).
     int frameShownTick = -1;
-    if (!HudReadShownTick(entitySystem, snapshot.steamId, HudPawnReading(), tickInterval, &frameShownTick)) {
+    if (!HudReadShownTick(entitySystem, snapshot.pawnIndex, HudPawnReading(), tickInterval, &frameShownTick)) {
         frameShownTick = -1;
     }
     for (PendingOtherShot& pending : pendingOtherShots) {
@@ -1689,22 +1693,15 @@ static void UpdateOnNetwork() {
         return;
     }
     networkUpdates++;
-    // How far the newest state moved: the latest simulation time among the players (G15 probe). The spectated player
-    // is left out: TrueView runs their state ahead (and the shot rules' ticks leave those readings out).
-    float latest = -1.f;
-    PlayerController controllers[maxPlayerSlots];
-    int count = ListPlayerControllers(controllers, maxPlayerSlots);
-    for (int i = 0; i < count; i++) {
-        CEntityIdentity* identity = FindPlayerController(controllers[i].entityIndex, controllers[i].steamId);
-        CEntityIdentity* pawnIdentity = identity != NULL ? HudFindPawn(entitySystem, identity) : NULL;
-        float simulationTime = 0.f;
-        if (pawnIdentity != NULL && pawnIdentity->GetEntityIndex().Get() != snapshot.pawnIndex &&
-            HudReadField(pawnIdentity->m_pInstance, FIELD_HUD_SIMULATION_TIME, &simulationTime) &&
-            simulationTime > latest) {
-            latest = simulationTime;
-        }
+    // How far the newest state moved (G15 probe), and the newest tick the spectated player's readings may have: the
+    // shown tick's rule, without the fallback. TrueView runs the spectated player's state ahead (and the shot rules'
+    // ticks leave those readings out). Dead pawns, spectators and SourceTV don't count: they put it up to 3 ticks
+    // ahead (finding 50).
+    int newestOtherTick = -1;
+    if (!HudReadShownTick(entitySystem, snapshot.pawnIndex, HudPawnReading(), tickInterval, &newestOtherTick)) {
+        newestOtherTick = -1;
     }
-    int newestOtherTick = latest > 0.f ? HudSimulationTick(latest, tickInterval) : -1;
+    lastNetworkOtherTick = newestOtherTick;
     CountOtherPlayersShots(entitySystem, newestOtherTick);
     if (newestOtherTick >= 0) {
         if (lastStateTick >= 0 && newestOtherTick >= lastStateTick) {

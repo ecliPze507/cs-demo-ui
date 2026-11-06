@@ -15,7 +15,8 @@ static const char* const kTicksHeader =
     "speed_networked,speed_delta,speed,speed_source,networked_trusted,"
     "weapon_def,weapon_class,weapon_known,weapon_category,weapon_mode,is_scoped,mode_index,max_speed,threshold,"
     "shows_threshold,above_threshold,accuracy_penalty,velocity_modifier,buttons,network_position,buttons_valid,"
-    "demo_predict,keys_tick,on_ground,shots,shot_verdict,burst_tick,burst_verdict,timing_ticks,timing_text,"
+    "demo_predict,keys_tick,keys_tick_own,network_tick,on_ground,shots,shot_verdict,burst_tick,burst_verdict,timing_"
+    "ticks,timing_text,"
     "live_state,distance_text,round,round_accurate,round_total,demo_accurate,demo_total,partial_round,warmup,"
     "shot_threshold,shot_ticks,is_hit,burst_by_hit,modifier_tick,shot_cause,shot_cause_ms,shot_punch_deg,"
     "shot_punched,shot_source,shot_punch_early_ms,shot_punch_gone_ms";

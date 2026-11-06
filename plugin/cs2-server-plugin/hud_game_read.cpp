@@ -391,22 +391,26 @@ HudRound HudReadRound(uint8_t* entitySystem) {
     return round;
 }
 
-bool HudReadShownTick(uint8_t* entitySystem, uint64_t spectatedSteamIdNow, const HudPawnReading& spectated,
-                      float tickInterval, int* tick) {
+bool HudReadShownTick(uint8_t* entitySystem, int spectatedPawnIndex, const HudPawnReading& spectated,
+                      float tickInterval, int* tick, bool* isOwn) {
+    if (isOwn != nullptr) {
+        *isOwn = false;
+    }
     bool found = false;
     float latest = 0.f;
     PlayerController controllers[maxPlayerSlots];
     int count = ListPlayerControllers(controllers, maxPlayerSlots);
     for (int i = 0; i < count; i++) {
         const PlayerController& controller = controllers[i];
-        if (controller.isHltv || !controller.isAlive || controller.steamId == spectatedSteamIdNow) {
+        if (controller.isHltv || !controller.isAlive) {
             continue;
         }
 
         CEntityIdentity* identity = FindPlayerController(controller.entityIndex, controller.steamId);
         CEntityIdentity* pawn = identity != NULL ? HudFindPawn(entitySystem, identity) : NULL;
         float simulationTime = 0.f;
-        if (pawn == NULL || !HudReadField(pawn->m_pInstance, FIELD_HUD_SIMULATION_TIME, &simulationTime) ||
+        if (pawn == NULL || pawn->GetEntityIndex().Get() == spectatedPawnIndex ||
+            !HudReadField(pawn->m_pInstance, FIELD_HUD_SIMULATION_TIME, &simulationTime) ||
             !std::isfinite(simulationTime) || simulationTime <= 0.f) {
             continue;
         }
@@ -422,6 +426,9 @@ bool HudReadShownTick(uint8_t* entitySystem, uint64_t spectatedSteamIdNow, const
             return false;
         }
         latest = spectated.simulationTime;
+        if (isOwn != nullptr) {
+            *isOwn = true;
+        }
     }
 
     *tick = HudSimulationTick(latest, tickInterval);
