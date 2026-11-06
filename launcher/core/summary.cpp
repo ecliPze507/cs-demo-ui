@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <iterator>
 #include <sstream>
 
 namespace {
@@ -27,8 +28,51 @@ std::vector<std::string> SplitCsvLine(const std::string& line) {
     return fields;
 }
 
+// progress.csv's columns: these four, then the counts.
+enum : size_t { kDateColumn, kDemoColumn, kMapColumn, kSteamIdColumn, kFirstCountColumn };
+const struct {
+    const char* name;
+    int DemoSummary::* count;
+} kCounts[] = {
+    {"first_shots", &DemoSummary::firstShots},
+    {"accurate", &DemoSummary::accurate},
+    {"tagged", &DemoSummary::tagged},
+    {"too_early", &DemoSummary::tooEarly},
+    {"median_too_early_ms", &DemoSummary::medianTooEarlyMs},
+    {"kept_moving", &DemoSummary::keptMoving},
+    {"moving_other", &DemoSummary::movingOther},
+    {"in_air", &DemoSummary::inAir},
+    {"at_limit", &DemoSummary::atLimit},
+    {"unknown", &DemoSummary::unknown},
+    {"holding", &DemoSummary::holding},
+    {"gliding", &DemoSummary::gliding},
+    {"counter_strafing", &DemoSummary::counterStrafing},
+    {"recovering", &DemoSummary::recovering},
+};
+
+size_t CountColumn(int DemoSummary::* count) {
+    size_t i = 0;
+    while (i + 1 < std::size(kCounts) && kCounts[i].count != count) {
+        i++;
+    }
+    return kFirstCountColumn + i;
+}
+
+bool IsHeader(const std::vector<std::string>& fields) { return !fields.empty() && fields[kDateColumn] == "date"; }
+
+// A field as progress.csv stores it: no commas or line breaks.
+std::string CsvField(std::string text) {
+    std::replace(text.begin(), text.end(), ',', ' ');
+    std::replace(text.begin(), text.end(), '\n', ' ');
+    std::replace(text.begin(), text.end(), '\r', ' ');
+    return text;
+}
+
 }  // namespace
 
+// A verdict or kind of keys the plugin adds has to be counted here: one the switches below leave out doesn't compile.
+#pragma warning(push)
+#pragma warning(error : 4062)
 DemoSummary SummarizeBursts(const std::vector<HudIndexedBurst>& bursts, float tickInterval) {
     DemoSummary s;
     float interval = tickInterval > 0.f ? tickInterval : 1.f / 64.f;
@@ -70,7 +114,7 @@ DemoSummary SummarizeBursts(const std::vector<HudIndexedBurst>& bursts, float ti
                     case HudMoveKeys::Other:
                         s.otherKeys++;
                         break;
-                    default:
+                    case HudMoveKeys::Unknown:
                         s.unknownKeys++;
                         break;
                 }
@@ -84,7 +128,7 @@ DemoSummary SummarizeBursts(const std::vector<HudIndexedBurst>& bursts, float ti
             case HudShotVerdict::Borderline:
                 s.atLimit++;
                 break;
-            default:
+            case HudShotVerdict::Unknown:
                 s.unknown++;
                 break;
         }
@@ -93,6 +137,7 @@ DemoSummary SummarizeBursts(const std::vector<HudIndexedBurst>& bursts, float ti
     s.medianCounterStrafingMs = Median(counterTooEarly);
     return s;
 }
+#pragma warning(pop)
 
 std::string SummaryOwner(const std::string& name) {
     if (name.empty()) {
@@ -179,25 +224,21 @@ std::vector<std::string> FormatSummary(const DemoSummary& s, const std::string& 
 }
 
 std::string ProgressCsvHeader() {
-    return "date,demo,map,steamid,first_shots,accurate,tagged,too_early,median_too_early_ms,kept_moving,"
-           "moving_other,in_air,at_limit,unknown,holding,gliding,counter_strafing\n";
-}
-
-// A field as progress.csv stores it: no commas or line breaks.
-static std::string CsvField(std::string text) {
-    std::replace(text.begin(), text.end(), ',', ' ');
-    std::replace(text.begin(), text.end(), '\n', ' ');
-    std::replace(text.begin(), text.end(), '\r', ' ');
-    return text;
+    std::string header = "date,demo,map,steamid";
+    for (const auto& column : kCounts) {
+        header += std::string(",") + column.name;
+    }
+    return header + "\n";
 }
 
 std::string ProgressCsvRow(const std::string& date, const std::string& demo, const std::string& map, uint64_t steamId,
                            const DemoSummary& s) {
     std::ostringstream row;
-    row << CsvField(date) << ',' << CsvField(demo) << ',' << CsvField(map) << ',' << steamId << ',' << s.firstShots
-        << ',' << s.accurate << ',' << s.tagged << ',' << s.tooEarly << ',' << s.medianTooEarlyMs << ',' << s.keptMoving
-        << ',' << s.movingOther << ',' << s.inAir << ',' << s.atLimit << ',' << s.unknown << ',' << s.holding << ','
-        << s.gliding << ',' << s.counterStrafing << '\n';
+    row << CsvField(date) << ',' << CsvField(demo) << ',' << CsvField(map) << ',' << steamId;
+    for (const auto& column : kCounts) {
+        row << ',' << s.*column.count;
+    }
+    row << '\n';
     return row.str();
 }
 
@@ -205,26 +246,28 @@ std::string ProgressCsvWith(const std::string& csvText, const std::string& row, 
                             const std::string& demo) {
     std::string id = std::to_string(steamId);
     std::string stored = CsvField(demo);
-    std::string out;
+    std::string out = ProgressCsvHeader();
     std::stringstream stream(csvText);
     std::string line;
     while (std::getline(stream, line)) {
         std::string bare = !line.empty() && line.back() == '\r' ? line.substr(0, line.size() - 1) : line;
         std::vector<std::string> fields = SplitCsvLine(bare);
-        if (fields.size() >= 4 && fields[0] != "date" && fields[1] == stored && fields[3] == id) {
+        if (IsHeader(fields)) {
+            continue;
+        }
+        if (fields.size() > kSteamIdColumn && fields[kDemoColumn] == stored && fields[kSteamIdColumn] == id) {
             continue;  // this demo's earlier row: the new one replaces it
         }
         if (!bare.empty()) {
             out += line + "\n";
         }
     }
-    if (out.empty()) {
-        out = ProgressCsvHeader();
-    }
     return out + row;
 }
 
 PooledProgress PoolProgress(const std::string& csvText, uint64_t steamId, const std::string& demo, int last) {
+    const size_t firstShots = CountColumn(&DemoSummary::firstShots);
+    const size_t accurate = CountColumn(&DemoSummary::accurate);
     std::vector<std::vector<std::string>> rows;
     std::stringstream stream(csvText);
     std::string line;
@@ -235,7 +278,8 @@ PooledProgress PoolProgress(const std::string& csvText, uint64_t steamId, const 
             line.pop_back();
         }
         std::vector<std::string> fields = SplitCsvLine(line);
-        if (fields.size() >= 6 && fields[3] == id && fields[1] != stored && fields[0] != "date") {
+        if (fields.size() > std::max(firstShots, accurate) && !IsHeader(fields) && fields[kSteamIdColumn] == id &&
+            fields[kDemoColumn] != stored) {
             rows.push_back(fields);
         }
     }
@@ -243,13 +287,13 @@ PooledProgress PoolProgress(const std::string& csvText, uint64_t steamId, const 
     PooledProgress pooled;
     std::vector<std::string> seen;
     for (size_t i = rows.size(); i-- > 0 && pooled.demos < last;) {
-        if (std::find(seen.begin(), seen.end(), rows[i][1]) != seen.end()) {
+        if (std::find(seen.begin(), seen.end(), rows[i][kDemoColumn]) != seen.end()) {
             continue;
         }
-        seen.push_back(rows[i][1]);
+        seen.push_back(rows[i][kDemoColumn]);
         pooled.demos++;
-        pooled.firstShots += atoi(rows[i][4].c_str());
-        pooled.accurate += atoi(rows[i][5].c_str());
+        pooled.firstShots += atoi(rows[i][firstShots].c_str());
+        pooled.accurate += atoi(rows[i][accurate].c_str());
     }
     return pooled;
 }
@@ -261,6 +305,6 @@ std::string PooledLine(const PooledProgress& pooled, const std::string& name) {
     std::string owner = name.empty() ? "Your" : SummaryOwner(name);
     std::string which =
         pooled.demos == 1 ? " other demo: " : " last " + std::to_string(pooled.demos) + " other demos together: ";
-    return owner + which + std::to_string((int)std::lround(100.0 * pooled.accurate / pooled.firstShots)) +
-           "% accurate of " + std::to_string(pooled.firstShots) + " first shots.";
+    return owner + which + std::to_string(Percent(pooled.accurate, pooled.firstShots)) + "% accurate of " +
+           std::to_string(pooled.firstShots) + " first shots.";
 }

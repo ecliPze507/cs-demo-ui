@@ -11,7 +11,6 @@ std::vector<std::wstring> SplitCommandLine(const std::wstring& commandLine) {
     size_t i = 0;
     const size_t n = commandLine.size();
 
-    // The program name: up to the closing quote if it starts with one, otherwise up to whitespace. No escapes.
     std::wstring program;
     if (i < n && commandLine[i] == L'"') {
         i++;
@@ -104,6 +103,15 @@ bool HasArgument(const std::wstring& commandLine, const std::wstring& argument) 
         }
     }
     return false;
+}
+
+std::wstring Cs2CommandLine(const std::wstring& exe, const std::wstring& demo, const std::vector<std::wstring>& extra) {
+    std::wstring commandLine =
+        QuoteArgument(exe, true) + L" " + kInsecure + L" -novid +playdemo " + QuoteArgument(demo, true);
+    for (const std::wstring& argument : extra) {
+        commandLine += L" " + QuoteArgument(argument);
+    }
+    return commandLine;
 }
 
 bool IsBasicLatin(const std::wstring& text) {

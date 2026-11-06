@@ -67,7 +67,7 @@
       <SDLCheck>true</SDLCheck>
       <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebug</RuntimeLibrary>
       <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreaded</RuntimeLibrary>
-      <AdditionalIncludeDirectories>core;src;..\shared;..\plugin\cs2-server-plugin;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>core;src;..\shared;..\plugin\cs2-server-plugin;..\plugin\cs2-server-plugin\deps\json\include;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Brepro /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
@@ -93,6 +93,7 @@
     <ClCompile Include="core\player.cpp" />
     <ClCompile Include="core\status.cpp" />
     <ClCompile Include="core\summary.cpp" />
+    <ClCompile Include="core\text.cpp" />
     <ClCompile Include="..\shared\kill_sheet.cpp" />
     <ClCompile Include="..\shared\xlsx.cpp" />
     <ClCompile Include="..\shared\gameinfo_session.cpp" />

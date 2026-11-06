@@ -42,7 +42,7 @@ TEST_CASE("launcher status: what a CS2 update broke, by feature") {
 
     HudLogWatch inactive;
     said = inactive.Feed(
-        "FrameStageNotify received stage 99, outside 0..9: vtable slot 36 is not FrameStageNotify. "
+        "FrameStageNotify received stage 99, outside -1..63: vtable slot 36 is not FrameStageNotify. "
         "Unhooking, the plugin is inactive for this session.\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0].find("The HUD is off for this session") == 0);
@@ -355,6 +355,32 @@ TEST_CASE("launcher summary: a rerun replaces its row, each demo pools once, the
     std::string fixed = ProgressCsvWith(byHand, ProgressCsvRow("2026-11-05", "y.dem", "m", kMe, s), kMe, "y.dem");
     CHECK(fixed.find("2026-10-30,x.dem,m,76561197997372351,30,15\n2026-11-05,y.dem") != std::string::npos);
     CHECK(PoolProgress(fixed, kMe, "z.dem", 5).demos == 2);
+}
+
+TEST_CASE("launcher summary: progress.csv counts recovering, and a file from before that column still reads") {
+    constexpr uint64_t kMe = 76561197997372351ULL;
+    DemoSummary s;
+    s.firstShots = 40;
+    s.accurate = 20;
+    s.counterStrafing = 2;
+    s.recovering = 3;
+    CHECK(ProgressCsvHeader().find(",counter_strafing,recovering\n") != std::string::npos);
+    std::string row = ProgressCsvRow("2026-11-06", "b.dem", "m", kMe, s);
+    CHECK(row.substr(row.size() - 5) == ",2,3\n");
+
+    const std::string oldRow = "2026-11-01,a.dem,m,76561197997372351,30,15,0,0,-1,0,0,0,0,0,0,0,0\n";
+    std::string old =
+        "date,demo,map,steamid,first_shots,accurate,tagged,too_early,median_too_early_ms,kept_moving,moving_other,"
+        "in_air,at_limit,unknown,holding,gliding,counter_strafing\n" +
+        oldRow;
+    PooledProgress pooled = PoolProgress(old, kMe, "b.dem", 5);
+    CHECK(pooled.demos == 1);
+    CHECK(pooled.firstShots == 30);
+    CHECK(pooled.accurate == 15);
+    // The current header goes in place of the old one; the old row stays as it is.
+    std::string updated = ProgressCsvWith(old, row, kMe, "b.dem");
+    CHECK(updated == ProgressCsvHeader() + oldRow + row);
+    CHECK(PoolProgress(updated, kMe, "c.dem", 5).firstShots == 70);
 }
 
 TEST_CASE("move keys: what the keys did before a shot") {

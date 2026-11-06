@@ -11,23 +11,31 @@
 
 TEST_CASE("journal round trip") {
     Journal journal;
-    journal.sessionId = "20261103-120000-42";
-    journal.gameRoot = "C:\\Users\\Zoë\\cs2 copy\\";
+    journal.gameRoot = "C:\\Users\\Zoë\\cs2\tcopy\\";
     journal.gameinfoBefore = "bfcb4f96";
-    journal.gameinfoAfter = "0123abcd";
-    journal.insertedLine = "\t\t\tGame\tcsgo/cs_demo_ui\t// cs-demo-ui session 20261103-120000-42";
-    journal.pluginSha256 = "ff00";
 
     Journal parsed;
     std::string error;
     REQUIRE(ParseJournal(SerializeJournal(journal), &parsed, &error));
-    CHECK(parsed.sessionId == journal.sessionId);
     CHECK(parsed.gameRoot == journal.gameRoot);
     CHECK(parsed.gameinfoBefore == journal.gameinfoBefore);
-    CHECK(parsed.gameinfoAfter == journal.gameinfoAfter);
-    CHECK(parsed.insertedLine == journal.insertedLine);
-    CHECK(parsed.pluginSha256 == journal.pluginSha256);
     CHECK(SerializeJournal(journal).find('\t') == std::string::npos);
+}
+
+TEST_CASE("a journal an earlier launcher wrote still parses") {
+    Journal journal;
+    std::string error;
+    REQUIRE(
+        ParseJournal("cs-demo-ui session journal 1\n"
+                     "session 20261103-120000-42\n"
+                     "game_root C:\\\\Users\\\\Zoë\\\\cs2 copy\\\\\n"
+                     "gameinfo_before bfcb4f96\n"
+                     "gameinfo_after 0123abcd\n"
+                     "inserted_line \\t\\t\\tGame\\tcsgo/cs_demo_ui\\t// cs-demo-ui session 20261103-120000-42\n"
+                     "plugin_sha256 ff00\n",
+                     &journal, &error));
+    CHECK(journal.gameRoot == "C:\\Users\\Zoë\\cs2 copy\\");
+    CHECK(journal.gameinfoBefore == "bfcb4f96");
 }
 
 TEST_CASE("journal parsing rejects other files") {
@@ -128,6 +136,17 @@ TEST_CASE("-insecure must be its own argument") {
     CHECK_FALSE(HasArgument(L"C:\\-insecure", L"-insecure"));
 }
 
+TEST_CASE("the command line CS2 starts with") {
+    std::wstring commandLine = Cs2CommandLine(L"C:\\Program Files\\cs2.exe", L"C:\\my demos\\a.dem", {L"-sw", L"x y"});
+    CHECK(commandLine ==
+          L"\"C:\\Program Files\\cs2.exe\" -insecure -novid +playdemo \"C:\\my demos\\a.dem\" -sw \"x y\"");
+    CHECK(HasArgument(commandLine, kInsecure));
+    std::vector<std::wstring> arguments = SplitCommandLine(commandLine);
+    REQUIRE(arguments.size() == 7);
+    CHECK(arguments[4] == L"C:\\my demos\\a.dem");
+    CHECK(arguments[6] == L"x y");
+}
+
 TEST_CASE("demo paths must be basic Latin") {
     CHECK(IsBasicLatin(L"C:\\demos\\navi-vs-falcons m1.dem"));
     CHECK_FALSE(IsBasicLatin(L"C:\\Users\\Zo\u00eb\\a.dem"));
@@ -135,10 +154,14 @@ TEST_CASE("demo paths must be basic Latin") {
 }
 
 TEST_CASE("hud-launcher.ini") {
-    auto values = ParseConfig("\xEF\xBB\xBF# comment\r\n; other comment\r\nGame = \"D:\\cs2 copy\"\r\nbroken line\r\n");
-    CHECK(values.size() == 1);
-    CHECK(values["game"] == "D:\\cs2 copy");
-    CHECK(ParseConfig("game=C:\\a\ngame = C:\\b\n")["game"] == "C:\\b");
+    LauncherConfig config = ParseLauncherConfig(
+        "\xEF\xBB\xBF# comment\r\n; other comment\r\nGame = \"D:\\cs2 copy\"\r\nbroken line\r\nother = "
+        "1\r\nPLAYER=off\r\n");
+    CHECK(config.game == "D:\\cs2 copy");
+    CHECK(config.player == "off");
+    CHECK(config.recordings.empty());
+    CHECK(ParseLauncherConfig("game=C:\\a\ngame = C:\\b\n").game == "C:\\b");
+    CHECK(ParseLauncherConfig("recordings = D:\\clips").recordings == "D:\\clips");
 }
 
 TEST_CASE("history cache: one file per demo version, the newest few kept") {

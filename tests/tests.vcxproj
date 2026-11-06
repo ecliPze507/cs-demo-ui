@@ -45,7 +45,7 @@
       <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebug</RuntimeLibrary>
       <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreaded</RuntimeLibrary>
       <PreprocessorDefinitions>HUD_MINIMAL=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>deps\doctest;..\plugin\cs2-server-plugin;..\shared;..\launcher\core;..\launcher\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>deps\doctest;..\plugin\cs2-server-plugin;..\plugin\cs2-server-plugin\deps\json\include;..\shared;..\launcher\core;..\launcher\src;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/Brepro /utf-8 %(AdditionalOptions)</AdditionalOptions>
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
@@ -114,6 +114,7 @@
     <ClCompile Include="..\launcher\core\player.cpp" />
     <ClCompile Include="..\launcher\core\status.cpp" />
     <ClCompile Include="..\launcher\core\summary.cpp" />
+    <ClCompile Include="..\launcher\core\text.cpp" />
     <ClCompile Include="..\shared\kill_sheet.cpp" />
     <ClCompile Include="..\shared\xlsx.cpp" />
     <ClCompile Include="..\launcher\src\session.cpp" />

@@ -1,14 +1,13 @@
 #include "history_cache.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cwctype>
 
-static bool EndsWith(const std::wstring& text, const std::wstring& end) {
-    return text.size() >= end.size() && text.compare(text.size() - end.size(), end.size(), end) == 0;
-}
+#include "text.h"
 
-static std::wstring Lower(std::wstring text) {
+constexpr wchar_t kExtension[] = L".hudhist";
+
+static std::wstring LowerWide(std::wstring text) {
     for (wchar_t& c : text) {
         c = (wchar_t)std::towlower(c);
     }
@@ -23,7 +22,7 @@ std::wstring HistoryFileName(const std::wstring& demoPath, uint64_t size, uint64
         hash ^= byte & 0xff;
         hash *= 0x100000001b3ULL;
     };
-    for (wchar_t c : Lower(demoPath)) {
+    for (wchar_t c : LowerWide(demoPath)) {
         add((uint64_t)c);
         add((uint64_t)c >> 8);
     }
@@ -33,16 +32,15 @@ std::wstring HistoryFileName(const std::wstring& demoPath, uint64_t size, uint64
     for (int i = 0; i < 8; i++) {
         add(lastWrite >> (8 * i));
     }
-    for (char c : readerSha256) {
-        add((uint64_t)(unsigned char)std::tolower((unsigned char)c));
+    for (char c : Lower(readerSha256)) {
+        add((uint64_t)(unsigned char)c);
     }
 
     size_t slash = demoPath.find_last_of(L"\\/");
     std::wstring name = slash == std::wstring::npos ? demoPath : demoPath.substr(slash + 1);
-    if (EndsWith(Lower(name), L".dem")) {
+    if (EndsWith(LowerWide(name), L".dem")) {
         name.resize(name.size() - 4);
     }
-    // Plain characters only, and not too long.
     std::wstring safe;
     for (wchar_t c : name) {
         bool isPlain = (c >= L'a' && c <= L'z') || (c >= L'A' && c <= L'Z') || (c >= L'0' && c <= L'9') || c == L'-' ||
@@ -57,7 +55,7 @@ std::wstring HistoryFileName(const std::wstring& demoPath, uint64_t size, uint64
     for (int i = 15; i >= 0; i--) {
         hex += digits[(hash >> (4 * i)) & 0xf];
     }
-    return (safe.empty() ? L"demo" : safe) + L"-" + hex + L".hudhist";
+    return (safe.empty() ? L"demo" : safe) + L"-" + hex + kExtension;
 }
 
 std::vector<std::wstring> HistoryFilesToRemove(const std::vector<HistoryCacheEntry>& entries, size_t keep,
@@ -66,12 +64,12 @@ std::vector<std::wstring> HistoryFilesToRemove(const std::vector<HistoryCacheEnt
     std::vector<std::wstring> remove;
     std::vector<HistoryCacheEntry> files;
     for (const HistoryCacheEntry& entry : entries) {
-        std::wstring name = Lower(entry.name);
-        if (EndsWith(name, L".hudhist.partial")) {
+        std::wstring name = LowerWide(entry.name);
+        if (EndsWith(name, std::wstring(kExtension) + kHistoryPartialSuffix)) {
             if (now > entry.lastWrite && now - entry.lastWrite > kHour) {
                 remove.push_back(entry.name);
             }
-        } else if (EndsWith(name, L".hudhist") && name != Lower(inUse)) {
+        } else if (EndsWith(name, kExtension) && name != LowerWide(inUse)) {
             files.push_back(entry);
         }
     }

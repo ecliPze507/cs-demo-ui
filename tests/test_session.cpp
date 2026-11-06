@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "gameinfo_session.h"
+#include "journal.h"
 #include "session.h"
 #include "win.h"
 
@@ -60,11 +61,10 @@ struct Fixture {
 
     ~Fixture() { DeleteTree(base); }
 
-    InstalledSession Install() {
-        InstalledSession session;
-        std::string error;
-        REQUIRE_MESSAGE(InstallSession(paths, plugin, pluginHash, env, &session, &error), error);
-        return session;
+    std::string Install() {
+        std::string id, error;
+        REQUIRE_MESSAGE(InstallSession(paths, plugin, pluginHash, env, &id, &error), error);
+        return id;
     }
 
     bool Said(const std::string& part) const {
@@ -81,33 +81,35 @@ struct Fixture {
 
 TEST_CASE("install, then clean up, leaves the folder exactly as before") {
     Fixture f;
-    InstalledSession session = f.Install();
-    CHECK(HasSessionLine(ReadFile(f.paths.gameinfo)));
+    std::string id = f.Install();
+    CHECK(ReadFile(f.paths.gameinfo).find("cs-demo-ui session " + id) != std::string::npos);
     CHECK(ReadFile(f.paths.pluginDll) == ReadFile(f.plugin));
-    CHECK(FileExists(session.journalPath));
-    CHECK(session.journal.gameinfoBefore == Sha256Hex(kGameinfo));
-    CHECK(session.journal.gameinfoAfter == Sha256Hex(ReadFile(f.paths.gameinfo)));
+    std::wstring journalPath = f.env.journalFolder + L"\\" + Widen(id) + L".journal";
+    Journal journal;
+    std::string error;
+    REQUIRE(ParseJournal(ReadFile(journalPath), &journal, &error));
+    CHECK(journal.gameinfoBefore == Sha256Hex(kGameinfo));
     CHECK(HasLeftovers(f.paths));
     REQUIRE(JournaledGameRoots(f.env).size() == 1);
     CHECK(SamePath(JournaledGameRoots(f.env)[0], f.paths.root));
 
     CleanupResult result = CleanUpGameFolder(f.paths, f.env, 0);
     CHECK(result.clean);
-    CHECK(result.linesRemoved == 1);
-    CHECK(result.folderRemoved);
-    CHECK(result.matchesOriginal);
+    CHECK(result.problem.empty());
+    CHECK(f.Said("Removed the cs-demo-ui line from gameinfo.gi."));
+    CHECK(f.Said("Removed the plugin folder"));
+    CHECK_FALSE(f.Said("differs from before the session"));
     CHECK(ReadFile(f.paths.gameinfo) == kGameinfo);
     CHECK_FALSE(DirectoryExists(f.paths.pluginFolder));
-    CHECK_FALSE(FileExists(session.journalPath));
+    CHECK_FALSE(FileExists(journalPath));
     CHECK_FALSE(HasLeftovers(f.paths));
     CHECK(JournaledGameRoots(f.env).empty());
 }
 
 TEST_CASE("a plugin that doesn't match the built-in hash is refused before anything changes") {
     Fixture f;
-    InstalledSession session;
-    std::string error;
-    CHECK_FALSE(InstallSession(f.paths, f.plugin, std::string(64, '0'), f.env, &session, &error));
+    std::string id, error;
+    CHECK_FALSE(InstallSession(f.paths, f.plugin, std::string(64, '0'), f.env, &id, &error));
     CHECK(error.find("same release") != std::string::npos);
     CHECK(ReadFile(f.paths.gameinfo) == kGameinfo);
     CHECK_FALSE(DirectoryExists(f.paths.pluginFolder));
@@ -116,25 +118,21 @@ TEST_CASE("a plugin that doesn't match the built-in hash is refused before anyth
 
 TEST_CASE("the hash check ignores case") {
     Fixture f;
-    InstalledSession session;
-    std::string error, upper = f.pluginHash;
+    std::string id, error, upper = f.pluginHash;
     for (char& c : upper) {
         c = (char)toupper((unsigned char)c);
     }
-    CHECK(InstallSession(f.paths, f.plugin, upper, f.env, &session, &error));
+    CHECK(InstallSession(f.paths, f.plugin, upper, f.env, &id, &error));
 }
 
-TEST_CASE("CS Demo Manager's install is left alone") {
+TEST_CASE("CS Demo Manager's install is seen") {
     Fixture f;
+    CHECK_FALSE(HasCsdmInstall(f.paths));
     std::string csdm = kGameinfo;
     csdm.insert(csdm.find("\t\t\tGame\tcsgo"), "\t\t\tGame\tcsgo/csdm\r\n");
     WriteFile(f.paths.gameinfo, csdm);
     CHECK(HasCsdmInstall(f.paths));
-    InstalledSession session;
-    std::string error;
-    CHECK_FALSE(InstallSession(f.paths, f.plugin, f.pluginHash, f.env, &session, &error));
-    CHECK(ReadFile(f.paths.gameinfo) == csdm);
-    CHECK_FALSE(DirectoryExists(f.paths.pluginFolder));
+    CHECK_FALSE(HasLeftovers(f.paths));
 }
 
 TEST_CASE("the plugin already removed the line in Connect") {
@@ -146,8 +144,8 @@ TEST_CASE("the plugin already removed the line in Connect") {
 
     CleanupResult result = CleanUpGameFolder(f.paths, f.env, 0);
     CHECK(result.clean);
-    CHECK(result.linesRemoved == 0);
-    CHECK(result.matchesOriginal);
+    CHECK_FALSE(f.Said("Removed the cs-demo-ui line"));
+    CHECK_FALSE(f.Said("differs from before the session"));
     CHECK(ReadFile(f.paths.gameinfo) == kGameinfo);
 }
 
@@ -159,8 +157,7 @@ TEST_CASE("S2: gameinfo.gi changed during the session; only our line goes") {
 
     CleanupResult result = CleanUpGameFolder(f.paths, f.env, 0);
     CHECK(result.clean);
-    CHECK_FALSE(result.matchesOriginal);
-    CHECK(f.Said("Steam update"));
+    CHECK(f.Said("differs from before the session, probably from a Steam update"));
     CHECK(ReadFile(f.paths.gameinfo) == std::string(kGameinfo) + "// steam update\r\n");
 }
 
@@ -195,7 +192,9 @@ TEST_CASE("a locked server.dll keeps the journal until it can be deleted") {
     CleanupResult result = CleanUpGameFolder(f.paths, f.env, 1);
     CHECK_FALSE(result.clean);
     CHECK(result.dllLocked);
-    CHECK(result.linesRemoved == 1);  // the line goes regardless, so CS2 can't load the plugin again
+    CHECK(result.problem.find("is still in use") != std::string::npos);
+    // The line goes regardless, so CS2 can't load the plugin again.
+    CHECK(f.Said("Removed the cs-demo-ui line from gameinfo.gi."));
     CHECK(ReadFile(f.paths.gameinfo) == kGameinfo);
     CHECK(JournaledGameRoots(f.env).size() == 1);
     CloseHandle(locked);
@@ -215,9 +214,8 @@ TEST_CASE("what CS2 writes into the plugin folder goes with it") {
 
     CleanupResult result = CleanUpGameFolder(f.paths, f.env, 0);
     CHECK(result.clean);
-    CHECK(result.folderRemoved);
     CHECK_FALSE(PathExists(f.paths.pluginFolder));
-    CHECK(f.Said("ServerConfig.vdf"));
+    CHECK(f.Said("with what CS2 wrote there (ServerConfig.vdf, _iconcache)"));
     CHECK(JournaledGameRoots(f.env).empty());
 }
 
@@ -259,7 +257,6 @@ TEST_CASE("startmovie recordings are saved before the plugin folder goes") {
 
     CleanupResult result = CleanUpGameFolder(f.paths, f.env, 0);
     CHECK(result.clean);
-    CHECK(result.recordingsSaved == 2);
     CHECK_FALSE(PathExists(f.paths.pluginFolder));
     std::wstring saved = f.env.recordingsFolder + L"\\2026_11_03_12_10_36";
     CHECK(ReadFile(saved + L"\\hudtest0000.jpg") == "frame 0");
@@ -295,7 +292,7 @@ TEST_CASE("recordings that can't be saved keep the folder, but not the DLL or th
     CleanupResult result = CleanUpGameFolder(f.paths, f.env, 0);
     CHECK_FALSE(result.clean);
     CHECK(result.problem.find("startmovie") != std::string::npos);
-    CHECK(result.linesRemoved == 1);
+    CHECK(f.Said("Removed the cs-demo-ui line from gameinfo.gi."));
     CHECK(ReadFile(f.paths.gameinfo) == kGameinfo);
     CHECK_FALSE(FileExists(f.paths.pluginDll));
     CHECK(ReadFile(f.paths.pluginMovie + L"\\2026_11_03_12_10_36\\hudtest0000.jpg") == "frame 0");
@@ -375,9 +372,38 @@ TEST_CASE("UnusedPath counts up past what exists") {
 TEST_CASE("installing twice without cleaning up is refused") {
     Fixture f;
     f.Install();
-    InstalledSession session;
-    std::string error;
-    CHECK_FALSE(InstallSession(f.paths, f.plugin, f.pluginHash, f.env, &session, &error));
+    std::string id, error;
+    CHECK_FALSE(InstallSession(f.paths, f.plugin, f.pluginHash, f.env, &id, &error));
+}
+
+TEST_CASE("the folders swept before a session: journaled ones, and this one with leftovers") {
+    Fixture f;
+    CHECK(FoldersToSweep(f.paths, f.env).empty());
+
+    // Only the gameinfo.gi temp file, as a write cut short leaves it: a leftover, and clean-up removes it.
+    WriteFile(f.paths.gameinfoTemp, kGameinfo);
+    CHECK(HasLeftovers(f.paths));
+    std::vector<std::wstring> folders = FoldersToSweep(f.paths, f.env);
+    REQUIRE(folders.size() == 1);
+    CHECK(SamePath(folders[0], f.paths.root));
+    CleanupResult result = CleanUpGameFolder(f.paths, f.env, 0);
+    CHECK(result.clean);
+    CHECK_FALSE(FileExists(f.paths.gameinfoTemp));
+    CHECK(FoldersToSweep(f.paths, f.env).empty());
+
+    // Journaled, and named once although it also has leftovers.
+    f.Install();
+    folders = FoldersToSweep(f.paths, f.env);
+    REQUIRE(folders.size() == 1);
+    CHECK(SamePath(folders[0], f.paths.root));
+
+    // Starting on another folder, without leftovers: the journaled one.
+    GamePaths other = MakeGamePaths(f.base + L"\\other");
+    folders = FoldersToSweep(other, f.env);
+    REQUIRE(folders.size() == 1);
+    CHECK(SamePath(folders[0], f.paths.root));
+    CHECK(CleanUpGameFolder(f.paths, f.env, 0).clean);
+    CHECK(FoldersToSweep(other, f.env).empty());
 }
 
 TEST_CASE("an executable starts only with the SHA-256 the launcher was built with") {
