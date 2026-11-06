@@ -88,8 +88,8 @@ static Panel buttonsPanel;
 static std::atomic<float> displayWidth{0.f};
 static std::atomic<float> displayHeight{0.f};
 
-// The place a drag gives the panel: its right edge, at the middle of the part below rowTop (the buttons panel's kill
-// line above its row isn't part of what's placed).
+// The place a drag gives the panel (HudPlaceOf), of the part below rowTop: the buttons panel's kill line above its row
+// isn't part of what's placed.
 static bool DragTo(Panel& panel, float x, float y, float rowTop, float* fractionX, float* fractionY) {
     float w = displayWidth;
     float h = displayHeight;
@@ -100,8 +100,7 @@ static bool DragTo(Panel& panel, float x, float y, float rowTop, float* fraction
     float panelHeight = panel.height;
     x = ClampToRange(x - panel.grabX, 0.f, w - panelWidth);
     y = ClampToRange(y - panel.grabY, 0.f, h - panelHeight);
-    *fractionX = (x + panelWidth) / w;
-    *fractionY = (y + rowTop + (panelHeight - rowTop) * 0.5f) / h;
+    HudPlaceOf({x, y + rowTop, x + panelWidth, y + panelHeight}, w, h, fractionX, fractionY);
     panel.hasMoved = true;
     return true;
 }

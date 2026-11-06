@@ -379,6 +379,18 @@ HudRect HudDockedKeysPanel(const HudRect& mainPanel, float width, float height, 
     return {x0, y0, x0 + width, y0 + height};
 }
 
+HudRect HudPlacedRect(float fractionX, float fractionY, float width, float height, float displayWidth,
+                      float displayHeight, float minTop) {
+    float x0 = Clamp(fractionX * displayWidth - width, 0.f, displayWidth - width);
+    float y0 = Clamp(fractionY * displayHeight - height * 0.5f, minTop, displayHeight - height);
+    return {x0, y0, x0 + width, y0 + height};
+}
+
+void HudPlaceOf(const HudRect& rect, float displayWidth, float displayHeight, float* fractionX, float* fractionY) {
+    *fractionX = rect.x1 / displayWidth;
+    *fractionY = (rect.y0 + rect.y1) * 0.5f / displayHeight;
+}
+
 HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room) {
     HudHeaderFit fit;
     if (fullWidth <= room || room <= 0.f) {

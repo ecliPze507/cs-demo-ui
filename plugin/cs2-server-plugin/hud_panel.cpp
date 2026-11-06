@@ -1393,10 +1393,9 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
         parts = HudPanelLayoutFor(options);
     }
     ImVec2 panelSize = ImVec2(parts.width * s, parts.height * s);
-    ImVec2 panelPosition =
-        ImVec2(style.fractionX * displaySize.x - panelSize.x, style.fractionY * displaySize.y - panelSize.y * 0.5f);
-    panelPosition.x = ClampToRange(panelPosition.x, 0.f, displaySize.x - panelSize.x);
-    panelPosition.y = ClampToRange(panelPosition.y, 0.f, displaySize.y - panelSize.y);
+    HudRect placed =
+        HudPlacedRect(style.fractionX, style.fractionY, panelSize.x, panelSize.y, displaySize.x, displaySize.y);
+    ImVec2 panelPosition = ImVec2(placed.x0, placed.y0);
     ImVec2 panelEnd = ImVec2(panelPosition.x + panelSize.x, panelPosition.y + panelSize.y);
     Geometry g = {panelPosition, s, parts};
 
@@ -1506,9 +1505,9 @@ HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, con
     if (style.isDocked && mainPanel.size.x > 0.f) {
         row = ImVec2(docked.x0, docked.y0);
     } else {
-        row = ImVec2(style.fractionX * displaySize.x - width, style.fractionY * displaySize.y - rowHeight * 0.5f);
-        row.x = ClampToRange(row.x, 0.f, displaySize.x - width);
-        row.y = ClampToRange(row.y, lineRoom, displaySize.y - rowHeight);
+        HudRect placed =
+            HudPlacedRect(style.fractionX, style.fractionY, width, rowHeight, displaySize.x, displaySize.y, lineRoom);
+        row = ImVec2(placed.x0, placed.y0);
     }
     ImVec2 position = ImVec2(row.x, row.y - lineHeight);
     ImVec2 end = ImVec2(row.x + width, row.y + rowHeight);
@@ -1566,9 +1565,8 @@ HudKeysPanelLayout DrawHudKeysPanel(const HudKeysPanelStyle& style, const HudPan
         HudRect docked = HudDockedKeysPanel(main, size.x, size.y, kKeysDockGap * s, displaySize.x, displaySize.y);
         position = ImVec2(docked.x0, docked.y0);
     } else {
-        position = ImVec2(style.fractionX * displaySize.x - size.x, style.fractionY * displaySize.y - size.y * 0.5f);
-        position.x = ClampToRange(position.x, 0.f, displaySize.x - size.x);
-        position.y = ClampToRange(position.y, 0.f, displaySize.y - size.y);
+        HudRect placed = HudPlacedRect(style.fractionX, style.fractionY, size.x, size.y, displaySize.x, displaySize.y);
+        position = ImVec2(placed.x0, placed.y0);
     }
 
     ImDrawList* drawList = ImGui::GetForegroundDrawList();

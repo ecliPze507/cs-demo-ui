@@ -295,3 +295,27 @@ TEST_CASE("Each control has a name of its own, up to kHudControlCount") {
     // A control added after the last one, with a name, needs kHudControlCount moved.
     CHECK(std::string(HudControlName((HudControl)kHudControlCount)) == "none");
 }
+
+TEST_CASE("A panel's place: the middle of its right edge, there and back, kept on the display") {
+    HudRect rect = HudPlacedRect(0.75f, 0.5f, 400.f, 200.f, 1920.f, 1080.f);
+    CHECK(rect.x0 == 1040.f);
+    CHECK(rect.y0 == 440.f);
+    CHECK(rect.x1 == 1440.f);
+    CHECK(rect.y1 == 640.f);
+    float x = 0.f;
+    float y = 0.f;
+    HudPlaceOf(rect, 1920.f, 1080.f, &x, &y);
+    CHECK(x == 0.75f);
+    CHECK(y == 0.5f);
+    // Off the display: back on it, and the top at least minTop (room for the buttons panel's kill line).
+    rect = HudPlacedRect(0.05f, 0.f, 400.f, 200.f, 1920.f, 1080.f, 30.f);
+    CHECK(rect.x0 == 0.f);
+    CHECK(rect.y0 == 30.f);
+    rect = HudPlacedRect(1.f, 1.f, 400.f, 200.f, 1920.f, 1080.f);
+    CHECK(rect.x1 == 1920.f);
+    CHECK(rect.y1 == 1080.f);
+    // Bigger than the display: its top left on it.
+    rect = HudPlacedRect(0.5f, 0.5f, 2000.f, 1200.f, 1920.f, 1080.f);
+    CHECK(rect.x0 == 0.f);
+    CHECK(rect.y0 == 0.f);
+}

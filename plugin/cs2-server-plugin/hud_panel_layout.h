@@ -213,6 +213,14 @@ struct HudKeysPanelGeometry {
 
 HudKeysPanelGeometry HudKeysPanelLayoutFor();
 
+// A moved panel's place (csdm_buttons_overlay_pos, hud_keys_pos, hud_buttons_pos) is the middle of its right edge,
+// as fractions of the display size. The rect, in display pixels, of a panel this big placed there: always on the
+// display, its top at least minTop.
+HudRect HudPlacedRect(float fractionX, float fractionY, float width, float height, float displayWidth,
+                      float displayHeight, float minTop = 0.f);
+// The place of a panel drawn at this rect.
+void HudPlaceOf(const HudRect& rect, float displayWidth, float displayHeight, float* fractionX, float* fractionY);
+
 // Where the keys panel sits until it's first moved, in display pixels: right under the main panel, right edges lined
 // up, or right above it when there's no room below; always on the display.
 HudRect HudDockedKeysPanel(const HudRect& mainPanel, float width, float height, float gap, float displayWidth,
