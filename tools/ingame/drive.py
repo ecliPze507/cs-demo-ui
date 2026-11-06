@@ -69,7 +69,7 @@ def in_front(pid):
     return window_pid(user32.GetForegroundWindow()) == pid
 
 
-def focus(pid, hwnd):
+def focus(hwnd):
     front = user32.GetForegroundWindow()
     mine = kernel32.GetCurrentThreadId()
     theirs = user32.GetWindowThreadProcessId(front, None)
@@ -189,7 +189,7 @@ def main():
             say(f"shot {arg} ok={ok}")
             continue
         if not in_front(pid):
-            focus(pid, hwnd)
+            focus(hwnd)
         if not in_front(pid):
             sys.exit(f"not sending: the game isn't in front (pid {window_pid(user32.GetForegroundWindow())} is)")
         if op == "move":

@@ -31,7 +31,7 @@ import struct
 import sys
 from collections import Counter, defaultdict
 
-HISTORY_TICKS = 640  # kHudHistoryTicks
+HISTORY_TICKS = 640  # kHudHistoryTicks (tools/test_rules_in_sync.py checks it)
 DUMP_COLUMNS = ["dump", "reason", "frame_tick", "steamid", "kind", "tick"]
 SAMPLE_FIELDS = ["speed", "fraction", "has_zone", "has_buttons", "on_ground", "buttons", "accuracy", "drawn", "hit"]
 FLOAT_FIELDS = {"speed", "fraction", "threshold"}
@@ -131,7 +131,7 @@ def compare_dump(watched, rebuilt, fields, shift):
     if first is None:
         return result
     result["newest"] = last
-    rebuilt_first, rebuilt_last = window(rebuilt)
+    _, rebuilt_last = window(rebuilt)
     for tick in range(first, last + 1):
         w = watched["samples"].get(tick)
         r = rebuilt["samples"].get(tick + shift)

@@ -36,7 +36,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import compare_reference as cr  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-CAP_SLACK = 0.05      # u/s, the networked speed's precision (finding 32)
+CAP_SLACK = cr.THRESHOLD_SLACK  # u/s, the networked speed's precision (finding 32)
 MAX_CAP_OVER_SHARE = 1e-4  # of ground ticks over modifier x max speed: a hit within a tick, see main()
 NOT_GUNS = {"hegrenade", "inferno", "molotov", "incgrenade", "decoy", "flashbang", "smokegrenade", "planted_c4",
             "taser", ""}
@@ -316,7 +316,7 @@ def main():
         }, indent=2) + "\n", encoding="utf-8", newline="\n")
     if args.examples:
         with open(args.examples, "w", newline="", encoding="utf-8") as handle:
-            w = csv.writer(handle)
+            w = csv.writer(handle, lineterminator="\n")
             w.writerow(["demo", "shot_tick", "steamid", "ticks_accurate_before", "hit_tick"])
             w.writerows(sorted(examples))
     # A hit within a tick cuts only the movement after it: on 2 of 232,732 ticks (MM_2 24542, faceit4 2229) the speed

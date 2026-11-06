@@ -250,7 +250,7 @@ func itemDefOf(entity *sendtables.Entity) (int64, bool) {
 	return def, ok
 }
 
-// recordOf reads one player's state, as the plugin's ReadPawn and ReadWeaponAt do.
+// recordOf reads one player's state, as the plugin's HudReadPawn and HudReadWeaponAt do (hud_game_read.cpp).
 func recordOf(player *common.Player, hasButtons bool) record {
 	var r record
 	pawn := player.PlayerPawnEntity()
@@ -280,7 +280,7 @@ func recordOf(player *common.Player, hasButtons bool) record {
 	if scoped, ok := boolProperty(pawn, "m_bIsScoped"); ok {
 		r.isScoped = triOf(scoped, true)
 	}
-	// FL_DUCKING, which the game times a gun's recovery by (ReadIsCrouched in the plugin).
+	// FL_DUCKING, which the game times a gun's recovery by (HudReadIsCrouched in the plugin).
 	if flags, ok := intProperty(pawn, "m_fFlags"); ok {
 		r.isCrouched = triOf(flags&flDucking != 0, true)
 	}
@@ -290,7 +290,7 @@ func recordOf(player *common.Player, hasButtons bool) record {
 		if ok && def > 0 && def <= math.MaxUint16 {
 			r.itemDef = uint16(def)
 		}
-		// The plugin takes m_weaponMode only when it's 0 or 1 (ReadWeaponAt).
+		// The plugin takes m_weaponMode only when it's 0 or 1 (HudReadWeaponMode).
 		if mode, ok := intProperty(weapon.Entity, "m_weaponMode"); ok && (mode == 0 || mode == 1) {
 			r.weaponMode = triOf(mode == 1, true)
 		}

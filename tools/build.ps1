@@ -136,6 +136,7 @@ if ($Ci) {
         $dumpbin = Join-Path $vs "VC\Tools\MSVC\$msvc\bin\Hostx64\x64\dumpbin.exe"
         foreach ($binary in $binaries) {
             $deps = & $dumpbin /nologo /dependents $binary
+            if ($LASTEXITCODE) { throw "dumpbin exited with $LASTEXITCODE on $binary" }
             if ($deps -match '(?i)ws2_32|wsock32|winhttp|wininet|urlmon') { throw "$binary links a networking library" }
         }
     }

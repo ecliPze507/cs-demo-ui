@@ -1,6 +1,6 @@
-"""The HUD (C++), the shot report and the history writer (Go) share rules, written in each language, and the comparison
-(compare_reference.py) writes some of the same constants in its own code. This fails when one side changes without the
-others: python -I -m unittest discover -s tools"""
+"""The HUD (C++), the shot report and the history writer (Go) share rules, written in each language, and the comparisons
+(compare_reference.py, compare_graph.py) write some of the same constants in their own code. This fails when one side
+changes without the others: python -I -m unittest discover -s tools"""
 
 import ast
 import re
@@ -186,6 +186,11 @@ class RulesInSync(unittest.TestCase):
         go_key = re.search(r"^const botKeyBase\s*=\s*(.+?)\s*$", go, re.MULTILINE)
         self.assertTrue(cpp_key and go_key, "kHudBotKeyMark / botKeyBase not found")
         self.assertEqual(integer(cpp_key.group(1)), integer(go_key.group(1)))
+
+    def test_graph_window(self):
+        # compare_graph.py compares the graph's window: the ticks the history keeps (hud_speed_history.h).
+        self.assertEqual(cpp_constant(hud_sources(), "kHudHistoryTicks"),
+                         python_constant(read(ROOT / "tools" / "compare_graph.py"), "HISTORY_TICKS"))
 
 
 if __name__ == "__main__":

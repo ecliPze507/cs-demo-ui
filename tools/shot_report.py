@@ -41,7 +41,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import third_party  # noqa: E402  (the pinned Go toolchain)
+from pins import pin  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 GO_SOURCE = ROOT / "tools" / "shotreport"
@@ -373,7 +373,7 @@ def build_tool():
         return
     print(f"Building {GO_BINARY}", flush=True)
     GO_BINARY.parent.mkdir(parents=True, exist_ok=True)
-    env = dict(os.environ, GOTOOLCHAIN=third_party.GO_TOOLCHAIN, GOFLAGS="-mod=readonly")
+    env = dict(os.environ, GOTOOLCHAIN=pin("go_toolchain"), GOFLAGS="-mod=readonly")
     subprocess.run(["go", "build", "-o", str(GO_BINARY), "."], cwd=GO_SOURCE, env=env, check=True)
 
 
@@ -438,7 +438,7 @@ def load_tables(groups, out):
 def write_rows(path, rows, columns=None):
     columns = columns or (list(rows[0].keys()) if rows else [])
     with open(path, "w", encoding="utf-8", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
+        w = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
         w.writerows(rows)
 
