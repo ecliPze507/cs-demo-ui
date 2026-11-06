@@ -279,42 +279,29 @@ static void StartBadShotIndex(const std::string& path) {
         auto start = std::chrono::steady_clock::now();
         try {
             HudHistoryFile file;
-            std::string error;
-            if (!file.Open(path.c_str(), &error)) {
-                job->error = error;
-            } else {
-                job->badFileTicks.resize((size_t)file.PlayerCount());
-                bool isOk = true;
-                // Every player's, kept for the kill sheet's verdicts.
-                std::vector<std::vector<HudIndexedBurst>> allBursts((size_t)file.PlayerCount());
-                for (int player = 0; player < file.PlayerCount() && !job->isCancelled; player++) {
-                    std::vector<HudIndexedBurst>& bursts = allBursts[(size_t)player];
-                    if (!HudIndexBursts(file, player, &bursts)) {
-                        job->error = "can't be read";
-                        isOk = false;
-                        break;
-                    }
-                    for (const HudIndexedBurst& burst : bursts) {
+            HudFileReview review;
+            if (file.Open(path.c_str(), &job->error) && HudReviewFile(file, &review, &job->error, &job->isCancelled)) {
+                job->badFileTicks.resize(review.bursts.size());
+                for (size_t player = 0; player < review.bursts.size(); player++) {
+                    for (const HudIndexedBurst& burst : review.bursts[player]) {
                         // Warmup and the time before the first round aren't the match (as the shot report counts).
                         if (HudIsBadShot(burst.verdict) && burst.isInMatch) {
-                            job->badFileTicks[(size_t)player].push_back(burst.tick);
+                            job->badFileTicks[player].push_back(burst.tick);
                         }
                     }
                 }
-                // The kills: where each fight started, from the killers' shots.
-                std::vector<std::vector<int>> shotTicks;
-                if (isOk && file.HasKillTable() && HudPlayerShotTicks(file, &shotTicks)) {
-                    job->killStops = HudKillStops(file, shotTicks);
+                if (review.hasKills) {
+                    job->hasKills = true;
+                    job->killStops = review.killStops;
                     job->kills = file.Kills();
                     for (int player = 0; player < file.PlayerCount(); player++) {
                         job->playerSteamIds.push_back(file.PlayerSteamId(player));
                         job->playerControllers.push_back(file.PlayerControllerIndex(player));
                         job->playerNames.push_back(file.PlayerName(player));
                     }
-                    job->hasKills = true;
-                    job->sheetBytes = XlsxWorkbook(KillSheetFor(file, HudReviewKills(file, job->killStops, allBursts)));
+                    job->sheetBytes = XlsxWorkbook(KillSheetFor(file, review));
                 }
-                job->isOk = isOk && !job->isCancelled;
+                job->isOk = !job->isCancelled;
             }
         } catch (const std::exception& exception) {
             job->error = exception.what();
@@ -479,18 +466,13 @@ static void UpdateKillSteps(const HudReviewFrame& frame, HudPanelFrame& panel, i
     if (hasKills && landedKill >= 0) {
         const HudKillStop& stop = job->killStops[(size_t)landedKill];
         const HudFileKill& kill = job->kills[(size_t)stop.index];
-        char clock[16];
-        HudFormatRoundClock(kill, clock, sizeof(clock));
-        snprintf(panel.killLineLeft, sizeof(panel.killLineLeft), "R%d%s%s", kill.round, clock[0] != '\0' ? " " : "",
-                 clock);
+        HudFormatKillLine(kill, panel.killLineLeft, sizeof(panel.killLineLeft), panel.killLineRight,
+                          sizeof(panel.killLineRight));
         auto name = [&](int row) {
             return row >= 0 && row < (int)job->playerNames.size() ? job->playerNames[(size_t)row].c_str() : "?";
         };
         snprintf(panel.killKiller, sizeof(panel.killKiller), "%s", name(stop.killer));
         snprintf(panel.killVictim, sizeof(panel.killVictim), "%s", name(stop.victim));
-        std::string notes = HudKillNotes(kill);
-        snprintf(panel.killLineRight, sizeof(panel.killLineRight), "%s%s%s", HudKillWeaponName(kill).c_str(),
-                 notes.empty() ? "" : " \xC2\xB7 ", notes.c_str());
         panel.hasKillLine = true;
         panel.isVictimView = isVictimView;
     }

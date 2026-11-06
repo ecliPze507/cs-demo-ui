@@ -163,11 +163,12 @@ TEST_CASE("kill line: CS2's clock, the weapon's name and what sets the kill apar
     m4.weapon = "M4A4";
     CHECK(HudKillWeaponName(m4) == "M4A4");
 
-    char caption[128];
+    char left[24], right[64];
     kill.flags = kHudKillInMatch | kHudKillHeadshot;
     kill.roundSeconds = 17.9f;
-    HudFormatKillCaption(kill, "b1t", "YEKINDAR", caption, sizeof(caption));
-    CHECK(std::string(caption) == "R7  1:38  \xC2\xB7  b1t > YEKINDAR  \xC2\xB7  AK-47  \xC2\xB7  HS");
+    HudFormatKillLine(kill, left, sizeof(left), right, sizeof(right));
+    CHECK(std::string(left) == "R7 1:38");
+    CHECK(std::string(right) == "AK-47 \xC2\xB7 HS");
 }
 
 TEST_CASE("kill sheet: the verdict's word") {
@@ -446,7 +447,8 @@ TEST_CASE("kill sheet file: where the demo's folder can't be written, in the fal
     std::wstring nowhere = blocker + L"\\sheets";
     write = WriteKillSheetFile(folder.base + L"\\read-only\\other.kills.xlsx", nowhere, "sheet");
     CHECK(write.result == KillSheetResult::Failed);
-    CHECK(write.error.find("other.kills.xlsx") != std::string::npos);
+    CHECK(write.error.find("read-only\\other.kills.xlsx") != std::string::npos);
+    CHECK(write.error.find("read-only\\sheets\\other.kills.xlsx") != std::string::npos);
     write = WriteKillSheetFile(folder.base + L"\\read-only\\other.kills.xlsx", L"", "sheet");
     CHECK(write.result == KillSheetResult::Failed);
     CHECK(KillSheetFallbackFolder(L"C:\\Users\\a\\AppData\\Local") ==

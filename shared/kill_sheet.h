@@ -39,11 +39,10 @@ enum KillSheetColumn : int {
 // The answers the call column offers; anything else can still be typed.
 extern const char* const kKillSheetCalls[3];
 
-// The sheet's rows from the reviewed kills (HudReviewKills): players' names from the file.
-XlsxSheet KillSheetFor(const HudHistoryFile& file, const std::vector<HudKillReview>& reviews);
+// The sheet's rows from the file's review (HudReviewFile, with its kills): players' names from the file.
+XlsxSheet KillSheetFor(const HudHistoryFile& file, const HudFileReview& fileReview);
 
-// Reads the whole file (the kill table, every player's bursts by the panel's rules) and makes the sheet. False, with
-// why, when the file has no kill table or can't be read.
+// Reviews the whole file and makes the sheet. False, with why, when the file has no kill table or can't be read.
 bool BuildKillSheet(const HudHistoryFile& file, XlsxSheet* sheet, int* kills, std::string* error);
 
 // Next to the demo: C:\demos\match.dem gives C:\demos\match.kills.xlsx.

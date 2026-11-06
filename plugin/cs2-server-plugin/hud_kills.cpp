@@ -179,16 +179,12 @@ std::string HudKillNotes(const HudFileKill& kill) {
     return notes;
 }
 
-void HudFormatKillCaption(const HudFileKill& kill, const std::string& killer, const std::string& victim, char* out,
-                          size_t size) {
-    if (size == 0) {
-        return;
-    }
+void HudFormatKillLine(const HudFileKill& kill, char* left, size_t leftSize, char* right, size_t rightSize) {
     char clock[16];
     HudFormatRoundClock(kill, clock, sizeof(clock));
+    snprintf(left, leftSize, "R%d%s%s", kill.round, clock[0] != '\0' ? " " : "", clock);
     std::string notes = HudKillNotes(kill);
-    snprintf(out, size, "R%d%s%s  \xC2\xB7  %s > %s  \xC2\xB7  %s%s%s", kill.round, clock[0] != '\0' ? "  " : "", clock,
-             killer.c_str(), victim.c_str(), HudKillWeaponName(kill).c_str(), notes.empty() ? "" : "  \xC2\xB7  ",
+    snprintf(right, rightSize, "%s%s%s", HudKillWeaponName(kill).c_str(), notes.empty() ? "" : " \xC2\xB7 ",
              notes.c_str());
 }
 
@@ -281,4 +277,29 @@ const char* HudVerdictName(HudShotVerdict verdict) {
         default:
             return "unknown";
     }
+}
+
+bool HudReviewFile(const HudHistoryFile& file, HudFileReview* review, std::string* error,
+                   const std::atomic<bool>* isCancelled) {
+    *review = HudFileReview();
+    review->bursts.resize((size_t)file.PlayerCount());
+    for (int player = 0; player < file.PlayerCount(); player++) {
+        if (isCancelled != nullptr && *isCancelled) {
+            return false;
+        }
+        if (!HudIndexBursts(file, player, &review->bursts[(size_t)player])) {
+            *error = "the history file can't be read";
+            return false;
+        }
+    }
+    if (file.HasKillTable()) {
+        std::vector<std::vector<int>> shotTicks;
+        if (!HudPlayerShotTicks(file, &shotTicks)) {
+            *error = "the history file can't be read";
+            return false;
+        }
+        review->killStops = HudKillStops(file, shotTicks);
+        review->hasKills = true;
+    }
+    return true;
 }

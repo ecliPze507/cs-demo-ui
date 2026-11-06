@@ -1,5 +1,6 @@
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -81,9 +82,9 @@ std::string HudKillWeaponName(const HudFileKill& kill);
 // "blind", "team kill", joined by " · ". Empty for none.
 std::string HudKillNotes(const HudFileKill& kill);
 
-// The panel's kill line while a kill is landed on: "R7  1:37  ·  b1t ▸ YEKINDAR  ·  M4A4  ·  HS".
-void HudFormatKillCaption(const HudFileKill& kill, const std::string& killer, const std::string& victim, char* out,
-                          size_t size);
+// The panel's kill line while a kill is landed on, either side of the names (drawn with an arrow between them):
+// "R7 1:37" and "M4A4 · HS".
+void HudFormatKillLine(const HudFileKill& kill, char* left, size_t leftSize, char* right, size_t rightSize);
 
 // One row of the kill sheet: the kill, and what the panel's rules say about both players' shots in the fight.
 struct HudKillReview {
@@ -105,6 +106,17 @@ struct HudKillReview {
 // The sheet's rows, one per HudKillStops entry. bursts[row]: the player's bursts (HudIndexBursts).
 std::vector<HudKillReview> HudReviewKills(const HudHistoryFile& file, const std::vector<HudKillStop>& stops,
                                           const std::vector<std::vector<HudIndexedBurst>>& bursts);
+
+// The whole file by the panel's rules, for ◁ ▷ and the kill sheet: every player's bursts, and the kills to step
+// through when the file has a kill table.
+struct HudFileReview {
+    std::vector<std::vector<HudIndexedBurst>> bursts;  // by player row
+    bool hasKills = false;
+    std::vector<HudKillStop> killStops;
+};
+// False, with why, when the file can't be read; false without why once isCancelled is set.
+bool HudReviewFile(const HudHistoryFile& file, HudFileReview* review, std::string* error,
+                   const std::atomic<bool>* isCancelled = nullptr);
 
 // A burst's first shot in the panel's words, lower case for the sheet: "accurate", "moving", "in air", "recovering",
 // "at limit", "unknown".

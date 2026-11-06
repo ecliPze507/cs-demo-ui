@@ -17,7 +17,7 @@ const char* const kKillSheetCalls[3] = {"accurate", "inaccurate", "unsure"};
 // A unit is an inch.
 constexpr double kMetresPerUnit = 0.0254;
 
-XlsxSheet KillSheetFor(const HudHistoryFile& file, const std::vector<HudKillReview>& reviews) {
+XlsxSheet KillSheetFor(const HudHistoryFile& file, const HudFileReview& fileReview) {
     XlsxSheet sheet;
     sheet.name = "Kills";
     sheet.header = {"#",
@@ -42,7 +42,7 @@ XlsxSheet KillSheetFor(const HudHistoryFile& file, const std::vector<HudKillRevi
 
     auto name = [&](int row) { return row >= 0 && row < file.PlayerCount() ? file.PlayerName(row) : std::string(); };
     float interval = file.TickInterval();
-    for (const HudKillReview& review : reviews) {
+    for (const HudKillReview& review : HudReviewKills(file, fileReview.killStops, fileReview.bursts)) {
         const HudFileKill& kill = review.kill;
         std::vector<XlsxCell> row((size_t)kKillSheetColumns);
         row[kKillSheetNumber] = XlsxNumber(review.stop.number);
@@ -85,21 +85,12 @@ bool BuildKillSheet(const HudHistoryFile& file, XlsxSheet* sheet, int* kills, st
         *error = "the history file has no kill table";
         return false;
     }
-    std::vector<std::vector<int>> shotTicks;
-    if (!HudPlayerShotTicks(file, &shotTicks)) {
-        *error = "the history file can't be read";
+    HudFileReview review;
+    if (!HudReviewFile(file, &review, error)) {
         return false;
     }
-    std::vector<HudKillStop> stops = HudKillStops(file, shotTicks);
-    std::vector<std::vector<HudIndexedBurst>> bursts((size_t)file.PlayerCount());
-    for (int player = 0; player < file.PlayerCount(); player++) {
-        if (!HudIndexBursts(file, player, &bursts[(size_t)player])) {
-            *error = "the history file can't be read";
-            return false;
-        }
-    }
-    *sheet = KillSheetFor(file, HudReviewKills(file, stops, bursts));
-    *kills = (int)stops.size();
+    *sheet = KillSheetFor(file, review);
+    *kills = (int)review.killStops.size();
     return true;
 }
 
@@ -220,6 +211,6 @@ KillSheetWrite WriteKillSheetFile(const std::wstring& path, const std::wstring& 
         write.path = fallback;
         return write;
     }
-    write.error = error;
+    write.error = error + "; " + fallbackError;
     return write;
 }
