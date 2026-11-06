@@ -45,7 +45,7 @@ enum class HudControl : uint8_t {
     MenuStepKills,
     MenuStepBadShots,
     MenuKillSheet,  // writes the kill sheet now (not a setting)
-    // A toggle's row, MenuFirstToggle + (int)HudToggle: HudToggleControl.
+    // A toggle's row, MenuFirstToggle + (int)HudToggle: HudToggleControl. Last: the toggles' rows follow it.
     MenuFirstToggle,
 };
 constexpr int kHudControlCount = (int)HudControl::MenuFirstToggle + kHudToggleCount;
@@ -215,9 +215,7 @@ constexpr int kHudLaneKeys = 6;
 // The keys panel (hud_keyboard): the keys held right now, in a panel of its own that moves apart from the main one.
 // One key, from the keys panel's top left, in 1080p units.
 struct HudKeyCap {
-    const char* label;
-    uint64_t bit;
-    bool isMouse;
+    HudKey key;
     float x, y, width, height;
 };
 

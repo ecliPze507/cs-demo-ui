@@ -333,8 +333,7 @@ HudKeysPanelGeometry HudKeysPanelLayoutFor() {
         {mouseLeft + kMouseWidth + kKeyGap, top + rowStep, kMouseWidth},
     };
     for (int i = 0; i < kHudKeyCaps; i++) {
-        const HudKey& key = kHudKeys[i];
-        g.keys[i] = {key.label, key.bit, key.isMouse, spots[i][0], spots[i][1], spots[i][2], kKeyHeight};
+        g.keys[i] = {kHudKeys[i], spots[i][0], spots[i][1], spots[i][2], kKeyHeight};
     }
 
     g.width = mouseLeft + 2.f * kMouseWidth + kKeyGap + kKeysPadding;

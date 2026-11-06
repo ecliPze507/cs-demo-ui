@@ -60,6 +60,7 @@ struct HudStateLook {
     const char* word;
     HudIcon icon;
     HudRgba color;
+    const char* name;  // in the logs: "in_air"
 };
 const HudStateLook& HudLookOf(HudLiveState state);
 inline const HudStateLook& HudLookOf(HudShotVerdict verdict) { return HudLookOf(HudLiveStateOf(verdict)); }

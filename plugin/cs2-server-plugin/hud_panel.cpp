@@ -246,9 +246,7 @@ constexpr float kNoLimitScaleSpeed = 250.f;
 
 // --- What the panel says ----------------------------------------------------------------------------------------
 
-using LiveState = HudLiveState;
-
-static LiveState LiveStateOf(const HudPanelFrame& frame) {
+static HudLiveState LiveStateOf(const HudPanelFrame& frame) {
     return HudLiveStateFor(frame.hasPlayer, frame.showsThreshold, frame.isOnGround, frame.speed, frame.threshold);
 }
 
@@ -296,7 +294,7 @@ constexpr float kPunchStripHeight = 5.f;
 // 1 and 2: the speed, the state word, how far from the limit; the weapon above.
 static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g, bool areControlsShown) {
     float s = g.s;
-    LiveState state = LiveStateOf(frame);
+    HudLiveState state = LiveStateOf(frame);
     const HudStateLook& look = HudLookOf(state);
     HudRgba color = LiveColor(frame);
 
@@ -335,7 +333,7 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
     headerStyle.tracking *= fit.scale;
     DrawLabel(drawList, headerStyle, g.X(headerRight), g.Y(14.f), Col(kInk, kMuted), fit.hasWeapon ? header : rest,
               Align::Right, s);
-    if (state == LiveState::NoPlayer) {
+    if (state == HudLiveState::NoPlayer) {
         return;
     }
 
@@ -352,7 +350,7 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
     // digits, the most a player's speed shows.
     float numberRoom = TextWidth(number.font, number.size, "888", number.tracking);
     float wordRight = numberRight - (numberWidth > numberRoom ? numberWidth : numberRoom) - 14.f * s;
-    ImU32 wordColor = state == LiveState::NoLimit ? Col(kInk, kMuted) : Col(color);
+    ImU32 wordColor = state == HudLiveState::NoLimit ? Col(kInk, kMuted) : Col(color);
     float wordWidth = DrawLabel(drawList, {HudBoldFont(), 17.f * s, 2.f * s, true}, wordRight, g.Y(40.f), wordColor,
                                 look.word, Align::Right, s);
     if (look.icon != HudIcon::None) {
@@ -893,11 +891,12 @@ static void DrawKeys(ImDrawList* drawList, const HudPanelFrame& frame, const Hud
     float letterBaseline = CapCenteredBaseline(letter, 0.f);
     float wordBaseline = CapCenteredBaseline(word, 0.f);
     float r = parts.keyRadius * s;
-    for (const HudKeyCap& key : parts.keys) {
-        float x = origin.x + key.x * s;
-        float y = origin.y + key.y * s;
-        float w = key.width * s;
-        float h = key.height * s;
+    for (const HudKeyCap& cap : parts.keys) {
+        const HudKey& key = cap.key;
+        float x = origin.x + cap.x * s;
+        float y = origin.y + cap.y * s;
+        float w = cap.width * s;
+        float h = cap.height * s;
         bool isHeld = hasKeys && (frame.buttons & key.bit) != 0;
         DrawKeyCap(drawList, ImVec2(x, y), ImVec2(x + w, y + h), r, isHeld, alpha, s);
         ImU32 ink = isHeld ? Col(kKeyText) : Col(kInk, 0.92f * alpha);

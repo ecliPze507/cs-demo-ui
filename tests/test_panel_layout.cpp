@@ -101,7 +101,7 @@ TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons
     const HudKeyCap* keys = panel.keys;
     auto find = [&](const char* label) -> const HudKeyCap& {
         for (const HudKeyCap& key : panel.keys) {
-            if (std::string(key.label) == label) {
+            if (std::string(key.key.label) == label) {
                 return key;
             }
         }
@@ -120,9 +120,9 @@ TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons
 
     // Our action names, not the tester's SHIFT / CTRL / SPACE.
     for (const HudKeyCap& key : panel.keys) {
-        CHECK(std::string(key.label) != "SHIFT");
-        CHECK(std::string(key.label) != "CTRL");
-        CHECK(std::string(key.label) != "SPACE");
+        CHECK(std::string(key.key.label) != "SHIFT");
+        CHECK(std::string(key.key.label) != "CTRL");
+        CHECK(std::string(key.key.label) != "SPACE");
     }
 
     // Three rows, top to bottom.
@@ -141,12 +141,12 @@ TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons
     CHECK((a.x + d.x + d.width) * 0.5f == doctest::Approx((walk.x + jump.x + jump.width) * 0.5f));
     // The mouse: both buttons right of every key, level with A S D.
     for (const HudKeyCap& key : panel.keys) {
-        if (!key.isMouse) {
+        if (!key.key.isMouse) {
             CHECK(key.x + key.width < left.x);
         }
     }
-    CHECK(left.isMouse);
-    CHECK(right.isMouse);
+    CHECK(left.key.isMouse);
+    CHECK(right.key.isMouse);
     CHECK(left.x < right.x);
     CHECK(left.y == s.y);
     CHECK(right.y == s.y);
@@ -164,8 +164,8 @@ TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons
         for (int j = i + 1; j < kHudKeyCaps; j++) {
             bool isApart = keys[i].x + keys[i].width <= keys[j].x || keys[j].x + keys[j].width <= keys[i].x ||
                            keys[i].y + keys[i].height <= keys[j].y || keys[j].y + keys[j].height <= keys[i].y;
-            CAPTURE(keys[i].label);
-            CAPTURE(keys[j].label);
+            CAPTURE(keys[i].key.label);
+            CAPTURE(keys[j].key.label);
             CHECK(isApart);
         }
     }
@@ -292,7 +292,7 @@ TEST_CASE("Each control has a name of its own, up to kHudControlCount") {
         CHECK_MESSAGE(name != "none", control);
         CHECK_MESSAGE(names.insert(name).second, name);
     }
-    // A control added after the last one, with a name, needs kHudControlCount moved.
+    // A control added after MenuFirstToggle would have a name here: it must stay last.
     CHECK(std::string(HudControlName((HudControl)kHudControlCount)) == "none");
 }
 

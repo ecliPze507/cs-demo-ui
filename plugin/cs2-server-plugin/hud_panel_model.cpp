@@ -54,14 +54,14 @@ HudLiveState HudLiveStateOf(HudShotVerdict verdict) {
 
 // By HudLiveState. Recovering is a fresh penalty: inaccurate, like a shot on the move.
 static const HudStateLook looks[] = {
-    {"", HudIcon::None, kHudInk},
-    {"SPEED", HudIcon::None, kHudInk},
-    {"IN AIR", HudIcon::Up, kHudRed},
-    {"ACCURATE", HudIcon::Check, kHudGreen},
-    {"MOVING", HudIcon::Cross, kHudAmber},
-    {"UNKNOWN", HudIcon::Dash, kHudNeutralColor},
-    {"AT LIMIT", HudIcon::Equal, kHudBorderlineColor},
-    {"RECOVERING", HudIcon::Cross, kHudAmber},
+    {"", HudIcon::None, kHudInk, "no_player"},
+    {"SPEED", HudIcon::None, kHudInk, "no_limit"},
+    {"IN AIR", HudIcon::Up, kHudRed, "in_air"},
+    {"ACCURATE", HudIcon::Check, kHudGreen, "accurate"},
+    {"MOVING", HudIcon::Cross, kHudAmber, "moving"},
+    {"UNKNOWN", HudIcon::Dash, kHudNeutralColor, "unknown"},
+    {"AT LIMIT", HudIcon::Equal, kHudBorderlineColor, "borderline"},
+    {"RECOVERING", HudIcon::Cross, kHudAmber, "recovering"},
 };
 static_assert(sizeof(looks) / sizeof(looks[0]) == (int)HudLiveState::Recovering + 1, "one look per HudLiveState");
 
@@ -71,27 +71,7 @@ HudRgba HudLiveColor(HudLiveState state, float fraction) {
     return state == HudLiveState::Moving ? HudInaccurateColor(fraction) : HudLookOf(state).color;
 }
 
-const char* HudLiveStateName(HudLiveState state) {
-    switch (state) {
-        case HudLiveState::NoPlayer:
-            return "no_player";
-        case HudLiveState::NoLimit:
-            return "no_limit";
-        case HudLiveState::InAir:
-            return "in_air";
-        case HudLiveState::Accurate:
-            return "accurate";
-        case HudLiveState::Moving:
-            return "moving";
-        case HudLiveState::Unknown:
-            return "unknown";
-        case HudLiveState::Borderline:
-            return "borderline";
-        case HudLiveState::Recovering:
-            return "recovering";
-    }
-    return "";
-}
+const char* HudLiveStateName(HudLiveState state) { return HudLookOf(state).name; }
 
 // The live line where it isn't a distance; the shot row's note takes it too.
 static const char* StateNote(HudLiveState state, bool isLimitUnknown) {
