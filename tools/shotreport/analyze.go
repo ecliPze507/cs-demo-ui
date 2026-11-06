@@ -128,11 +128,13 @@ func (t *track) contiguous(i int) bool {
 
 type verdict int
 
+// The speed rule's verdicts: accurate under the threshold by more than the slack, moving over it by more than the
+// slack, at limit within the slack (may or may not be inaccurate, the HUD's AT LIMIT).
 const (
-	verdictAccurate verdict = iota // on the ground, no movement term (by the speed rule: under the threshold by more than the slack)
-	verdictMoving                  // on the ground, a movement term (by the speed rule: over the threshold by more than the slack)
+	verdictAccurate verdict = iota // on the ground, no movement term
+	verdictMoving                  // on the ground, a movement term
 	verdictInAir                   // airborne: inaccurate whatever the speed
-	verdictAtLimit                 // speed rule only: within the slack of the threshold, may or may not be inaccurate (the HUD's AT LIMIT)
+	verdictAtLimit                 // speed rule only
 	// A burst's first shot without a movement term that still carried a fresh penalty: a landing, a re-draw or a scope
 	// change (Rule F, firebullets.go). Not accurate, like moving.
 	verdictRecovering
