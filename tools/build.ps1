@@ -140,6 +140,17 @@ if ($Ci) {
             if ($deps -match '(?i)ws2_32|wsock32|winhttp|wininet|urlmon') { throw "$binary links a networking library" }
         }
     }
+    Step 'no build folder in the binaries' {
+        # A path such as an assert's __FILE__ makes the bytes depend on where the repository is checked out.
+        $latin1 = [Text.Encoding]::GetEncoding(28591)  # one char a byte, so any offset is searched
+        $paths = @($root, $latin1.GetString([Text.Encoding]::Unicode.GetBytes($root)))
+        foreach ($binary in $binaries) {
+            $text = $latin1.GetString([IO.File]::ReadAllBytes((Join-Path $root $binary)))
+            foreach ($path in $paths) {
+                if ($text.IndexOf($path, [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "$binary holds the build folder" }
+            }
+        }
+    }
     Step 'THIRD-PARTY-NOTICES.md' { python -I tools\third_party.py notices --check }
 }
 
