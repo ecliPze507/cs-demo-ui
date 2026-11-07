@@ -165,6 +165,25 @@ TEST_CASE("Tracker: accurate since before tracking began is unknown") {
     CHECK(tracker.Summary().ticksAccurateBefore == -1);
 }
 
+TEST_CASE("Tracker: a shot that hurt an enemy keeps that, whatever its verdict, for the graph's white line") {
+    HudShotTracker tracker;
+    Run(tracker, 1, 10, 200.f);
+    HudShotGame game;
+    game.hitsEnemy = 1;
+    tracker.Update(11, 150.f, 70.f, true, true, 1, {true, 70.f}, false, {}, &game);
+    REQUIRE(tracker.MarkerCount() == 1);
+    CHECK(tracker.Marker(0).verdict == HudShotVerdict::Moving);
+    CHECK(tracker.Marker(0).hitsEnemy == 1);
+    CHECK(tracker.LastAdded().hitsEnemy == 1);
+    game.hitsEnemy = 0;
+    tracker.Update(12, 150.f, 70.f, true, true, 1, {true, 70.f}, false, {}, &game);
+    CHECK(tracker.Marker(1).hitsEnemy == 0);
+    // No history file: unknown, no line.
+    tracker.Update(13, 150.f, 70.f, true, true, 1);
+    CHECK(tracker.Marker(2).hitsEnemy == -1);
+    CHECK(tracker.LastAdded().hitsEnemy == -1);
+}
+
 TEST_CASE("Tracker: a moving shot learns later how early it was") {
     HudShotTracker tracker;
     Run(tracker, 1, 10, 200.f);

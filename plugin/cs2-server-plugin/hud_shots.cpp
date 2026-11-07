@@ -206,6 +206,7 @@ HudJudgedShot HudJudgeBurstShot(HudRecoveryClock& clock, int tick, HudShotVerdic
     HudJudgedShot judged;
     judged.tick = tick;
     judged.isFromRecord = game != nullptr && game->isJudged;
+    judged.hitsEnemy = game != nullptr ? game->hitsEnemy : -1;
     HudFreshPenalty fresh;
     *start = clock.Shot(tick, weapon, weaponMode, shots, tickInterval, game, &fresh);
     judged.verdict = HudFreshVerdict(HudRecordVerdict(game, bySpeed), *start, fresh);
@@ -246,7 +247,7 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
         } else {
             markerStart_ = (markerStart_ + 1) % kHudShotMarkers;
         }
-        markers_[index] = {tick, speed, i == 0 ? first : later};
+        markers_[index] = {tick, speed, i == 0 ? first : later, game != nullptr ? game->hitsEnemy : -1};
     }
 
     lastShotTick_ = tick;

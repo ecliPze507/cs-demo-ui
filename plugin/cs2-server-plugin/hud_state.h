@@ -54,6 +54,7 @@ struct HudSnapshot {
     float velocityModifier = 0.f;   // as the last network update left it, when it was for this pawn (hud_hits.h)
     int velocityModifierTick = -1;  // the tick of that reading's state (its simulation time), -1 unknown
     bool isHit = false;             // it dropped on this tick: the player was hit (HudHitDetector)
+    float shownModifier = 1.f;      // the modifier on the tick shown (HudHitDetector::ModifierAt), 1 none or unknown
 
     uint64_t buttons = 0;
     bool hasButtons = false;     // buttons is real input, not a default 0 (see hud_keys.h)

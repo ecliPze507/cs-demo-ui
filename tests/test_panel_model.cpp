@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <string>
 
 #include "hud_game_shot.h"
@@ -43,6 +44,22 @@ TEST_CASE("Shot note: why a shot has no timing") {
     CHECK(std::string(HudShotNote(shot)) == "may be inaccurate");
     shot.verdict = HudShotVerdict::Moving;
     CHECK(std::string(HudShotNote(shot)) == "\xE2\x80\x94");
+}
+
+TEST_CASE("Slowed: the modifier in whole percent while under 100%, as the comparison reads it") {
+    char text[32] = "x";
+    CHECK(HudFormatSlowed(0.2510f, text, sizeof(text)));
+    CHECK(std::string(text) == "slowed to 25%");
+    CHECK(HudFormatSlowed(0.2951f, text, sizeof(text)));
+    CHECK(std::string(text) == "slowed to 30%");
+    CHECK(HudFormatSlowed(0.9949f, text, sizeof(text)));
+    CHECK(std::string(text) == "slowed to 99%");
+    CHECK_FALSE(HudFormatSlowed(0.9950f, text, sizeof(text)));
+    CHECK(std::string(text).empty());
+    CHECK_FALSE(HudFormatSlowed(1.f, text, sizeof(text)));
+    CHECK_FALSE(HudFormatSlowed(std::nanf(""), text, sizeof(text)));
+    CHECK(HudFormatSlowed(0.f, text, sizeof(text)));
+    CHECK(std::string(text) == "slowed to 0%");
 }
 
 TEST_CASE("Weapon display names") {

@@ -1319,6 +1319,7 @@ TEST_CASE("History file v5: the shot table read whole; versions before it and fi
     CHECK(file.ShotAt(1, 1020)->record.mode == 0);
     CHECK(file.ShotAt(1, 1010)->record.mode == 0);
     CHECK(file.ShotAt(0, 1010)->record.mode == 1);  // flag bit 2: the record's mode is 1
+    CHECK(file.ShotAt(0, 1010)->hitsEnemy == -1);   // bit 3 is version 7's: unknown before
     CHECK(file.ShotAt(0, 1020) == nullptr);
     CHECK(file.ShotAt(1, 1011) == nullptr);
     file.Close();

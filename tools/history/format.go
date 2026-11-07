@@ -21,7 +21,7 @@ import (
 //	         killEntry)
 const (
 	fileMagic             = "HUDHIST\x00"
-	fileVersion           = 6 // what each version added, and which ones the plugin reads: docs/history.md
+	fileVersion           = 7 // what each version added, and which ones the plugin reads: docs/history.md
 	headerSize            = 104
 	headerShotCountAt     = 88
 	headerShotEntrySizeAt = 92
@@ -53,6 +53,9 @@ const (
 	// The record's mode is 1: the weapon's secondary mode as fired (scoped, burst, silencer off); the Dual Berettas'
 	// is the hand. Rule F's mode (SPEC revision 3).
 	shotModeSecondary = 1 << 2
+	// The shot took health from an enemy (matchHurts, the shot report's hit): it connected, whatever its verdict.
+	// Version 7.
+	shotHitsEnemy = 1 << 3
 )
 
 // Record flags.
@@ -141,7 +144,7 @@ type shotEntry struct {
 	playerIndex uint32 // into the player table
 	tick        int32  // demo tick, as the records: the tick the record arrived with, the shot's tick
 	itemDef     uint16 // the record's item_def_index
-	flags       uint16 // shotHasExtra, shotShooterDied, shotModeSecondary
+	flags       uint16 // shotHasExtra, shotShooterDied, shotModeSecondary, shotHitsEnemy
 	inaccuracy  float32
 	spread      float32
 	// The firing weapon's networked m_flRecoilIndex at the end of the tick before, which times the shot tick's own

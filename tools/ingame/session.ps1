@@ -6,7 +6,7 @@
 
     $s = 'powershell -NoProfile -ExecutionPolicy Bypass -File tools\ingame\session.ps1'
     $s -Mode start   -RunDir ..\m4\<name> -Demo <demo> [-Sequence seq.json] [-Exec 'demo_gototick 127309']
-                     [-Settings patch.json] [-Width 1600 -Height 900] [-Dll <server.dll>]
+                     [-Settings patch.json] [-Width 1600 -Height 900] [-Dll <server.dll>] [-History <.hudhist>]
     $s -Mode steps   -RunDir ..\m4\<name> -Steps moment1.steps     (drive.py; screenshots go to <RunDir>\shots)
     $s -Mode finish  -RunDir ..\m4\<name>                          (close the game, keep logs and CSVs)
     $s -Mode restore -RunDir ..\m4\<name>                          (settings, Steam cfg, Steam, gameinfo check)
@@ -14,7 +14,8 @@
   start: backs up the Steam cfg folder and csdm_settings.json (first start only, so a second start to check a saved
   setting keeps the originals), applies -Settings (a JSON object of settings, e.g. {"csdm_overlay_scale": 1.2}),
   starts Steam -silent if needed, hard-links the demo into <RunDir>\demo with -Sequence as its <demo>.dem.json, then
-  testbench.ps1 -Csv -KeepRunning. -Sequence is a file, not a string: JSON loses its quotes through powershell -File.
+  testbench.ps1 -Csv -KeepRunning, with -History as the history file the launcher would give the plugin. -Sequence
+  is a file, not a string: JSON loses its quotes through powershell -File.
   finish: testbench.ps1 -CleanupOnly; csdm.log, the HUD's CSVs and the saved settings go to <RunDir>\run<N>.
   Always end with restore, also after a failed run.
 #>
@@ -28,6 +29,7 @@ param(
     [int]$Width = 1600,
     [int]$Height = 900,
     [string]$Dll = '',
+    [string]$History = '',
     [string]$Steps = '',
     [string]$GameRoot = ''
 )
@@ -74,6 +76,7 @@ if ($Mode -eq 'start') {
     if ($Exec) { $arguments += @('-Exec', $Exec) }
     $dllPath = Get-PluginDll $Dll
     if ($Dll) { $arguments += @('-Dll', $dllPath) }
+    if ($History) { $arguments += @('-HistoryFile', (Resolve-Path $History).Path) }
     "run $($state.Runs + 1) dll $dllPath sha256 $((Get-FileHash $dllPath).Hash)" | Write-Utf8Tee (Join-Path $RunDir 'dll.txt') -Append
     & powershell @arguments
     exit $LASTEXITCODE

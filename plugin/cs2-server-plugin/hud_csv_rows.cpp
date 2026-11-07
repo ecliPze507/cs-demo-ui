@@ -153,6 +153,8 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.Int("is_hit", s.isHit);
     line.Int("burst_by_hit", s.isBurstStopFromHit);
     line.Int("modifier_tick", s.velocityModifierTick);
+    // The modifier on the tick shown: the panel's "TAGGED, slowed to N%" while under 1.
+    line.Number("shown_modifier", "%.4f", s.shownModifier);
 
     // The shot row's shots on this tick by the game's own record (hud_game_shot.h): a recovering shot's cause and how
     // long before it (ms), the hit punch's offset in degrees and whether it left the spread cone, what decided the
@@ -167,6 +169,8 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.Text("shot_source", s.hasShotAdded ? HudVerdictSourceName(added.isFromRecord) : "");
     line.NumberIf("shot_punch_early_ms", hasPunchTimes, "%.2f", HudPunchCleanInMs(added));
     line.NumberIf("shot_punch_gone_ms", hasPunchTimes, "%.2f", added.punchGoneTicks * kHudPunchTickMs);
+    // They hurt an enemy (the history file's, version 7): the graph's white line. Empty when unknown.
+    line.IntIf("shot_hits_enemy", s.hasShotAdded && added.hitsEnemy >= 0, added.hitsEnemy);
     return line;
 }
 

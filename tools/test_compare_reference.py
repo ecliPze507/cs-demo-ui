@@ -90,12 +90,17 @@ def write_reference(path, first=900, last=1500, with_modifier=False):
                        + ([f"{modifier_at(tick):.6f}"] if with_modifier else []))
 
 
-def write_hurts(path, ticks):
+def write_hurts(path, ticks, attacks=()):
+    """The player taking damage on ticks; attacks: (tick, damage, team, gun) of the player's own damage to another."""
     with open(path, "w", newline="", encoding="utf-8") as handle:
         w = csv.writer(handle)
-        w.writerow(["tick", "steamid", "attacker", "weapon", "health_damage", "armor_damage", "health", "hitgroup"])
+        w.writerow(["tick", "steamid", "attacker", "weapon", "health_damage", "armor_damage", "health", "hitgroup",
+                    "team", "attacker_team", "gun"])
         for tick in ticks:
-            w.writerow([tick, STEAMID, "76561198000000002", "ak47", 27, 4, 73, 2])
+            w.writerow([tick, STEAMID, "76561198000000002", "ak47", 27, 4, 73, 2, 2, 3, 1])
+        for tick, damage, team, gun in attacks:
+            w.writerow([tick, "76561198000000002", STEAMID, "ak47" if gun else "hegrenade", damage, 0, 50, 2, team, 2,
+                        int(gun)])
 
 
 def write_limits(path, speeds=None):
@@ -107,12 +112,17 @@ def write_limits(path, speeds=None):
 
 
 def write_game(path, offset=-2, key_lead=0, speed_error=None, spike_tick=None, weapon_error_tick=None,
-               shot_ticks=SHOT_TICKS, verdict_errors=(), ground_error_ticks=(), threshold=THRESHOLD, hit_ticks=None):
+               shot_ticks=SHOT_TICKS, verdict_errors=(), ground_error_ticks=(), threshold=THRESHOLD, hit_ticks=None,
+               shown_modifier=None, connected=None):
     """Game rows for demo ticks 1000..1399: server tick = demo tick + offset; keys key_lead ticks ahead of it.
-    hit_ticks: the server ticks the HUD marks a hit on (an is_hit column); None: a log from before the column."""
+    hit_ticks: the server ticks the HUD marks a hit on (an is_hit column); None: a log from before the column.
+    shown_modifier: server tick -> the modifier TAGGED shows (a shown_modifier column); None: no column.
+    connected: the server ticks whose shots the HUD says damaged an enemy (a shot_hits_enemy column); None: none."""
     with open(path, "w", newline="", encoding="utf-8") as handle:
         w = csv.writer(handle)
-        w.writerow(GAME_HEADER + (["is_hit"] if hit_ticks is not None else []))
+        w.writerow(GAME_HEADER + (["is_hit"] if hit_ticks is not None else [])
+                   + (["shown_modifier"] if shown_modifier is not None else [])
+                   + (["shot_hits_enemy"] if connected is not None else []))
         for demo_tick in range(1000, 1400):
             server_tick = demo_tick + offset
             speed = speed_at(server_tick)
@@ -132,7 +142,9 @@ def write_game(path, offset=-2, key_lead=0, speed_error=None, spike_tick=None, w
                 on_ground = not on_ground
             w.writerow([demo_tick, 0, "1.000", 0, STEAMID, 1, f"{speed:.3f}", "networked", weapon, 0, threshold, 1,
                         int(is_above(speed)), buttons_at(server_tick + key_lead), 1, int(on_ground), shots, verdict]
-                       + ([int(server_tick in hit_ticks)] if hit_ticks is not None else []))
+                       + ([int(server_tick in hit_ticks)] if hit_ticks is not None else [])
+                       + ([f"{shown_modifier(server_tick):.4f}"] if shown_modifier is not None else [])
+                       + ([(int(server_tick in connected) if shots else "")] if connected is not None else []))
 
 
 def run(reference, game, shots=None, limits=None, hurts=None):
@@ -458,6 +470,22 @@ class HitTest(unittest.TestCase):
         self.assertEqual(self.check(output, "hits real"), "PASS", output)
         self.assertIn("(same tick only   0.00%)", next(line for line in output.splitlines() if "hits real" in line))
 
+    def test_the_white_line_on_the_shots_that_damaged_an_enemy(self):
+        damaged = SHOT_TICKS[3:6]
+        # Not the shooter's damage to an enemy: a teammate, no health taken, a grenade.
+        others = [(SHOT_TICKS[8], 30, 2, True), (SHOT_TICKS[9], 0, 3, True), (SHOT_TICKS[10], 50, 3, False)]
+        write_hurts(self.hurts, [t - 2 for t in HIT_TICKS], [(t, 27, 3, True) for t in damaged] + others)
+        write_game(self.game, hit_ticks=HIT_TICKS, connected=damaged)
+        code, output = run(self.reference, self.game, hurts=self.hurts)
+        self.assertEqual(self.check(output, "connected"), "PASS", output)
+        self.assertIn("connected     PASS    100.00% of     36", output)  # the shots on rows the log checks
+
+        write_game(self.game, hit_ticks=HIT_TICKS, connected=damaged[:2] + [SHOT_TICKS[8]])
+        code, output = run(self.reference, self.game, hurts=self.hurts)
+        self.assertEqual(self.check(output, "connected"), "FAIL", output)
+        self.assertIn(f"(server {damaged[2]}): HUD no line, the reference has gun damage", output)
+        self.assertIn(f"(server {SHOT_TICKS[8]}): HUD a line, the reference has no gun damage", output)
+
     def test_a_hit_without_damage_before_it_fails_the_cause(self):
         write_hurts(self.hurts, [1050 - 2])
         write_game(self.game, hit_ticks=HIT_TICKS)
@@ -470,6 +498,62 @@ class HitTest(unittest.TestCase):
         code, output = run(self.reference, self.game, hurts=self.hurts)
         self.assertEqual(code, 0, output)
         self.assertEqual(self.check(output, "hits found"), "no", output)
+
+
+class SlowedTest(unittest.TestCase):
+    """The slowed check: TAGGED's "slowed to N%" against the reference's modifier (finding 53)."""
+
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp())
+        self.reference = self.folder / "ref.csv"
+        self.game = self.folder / "game.csv"
+        write_reference(self.reference, with_modifier=True)
+        write_limits(self.folder / "limits.json")
+
+    def check(self, output, name="slowed"):
+        line = next(line for line in output.splitlines() if line.strip().startswith(name))
+        return line.split()[1]
+
+    def test_the_modifier_on_the_tick_passes(self):
+        write_game(self.game, hit_ticks=HIT_TICKS, shown_modifier=modifier_at)
+        code, output = run(self.reference, self.game)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.check(output), "PASS", output)
+        self.assertIn("(same tick only 100.00%)", next(line for line in output.splitlines() if "slowed" in line))
+
+    def test_a_tick_late_passes_but_isnt_strict(self):
+        write_game(self.game, hit_ticks=HIT_TICKS, shown_modifier=lambda t: modifier_at(t - 1))
+        code, output = run(self.reference, self.game)
+        self.assertEqual(self.check(output), "PASS", output)
+        self.assertNotIn("(same tick only 100.00%)", next(line for line in output.splitlines() if "slowed" in line))
+
+    def test_the_newest_reading_four_ticks_ahead_fails(self):
+        # TrueView's state ahead, as read (finding 53): TAGGED early and the percent too high.
+        write_game(self.game, hit_ticks=HIT_TICKS, shown_modifier=lambda t: modifier_at(t + 4))
+        code, output = run(self.reference, self.game)
+        self.assertEqual(code, 1)
+        self.assertEqual(self.check(output), "FAIL", output)
+        self.assertIn("slowed mismatches", output)
+
+    def test_not_shown_while_slowed_fails(self):
+        write_game(self.game, hit_ticks=HIT_TICKS, shown_modifier=lambda t: 1.0)
+        code, output = run(self.reference, self.game)
+        self.assertEqual(self.check(output), "FAIL", output)
+        self.assertIn("HUD 1.0000 'not slowed', reference 0.3063 'slowed to 31%'", output)
+
+    def test_the_text_rounds_to_the_nearest_percent(self):
+        self.assertEqual(compare_reference.slowed_text(0.2510), "slowed to 25%")
+        self.assertEqual(compare_reference.slowed_text(0.2951), "slowed to 30%")
+        self.assertEqual(compare_reference.slowed_text(0.9949), "slowed to 99%")
+        self.assertEqual(compare_reference.slowed_text(0.9950), "")
+        self.assertEqual(compare_reference.slowed_text(1.0), "")
+        self.assertEqual(compare_reference.slowed_text(None), "")
+        self.assertEqual(compare_reference.slowed_text(float("nan")), "")
+
+    def test_logs_from_before_the_column_have_no_data(self):
+        write_game(self.game, hit_ticks=HIT_TICKS)
+        code, output = run(self.reference, self.game)
+        self.assertEqual(self.check(output), "no", output)
 
 
 class TimingAndGlideTest(unittest.TestCase):

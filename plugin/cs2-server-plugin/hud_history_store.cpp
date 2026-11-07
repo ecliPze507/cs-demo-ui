@@ -129,7 +129,9 @@ HudShotGame HudJudgeFileShot(const HudFileShot& shot, const HudFileRecord& recor
     if (shot.hasPunchAfter && !isSame) {
         facts.punch[facts.punchStates++] = shot.punchAfter;
     }
-    return HudJudgeShot(facts, tickInterval);
+    HudShotGame game = HudJudgeShot(facts, tickInterval);
+    game.hitsEnemy = shot.hitsEnemy;
+    return game;
 }
 
 HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player,

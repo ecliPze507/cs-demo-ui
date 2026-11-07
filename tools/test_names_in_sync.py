@@ -15,7 +15,7 @@ LAUNCHER = ROOT / "launcher" / "src"
 # compare_reference.py's readers of the reference parser's files and of measure_weapon_speeds.py's table: what they
 # read by name are those files' columns.
 REFERENCE_READERS = {"FireBullets", "Reference", "ReferenceRow", "load_fire_bullets", "load_shots", "load_hurts",
-                     "load_rounds", "load_limits"}
+                     "load_attacks", "load_rounds", "load_limits"}
 # What else compare_reference.py reads by name that isn't a row of the HUD's: its tallies and results, the weapon
 # table's rows (load_weapon_recovery), its bursts, and the sets and strings it looks in.
 OWN_VALUES = {"BUTTON_BITS", "tallies", "unmeasured", "result", "data", "weapon", "self.weapon", "a", "b", "burst",

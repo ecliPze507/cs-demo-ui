@@ -21,6 +21,8 @@ void GetButtonsOverlayPosition(float* fractionX, float* fractionY);
 bool ButtonsOverlayHandleMouseDown(float x, float y);
 bool ButtonsOverlayHandleMouseMove(float x, float y, bool isLeftButtonHeld);
 bool ButtonsOverlayHandleMouseUp(float x, float y);
+// notches: up, away from the player, positive. True when the panels took it.
+bool ButtonsOverlayHandleMouseWheel(float x, float y, float notches);
 
 void ButtonsOverlayCancelDrag();
 

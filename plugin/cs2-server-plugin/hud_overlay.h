@@ -12,6 +12,8 @@ void HudOverlayDrawFrame(float width, float height, bool isShown);
 bool HudOverlayMouseDown(float x, float y);
 bool HudOverlayMouseMove(float x, float y, bool isLeftButtonHeld);
 bool HudOverlayMouseUp(float x, float y);
+// The wheel over the main panel's graph zooms it (HudWheelGraphZoom). notches: up, away from the player, positive.
+bool HudOverlayMouseWheel(float x, float y, float notches);
 void HudOverlayCancelDrag();
 // isOverlayOn: the overlay's setting.
 bool HudOverlayIsMouseBusy(bool isOverlayOn);

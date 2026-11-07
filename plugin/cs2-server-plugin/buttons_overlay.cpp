@@ -117,6 +117,17 @@ bool ButtonsOverlayHandleMouseUp(float x, float y) {
     return true;
 }
 
+bool ButtonsOverlayHandleMouseWheel(float x, float y, float notches) {
+#ifdef HUD_MINIMAL
+    return isOverlayVisible && HudOverlayMouseWheel(x, y, notches);
+#else
+    (void)x;
+    (void)y;
+    (void)notches;
+    return false;
+#endif
+}
+
 void ButtonsOverlayCancelDrag() {
     isDraggingPanel = false;
 #ifdef HUD_MINIMAL

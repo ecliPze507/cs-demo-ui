@@ -18,8 +18,9 @@ static const char* const kTicksHeader =
     "demo_predict,keys_tick,keys_tick_own,network_tick,on_ground,shots,shot_verdict,burst_tick,burst_verdict,timing_"
     "ticks,timing_text,"
     "live_state,distance_text,round,round_accurate,round_total,demo_accurate,demo_total,partial_round,warmup,"
-    "shot_threshold,shot_ticks,is_hit,burst_by_hit,modifier_tick,shot_cause,shot_cause_ms,shot_punch_deg,"
-    "shot_punched,shot_source,shot_punch_early_ms,shot_punch_gone_ms";
+    "shot_threshold,shot_ticks,is_hit,burst_by_hit,modifier_tick,shown_modifier,shot_cause,shot_cause_ms,"
+    "shot_punch_deg,"
+    "shot_punched,shot_source,shot_punch_early_ms,shot_punch_gone_ms,shot_hits_enemy";
 static const char* const kGraphHeader =
     "dump,reason,frame_tick,steamid,kind,tick,speed,fraction,has_zone,has_buttons,on_ground,buttons,accuracy,"
     "drawn,verdict,threshold,burst_shots,accurate_before,until_accurate,tick_read,hit,by_hit";
@@ -90,6 +91,11 @@ TEST_CASE("csv: a tick's shots are the ones the panel took, as the shot row judg
     CHECK(Column(taken, "shots") == "3");
     CHECK(Column(taken, "shot_verdict") == "accurate");
     CHECK(Column(taken, "shot_ticks") == "100:accurate 100:accurate 100:accurate ");
+    CHECK(Column(taken, "shot_hits_enemy") == "");  // unknown: no history file
+    s.shotAdded.hitsEnemy = 0;
+    CHECK(Column(HudCsvTickLine(s, nullptr), "shot_hits_enemy") == "0");
+    s.shotAdded.hitsEnemy = 1;
+    CHECK(Column(HudCsvTickLine(s, nullptr), "shot_hits_enemy") == "1");
 }
 
 TEST_CASE("csv: an unknown value is an empty column") {

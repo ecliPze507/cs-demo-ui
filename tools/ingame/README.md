@@ -42,5 +42,7 @@ Things that cost runs before:
   back, and wait for its log line "HUD: paused at tick N".
 - Seeks into an end-of-map freeze or timeout give "no data": pick round starts whose freeze ends within 2000 ticks.
 - CS2's dev console is off for this account. Set things through settings patches, not console commands.
+- `-Mode start` returns only when the game closes, so run it in the background, and start `-Mode steps` once the game
+  is up: until `session.json` is written and the game runs, steps stop with "no session" or "not running".
 - `drive.py` sends input only while the test copy's window is in front, so it also works while the user is away
   (Remote Control can't show the computer-use approval).
