@@ -3,7 +3,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <functional>
 #include <string>
 #include <vector>
 
@@ -542,8 +541,10 @@ void PollLogTail(LogTail* tail) {
 enum class WatchEnd { Exited, Stopped, NotInsecure };
 
 // Waits until no cs2.exe from this folder runs any more, calling poll about once a second. One started without
-// -insecure (a relaunch through Steam, say) is ended, and so is the session.
-WatchEnd WatchGame(const GamePaths& paths, HANDLE child, DWORD childPid, const std::function<void()>& poll) {
+// -insecure (a relaunch through Steam, say) is ended, and so is the session. Poll is a template parameter: in a
+// std::function, a lambda's RTTI name carries this anonymous namespace's hash of the build folder.
+template <typename Poll>
+WatchEnd WatchGame(const GamePaths& paths, HANDLE child, DWORD childPid, const Poll& poll) {
     std::vector<DWORD> checked = {childPid};
     ULONGLONG quietSince = 0;
     while (true) {

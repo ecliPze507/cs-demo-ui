@@ -48,8 +48,9 @@ measures ships with proof: a numbered finding in `docs/validation.md` with its n
 - `spec_player` takes numbers only. A backward `demo_gototick` logs a keyframe tick first, then the target.
 - Demos older than build 14089 don't load on current CS2.
 - MSVC LTCG may move large statics into .rdata: check memcpy targets with dumpbin after a struct grows.
-- MSVC LTCG places a function-local static with a run-time initializer by the build folder, so release.yml's two
-  builds differ: use file-scope statics read on first use (`tools/test_build_folder.py`).
+- Binaries that depend on the build folder fail release.yml's two builds. MSVC LTCG places a function-local static with
+  a run-time initializer by the folder (use file-scope statics, `tools/test_build_folder.py`); an anonymous namespace's
+  RTTI name, e.g. a lambda in a `std::function`, carries a hash of the path; asserts carry `__FILE__`.
 - Minidumps: read them with dbghelp from Python (no cdb here).
 - Real-launcher runs: point LOCALAPPDATA at a scratch folder (the user's own `%LOCALAPPDATA%\cs-demo-ui` stays
   untouched), feed stdin from a file, pass `-- -sw -width 1600 -height 900`, close CS2 with CloseMainWindow.
