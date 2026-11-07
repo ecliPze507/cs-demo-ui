@@ -240,10 +240,12 @@ TEST_CASE("history file: reads tools/history's fixture field by field") {
     CHECK(died->hasPunchBefore);
     CHECK(died->punchBefore.ticksSinceBase == 4252.0713f);
     CHECK_FALSE(died->hasPunchAfter);
+    CHECK(died->hitsEnemy == 0);
     CHECK_FALSE(file.Shots()[1].isShooterDying);
     const HudFileShot* extra = file.ShotAt(0, 101);
     REQUIRE(extra != nullptr);
     CHECK(extra->itemDef == 9);
+    CHECK(extra->hitsEnemy == 1);  // flag bit 3 (version 7)
     CHECK(extra->hasExtra);
     CHECK(extra->record.mode == 1);
     CHECK(extra->record.inaccuracy == 0.0169429f);
@@ -362,7 +364,8 @@ TEST_CASE("history file: version 6's kill table, read back as format.go writes i
     std::string error;
     HudHistoryFile file;
 
-    std::string path = WriteTestFile("hud_test_kills.hudhist", TestFileBytes(100, 10, players, {}, {world, headshot}));
+    std::string path =
+        WriteTestFile("hud_test_kills.hudhist", TestFileBytes(100, 10, players, {}, {world, headshot}, 6));
     REQUIRE(file.Open(path.c_str(), &error));
     CHECK(file.Version() == 6);
     CHECK(file.HasKillTable());

@@ -119,6 +119,53 @@ type collector struct {
 	kills         []collectedKill
 	freezeEndTick int
 	isBombPlanted bool
+	// Gun damage (player_hurt) in the order the game reported it, for the shots that connected (matchHurts).
+	hurts []collectedHurt
+}
+
+// collectedHurt is a gun's player_hurt: its tick, the attacker's playerKey, and whether it took health from an enemy
+// (not a teammate, not the attacker). The game also reports hits that do no damage (a bullet with nothing left after a
+// wall: 4 in the 15 demos); the shot report doesn't count those as hits, nor does this.
+type collectedHurt struct {
+	tick         int
+	attacker     uint64
+	damagesEnemy bool
+}
+
+// hurtWindow: a hurt goes to its attacker's shot on its tick or up to this many ticks before it, as the shot report
+// gives them (tools/shotreport matchHits). In its 15 demos every one of 7,319 gun hurts was on its shot's tick.
+const hurtWindow = 2
+
+// matchHurts marks the shots that damaged an enemy (shotHitsEnemy): each gun's player_hurt goes to its attacker's
+// latest shot on its tick or up to hurtWindow ticks before, else to one the tick after, as the shot report does.
+// Returns how many hurts found no shot.
+func matchHurts(shots []firedShot, hurts []collectedHurt) (unmatched int) {
+	tickOf := func(i int) int { return int(shots[i].entry.tick) }
+	byPlayer := map[uint64][]int{}
+	for i, s := range shots {
+		byPlayer[s.key] = append(byPlayer[s.key], i)
+	}
+	for _, own := range byPlayer {
+		sort.SliceStable(own, func(a, b int) bool { return tickOf(own[a]) < tickOf(own[b]) })
+	}
+	for _, h := range hurts {
+		own := byPlayer[h.attacker]
+		i := sort.Search(len(own), func(i int) bool { return tickOf(own[i]) > h.tick }) - 1
+		best := -1
+		if i >= 0 && h.tick-tickOf(own[i]) <= hurtWindow {
+			best = own[i]
+		} else if i+1 < len(own) && tickOf(own[i+1])-h.tick <= 1 {
+			best = own[i+1]
+		}
+		if best < 0 {
+			unmatched++
+			continue
+		}
+		if h.damagesEnemy {
+			shots[best].entry.flags |= shotHitsEnemy
+		}
+	}
+	return unmatched
 }
 
 // collectedKill is a kill entry with its players as playerKeys (0 none), numbered once the player table is made.
@@ -666,6 +713,14 @@ func run(demoPath, outPath, csvPath string) (err error) {
 	})
 	parser.RegisterEventHandler(func(events.BombPlanted) { c.isBombPlanted = true })
 	parser.RegisterEventHandler(c.onKill)
+	parser.RegisterEventHandler(func(e events.PlayerHurt) {
+		if e.Attacker == nil || e.Player == nil || e.Weapon == nil || !isGun(e.Weapon.Type) {
+			return
+		}
+		attacker := playerKey(e.Attacker)
+		c.hurts = append(c.hurts, collectedHurt{tick: parser.GameState().IngameTick(), attacker: attacker,
+			damagesEnemy: attacker != playerKey(e.Player) && e.Attacker.Team != e.Player.Team && e.HealthDamage > 0})
+	})
 	parser.RegisterEventHandler(func(events.FrameDone) { c.onFrameDone() })
 
 	parseErr := parser.ParseToEnd(context.Background())
@@ -710,6 +765,7 @@ func run(demoPath, outPath, csvPath string) (err error) {
 		players = append(players, t.entry)
 		rows = append(rows, t.records)
 	}
+	unmatchedHurts := matchHurts(c.fireBullets, c.hurts)
 	table := make([]shotEntry, 0, len(c.fireBullets))
 	for _, f := range c.fireBullets {
 		e := f.entry
@@ -771,6 +827,14 @@ func run(demoPath, outPath, csvPath string) (err error) {
 			"the shooter died; %d weapon_fire game events, %d dry), %.1f s\n", demoPath, header.mapName, len(players),
 			c.firstTick, c.lastTick, len(table), c.counts["fire_bullets died"], c.fired[fromGameEvents],
 			c.dry[fromGameEvents], time.Since(started).Seconds())
+		hitting := 0
+		for _, e := range table {
+			if e.flags&shotHitsEnemy != 0 {
+				hitting++
+			}
+		}
+		fmt.Printf("  %d shots damaged an enemy (%d gun player_hurt events, %d without a shot)\n", hitting,
+			len(c.hurts), unmatchedHurts)
 		for _, kind := range []string{"fire_bullets not a gun", "fire_bullets without a shooter",
 			"fire_bullets without the weapon", "fire_bullets before the first tick", "fire_bullets over 255 a tick"} {
 			if c.counts[kind] > 0 {

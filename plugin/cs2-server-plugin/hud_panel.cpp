@@ -414,7 +414,7 @@ static PlotScale PlotScaleOf(const HudPanelFrame& frame, const Geometry& g) {
     plot.x1 = g.X(p.right);
     plot.top = g.Y(p.graphTop);
     plot.bottom = g.Y(p.graphBottom);
-    plot.step = (plot.x1 - plot.x0) / (float)(p.windowTicks - 1);
+    plot.step = (plot.x1 - plot.x0) / p.shownSteps;
     plot.graphMax = (frame.showsThreshold && frame.maxSpeed > 0.f ? frame.maxSpeed : kNoLimitScaleSpeed) * 1.05f;
     plot.newest = frame.history.IsEmpty() ? -1 : frame.history.NewestTick();
     plot.shift = (1.f - ClampToRange(frame.tickFraction, 0.f, 1.f)) * plot.step;
@@ -433,7 +433,7 @@ static int CollectMarkers(const HudPanelFrame& frame, const Geometry& g, HudMark
         const HudShotMarker& marker = frame.shots.Marker(i);
         int age = plot.newest - marker.tick;
         float x = plot.X(marker.tick);
-        if (age < 0 || age >= g.p.windowTicks || x > plot.x1 + 0.5f * g.s) {
+        if (age < 0 || age >= g.p.shownTicks || x > plot.x1 + 0.5f * g.s || x < plot.x0 - 0.5f * g.s) {
             continue;
         }
         out[count++] = {(x - g.origin.x) / g.s, (plot.Y(marker.speed) - g.origin.y) / g.s, marker.tick};
@@ -441,14 +441,26 @@ static int CollectMarkers(const HudPanelFrame& frame, const Geometry& g, HudMark
     return count;
 }
 
-// 3: the last 2 to 10 seconds (hud_graph_seconds), newest at the right edge: speed over the limit line, shots on the
-// curve, the movement keys underneath on the same axis (unless hidden), and the shown burst's gap to accuracy shaded
-// across both: the latest one, or the one whose shot the cursor is on (hoveredTick, its marks ringed).
+// A time axis label, back seconds before now: "−1 s", "−1.5 s"; under a second in ms, "−250 ms".
+static void FormatAxisLabel(float back, char* out, size_t size) {
+    if (back < 0.999f) {
+        snprintf(out, size, "\xE2\x88\x92%ld ms", std::lround(back * 1000.f));
+    } else {
+        snprintf(out, size, "\xE2\x88\x92%g s", std::round(back * 1000.f) / 1000.f);
+    }
+}
+
+// 3: the last 2 to 10 seconds (hud_graph_seconds), newest at the right edge, or their newest part zoomed in: speed
+// over the limit line, shots on the curve, the movement keys underneath on the same axis (unless hidden), and the shown
+// burst's gap to accuracy shaded across both: the latest one, or the one whose shot the cursor is on (hoveredTick, its
+// marks ringed).
 static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g,
                          const HudShotSummary& shot, int hoveredTick) {
     float s = g.s;
     const HudPanelGeometry& p = g.p;
     int window = p.windowTicks;
+    // The ticks drawn: all of them unzoomed; zoomed in, the newest, the oldest of them cut at the left edge.
+    int shown = p.shownTicks;
     float x0 = g.X(p.plotLeft), x1 = g.X(p.right);
     float top = g.Y(p.graphTop), bottom = g.Y(p.graphBottom);
     float lanesTop = g.Y(p.lanesTop), lanesBottom = g.Y(p.lanesBottom);
@@ -458,23 +470,25 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     auto yFor = [&](float speed) { return plot.Y(speed); };
     float interval = HudTickIntervalOrDefault(frame.tickInterval);
 
-    // Seconds back: a faint vertical through the graph and lanes at each whole second, labelled on the time axis. The
-    // oldest second's label sits at the left edge when its line falls just outside (2 s: the 128th tick is 1.98 s
-    // back), as the 2-second panel always had it.
+    // Time back: a faint vertical through the graph and lanes at each whole second, labelled on the time axis; zoomed
+    // in, closer (HudGraphGridSeconds). The oldest line's label sits at the left edge when the line falls just outside
+    // (2 s: the 128th tick is 1.98 s back), as the 2-second panel always had it.
     TextStyle axis = {HudSemiBoldFont(), 10.f * s, 0.4f * s, true};
     float axisBaseline = g.Y(p.axisBaseline);
-    int lastSecond = (int)std::floor(window * interval + 0.001f);
-    for (int second = 1; second <= lastSecond; second++) {
-        float x = x1 - (second / interval) * step;
+    float grid = HudGraphGridSeconds(p.zoom);
+    int lastLine = (int)std::floor((p.shownSteps + 1.f) * interval / grid + 0.001f);
+    for (int line = 1; line <= lastLine; line++) {
+        float back = line * grid;
+        float x = x1 - (back / interval) * step;
         char label[16];
-        snprintf(label, sizeof(label), "\xE2\x88\x92%d s", second);
+        FormatAxisLabel(back, label, sizeof(label));
         if (x >= x0) {
             drawList->AddRectFilled(ImVec2(x, top), ImVec2(x + 1.f * s, plotBottom), Col(kInk, 0.10f));
             float halfWidth = TextWidth(axis.font, axis.size, label, axis.tracking) * 0.5f;
             bool isAtEdge = x - halfWidth < x0;
             DrawLabel(drawList, axis, isAtEdge ? x0 : x, axisBaseline, Col(kInk, kFaint), label,
                       isAtEdge ? Align::Left : Align::Center, s);
-        } else if (second == lastSecond) {
+        } else if (line == lastLine) {
             DrawLabel(drawList, axis, x0, axisBaseline, Col(kInk, kFaint), label, Align::Left, s);
         }
     }
@@ -517,8 +531,11 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     // shot on the newest tick slides in.
     float shift = plot.shift;
     bool isClipped = ClampToRange(frame.tickFraction, 0.f, 1.f) < 1.f;
-    if (isClipped) {
-        drawList->PushClipRect(ImVec2(x0, top - 30.f * s), ImVec2(x1, plotBottom + 1.f * s), true);
+    // Zoomed in, the oldest tick drawn is past the left edge: cut there. The newest stays whole at the right.
+    bool isZoomed = p.zoom > 1.f;
+    if (isClipped || isZoomed) {
+        drawList->PushClipRect(ImVec2(x0, top - 30.f * s), ImVec2(isClipped ? x1 : x1 + 10.f * s, plotBottom + 1.f * s),
+                               true);
     }
     auto xForTick = [&](int tick) { return x1 + shift - (newest - tick) * step; };
 
@@ -543,7 +560,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
 
     // Ticks the game drew no frame on (measurement spec G13): a faint mark under the graph. Their keys come from the
     // decoder; their speed was never read, so the curve passes straight over them.
-    for (int age = 0; age < window; age++) {
+    for (int age = 0; age < shown; age++) {
         const HudHistorySample* sample = frame.history.At(newest - age);
         if (sample != nullptr && !sample->isDrawn) {
             float x = x1 + shift - age * step;
@@ -561,7 +578,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
             int runStart = -1;
             bool wasHeld = false;
             int missing = 0;
-            for (int age = window - 1; age >= -1; age--) {
+            for (int age = shown - 1; age >= -1; age--) {
                 const HudHistorySample* sample = age >= 0 ? frame.history.At(newest - age) : nullptr;
                 if (sample != nullptr && !sample->isDrawn && !sample->hasButtons) {
                     sample = nullptr;
@@ -601,14 +618,14 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         return sample != nullptr && sample->isDrawn ? sample : nullptr;
     };
     int samples = 0;
-    for (int age = window - 1; age >= 0; age--) {
+    for (int age = shown - 1; age >= 0; age--) {
         samples += drawnAt(newest - age) != nullptr ? 1 : 0;
     }
     if (samples > 1) {
         drawList->PrimReserve((samples - 1) * 6, (samples - 1) * 4);
         const HudHistorySample* previous = nullptr;
         float previousX = 0.f;
-        for (int age = window - 1; age >= 0; age--) {
+        for (int age = shown - 1; age >= 0; age--) {
             const HudHistorySample* sample = drawnAt(newest - age);
             if (sample == nullptr) {
                 continue;
@@ -630,7 +647,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         float x = x1 + shift - age * step;
         return drawnAt(newest - age - 1) != nullptr ? x - step * 0.5f : x;
     };
-    for (int age = window - 1; age >= 0 && showsHits; age--) {
+    for (int age = shown - 1; age >= 0 && showsHits; age--) {
         const HudHistorySample* sample = drawnAt(newest - age);
         if (sample == nullptr || !sample->isHit) {
             continue;
@@ -641,7 +658,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     ImVec2 points[kHudHistoryTicks];
     int pointCount = 0;
     ImU32 runColor = 0;
-    for (int age = window - 1; age >= 0; age--) {
+    for (int age = shown - 1; age >= 0; age--) {
         const HudHistorySample* sample = drawnAt(newest - age);
         if (sample == nullptr) {
             continue;
@@ -671,7 +688,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     }
 
     // Hits: an impact mark on the drop itself, halfway down the cut (at the point when standing still, nothing cut).
-    for (int age = window - 1; age >= 0 && showsHits; age--) {
+    for (int age = shown - 1; age >= 0 && showsHits; age--) {
         const HudHistorySample* sample = drawnAt(newest - age);
         if (sample == nullptr || !sample->isHit) {
             continue;
@@ -681,16 +698,20 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         DrawHitMark(drawList, ImVec2(hitX(age), y), s);
     }
 
-    // Shots: a guide down through the lanes, then the mark.
+    // Shots: a guide down through the lanes, then the mark. A shot that hurt an enemy, whatever its verdict, gets a
+    // white line from the graph's top through the lanes instead, as a hit taken gets a pink one.
     for (int pass = 0; pass < 2; pass++) {
         for (int i = 0; i < frame.shots.MarkerCount(); i++) {
             const HudShotMarker& marker = frame.shots.Marker(i);
             int age = newest - marker.tick;
-            if (age < 0 || age >= window) {
+            if (age < 0 || age >= shown) {
                 continue;
             }
             ImVec2 center = ImVec2(x1 + shift - age * step, yFor(marker.speed));
-            if (pass == 0) {
+            if (pass == 0 && marker.hitsEnemy == 1) {
+                drawList->AddRectFilled(ImVec2(center.x - 0.6f * s, top), ImVec2(center.x + 0.6f * s, plotBottom),
+                                        Col(kInk, 0.85f));
+            } else if (pass == 0) {
                 drawList->AddRectFilled(ImVec2(center.x - 0.5f * s, center.y), ImVec2(center.x + 0.5f * s, plotBottom),
                                         Col(kInk, 0.16f));
             } else {
@@ -704,7 +725,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
             }
         }
     }
-    if (isClipped) {
+    if (isClipped || isZoomed) {
         drawList->PopClipRect();
     }
 }
@@ -1323,6 +1344,9 @@ static HudRect RectOf(const HudPanelLayout& panel) {
     return {panel.position.x, panel.position.y, panel.position.x + panel.size.x, panel.position.y + panel.size.y};
 }
 
+// The graph's zoom drawn, on its way to the wheel's (HudEaseGraphZoom). Render thread.
+static float shownZoom = 1.f;
+
 HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     HudPanelLayout layout = {};
     if (displaySize.x <= 0.f || displaySize.y <= 0.f) {
@@ -1344,6 +1368,8 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     options.tickInterval = frame.tickInterval;
     options.showsLanes = HudIsOn(HudToggle::KeyLanes);
     options.isMenuOpen = style.isMouseUsable && style.isMenuOpen;
+    shownZoom = HudEaseGraphZoom(shownZoom, style.graphZoom, ImGui::GetIO().DeltaTime);
+    options.zoom = shownZoom;
     HudPanelGeometry parts = HudPanelLayoutFor(options);
     // A graph stretched wider than the screen (a smaller window, a bigger scale) shows what fits.
     if (parts.width * s > displaySize.x) {

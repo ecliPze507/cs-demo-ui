@@ -530,6 +530,20 @@ func run(demoPath, outPath, commandsPath, shotsPath, roundsPath, hurtsPath strin
 			{"armor_damage", func(e events.PlayerHurt) string { return strconv.Itoa(e.ArmorDamage) }},
 			{"health", func(e events.PlayerHurt) string { return strconv.Itoa(e.Health) }},
 			{"hitgroup", func(e events.PlayerHurt) string { return strconv.Itoa(int(e.HitGroup)) }},
+			// Whose damage it was, for the HUD's white line at a shot that damaged an enemy (finding 54).
+			{"team", func(e events.PlayerHurt) string { return strconv.Itoa(int(e.Player.Team)) }},
+			{"attacker_team", func(e events.PlayerHurt) string {
+				if e.Attacker == nil {
+					return ""
+				}
+				return strconv.Itoa(int(e.Attacker.Team))
+			}},
+			{"gun", func(e events.PlayerHurt) string {
+				if e.Weapon != nil && isGun(e.Weapon.Type) {
+					return "1"
+				}
+				return "0"
+			}},
 		})
 		if createErr != nil {
 			return createErr

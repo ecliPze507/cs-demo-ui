@@ -123,6 +123,8 @@ static float resizeRight = 0.f;
 // Where a shot on the graph was pressed, in pixels (HudIsMarkerClick).
 static float markerPressX = 0.f;
 static float markerPressY = 0.f;
+// The graph's zoom from the wheel (HudWheelGraphZoom), for the panel to ease to.
+static std::atomic<float> graphZoom{1.f};
 
 void HudSetKeysPanelPosition(float fractionX, float fractionY) { keysPanel.Place(fractionX, fractionY); }
 
@@ -467,6 +469,32 @@ bool HudOverlayMouseUp(float x, float y) {
     return mainPanel.isDragging.exchange(false);
 }
 
+bool HudOverlayMouseWheel(float x, float y, float notches) {
+    if (PanelAt(x, y) != PanelUnder::Main || IsAnyPanelDragged() || activeControl != HudControl::None) {
+        return false;
+    }
+    int windowTicks = 0;
+    float tickInterval = 0.f;
+    {
+        std::lock_guard<std::mutex> lock(layoutMutex);
+        float s = mainLayout.scale;
+        if (mainLayout.size.x <= 0.f || s <= 0.f ||
+            !mainLayout.geometry.graphArea.Contains((x - mainLayout.position.x) / s, (y - mainLayout.position.y) / s)) {
+            return false;
+        }
+        windowTicks = mainLayout.geometry.windowTicks;
+        tickInterval = mainLayout.tickInterval;
+    }
+    float zoom = HudWheelGraphZoom(graphZoom, notches, windowTicks, tickInterval);
+    if (zoom != graphZoom) {
+        graphZoom = zoom;
+        Log("HUD: graph zoom %.2fx, %.2f s shown", zoom,
+            (windowTicks - 1) / zoom * HudTickIntervalOrDefault(tickInterval));
+    }
+    // At either end too: the wheel over the graph is the graph's.
+    return true;
+}
+
 void HudOverlayCancelDrag() {
     mainPanel.isDragging = false;
     keysPanel.isDragging = false;
@@ -532,6 +560,7 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
     }
     style.isMenuOpen = isMenuOpen;
     style.hasCursor = under == PanelUnder::Main || under == PanelUnder::Menu;
+    style.graphZoom = graphZoom;
     HudPanelLayout drawn = DrawHudPanel(style, displaySize);
     mainPanel.Publish(drawn.position, drawn.size);
 

@@ -164,6 +164,9 @@ struct HudShotGame {
     float punchShotTicks = 0.f;
     float punchCleanTicks = 0.f;
     float punchGoneTicks = 0.f;
+    // The shot hurt an enemy (the history file's, HudFileShot::hitsEnemy), whatever its verdict: the graph marks it.
+    // 1, 0, -1 unknown (no file lined up, or an older one).
+    int hitsEnemy = -1;
 };
 
 HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval);

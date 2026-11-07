@@ -2,7 +2,7 @@
 
 What each panel value means, its source, what checks it, and its tolerance. How the checks run, and results: [validation.md](validation.md).
 
-**Status** (first version from `64e49fb`, 4 Nov 2026; kept current): 16 values. 13 checked against an independent source, 1 for consistency only, 2 unchecked. Limit, state word, shot verdict, shot timing and first shots share one assumption with the HUD, the 0.34, which the game's own per-shot log confirms (G2). Closed: G1, G3, G4, G5, G10, G12, G13, G14, G15 (accepting what's left at fast playback); G2 mostly.
+**Status** (first version from `64e49fb`, 4 Nov 2026; kept current): 17 values. 14 checked against an independent source, 1 for consistency only, 2 unchecked; of those 14, one (17) only offline so far. Limit, state word, shot verdict, shot timing and first shots share one assumption with the HUD, the 0.34, which the game's own per-shot log confirms (G2). Closed: G1, G3, G4, G5, G10, G12, G13, G14, G15 (accepting what's left at fast playback); G2 mostly.
 
 ## Rules
 
@@ -34,6 +34,7 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 | 14 | First shots ("3/4 round · 21/30 demo", "partial", the 12 squares) | Reference shots, verdicts, stance and round starts, over the stretches watched | Independent; 0.34 and the recovery times shared (G2, G6) |
 | 15 | Slow-motion glide (speed between two ticks) | Reference speeds of the two ticks, per frame | Independent |
 | 16 | Hit marks (impact burst, pink drop and line on the graph), TAGGED "slowed to N%" | Reference `m_flVelocityModifier` and the server's `player_hurt` events | Independent; the HUD doesn't read the events |
+| 17 | A shot that did damage (white line on the graph) | The shot report's hits; the reference's `player_hurt` events with teams ("connected") | Independent code, same game events; in game not yet |
 
 ## Each value
 
@@ -90,6 +91,7 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 - **Means:** speed as a share of the weapon's max speed, limit marked; the graph shows the last 128 ticks, with shots on the curve.
 - **Source:** as 3 and 4. Weapons without a limit scale to 250 u/s.
 - **Checked:** the numbers (4); the drawing isn't (G11).
+- **Zoom:** the mouse wheel over the graph shows fewer of the window's ticks across the same width (1.25 times a notch, down to 0.25 s), the newest at the right edge; the axis lines then mark 0.5 s down to 25 ms. It changes no value.
 
 ### 9. Keys
 
@@ -153,6 +155,12 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 - **Source:** the pawn's `m_flVelocityModifier`, read when a network update ends ([`hud_hits.h`](../plugin/cs2-server-plugin/hud_hits.h)). A hit sets it between 0.2 and 0.9, the speed is capped at that fraction of the weapon's max speed, and it recovers 0.00625 a tick. A tick is a hit when it's lower than on the tick before. In the game, where a state can arrive a few ticks ahead and then the real one again, each reading is compared with the state it came from (`HudHitDetector`). TAGGED's value is the newest accepted reading at or before the tick shown, carried on at the rate, never past a later reading (`HudHitDetector::ModifierAt`, finding 53): the readings' states run up to 6 ticks ahead of the tick shown.
 - **Why this field:** over the corpus (validation.md, finding 37), every drop follows a `player_hurt` for that player by 0 to 2 ticks, and the speed is cut on the drop's own tick. The damage (`m_iHealth`, `m_flTimeOfLastInjury`, the event) comes 2 ticks before the cut, and fire, falls and the bomb hurt without slowing. The drop is the slowdown.
 - **Checked:** "hits real", "hits found" (every HUD hit is a reference drop and vice versa, within a tick) and "hit cause" (every HUD hit has a `player_hurt` 0 to 3 ticks before, from `tools/reference -hurts`). After a seek, the graph's hits come from the history file's hit flag (version 2); the file's hits are the reference's drops, tick for tick, on both demos tested. In game (finding 37): 22 of 22 hits on their tick, each with its `player_hurt`, at 1x and 0.25x; after a seek, the rebuilt graph's hits on the reference's 4 ticks. "slowed": TAGGED's modifier (`shown_modifier`) is the reference's on the tick within 0.0002, within a tick; replayed from 47 in-game logs, 5,445 of 5,446 ticks (finding 53).
+
+### 17. Shots that did damage
+
+- **Means:** the shot's bullet took health from an enemy, whatever its verdict. The graph draws a white line from its top through the lanes at the shot, in place of the faint guide under the mark.
+- **Source:** the history file's shot table (version 7, flag bit 3): [tools/history](../tools/history) pairs each `player_hurt` by a gun with the attacker's latest shot on its tick or up to 2 ticks before, else the tick after, the shot report's rule; one that took health from a player of the other team marks the shot. The HUD doesn't read the events in the game: without the file, or before it lines up, there's no line.
+- **Checked:** offline, the file's flag against the shot report's hit on 43,419 of 43,419 in-match shots of 15 demos (validation.md, finding 54). In game: "connected", the log's `shot_hits_enemy` against the reference's `player_hurt` events with teams (`tools/reference -hurts`), within a tick, target 99%; not run yet.
 
 ## Gaps
 

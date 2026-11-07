@@ -85,6 +85,66 @@ TEST_CASE("Item 1: dragging the edge to a width gives back the seconds of that w
     CHECK(HudGraphSecondsForWidth(800.f, 1.f / 64.f) > HudGraphSecondsForWidth(600.f, 1.f / 64.f));
 }
 
+TEST_CASE("Graph zoom: the wheel from the whole window down to 0.25 s, the panel the same size") {
+    const float interval = 1.f / 64.f;
+    // 2 s is 128 ticks, 127 steps; 0.25 s is 16 steps.
+    CHECK(HudGraphMaxZoom(128, interval) == doctest::Approx(127.f / 16.f));
+    CHECK(HudGraphMaxZoom(640, interval) == doctest::Approx(639.f / 16.f));
+    CHECK(HudGraphMaxZoom(10, interval) == 1.f);  // shorter than 0.25 s already
+    CHECK(HudClampGraphZoom(0.5f, 128, interval) == 1.f);
+    CHECK(HudClampGraphZoom(std::numeric_limits<float>::quiet_NaN(), 128, interval) == 1.f);
+    CHECK(HudClampGraphZoom(100.f, 128, interval) == doctest::Approx(127.f / 16.f));
+    // A notch in is 1.25 times, out the same back; out from 1 stays 1, in past the most stays there.
+    CHECK(HudWheelGraphZoom(1.f, 1.f, 128, interval) == doctest::Approx(1.25f));
+    CHECK(HudWheelGraphZoom(1.25f, -1.f, 128, interval) == doctest::Approx(1.f));
+    CHECK(HudWheelGraphZoom(1.f, -3.f, 128, interval) == 1.f);
+    CHECK(HudWheelGraphZoom(7.9f, 2.f, 128, interval) == doctest::Approx(127.f / 16.f));
+
+    HudPanelOptions options;
+    options.tickInterval = interval;
+    HudPanelGeometry whole = HudPanelLayoutFor(options);
+    options.zoom = 4.f;
+    HudPanelGeometry zoomed = HudPanelLayoutFor(options);
+    CHECK(whole.zoom == 1.f);
+    CHECK(whole.shownSteps == 127.f);
+    CHECK(whole.shownTicks == 128);
+    CHECK(zoomed.zoom == 4.f);
+    CHECK(zoomed.shownSteps == doctest::Approx(31.75f));
+    CHECK(zoomed.shownTicks == 34);  // the steps shown, the newest and one off the left edge
+    CHECK(zoomed.windowTicks == 128);
+    CHECK(zoomed.width == whole.width);
+    CHECK(zoomed.height == whole.height);
+    // The wheel works over the graph and its lanes and axis.
+    CHECK(zoomed.graphArea.x0 == zoomed.plotLeft);
+    CHECK(zoomed.graphArea.x1 == zoomed.right);
+    CHECK(zoomed.graphArea.y0 == zoomed.graphTop);
+    CHECK(zoomed.graphArea.y1 > zoomed.axisBaseline);
+}
+
+TEST_CASE("Graph zoom: eased over about a tenth of a second, the axis' lines closer as it zooms") {
+    CHECK(HudEaseGraphZoom(1.f, 4.f, 0.f) == 4.f);  // no time: there at once
+    float step = HudEaseGraphZoom(1.f, 4.f, 1.f / 60.f);
+    CHECK(step > 1.f);
+    CHECK(step < 4.f);
+    float shown = 1.f;
+    for (int frame = 0; frame < 9; frame++) {  // 0.15 s at 60 fps
+        shown = HudEaseGraphZoom(shown, 4.f, 1.f / 60.f);
+    }
+    CHECK(shown > 3.5f);
+    for (int frame = 0; frame < 60; frame++) {
+        shown = HudEaseGraphZoom(shown, 4.f, 1.f / 60.f);
+    }
+    CHECK(shown == 4.f);  // stops moving
+    CHECK(HudEaseGraphZoom(4.f, 1.f, 1.f) == 1.f);
+    CHECK(HudEaseGraphZoom(std::numeric_limits<float>::quiet_NaN(), 2.f, 1.f / 60.f) == 2.f);
+
+    CHECK(HudGraphGridSeconds(1.f) == 1.f);
+    CHECK(HudGraphGridSeconds(2.f) == 0.5f);
+    CHECK(HudGraphGridSeconds(4.f) == 0.25f);
+    CHECK(HudGraphGridSeconds(7.9f) == 0.1f);
+    CHECK(HudGraphGridSeconds(16.f) == 0.05f);  // a 10 s graph zooms that far
+}
+
 TEST_CASE("Item 1: the grip is on the panel's left edge, along the graph and lanes, wherever that edge is") {
     for (float seconds : {2.f, 7.f}) {
         HudPanelGeometry g = Layout(seconds);

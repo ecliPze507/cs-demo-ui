@@ -169,6 +169,8 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.Text("shot_source", s.hasShotAdded ? HudVerdictSourceName(added.isFromRecord) : "");
     line.NumberIf("shot_punch_early_ms", hasPunchTimes, "%.2f", HudPunchCleanInMs(added));
     line.NumberIf("shot_punch_gone_ms", hasPunchTimes, "%.2f", added.punchGoneTicks * kHudPunchTickMs);
+    // They hurt an enemy (the history file's, version 7): the graph's white line. Empty when unknown.
+    line.IntIf("shot_hits_enemy", s.hasShotAdded && added.hitsEnemy >= 0, added.hitsEnemy);
     return line;
 }
 

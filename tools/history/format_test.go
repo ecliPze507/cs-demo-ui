@@ -36,7 +36,7 @@ func fixtureParts() (fileHeader, []playerEntry, [][]record, []shotEntry, []killE
 		punchAfter: [3]float32{nan, nan, nan}, punchSinceAfter: nan, aimPunchPitch: nan, aimPunchYaw: nan}
 	burst := died
 	burst.flags = 0
-	withExtra := shotEntry{playerIndex: 0, tick: 101, itemDef: 9, flags: shotHasExtra | shotModeSecondary,
+	withExtra := shotEntry{playerIndex: 0, tick: 101, itemDef: 9, flags: shotHasExtra | shotModeSecondary | shotHitsEnemy,
 		inaccuracy: 0.0169429, spread: 0.0006, recoilIndexBefore: 1.25, inaccuracyMove: 0.0084862, inaccuracyAir: 0,
 		penaltyBefore: 0.0084567, penaltyAfter: 0.0162367, punchBefore: [3]float32{-3.564, 0.25, 27},
 		punchSinceBefore: 7.0714, punchAfter: [3]float32{-1.5, 0, -0.75}, punchSinceAfter: -0.4286,
@@ -128,6 +128,29 @@ func TestKillTableMustMatchThePlayers(t *testing.T) {
 		err := writeFile(&bytes.Buffer{}, header, players, rows, shots, c.kills)
 		if err == nil || !strings.Contains(err.Error(), c.error) {
 			t.Errorf("%s: %v, want %q", name, err, c.error)
+		}
+	}
+}
+
+// The shot report's rule (tools/shotreport matchHits): a hurt goes to its attacker's latest shot on its tick or up to
+// 2 ticks before, else to one the tick after; only one that damaged an enemy marks it.
+func TestMatchHurts(t *testing.T) {
+	shot := func(key uint64, tick int32) firedShot { return firedShot{key: key, entry: shotEntry{tick: tick}} }
+	shots := []firedShot{shot(1, 100), shot(2, 100), shot(1, 103), shot(1, 110), shot(1, 120), shot(2, 130)}
+	hurts := []collectedHurt{
+		{tick: 100, attacker: 1, damagesEnemy: true},  // its own tick: shot 0
+		{tick: 105, attacker: 1, damagesEnemy: true},  // 2 after 103: shot 2
+		{tick: 109, attacker: 1, damagesEnemy: true},  // a tick before 110: shot 3
+		{tick: 120, attacker: 1, damagesEnemy: false}, // a teammate, or no damage: shot 4 isn't marked
+		{tick: 125, attacker: 1, damagesEnemy: true},  // 5 after 120, none after: no shot
+		{tick: 130, attacker: 3, damagesEnemy: true},  // no shots of that player
+	}
+	if unmatched := matchHurts(shots, hurts); unmatched != 2 {
+		t.Errorf("%d hurts without a shot, want 2", unmatched)
+	}
+	for i, want := range []bool{true, false, true, true, false, false} {
+		if got := shots[i].entry.flags&shotHitsEnemy != 0; got != want {
+			t.Errorf("shot %d (tick %d): hits an enemy %v, want %v", i, shots[i].entry.tick, got, want)
 		}
 	}
 }

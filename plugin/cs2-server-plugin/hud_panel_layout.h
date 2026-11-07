@@ -61,6 +61,9 @@ struct HudPanelOptions {
     float tickInterval = kHudDefaultTickInterval;
     bool showsLanes = true;
     bool isMenuOpen = false;
+    // The graph's zoom (the mouse wheel over it): 1 shows the whole window, 4 its newest quarter across the same width.
+    // Clamped (HudClampGraphZoom).
+    float zoom = 1.f;
 };
 
 // The menu's rows, top to bottom. The first holds two choices, MenuStepKills and MenuStepBadShots; only this player's
@@ -88,7 +91,11 @@ struct HudPanelGeometry {
     float barLeft = 0.f;        // the speed bar keeps its original length at the right
     int windowTicks = 0;        // ticks across the graph, newest at the right edge
     float windowSeconds = 0.f;  // windowTicks in seconds: 2 by default
-    float tickStep = 0.f;       // between two ticks on the graph
+    float tickStep = 0.f;       // between two ticks on the graph, unzoomed: the panel's width goes by it
+    // Zoomed in, the graph shows its newest windowTicks / zoom ticks, each zoom times tickStep wide.
+    float zoom = 1.f;
+    float shownSteps = 0.f;  // tick steps across the graph at that zoom: (windowTicks - 1) / zoom
+    int shownTicks = 0;      // ticks that can be on it, a part of one at the left edge included
     float graphTop = 0.f;
     float graphBottom = 0.f;
     bool hasLanes = false;
@@ -99,6 +106,7 @@ struct HudPanelGeometry {
     float shotTop = 0.f;
     HudRect lanesToggle;
     HudRect resizeHandle;
+    HudRect graphArea;        // the graph, the lanes and the time axis: the mouse wheel zooms there
     float headerRight = 0.f;  // while the controls are shown, the top line ends here, left of the menu's ≡
     HudRect menuToggle;
     // The open menu, its rows, and the first row's two choices (kills, bad shots). Empty while it's closed.
@@ -170,6 +178,24 @@ HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options);
 int HudGraphWindowTicks(float seconds, float tickInterval);
 // Dragging the left edge: the graph seconds that make the panel this wide (1080p units), clamped.
 float HudGraphSecondsForWidth(float width, float tickInterval);
+
+// Zooming the graph (7 Nov 2026, for a video: "if we 'zoom in' we see a smaller timespan"): the mouse wheel over it
+// multiplies the zoom by kHudGraphZoomStep a notch, from 1 (the whole window) to showing kHudGraphZoomLeastSeconds.
+// The newest tick stays at the right edge. Not a setting: a new game starts unzoomed.
+constexpr float kHudGraphZoomStep = 1.25f;
+constexpr float kHudGraphZoomLeastSeconds = 0.25f;
+float HudGraphMaxZoom(int windowTicks, float tickInterval);
+// Within 1 and HudGraphMaxZoom; not a number is 1.
+float HudClampGraphZoom(float zoom, int windowTicks, float tickInterval);
+// The zoom after notches of the wheel (up, away from the player: positive, in), clamped.
+float HudWheelGraphZoom(float zoom, float notches, int windowTicks, float tickInterval);
+// The zoom drawn eases to the wheel's over about a tenth of a second (seconds: since the last frame), so on video it
+// reads as a zoom, not a cut. By its logarithm: each notch takes as long.
+float HudEaseGraphZoom(float shown, float target, float seconds);
+// The time between the time axis' lines at this zoom: a second unzoomed, then the finest of 0.5, 0.25, 0.1, 0.05 and
+// 0.025 s that keeps them kHudGraphGridLeastUnits apart.
+constexpr float kHudGraphGridLeastUnits = 110.f;
+float HudGraphGridSeconds(float zoom);
 
 // Which control is at this point (panel units from the panel's top left). Controls only, None elsewhere, even inside
 // the panel. The open menu covers what's under it.

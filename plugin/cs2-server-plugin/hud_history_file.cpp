@@ -31,6 +31,7 @@ constexpr uint32_t kMaxKills = 1u << 16;
 constexpr uint16_t kShotHasExtra = 1u << 0;
 constexpr uint16_t kShotShooterDied = 1u << 1;
 constexpr uint16_t kShotModeSecondary = 1u << 2;  // the record's mode is 1 (spec revision 3)
+constexpr uint16_t kShotHitsEnemy = 1u << 3;      // it took health from an enemy (version 7)
 // More than any demo has: a 66-minute HLTV map has about 6,000.
 constexpr uint32_t kMaxShots = 1u << 20;
 // More than any demo has (a match has 10 players, a long one with substitutes a few more).
@@ -96,12 +97,13 @@ HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes, uint32_t version) {
 // A float of the table, NaN unknown.
 static bool Known(float value) { return !std::isnan(value); }
 
-static HudFileShot DecodeShot(const uint8_t* bytes) {
+static HudFileShot DecodeShot(const uint8_t* bytes, uint32_t version) {
     HudFileShot shot;
     shot.player = (int)U32(bytes);
     shot.tick = (int)U32(bytes + 4);
     shot.itemDef = U16(bytes + 8);
     uint16_t flags = U16(bytes + 10);
+    shot.hitsEnemy = version >= 7 ? ((flags & kShotHitsEnemy) != 0 ? 1 : 0) : -1;
     shot.hasExtra = (flags & kShotHasExtra) != 0;
     shot.isShooterDying = (flags & kShotShooterDied) != 0;
     shot.record.mode = (flags & kShotModeSecondary) != 0 ? 1 : 0;
@@ -279,7 +281,7 @@ bool HudHistoryFile::Read(std::FILE* file, std::string* error) {
         }
         shots_.reserve(shotCount);
         for (uint32_t i = 0; i < shotCount; i++) {
-            HudFileShot shot = DecodeShot(table.data() + (size_t)i * entrySize);
+            HudFileShot shot = DecodeShot(table.data() + (size_t)i * entrySize, version_);
             if (shot.player < 0 || shot.player >= (int)playerCount || shot.tick < firstTick_ ||
                 shot.tick > LastTick()) {
                 return fail("shot table out of range");

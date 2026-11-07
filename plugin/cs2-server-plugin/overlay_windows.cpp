@@ -339,10 +339,23 @@ static LRESULT CALLBACK NewWindowProcedure(HWND window, UINT message, WPARAM par
                 break;
             }
 
+            case WM_MOUSEWHEEL: {
+                // Over the HUD's graph it zooms the graph. The message has the screen's position: the cursor's is
+                // taken in the window.
+                float x, y;
+                if (OverlayIsCursorVisible() && OverlayGetCursorPositionInWindow(&x, &y) &&
+                    ButtonsOverlayHandleMouseWheel(x, y, (float)GET_WHEEL_DELTA_WPARAM(parameter) / WHEEL_DELTA)) {
+                    return 0;
+                }
+                if (IsMouseOnAnyPanel()) {
+                    return 0;
+                }
+                break;
+            }
+
             case WM_MBUTTONDOWN:
             case WM_MBUTTONUP:
             case WM_MBUTTONDBLCLK:
-            case WM_MOUSEWHEEL:
                 if (IsMouseOnAnyPanel()) {
                     return 0;
                 }

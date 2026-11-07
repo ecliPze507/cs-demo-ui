@@ -16,7 +16,7 @@
 // The file's ticks are the parser's, a few ticks from the demo's own (HudAlignHistoryFile finds by how much).
 
 // What each version added, and how older ones read: docs/history.md.
-constexpr uint32_t kHudHistoryFileVersion = 6;
+constexpr uint32_t kHudHistoryFileVersion = 7;
 constexpr uint32_t kHudHistoryFileOldestVersion = 1;
 // Header flags.
 constexpr uint32_t kHudHistoryShotsFromGameEvents = 1u << 0;
@@ -73,6 +73,9 @@ struct HudFileShot {
     HudHitPunchState punchBefore;
     bool hasPunchAfter = false;
     HudHitPunchState punchAfter;
+    // The shot took health from an enemy (version 7): a player_hurt by its gun, on its tick (tools/history). 1, 0, -1
+    // unknown (an older file).
+    int hitsEnemy = -1;
 };
 
 constexpr int kHudHistoryShotEntrySize = 80;

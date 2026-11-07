@@ -80,12 +80,62 @@ float HudGraphSecondsForWidth(float width, float tickInterval) {
     return HudClampGraphSeconds(plotWidth / kUnitsPerSecond + HudTickIntervalOrDefault(tickInterval));
 }
 
+float HudGraphMaxZoom(int windowTicks, float tickInterval) {
+    float interval = HudTickIntervalOrDefault(tickInterval);
+    float least = kHudGraphZoomLeastSeconds / interval;
+    float zoom = (float)(windowTicks - 1) / least;
+    return zoom > 1.f ? zoom : 1.f;
+}
+
+float HudClampGraphZoom(float zoom, int windowTicks, float tickInterval) {
+    if (!(zoom >= 1.f)) {  // NaN too
+        return 1.f;
+    }
+    float most = HudGraphMaxZoom(windowTicks, tickInterval);
+    return zoom > most ? most : zoom;
+}
+
+float HudWheelGraphZoom(float zoom, float notches, int windowTicks, float tickInterval) {
+    float from = HudClampGraphZoom(zoom, windowTicks, tickInterval);
+    return HudClampGraphZoom(from * std::pow(kHudGraphZoomStep, notches), windowTicks, tickInterval);
+}
+
+// The ease's time constant: 90% of the way in 0.14 s.
+constexpr float kZoomEaseSeconds = 0.06f;
+
+float HudEaseGraphZoom(float shown, float target, float seconds) {
+    if (!(shown >= 1.f) || !(target >= 1.f) || !(seconds > 0.f)) {
+        return target >= 1.f ? target : 1.f;
+    }
+    float from = std::log(shown);
+    float to = std::log(target);
+    float eased = to + (from - to) * std::exp(-seconds / kZoomEaseSeconds);
+    // Within a thousandth: there, so it stops moving.
+    return std::fabs(eased - to) < 0.001f ? target : std::exp(eased);
+}
+
+float HudGraphGridSeconds(float zoom) {
+    constexpr float kSteps[] = {0.025f, 0.05f, 0.1f, 0.25f, 0.5f};
+    float unitsPerSecond = kUnitsPerSecond * (zoom > 1.f ? zoom : 1.f);
+    for (float step : kSteps) {
+        if (step * unitsPerSecond >= kHudGraphGridLeastUnits) {
+            return step;
+        }
+    }
+    return 1.f;
+}
+
 HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options) {
     HudPanelGeometry g;
     float interval = HudTickIntervalOrDefault(options.tickInterval);
     g.windowTicks = HudGraphWindowTicks(options.graphSeconds, interval);
     g.windowSeconds = g.windowTicks * interval;
     g.tickStep = interval * kUnitsPerSecond;
+    g.zoom = HudClampGraphZoom(options.zoom, g.windowTicks, interval);
+    g.shownSteps = (float)(g.windowTicks - 1) / g.zoom;
+    // The oldest whole step, the part of one before it, and the newest tick's slide in slow motion.
+    int shown = (int)std::ceil(g.shownSteps - 0.001f) + 2;
+    g.shownTicks = shown < g.windowTicks ? shown : g.windowTicks;
     float plotWidth = (g.windowTicks - 1) * g.tickStep;
     // Never narrower than the original panel: at other tick rates the 2 seconds come out a hair different.
     g.width = kLeftGutter + plotWidth + kRightMargin;
@@ -124,6 +174,7 @@ HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options) {
     g.lanesToggle = {g.plotLeft - 40.f, g.graphBottom - 13.f, g.plotLeft - 4.f, g.graphBottom + 1.f};
     // The panel's left edge, along the graph and the lanes.
     g.resizeHandle = {0.f, g.graphTop, 14.f, g.plotBottom};
+    g.graphArea = {g.plotLeft, g.graphTop, g.right, g.axisBaseline + 3.f};
     return g;
 }
 

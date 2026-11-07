@@ -26,6 +26,8 @@ struct HudPanelStyle {
     HudControl activeControl = HudControl::None;  // pressed, or being dragged
     int activeMarkerTick = -1;                    // the shot pressed, when activeControl is ShotMarker
     bool isMenuOpen = false;                      // the menu (≡), drawn only while isMouseUsable
+    // The graph's zoom the mouse wheel set (HudWheelGraphZoom); the panel eases to it (HudEaseGraphZoom).
+    float graphZoom = 1.f;
 };
 
 struct HudPanelLayout {

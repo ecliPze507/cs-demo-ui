@@ -107,6 +107,7 @@ struct HudShotMarker {
     int tick;
     float speed;
     HudShotVerdict verdict;
+    int hitsEnemy = -1;  // it hurt an enemy: 1, 0, -1 unknown (HudShotGame::hitsEnemy)
 };
 
 // A shot, or a tick's shots, as judged: the verdict (RECOVERING included), whether the game's record decided it (Rule
@@ -128,6 +129,7 @@ struct HudJudgedShot {
     float punchShotTicks = 0.f;
     float punchCleanTicks = 0.f;
     float punchGoneTicks = 0.f;
+    int hitsEnemy = -1;  // it hurt an enemy: 1, 0, -1 unknown (HudShotGame::hitsEnemy)
 };
 
 // Rules V, F and P for the shots of one tick by one gun (hud_game_shot.h): Rule V's verdict (HudRecordVerdict), the
