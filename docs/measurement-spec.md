@@ -2,7 +2,7 @@
 
 What each panel value means, its source, what checks it, and its tolerance. How the checks run, and results: [validation.md](validation.md).
 
-**Status** (first version from `64e49fb`, 4 Nov 2026; kept current): 17 values. 14 checked against an independent source, 1 for consistency only, 2 unchecked; of those 14, one (17) only offline so far. Limit, state word, shot verdict, shot timing and first shots share one assumption with the HUD, the 0.34, which the game's own per-shot log confirms (G2). Closed: G1, G3, G4, G5, G10, G12, G13, G14, G15 (accepting what's left at fast playback); G2 mostly.
+**Status** (first version from `64e49fb`, 4 Nov 2026; kept current): 17 values. 14 checked against an independent source, 1 for consistency only, 2 unchecked. Limit, state word, shot verdict, shot timing and first shots share one assumption with the HUD, the 0.34, which the game's own per-shot log confirms (G2). Closed: G1, G3, G4, G5, G10, G12, G13, G14, G15 (accepting what's left at fast playback); G2 mostly.
 
 ## Rules
 
@@ -34,7 +34,7 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 | 14 | First shots ("3/4 round · 21/30 demo", "partial", the 12 squares) | Reference shots, verdicts, stance and round starts, over the stretches watched | Independent; 0.34 and the recovery times shared (G2, G6) |
 | 15 | Slow-motion glide (speed between two ticks) | Reference speeds of the two ticks, per frame | Independent |
 | 16 | Hit marks (impact burst, pink drop and line on the graph), TAGGED "slowed to N%" | Reference `m_flVelocityModifier` and the server's `player_hurt` events | Independent; the HUD doesn't read the events |
-| 17 | A shot that did damage (white line on the graph) | The shot report's hits; the reference's `player_hurt` events with teams ("connected") | Independent code, same game events; in game not yet |
+| 17 | A shot that did damage (white line on the graph) | The shot report's hits; the reference's `player_hurt` events with teams ("connected") | Independent code, same game events |
 
 ## Each value
 
@@ -160,7 +160,7 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 
 - **Means:** the shot's bullet took health from an enemy, whatever its verdict. The graph draws a white line from its top through the lanes at the shot, in place of the faint guide under the mark.
 - **Source:** the history file's shot table (version 7, flag bit 3): [tools/history](../tools/history) pairs each `player_hurt` by a gun with the attacker's latest shot on its tick or up to 2 ticks before, else the tick after, the shot report's rule; one that took health from a player of the other team marks the shot. The HUD doesn't read the events in the game: without the file, or before it lines up, there's no line.
-- **Checked:** offline, the file's flag against the shot report's hit on 43,419 of 43,419 in-match shots of 15 demos (validation.md, finding 54). In game: "connected", the log's `shot_hits_enemy` against the reference's `player_hurt` events with teams (`tools/reference -hurts`), within a tick, target 99%; not run yet.
+- **Checked:** offline, the file's flag against the shot report's hit on 43,419 of 43,419 in-match shots of 15 demos (validation.md, finding 54). In game: "connected", the log's `shot_hits_enemy` against the reference's `player_hurt` events with teams (`tools/reference -hurts`), within a tick, target 99%: 26 of 26 shots on FURIA vs NaVi Nuke and 5 of 5 on MM_2 at 1x.
 
 ## Gaps
 

@@ -4,6 +4,7 @@
 #   click               left click
 #   down / up           left button down / up (for drags)
 #   drag X Y N          move to X Y in N steps (button held after "down")
+#   wheel N             N notches of the mouse wheel where the cursor is: up (away from the player) positive
 #   sleep S
 #   fromnow             later waitlogs only see csdm.log lines written after this point
 #   waitlog REGEX [S]   wait for a csdm.log line matching REGEX (default timeout 60 s); each line matches once
@@ -39,9 +40,9 @@ class INPUT(ctypes.Structure):
     _fields_ = [("type", wintypes.DWORD), ("u", _U)]
 
 
-def mouse(flags):
+def mouse(flags, data=0):
     inp = INPUT(type=0)
-    inp.u.mi = MOUSEINPUT(0, 0, 0, flags, 0, 0)
+    inp.u.mi = MOUSEINPUT(0, 0, data & 0xFFFFFFFF, flags, 0, 0)
     if user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT)) != 1:
         raise OSError(ctypes.get_last_error())
 
@@ -206,6 +207,11 @@ def main():
             time.sleep(0.04)
             mouse(0x4)
             say(f"click {arg}".strip())
+        elif op == "wheel":
+            for _ in range(abs(int(arg))):
+                mouse(0x800, 120 if int(arg) > 0 else -120)  # MOUSEEVENTF_WHEEL, WHEEL_DELTA
+                time.sleep(0.1)
+            say(f"wheel {arg}")
         elif op == "down":
             mouse(0x2)
             say(f"down {arg}".strip())
