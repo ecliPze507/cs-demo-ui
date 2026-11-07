@@ -1779,3 +1779,89 @@ TEST_CASE("Live shot facts: Extra's attack time for the punch when there's no fi
     CHECK(std::string(HudFactsSourceName(HudFactsSource::Extra)) == "extra");
     CHECK(std::string(HudFactsSourceName(HudFactsSource::Live)) == "live");
 }
+
+TEST_CASE("Live shot facts: CS2 1.41.9.6 holds the punch base ticks in whole ticks (finding 52)") {
+    // FACEIT de_anubis 126148: ROISSA's Deagle shot a tick after a chest hit's -1.84 degrees, as read in game: hit base
+    // 135908, the shot's own recoil base 135909 + 0.5 (the demo file: 271816 and 271818). The bullet left 2.705 degrees
+    // off the eye (FireBullets pitch -4.11278, eye -1.40764); read as half ticks it came out 3.18.
+    const float chest[3] = {-1.841521f, 0.f, 0.f};
+    const int shotTick = 135909;
+    HudGameTicks ticks = PunchTicks(shotTick, 1, 0, 0.0042f, chest, 135908, 135909, 0.5f);
+    CHECK(HudPunchBaseUnit(ticks.At(shotTick)) == 1);
+    HudFireBullets record;
+    record.player = 894;
+    record.tick = 135908;
+    record.itemDef = 1;
+    record.values = Record(0.0042f, 0.002f, 0.f);
+    HudLiveShot shot;
+    shot.ticks = &ticks;
+    shot.shotTick = shotTick;
+    shot.weapon = FindHudWeapon(1);
+    shot.record = &record;
+    HudLiveJudgement faceit = HudJudgeLiveShot(shot, kTick);
+    CHECK(faceit.source == HudFactsSource::Live);
+    CHECK(faceit.game.punchDegrees == doctest::Approx(2.7048).epsilon(1e-4));
+    CHECK(faceit.game.isPunched);
+    REQUIRE(faceit.game.hasPunchTimes);
+    CHECK((faceit.game.punchCleanTicks - faceit.game.punchShotTicks) * kHudPunchTickMs ==
+          doctest::Approx(48.21).epsilon(1e-3));
+    CHECK(faceit.game.punchGoneTicks * kHudPunchTickMs == doctest::Approx(73.31).epsilon(1e-3));
+
+    // MM_2 86268: a USP-S shot 0.143 ticks after a -2.48 degree hit, as read in game: hit base 87915, recoil base
+    // 87915 + 0.643. Extra's attack time 87915 + 0.143 and its own aim punch, -4.793, agree; read as half ticks the
+    // punch was 0.
+    const float hit[3] = {-2.479817f, 0.f, 0.f};
+    HudGameTicks mm = PunchTicks(87915, 61, 1, 0.005699f, hit, 87915, 87915, 0.643115f);
+    HudFireBullets mmRecord;
+    mmRecord.player = 468;
+    mmRecord.tick = 87914;
+    mmRecord.itemDef = 61;
+    mmRecord.mode = 1;
+    mmRecord.values = WithExtra(Record(0.005699f, 0.0015f, 0.2143983f), 0.f, 0.f);
+    mmRecord.values.mode = 1;
+    mmRecord.attackTick = 87915;
+    mmRecord.attackFrac = 0.14311485f;
+    shot.ticks = &mm;
+    shot.shotTick = 87915;
+    shot.weapon = &kUsp;
+    shot.record = &mmRecord;
+    HudLiveJudgement extra = HudJudgeLiveShot(shot, kTick);
+    CHECK(extra.source == HudFactsSource::Extra);
+    CHECK(extra.game.punchDegrees == doctest::Approx(4.7931).epsilon(1e-4));
+    CHECK(extra.game.isPunched);
+    // Without Extra, the shot's own recoil base gives the same attack time.
+    mmRecord.values.hasExtra = false;
+    HudLiveJudgement live = HudJudgeLiveShot(shot, kTick);
+    CHECK(live.source == HudFactsSource::Live);
+    CHECK(live.game.punchDegrees == doctest::Approx(4.7931).epsilon(1e-4));
+
+    // A recoil base in neither unit (three ticks off the shot's tick): the punch is unknown, with Extra too.
+    HudGameTicks off = PunchTicks(87915, 61, 1, 0.005699f, hit, 87915, 87918, 0.643115f);
+    CHECK(HudPunchBaseUnit(off.At(87915)) == 0);
+    shot.ticks = &off;
+    CHECK_FALSE(HudJudgeLiveShot(shot, kTick).game.hasPunch);
+    mmRecord.values.hasExtra = true;
+    CHECK_FALSE(HudJudgeLiveShot(shot, kTick).game.hasPunch);
+    // A record-only shot on the tick its shooter died: no shot tick read to tell the unit by.
+    shot.ticks = &mm;
+    shot.isRecordOnly = true;
+    shot.isShooterDying = true;
+    CHECK_FALSE(HudJudgeLiveShot(shot, kTick).game.hasPunch);
+    // Half ticks, as CS2 held them up to 1.41.9.5 and the demo files do: the same punch.
+    HudGameTicks half = PunchTicks(87915, 61, 1, 0.005699f, hit, 2 * 87915, 2 * 87915 + 1, 0.143115f);
+    CHECK(HudPunchBaseUnit(half.At(87915)) == kHudPunchStepsPerTick);
+    // Up to tick 6 a base can fit either unit (8 on tick 6: 2 ticks on, or 4 half ticks back): unknown.
+    HudGameTick early;
+    early.hasPunch = true;
+    early.tick = 6;
+    early.recoilBaseTick = 8;
+    CHECK(HudPunchBaseUnit(&early) == 0);
+    early.tick = 7;
+    early.recoilBaseTick = 14;
+    CHECK(HudPunchBaseUnit(&early) == kHudPunchStepsPerTick);
+    shot.ticks = &half;
+    shot.isRecordOnly = false;
+    shot.isShooterDying = false;
+    mmRecord.values.hasExtra = false;
+    CHECK(HudJudgeLiveShot(shot, kTick).game.punchDegrees == doctest::Approx(4.7931).epsilon(1e-4));
+}
