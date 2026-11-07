@@ -250,26 +250,45 @@ void HudGameTicks::Clear() {
     }
 }
 
+int HudPunchBaseUnit(const HudGameTick* shot) {
+    // Up to 3 x the slack, a tick's two windows overlap.
+    if (shot == nullptr || !shot->hasPunch || shot->recoilBaseTick <= 0 || shot->tick <= 3 * kHudPunchBaseSlackTicks) {
+        return 0;
+    }
+    const int units[] = {1, kHudPunchStepsPerTick};
+    for (int unit : units) {
+        long long off = (long long)shot->recoilBaseTick - (long long)unit * shot->tick;
+        if (off >= -(long long)unit * kHudPunchBaseSlackTicks && off <= (long long)unit * kHudPunchBaseSlackTicks) {
+            return unit;
+        }
+    }
+    return 0;
+}
+
 // The hit punch states of a shot: before's, and after's when it differs, against the attack time from after's own
 // recoil base (kHudPunchBaseLeadTicks). False when the attack time isn't known.
 static bool HudPunchStatesFrom(const HudGameTick* before, const HudGameTick& after, HudShotFacts* facts) {
     facts->punchStates = 0;
-    if (!after.hasPunch || after.recoilBaseTick <= 0) {
+    int unit = HudPunchBaseUnit(&after);
+    if (unit == 0) {
         return false;
     }
-    double attack =
-        after.recoilBaseTick / (double)kHudPunchStepsPerTick + after.recoilBaseInterp - kHudPunchBaseLeadTicks;
-    return HudPunchStatesAt(before, &after, attack, facts);
+    double attack = after.recoilBaseTick / (double)unit + after.recoilBaseInterp - kHudPunchBaseLeadTicks;
+    return HudPunchStatesAt(before, &after, attack, unit, facts);
 }
 
-bool HudPunchStatesAt(const HudGameTick* before, const HudGameTick* after, double attack, HudShotFacts* facts) {
+bool HudPunchStatesAt(const HudGameTick* before, const HudGameTick* after, double attack, int baseUnit,
+                      HudShotFacts* facts) {
     facts->punchStates = 0;
+    if (baseUnit <= 0) {
+        return false;
+    }
     auto add = [&](const HudGameTick& state) {
         HudHitPunchState& punch = facts->punch[facts->punchStates++];
         for (int i = 0; i < 3; i++) {
             punch.angle[i] = state.punchAngle[i];
         }
-        punch.ticksSinceBase = (float)(attack - state.punchBaseTick / (double)kHudPunchStepsPerTick);
+        punch.ticksSinceBase = (float)(attack - state.punchBaseTick / (double)baseUnit);
     };
     bool hasBefore = before != nullptr && before->hasPunch;
     if (hasBefore) {

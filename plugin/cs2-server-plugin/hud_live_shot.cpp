@@ -69,10 +69,12 @@ HudLiveJudgement HudJudgeLiveShot(const HudLiveShot& shot, float tickInterval) {
             facts.record = shot.record->values;
         }
     }
-    // (b) Extra's attack time for the punch.
+    // (b) Extra's attack time for the punch. The base ticks' unit comes from the shot tick's own recoil base: without
+    // it (the shooter died on the shot's tick) the punch is unknown.
     if (shot.record != nullptr && shot.record->values.hasExtra && shot.record->attackTick > 0) {
         double attack = shot.record->attackTick + (double)shot.record->attackFrac;
-        HudPunchStatesAt(ticks.At(shotTick - 1), shot.isShooterDying ? nullptr : ticks.At(shotTick), attack, &facts);
+        const HudGameTick* after = shot.isShooterDying ? nullptr : ticks.At(shotTick);
+        HudPunchStatesAt(ticks.At(shotTick - 1), after, attack, HudPunchBaseUnit(after), &facts);
         *source = HudFactsSource::Extra;
     }
     judgement.isOnGround = facts.isOnGround;

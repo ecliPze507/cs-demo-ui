@@ -55,7 +55,8 @@ constexpr double kHudPunchDecayLinear = 18.0;
 constexpr double kHudPunchVelocityDecay = 4.5;
 // A part whose length (pitch, yaw and roll) is under this many degrees reads 0.
 constexpr double kHudPunchCutoffDegrees = 0.03125;
-// Steps a tick (the punch's base ticks count half ticks), and after this many every punch the game deals is gone.
+// Steps a tick (the demo files' punch base ticks count half ticks too), and after this many every punch the game
+// deals is gone.
 constexpr int kHudPunchStepsPerTick = 2;
 constexpr int kHudPunchMaxSteps = 3000;
 // The bullet moves by this many times the networked punch (FireBullets angles = eye + 2 x punch, 1,828 of 1,832).
@@ -211,8 +212,9 @@ struct HudGameTick {
     float recoilIndex = 0.f;
     bool hasSpeed = false;  // the networked horizontal speed, for the speed rule
     float speed = 0.f;
-    // The aim punch fields (m_pAimPunchServices): the hit punch's base angle and base tick (half ticks), and the own
-    // recoil's base tick and its interpolation amount, which a shot writes half a tick after its attack.
+    // The aim punch fields (m_pAimPunchServices): the hit punch's base angle and base tick, and the own recoil's base
+    // tick and its interpolation amount, which a shot writes half a tick after its attack. The base ticks are in the
+    // game's unit (HudPunchBaseUnit).
     bool hasPunch = false;
     float punchAngle[3] = {};
     int32_t punchBaseTick = 0;
@@ -238,6 +240,14 @@ class HudGameTicks {
 // The facts of a shot on shotTick (simulation numbering) by this gun from the ticks kept: k, ground, stance, the
 // penalties and the punch. The record's part is the caller's.
 void HudFactsFromTicks(const HudGameTicks& ticks, int shotTick, const HudWeaponSpeed* weapon, HudShotFacts* facts);
+// The unit of the punch base ticks the game holds: half ticks up to CS2 1.41.9.5, as in the demo files, whole ticks
+// in 1.41.9.6 (finding 52). A shot writes its own recoil's base on its tick, so that base against the shot's tick
+// tells: kHudPunchStepsPerTick (half ticks), 1 (ticks), or 0 when it matches neither or there is no shot tick.
+int HudPunchBaseUnit(const HudGameTick* shot);
+// How far the shot's own recoil base may read from its tick, in ticks: with TrueView up to 1.5 (finding 42).
+constexpr int kHudPunchBaseSlackTicks = 2;
 // The hit punch states of a shot against a given attack time (ticks), e.g. Extra's attack_tick_count +
-// attack_tick_frac; either tick may be missing (nullptr). False without any state.
-bool HudPunchStatesAt(const HudGameTick* before, const HudGameTick* after, double attack, HudShotFacts* facts);
+// attack_tick_frac, with the base ticks in baseUnit (HudPunchBaseUnit); either tick may be missing (nullptr). False
+// without any state, or without a unit.
+bool HudPunchStatesAt(const HudGameTick* before, const HudGameTick* after, double attack, int baseUnit,
+                      HudShotFacts* facts);
