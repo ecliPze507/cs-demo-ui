@@ -79,6 +79,9 @@ void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, bo
 // The shot row's line where a shot has no timing (HudFormatShotTiming): why, for one the game never read ("tick
 // skipped, play slower") or that is neither accurate nor not (the live line's words); else a dash.
 const char* HudShotNote(const HudShotSummary& shot);
+// While a hit slows the player (hud_hits.h), the line under TAGGED: "slowed to 33%", the velocity modifier on the tick
+// shown in whole percent, rounded to the nearest. False and empty once it reads 100%.
+bool HudFormatSlowed(float modifier, char* out, size_t size);
 
 // "AK-47" for "weapon_ak47". Unknown classes get the class name without the "weapon_" prefix.
 const char* HudWeaponDisplayName(const char* className);

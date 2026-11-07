@@ -18,7 +18,8 @@ static const char* const kTicksHeader =
     "demo_predict,keys_tick,keys_tick_own,network_tick,on_ground,shots,shot_verdict,burst_tick,burst_verdict,timing_"
     "ticks,timing_text,"
     "live_state,distance_text,round,round_accurate,round_total,demo_accurate,demo_total,partial_round,warmup,"
-    "shot_threshold,shot_ticks,is_hit,burst_by_hit,modifier_tick,shot_cause,shot_cause_ms,shot_punch_deg,"
+    "shot_threshold,shot_ticks,is_hit,burst_by_hit,modifier_tick,shown_modifier,shot_cause,shot_cause_ms,"
+    "shot_punch_deg,"
     "shot_punched,shot_source,shot_punch_early_ms,shot_punch_gone_ms";
 static const char* const kGraphHeader =
     "dump,reason,frame_tick,steamid,kind,tick,speed,fraction,has_zone,has_buttons,on_ground,buttons,accuracy,"

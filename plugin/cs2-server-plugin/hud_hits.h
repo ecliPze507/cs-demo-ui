@@ -43,6 +43,14 @@ class HudHitDetector {
     // without a hit.
     bool Update(int tick, int pawnIndex, bool isAlive, bool hasModifier, float modifier, int stateTick = -1,
                 float tickInterval = kHudDefaultTickInterval);
+    // The modifier on the tick shown, for the panel's "slowed to N%", up to 1. With TrueView the readings' states run
+    // up to 6 ticks ahead of the tick shown (finding 53). From the newest reading on or under the line at or before
+    // the tick shown, carried on at the rate: without a hit after it the modifier only rises, by at most the rate (a
+    // hit can also hold it still for a few ticks), and never past a later reading. With a hit after it, or none
+    // before, the line taken back: a hit comes in with the network update of its own tick. shownStateTick: the tick
+    // shown in state ticks (the keys' tick), -1 unknown; tick: in demo ticks, for readings without state ticks. 1 with
+    // no reading or the tick shown unknown.
+    float ModifierAt(int tick, int shownStateTick, float tickInterval = kHudDefaultTickInterval) const;
     void Reset() { *this = HudHitDetector(); }
 
    private:
@@ -58,9 +66,18 @@ class HudHitDetector {
     const Reading* Before(int stateTick) const;
     void Keep(int stateTick, float modifier);
     void ForgetAfter(int stateTick);
+    // A reading on or under the line, for ModifierAt; a hit's drops the ones of later states.
+    void Accept(int stateTick, float modifier, bool isHit);
 
     Reading readings_[kHudHitReadings] = {};
     int readingCount_ = 0;
+    struct Accepted {
+        int tick;  // of its state
+        float modifier;
+        bool isHit;
+    };
+    Accepted accepted_[kHudHitReadings] = {};
+    int acceptedCount_ = 0;
 
     int pawnIndex_ = 0;
     int tick_ = -1;           // the demo tick of the last frame

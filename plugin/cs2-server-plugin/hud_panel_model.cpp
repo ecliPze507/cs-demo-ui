@@ -1,5 +1,6 @@
 #include "hud_panel_model.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -131,6 +132,22 @@ const char* HudShotNote(const HudShotSummary& shot) {
     return isUndecided ? StateNote(HudLiveStateOf(shot.verdict), shot.isLimitUnknown) : "\xE2\x80\x94";
 }
 
+bool HudFormatSlowed(float modifier, char* out, size_t size) {
+    if (size == 0) {
+        return false;
+    }
+    out[0] = '\0';
+    if (!(modifier >= 0.f)) {
+        return false;  // not a number: unknown
+    }
+    int percent = (int)std::floor((double)modifier * 100.0 + 0.5);
+    if (percent >= 100) {
+        return false;
+    }
+    snprintf(out, size, "slowed to %d%%", percent);
+    return true;
+}
+
 struct DisplayName {
     const char* className;
     const char* name;
@@ -216,6 +233,7 @@ void HudShowReading(const HudPanelReading& reading, int* shownTick, HudPanelFram
     frame->hasInputData = reading.hasButtons;
     frame->buttons = reading.buttons;
     frame->isOnGround = reading.isOnGround;
+    frame->velocityModifier = reading.velocityModifier;
     frame->history.Push(reading.tick, reading.speed, HudBarFraction(reading.speed, reading.maxSpeed),
                         reading.showsThreshold, reading.buttons, reading.hasButtons, reading.isOnGround,
                         HudSpeedAccuracyFor(reading.speed, reading.threshold), reading.isHit);

@@ -868,6 +868,9 @@ static void PublishPanel(int tick) {
     reading.hasButtons = snapshot.hasButtons;
     reading.isOnGround = judgedGround;
     reading.isHit = snapshot.isHit;
+    // And while a hit slows the player, the panel says by how much on the tick shown.
+    snapshot.shownModifier = hitDetector.ModifierAt(tick, snapshot.keysTick, tickInterval);
+    reading.velocityModifier = snapshot.shownModifier;
     HudShowReading(reading, &panelTick, &panelFrame);
     // This tick's shots are judged by the limit of the tick drawn before (HudShotLimit), when it's recent enough.
     HudShotLimit tickLimit = {showsThreshold, snapshot.threshold, panelFrame.isLimitUnknown};

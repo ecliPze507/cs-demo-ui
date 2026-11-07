@@ -153,6 +153,8 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.Int("is_hit", s.isHit);
     line.Int("burst_by_hit", s.isBurstStopFromHit);
     line.Int("modifier_tick", s.velocityModifierTick);
+    // The modifier on the tick shown: the panel's "TAGGED, slowed to N%" while under 1.
+    line.Number("shown_modifier", "%.4f", s.shownModifier);
 
     // The shot row's shots on this tick by the game's own record (hud_game_shot.h): a recovering shot's cause and how
     // long before it (ms), the hit punch's offset in degrees and whether it left the spread cone, what decided the

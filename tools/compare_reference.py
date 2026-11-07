@@ -31,6 +31,8 @@ tick and checked against the pass criteria:
                  tick (--hurts, tools/reference -hurts): the server's own record of damage, which the HUD never reads
   hit stop       an accurate burst's stop is called a hit's ("tagged") exactly when the reference's accurate stretch
                  before the shot starts on a drop of its modifier, on 100% of bursts whose shot timing agrees
+  slowed         TAGGED's modifier (shown_modifier, shown as "slowed to N%") is the reference's on the tick within
+                 SLOWED_TOLERANCE, on >= 99% of ticks either is under SLOWED_BELOW, within a tick (finding 53)
   panel text     the word and the line under it follow from the speed, limit and ground state shown, on 100% of ticks
   glide          in slow motion, every frame's speed lies between the reference's speeds of the tick before and the
                  tick shown, and the word agrees with it (hud-frames.csv, found next to each log as <log>.frames.csv)
@@ -142,6 +144,7 @@ CHECKS = {
     "hits found": 1.0,
     "hit cause": 1.0,
     "hit stop": 1.0,
+    "slowed": 0.99,
     "panel text": 1.0,
     "glide": 1.0,
     "filled keys": 0.99,
@@ -186,6 +189,8 @@ WATCH_GAP_TICKS = 32  # the first-shot tally's watched stretches: frames at most
 LIFE_GAP_TICKS = 32  # a player's rows further apart than this are different lives (kHudMaxTickJump)
 ROUND_TOLERANCE = 2  # ticks between the HUD's round counter changing and the reference's round start
 HIT_MIN_DROP = 0.001  # the modifier falling less than this isn't a hit (kHudHitMinDrop)
+SLOWED_BELOW = 0.995  # TAGGED shows while the modifier reads under 100% (HudFormatSlowed)
+SLOWED_TOLERANCE = 0.0002  # the log's 4 decimals and the float
 HIT_CAUSE_TICKS = 3  # a hit's player_hurt is at most this many ticks before the drop (measure_hits.py, finding 37)
 
 
@@ -890,6 +895,14 @@ def reference_shot_verdict(reference, steamid, tick, limits, limit=None):
     if ref is None or ref.airborne is None or limit is None:
         return None
     return reference_verdict(ref, limit)
+
+
+def slowed_text(modifier):
+    """The line under TAGGED for a velocity modifier, as the HUD writes it (HudFormatSlowed): "" at 100% or unknown."""
+    if modifier is None or not modifier >= 0:
+        return ""
+    percent = math.floor(modifier * 100.0 + 0.5)
+    return f"slowed to {percent}%" if percent < 100 else ""
 
 
 def reference_hit(reference, steamid, tick):
@@ -2021,6 +2034,7 @@ def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None,
     eligible_ticks = defaultdict(set)
     eligible = 0
     has_hits = bool(rows) and "is_hit" in rows[0]
+    has_slowed = bool(rows) and "shown_modifier" in rows[0]
     game_hits = set()      # (steamid, server tick) the HUD marked
     reference_drops = []   # (steamid, server tick) of the reference's drops on ticks the log checks
 
@@ -2089,6 +2103,18 @@ def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None,
                                                       f"0-{HIT_CAUSE_TICKS} ticks before")
             if reference_hit(reference, steamid, tick):
                 reference_drops.append((steamid, tick))
+
+        shown = number(r["shown_modifier"]) if has_slowed else None
+        if shown is not None and ref.modifier is not None and min(shown, ref.modifier) < SLOWED_BELOW:
+            def same(x):
+                return x is not None and x.modifier is not None and abs(x.modifier - shown) <= SLOWED_TOLERANCE
+
+            ok = any(same(reference.get(steamid, tick + d)) for d in range(-JITTER, JITTER + 1))
+            tallies["slowed"].add(ok, same(ref))
+            if not ok:
+                note(mismatches, "slowed", f"tick {r['tick']} (server {tick}): HUD {shown:.4f} "
+                                           f"'{slowed_text(shown) or 'not slowed'}', reference {ref.modifier:.4f} "
+                                           f"'{slowed_text(ref.modifier) or 'not slowed'}'")
 
         near = window(reference, steamid, tick, JITTER)
         game_speed = float(r["speed"])

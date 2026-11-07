@@ -23,8 +23,9 @@ struct HudPanelFrame {
     bool showsThreshold = false;
     float maxSpeed = 0.f;
     float threshold = 0.f;
-    bool isScoped = false;  // the pawn is scoped in (m_bIsScoped)
-    int isOnGround = 1;     // 1, 0, or -1 unknown (measurement spec G5)
+    bool isScoped = false;         // the pawn is scoped in (m_bIsScoped)
+    int isOnGround = 1;            // 1, 0, or -1 unknown (measurement spec G5)
+    float velocityModifier = 1.f;  // a hit's slowdown on the tick shown, 1 none or unknown
     char weaponName[40] = {};
     bool hasInputData = false;  // the decoder has a baseline for this player's buttons
     uint64_t buttons = 0;
@@ -78,6 +79,7 @@ struct HudPanelReading {
     bool hasButtons = false;
     int isOnGround = -1;  // as judged: -1 also when the limit is unknown
     bool isHit = false;
+    float velocityModifier = 1.f;  // m_flVelocityModifier: a hit's slowdown, 1 none or unknown (hud_hits.h)
 };
 
 // The readout and the graph's newest tick for this reading. shownTick: the tick shown last, -1 none; the speed blend

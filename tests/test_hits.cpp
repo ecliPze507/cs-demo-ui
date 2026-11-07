@@ -1,5 +1,7 @@
 #include <doctest/doctest.h>
 
+#include <cmath>
+#include <cstddef>
 #include <string>
 
 #include "hud_history_file.h"
@@ -44,6 +46,112 @@ TEST_CASE("Hits: TrueView's states ahead and back are one hit, on the hit's tick
         }
     }
     CHECK(hits == "195503 ");
+}
+
+namespace {
+
+// A tick as the HUD logged it in game: demo tick, the reading's state tick, the tick shown in state ticks (keys_tick),
+// the reading, and the reference's modifier on the tick shown (server tick = demo tick - 1).
+struct Logged {
+    int tick, state, shown;
+    float reading, game;
+};
+
+// Feeds the rows to a detector: the panel's modifier on each tick shown is the reference's. The ticks marked as hits.
+template <size_t N>
+std::string CheckShown(const Logged (&rows)[N]) {
+    HudHitDetector detector;
+    std::string marks;
+    for (const Logged& row : rows) {
+        if (detector.Update(row.tick, 7, true, true, row.reading, row.state)) {
+            marks += std::to_string(row.tick) + " ";
+        }
+        CAPTURE(row.tick);
+        CHECK(std::fabs(detector.ModifierAt(row.tick, row.shown) - row.game) < 1e-4f);
+    }
+    return marks;
+}
+
+}  // namespace
+
+// The panel's "slowed to N%" (finding 53): the modifier on the tick shown, whatever state TrueView hands over.
+TEST_CASE("Hits: the modifier on the tick shown, with readings ahead and back") {
+    auto at = [](int state) { return state < 195502 ? 1.f : 0.272096f + 0.00625f * (float)(state - 195502); };
+    // The FURIA vs NaVi readings above: the tick shown is the demo tick less 1 in state ticks.
+    const int states[][2] = {{195500, 195500}, {195501, 195501}, {195502, 195501}, {195503, 195505}, {195504, 195503},
+                             {195505, 195507}, {195506, 195505}, {195507, 195506}, {195508, 195509}, {195509, 195508},
+                             {195510, 195511}, {195511, 195510}, {195512, 195511}, {195513, 195512}, {195514, 195516}};
+    HudHitDetector detector;
+    for (const auto& s : states) {
+        detector.Update(s[0], 7, true, true, at(s[1]), s[1]);
+        CAPTURE(s[0]);
+        CHECK(detector.ModifierAt(s[0], s[0] - 1) == doctest::Approx(at(s[0] - 1)).epsilon(1e-5));
+    }
+
+    // The tester's FACEIT demo (anubis, slot 8, m4/punch-check/proof/faceit-fix): states up to 6 ticks ahead, some
+    // back on the tick shown, and one (126152) whose value is a state ahead's.
+    const Logged faceit[] = {
+        {126145, 135911, 135905, 1.0000f, 1.000000f}, {126146, 135912, 135906, 1.0000f, 1.000000f},
+        {126147, 135913, 135907, 1.0000f, 1.000000f}, {126148, 135914, 135908, 1.0000f, 1.000000f},
+        {126149, 135909, 135909, 0.2510f, 0.250956f}, {126150, 135916, 135910, 0.2947f, 0.257206f},
+        {126151, 135917, 135911, 0.3010f, 0.263456f}, {126152, 135912, 135912, 0.3072f, 0.269706f},
+        {126153, 135913, 135913, 0.2760f, 0.275956f}, {126154, 135920, 135914, 0.2885f, 0.250956f},
+        {126155, 135921, 135915, 0.2947f, 0.257206f}, {126156, 135922, 135916, 0.3010f, 0.263456f},
+        {126157, 135923, 135917, 0.3072f, 0.269706f}, {126158, 135924, 135918, 0.3135f, 0.275956f},
+        {126159, 135925, 135919, 0.3197f, 0.282206f}, {126160, 135920, 135920, 0.2885f, 0.288456f},
+        {126161, 135927, 135921, 0.3322f, 0.294706f}, {126162, 135928, 135922, 0.3385f, 0.300956f},
+        {126163, 135929, 135923, 0.2885f, 0.250956f}, {126164, 135930, 135924, 0.2947f, 0.257206f},
+        {126165, 135925, 135925, 0.2635f, 0.263456f}, {126166, 135932, 135926, 0.3072f, 0.269706f},
+        {126167, 135933, 135927, 0.3135f, 0.275956f}, {126168, 135934, 135928, 0.3197f, 0.282206f},
+    };
+    CHECK(CheckShown(faceit) == "126149 126154 126163 ");
+
+    // FURIA vs NaVi Nuke (m4/s3-hidden/nuke-1x): the end of a recovery, states 3 ahead reading 1 while the tick shown
+    // is still slowed, and states labelled as the tick shown whose values are 2 or 3 ticks ahead's.
+    const Logged nuke[] = {
+        {84172, 129966, 129966, 0.9217f, 0.921713f}, {84173, 129969, 129967, 0.9405f, 0.927963f},
+        {84174, 129968, 129968, 0.9467f, 0.934213f}, {84175, 129969, 129969, 0.9530f, 0.940463f},
+        {84176, 129970, 129970, 0.9592f, 0.946713f}, {84177, 129971, 129971, 0.9655f, 0.952963f},
+        {84178, 129972, 129972, 0.9717f, 0.959213f}, {84179, 129973, 129973, 0.9780f, 0.965463f},
+        {84180, 129974, 129974, 0.9842f, 0.971713f}, {84181, 129978, 129975, 0.9967f, 0.977963f},
+        {84182, 129979, 129976, 1.0000f, 0.984213f}, {84183, 129980, 129977, 1.0000f, 0.990463f},
+        {84184, 129981, 129978, 1.0000f, 0.996713f}, {84185, 129982, 129979, 1.0000f, 1.000000f},
+        {84186, 129980, 129980, 1.0000f, 1.000000f},
+    };
+    CHECK(CheckShown(nuke).empty());
+
+    // FURIA vs NaVi Ancient (m4/hits/run-furia, YEKINDAR): three hits, the modifier held still at 0.304219 by a hit
+    // that didn't lower it (262543 to 262544) and at 0.218235 after the third, states 2 or 3 ahead between.
+    const Logged ancient[] = {
+        {195676, 262534, 262534, 1.0000f, 1.000000f}, {195677, 262537, 262535, 1.0000f, 1.000000f},
+        {195678, 262536, 262536, 0.2862f, 0.286250f}, {195679, 262537, 262537, 0.2925f, 0.292500f},
+        {195680, 262540, 262538, 0.3112f, 0.298750f}, {195681, 262539, 262539, 0.3050f, 0.305000f},
+        {195682, 262540, 262540, 0.2862f, 0.286250f}, {195683, 262543, 262541, 0.3042f, 0.292500f},
+        {195684, 262542, 262542, 0.2987f, 0.298750f}, {195685, 262546, 262543, 0.3042f, 0.304219f},
+        {195686, 262544, 262544, 0.3042f, 0.304219f}, {195687, 262545, 262545, 0.2182f, 0.218235f},
+        {195688, 262546, 262546, 0.2182f, 0.218235f}, {195689, 262549, 262547, 0.2182f, 0.218235f},
+        {195690, 262548, 262548, 0.2182f, 0.218235f}, {195691, 262551, 262549, 0.2182f, 0.218235f},
+        {195692, 262550, 262550, 0.2182f, 0.218235f},
+    };
+    CHECK(CheckShown(ancient) == "195678 195682 195687 ");
+
+    // Recovered to 1, and not past it.
+    HudHitDetector ahead;
+    for (const Logged& row : faceit) {
+        ahead.Update(row.tick, 7, true, true, row.reading, row.state);
+    }
+    CHECK(ahead.ModifierAt(0, 136200) == 1.f);
+
+    // Readings without state ticks go by the demo tick; with them, an unknown tick shown claims nothing.
+    HudHitDetector demoTicks;
+    demoTicks.Update(100, 7, true, true, 1.f);
+    demoTicks.Update(101, 7, true, true, 0.3f);
+    CHECK(demoTicks.ModifierAt(103, -1) == doctest::Approx(0.3125f));
+    CHECK(ahead.ModifierAt(126200, -1) == 1.f);
+    HudHitDetector none;
+    CHECK(none.ModifierAt(100, 100) == 1.f);
+    none.Update(100, 7, true, false, 0.f, 100);  // unreadable
+    CHECK(none.ModifierAt(100, 100) == 1.f);
 }
 
 TEST_CASE("Hits: a modifier holding still after a hit isn't hit again, a lower one is") {

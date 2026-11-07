@@ -56,6 +56,58 @@ void HudHitDetector::ForgetAfter(int stateTick) {
     readingCount_ = kept;
 }
 
+float HudHitDetector::ModifierAt(int tick, int shownStateTick, float tickInterval) const {
+    int at = isLineInStateTicks_ ? shownStateTick : tick;
+    if (!hasLine_ || at < 0) {
+        return 1.f;
+    }
+    float interval = HudTickIntervalOrDefault(tickInterval);
+    if (lineTick_ <= at) {
+        return LineAt(at, interval);
+    }
+    const Accepted* before = nullptr;
+    for (int i = 0; i < acceptedCount_; i++) {
+        if (accepted_[i].tick <= at && (before == nullptr || accepted_[i].tick > before->tick)) {
+            before = &accepted_[i];
+        }
+    }
+    if (before == nullptr) {
+        return LineAt(at, interval);
+    }
+    float cap = 1.f;
+    for (int i = 0; i < acceptedCount_; i++) {
+        if (accepted_[i].tick > before->tick) {
+            if (accepted_[i].isHit) {
+                return LineAt(at, interval);
+            }
+            cap = accepted_[i].modifier < cap ? accepted_[i].modifier : cap;
+        }
+    }
+    float value = before->modifier + kHudModifierRecoveryPerSecond * interval * (float)(at - before->tick);
+    return value < cap ? value : cap;
+}
+
+void HudHitDetector::Accept(int stateTick, float modifier, bool isHit) {
+    int kept = 0;
+    for (int i = 0; i < acceptedCount_; i++) {
+        bool isGone = accepted_[i].tick == stateTick || (isHit && accepted_[i].tick > stateTick);
+        if (!isGone) {
+            accepted_[kept++] = accepted_[i];
+        }
+    }
+    acceptedCount_ = kept;
+    if (acceptedCount_ == kHudHitReadings) {
+        int oldest = 0;
+        for (int i = 1; i < acceptedCount_; i++) {
+            if (accepted_[i].tick < accepted_[oldest].tick) {
+                oldest = i;
+            }
+        }
+        accepted_[oldest] = accepted_[--acceptedCount_];
+    }
+    accepted_[acceptedCount_++] = {stateTick, modifier, isHit};
+}
+
 bool HudHitDetector::Update(int tick, int pawnIndex, bool isAlive, bool hasModifier, float modifier, int stateTick,
                             float tickInterval) {
     if (!isAlive || !hasModifier || pawnIndex <= 0) {
@@ -76,7 +128,9 @@ bool HudHitDetector::Update(int tick, int pawnIndex, bool isAlive, bool hasModif
     if (!hasLine_ || isStateTick != isLineInStateTicks_) {
         // First reading, or the ticks changed numbering: a new line, no hit.
         readingCount_ = 0;
+        acceptedCount_ = 0;
         Anchor(readingTick, modifier);
+        Accept(readingTick, modifier, false);
         isLineInStateTicks_ = isStateTick;
     } else {
         float expected = LineAt(readingTick, interval);
@@ -89,8 +143,12 @@ bool HudHitDetector::Update(int tick, int pawnIndex, bool isAlive, bool hasModif
             if (isDetected) {
                 ForgetAfter(readingTick);  // readings of later states were made without this hit
             }
-        } else if (modifier <= expected + kHudHitMinDrop && readingTick > lineTick_) {
-            Anchor(readingTick, modifier);  // on the line, newer: carry it forward
+            Accept(readingTick, modifier, isDetected);
+        } else if (modifier <= expected + kHudHitMinDrop) {
+            if (readingTick > lineTick_) {
+                Anchor(readingTick, modifier);  // on the line, newer: carry it forward
+            }
+            Accept(readingTick, modifier, false);
         }
         // Above the line: a state from before the newest hit (TrueView going back), skipped.
     }

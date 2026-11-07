@@ -363,6 +363,17 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
     HudFormatLimitDistance(state, frame.speed, frame.threshold, frame.isLimitUnknown, distance, sizeof(distance));
     DrawLabel(drawList, {HudSemiBoldFont(), 14.f * s, 0.5f * s, true}, wordRight, g.Y(61.f), Col(kInk), distance,
               Align::Right, s);
+
+    // While a hit slows the player, on the left: TAGGED in the hit's pink, and by how much (tester, 7 Nov 2026: getting
+    // shot didn't show; finding 53).
+    char slowed[32];
+    if (HudIsOn(HudToggle::HitMarks) && HudFormatSlowed(frame.velocityModifier, slowed, sizeof(slowed))) {
+        float left = g.X(0.f);
+        DrawLabel(drawList, {HudBoldFont(), 17.f * s, 2.f * s, true}, left, g.Y(40.f), Col(kHudHitColor), "TAGGED",
+                  Align::Left, s);
+        DrawLabel(drawList, {HudSemiBoldFont(), 14.f * s, 0.5f * s, true}, left, g.Y(61.f), Col(kInk), slowed,
+                  Align::Left, s);
+    }
 }
 
 // 2: speed as a fraction of the max speed, the limit marked.
@@ -611,11 +622,25 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
             previousX = x;
         }
     }
+    // The menu can turn the hit marks off (hud_hit_marks): the drop is drawn like the rest of the curve then.
+    bool showsHits = HudIsOn(HudToggle::HitMarks);
+    // Hits, under the curve: a pink line from the graph's top through the lanes at each, where its impact mark goes
+    // (tester, 7 Nov 2026: getting shot didn't show; finding 53).
+    auto hitX = [&](int age) {
+        float x = x1 + shift - age * step;
+        return drawnAt(newest - age - 1) != nullptr ? x - step * 0.5f : x;
+    };
+    for (int age = window - 1; age >= 0 && showsHits; age--) {
+        const HudHistorySample* sample = drawnAt(newest - age);
+        if (sample == nullptr || !sample->isHit) {
+            continue;
+        }
+        float x = hitX(age);
+        drawList->AddRectFilled(ImVec2(x - 0.6f * s, top), ImVec2(x + 0.6f * s, plotBottom), Col(kHudHitColor, 0.8f));
+    }
     ImVec2 points[kHudHistoryTicks];
     int pointCount = 0;
     ImU32 runColor = 0;
-    // The menu can turn the hit marks off (hud_hit_marks): the drop is drawn like the rest of the curve then.
-    bool showsHits = HudIsOn(HudToggle::HitMarks);
     for (int age = window - 1; age >= 0; age--) {
         const HudHistorySample* sample = drawnAt(newest - age);
         if (sample == nullptr) {
@@ -651,13 +676,9 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         if (sample == nullptr || !sample->isHit) {
             continue;
         }
-        float x = x1 + shift - age * step;
         const HudHistorySample* before = drawnAt(newest - age - 1);
-        ImVec2 center = ImVec2(x, yFor(sample->speed));
-        if (before != nullptr) {
-            center = ImVec2(x - step * 0.5f, (yFor(before->speed) + yFor(sample->speed)) * 0.5f);
-        }
-        DrawHitMark(drawList, center, s);
+        float y = before != nullptr ? (yFor(before->speed) + yFor(sample->speed)) * 0.5f : yFor(sample->speed);
+        DrawHitMark(drawList, ImVec2(hitX(age), y), s);
     }
 
     // Shots: a guide down through the lanes, then the mark.

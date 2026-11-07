@@ -33,7 +33,7 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 | 13 | Shot details (speed at the shot, "1st of 4", "1.2 s ago") | Nothing | **Not checked** |
 | 14 | First shots ("3/4 round · 21/30 demo", "partial", the 12 squares) | Reference shots, verdicts, stance and round starts, over the stretches watched | Independent; 0.34 and the recovery times shared (G2, G6) |
 | 15 | Slow-motion glide (speed between two ticks) | Reference speeds of the two ticks, per frame | Independent |
-| 16 | Hit marks (impact burst and pink drop on the graph) | Reference `m_flVelocityModifier` and the server's `player_hurt` events | Independent; the HUD doesn't read the events |
+| 16 | Hit marks (impact burst, pink drop and line on the graph), TAGGED "slowed to N%" | Reference `m_flVelocityModifier` and the server's `player_hurt` events | Independent; the HUD doesn't read the events |
 
 ## Each value
 
@@ -149,10 +149,10 @@ What each panel value means, its source, what checks it, and its tolerance. How 
 
 ### 16. Hit marks
 
-- **Means:** the spectated player was hit on this tick and the hit cut their speed ("tagging"). The graph draws the drop into that tick in pink with a small impact burst.
-- **Source:** the pawn's `m_flVelocityModifier`, read when a network update ends ([`hud_hits.h`](../plugin/cs2-server-plugin/hud_hits.h)). A hit sets it between 0.2 and 0.9, the speed is capped at that fraction of the weapon's max speed, and it recovers 0.00625 a tick. A tick is a hit when it's lower than on the tick before. In the game, where a state can arrive a few ticks ahead and then the real one again, each reading is compared with the state it came from (`HudHitDetector`).
+- **Means:** the spectated player was hit on this tick and the hit cut their speed ("tagging"). The graph draws the drop into that tick in pink with a small impact burst, and a pink line from the graph's top through the lanes. While the modifier is under 1, the readout's left says TAGGED and "slowed to N%": the modifier on the tick shown, in whole percent (the share of the weapon's max speed the player can reach).
+- **Source:** the pawn's `m_flVelocityModifier`, read when a network update ends ([`hud_hits.h`](../plugin/cs2-server-plugin/hud_hits.h)). A hit sets it between 0.2 and 0.9, the speed is capped at that fraction of the weapon's max speed, and it recovers 0.00625 a tick. A tick is a hit when it's lower than on the tick before. In the game, where a state can arrive a few ticks ahead and then the real one again, each reading is compared with the state it came from (`HudHitDetector`). TAGGED's value is the newest accepted reading at or before the tick shown, carried on at the rate, never past a later reading (`HudHitDetector::ModifierAt`, finding 53): the readings' states run up to 6 ticks ahead of the tick shown.
 - **Why this field:** over the corpus (validation.md, finding 37), every drop follows a `player_hurt` for that player by 0 to 2 ticks, and the speed is cut on the drop's own tick. The damage (`m_iHealth`, `m_flTimeOfLastInjury`, the event) comes 2 ticks before the cut, and fire, falls and the bomb hurt without slowing. The drop is the slowdown.
-- **Checked:** "hits real", "hits found" (every HUD hit is a reference drop and vice versa, within a tick) and "hit cause" (every HUD hit has a `player_hurt` 0 to 3 ticks before, from `tools/reference -hurts`). After a seek, the graph's hits come from the history file's hit flag (version 2); the file's hits are the reference's drops, tick for tick, on both demos tested. In game (finding 37): 22 of 22 hits on their tick, each with its `player_hurt`, at 1x and 0.25x; after a seek, the rebuilt graph's hits on the reference's 4 ticks.
+- **Checked:** "hits real", "hits found" (every HUD hit is a reference drop and vice versa, within a tick) and "hit cause" (every HUD hit has a `player_hurt` 0 to 3 ticks before, from `tools/reference -hurts`). After a seek, the graph's hits come from the history file's hit flag (version 2); the file's hits are the reference's drops, tick for tick, on both demos tested. In game (finding 37): 22 of 22 hits on their tick, each with its `player_hurt`, at 1x and 0.25x; after a seek, the rebuilt graph's hits on the reference's 4 ticks. "slowed": TAGGED's modifier (`shown_modifier`) is the reference's on the tick within 0.0002, within a tick; replayed from 47 in-game logs, 5,445 of 5,446 ticks (finding 53).
 
 ## Gaps
 

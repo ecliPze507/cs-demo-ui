@@ -85,7 +85,8 @@ struct Row {
     bool hasButtons = false;
     int isOnGround = 1;  // -1 unknown
     int shots = 0;
-    bool isHit = false;  // the HUD marked a hit on this tick (hud_hits.h), when the log has it
+    bool isHit = false;            // the HUD marked a hit on this tick (hud_hits.h), when the log has it
+    float velocityModifier = 1.f;  // TAGGED's modifier (shown_modifier, else velocity_modifier), when the log has it
 };
 
 std::vector<std::string> Split(const std::string& line) {
@@ -160,6 +161,11 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
         row.shots = atoi(get("shots").c_str());
         if (column.find("is_hit") != column.end()) {
             row.isHit = get("is_hit") == "1";
+        }
+        // TAGGED's modifier as the panel showed it; older logs have the reading alone, a few ticks ahead with TrueView.
+        const char* modifier = column.find("shown_modifier") != column.end() ? "shown_modifier" : "velocity_modifier";
+        if (column.find(modifier) != column.end() && !get(modifier).empty()) {
+            row.velocityModifier = (float)atof(get(modifier).c_str());
         }
         rows->push_back(row);
     }
@@ -248,6 +254,7 @@ struct Publisher {
         reading.hasButtons = row.hasButtons;
         reading.isOnGround = row.isOnGround;
         reading.isHit = row.isHit;
+        reading.velocityModifier = row.velocityModifier;
         HudShowReading(reading, &panelTick, &frame);
         tracker.Update(row.tick, row.speed, row.threshold, frame.showsThreshold, row.isOnGround, row.shots,
                        {frame.showsThreshold, row.threshold}, row.isHit, {}, hasPunch ? &punch : nullptr);
