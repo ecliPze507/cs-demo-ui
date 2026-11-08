@@ -15,7 +15,6 @@ HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count) {
             return HudMoveKeys::Unknown;
         }
     }
-    // A and D, W and S: each pair is one axis of movement.
     constexpr uint64_t kAxes[2][2] = {{kHudInMoveLeft, kHudInMoveRight}, {kHudInForward, kHudInBack}};
     bool isCounter = false;
     bool isHolding = false;
@@ -33,13 +32,11 @@ HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count) {
             heldTicks++;
         }
         if (hasFirst && hasSecond && (heldAtShot == 0 || heldTicks <= kHudCounterStrafeTicks)) {
-            isCounter = true;  // both ways, the second press still braking or just let go: a counter-strafe
+            isCounter = true;
         } else if (heldAtShot != 0) {
-            // One way, or the other way held longer than a counter-strafe takes to stop: running again (a strafe
-            // back and forth). Checked against the speed: it held or rose on 92% of these shots' last tick.
             isHolding = true;
         } else if (hasFirst || hasSecond) {
-            isGliding = true;  // one way, let go before the shot
+            isGliding = true;
         }
     }
     return isCounter   ? HudMoveKeys::CounterStrafing
@@ -70,19 +67,12 @@ void HudBurstIndexer::Restart() {
 }
 
 void HudBurstIndexer::Add(const HudFileRecord& record, int tick, const HudFileShot* shot) {
-    // A tick the file has nothing for the player on: the demo skipped it (a server hitch leaves a tick or two out for
-    // everyone), or no velocity came. Live, the game never shows such a tick and the panel marks a gap: a burst goes on
-    // across it, and the timing around it isn't known (MM_4 has them mid-spray: restarting there split 15 bursts, 5 Nov
-    // 2026). So they're skipped here and the next tick sees the gap.
     if (!record.isPresent || (record.isAlive && !record.hasVelocity)) {
         return;
     }
-    // A shot fired on the tick its shooter died (version 5: the game's record has it; 105 in the corpus, the shot
-    // report counts them): judged on that tick, with the stretch it belongs to, before the death ends it. Live, the
-    // HUD never sees these (the weapon is dropped in the same update).
     if (!record.isAlive && shot != nullptr && shot->isShooterDying && record.shots > 0 && hasPrevious_ &&
         tick == previousTick_ + 1 && (pawn_ == -1 || record.pawnIndex == pawn_)) {
-        // The tick before's ground, stance and speed: the dead pawn's flags are cleared on its death tick.
+        // A death clears the pawn's flags in its tick: take the tick before's.
         HudFileRecord dying = record;
         dying.isAlive = true;
         dying.hasVelocity = true;
@@ -92,8 +82,6 @@ void HudBurstIndexer::Add(const HudFileRecord& record, int tick, const HudFileSh
         dying.isCrouched = previousRecord_.isCrouched;
         AddJudged(dying, tick, shot);
     }
-    // Dead, or another pawn: the stretch ends, as it does live and in a restore (HudRestoreGraph). A burst still
-    // waiting for its stop keeps kHudTimingPending. So does a jump longer than a seek's (HandleSeek in hud_state.cpp).
     if (!record.isAlive || (pawn_ != -1 && record.pawnIndex != pawn_) ||
         (hasPrevious_ && tick - previousTick_ > kHudMaxTickJump)) {
         Restart();
@@ -113,8 +101,6 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
     recent.hasKeys = record.hasButtons;
     recent.keys = record.buttons;
 
-    // The record a live frame would have made, its shots judged by the tick before's limit (HudShotLimit), and by the
-    // game's own record of them when the file has it.
     HudShotGame game;
     bool hasGame = shot != nullptr && record.shots > 0;
     if (hasGame) {
@@ -142,7 +128,6 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
         FillContext(&bursts_.back(), summary.tick);
         isLatestOpen_ = true;
     }
-    // The latest burst as the shot row has it now: its shot count and timing settle over the next ticks.
     static_cast<HudShotSummary&>(bursts_.back()) = summary;
 }
 
@@ -151,7 +136,6 @@ bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndex
     if (!file.IsOpen() || player < 0 || player >= file.PlayerCount()) {
         return false;
     }
-    // In chunks: a 66-minute map is 252,000 ticks, 6 MB of one player's records.
     constexpr int kChunkTicks = 8192;
     HudBurstIndexer indexer;
     if (file.TickInterval() > 0.f) {
@@ -234,7 +218,7 @@ HudLandingStep HudLandingTracker::Update(int tick, bool isSeek, bool isSkipping,
         return HudLandingStep::None;
     }
     if (!hasReachedLeadIn_) {
-        // The frames before the seek lands still show the old tick: only a tick in the lead-in counts as arrived.
+        // Frames before the seek lands still show the old tick.
         if (!needsSeek_ || hasSeenSeek_) {
             hasReachedLeadIn_ = tick >= landing_.seekTick - 8 && tick < landing_.pauseTick;
         }

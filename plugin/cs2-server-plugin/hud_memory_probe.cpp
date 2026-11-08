@@ -11,7 +11,7 @@ static std::atomic<int> probeFaults{0};
 
 static int FilterProbeException(unsigned long code, EXCEPTION_POINTERS* exception) {
     if (code == STATUS_GUARD_PAGE_VIOLATION) {
-        // Raising this cleared the page's guard flag. Put it back, so whoever owns the guard still gets its fault.
+        // The fault cleared the guard flag: put it back for its owner.
         void* page = (void*)exception->ExceptionRecord->ExceptionInformation[1];
         MEMORY_BASIC_INFORMATION info;
         DWORD previous = 0;
@@ -35,9 +35,7 @@ bool HudProbeReadable(const void* address, size_t size) {
         return false;
     }
 
-    // No C++ objects in this function: __try can't unwind them.
     __try {
-        // One byte in each page the range touches: the first byte, then the start of every following page.
         for (uintptr_t probe = start; probe < end; probe = (probe & ~(kPageSize - 1)) + kPageSize) {
             (void)*(volatile const uint8_t*)probe;
         }

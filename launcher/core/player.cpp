@@ -19,7 +19,6 @@ FollowChoice ChooseFollowPlayer(const std::string& setting, const char* source, 
     if (value == "off" || value == "none") {
         return choice;
     }
-    // A SteamID64 of an individual account: 17 digits, from the base up.
     bool isDigits = value.size() == 17 &&
                     std::all_of(value.begin(), value.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
     uint64_t steamId = isDigits ? std::stoull(value) : 0;

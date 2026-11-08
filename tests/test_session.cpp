@@ -1,4 +1,3 @@
-// The launcher's install and clean-up, run against a fake CS2 folder in %TEMP%: no game, no Steam.
 
 #include <doctest/doctest.h>
 
@@ -27,7 +26,6 @@ std::string ReadFile(const std::wstring& path) {
     return bytes;
 }
 
-// A CS2-shaped folder, a plugin to install and a journal folder, all removed afterwards.
 struct Fixture {
     std::wstring base;
     GamePaths paths;
@@ -164,7 +162,6 @@ TEST_CASE("S2: gameinfo.gi changed during the session; only our line goes") {
 TEST_CASE("S1: a session that never finished is swept from its journal") {
     Fixture f;
     f.Install();
-    // The launcher and the game were killed: nothing ran the clean-up. The next start finds the journal.
     std::vector<std::wstring> roots = JournaledGameRoots(f.env);
     REQUIRE(roots.size() == 1);
     GamePaths paths = MakeGamePaths(roots[0]);
@@ -182,20 +179,20 @@ TEST_CASE("a journal whose folder is gone is dropped") {
     CHECK(JournaledGameRoots(f.env).empty());
 }
 
+static HANDLE LockPluginDll(const Fixture& f) {
+    return CreateFileW(f.paths.pluginDll.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                       FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+
 TEST_CASE("a locked server.dll keeps the journal until it can be deleted") {
     Fixture f;
     f.Install();
-    // CS2 holding the DLL: open it without delete sharing.
-    HANDLE locked = CreateFileW(f.paths.pluginDll.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
-                                FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE locked = LockPluginDll(f);
     REQUIRE(locked != INVALID_HANDLE_VALUE);
     CleanupResult result = CleanUpGameFolder(f.paths, f.env, 1);
     CHECK_FALSE(result.clean);
     CHECK(result.dllLocked);
     CHECK(result.problem.find("is still in use") != std::string::npos);
-    // The line goes regardless, so CS2 can't load the plugin again.
-    CHECK(f.Said("Removed the cs-demo-ui line from gameinfo.gi."));
-    CHECK(ReadFile(f.paths.gameinfo) == kGameinfo);
     CHECK(JournaledGameRoots(f.env).size() == 1);
     CloseHandle(locked);
 
@@ -203,10 +200,22 @@ TEST_CASE("a locked server.dll keeps the journal until it can be deleted") {
     CHECK(JournaledGameRoots(f.env).empty());
 }
 
+TEST_CASE("a locked server.dll still loses its gameinfo.gi line, so CS2 can't load the plugin again") {
+    Fixture f;
+    f.Install();
+    HANDLE locked = LockPluginDll(f);
+    REQUIRE(locked != INVALID_HANDLE_VALUE);
+    CleanupResult result = CleanUpGameFolder(f.paths, f.env, 0);
+    CloseHandle(locked);
+    CHECK(result.dllLocked);
+    CHECK(f.Said("Removed the cs-demo-ui line from gameinfo.gi."));
+    CHECK(ReadFile(f.paths.gameinfo) == kGameinfo);
+}
+
 TEST_CASE("every problem of a clean-up is said, not only the last") {
     Fixture f;
     f.Install();
-    WriteFile(f.paths.gameinfo, kGameinfo);  // the plugin removed the line in Connect
+    WriteFile(f.paths.gameinfo, kGameinfo);
     WriteFile(f.paths.gameinfoTemp, "left over");
     HANDLE temp = CreateFileW(f.paths.gameinfoTemp.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                               FILE_ATTRIBUTE_NORMAL, nullptr);
@@ -226,7 +235,6 @@ TEST_CASE("every problem of a clean-up is said, not only the last") {
 TEST_CASE("what CS2 writes into the plugin folder goes with it") {
     Fixture f;
     f.Install();
-    // CS2 writes these into the first Game search path, seen in-game on 3 Nov 2026.
     WriteFile(f.paths.pluginFolder + L"\\ServerConfig.vdf", "\"ServerConfig\" {}");
     CreateDirectoryW((f.paths.pluginFolder + L"\\_iconcache").c_str(), nullptr);
     WriteFile(f.paths.pluginFolder + L"\\_iconcache\\a.png", "png");
@@ -249,7 +257,7 @@ TEST_CASE("a link inside the plugin folder is removed, not followed") {
     bool isLinked = CreateSymbolicLinkW(link.c_str(), outside.c_str(),
                                         SYMBOLIC_LINK_FLAG_DIRECTORY | SYMBOLIC_LINK_FLAG_ALLOW_UNPRIVILEGED_CREATE);
     if (!isLinked) {
-        // No symlink rights (developer mode off): a junction needs none.
+        // A junction needs no symlink rights.
         std::wstring command = L"cmd /c mklink /J \"" + link + L"\" \"" + outside + L"\" >nul";
         isLinked = _wsystem(command.c_str()) == 0;
     }
@@ -260,8 +268,6 @@ TEST_CASE("a link inside the plugin folder is removed, not followed") {
     CHECK(ReadFile(outside + L"\\keep.txt") == "keep");
 }
 
-// startmovie writes into the first Game search path, the plugin folder: game\csgo\cs_demo_ui\movie\<date_time>\
-// <name>0000.jpg... (seen in-game on 3 Nov 2026).
 static void WriteRecording(const Fixture& f, const std::wstring& folder, const std::wstring& file, const char* bytes) {
     CreateDirectoryW(f.paths.pluginMovie.c_str(), nullptr);
     CreateDirectoryW((f.paths.pluginMovie + L"\\" + folder).c_str(), nullptr);
@@ -304,7 +310,6 @@ TEST_CASE("recordings that can't be saved keep the folder, but not the DLL or th
     Fixture f;
     f.Install();
     WriteRecording(f, L"2026_11_03_12_10_36", L"hudtest0000.jpg", "frame 0");
-    // A file where the recordings folder should go: it can't be created.
     WriteFile(f.base + L"\\blocked", "a file");
     std::wstring wanted = f.env.recordingsFolder;
     f.env.recordingsFolder = f.base + L"\\blocked\\cs-demo-ui";
@@ -318,17 +323,29 @@ TEST_CASE("recordings that can't be saved keep the folder, but not the DLL or th
     CHECK(ReadFile(f.paths.pluginMovie + L"\\2026_11_03_12_10_36\\hudtest0000.jpg") == "frame 0");
     CHECK(JournaledGameRoots(f.env).size() == 1);
 
-    // The next start tries again.
     f.env.recordingsFolder = wanted;
     CHECK(CleanUpGameFolder(f.paths, f.env, 0).clean);
     CHECK(ReadFile(wanted + L"\\2026_11_03_12_10_36\\hudtest0000.jpg") == "frame 0");
     CHECK(JournaledGameRoots(f.env).empty());
 }
 
+TEST_CASE("a locked server.dll leaves the recordings, which CS2 may still be writing, where they are") {
+    Fixture f;
+    f.Install();
+    WriteRecording(f, L"2026_11_03_12_10_36", L"hudtest0000.jpg", "frame 0");
+    HANDLE locked = LockPluginDll(f);
+    REQUIRE(locked != INVALID_HANDLE_VALUE);
+    CleanupResult result = CleanUpGameFolder(f.paths, f.env, 0);
+    CloseHandle(locked);
+    CHECK(result.dllLocked);
+    CHECK(ReadFile(f.paths.pluginMovie + L"\\2026_11_03_12_10_36\\hudtest0000.jpg") == "frame 0");
+    CHECK_FALSE(PathExists(f.env.recordingsFolder));
+}
+
 TEST_CASE("without recordings, no recordings folder is created") {
     Fixture f;
     f.Install();
-    CreateDirectoryW(f.paths.pluginMovie.c_str(), nullptr);  // empty: nothing was recorded
+    CreateDirectoryW(f.paths.pluginMovie.c_str(), nullptr);
     CHECK(CleanUpGameFolder(f.paths, f.env, 0).clean);
     CHECK_FALSE(PathExists(f.env.recordingsFolder));
 }
@@ -350,9 +367,7 @@ TEST_CASE("a link inside the recordings is left behind, not followed") {
     CHECK(ReadFile(outside + L"\\keep.txt") == "keep");
 }
 
-// The way MoveTree takes when the recordings folder is on another drive than CS2. Run on one drive here, so the
-// entries inside rename instead of copying, but the walk, the skipped link and the clean-up are the same.
-TEST_CASE("moving a folder entry by entry skips links and removes what it moved") {
+TEST_CASE("MoveTree's walk to another drive, run on one: it skips links and removes what it moved") {
     Fixture f;
     std::wstring from = f.base + L"\\from";
     std::wstring to = f.base + L"\\to";
@@ -394,7 +409,7 @@ TEST_CASE("a folder tree that can't be made says why: the file in the way, not t
     WriteFile(f.base + L"\\blocked", "a file");
     std::string error;
     CHECK_FALSE(CreateFolderTree(f.base + L"\\blocked\\a\\b", &error));
-    CHECK(error.find("(error 183)") != std::string::npos);  // ERROR_ALREADY_EXISTS, not ERROR_PATH_NOT_FOUND (3)
+    CHECK(error.find("(error 183)") != std::string::npos);
     CHECK(CreateFolderTree(f.base + L"\\made\\a\\b", &error));
     CHECK(DirectoryExists(f.base + L"\\made\\a\\b"));
 }
@@ -406,11 +421,31 @@ TEST_CASE("installing twice without cleaning up is refused") {
     CHECK_FALSE(InstallSession(f.paths, f.plugin, f.pluginHash, f.env, &id, &error));
 }
 
+TEST_CASE("an install that fails after its first step leaves a journal, so the next start sweeps the folder") {
+    Fixture f;
+    std::string id, error;
+    HANDLE locked = INVALID_HANDLE_VALUE;
+    SUBCASE("at server.dll") { REQUIRE_MESSAGE(CreateFolderTree(f.paths.pluginDll, &error), error); }
+    SUBCASE("at the gameinfo.gi line") {
+        locked = CreateFileW(f.paths.gameinfoTemp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL,
+                             nullptr);
+        REQUIRE(locked != INVALID_HANDLE_VALUE);
+    }
+    CHECK_FALSE(InstallSession(f.paths, f.plugin, f.pluginHash, f.env, &id, &error));
+    if (locked != INVALID_HANDLE_VALUE) {
+        CloseHandle(locked);
+    }
+    CHECK(ReadFile(f.paths.gameinfo) == kGameinfo);
+    GamePaths other = MakeGamePaths(f.base + L"\\other");
+    std::vector<std::wstring> folders = FoldersToSweep(other, f.env);
+    REQUIRE(folders.size() == 1);
+    CHECK(SamePath(folders[0], f.paths.root));
+}
+
 TEST_CASE("the folders swept before a session: journaled ones, and this one with leftovers") {
     Fixture f;
     CHECK(FoldersToSweep(f.paths, f.env).empty());
 
-    // Only the gameinfo.gi temp file, as a write cut short leaves it: a leftover, and clean-up removes it.
     WriteFile(f.paths.gameinfoTemp, kGameinfo);
     CHECK(HasLeftovers(f.paths));
     std::vector<std::wstring> folders = FoldersToSweep(f.paths, f.env);
@@ -421,13 +456,11 @@ TEST_CASE("the folders swept before a session: journaled ones, and this one with
     CHECK_FALSE(FileExists(f.paths.gameinfoTemp));
     CHECK(FoldersToSweep(f.paths, f.env).empty());
 
-    // Journaled, and named once although it also has leftovers.
     f.Install();
     folders = FoldersToSweep(f.paths, f.env);
     REQUIRE(folders.size() == 1);
     CHECK(SamePath(folders[0], f.paths.root));
 
-    // Starting on another folder, without leftovers: the journaled one.
     GamePaths other = MakeGamePaths(f.base + L"\\other");
     folders = FoldersToSweep(other, f.env);
     REQUIRE(folders.size() == 1);
@@ -448,7 +481,6 @@ TEST_CASE("an executable starts only with the SHA-256 the launcher was built wit
         c = (char)toupper((unsigned char)c);
     }
 
-    // The right hash, in either case: it runs, although the file is held open while it starts.
     PROCESS_INFORMATION process = {};
     std::string error;
     REQUIRE_MESSAGE(StartVerifiedProcess(tool, upper, L"hud-history.exe /c exit 7", CREATE_NO_WINDOW, fixture.base,
@@ -461,7 +493,6 @@ TEST_CASE("an executable starts only with the SHA-256 the launcher was built wit
     CloseHandle(process.hProcess);
     CloseHandle(process.hThread);
 
-    // Any other: refused, with both hashes named, and nothing starts.
     process = {};
     CHECK_FALSE(StartVerifiedProcess(tool, std::string(64, '0'), L"hud-history.exe /c exit 7", CREATE_NO_WINDOW,
                                      fixture.base, &process, &error));

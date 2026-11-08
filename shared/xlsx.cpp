@@ -70,9 +70,8 @@ static void Put32(std::string* out, uint32_t value) {
 }
 
 std::string XlsxZip(const std::vector<XlsxEntry>& entries) {
-    // MS-DOS date and time: 1 Jan 2026, 00:00, so the same sheet always makes the same bytes.
-    constexpr uint32_t kDosTime = 0;
-    constexpr uint32_t kDosDate = ((2026 - 1980) << 9) | (1 << 5) | 1;
+    constexpr uint32_t kFixedDosTime = 0;
+    constexpr uint32_t kFixedDosDate = ((2026 - 1980) << 9) | (1 << 5) | 1;
     std::string zip;
     std::string directory;
     for (const XlsxEntry& entry : entries) {
@@ -83,8 +82,8 @@ std::string XlsxZip(const std::vector<XlsxEntry>& entries) {
         Put16(&zip, 20);          // version needed: 2.0
         Put16(&zip, 0);           // flags
         Put16(&zip, 0);           // stored
-        Put16(&zip, kDosTime);
-        Put16(&zip, kDosDate);
+        Put16(&zip, kFixedDosTime);
+        Put16(&zip, kFixedDosDate);
         Put32(&zip, crc);
         Put32(&zip, size);
         Put32(&zip, size);
@@ -98,8 +97,8 @@ std::string XlsxZip(const std::vector<XlsxEntry>& entries) {
         Put16(&directory, 20);
         Put16(&directory, 0);
         Put16(&directory, 0);
-        Put16(&directory, kDosTime);
-        Put16(&directory, kDosDate);
+        Put16(&directory, kFixedDosTime);
+        Put16(&directory, kFixedDosDate);
         Put32(&directory, crc);
         Put32(&directory, size);
         Put32(&directory, size);
@@ -129,7 +128,6 @@ static const char* const kXmlDeclaration = "<?xml version=\"1.0\" encoding=\"UTF
 static const char* const kMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 static const char* const kRelationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-// A cell's XML; s="1" is the bold header style.
 static std::string CellXml(const XlsxCell& cell, int column, int row, bool isHeader) {
     std::string reference = XlsxColumnName(column) + std::to_string(row);
     std::string style = isHeader ? " s=\"1\"" : "";
@@ -244,7 +242,6 @@ std::vector<XlsxEntry> XlsxParts(const XlsxSheet& sheet) {
             list += (list.empty() ? "" : ",") + value;
         }
         std::string column = XlsxColumnName(sheet.listColumn);
-        // To the last row a sheet can have: answers typed under the kills (a note row) still get the list.
         xml +=
             "<dataValidations count=\"1\"><dataValidation type=\"list\" allowBlank=\"1\" showErrorMessage=\"0\" "
             "sqref=\"" +

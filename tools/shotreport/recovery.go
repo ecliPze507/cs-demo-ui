@@ -2,27 +2,20 @@ package main
 
 import "math"
 
-// The burst rule, as the HUD's (plugin/cs2-server-plugin/hud_recovery.h): a shot starts a new burst once the gun has
-// recovered from the shot before it. The firing inaccuracy falls by a factor of 10 every recovery time: the gun's
-// standing or crouched one (FL_DUCKING on the tick), moved to its final one as the recoil index of the tick before,
-// rounded down, goes between the transition's bullets. The recoil index goes up by 1 a shot and, a tick after the
-// gun could fire again, falls to a hundredth a second. Recovered: the ticks since the shot before, each a share of
-// its recovery time, add up to one (docs/validation.md, finding 39).
+// The HUD's burst rule (hud_recovery.h; finding 39).
 
-// recoilIndexDecayPerSecond is kRecoilIndexDecayPerSecond in hud_recovery.cpp: 2 ln 10.
+// ln 100: CS2's recoil index falls to a hundredth a second.
 const recoilIndexDecayPerSecond = 4.605170185988091
 
-// recoveredProgress: the ticks' shares of their recovery times have added up to one, give or take float rounding (as
-// hud_recovery.cpp compares).
 const recoveredProgress = 1 - 1e-9
 
-// weaponRecovery is HudWeaponRecovery: seconds, from the game's weapon data (m_flRecoveryTime*).
+// HudWeaponRecovery.
 type weaponRecovery struct {
 	stand, standFinal, crouch, crouchFinal     float64
 	transitionStartBullet, transitionEndBullet int
 }
 
-// time is HudRecoveryTimeFor: the recovery time on a tick, standing or crouched, the final one late in a spray.
+// HudRecoveryTimeFor.
 func (r weaponRecovery) time(crouched bool, recoilIndexFloor int) float64 {
 	plain, final := r.stand, r.standFinal
 	if crouched {
@@ -44,22 +37,21 @@ func (r weaponRecovery) time(crouched bool, recoilIndexFloor int) float64 {
 type burstStart int
 
 const (
-	burstUnknown   burstStart = iota // the first shot the clock saw
-	burstStarts                      // the gun had recovered from the shot before, or it was another gun's
-	burstContinues                   // it hadn't
+	burstUnknown burstStart = iota
+	burstStarts
+	burstContinues
 )
 
-// recoveryClock is HudRecoveryClock: one player's gun recovery, shot by shot.
+// HudRecoveryClock.
 type recoveryClock struct {
 	hasShot      bool
 	lastShotTick int
 	weapon       *weaponSpeed
 	weaponMode   int
-	recoilIndex  float32 // right after the last shot (a float, as the plugin keeps it)
+	recoilIndex  float32
 }
 
-// shot is HudRecoveryClock::Shot for one shot. crouched gives the player's stance on a tick; fallbackGap is the rule
-// for a gun without data (kHudFallbackBurstGapTicks).
+// HudRecoveryClock::Shot.
 func (c *recoveryClock) shot(tick int, w *weaponSpeed, weaponMode int, tickInterval float64, fallbackGap int,
 	crouched func(tick int) bool) burstStart {
 	if c.hasShot && tick <= c.lastShotTick {
@@ -86,7 +78,7 @@ func (c *recoveryClock) shot(tick int, w *weaponSpeed, weaponMode int, tickInter
 		recovered := false
 		index = float64(c.recoilIndex)
 		for g := 1; g <= gap; g++ {
-			// In float, as HudRecoveryTimeFor returns it.
+			// HudRecoveryTimeFor returns a float.
 			time := float64(float32(c.weapon.recovery.time(crouched(c.lastShotTick+g), int(math.Floor(index)))))
 			if time > 0 {
 				progress += tickInterval / time

@@ -1,25 +1,11 @@
 #!/usr/bin/env python3
-"""Generates the weapon table from CS2's game data, twice from the same rows:
-plugin/cs2-server-plugin/hud_weapon_speeds.generated.h for the HUD and tools/shotreport/weapons_generated.go for the
-shot report, so both use the same accuracy thresholds and burst rule.
-
-Inputs (from SteamDatabase/GameTracking-CS2, pinned to a commit):
-  game/csgo/pak01_dir/scripts/weapons.vdata         per weapon class: max speed [unscoped, scoped]; the recovery
-                                                    times (standing, crouched, the "final" ones and the bullets
-                                                    between which they take over) and the cycle time, for the burst
-                                                    rule (plugin/cs2-server-plugin/hud_recovery.h); the inaccuracy
-                                                    standing, crouched and added per shot [primary, secondary], for
-                                                    the recovered-gun check (hud_game_shot.h); whether the gun
-                                                    has a second mode and unzooms after each shot, for Rule F
-                                                    without the scope fields
-  game/csgo/pak01_dir/scripts/items/items_game.txt  item definition index -> weapon class
+"""Generates the weapon table from SteamDatabase/GameTracking-CS2 into
+plugin/cs2-server-plugin/hud_weapon_speeds.generated.h (--output) and tools/shotreport/weapons_generated.go
+(--go-output).
 
 Usage:
   python -I tools/gen_weapon_speeds.py --commit <GameTracking-CS2 sha>        # downloads both files
   python -I tools/gen_weapon_speeds.py --vdata weapons.vdata --items-game items_game.txt --commit <sha>
-
-Only the standard library is used, and the inputs are parsed as text, never executed. read_table and read_go_table
-read the rows back from the two tables (tools/compare_reference.py, tools/test_rules_in_sync.py).
 """
 
 import argparse
@@ -35,7 +21,6 @@ ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / "plugin" / "cs2-server-plugin" / "hud_weapon_speeds.generated.h"
 GO_OUTPUT = ROOT / "tools" / "shotreport" / "weapons_generated.go"
 
-# m_WeaponType -> HudWeaponCategory in the header. The HUD shows the accuracy threshold only for gun categories.
 CATEGORIES = {
     "WEAPONTYPE_PISTOL": "Pistol",
     "WEAPONTYPE_SUBMACHINEGUN": "Smg",
@@ -53,7 +38,6 @@ ENTRY_RE = re.compile(r"^\t([A-Za-z0-9_]+) =\s*$")
 KEY_RE = re.compile(r"^\t\t([A-Za-z0-9_]+) = (.*?)\s*$")
 PAIR_RE = re.compile(r"^\[\s*([0-9.]+)\s*,\s*([0-9.]+)\s*\]$")
 NUMBER_RE = re.compile(r"^-?[0-9]+(\.[0-9]+)?$")
-# Read as numbers: one value (kept as a pair of it), or a [primary, secondary] pair.
 NUMBER_KEYS = (
     "m_flRecoveryTimeStand",
     "m_flRecoveryTimeStandFinal",
@@ -63,12 +47,9 @@ NUMBER_KEYS = (
     "m_nRecoveryTransitionEndBullet",
     "m_flCycleTime",
 )
-# [primary, secondary] inaccuracy: the floor the firing penalty falls to standing and crouched, and what a shot adds.
 INACCURACY_KEYS = ("m_flInaccuracyStand", "m_flInaccuracyCrouch", "m_flInaccuracyFire")
-# true or false: the gun leaves its scope as it fires (the AWP, the SSG 08).
 UNZOOMS_KEY = "m_bUnzoomsAfterShot"
-# A gun has a second mode with zoom levels, a burst mode, a detachable silencer or the R8's alt fire; without one, its
-# m_weaponMode stays 0 (48,850 shots in 17 demos, finding 51).
+# Without one of these, CS2 keeps m_weaponMode at 0 (finding 51).
 MODE_KEYS = ("m_nZoomLevels", "m_bHasBurstMode", "m_bIsRevolver", "m_eSilencerType")
 
 
@@ -79,7 +60,6 @@ def fetch(commit: str, path: str) -> str:
 
 
 def parse_vdata(text: str) -> dict:
-    """Top-level entries of weapons.vdata with the few keys we need, read at their own nesting level only."""
     entries = {}
     current = None
     for line in text.splitlines():
@@ -112,7 +92,6 @@ def parse_vdata(text: str) -> dict:
 
 
 def resolve(entries: dict, name: str, key: str):
-    """Looks a key up through the _base chain."""
     seen = set()
     while name in entries and name not in seen:
         seen.add(name)
@@ -124,7 +103,6 @@ def resolve(entries: dict, name: str, key: str):
 
 
 def parse_item_names(text: str) -> dict:
-    """Item definition index -> item class name, from the "items" section of items_game.txt."""
     names = {}
     in_items = False
     current = None
@@ -146,8 +124,7 @@ def parse_item_names(text: str) -> dict:
 
 
 def recovery_of(entries: dict, name: str):
-    """(stand, stand final, crouch, crouch final, transition start bullet, transition end bullet, primary cycle,
-    secondary cycle), or None when a key is missing. A final time of -1 (the prefab's "not set") is the plain one."""
+    """A final time of -1 is the prefab's "not set"."""
     values = {key: resolve(entries, name, key) for key in NUMBER_KEYS}
     if any(value is None for value in values.values()):
         return None
@@ -168,7 +145,6 @@ def recovery_of(entries: dict, name: str):
 
 
 def inaccuracy_of(entries: dict, name: str):
-    """((stand primary, secondary), (crouch ...), (fire ...)), or None when a key is missing."""
     values = tuple(resolve(entries, name, key) for key in INACCURACY_KEYS)
     return None if any(value is None for value in values) else values
 
@@ -180,9 +156,6 @@ def has_modes(entries: dict, name: str) -> bool:
 
 
 def weapon_rows(vdata_text: str, items_game_text: str) -> list:
-    """(item definition index, class name, unscoped max speed, scoped max speed, category, recovery, inaccuracy,
-    has a second mode, unzooms after a shot), sorted by index. recovery: recovery_of's tuple; inaccuracy:
-    inaccuracy_of's."""
     entries = parse_vdata(vdata_text)
     item_names = parse_item_names(items_game_text)
 
@@ -208,9 +181,7 @@ def weapon_rows(vdata_text: str, items_game_text: str) -> list:
 
 
 def source_lines(commit: str) -> list:
-    """Both tables' lines naming the source. The first has the commit in it, as does the kHudWeaponDataSource /
-    weaponDataSource line (data_source); the nightly workflow (weapons.yml) compares the header without the lines
-    that name GameTracking-CS2."""
+    """weapons.yml compares the header without lines naming GameTracking-CS2: every line with the commit must."""
     return [
         f"// Source: SteamDatabase/GameTracking-CS2 @ {commit}",
         "//   game/csgo/pak01_dir/scripts/weapons.vdata (m_flMaxSpeed, m_WeaponType, m_flRecoveryTime*,",
@@ -225,13 +196,10 @@ def data_source(commit: str) -> str:
 
 
 def number(value: float) -> str:
-    """A value as both tables write it: one decimal when whole, else the shortest text that reads back exactly."""
     return f"{value:.1f}" if value == int(value) else repr(value)
 
 
 def generate(rows: list, commit: str) -> str:
-    """The header for the HUD, from weapon_rows."""
-
     def f(value):
         return number(value) + "f"
 
@@ -263,7 +231,6 @@ def generate(rows: list, commit: str) -> str:
 
 
 def generate_go(rows: list, commit: str) -> str:
-    """The same table for tools/shotreport, gofmt-formatted."""
     n = number
     lines = [
         "// Code generated by tools/gen_weapon_speeds.py; DO NOT EDIT.",
@@ -290,7 +257,6 @@ def generate_go(rows: list, commit: str) -> str:
     return "\n".join(lines)
 
 
-# Reading the tables back: the rows weapon_rows gave, exactly (number() writes text that reads back as the same float).
 _N = r"([0-9.]+)"
 _CPP_ROW = re.compile(
     rf'\{{(\d+), "(\w+)", {_N}f, {_N}f, HudWeaponCategory::(\w+),\s*'
@@ -320,17 +286,14 @@ def _read_rows(pattern, text: str) -> list:
 
 
 def read_table(path=OUTPUT) -> list:
-    """weapon_rows' rows, read from the HUD's header."""
     return _read_rows(_CPP_ROW, Path(path).read_text(encoding="utf-8"))
 
 
 def read_go_table(path=GO_OUTPUT) -> list:
-    """weapon_rows' rows, read from the shot report's table."""
     return _read_rows(_GO_ROW, Path(path).read_text(encoding="utf-8"))
 
 
 def source_commit(path) -> str:
-    """The GameTracking-CS2 commit a table was generated from."""
     return _SOURCE.search(Path(path).read_text(encoding="utf-8")).group(1)
 
 

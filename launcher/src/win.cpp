@@ -10,8 +10,8 @@
 #include "text.h"
 
 #pragma comment(lib, "bcrypt.lib")
-#pragma comment(lib, "ole32.lib")    // CoTaskMemFree
-#pragma comment(lib, "shell32.lib")  // SHGetKnownFolderPath
+#pragma comment(lib, "ole32.lib")
+#pragma comment(lib, "shell32.lib")
 
 bool EqualsIgnoreCase(const std::wstring& a, const std::wstring& b) {
     return CompareStringOrdinal(a.c_str(), (int)a.size(), b.c_str(), (int)b.size(), TRUE) == CSTR_EQUAL;
@@ -23,7 +23,6 @@ bool EndsWithIgnoreCase(const std::wstring& text, const std::wstring& end) {
 
 static uint64_t Join(DWORD high, DWORD low) { return (uint64_t)high << 32 | low; }
 
-// Reads an open file from its start. Doesn't close it.
 static bool ReadOpenFile(HANDLE file, const std::wstring& path, std::string* bytes, std::string* error) {
     LARGE_INTEGER size = {};
     if (!GetFileSizeEx(file, &size) || size.QuadPart > 256LL * 1024 * 1024) {
@@ -58,13 +57,13 @@ bool ReadFileBytes(const std::wstring& path, std::string* bytes, std::string* er
 
 bool PathExists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
-bool FileSizeAndTime(const std::wstring& path, uint64_t* size, uint64_t* lastWrite) {
+bool FileSizeAndTime(const std::wstring& path, uint64_t* size, uint64_t* lastWriteFileTime) {
     WIN32_FILE_ATTRIBUTE_DATA data;
     if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) {
         return false;
     }
     *size = Join(data.nFileSizeHigh, data.nFileSizeLow);
-    *lastWrite = Join(data.ftLastWriteTime.dwHighDateTime, data.ftLastWriteTime.dwLowDateTime);
+    *lastWriteFileTime = Join(data.ftLastWriteTime.dwHighDateTime, data.ftLastWriteTime.dwLowDateTime);
     return true;
 }
 
@@ -121,7 +120,7 @@ bool MoveFolderContents(const std::wstring& from, const std::wstring& to, std::s
             return false;
         }
     }
-    RemoveDirectoryW(from.c_str());  // fails while skipped links remain; DeleteTree removes them later
+    RemoveDirectoryW(from.c_str());
     return true;
 }
 
@@ -157,14 +156,14 @@ bool DeleteTree(const std::wstring& path) {
         SetFileAttributesW(path.c_str(), attributes & ~FILE_ATTRIBUTE_READONLY);
     }
     if (!(attributes & FILE_ATTRIBUTE_DIRECTORY)) {
-        DeleteFileW(path.c_str());  // a file symlink: removes the link
+        DeleteFileW(path.c_str());
     } else {
         if (!(attributes & FILE_ATTRIBUTE_REPARSE_POINT)) {
             for (const std::wstring& name : ListFolder(path)) {
                 DeleteTree(path + L"\\" + name);
             }
         }
-        RemoveDirectoryW(path.c_str());  // a junction or directory symlink: removes the link, not its target
+        RemoveDirectoryW(path.c_str());
     }
     return !PathExists(path);
 }
@@ -256,8 +255,7 @@ bool StartProcess(const std::wstring& application, const std::wstring& commandLi
 bool StartVerifiedProcess(const std::wstring& path, const std::string& expectedSha256, const std::wstring& commandLine,
                           DWORD creationFlags, const std::wstring& workingFolder, PROCESS_INFORMATION* process,
                           std::string* error) {
-    // Shared for reading only: nobody can write, replace, rename or delete the file while this handle is open, and
-    // starting it, which only reads, still works.
+    // FILE_SHARE_READ alone: no one can write, rename or delete it while open, and CreateProcessW can still run it.
     HANDLE file = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
                               FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
@@ -333,7 +331,7 @@ std::vector<ProcessInfo> FindProcesses(const std::vector<std::wstring>& names) {
 }
 
 bool GetProcessCommandLine(HANDLE process, std::wstring* commandLine, std::string* error) {
-    // ProcessCommandLineInformation (60), Windows 8.1 and later. Needs only PROCESS_QUERY_LIMITED_INFORMATION.
+    // 60: ProcessCommandLineInformation, Windows 8.1 and later; needs only PROCESS_QUERY_LIMITED_INFORMATION.
     using NtQueryInformationProcessFn = LONG(NTAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
     static auto query = reinterpret_cast<NtQueryInformationProcessFn>(
         reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess")));
@@ -383,7 +381,7 @@ Elevation GetProcessElevation(DWORD pid) {
     if (!OpenProcessToken(process, TOKEN_QUERY, &token)) {
         DWORD error = GetLastError();
         CloseHandle(process);
-        // A process we may not inspect most likely runs with more rights than us.
+        // Denied: most likely it runs with more rights than us.
         return error == ERROR_ACCESS_DENIED ? Elevation::Yes : Elevation::Unknown;
     }
     TOKEN_ELEVATION elevation = {};
@@ -413,7 +411,7 @@ bool EndProcess(DWORD pid) {
     return ok;
 }
 
-void SetEnv(const std::wstring& name, const std::wstring& value) {
+void SetOrRemoveEnv(const std::wstring& name, const std::wstring& value) {
     SetEnvironmentVariableW(name.c_str(), value.empty() ? nullptr : value.c_str());
 }
 

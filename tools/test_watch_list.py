@@ -1,5 +1,3 @@
-"""Tests for watch_list.py: python -I -m unittest discover -s tools"""
-
 import unittest
 
 import watch_list
@@ -19,15 +17,12 @@ class Actions(unittest.TestCase):
         cmds = [(a["tick"], a["cmd"]) for a in actions]
         self.assertEqual(cmds[0], (1, "demo_gototick 808"))
         self.assertIn((808, "spec_player 3"), cmds)
-        # Slow motion 0.4 s before the shot to 0.25 s after.
         self.assertIn((1010 - 26, "demo_timescale 0.25"), cmds)
         self.assertIn((1010 + 16, "demo_timescale 1"), cmds)
-        # 2 s after the duel: back to normal speed, then the jump.
         i = cmds.index((1228, "demo_gototick 4808"))
         self.assertEqual(cmds[i - 1], (1228, "demo_timescale 1"))
         self.assertIn((4808, "spec_player 3"), cmds)
         self.assertEqual(cmds[-1], (5178, "demo_pause"))
-        # Playing order: ticks never go back.
         self.assertEqual([a["tick"] for a in actions], sorted(a["tick"] for a in actions))
 
     def test_overlapping_duels_play_through(self):
@@ -36,7 +31,6 @@ class Actions(unittest.TestCase):
         actions = watch_list.build_actions(clips, 64, before=3, after=2, slowmo=0.25)
         self.assertEqual(ticks_of(actions, "demo_gototick"), [1])
         self.assertEqual(ticks_of(actions, "spec_player"), [808])
-        # Two slow-motion stretches, far enough apart to stay two.
         self.assertEqual(ticks_of(actions, "demo_timescale 0.25"), [984, 1134])
 
     def test_close_shots_merge_slow_motion(self):
@@ -45,13 +39,11 @@ class Actions(unittest.TestCase):
         actions = watch_list.build_actions(clips, 64, before=3, after=2, slowmo=0.25)
         self.assertEqual(ticks_of(actions, "demo_timescale 0.25"), [984])
         self.assertEqual([a for a in actions if a["cmd"] == "demo_timescale 1"][0]["tick"], 1030 + 16)
-        # The second clip's player is spectated once the first duel is over.
         self.assertIn({"tick": 1020, "cmd": "spec_player 5"}, actions)
 
     def test_pause_and_no_slow_motion(self):
         clips = [{"start": 1000, "end": 1100, "shot": 1010, "slot": 3}]
         actions = watch_list.build_actions(clips, 64, slowmo=1, pause=True)
-        # No slow-motion stretch: the only speed change is the reset at the end.
         self.assertEqual([a for a in actions if a["cmd"].startswith("demo_timescale")],
                          [{"tick": 1100 + 128, "cmd": "demo_timescale 1"}])
         self.assertIn({"tick": 1011, "cmd": "demo_pause"}, actions)
@@ -72,11 +64,11 @@ class Select(unittest.TestCase):
     def setUp(self):
         moving = ("moving", "0", "fast")
         self.duels = [
-            duel(ME, YOU, moving, "b"),  # I fired first while moving and lost
+            duel(ME, YOU, moving, "b"),
             duel(ME, YOU, ("accurate", "0", "under_line"), "a"),
-            duel(YOU, ME, moving, "b", b_state=moving),  # answered while moving, won
-            duel(YOU, "76561198000000003", moving, "b"),  # not mine
-            duel(ME, YOU, moving, "", demo="d2"),  # no kill
+            duel(YOU, ME, moving, "b", b_state=moving),
+            duel(YOU, "76561198000000003", moving, "b"),
+            duel(ME, YOU, moving, "", demo="d2"),
         ]
 
     def test_filters(self):
@@ -92,8 +84,8 @@ class Select(unittest.TestCase):
 
     def test_first_shots_are_the_reports_openers(self):
         duels = [
-            duel(ME, YOU, ("accurate", "1", "under_line"), "a", source="fb"),  # the record settles the side
-            duel(ME, YOU, ("accurate", "1", "under_line"), "a"),  # by speed: borderline
+            duel(ME, YOU, ("accurate", "1", "under_line"), "a", source="fb"),
+            duel(ME, YOU, ("accurate", "1", "under_line"), "a"),
             duel(ME, YOU, ("recovering", "0", "under_line"), "b", source="fb"),
             duel(ME, YOU, ("in_air", "0", "in_air"), "b"),
         ]
@@ -105,6 +97,11 @@ class Select(unittest.TestCase):
         chosen = watch_list.select(self.duels, {ME}, opened="no")[0]
         self.assertEqual(watch_list.clip_for(chosen, "player"), {"start": 100, "end": 150, "shot": 112, "slot": 7})
         self.assertEqual(watch_list.clip_for(chosen, "opponent")["slot"], 2)
+
+    def test_a_player_who_didnt_fire_slows_down_at_the_duels_first_shot(self):
+        chosen = watch_list.select(self.duels, {ME}, opened="no")[0]
+        chosen["b_first_shot_tick"] = ""
+        self.assertEqual(watch_list.clip_for(chosen, "player")["shot"], 110)
 
 
 if __name__ == "__main__":

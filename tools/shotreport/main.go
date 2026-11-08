@@ -1,16 +1,3 @@
-// Command shotreport reads CS2 demos and writes, for each, every gun shot with the shooter's speed against the
-// weapon's accuracy line, and the duels those shots form. tools/shot_report.py combines the tables of many demos into
-// the summaries and charts.
-//
-//	go run . -out reports\faceit faceit1.dem faceit2.dem
-//
-// For each demo it writes <name>.shots.csv, <name>.duels.csv, <name>.players.csv and <name>.meta.json, where <name>
-// is the demo's file name without .dem. The shots are the game's own records (FireBullets) and the verdicts follow
-// the HUD's rules (firebullets.go): in_air when airborne, else moving when the game's movement term is there and
-// accurate when not; a burst's first shot still carrying a fresh landing, re-draw or scope penalty is recovering.
-// Without a record (a landing tick without the matchmaking demos' Extra, or a demo without records) the speed rule
-// judges (weapons.go): accurate under the weapon's accuracy line, at_limit within the slack of it, moving above.
-// docs/shot-report.md describes every column.
 package main
 
 import (
@@ -27,7 +14,7 @@ import (
 	"sync"
 )
 
-// formatVersion changes whenever a column or a rule changes, so tools/shot_report.py knows to rebuild old tables.
+// Bump with any column or rule change (docs/shot-report.md): tools/shot_report.py rebuilds older tables.
 const formatVersion = 7
 
 func main() {
@@ -111,13 +98,11 @@ func process(path, outDir string) (string, error) {
 		len(r.duels)), nil
 }
 
-// column is a CSV column: its name, and its value in a row.
 type column[T any] struct {
 	name  string
 	value func(T) string
 }
 
-// writeTable writes a CSV with the columns' names as the header and a line of their values per row.
 func writeTable[T any](path string, columns []column[T], rows []T) error {
 	file, err := os.Create(path)
 	if err != nil {
@@ -150,7 +135,6 @@ func flag01(b bool) string {
 	return "0"
 }
 
-// when is value when ok, else empty.
 func when(ok bool, value string) string {
 	if ok {
 		return value
@@ -158,7 +142,6 @@ func when(ok bool, value string) string {
 	return ""
 }
 
-// msText is a tick count in milliseconds, empty when unknown.
 func msText(tm timing, ticks int) string {
 	if ticks < 0 {
 		return ""
@@ -166,20 +149,17 @@ func msText(tm timing, ticks int) string {
 	return num(tm.ms(ticks), 1)
 }
 
-const metersPerUnit = 0.0254 // the usual convention: one unit is an inch
+const metersPerUnit = 0.0254
 
 var hitGroups = map[int]string{
 	0: "generic", 1: "head", 2: "chest", 3: "stomach", 4: "left_arm", 5: "right_arm", 6: "left_leg",
 	7: "right_leg", 8: "neck", 10: "gear",
 }
 
-// float32Text is a float32 exactly (its shortest decimal).
 func float32Text(v float32) string {
 	return strconv.FormatFloat(float64(v), 'g', -1, 32)
 }
 
-// verdictText and the four below are a shot's verdict columns, as both tables write them: empty without a sample, and
-// the too-early and kept-moving ones only for a moving or airborne shot.
 func verdictText(sh *shot) string {
 	return when(sh.hasSample, sh.verdict.String())
 }
@@ -211,7 +191,6 @@ func teamName(team int) string {
 	}
 }
 
-// shotRow is a line of shots.csv.
 type shotRow struct {
 	*shot
 	r *result
@@ -221,7 +200,6 @@ func (s shotRow) shooter() *track {
 	return s.r.data.tracks[s.player]
 }
 
-// targetColumn is a column of the shot's target, empty without one.
 func targetColumn(name string, value func(s shotRow, target *track) string) column[shotRow] {
 	return column[shotRow]{name, func(s shotRow) string {
 		if s.target < 0 {
@@ -236,7 +214,7 @@ var shotColumns = []column[shotRow]{
 	{"map", func(s shotRow) string { return s.r.data.mapName }},
 	{"round", func(s shotRow) string { return strconv.Itoa(s.round) }},
 	{"tick", func(s shotRow) string { return strconv.Itoa(s.tick) }},
-	{"round_time_s", func(s shotRow) string { return num(s.roundTime/s.r.tm.tickRate, 2) }},
+	{"round_time_s", func(s shotRow) string { return num(float64(s.roundTicks)/s.r.tm.tickRate, 2) }},
 	{"after_round_end", func(s shotRow) string { return flag01(s.afterRoundEnd) }},
 	{"steamid", func(s shotRow) string { return strconv.FormatUint(s.shooter().steamID, 10) }},
 	{"name", func(s shotRow) string { return s.shooter().name }},
@@ -286,7 +264,6 @@ var shotColumns = []column[shotRow]{
 	{"kill", func(s shotRow) string { return flag01(s.kill) }},
 	{"headshot", func(s shotRow) string { return flag01(s.headshot) }},
 	{"duel", func(s shotRow) string { return when(s.duel > 0, strconv.Itoa(s.duel)) }},
-	// The game's record and the rules that read it.
 	{"verdict_source", func(s shotRow) string { return when(s.hasSample, s.source.String()) }},
 	{"game_inaccuracy", func(s shotRow) string { return when(s.fb.has, float32Text(s.fb.inaccuracy)) }},
 	{"game_spread", func(s shotRow) string { return when(s.fb.has, float32Text(s.fb.spread)) }},
@@ -307,7 +284,6 @@ var shotColumns = []column[shotRow]{
 	{"cone_deg", func(s shotRow) string { return when(s.hasPunch, num(s.coneDeg, 4)) }},
 	{"punched", func(s shotRow) string { return when(s.hasPunch, flag01(s.punched)) }},
 	{"died", func(s shotRow) string { return flag01(s.diedThisTick) }},
-	// A punched shot's times after the hit, in ms of the punch model's 64-tick clock (whatever the demo's tick rate).
 	{"punch_shot_ms", func(s shotRow) string { return when(s.punched, num(s.punchShotTicks*punchTickMs, 2)) }},
 	{"punch_too_early_ms", func(s shotRow) string {
 		return when(s.punched, num((s.punchCleanTicks-s.punchShotTicks)*punchTickMs, 2))
@@ -323,12 +299,11 @@ func writeShots(path string, r *result) error {
 	return writeTable(path, shotColumns, rows)
 }
 
-// duelSide is one player of a duel: their first shot at the other and their totals.
 type duelSide struct {
 	r                   *result
 	d                   *duel
 	player, other       int
-	first               *shot // nil when they didn't fire
+	first               *shot
 	shots, hits, damage int
 }
 
@@ -347,7 +322,6 @@ func newDuelSide(r *result, d *duel, player, other int) duelSide {
 	return s
 }
 
-// firstShotColumn is a column of the side's first shot, empty without one.
 func firstShotColumn(name string, value func(s duelSide, first *shot) string) column[duelSide] {
 	return column[duelSide]{name, func(s duelSide) string {
 		if s.first == nil {
@@ -357,7 +331,6 @@ func firstShotColumn(name string, value func(s duelSide, first *shot) string) co
 	}}
 }
 
-// duelSideColumns are duels.csv's columns of each side, after its a_ or b_.
 var duelSideColumns = []column[duelSide]{
 	{"steamid", func(s duelSide) string { return strconv.FormatUint(s.r.data.tracks[s.player].steamID, 10) }},
 	{"name", func(s duelSide) string { return s.r.data.tracks[s.player].name }},
@@ -400,19 +373,16 @@ var duelSideColumns = []column[duelSide]{
 	}),
 }
 
-// onTargetLimit caps the on-target time at 3 s: past that the player was holding an angle.
 func onTargetLimit(tm timing) int {
 	return int(3 * tm.tickRate)
 }
 
-// duelRow is a line of duels.csv.
 type duelRow struct {
 	r    *result
 	d    *duel
 	a, b duelSide
 }
 
-// sideColumns are duelSideColumns of one side, their names after prefix.
 func sideColumns(prefix string, side func(row duelRow) duelSide) []column[duelRow] {
 	columns := make([]column[duelRow], len(duelSideColumns))
 	for i, c := range duelSideColumns {
@@ -475,7 +445,6 @@ func writeDuels(path string, r *result) error {
 	return writeTable(path, duelColumns, rows)
 }
 
-// playerRow is a line of players.csv.
 type playerRow struct {
 	*track
 	d                          *demoData

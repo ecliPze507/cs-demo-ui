@@ -43,12 +43,10 @@ std::vector<JournalFile> JournalsFor(const GamePaths& paths, const SessionEnv& e
     return matching;
 }
 
-// gameinfo: the file's text, empty when it can't be read.
 bool LeftoversIn(const GamePaths& paths, const std::string& gameinfo) {
     return HasSessionLine(gameinfo) || PathExists(paths.pluginFolder) || FileExists(paths.gameinfoTemp);
 }
 
-// Local date and time plus the process id, e.g. 20261103-142501-8124.
 std::string MakeSessionId() {
     SYSTEMTIME time = {};
     GetLocalTime(&time);
@@ -95,7 +93,7 @@ bool HasCsdmInstall(const GamePaths& paths) {
 
 bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, const std::string& expectedSha256,
                     const SessionEnv& env, std::string* sessionId, std::string* error) {
-    // The plugin: hashed once, and exactly those bytes are written (no alternate data streams, no attributes).
+    // The hashed bytes, not CopyFileW: it would copy alternate data streams and attributes too.
     std::string plugin;
     if (!ReadFileBytes(pluginSource, &plugin, error)) {
         return false;
@@ -117,7 +115,6 @@ bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, co
         return false;
     }
 
-    // The journal, before anything in the game folder changes.
     *sessionId = id;
     Journal journal;
     journal.gameRoot = Narrow(paths.root);
@@ -141,7 +138,6 @@ bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, co
         return false;
     }
 
-    // The search path line, last. If gameinfo.gi changed since it was read (Steam updating CS2), stop.
     std::string current;
     if (!ReadFileBytes(paths.gameinfo, &current, error)) {
         return false;
@@ -164,8 +160,6 @@ bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, co
     return true;
 }
 
-// Moves what startmovie wrote (pluginMovie: a folder per recording, or loose files) to env.recordingsFolder. Links
-// are left behind for DeleteTree. True when nothing is left to save.
 static bool SaveRecordings(const GamePaths& paths, const SessionEnv& env, std::string* error) {
     DWORD attributes = GetFileAttributesW(paths.pluginMovie.c_str());
     if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY) ||
@@ -213,7 +207,6 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
     std::vector<JournalFile> journals = JournalsFor(paths, env);
     std::string error;
 
-    // The search path line first: without it CS2 never loads the plugin, even if the DLL stays.
     std::string content;
     bool hasGameinfo = FileExists(paths.gameinfo);
     if (hasGameinfo) {
@@ -236,8 +229,6 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
         addProblem("can't remove " + Narrow(paths.gameinfoTemp) + ": " + ErrorText(code));
     }
 
-    // The plugin folder. CS2 writes into the first Game search path too (ServerConfig.vdf, _iconcache), so it holds
-    // more than the DLL. The folder's name is cs-demo-ui's alone, so all of it goes; links inside are never followed.
     if (PathExists(paths.pluginFolder)) {
         ULONGLONG deadline = GetTickCount64() + (ULONGLONG)lockWaitSeconds * 1000;
         bool isWaiting = false;
@@ -256,8 +247,6 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
             }
             Sleep(500);
         }
-        // startmovie writes there too, and those frames are the user's: they're moved out before the folder goes.
-        // Not while server.dll is locked: CS2 is still running and may still be writing them.
         if (result.dllLocked) {
             addProblem(Narrow(paths.pluginDll) + " is still in use. Is CS2 still running?");
         } else if (!SaveRecordings(paths, env, &error)) {

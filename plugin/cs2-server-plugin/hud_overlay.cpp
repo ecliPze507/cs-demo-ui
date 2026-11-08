@@ -21,11 +21,7 @@
 
 namespace {
 
-// A panel the mouse drags by its body. Its place is a point on its right edge, as fractions of the display size: the
-// main panel's is the overlay's (csdm_buttons_overlay_pos); the keys and buttons panels have one of their own once
-// moved, and are docked to the main panel until then.
 struct Panel {
-    // Where it was drawn, published by the render thread for the mouse handlers.
     std::atomic<float> left{0.f};
     std::atomic<float> top{0.f};
     std::atomic<float> width{0.f};
@@ -34,7 +30,6 @@ struct Panel {
     std::atomic<float> fractionY{0.f};
     std::atomic<bool> isPlaced{false};
     std::atomic<bool> isDragging{false};
-    // Only touched by the mouse handlers.
     float grabX = 0.f;
     float grabY = 0.f;
     bool hasMoved = false;
@@ -88,8 +83,6 @@ static Panel buttonsPanel;
 static std::atomic<float> displayWidth{0.f};
 static std::atomic<float> displayHeight{0.f};
 
-// The place a drag gives the panel (HudPlaceOf), of the part below rowTop: what the buttons panel stacks above its row
-// (the 5 and 10 s buttons, the kill line) isn't part of what's placed.
 static bool DragTo(Panel& panel, float x, float y, float rowTop, float* fractionX, float* fractionY) {
     float w = displayWidth;
     float h = displayHeight;
@@ -106,33 +99,25 @@ static bool DragTo(Panel& panel, float x, float y, float rowTop, float* fraction
 }
 
 static std::mutex layoutMutex;
-// On the heap: written only by whole-object copies, a large static can land in read-only memory with link-time code
-// generation (finding 12, hud_panel.cpp), and the layout holds every shot on the graph.
+// On the heap: a static one can land in read-only memory (finding 12).
 static HudPanelLayout& mainLayout = *new HudPanelLayout();
 static HudButtonsPanelLayout& buttonsLayout = *new HudButtonsPanelLayout();
 static std::atomic<HudControl> activeControl{HudControl::None};
-// The shot pressed on the graph, while activeControl is ShotMarker.
 static std::atomic<int> activeMarkerTick{-1};
-// The main panel's menu (≡): opened and closed by its button, closed by a press elsewhere on the panels or when the
-// cursor goes back to the camera.
 static std::atomic<bool> isMenuOpen{false};
-// Only touched by the mouse handlers: where the grip was taken, from the panel's left edge, and the right edge, which
-// stays put while the panel widens to the left.
 static float resizeGrabOffset = 0.f;
 static float resizeRight = 0.f;
-// Where a shot on the graph was pressed, in pixels (HudIsMarkerClick).
 static float markerPressX = 0.f;
 static float markerPressY = 0.f;
-// The graph's zoom from the wheel (HudWheelGraphZoom), for the panel to ease to.
 static std::atomic<float> graphZoom{1.f};
 
-void HudSetKeysPanelPosition(float fractionX, float fractionY) { keysPanel.Place(fractionX, fractionY); }
+void HudSetKeysPanelRightMiddle(float fractionX, float fractionY) { keysPanel.Place(fractionX, fractionY); }
 
-bool HudGetKeysPanelPosition(float* fractionX, float* fractionY) { return keysPanel.GetPlace(fractionX, fractionY); }
+bool HudGetKeysPanelRightMiddle(float* fractionX, float* fractionY) { return keysPanel.GetPlace(fractionX, fractionY); }
 
-void HudSetButtonsPanelPosition(float fractionX, float fractionY) { buttonsPanel.Place(fractionX, fractionY); }
+void HudSetButtonsPanelRightMiddle(float fractionX, float fractionY) { buttonsPanel.Place(fractionX, fractionY); }
 
-bool HudGetButtonsPanelPosition(float* fractionX, float* fractionY) {
+bool HudGetButtonsPanelRightMiddle(float* fractionX, float* fractionY) {
     return buttonsPanel.GetPlace(fractionX, fractionY);
 }
 
@@ -155,7 +140,6 @@ static int MarkerTickAt(float x, float y) {
     return i >= 0 ? mainLayout.markers[i].tick : -1;
 }
 
-// The open menu is drawn over the other panels.
 static bool IsInsideOpenMenu(float x, float y) {
     std::lock_guard<std::mutex> lock(layoutMutex);
     const HudRect& menu = mainLayout.geometry.menu;
@@ -188,7 +172,6 @@ static bool DockButtonsPanelIfNear() {
     return true;
 }
 
-// Which panel a point is on, the one drawn on top first.
 enum class PanelUnder { None, Main, Menu, Keys, Buttons };
 
 static PanelUnder PanelAt(float x, float y) {
@@ -238,7 +221,6 @@ static void ResizeGraph(float x) {
     HudSetGraphSeconds(HudGraphSecondsForWidth(width, tickInterval));
 }
 
-// The grip let go: the length set by the drag goes to the convar, rounded, so it reads the same in the settings file.
 static void FinishResize() {
     float seconds = std::round(HudGraphSeconds() * 100.f) / 100.f;
     HudSetGraphSeconds(seconds);
@@ -248,7 +230,6 @@ static void FinishResize() {
     Log("HUD: graph_resize released, %.2f s", seconds);
 }
 
-// Replay or skip: from the tick on screen (or the one a seek on its way is heading to), then play.
 static void Replay(HudControl control) {
     float tickInterval;
     {
@@ -256,6 +237,7 @@ static void Replay(HudControl control) {
         tickInterval = mainLayout.tickInterval;
     }
     float seconds = HudReplaySecondsOf(control);
+    // During a seek, playbackTick is its target.
     int tick = playbackTick;
     int target = HudReplayTargetTick(tick, seconds, tickInterval, playbackTotalTicks);
     if (!SeekPlaybackToTick(target)) {
@@ -279,12 +261,10 @@ static void Press(HudControl control) {
             break;
         case HudControl::PreviousBadShot:
         case HudControl::NextBadShot:
-            // hud_review.cpp has the shots and the tick on screen: it finds the shot and lands on it next frame.
             Log("HUD: %s pressed", HudControlName(control));
             HudRequestBadShotStep(control == HudControl::NextBadShot ? 1 : -1);
             break;
         case HudControl::LanesToggle:
-            // Through the convar, like the menu, so it's logged and saved the same way.
             Log("HUD: %s pressed, %s the key lanes", HudControlName(control),
                 HudIsOn(HudToggle::KeyLanes) ? "hiding" : "showing");
             QueueEngineCommand(HudFlipCommand(HudToggle::KeyLanes));
@@ -304,12 +284,10 @@ static void Press(HudControl control) {
             Log("HUD: menu %s", isMenuOpen ? "opened" : "closed");
             break;
         case HudControl::MenuKillSheet:
-            // hud_review.cpp has the sheet, made when the demo was indexed: it writes it on a thread of its own.
             Log("HUD: %s pressed", HudControlName(control));
             HudRequestKillSheet();
             break;
         default: {
-            // A menu row: the setting's convar, so it's logged and saved like the console's.
             HudToggle toggle = HudToggle::KeysPanel;
             std::string command = control == HudControl::MenuStepKills      ? HudStepsCommand(HudStepMode::Kills)
                                   : control == HudControl::MenuStepBadShots ? HudStepsCommand(HudStepMode::BadShots)
@@ -329,7 +307,6 @@ bool HudOverlayMouseDown(float x, float y) {
     if (under == PanelUnder::None) {
         return false;
     }
-    // While the menu is open, a press anywhere else on the panels only closes it.
     if (isMenuOpen && under != PanelUnder::Menu &&
         !(under == PanelUnder::Main && MainControlAt(x, y) == HudControl::MenuToggle)) {
         isMenuOpen = false;
@@ -360,7 +337,6 @@ bool HudOverlayMouseDown(float x, float y) {
         }
         return true;
     }
-    // A shot on the graph: a click plays into it (on release, if still on it).
     int markerTick = MarkerTickAt(x, y);
     if (markerTick >= 0) {
         activeMarkerTick = markerTick;
@@ -374,8 +350,7 @@ bool HudOverlayMouseDown(float x, float y) {
 }
 
 bool HudOverlayMouseMove(float x, float y, bool isLeftButtonHeld) {
-    // The game owns the mouse capture, so a release outside of the window can be missed: a drag ends, a button isn't
-    // pressed, a stretch keeps its length.
+    // The game owns the mouse capture: a release outside the window can be missed.
     float fractionX = 0.f;
     float fractionY = 0.f;
     if (keysPanel.isDragging) {
@@ -500,7 +475,6 @@ bool HudOverlayMouseWheel(float x, float y, float notches) {
         Log("HUD: graph zoom %.2fx, %.2f s shown", zoom,
             (windowTicks - 1) / zoom * HudTickIntervalOrDefault(tickInterval));
     }
-    // At either end too: the wheel over the graph is the graph's.
     return true;
 }
 
@@ -520,9 +494,6 @@ bool HudOverlayIsMouseBusy(bool isOverlayOn) {
     return isOverlayOn && PanelUnderCursor() != PanelUnder::None;
 }
 
-// A panel lights up while it's dragged, or while the cursor is on it with nothing else going on: only the one the
-// cursor would move, and not the buttons panel while one of its own buttons is under the cursor (that lights up
-// instead).
 static bool IsHighlighted(const Panel& panel, PanelUnder which, PanelUnder under, HudControl underButtons) {
     if (panel.isDragging) {
         return true;
@@ -536,7 +507,6 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
     displayWidth = width;
     displayHeight = height;
     if (!isShown) {
-        // Empty rects, so hidden panels stop swallowing the mouse. The menu comes back closed.
         isMenuOpen = false;
         mainPanel.Publish(ImVec2(), ImVec2());
         keysPanel.Publish(ImVec2(), ImVec2());
@@ -550,7 +520,6 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
     float cursorX = 0.f;
     float cursorY = 0.f;
     bool isMouseUsable = OverlayGetCursorPositionInWindow(&cursorX, &cursorY);
-    // Only the panel on top under the cursor lights up what's under it (last frame's rects).
     PanelUnder under = isMouseUsable ? PanelAt(cursorX, cursorY) : PanelUnder::None;
     HudControl underButtons = under == PanelUnder::Buttons ? ButtonsControlAt(cursorX, cursorY) : HudControl::None;
 
@@ -594,6 +563,5 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
         mainLayout = drawn;
         buttonsLayout = buttons;
     }
-    // Last, over the other panels.
     DrawHudPanelMenu(style, drawn);
 }

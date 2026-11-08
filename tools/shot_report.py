@@ -1,31 +1,7 @@
 #!/usr/bin/env python3
-"""Builds the shot report: reads the demos a manifest lists with tools/shotreport (Go), then combines their tables
-into summary CSVs and one HTML page of charts.
+"""Builds the shot report from the demos a manifest lists (docs/shot-report.md).
 
   python -I tools/shot_report.py path/to/manifest.json [--jobs 3] [--rebuild]
-
-The manifest is JSON; relative paths in it resolve against the manifest's folder:
-
-  {
-    "title": "Can you run & gun in CS2?",
-    "out": "../reports/video1",
-    "groups": [
-      {"label": "FACEIT 2700", "demos": ["../demos/shadow_1/faceit*.dem"]},
-      {"label": "Pro (HLTV)", "demos": ["../demos/hltv_furia_navi/*.dem"]}
-    ],
-    "players": [
-      {"label": "Me", "steamids": ["76561198000000000"]}
-    ]
-  }
-
-"groups" are the skill levels the charts compare: every player in a group's demos counts for it. "players" (optional)
-adds rows for named players across all demos they appear in, and highlights them in the player table.
-
-Output, in "out": tables/<group>/<demo>.* (the Go tool's per-demo tables, rebuilt only when a demo or the tool
-changes), first_shots.csv and duels.csv (every group's rows in one file, with a group column), summary_rows.csv and
-summary_players.csv (the numbers behind the charts, per weapon filter), and report.html.
-
-Only the standard library is used. docs/shot-report.md explains every number.
 """
 
 import argparse
@@ -48,8 +24,6 @@ GO_SOURCE = ROOT / "tools" / "shotreport"
 GO_BINARY = ROOT / "out" / "shotreport" / ("shotreport.exe" if os.name == "nt" else "shotreport")
 TEMPLATE = Path(__file__).resolve().parent / "shot_report_template.html"
 
-# Weapon filters, in the order the page offers them, by the Go tool's categories. Rifles first: they're what the AD-AD
-# debate is about.
 FILTERS = [
     ("rifle", "Rifles", {"rifle"}),
     ("all", "All guns", {"rifle", "pistol", "smg", "sniper", "shotgun", "machinegun"}),
@@ -58,11 +32,7 @@ FILTERS = [
     ("sniper", "Snipers", {"sniper"}),
 ]
 
-# Where a shot sits, and the page's name for it: accurate (the game's record shows no movement term), recovering (no
-# movement term, but a fresh landing, re-draw or scope penalty still on the gun: not accurate), or over the line by
-# speed. Shots the record can't judge (a landing tick without matchmaking's Extra, a demo without records) fall back on
-# speed: at the limit (within 0.05 u/s of the line, where the demo can't show the side: the HUD's AT LIMIT) or
-# borderline (the line was crossed during the shot's tick). The keys are the Go tool's verdicts and speed bands.
+# Keys: the Go tool's verdicts and speed bands.
 STATES = {
     "accurate": "Under the line",
     "recovering": "Under, still recovering",
@@ -74,20 +44,15 @@ STATES = {
     "in_air": "In the air",
 }
 OVER = {"to_walk", "fast", "full", "in_air"}
-# Left out of the accuracy share: the shots the demo can't call.
 UNCALLED = {"at_limit", "borderline"}
-# The Go tool's words for a shot the game's record judged (verdict_source) and a demo with those records (the meta's
-# shot_source).
+# The Go tool's verdict_source and meta shot_source values.
 RECORD_SOURCE = "fb"
 RECORD_SHOTS = "fire_bullets"
 
-# "How early": milliseconds until the player got under the line, for clear over-the-line shots.
 EARLY_BINS = [(16, "1 tick"), (32, "2 ticks"), (47, "3 ticks"), (94, "4-6 ticks"), (188, "7-12 ticks"),
               (500, "13-32 ticks")]
 EARLY_LABELS = [label for _, label in EARLY_BINS] + ["kept moving"]
 
-# How long the enemy had been on the crosshair before the shot (on_target_ms), and how fast the second player fired
-# back (response_ms).
 ON_TARGET_BINS = [(0, "flick"), (47, "16-47 ms"), (125, "48-125 ms"), (250, "126-250 ms"), (500, "251-500 ms"),
                   (None, "over 500 ms")]
 RESPONSE_BINS = [(125, "up to 125 ms"), (250, "126-250 ms"), (500, "251-500 ms"), (1000, "0.5-1 s"),
@@ -95,8 +60,6 @@ RESPONSE_BINS = [(125, "up to 125 ms"), (250, "126-250 ms"), (500, "251-500 ms")
 
 
 def shot_state(verdict, borderline, band, source):
-    """The STATES entry for a shot (or a duel's first shot), None without a verdict. source is verdict_source: a shot
-    the game's record judged ("fb") isn't borderline, since the record settles the side."""
     if not verdict:
         return None
     if verdict == "at_limit":
@@ -113,14 +76,11 @@ def shot_state(verdict, borderline, band, source):
 
 
 def row_state(row, prefix=""):
-    """shot_state of a shots.csv row, or with prefix "a_first_" / "b_first_" of a side's first shot in a duels.csv
-    row."""
     return shot_state(row[prefix + "verdict"], row[prefix + "borderline"], row[prefix + "band"],
                       row[prefix + "verdict_source"])
 
 
 def state_class(state):
-    """A state as the duel openers group them: every state over the line is "over"."""
     return "over" if state in OVER else state
 
 
@@ -139,7 +99,6 @@ def share(part, whole):
 
 
 def early_label(row, prefix=""):
-    """EARLY_LABELS entry for an over-the-line shot, None when the timing isn't known (died or round ended)."""
     if row.get(prefix + "kept_moving") == "1":
         return "kept moving"
     value = row.get(prefix + "ms_too_early", "")
@@ -147,17 +106,13 @@ def early_label(row, prefix=""):
 
 
 class Tally:
-    """Counts over one row of the report (a group, or a named player) for one weapon filter."""
-
     def __init__(self):
         self.states = dict.fromkeys(STATES, 0)
         self.hits = dict.fromkeys(STATES, 0)
-        # Shots whose hit punch (aim punch from being shot) moved the bullet past the gun's spread cone, by state.
         self.punched = dict.fromkeys(STATES, 0)
         self.early = dict.fromkeys(EARLY_LABELS, 0)
         self.early_ms = []
         self.early_unknown = 0
-        # Duel openers: {state class: [won, decided]}
         self.open = {c: [0, 0] for c in STATE_CLASSES}
         self.trade = {"moving_first": [0, 0], "accurate_first": [0, 0]}
         self.on_target = {label: [0, 0] for _, label in ON_TARGET_BINS}
@@ -185,7 +140,6 @@ class Tally:
                     self.early_ms.append(float(row["ms_too_early"]))
 
     def add_first_shot(self, duel, side):
-        """One side's first shot of a duel: on-target and response timing against its accuracy."""
         state = row_state(duel, side + "_first_")
         if state is None:
             return
@@ -200,7 +154,6 @@ class Tally:
             cell[1] += 1
 
     def add_opener(self, duel):
-        """The duel's first shot (player a) against who won."""
         state = row_state(duel, "a_first_")
         if state is None or duel["winner"] not in ("a", "b"):
             return
@@ -232,7 +185,6 @@ class Tally:
             "at_limit_share": share(self.states["at_limit"], bursts),
             "borderline_share": share(self.states["borderline"], bursts),
             "recovering_share": share(self.states["recovering"], bursts),
-            # First-shot accuracy: accurate among the shots the demo can call (recovering counts against it).
             "accuracy": {"value": share(self.states["accurate"], called), "n": called},
             "punched": {"n": self.punched["accurate"], "of": self.states["accurate"],
                         "share": share(self.punched["accurate"], self.states["accurate"])},
@@ -259,7 +211,6 @@ class Tally:
 
 
 def tally_rows(bursts, duels, categories, keep_burst, keep_side):
-    """One Tally from the bursts and duels that keep_burst(row) / keep_side(duel, side) select."""
     t = Tally()
     for row in bursts:
         if row["category"] in categories and keep_burst(row):
@@ -273,17 +224,12 @@ def tally_rows(bursts, duels, categories, keep_burst, keep_side):
             t.duels_opened += side == "a"
             if duel[side + "_first_category"] in categories:
                 t.add_first_shot(duel, side)
-        # The opener counts for the row that holds player a, by a's weapon.
         if "a" in sides and duel["a_first_category"] in categories:
             t.add_opener(duel)
     return t
 
 
 def aggregate(bursts, duels, groups, players):
-    """Every number the page shows: {filter key: {"rows": [...], "players": [...]}}.
-
-    bursts: first shots of bursts inside duels; duels: duel rows; both with a "group" key. groups: group labels in
-    order. players: [{"label", "steamids"}]."""
     result = {}
     for key, _, categories in FILTERS:
         rows = []
@@ -330,9 +276,6 @@ def aggregate(bursts, duels, groups, players):
     return result
 
 
-# --- reading the demos -------------------------------------------------------------------------------------------
-
-
 def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "group"
 
@@ -366,8 +309,6 @@ def load_manifest(path):
 
 
 def build_tool():
-    """Builds tools/shotreport when its binary is missing or older than a source file, with the pinned Go, as
-    tools/build.ps1 does."""
     sources = list(GO_SOURCE.glob("*.go")) + [GO_SOURCE / "go.mod", GO_SOURCE / "go.sum"]
     if GO_BINARY.exists() and GO_BINARY.stat().st_mtime >= max(s.stat().st_mtime for s in sources):
         return
@@ -378,7 +319,6 @@ def build_tool():
 
 
 def format_version():
-    """The table format the Go tool writes (its formatVersion)."""
     for path in sorted(GO_SOURCE.glob("*.go")):
         match = re.search(r"\bformatVersion\s*=\s*(\d+)", path.read_text(encoding="utf-8"))
         if match and not path.name.endswith("_test.go"):
@@ -387,7 +327,6 @@ def format_version():
 
 
 def stale(demo, folder, version):
-    """Whether the demo's tables are missing, older than the demo or the tool, or from another format version."""
     meta = folder / (demo.stem + ".meta.json")
     if not meta.exists():
         return True
@@ -417,7 +356,6 @@ def read_csv(path):
 
 
 def load_tables(groups, out):
-    """(bursts, duels, metas): first shots of bursts inside duels, every duel, and each demo's meta.json."""
     bursts, duels, metas = [], [], []
     for g in groups:
         folder = out / "tables" / g["slug"]
@@ -444,7 +382,6 @@ def write_rows(path, rows, columns=None):
 
 
 def flat_summary(stats):
-    """summary_rows.csv: one line per filter and row, the main numbers."""
     lines = []
     for key, label, _ in FILTERS:
         for row in stats[key]["rows"]:
@@ -468,7 +405,7 @@ def flat_summary(stats):
 
 def render(template, payload):
     data = json.dumps(payload, separators=(",", ":"), ensure_ascii=False)
-    # The JSON sits in a <script type="application/json">: keep "</" from closing it.
+    # "</" would close the <script> the JSON sits in.
     data = data.replace("</", "<\\/")
     title = payload["title"].replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
     return template.replace("{{TITLE}}", title).replace("{{DATA}}", data)
@@ -517,7 +454,6 @@ def main(argv=None):
             "rounds": sum(m["rounds"] for m in metas),
             "shots": sum(m["shots"] for m in metas),
             "duels": sum(m["duels"] for m in metas),
-            # Demos without the game's per-shot records, judged by speed alone.
             "speed_only_demos": sum(m["shot_source"] != RECORD_SHOTS for m in metas),
             "walk_speed_percent": statistics.median(walk) if walk else None,
             "weapon_data": metas[0]["weapon_data"] if metas else "",

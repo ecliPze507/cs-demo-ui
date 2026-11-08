@@ -1,4 +1,3 @@
-"""Minimal Source RCON client for the local test server: rcon.py <password> <command>..."""
 import socket, struct, sys, time
 
 def packet(rid, kind, body):
@@ -29,7 +28,7 @@ def main():
             break
     for i, command in enumerate(commands, start=10):
         sock.sendall(packet(i, 2, command))
-        sock.sendall(packet(i + 1000, 0, ''))  # empty marker: its reply ends the command's output
+        sock.sendall(packet(i + 1000, 0, ''))  # RCON: its reply ends the command's output
         out = []
         while True:
             rid, kind, body = read(sock)

@@ -15,32 +15,24 @@ constexpr int kNameOffset = 16;
 constexpr int kNameSize = 48;
 constexpr int kMapNameOffset = 56;
 constexpr int kMapNameSize = 32;
-// Version 5: the shot table's entry count and entry size.
 constexpr int kShotCountOffset = 88;
 constexpr int kShotEntrySizeOffset = 92;
-// Version 6: the header grew by these 8 bytes, the kill table's entry count and entry size.
 constexpr uint32_t kKillHeaderSize = 104;
 constexpr int kKillCountOffset = 96;
 constexpr int kKillEntrySizeOffset = 100;
 constexpr int kKillWeaponOffset = 36;
 constexpr int kKillWeaponSize = 28;
 constexpr uint32_t kNoPlayer = 0xFFFFFFFFu;
-// More than any demo has: a long match has a few hundred.
 constexpr uint32_t kMaxKills = 1u << 16;
-// Version 9: the header grew by these 8 bytes, the kick table's entry count and entry size.
 constexpr uint32_t kKickHeaderSize = 112;
 constexpr int kKickCountOffset = 104;
 constexpr int kKickEntrySizeOffset = 108;
-// More than any demo has: kicks are hits, fewer than the shots.
 constexpr uint32_t kMaxKicks = 1u << 20;
-// Shot entry flags.
 constexpr uint16_t kShotHasExtra = 1u << 0;
 constexpr uint16_t kShotShooterDied = 1u << 1;
-constexpr uint16_t kShotModeSecondary = 1u << 2;  // the record's mode is 1 (spec revision 3)
-constexpr uint16_t kShotHitsEnemy = 1u << 3;      // it took health from an enemy (version 7)
-// More than any demo has: a 66-minute HLTV map has about 6,000.
+constexpr uint16_t kShotModeSecondary = 1u << 2;
+constexpr uint16_t kShotHitsEnemy = 1u << 3;
 constexpr uint32_t kMaxShots = 1u << 20;
-// More than any demo has (a match has 10 players, a long one with substitutes a few more).
 constexpr uint32_t kMaxPlayers = 256;
 
 static uint16_t U16(const uint8_t* p) { return (uint16_t)(p[0] | p[1] << 8); }
@@ -104,7 +96,6 @@ HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes, uint32_t version) {
     return record;
 }
 
-// A float of the table, NaN unknown.
 static bool Known(float value) { return !std::isnan(value); }
 
 static HudFileShot DecodeShot(const uint8_t* bytes, uint32_t version) {
@@ -150,7 +141,6 @@ static HudFileShot DecodeShot(const uint8_t* bytes, uint32_t version) {
 static HudFileKill DecodeKill(const uint8_t* bytes) {
     HudFileKill kill;
     auto player = [](uint32_t value) { return value == kNoPlayer ? -1 : (int)value; };
-    // NaN (unknown) reads as -1.
     auto known = [](float value) { return Known(value) ? value : -1.f; };
     kill.tick = (int)U32(bytes);
     kill.killer = player(U32(bytes + 4));
@@ -184,7 +174,7 @@ void HudHistoryFile::Close() {
     kicks_.clear();
 }
 
-// Shared, so the launcher can still remove an older file while the game reads this one.
+// Shared: the launcher can still remove an older file while the game reads it.
 bool HudHistoryFile::Open(const char* path, std::string* error) {
 #ifdef _WIN32
     return Read(_fsopen(path, "rb", _SH_DENYNO), error);
@@ -257,7 +247,7 @@ bool HudHistoryFile::Read(std::FILE* file, std::string* error) {
         players_.push_back(player);
     }
 
-    // The last record must be there: the generator renames the file only once it's written in full.
+    // The writer renames the file only once it's complete.
     int64_t end = (int64_t)headerSize_ + (int64_t)playerCount * playerEntrySize_ +
                   (int64_t)playerCount * tickCount_ * recordSize_;
     uint8_t last[kHudHistoryRecordSize];
@@ -265,7 +255,6 @@ bool HudHistoryFile::Read(std::FILE* file, std::string* error) {
         return fail("cut short in its records");
     }
 
-    // Version 6: the kill table's count and entry size, in the 8 header bytes after the first 96.
     uint32_t killCount = 0;
     uint32_t killEntrySize = 0;
     if (version_ >= 6) {
@@ -281,7 +270,6 @@ bool HudHistoryFile::Read(std::FILE* file, std::string* error) {
         }
     }
 
-    // Version 5: the shot table, right after the records.
     int64_t shotTableSize = 0;
     if (version_ >= 5 && (flags_ & kHudHistoryShotTable) != 0) {
         uint32_t shotCount = U32(header + kShotCountOffset);
@@ -302,7 +290,6 @@ bool HudHistoryFile::Read(std::FILE* file, std::string* error) {
             }
             shots_.push_back(shot);
         }
-        // The writer sorts them; kept sorted whatever it did, for ShotAt.
         std::stable_sort(shots_.begin(), shots_.end(), [](const HudFileShot& a, const HudFileShot& b) {
             return a.tick != b.tick ? a.tick < b.tick : a.player < b.player;
         });
@@ -310,7 +297,6 @@ bool HudHistoryFile::Read(std::FILE* file, std::string* error) {
         shotTableSize = (int64_t)shotCount * entrySize;
     }
 
-    // Version 6: the kill table, after the shots (with or without a shot table: then right after the records).
     if (version_ >= 6) {
         std::vector<uint8_t> table((size_t)killCount * killEntrySize);
         if (killCount > 0 &&
@@ -331,7 +317,6 @@ bool HudHistoryFile::Read(std::FILE* file, std::string* error) {
         hasKillTable_ = true;
     }
 
-    // Version 9: the kick table, after the kills; its count and entry size in the 8 header bytes after the first 104.
     if (version_ >= 9) {
         uint8_t more[kKickHeaderSize - kKillHeaderSize];
         if (headerSize_ < kKickHeaderSize || !Seek(file_, kKillHeaderSize) ||

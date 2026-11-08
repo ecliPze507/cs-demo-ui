@@ -1,5 +1,3 @@
-"""Tests for compare_graph.py: python -I -m unittest discover -s tools -p "test_*.py" """
-
 import contextlib
 import csv
 import io
@@ -15,12 +13,10 @@ import compare_graph  # noqa: E402
 HEADER = ["dump", "reason", "frame_tick", "steamid", "kind", "tick", "speed", "fraction", "has_zone", "has_buttons",
           "on_ground", "buttons", "accuracy", "drawn", "verdict", "threshold", "burst_shots", "accurate_before",
           "until_accurate", "tick_read", "hit", "by_hit", "hit_punch_ms"]
-HEADER_BEFORE_HITS = [c for c in HEADER if c not in ("hit", "by_hit", "hit_punch_ms")]  # dumps before 5 Nov 2026
+HEADER_BEFORE_HITS = [c for c in HEADER if c not in ("hit", "by_hit", "hit_punch_ms")]
 
 
 def dump_rows(number, reason, frame, samples, markers=(), summary=None, steamid="7", hits=(), by_hit=0, punch=None):
-    """A dump's rows as HudCsvWriteGraphDump writes them; hits: the samples' ticks with a hit, by_hit: the summary's,
-    punch: {tick: the hit's aim punch ms}."""
     punch = punch or {}
     base = {"dump": number, "reason": reason, "frame_tick": frame, "steamid": steamid}
     rows = [{**base, "kind": "sample", "tick": tick, "speed": speed, "fraction": f"{speed / 215:.9g}", "has_zone": 1,
@@ -78,7 +74,6 @@ class CompareGraphTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("638 of 640 graph ticks bit for bit", out)
         self.assertIn("DIFFER", out)
-        # Within a tolerance the speed counts as the same; the key and the marker still don't.
         code, out = run(watched, rebuilt, "--restores", "--speed-tolerance", "0.001")
         self.assertEqual(code, 1)
         self.assertIn("639 of 640", out)
@@ -126,8 +121,8 @@ class CompareGraphTest(unittest.TestCase):
 
     def test_self_compares_the_first_pass_with_the_rebuild(self):
         rows = dump_rows(1, "tick", 1640, self.samples, self.markers)
-        rows += dump_rows(2, "tick", 1700, self.samples)  # a frame only watched once: not compared
-        rows += dump_rows(3, "restore", 1640, self.samples[100:], self.markers)  # 99 of the window missing
+        rows += dump_rows(2, "tick", 1700, self.samples)
+        rows += dump_rows(3, "restore", 1640, self.samples[100:], self.markers)
         path = write(self.directory, "self.csv", rows)
         code, out = run("--self", "--restores", path)
         self.assertEqual(code, 1)
@@ -141,7 +136,7 @@ class CompareGraphTest(unittest.TestCase):
         rebuilt = write(self.directory, "r.csv", dump_rows(1, "restore", 1641, later,
                                                            [(t + 1, s, v) for t, s, v in self.markers],
                                                            (1501, 20.0, "accurate")))
-        code, out = run(watched, rebuilt, "--restores")  # no frame in common: nothing compared, not a pass
+        code, out = run(watched, rebuilt, "--restores")
         self.assertEqual(code, 1)
         self.assertIn("nothing to compare", out)
         code, out = run(watched, rebuilt, "--restores", "--shift", "1")

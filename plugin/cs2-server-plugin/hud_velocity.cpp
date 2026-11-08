@@ -45,8 +45,7 @@ bool HudVelocityTracker::IsRollback(const HudVelocityInput& input) const {
 
 void HudVelocityTracker::ResetHistory(const HudVelocityInput& input) {
     if (input.pawnIndex != pawnIndex_) {
-        // What was learned about the networked field holds for one pawn only (a POV demo fills it for the recording
-        // player alone).
+        // A POV demo fills the networked field for the recording player alone.
         networkedState_ = NetworkedState::Unknown;
         emptyFieldSnapshots_ = 0;
     }
@@ -60,13 +59,13 @@ void HudVelocityTracker::ResetHistory(const HudVelocityInput& input) {
 }
 
 const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& input) {
-    // Rule 4: paused, or several frames within one tick.
     if (hasLastTick_ && input.tick == lastTick_ && input.pawnIndex == pawnIndex_) {
         return result_;
     }
 
     bool tickWentBack = hasLastTick_ && input.tick < lastTick_;
     bool tickJumped = hasLastTick_ && input.tick - lastTick_ > kHudMaxTickJump;
+    // CS2 changes m_ubInterpolationFrame on a teleport or round restart.
     bool interpolationFrameChanged =
         hasInterpolationFrame_ && input.hasInterpolationFrame && input.interpolationFrame != interpolationFrame_;
     hasLastTick_ = true;
@@ -87,13 +86,12 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
         wasReset = true;
     }
 
-    // Rule 2: speed from the position changes over the window.
     bool hasNewDelta = false;
     if (!wasReset) {
         const Sample& newest = SampleAt(0);
         bool moved = input.x != newest.x || input.y != newest.y || input.z != newest.z;
         if (moved && IsRollback(input)) {
-            // Prediction rolled back to a position already in the window: hold, as on a frame without a snapshot.
+            // TrueView rolled back to an earlier position: hold.
         } else if (moved) {
             float stepSeconds = (input.tick - newest.tick) * tickInterval_;
             float stepVx = (input.x - newest.x) / stepSeconds;
@@ -104,12 +102,10 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
                 lastStepVx_ * lastStepVx_ + lastStepVy_ * lastStepVy_ > kHudReversalMinSpeed * kHudReversalMinSpeed &&
                 stepVx * lastStepVx_ + stepVy * lastStepVy_ < 0.f;
             if (!IsAxisSane(stepVx) || !IsAxisSane(stepVy) || !IsAxisSane(stepVz)) {
-                // Rule 3: a teleport the interpolation frame didn't flag.
                 ResetHistory(input);
                 wasReset = true;
             } else if (isReversal && !wasLastSkipped_) {
-                // Faster than kHudReversalMinSpeed nothing turns back within a tick: a prediction correction. Hold,
-                // once: a correction is one sample, so a second backward step in a row is real movement.
+                // A correction is one sample: a second backward step in a row is real.
                 wasLastSkipped_ = true;
             } else {
                 wasLastSkipped_ = false;
@@ -135,7 +131,6 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
             }
         } else if (input.tick - newest.tick > kHudStationaryTicks) {
             deltaSpeed_ = 0.f;
-            // Restart the window from here so the next movement isn't averaged with the stop.
             samples_[0] = {input.tick, input.x, input.y, input.z};
             newest_ = 0;
             sampleCount_ = 1;
@@ -143,7 +138,6 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
         }
     }
 
-    // Rule 1: the networked velocity, once seen filled for this pawn.
     float networkedSpeed = -1.f;
     bool isNetworkedSane = input.hasNetworkedVelocity && IsAxisSane(input.networkedX) && IsAxisSane(input.networkedY) &&
                            IsAxisSane(input.networkedZ);

@@ -1,14 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-  cs-demo-ui build settings, imported at the end of cs2-server-plugin.vcxproj.
-
-  HudMinimal (default true) builds the cs-demo-ui plugin: it defines HUD_MINIMAL and compiles out
-  CSDM-only features, starting with the WebSocket client, so the DLL opens no sockets.
-  Build with -p:HudMinimal=false to get upstream CSDM behaviour, for comparison.
-
-  Output goes to out/plugin-<hud|upstream>-<Configuration>/ at the repository root.
-  Keep upstream files untouched where possible: settings belong here, code in hud_* files.
--->
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <PropertyGroup>
     <HudMinimal Condition="'$(HudMinimal)' == ''">true</HudMinimal>
@@ -19,17 +9,15 @@
   </PropertyGroup>
 
   <ItemDefinitionGroup>
-    <!-- Reproducible builds: no timestamps in the objects or the DLL, and no build folder: the DLL names its PDB
-         without a path, so the same sources build the same bytes wherever they're checked out. -->
+    <!-- Same bytes from any folder: /PDBALTPATH:%_PDB% names the PDB without its path. -->
     <ClCompile>
       <AdditionalOptions>/Brepro %(AdditionalOptions)</AdditionalOptions>
-      <!-- Compile files in parallel (/MP): the plugin is one project, so msbuild -m alone runs them one at a time. -->
       <MultiProcessorCompilation>true</MultiProcessorCompilation>
     </ClCompile>
     <Link>
       <AdditionalOptions>/Brepro /PDBALTPATH:%25_PDB%25 %(AdditionalOptions)</AdditionalOptions>
     </Link>
-    <!-- Upstream deletes server.pdb after a Release build; keep it so CI can archive symbols. -->
+    <!-- Upstream's also deletes server.pdb, which CI archives. -->
     <PostBuildEvent>
       <Command>cd /d "$(TargetDir)"
 if exist *.exp del *.exp
@@ -40,25 +28,19 @@ if exist *.lib del *.lib</Command>
   <ItemDefinitionGroup Condition="'$(HudMinimal)' == 'true'">
     <ClCompile>
       <PreprocessorDefinitions>HUD_MINIMAL=1;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <!-- Code shared with the launcher. -->
       <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);..\..\shared</AdditionalIncludeDirectories>
     </ClCompile>
-    <!-- hud_fonts.rc names the font files; rc.exe finds them on its include path. -->
     <ResourceCompile>
       <AdditionalIncludeDirectories>%(AdditionalIncludeDirectories);$(MSBuildThisFileDirectory)..\..\fonts\saira-semi-condensed</AdditionalIncludeDirectories>
     </ResourceCompile>
   </ItemDefinitionGroup>
 
   <ItemGroup Condition="'$(HudMinimal)' == 'true'">
-    <!-- No sockets: the WebSocket client and its library are replaced by no-op stubs. -->
     <ClCompile Remove="websocket.cpp" />
     <ClCompile Remove="deps\easywsclient\easywsclient.cpp" />
     <ClCompile Include="hud_websocket_stub.cpp" />
-    <!-- Wraps CSDM's frame hook: slot self-check, and the HUD's per-frame update. -->
     <ClCompile Include="hud_frame_hook.cpp" />
-    <!-- The keys by the tick they ran on, so they match the tick on screen (M4). -->
     <ClCompile Include="hud_keys.cpp" />
-    <!-- Data layer (M2): spectated player's speed, weapon, scope; per-tick CSV. -->
     <ClCompile Include="hud_velocity.cpp" />
     <ClCompile Include="hud_weapon.cpp" />
     <ClCompile Include="hud_state.cpp" />
@@ -66,61 +48,41 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_dev.cpp" />
     <ClCompile Include="hud_csv.cpp" />
     <ClCompile Include="hud_csv_rows.cpp" />
-    <!-- HUD panel (M3), drawn in the buttons overlay's window. -->
     <ClCompile Include="hud_panel_model.cpp" />
     <ClCompile Include="hud_speed_history.cpp" />
     <ClCompile Include="hud_panel_layout.cpp" />
     <ClCompile Include="hud_panel.cpp" />
-    <!-- The panels in the buttons overlay's place, and their mouse input. -->
     <ClCompile Include="hud_overlay.cpp" />
-    <!-- The panel's fonts: Saira Semi Condensed, embedded as resources (fonts/ at the repository root). -->
     <ClCompile Include="hud_fonts.cpp" />
     <ResourceCompile Include="hud_fonts.rc" />
-    <!-- The HUD's settings and their convars. -->
     <ClCompile Include="hud_convars.cpp" />
     <ClCompile Include="hud_settings.cpp" />
-    <!-- The burst rule: the gun's recovery from each shot. -->
     <ClCompile Include="hud_recovery.cpp" />
-    <!-- Shots judged by the game's own record of each one (FireBullets): the verdict, fresh penalties, the punch mark. -->
     <ClCompile Include="hud_game_shot.cpp" />
     <ClCompile Include="hud_fire_bullets.cpp" />
     <ClCompile Include="hud_live_shot.cpp" />
-    <!-- Shot feedback: shots from the magazine, their verdict and timing; the first-shot tally. -->
     <ClCompile Include="hud_shots.cpp" />
     <ClCompile Include="hud_tally.cpp" />
-    <!-- CS2's pause and play quirks: the pause's tick step back, the play button's 1x. -->
     <ClCompile Include="hud_playback.cpp" />
-    <!-- Hits, from the drop of the velocity modifier (hud_hits.h). -->
     <ClCompile Include="hud_hits.cpp" />
-    <!-- The graph after a seek: what was watched, and the history file tools/history writes (hud_history_store.h). -->
     <ClCompile Include="hud_history_file.cpp" />
     <ClCompile Include="hud_history_store.cpp" />
-    <!-- The panel on the spectated player's own clock while TrueView runs them ahead (hud_player_clock.h). -->
     <ClCompile Include="hud_player_clock.cpp" />
-    <!-- Every burst in the whole demo from the history file: the bad-shot steps, the launcher's summary. -->
     <ClCompile Include="hud_shot_index.cpp" />
-    <!-- Every kill in the demo from the history file: the kill steps, and the kill sheet the menu writes. -->
     <ClCompile Include="hud_kills.cpp" />
     <ClCompile Include="hud_kill_sheet.cpp" />
     <ClCompile Include="..\..\shared\kill_sheet.cpp" />
     <ClCompile Include="..\..\shared\xlsx.cpp" />
-    <!-- The camera on the player hud-launcher names, and back on them after a death or a seek. -->
     <ClCompile Include="hud_follow.cpp" />
-    <!-- The review buttons: the steps, landing on a shot or a kill, the kill sheet's write (hud_review.h). -->
     <ClCompile Include="hud_review.cpp" />
-    <!-- IsReadableMemory by probing, not by VirtualQuery (hud_memory_probe.h). -->
     <ClCompile Include="hud_memory_probe.cpp" />
-    <!-- What a CS2 update left unreadable, said on the panel instead of a wrong value (hud_fields.h). -->
     <ClCompile Include="hud_fields.cpp" />
-    <!-- Launcher session (M5): the plugin removes only the launcher's gameinfo.gi line. -->
     <ClCompile Include="hud_gameinfo.cpp" />
     <ClCompile Include="..\..\shared\gameinfo_session.cpp" />
     <ClCompile Include="..\..\shared\text.cpp" />
     <ClCompile Include="..\..\shared\win_files.cpp" />
   </ItemGroup>
 
-  <!-- Our files build strict (/W4, warnings as errors, conversions on) and read as UTF-8, like the launcher and
-       tests. Upstream's files keep their own settings. Warnings from deps\ headers are off: they aren't ours to fix. -->
   <ItemGroup>
     <ClCompile Update="hud_*.cpp;..\..\shared\*.cpp">
       <WarningLevel>Level4</WarningLevel>

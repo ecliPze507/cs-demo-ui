@@ -68,7 +68,6 @@ bool HudIsGunKill(const HudFileKill& kill) {
 bool HudPlayerShotTicks(const HudHistoryFile& file, std::vector<std::vector<int>>* out) {
     out->assign((size_t)file.PlayerCount(), {});
     if (file.HasShotTable()) {
-        // Sorted by tick, so each player's list is too.
         for (const HudFileShot& shot : file.Shots()) {
             if (shot.player >= 0 && shot.player < file.PlayerCount()) {
                 (*out)[(size_t)shot.player].push_back(shot.tick);
@@ -101,14 +100,14 @@ std::vector<HudKillStop> HudKillStops(const HudHistoryFile& file, const std::vec
         HudKillStop stop;
         stop.index = (int)i;
         stop.number = (int)stops.size() + 1;
-        stop.killTick = kill.tick;
+        stop.killFileTick = kill.tick;
         stop.killer = kill.killer;
         stop.victim = kill.victim;
         bool hasShots = kill.killer < (int)shotTicks.size();
-        stop.fightStartTick = HudIsGunKill(kill) && hasShots
-                                  ? HudFightStartTick(shotTicks[(size_t)kill.killer], kill.tick, file.TickInterval())
-                                  : -1;
-        stop.landing = HudKillLandingFor(stop.fightStartTick, kill.tick, file.TickInterval());
+        stop.fightStartFileTick = HudIsGunKill(kill) && hasShots ? HudFightStartTick(shotTicks[(size_t)kill.killer],
+                                                                                     kill.tick, file.TickInterval())
+                                                                 : -1;
+        stop.landing = HudKillLandingFor(stop.fightStartFileTick, kill.tick, file.TickInterval());
         stops.push_back(stop);
     }
     return stops;
@@ -155,7 +154,7 @@ void HudFormatRoundClock(const HudFileKill& kill, char* out, size_t size) {
     if (kill.roundSeconds < 0.f || !(kill.roundTimeSeconds > 0.f)) {
         return;
     }
-    // CS2 shows the whole seconds left, rounded up: 1:55 for the round's first second.
+    // CS2 rounds the seconds left up.
     int left = (int)std::ceil(kill.roundTimeSeconds - kill.roundSeconds - 1e-3f);
     left = left < 0 ? 0 : left;
     snprintf(out, size, "%d:%02d", left / 60, left % 60);
@@ -189,7 +188,6 @@ void HudFormatKillLine(const HudFileKill& kill, char* left, size_t leftSize, cha
              notes.c_str());
 }
 
-// The bursts of one player whose first shot lies in from..to (file ticks).
 static void BurstsIn(const std::vector<HudIndexedBurst>& bursts, int from, int to, int* count, int* shots,
                      const HudIndexedBurst** first) {
     *count = 0;
@@ -224,19 +222,17 @@ std::vector<HudKillReview> HudReviewKills(const HudHistoryFile& file, const std:
         const HudIndexedBurst* first = nullptr;
         int count = 0;
         int shots = 0;
-        if (stop.fightStartTick >= 0 && stop.killer >= 0 && stop.killer < (int)bursts.size()) {
-            BurstsIn(bursts[(size_t)stop.killer], stop.fightStartTick, stop.killTick, &count, &shots, &first);
-            // A fight's first shot can be a burst's later one (a spray that began before the gap): its burst is the
-            // one before.
-            if (first == nullptr || first->tick > stop.fightStartTick) {
+        if (stop.fightStartFileTick >= 0 && stop.killer >= 0 && stop.killer < (int)bursts.size()) {
+            BurstsIn(bursts[(size_t)stop.killer], stop.fightStartFileTick, stop.killFileTick, &count, &shots, &first);
+            if (first == nullptr || first->tick > stop.fightStartFileTick) {
                 for (const HudIndexedBurst& burst : bursts[(size_t)stop.killer]) {
-                    if (burst.tick > stop.fightStartTick) {
+                    if (burst.tick > stop.fightStartFileTick) {
                         break;
                     }
                     first = &burst;
                 }
-                if (first != nullptr && first->tick <= stop.fightStartTick) {
-                    BurstsIn(bursts[(size_t)stop.killer], first->tick, stop.killTick, &count, &shots, &first);
+                if (first != nullptr && first->tick <= stop.fightStartFileTick) {
+                    BurstsIn(bursts[(size_t)stop.killer], first->tick, stop.killFileTick, &count, &shots, &first);
                 }
             }
         }
@@ -246,12 +242,12 @@ std::vector<HudKillReview> HudReviewKills(const HudHistoryFile& file, const std:
             row.killerBursts = count;
             row.killerShots = shots;
         }
-        int from = (stop.fightStartTick >= 0 ? stop.fightStartTick : stop.killTick) - gap;
+        int from = (stop.fightStartFileTick >= 0 ? stop.fightStartFileTick : stop.killFileTick) - gap;
         if (stop.victim >= 0 && stop.victim < (int)bursts.size()) {
             const HudIndexedBurst* victimFirst = nullptr;
             int victimCount = 0;
             int victimShots = 0;
-            BurstsIn(bursts[(size_t)stop.victim], from, stop.killTick, &victimCount, &victimShots, &victimFirst);
+            BurstsIn(bursts[(size_t)stop.victim], from, stop.killFileTick, &victimCount, &victimShots, &victimFirst);
             if (victimFirst != nullptr) {
                 row.hasVictimShot = true;
                 row.victimFirst = *victimFirst;

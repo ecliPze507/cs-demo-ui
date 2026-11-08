@@ -28,7 +28,6 @@ void HudSteadyLead::Add(int lead) {
         entry = &entries_[count_++];
         *entry = {lead, 0};
     } else if (entry == nullptr) {
-        // Full (a lead seen once each, far apart): the rarest other than the one kept makes room.
         for (int i = 0; i < count_; i++) {
             if (&entries_[i] != kept && (entry == nullptr || entries_[i].frames < entry->frames)) {
                 entry = &entries_[i];
@@ -48,8 +47,6 @@ HudTallyRecord HudFirstShotTally::Record(uint64_t player, int tick, int round, H
     auto it = std::lower_bound(shots.begin(), shots.end(), tick - kHudSameShotTicks,
                                [](const Shot& shot, int value) { return shot.tick < value; });
     if (it != shots.end() && it->tick <= tick + kHudSameShotTicks) {
-        // Seen again (a seek back): a known start takes the place of an unknown one, the first reading having begun
-        // too close before it.
         if (it->start == HudBurstStart::Unknown && start != HudBurstStart::Unknown) {
             it->start = start;
             it->windowTicks = windowTicks;
@@ -59,7 +56,6 @@ HudTallyRecord HudFirstShotTally::Record(uint64_t player, int tick, int round, H
         }
         HudBurstStart kept = start != HudBurstStart::Unknown ? start : it->start;
         *it = {tick, round, verdict, true, kept, windowTicks};
-        // The tick moved by up to kHudSameShotTicks: keep the order if a neighbour was that close.
         std::sort(shots.begin(), shots.end(), [](const Shot& a, const Shot& b) { return a.tick < b.tick; });
         return HudTallyRecord::Replaced;
     }
@@ -68,7 +64,6 @@ HudTallyRecord HudFirstShotTally::Record(uint64_t player, int tick, int round, H
 }
 
 void HudFirstShotTally::AddWatched(int from, int to) {
-    // Usually the newest stretch grows by a tick or two.
     if (!watched_.empty() && from >= watched_.back().first && from <= watched_.back().second + 1) {
         watched_.back().second = std::max(watched_.back().second, to);
         return;
@@ -98,7 +93,6 @@ void HudFirstShotTally::Watch(int tick, int round, bool isFreezePeriod) {
     };
     if (hasLast_ && tick >= lastTick_ && tick - lastTick_ <= kHudMaxTickJump) {
         AddWatched(lastTick_, tick);
-        // Both known: the counter turning readable mid-round isn't a round start.
         if (round != lastRound_ && round >= 0 && lastRound_ >= 0) {
             noteStart();
         }
@@ -106,9 +100,6 @@ void HudFirstShotTally::Watch(int tick, int round, bool isFreezePeriod) {
         AddWatched(tick, tick);
     }
     if (isFreezePeriod && round >= 0) {
-        // Any tick of the freeze time will do as the start, so one the watching since then reaches. A seek at fast
-        // playback shows a few ticks, steps back and seeks again: the earlier ticks were a stretch of their own, and
-        // the round read "partial" to its end (MM_1 at 4x, 4 Nov 2026).
         auto start = roundStart_.find(round);
         if (start == roundStart_.end() || tick < start->second || !IsWatched(start->second, tick)) {
             roundStart_[round] = tick;
@@ -155,15 +146,12 @@ HudFirstShotCounts HudFirstShotTally::Count(uint64_t player, int tick, int round
             isNewBurst = shot.tick - previous->tick > shot.windowTicks;
         }
         previous = &shot;
-        // A first shot counts only when the stretch before it, as long as the gun can take to recover, was watched:
-        // else an earlier shot of the same burst may have gone unseen.
         if (!isNewBurst || !IsWatched(shot.tick - shot.windowTicks, shot.tick)) {
             continue;
         }
 
-        counts.recent[recentTotal % kHudBurstHistory] = shot.verdict;
+        counts.recent[recentTotal % kHudStreakBursts] = shot.verdict;
         recentTotal++;
-        // Neither accurate nor not: left out of the counts, still in the strip.
         if (shot.verdict == HudShotVerdict::Unknown || shot.verdict == HudShotVerdict::Borderline) {
             continue;
         }
@@ -176,13 +164,13 @@ HudFirstShotCounts HudFirstShotTally::Count(uint64_t player, int tick, int round
         }
     }
 
-    counts.recentCount = recentTotal < kHudBurstHistory ? recentTotal : kHudBurstHistory;
-    if (recentTotal > kHudBurstHistory) {
-        HudShotVerdict ordered[kHudBurstHistory];
-        for (int i = 0; i < kHudBurstHistory; i++) {
-            ordered[i] = counts.recent[(recentTotal + i) % kHudBurstHistory];
+    counts.recentCount = recentTotal < kHudStreakBursts ? recentTotal : kHudStreakBursts;
+    if (recentTotal > kHudStreakBursts) {
+        HudShotVerdict ordered[kHudStreakBursts];
+        for (int i = 0; i < kHudStreakBursts; i++) {
+            ordered[i] = counts.recent[(recentTotal + i) % kHudStreakBursts];
         }
-        std::copy(ordered, ordered + kHudBurstHistory, counts.recent);
+        std::copy(ordered, ordered + kHudStreakBursts, counts.recent);
     }
     return counts;
 }

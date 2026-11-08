@@ -10,7 +10,6 @@ HudFieldStatus HudFieldStatusFor(const HudFieldsFound& found) {
     HudFieldStatus status;
     status.hasWeapon = found.weaponServices && found.activeWeapon;
     status.hasShots = status.hasWeapon && found.clip;
-    // Either one tells a scoped gun's limit (SelectHudWeaponModeIndex).
     status.hasScope = found.isScoped || (status.hasWeapon && found.weaponMode);
     status.hasHits = found.velocityModifier;
     status.hasGround = found.groundEntity;
@@ -47,8 +46,6 @@ void HudFormatFieldsOff(const HudFieldStatus& status, bool speedEstimated, char*
     if (!status.hasGround) {
         words[count++] = kHudFeatureGround;
     }
-    // One: "hits off". More: "off: shots, scope, hits", short enough for the room beside the panel's controls
-    // (HudFitHeader; in game, 5 Nov 2026, "shots off · scope off · hits off" had to shrink to 70%).
     if (count == 1) {
         snprintf(out, size, "%s off", words[0]);
     } else if (count > 1) {

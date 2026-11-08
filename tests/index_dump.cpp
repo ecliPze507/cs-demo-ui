@@ -1,7 +1,3 @@
-// hud_tests.exe --index file.hudhist [out.csv]: every player's bursts in a history file as the HUD indexes them
-// (hud_shot_index.h, the ◁ ▷ steps and the launcher's summary), one CSV row per burst's first shot, for comparing the
-// HUD's verdicts (Rule V, F and P, hud_game_shot.h) with the shot report's on the same demo without starting CS2.
-// fopen: the path is the caller's, written once.
 #define _CRT_SECURE_NO_WARNINGS
 #include "index_dump.h"
 
@@ -44,7 +40,6 @@ int RunIndexDump(int argc, char** argv) {
                     (unsigned)b.itemDef, b.isInMatch, HudShotVerdictName(b.verdict),
                     HudVerdictSourceName(b.isFromRecord), HudFreshCauseName(b.freshCause), b.freshTicks, b.burstShots,
                     b.isPunched, b.punchDegrees, b.ticksAccurateBefore, b.ticksUntilAccurate);
-            // A punched shot's times after the hit (ms): the shot, how long before clean it came, and gone.
             if (b.hasPunchTimes) {
                 fprintf(out, ",%.2f,%.2f,%.2f", b.punchShotTicks * kHudPunchTickMs, HudPunchCleanInMs(b),
                         b.punchGoneTicks * kHudPunchTickMs);

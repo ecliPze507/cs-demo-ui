@@ -1,11 +1,5 @@
 #pragma once
 
-// cs-demo-ui fields, appended to SCHEMA_FIELDS in schema.h. All optional: a field a CS2 update renames turns off the
-// value that needs it (logged), never the upstream overlay.
-//
-// Names checked against cs2-dumper's client_dll.hpp and GameTracking-CS2's network dump (build 14193). The aim punch
-// services (Rule P, hud_game_shot.h): the class and field names are in client.dll 1.41.9.6, and the demos network the
-// same fields (m_pAimPunchServices.m_unpredictableBaseAngle and the like, read by tools/history).
 #define HUD_SCHEMA_FIELDS(X)                                                                           \
     X(HUD_SERVER_VELOCITY, "CBaseEntity", "m_vecServerVelocity", true)                                 \
     X(HUD_CLIENT_VELOCITY, "CBaseEntity", "m_vecVelocity", true)                                       \

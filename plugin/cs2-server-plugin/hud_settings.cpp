@@ -12,7 +12,6 @@ static constexpr uint32_t DefaultToggles() {
     return bits;
 }
 
-// Set from the game thread (the convars), read by the render thread.
 static std::atomic<uint32_t> toggles{DefaultToggles()};
 static std::atomic<float> graphSeconds{kHudGraphMinSeconds};
 static std::atomic<int> stepMode{(int)HudStepMode::BadShots};
@@ -32,7 +31,7 @@ std::string HudFlipCommand(HudToggle toggle) {
 }
 
 float HudClampGraphSeconds(float seconds) {
-    if (!(seconds >= kHudGraphMinSeconds)) {  // NaN too
+    if (!(seconds >= kHudGraphMinSeconds)) {
         return kHudGraphMinSeconds;
     }
     return seconds > kHudGraphMaxSeconds ? kHudGraphMaxSeconds : seconds;

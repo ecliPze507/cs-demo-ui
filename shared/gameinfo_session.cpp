@@ -8,10 +8,10 @@
 namespace {
 
 struct Line {
-    size_t start;        // offset of the first byte
-    size_t end;          // offset after the line ending
-    std::string text;    // without the line ending
-    std::string ending;  // "\r\n", "\n" or "" (last line)
+    size_t start;
+    size_t end;
+    std::string text;
+    std::string ending;
 };
 
 std::vector<Line> SplitLines(const std::string& content) {
@@ -39,7 +39,6 @@ std::vector<Line> SplitLines(const std::string& content) {
     return lines;
 }
 
-// The KeyValues tokens of a line, up to a "//" comment. Quotes around a token are dropped.
 std::vector<std::string> Tokens(const std::string& text) {
     std::vector<std::string> tokens;
     size_t i = 0;
@@ -71,7 +70,6 @@ std::vector<std::string> Tokens(const std::string& text) {
     return tokens;
 }
 
-// A search path value, lower case, with forward slashes and no trailing slash: "csgo/cs_demo_ui".
 std::string NormalisePath(std::string value) {
     value = Lower(value);
     for (char& c : value) {
@@ -143,7 +141,6 @@ bool InsertSessionLine(const std::string& content, const std::string& sessionId,
 
     std::string ending = target->ending;
     if (ending.empty()) {
-        // The target is the last line; use the file's first line ending.
         size_t newline = content.find('\n');
         ending = newline != std::string::npos && newline > 0 && content[newline - 1] == '\r' ? "\r\n" : "\n";
     }

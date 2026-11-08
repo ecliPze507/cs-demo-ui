@@ -147,7 +147,6 @@ std::vector<std::string> FindSteamLibraries(const VdfNode& root, const std::stri
     }
     for (const VdfNode& library : folders->children) {
         if (!library.isBlock) {
-            // Old format: "1" "D:\\SteamLibrary". Skip scalar settings such as "contentstatsid".
             bool isIndex = !library.key.empty();
             for (char c : library.key) {
                 isIndex = isIndex && std::isdigit((unsigned char)c);

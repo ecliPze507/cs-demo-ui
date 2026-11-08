@@ -30,7 +30,6 @@ std::vector<std::string> SplitCsvLine(const std::string& line) {
     return fields;
 }
 
-// progress.csv's columns: these four, then the counts.
 enum : size_t { kDateColumn, kDemoColumn, kMapColumn, kSteamIdColumn, kFirstCountColumn };
 const struct {
     const char* name;
@@ -62,7 +61,6 @@ size_t CountColumn(int DemoSummary::* count) {
 
 bool IsHeader(const std::vector<std::string>& fields) { return !fields.empty() && fields[kDateColumn] == "date"; }
 
-// A field as progress.csv stores it: no commas or line breaks.
 std::string CsvField(std::string text) {
     std::replace(text.begin(), text.end(), ',', ' ');
     std::replace(text.begin(), text.end(), '\n', ' ');
@@ -72,7 +70,7 @@ std::string CsvField(std::string text) {
 
 }  // namespace
 
-// A verdict or kind of keys the plugin adds has to be counted here: one the switches below leave out doesn't compile.
+// C4062: an enumerator a switch leaves out.
 #pragma warning(push)
 #pragma warning(error : 4062)
 DemoSummary SummarizeBursts(const std::vector<HudIndexedBurst>& bursts, float tickInterval) {
@@ -153,12 +151,10 @@ std::string SummaryOwner(const std::string& name) {
 
 std::string PractiseLine(const DemoSummary& s, const std::string& name) {
     int moving = s.tooEarly + s.keptMoving + s.movingOther;
-    // The kind with the most shots; a tie goes to the one listed first, the simplest to fix.
     int best = std::max({s.holding, s.gliding, s.counterStrafing});
     if (best < kPractiseMinShots) {
         return "";
     }
-    // Said to the player: "you" for the account signed in, else the same advice in general terms.
     bool isYou = name.empty();
     std::string owner = SummaryOwner(name);
     char line[480];
@@ -189,7 +185,6 @@ std::vector<std::string> FormatSummary(const DemoSummary& s, const std::string& 
     if (s.firstShots == 0) {
         return lines;
     }
-    // A name keeps its own case ("w0nderful's").
     std::string owner = name.empty() ? "Your" : SummaryOwner(name);
     lines.push_back(owner + " first shots in this demo (each burst's first, warmup left out):");
     std::string counts = "  " + std::to_string(s.firstShots) + " first shots: " + std::to_string(s.accurate) +
@@ -255,7 +250,7 @@ std::string ProgressCsvWith(const std::string& csvText, const std::string& row, 
             continue;
         }
         if (fields.size() > kSteamIdColumn && fields[kDemoColumn] == stored && fields[kSteamIdColumn] == id) {
-            continue;  // this demo's earlier row: the new one replaces it
+            continue;
         }
         if (!bare.empty()) {
             out += line + "\n";
@@ -282,7 +277,6 @@ PooledProgress PoolProgress(const std::string& csvText, uint64_t steamId, const 
             rows.push_back(fields);
         }
     }
-    // Newest first, each demo once: a file from before reruns replaced their row can hold one several times.
     PooledProgress pooled;
     std::vector<std::string> seen;
     for (size_t i = rows.size(); i-- > 0 && pooled.demos < last;) {

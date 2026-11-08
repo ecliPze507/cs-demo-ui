@@ -91,10 +91,7 @@ std::wstring FullPath(const std::wstring& path) {
 
 bool CreateFolderTree(const std::wstring& path, std::string* error) {
     std::wstring full = FullPath(path);
-    // Every prefix ending before a backslash, then the whole path. Some fail harmlessly: the drive, a folder that's
-    // there. The failure reported is the last that left a folder missing under one that's there: the prefixes after it
-    // fail only for want of it. A UNC path starts at its share, under a server that counts as there: a missing share
-    // then reports why (the network name not found), not that a server's name isn't a folder.
+    // "\\server" is never a folder: a UNC path starts at its share.
     DWORD failure = ERROR_PATH_NOT_FOUND;
     bool isThere = false;
     size_t first = 0;

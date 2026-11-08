@@ -1,29 +1,22 @@
 #!/usr/bin/env python3
-"""Turns the shot report's duels into a watch list the HUD plugin plays: for each chosen duel, jump to a few seconds
-before it, spectate the player, slow down around their first shot, then go on to the next duel.
+"""Turns the shot report's duels into a watch list the HUD plugin plays: per duel, jump to a few seconds before it,
+spectate the player and slow down around their first shot.
 
   python -I tools/watch_list.py ../reports/video1.json --player Me --first over --result lost
 
-The manifest is the shot report's (tools/shot_report.py, which this runs first if its tables are missing). --player is
-a name from the manifest's "players" or a Steam ID. Filters on that player's duels:
+The manifest is the shot report's. Filters on the player's duels, each any by default:
 
   --first accurate|recovering|at_limit|borderline|over|any
-                                         their first shot of the duel, as the report's duel openers (default any;
-                                         over: over the line or in the air)
-  --result won|lost|any                  who got the kill (default any; "won"/"lost" drop duels without a kill)
-  --opened yes|no|any                    whether they fired first (default any)
-  --weapons rifle|pistol|smg|sniper|...  their first shot's weapon category (default any)
+                                         their first shot of the duel (over: over the line or in the air)
+  --result won|lost|any                  who got the kill ("won"/"lost" drop duels without a kill)
+  --opened yes|no|any                    whether they fired first
+  --weapons rifle|pistol|smg|sniper|...  their first shot's weapon category
   --demo NAME                            only these demos (file names without .dem; repeatable)
 
-Output, in <out>/watch/<name>/: each demo with a chosen duel as a hard link to the original (a copy where a link
-can't be made), the <demo>.dem.json playback file the plugin reads next to it (CS Demo Manager's sequence format,
-sequences.cpp), list.csv (the duels in playing order, for an edit list) and README.txt. Drag a demo from that folder
-onto hud-launcher.exe. The original demos never get a .json next to them, so watching them normally isn't affected.
+Output goes to <out>/watch/<name>/: hard links to the demos (or copies), each with the <demo>.dem.json the plugin
+plays, list.csv and README.txt. Drag a demo from there onto hud-launcher.exe. The originals get no .json.
 
-Ticks are the server's (the shot report's). The demo's own tick count runs a few ticks ahead of them; the lead-in
-before each duel covers that.
-
-Only the standard library is used.
+Ticks are the server's; the demo's own run a few ticks ahead, which --before covers.
 """
 
 import argparse
@@ -36,35 +29,26 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import shot_report  # noqa: E402
 
-# Slow motion starts this long before the player's first shot of the duel and ends this long after it.
 SLOW_LEAD_SECONDS = 0.4
 SLOW_TAIL_SECONDS = 0.25
 
-# Order of actions on one tick: leave slow motion before jumping, spectate after landing.
 ORDER = {"reset": 0, "goto": 1, "spec_mode": 2, "spec_player": 3, "slow": 4, "pause": 5, "unslow": 6, "end": 7}
 
 
 def build_actions(clips, tick_rate, before=3.0, after=2.0, slowmo=0.25, pause=False):
-    """The playback actions for clips, [{"tick", "cmd"}] in playing order.
-
-    clips: [{"start", "end", "shot", "slot"}], server ticks: the duel's first and last tick, the tick to slow down
-    around, and whom to spectate. Clips whose windows overlap play through without a jump; slow-motion stretches that
-    overlap merge, so one clip's return to normal speed never cuts into the next one's.
-    """
     lead, tail = round(before * tick_rate), round(after * tick_rate)
     slow_lead, slow_tail = round(SLOW_LEAD_SECONDS * tick_rate), round(SLOW_TAIL_SECONDS * tick_rate)
     actions = []
-    windows = []  # [first tick, last tick] of each stretch played without a jump
+    unbroken_stretches = []
     slow = []
     previous = None
     for clip in sorted(clips, key=lambda c: c["start"]):
         w0, w1 = max(1, clip["start"] - lead), clip["end"] + tail
-        if windows and w0 <= windows[-1][1]:
-            windows[-1][1] = max(windows[-1][1], w1)
-            # Play on; switch to this clip's player once the previous duel is over.
+        if unbroken_stretches and w0 <= unbroken_stretches[-1][1]:
+            unbroken_stretches[-1][1] = max(unbroken_stretches[-1][1], w1)
             spec_tick = max(w0, previous["end"])
         else:
-            windows.append([w0, w1])
+            unbroken_stretches.append([w0, w1])
             spec_tick = w0
         if previous is None or previous["slot"] != clip["slot"] or spec_tick == w0:
             actions.append((spec_tick, ORDER["spec_mode"], "spec_mode 1"))
@@ -82,14 +66,14 @@ def build_actions(clips, tick_rate, before=3.0, after=2.0, slowmo=0.25, pause=Fa
     for a, b in slow:
         actions.append((a, ORDER["slow"], f"demo_timescale {slowmo:g}"))
         actions.append((b, ORDER["unslow"], "demo_timescale 1"))
-    for k, (w0, _) in enumerate(windows):
-        jump_from = 1 if k == 0 else windows[k - 1][1]
+    for k, (w0, _) in enumerate(unbroken_stretches):
+        jump_from = 1 if k == 0 else unbroken_stretches[k - 1][1]
         if k > 0:
             actions.append((jump_from, ORDER["reset"], "demo_timescale 1"))
         actions.append((jump_from, ORDER["goto"], f"demo_gototick {w0}"))
-    if windows:
-        actions.append((windows[-1][1], ORDER["reset"], "demo_timescale 1"))
-        actions.append((windows[-1][1], ORDER["end"], "demo_pause"))
+    if unbroken_stretches:
+        actions.append((unbroken_stretches[-1][1], ORDER["reset"], "demo_timescale 1"))
+        actions.append((unbroken_stretches[-1][1], ORDER["end"], "demo_pause"))
 
     actions.sort(key=lambda a: (a[0], a[1]))
     return [{"tick": tick, "cmd": cmd} for tick, _, cmd in actions]
@@ -104,7 +88,6 @@ def side_of(duel, steamids):
 
 
 def select(duels, steamids, first="any", result="any", opened="any", weapons="any", demos=None):
-    """The duels of the player matching the filters, each with "side" (theirs) set."""
     chosen = []
     for duel in duels:
         side = side_of(duel, steamids)
@@ -127,8 +110,6 @@ def select(duels, steamids, first="any", result="any", opened="any", weapons="an
 
 
 def clip_for(duel, pov):
-    """The clip of a selected duel: spectate the player (or the opponent), slow down around the player's first shot
-    (or the duel's first when they didn't fire)."""
     mine, theirs = duel["side"], "b" if duel["side"] == "a" else "a"
     shot = duel[mine + "_first_shot_tick"] or duel["a_first_shot_tick"]
     watched = mine if pov == "player" else theirs
@@ -137,7 +118,6 @@ def clip_for(duel, pov):
 
 
 def link_demo(source, target):
-    """A hard link to the demo (no extra disk space), else a copy. Returns how it was made."""
     if target.exists():
         if target.stat().st_size == source.stat().st_size:
             return "kept"

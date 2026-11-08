@@ -8,22 +8,11 @@ import (
 	"math"
 )
 
-// The history file (.hudhist) the plugin reads to draw the graph after a seek: every player's state on every demo
-// tick, laid out so one player's stretch of ticks is one read. hud_history_file.h in the plugin reads it; the plugin's
-// tests read tests/fixtures/history.hudhist, which TestFixture writes. All numbers little-endian.
-//
-//	header   headerSize bytes (see writeFile)
-//	players  playerCount entries of playerEntrySize bytes: Steam ID, controller entity index, name
-//	records  playerCount x tickCount records of recordSize bytes, player by player, tick by tick from firstTick
-//	shots    shotCount entries of shotEntrySize bytes (with flagShotTable): the game's own record of each gun shot,
-//	         sorted by tick and player (see shotEntry)
-//	kills    killCount entries of killEntrySize bytes: every death the game reported (player_death), by tick (see
-//	         killEntry)
-//	kicks    kickCount entries of kickEntrySize bytes: each hit punch's start, sorted by tick and player (see kickEntry)
+// The history file hud_history_file.h reads. Layout and versions: docs/history.md.
 const (
 	fileMagic             = "HUDHIST\x00"
-	fileVersion           = 9   // what each version added, and which ones the plugin reads: docs/history.md
-	headerSize            = 112 // 104 before version 9
+	fileVersion           = 9
+	headerSize            = 112
 	headerShotCountAt     = 88
 	headerShotEntrySizeAt = 92
 	headerKillCountAt     = 96
@@ -31,7 +20,7 @@ const (
 	headerKickCountAt     = 104
 	headerKickEntrySizeAt = 108
 	playerEntrySize       = 64
-	recordSize            = 28 // 24 before version 8
+	recordSize            = 28
 	shotEntrySize         = 80
 	killEntrySize         = 64
 	kickEntrySize         = 24
@@ -40,51 +29,41 @@ const (
 	mapNameSize           = 32
 )
 
-// Header flags.
 const (
-	// Shots come from the server's weapon_fire game events; without it or flagShotTable, from the weapons'
-	// m_fLastShotTime changes.
+	// Shots from weapon_fire events; with neither flag, from m_fLastShotTime changes.
 	flagShotsFromGameEvents = 1 << 0
-	// Shots come from the server's FireBullets records (CMsgTEFireBullets), one per trigger pull, and the shot table
-	// after the records holds each one: a record's shots count is the table's for its player and tick.
+	// Shots from FireBullets records: a record's shots count is the shot table's for its player and tick.
 	flagShotTable = 1 << 1
 )
 
-// Shot entry flags.
 const (
-	shotHasExtra    = 1 << 0 // the record had its Extra (matchmaking demos): inaccuracyMove, inaccuracyAir, aim punch
-	shotShooterDied = 1 << 1 // the shooter's pawn was dead at the end of the shot's tick: he fired on the tick he died
-	// The record's mode is 1: the weapon's secondary mode as fired (scoped, burst, silencer off); the Dual Berettas'
-	// is the hand. Rule F's mode (SPEC revision 3).
+	shotHasExtra    = 1 << 0 // inaccuracyMove, inaccuracyAir and aimPunch* are set
+	shotShooterDied = 1 << 1 // dead at the end of the shot's tick
+	// The record's mode is 1 (Rule F).
 	shotModeSecondary = 1 << 2
-	// The shot took health from an enemy (matchHurts, the shot report's hit): it connected, whatever its verdict.
-	// Version 7.
+	// Took health from an enemy, paired as the shot report's matchHits does (matchHurts).
 	shotHitsEnemy = 1 << 3
 )
 
-// Record flags.
 const (
-	recordPresent     = 1 << 0 // the player had a pawn on this tick
-	recordAlive       = 1 << 1 // the pawn's m_lifeState is 0
-	recordHasVelocity = 1 << 2 // m_vecServerVelocity was read
+	recordPresent     = 1 << 0 // a pawn on this tick
+	recordAlive       = 1 << 1 // m_lifeState 0
+	recordHasVelocity = 1 << 2 // vx, vy read
 	recordHasButtons  = 1 << 3 // the demo had sent this player's keys by this tick
-	recordHasModifier = 1 << 4 // m_flVelocityModifier was read on this tick and the one before, alive on both
-	recordHit         = 1 << 5 // it dropped since the tick before: the player was hit (hud_hits.h)
-	// The match is on: a round's freeze time has ended outside warmup, and it isn't warmup now. What the shot report
-	// counts (tools/shotreport), and what the plugin's bad-shot steps and the launcher's summary count.
+	recordHasModifier = 1 << 4 // m_flVelocityModifier read on this tick and the one before, alive on both
+	recordHit         = 1 << 5 // the modifier dropped since the tick before (hud_hits.h)
+	// A round's freeze time has ended outside warmup, and it isn't warmup now.
 	recordInMatch = 1 << 6
-	// m_flVelocityModifier was read on this tick, alive: record.modifier holds it (version 8). TAGGED's value on a
-	// tick the HUD hasn't read yet (the player's own tick with TrueView, validation.md finding 55).
+	// modifier read on this tick, alive.
 	recordModifierRead = 1 << 7
 )
 
-// hitMinDrop is kHudHitMinDrop in the plugin: a smaller fall of the modifier isn't a hit.
+// kHudHitMinDrop in the plugin.
 const hitMinDrop = 0.001
 
-// flDucking is FL_DUCKING in the pawn's m_fFlags (kFlDucking in the plugin).
+// FL_DUCKING in m_fFlags, kFlDucking in the plugin.
 const flDucking = 1 << 1
 
-// A tri-state value packed into 2 bits: 0 unknown, 1 false, 2 true.
 type triState uint8
 
 const (
@@ -119,19 +98,18 @@ type playerEntry struct {
 	name            string
 }
 
-// record is one player's state on one tick.
 type record struct {
 	vx, vy     float32 // m_vecServerVelocity
-	buttons    uint64  // the keys of the user command the server ran on this tick (InputBitMask_t)
+	buttons    uint64  // InputBitMask_t of the user command the server ran on this tick
 	itemDef    uint16  // the active weapon's m_iItemDefinitionIndex, 0 none
-	pawnIndex  uint16  // the pawn's entity index, 0 none
+	pawnIndex  uint16  // 0 none
 	flags      uint8
 	onGround   triState // m_hGroundEntity set
-	isScoped   triState // the pawn's m_bIsScoped
-	weaponMode triState // the active weapon's m_weaponMode: no = 0 (primary), yes = 1 (secondary)
-	isCrouched triState // the pawn's FL_DUCKING in m_fFlags: the plugin's burst rule times recovery by it (hud_recovery.h)
-	shots      uint8    // gun shots fired on this tick
-	modifier   float32  // m_flVelocityModifier, with recordModifierRead
+	isScoped   triState // m_bIsScoped
+	weaponMode triState // m_weaponMode: no 0, yes 1
+	isCrouched triState // FL_DUCKING
+	shots      uint8
+	modifier   float32 // m_flVelocityModifier, with recordModifierRead
 }
 
 func (r record) encode(out []byte) {
@@ -151,35 +129,29 @@ func (r record) encode(out []byte) {
 	binary.LittleEndian.PutUint32(out[24:], math.Float32bits(modifier))
 }
 
-// shotEntry is one gun shot as the game recorded it (CMsgTEFireBullets, docs/history.md), with the shooter's fields
-// the HUD's rules judge it by. NaN: unknown (no Extra, or a field the demo doesn't have).
+// shotEntry is a CMsgTEFireBullets record. NaN: unknown.
 type shotEntry struct {
-	playerIndex uint32 // into the player table
-	tick        int32  // demo tick, as the records: the tick the record arrived with, the shot's tick
+	playerIndex uint32
+	tick        int32  // the tick the record arrived with
 	itemDef     uint16 // the record's item_def_index
-	flags       uint16 // shotHasExtra, shotShooterDied, shotModeSecondary, shotHitsEnemy
+	flags       uint16
 	inaccuracy  float32
 	spread      float32
-	// The firing weapon's networked m_flRecoilIndex at the end of the tick before, which times the shot tick's own
-	// recovery when it ran before the shot. Not the record's recoil_index: that has decayed one tick more on exactly
-	// those shots (by it, 4 of 281 such matchmaking shots crossed an integer and got Extra's verdict wrong).
+	// The firing weapon's m_flRecoilIndex at the end of the tick before, not the record's recoil_index (finding 39).
 	recoilIndexBefore float32
-	// The record's Extra: the movement and air terms of the inaccuracy.
+	// Extra's movement and air terms.
 	inaccuracyMove float32
 	inaccuracyAir  float32
-	// The firing weapon's m_fAccuracyPenalty at the end of the tick before the shot, and at the end of the shot's tick
-	// (after the shot: it includes the shot's own firing penalty).
+	// The firing weapon's m_fAccuracyPenalty at the end of the tick before and of the shot's tick.
 	penaltyBefore float32
 	penaltyAfter  float32
-	// The hit punch, the pawn's m_pAimPunchServices.m_unpredictableBaseAngle (pitch, yaw, roll), at the end of the
-	// tick before and of the shot's tick, each with the shot's attack time minus that punch's base time
-	// (m_unpredictableBaseTick / 2), in ticks. The attack time is m_predictableBaseTick / 2 +
-	// m_predictableBaseTickInterpAmount - 0.5 of the shot's tick: the shot writes that base half a tick after itself.
+	// m_unpredictableBaseAngle at the end of the tick before and of the shot's tick, each with the shot's attack time
+	// minus that punch's base time, in ticks.
 	punchBefore      [3]float32
 	punchSinceBefore float32
 	punchAfter       [3]float32
 	punchSinceAfter  float32
-	// The record's Extra: the aim punch at the shot (pitch, yaw). The plugin doesn't read them.
+	// Extra's aim punch.
 	aimPunchPitch float32
 	aimPunchYaw   float32
 }
@@ -207,38 +179,34 @@ func (s shotEntry) encode(out []byte) {
 	f32(76, s.aimPunchYaw)
 }
 
-// Kill entry flags.
 const (
 	killHeadshot      = 1 << 0
-	killWallbang      = 1 << 1 // through a wall or another object
+	killWallbang      = 1 << 1
 	killThroughSmoke  = 1 << 2
 	killNoScope       = 1 << 3
 	killAttackerBlind = 1 << 4
-	killTeamKill      = 1 << 5 // killer and victim on the same team
-	killInMatch       = 1 << 6 // as recordInMatch: not warmup, nor before the first round
+	killTeamKill      = 1 << 5
+	killInMatch       = 1 << 6 // as recordInMatch
 	killFlashAssist   = 1 << 7
-	killAfterPlant    = 1 << 8 // the bomb was planted in this round before the kill: CS2's clock shows the bomb then
+	killAfterPlant    = 1 << 8
 )
 
-// noPlayer is a kill entry's "no player": the world killed (a fall, the bomb), or nobody assisted.
 const noPlayer = math.MaxUint32
 
-// killEntry is one death as the game reported it (player_death), with what the kill sheet and the panel's kill steps
-// show. The plugin works out where the fight started from the shot table (hud_kills.h).
+// killEntry is a player_death event.
 type killEntry struct {
-	tick     int32  // demo tick, as the records
-	killer   uint32 // into the player table, noPlayer for the world
+	tick     int32
+	killer   uint32 // noPlayer: the world
 	victim   uint32
-	assister uint32 // noPlayer for none
-	itemDef  uint16 // the killing weapon's m_iItemDefinitionIndex, 0 unknown (a grenade's entity is often gone)
+	assister uint32 // noPlayer: none
+	itemDef  uint16 // 0 unknown
 	flags    uint16
-	round    uint16 // 1 for the first round, as CS2 counts them; 0 unknown
-	// Seconds since this round's freeze time ended, and the round's length (m_iRoundTime): CS2's clock shows their
-	// difference. NaN unknown (warmup, freeze time).
+	round    uint16 // 1 for the first, as CS2 counts; 0 unknown
+	// Since this round's freeze time ended, and m_iRoundTime. NaN unknown.
 	roundSeconds     float32
 	roundTimeSeconds float32
-	distance         float32 // units between killer and victim, NaN unknown
-	weapon           string  // the game's name for the weapon ("AK-47", "HE Grenade", "World")
+	distance         float32 // NaN unknown
+	weapon           string
 }
 
 func (k killEntry) encode(out []byte) {
@@ -257,13 +225,11 @@ func (k killEntry) encode(out []byte) {
 	putString(out[36:36+killWeaponSize], k.weapon)
 }
 
-// kickEntry is one hit punch's start (version 9): a tick on which the pawn's m_pAimPunchServices.m_unpredictableBaseTick
-// changed to another value than 0, on the pawn of the tick before. The plugin times the punch's decay from it
-// (HudHitPunchTicksUntil). A body hit sets it on the damage tick; arm, leg and helmeted head hits set nothing.
+// kickEntry is a tick on which m_unpredictableBaseTick changed to a value other than 0, on the same pawn.
 type kickEntry struct {
-	playerIndex uint32     // into the player table
-	tick        int32      // demo tick, as the records
-	angle       [3]float32 // m_unpredictableBaseAngle at the end of the tick (pitch, yaw, roll)
+	playerIndex uint32
+	tick        int32
+	angle       [3]float32 // m_unpredictableBaseAngle at the end of the tick
 }
 
 func (k kickEntry) encode(out []byte) {
@@ -275,10 +241,8 @@ func (k kickEntry) encode(out []byte) {
 	}
 }
 
-// unknownFloat is the shot table's "unknown".
 var unknownFloat = float32(math.NaN())
 
-// putString copies s into out, cut at a UTF-8 boundary so it always ends with a NUL.
 func putString(out []byte, s string) {
 	n := len(s)
 	if n > len(out)-1 {
@@ -290,9 +254,6 @@ func putString(out []byte, s string) {
 	copy(out, s[:n])
 }
 
-// writeFile writes the file. shots is the shot table, sorted by tick and player; with flagShotTable, every record's
-// shots count must be the table's for its player and tick. kills is the kill table, sorted by tick; kicks the hit
-// punch table, sorted by tick and player.
 func writeFile(w io.Writer, header fileHeader, players []playerEntry, records [][]record, shots []shotEntry,
 	kills []killEntry, kicks []kickEntry) error {
 	if len(players) != len(records) {
@@ -382,7 +343,6 @@ func writeFile(w io.Writer, header fileHeader, players []playerEntry, records []
 	return buffered.Flush()
 }
 
-// checkKickTable checks what the plugin relies on: kicks sorted by tick and player, inside the file.
 func checkKickTable(header fileHeader, players []playerEntry, kicks []kickEntry) error {
 	for i, k := range kicks {
 		if int(k.playerIndex) >= len(players) || k.tick < header.firstTick || k.tick-header.firstTick >= header.tickCount {
@@ -395,7 +355,6 @@ func checkKickTable(header fileHeader, players []playerEntry, kicks []kickEntry)
 	return nil
 }
 
-// checkKillTable checks what the plugin relies on: kills sorted by tick, inside the file, naming players of the table.
 func checkKillTable(header fileHeader, players []playerEntry, kills []killEntry) error {
 	inTable := func(p uint32) bool { return p == noPlayer || int(p) < len(players) }
 	for i, k := range kills {
@@ -412,8 +371,6 @@ func checkKillTable(header fileHeader, players []playerEntry, kills []killEntry)
 	return nil
 }
 
-// checkShotTable checks what the plugin relies on: entries sorted by tick and player and inside the file, and, with
-// flagShotTable, each record's shots count equal to the table's.
 func checkShotTable(header fileHeader, players []playerEntry, records [][]record, shots []shotEntry) error {
 	if len(shots) > 0 && header.flags&flagShotTable == 0 {
 		return fmt.Errorf("%d shots in the table but no flagShotTable", len(shots))

@@ -2,7 +2,7 @@
 
 #include <cstdint>
 
-// The keys of a user command (InputBitMask_t) the HUD reads, as in ui/buttons_panel.cpp.
+// CS2's InputBitMask_t.
 constexpr uint64_t kHudInAttack = 0x1;
 constexpr uint64_t kHudInJump = 0x2;
 constexpr uint64_t kHudInDuck = 0x4;

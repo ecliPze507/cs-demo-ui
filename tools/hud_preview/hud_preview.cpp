@@ -1,5 +1,4 @@
-// hud_preview.exe: draws the HUD panel offscreen with the plugin's own drawing code, from a run logged with HUD_CSV=1,
-// and saves PNG files. For working on the panel's looks without starting CS2, and for before/after pictures.
+// hud_preview.exe: the HUD panel drawn offscreen by the plugin's code from a HUD_CSV=1 log, saved as PNGs.
 //
 //   hud_preview --game C:\...\cs2-test\game --csv run.csv [--backdrop shot.png] [--size 1920x1080] [--crop]
 //               [--at TICK out.png]... [--frames FROM TO dir] [--fps 30] [--timescale 1] [--settle 1]
@@ -14,27 +13,16 @@
 //               [--kills-of-player on|off] [--buttons-pos X,Y] [--buttons-hover] [--connected TICK,TICK...]
 //               [--kill-sheet ready|writing|written|appdata|there|failed|off] [--hit-punch MS]
 //
-// --zoom zooms the graph Z times, as the mouse wheel over it does (from the first frame; the panel eases to it).
-// A shot that hurt an enemy is drawn green by the log's shot_hits_enemy; --connected marks those ticks' shots instead,
-// for logs from before that column. A hit's "+26 ms" comes from the log's hit_punch_ms; --hit-punch gives every hit
-// that time instead, for logs from before that column.
-// --steps kills makes the steps kills (hud_kills.h; --bad-shots gives their POS/COUNT), --kill-line draws a kill landed
-// on with --controls, --menu opens the menu (≡). The on|off settings are the menu's; --kill-sheet is the menu's Write
-// kill sheet row (off: greyed out, as without the launcher's path).
-//
-// --controls draws the panel as it is while the cursor is out (its replay buttons, KEYS toggle and grip); --cursor
-// puts the cursor at that display pixel too, to see what hovering does (over a shot: its burst in the shot row);
-// --active draws that control pressed. --bad-shots draws the bad-shot steps as the plugin would with a history file:
-// "4/17", or dim while it isn't indexed or lined up yet (waiting). --punch draws every shot as punched (Rule P,
-// hud_game_shot.h) by DEG degrees, fired SHOT ms after the hit, clean at CLEAN ms and gone at GONE: the log has no
-// FireBullets records.
-// The keys panel is docked under the main panel unless --keys-pos gives it a place (its right middle point, as
-// fractions of the display, like --pos); --keys-hover draws its hover outline. The buttons panel (replay, steps, kill
-// line) sits on top of the main panel unless --buttons-pos places its row; --buttons-hover outlines it. --crop takes
-// all three panels.
-//
-// The CSV rows go through the same steps as hud_state.cpp's PublishPanel (history, shot tracker, seeks), at the wall
-// time they were logged (ticks / 64 / timescale), so the panel sees the same sequence of frames it would in game.
+// --zoom: the graph zoomed Z times, as by the mouse wheel. --connected: these ticks' shots hurt an enemy, and
+// --hit-punch: every hit's aim punch time, for logs without shot_hits_enemy or hit_punch_ms.
+// --steps kills: the kill steps (hud_kills.h), --bad-shots giving their POS/COUNT. --kill-line: a kill landed on, with
+// --controls; " . " stands for the separator dot. --menu: the menu (≡) open; the on|off flags are its toggles,
+// --kill-sheet its Write kill sheet row (off: greyed out).
+// --controls: the panel with the cursor out; --cursor: the cursor at that display pixel; --active: that control
+// pressed. --bad-shots: the bad-shot steps' "4/17", or waiting (not indexed or lined up yet). --punch: every shot
+// punched (Rule P, hud_game_shot.h) by DEG degrees, fired SHOT ms after the hit, clean at CLEAN ms, gone at GONE ms.
+// --keys-pos: the keys panel's right middle point, --buttons-pos: the buttons row, as display fractions like --pos
+// (default: docked); --keys-hover, --buttons-hover: their hover outline. --crop takes every panel.
 #include <d3d11.h>
 #include <wincodec.h>
 #include <windows.h>
@@ -62,7 +50,6 @@
 #include "imgui_impl_dx11.h"
 #include "ui/overlay_font.h"
 
-// The plugin's log, to the console.
 void Log(const char* message, ...) {
     va_list args;
     va_start(args, message);
@@ -75,7 +62,7 @@ namespace {
 
 struct Row {
     int tick = 0;
-    double time = 0.0;  // seconds since the first row
+    double time = 0.0;
     float timescale = 1.f;
     bool isPaused = false;
     bool hasPlayer = false;
@@ -89,12 +76,12 @@ struct Row {
     bool isScoped = false;
     uint64_t buttons = 0;
     bool hasButtons = false;
-    int isOnGround = 1;  // -1 unknown
+    int isOnGround = 1;
     int shots = 0;
-    bool isHit = false;            // the HUD marked a hit on this tick (hud_hits.h), when the log has it
-    int hitPunchMs = -1;           // that hit's aim punch time (hit_punch_ms), -1 unknown
-    int hitsEnemy = -1;            // the shots on this tick hurt an enemy (shot_hits_enemy), -1 unknown
-    float velocityModifier = 1.f;  // TAGGED's modifier (shown_modifier, else velocity_modifier), when the log has it
+    bool isHit = false;
+    int hitPunchMs = -1;
+    int hitsEnemy = -1;
+    float velocityModifier = 1.f;
 };
 
 std::vector<std::string> Split(const std::string& line) {
@@ -132,6 +119,7 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
         }
     }
 
+    constexpr double kTestCopyFrameSeconds = 1.0 / 37.0;
     double time = 0.0;
     int previousTick = -1;
     while (std::getline(file, line)) {
@@ -147,8 +135,8 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
         bool isPaused = get("paused") == "1";
         if (previousTick >= 0) {
             int ticks = row.tick - previousTick;
-            // A frame on the same tick (or a seek): about one frame of the test copy (37 fps).
-            time += (ticks > 0 && ticks <= kHudMaxTickJump && !isPaused) ? ticks / 64.0 / timescale : 1.0 / 37.0;
+            time +=
+                (ticks > 0 && ticks <= kHudMaxTickJump && !isPaused) ? ticks / 64.0 / timescale : kTestCopyFrameSeconds;
         }
         previousTick = row.tick;
         row.time = time;
@@ -176,7 +164,6 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
         if (column.find("shot_hits_enemy") != column.end() && !get("shot_hits_enemy").empty()) {
             row.hitsEnemy = atoi(get("shot_hits_enemy").c_str());
         }
-        // TAGGED's modifier as the panel showed it; older logs have the reading alone, a few ticks ahead with TrueView.
         const char* modifier = column.find("shown_modifier") != column.end() ? "shown_modifier" : "velocity_modifier";
         if (column.find(modifier) != column.end() && !get(modifier).empty()) {
             row.velocityModifier = (float)atof(get(modifier).c_str());
@@ -186,27 +173,25 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
     return !rows->empty();
 }
 
-// hud_state.cpp's HandleSeek and PublishPanel, on logged values.
+// Mirrors hud_state.cpp's HandleSeek and PublishPanel.
 struct Publisher {
-    bool isInputHidden = false;  // --no-input: as if the demo had no key data
-    // --bad-shots: the bad-shot steps' state (the plugin's comes from the history file, hud_review.cpp).
+    bool isInputHidden = false;
     HudBadShotState badShotState = HudBadShotState::NoFile;
     int badShotPosition = 0;
     int badShotCount = 0;
-    bool hasPunch = false;  // --punch
+    bool hasPunch = false;
     HudShotGame punch;
-    std::vector<int> connected;  // --connected: these ticks' shots hurt an enemy, whatever the log says
-    int hitPunchMs = -1;         // --hit-punch: every hit's aim punch time, whatever the log says; -1 the log's
-    // --steps kills, --kill-line, --victim-view: the kill steps and a kill landed on (hud_kills.h).
+    std::vector<int> connected;
+    int hitPunchMs = -1;
     bool isKillSteps = false;
     bool hasKillLine = false;
-    std::string killLine[4];  // left, killer, victim, right
+    std::string killLine[4];
     bool isVictimView = false;
-    HudKillSheetState killSheet = HudKillSheetState::Unavailable;  // --kill-sheet
+    HudKillSheetState killSheet = HudKillSheetState::Unavailable;
     HudPanelFrame frame;
     HudShotTracker tracker;
     int lastTick = -1;
-    int panelTick = -1;  // the tick shown last (HudShowReading)
+    int panelTick = -1;
     unsigned long long steamId = 0;
     int pawn = 0;
     HudTickClock tickClock;
@@ -286,7 +271,7 @@ struct Publisher {
         HudPublishPanelFrame(frame);
     }
 
-    // hud_state.cpp's tick clock, once per drawn frame; now: seconds of wall time, as the rows' time.
+    // Mirrors hud_state.cpp's tick clock.
     void Frame(double now) {
         if (lastTick < 0) {
             return;
@@ -387,7 +372,6 @@ struct Renderer {
         return created;
     }
 
-    // Saves the region [x0, x1) x [y0, y1) of the last frame.
     bool Save(const std::wstring& path, int x0, int y0, int x1, int y1) {
         x0 = x0 < 0 ? 0 : x0;
         y0 = y0 < 0 ? 0 : y0;
@@ -405,7 +389,6 @@ struct Renderer {
             const uint8_t* line = (const uint8_t*)mapped.pData + (size_t)(y0 + y) * mapped.RowPitch + (size_t)x0 * 4;
             for (int x = 0; x < w; x++) {
                 uint8_t* out = &pixels[((size_t)y * w + x) * 4];
-                // RGBA to BGRA, opaque.
                 out[0] = line[x * 4 + 2];
                 out[1] = line[x * 4 + 1];
                 out[2] = line[x * 4 + 0];
@@ -572,8 +555,6 @@ int main(int argc, char** argv) {
             isKillSteps = next() == "kills";
             HudSetStepMode(isKillSteps ? HudStepMode::Kills : HudStepMode::BadShots);
         } else if (arg == "--kill-line") {
-            // "R14  1:37|b1t|YEKINDAR|M4A4 . HS": " . " stands for the separator dot, which a console's code page
-            // can't always pass.
             std::string value = next();
             for (int part = 0; part < 4; part++) {
                 size_t bar = value.find('|');
@@ -617,7 +598,6 @@ int main(int argc, char** argv) {
             framesTo = atoi(next().c_str());
             framesDir = next();
         } else {
-            // A menu toggle's flag (kHudToggles).
             int toggle = 0;
             while (toggle < kHudToggleCount && arg != kHudToggles[toggle].previewFlag) {
                 toggle++;
@@ -703,7 +683,6 @@ int main(int argc, char** argv) {
     };
     auto save = [&](const std::string& path) {
         int margin = 28;
-        // Every panel shown.
         float x0 = layout.position.x, y0 = layout.position.y;
         float x1 = layout.position.x + layout.size.x, y1 = layout.position.y + layout.size.y;
         ImVec2 others[2][2] = {{keysLayout.position, keysLayout.size}, {buttonsLayout.position, buttonsLayout.size}};
@@ -722,7 +701,7 @@ int main(int argc, char** argv) {
         printf("%s %s\n", ok ? "saved" : "FAILED", path.c_str());
     };
 
-    // The font atlas is built on the first frames.
+    // ImGui builds the font atlas on the first frames.
     for (int i = 0; i < 3; i++) {
         renderFrame(1.f / 60.f);
     }
@@ -764,13 +743,9 @@ int main(int argc, char** argv) {
     for (const Shot& shot : shots) {
         firstWanted = firstWanted < 0 || shot.tick < firstWanted ? shot.tick : firstWanted;
     }
-    // Rendering starts 256 ticks (two default graph widths) before the first tick asked for, so the slow-motion glide
-    // has settled; the rows before that only fill the history, which keeps up to 640 ticks either way. Fixed rather
-    // than tied to the history length, so a render lands on the same frame as before the history grew (tester
-    // changelog v1).
-    int warmFrom = firstWanted - 256;
+    constexpr int kWarmUpTicks = 256;
+    int warmFrom = firstWanted - kWarmUpTicks;
 
-    // Fast-forward: no rendering until then.
     while (next < rows.size() && rows[next].tick < warmFrom) {
         publisher.Apply(rows[next]);
         lastTick = rows[next].tick;
@@ -794,7 +769,6 @@ int main(int argc, char** argv) {
         }
         for (Shot& shot : shots) {
             if (!shot.isDone && lastTick >= shot.tick) {
-                // Like a paused demo: the same frame for a moment, so the animations settle.
                 for (int i = 0; i < (int)(settle * fps); i++) {
                     renderFrame((float)step);
                 }
@@ -812,8 +786,6 @@ int main(int argc, char** argv) {
     }
 
     if (bench > 0) {
-        // The panel's CPU cost alone, on the last frame (what the plugin's "HUD panel: N us" log line measures).
-        // With the same cursor and controls as the render (--controls, --cursor, --active), so their cost counts too.
         HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
         style.isMouseUsable = isMouseUsable;
         style.isMenuOpen = isMenuOpen;

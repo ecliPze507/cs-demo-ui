@@ -1,5 +1,4 @@
-// The HUD panel's fonts, embedded so the panel doesn't depend on files next to the DLL. Saira Semi Condensed, SIL Open
-// Font License 1.1, from google/fonts (fonts/saira-semi-condensed, see THIRD-PARTY-NOTICES.md).
+// Saira Semi Condensed: SIL Open Font License 1.1, from google/fonts. See THIRD-PARTY-NOTICES.md.
 #include "hud_fonts_resources.h"
 
 IDR_HUD_FONT_BOLD RCDATA "SairaSemiCondensed-Bold.ttf"

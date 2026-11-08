@@ -13,8 +13,6 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
-# Every check is a step of tools/build.ps1 -Ci, the same command a local check runs. The upstream flavour
-# (HudMinimal=false) builds in build-upstream.yml, only when upstream's files change.
 jobs:
   windows:
     name: Windows (hud)
@@ -26,12 +24,10 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      # Runner images can't be pinned; record which one built this, for reproducibility notes.
+      # Runner images can't be pinned.
       - name: Runner image
         run: Write-Output "$env:ImageOS $env:ImageVersion"
 
-      # The Go toolchain, modules and build cache, kept between runs, per pinned toolchain. Only this workflow uses it:
-      # release.yml builds from nothing.
       - name: Go cache folders
         id: go
         run: |
@@ -49,7 +45,6 @@ jobs:
           key: go-${{ runner.os }}-${{ steps.go.outputs.toolchain }}-${{ hashFiles('tools/**/go.sum') }}
           restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.toolchain }}-
 
-      # The log ends with a summary: each step, its time, and the binaries' hashes.
       - name: Build and check
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Ci

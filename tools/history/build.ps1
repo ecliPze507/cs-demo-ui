@@ -1,17 +1,10 @@
 <#
 .SYNOPSIS
-  Builds hud-history.exe, the same bytes on any machine: the Go toolchain pinned in tools\pins.txt, fixed flags, no
-  paths or build IDs. tools\build.ps1 runs it between the plugin and the launcher.
+  Builds hud-history.exe reproducibly, without network code.
 
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\history\build.ps1 [-Out <path>]
 
-  Default output: out\history\hud-history.exe. The launcher build embeds its SHA-256 and copies it next to
-  hud-launcher.exe, so build this before the launcher.
-
-  No network code: demoinfocs-golang's NewParser checks whether its reader is a live CSTV broadcast
-  (pkg/demoinfocs/cstv, an HTTP client), and that one check links net/http. The build leaves it out: through a go.mod
-  of its own (Go's -modfile), it replaces the module with a copy whose parser.go lacks the check, made here from the
-  checked original. A demo file is read exactly as before. The build then fails if any net package is still in it.
+  Default output: out\history\hud-history.exe. Build it before the launcher, which embeds its SHA-256.
 #>
 param([string]$Out = '')
 
@@ -24,7 +17,7 @@ $Out = [IO.Path]::GetFullPath($Out)
 
 $toolchain = Get-Pin go_toolchain
 $parserModule = 'github.com/markus-wa/demoinfocs-golang/v6'
-# pkg/demoinfocs/parser.go of v6.0.0-rc.1. Another version needs its own look at the patch below.
+# NewParser's check for a CSTV broadcast reader links net/http: cut it from a copy of parser.go.
 $parserSha256 = 'cfa9210066c7358fef1f4938fa5b460c425a3abf726dc2bc6b4fe714f63eed31'
 $cut = @(
     "`t`"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/cstv`"`n",
@@ -50,7 +43,6 @@ try {
     $version = (& go env GOVERSION)
     if ($version -ne $toolchain) { throw "Go is $version, not $toolchain" }
 
-    # Every module as go.sum has it, the parser's source included.
     Invoke-Go mod download
     Invoke-Go mod verify
 
@@ -74,7 +66,7 @@ try {
     $utf8 = New-Object Text.UTF8Encoding($false)
     [IO.File]::WriteAllText($parser, $text, $utf8)
     $modFile = Join-Path $work 'go.mod'
-    # Relative to this folder, so the build info names no folder of this machine.
+    # Relative: Go's build info records the replacement's path.
     $replacement = (Resolve-Path -Relative $copy) -replace '\\', '/'
     $mod = [IO.File]::ReadAllText((Join-Path $here 'go.mod')).TrimEnd() + "`n`nreplace $parserModule => $replacement`n"
     [IO.File]::WriteAllText($modFile, $mod, $utf8)

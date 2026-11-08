@@ -1,15 +1,10 @@
 <#
 .SYNOPSIS
-  G2 ground truth: runs the TEST COPY of CS2 as a local dedicated server with bots, logging the game's own
-  inaccuracy for every shot while GOTV records a demo. Then puts the copy back exactly as it was.
+  Runs the TEST COPY of CS2 as a local dedicated server with bots, logging the game's inaccuracy for every shot while
+  GOTV records a demo, then restores the copy.
 
 .DESCRIPTION
-  Installs tools\g2\shim (built by build.cmd) as a stand-in server.dll with one gameinfo.gi search-path line, like
-  testbench.ps1 installs the plugin, plus server.cfg as the game mode's server config. The server binds to
-  127.0.0.1 only, uses -insecure, and is stopped over RCON (localhost) so the demo is closed properly. Afterwards
-  gameinfo.gi must match the baseline hash and the shared Steam CS2 config must be unchanged.
-
-  Output in -OutDir: stdout.txt (the console, with the FireBullets lines), console.log, the demo, g2shim.log.
+  Output in -OutDir: stdout.txt (with the FireBullets lines), console.log, the demo, g2shim.log, commands.txt.
 #>
 param(
     [int]$Seconds = 300,
@@ -17,9 +12,8 @@ param(
     [string]$GameType = '0',
     [string]$GameMode = '0',
     [string]$ConfigName = 'gamemode_casual_server.cfg',
-    # Sent over RCON once the server is up, separated by ';', e.g. 'mp_warmup_end;sv_maxspeed 73;wait 20;sv_maxspeed
-    # 74' ("wait N" pauses N seconds; the -Seconds clock starts after the last command). One string: powershell -File
-    # doesn't pass arrays. Each command and when it ran goes to commands.txt.
+    # RCON commands once the server is up, separated by ';'. 'wait N' pauses N seconds; -Seconds counts from the last.
+    # One string: powershell -File doesn't pass arrays.
     [string]$Commands = '',
     [Parameter(Mandatory = $true)][string]$OutDir
 )
@@ -69,7 +63,7 @@ try {
         -RedirectStandardOutput (Join-Path $OutDir 'stdout.txt') -RedirectStandardError (Join-Path $OutDir 'stderr.txt')
     "server pid $($p.Id)"
 
-    # Python's messages on stderr (connection refused while the server starts) mustn't stop the script.
+    # PS 5.1 turns redirected stderr into errors that 'Stop' throws.
     $ErrorActionPreference = 'Continue'
     $up = $false
     for ($i = 0; $i -lt 60 -and -not $up; $i++) {
@@ -102,7 +96,7 @@ try {
         Copy-Item "$gameinfo.backup" $gameinfo -Force
         Remove-Item "$gameinfo.backup" -Force -Confirm:$false
     }
-    # CS2 writes into the first Game search path, which is the shim's folder during the run: collect from both.
+    # CS2 writes into the first Game search path: the shim's folder during the run.
     Get-ChildItem (Join-Path $shimFolder 'bin') -Filter 'g2shim*.log' -ErrorAction SilentlyContinue | Copy-Item -Destination $OutDir
     foreach ($root in @($shimFolder, $csgo)) {
         $l = Join-Path $root 'console.log'
@@ -111,7 +105,7 @@ try {
         if (Test-Path $replays) { Get-ChildItem $replays -Filter '*.dem' | Move-Item -Destination $OutDir -Force }
     }
     if (Test-Path $shimFolder) {
-        # To the host: on Ctrl+C, output stops a finally where it stands.
+        # Not the pipeline: after Ctrl+C, writing to it ends the finally.
         Write-Host "left in the shim folder: $((Get-ChildItem $shimFolder -Recurse -File | ForEach-Object { $_.FullName.Substring($shimFolder.Length) }) -join ', ')"
         Remove-Item $shimFolder -Recurse -Force -Confirm:$false
     }

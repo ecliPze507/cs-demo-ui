@@ -16,14 +16,12 @@ TEST_CASE("State looks: one per state, a shot's by its verdict") {
     CHECK(std::string(HudLookOf(HudShotVerdict::Accurate).word) == "ACCURATE");
     CHECK(HudLookOf(HudShotVerdict::Accurate).icon == HudIcon::Check);
     CHECK(HudLookOf(HudShotVerdict::Accurate).color.g == kHudGreen.g);
-    // A fresh penalty: inaccurate, like a shot on the move.
     CHECK(std::string(HudLookOf(HudShotVerdict::Recovering).word) == "RECOVERING");
     CHECK(HudLookOf(HudShotVerdict::Recovering).icon == HudIcon::Cross);
     CHECK(HudLookOf(HudShotVerdict::Recovering).color.g == kHudAmber.g);
     CHECK(HudLookOf(HudShotVerdict::InAir).color.g == kHudRed.g);
     CHECK(HudLookOf(HudShotVerdict::Borderline).icon == HudIcon::Equal);
     CHECK(HudLookOf(HudLiveState::NoLimit).icon == HudIcon::None);
-    // Live, moving turns red past full inaccuracy; a shot's MOVING stays amber.
     CHECK(HudLiveColor(HudLiveState::Moving, 0.95f).g == kHudAmber.g);
     CHECK(HudLiveColor(HudLiveState::Moving, 0.96f).g == kHudRed.g);
     CHECK(HudLookOf(HudShotVerdict::Moving).color.g == kHudAmber.g);
@@ -78,23 +76,19 @@ static std::string Distance(HudLiveState state, float speed, float threshold) {
 }
 
 TEST_CASE("Live state: one accuracy rule, the same as the shot verdicts") {
-    const float threshold = 76.5f;  // M4A4
+    const float threshold = 76.5f;
     CHECK(HudLiveStateFor(false, true, true, 10.f, threshold) == HudLiveState::NoPlayer);
     CHECK(HudLiveStateFor(true, false, true, 10.f, threshold) == HudLiveState::NoLimit);
     CHECK(HudLiveStateFor(true, true, false, 10.f, threshold) == HudLiveState::InAir);
-    // Unknown ground state (measurement spec G5): unknown for a gun, the plain speed for a knife.
     CHECK(HudLiveStateFor(true, true, -1, 10.f, threshold) == HudLiveState::Unknown);
     CHECK(HudLiveStateFor(true, false, -1, 10.f, threshold) == HudLiveState::NoLimit);
     CHECK(std::string(HudLiveStateName(HudLiveState::Unknown)) == "unknown");
     CHECK(HudLiveStateFor(true, true, true, 76.44f, threshold) == HudLiveState::Accurate);
-    // Within the slack of the threshold either way: borderline, the HUD can't tell (finding 33). Crouch-walking at
-    // full speed reads here.
     CHECK(HudLiveStateFor(true, true, true, 76.46f, threshold) == HudLiveState::Borderline);
     CHECK(HudLiveStateFor(true, true, true, 76.5f, threshold) == HudLiveState::Borderline);
     CHECK(HudLiveStateFor(true, true, true, 76.54f, threshold) == HudLiveState::Borderline);
     CHECK(HudLiveStateFor(true, true, true, 76.56f, threshold) == HudLiveState::Moving);
     CHECK(HudLiveStateFor(true, true, true, 77.f, threshold) == HudLiveState::Moving);
-    // In the air or unknown ground state, the speed doesn't matter.
     CHECK(HudLiveStateFor(true, true, false, 76.5f, threshold) == HudLiveState::InAir);
     CHECK(HudLiveStateFor(true, true, -1, 76.5f, threshold) == HudLiveState::Unknown);
     CHECK(std::string(HudLiveStateName(HudLiveState::Borderline)) == "borderline");
@@ -108,14 +102,12 @@ TEST_CASE("Live state: one accuracy rule, the same as the shot verdicts") {
 }
 
 TEST_CASE("Speed accuracy: borderline within the slack of the threshold, either way") {
-    const float threshold = 73.1f;  // AK-47
+    const float threshold = 73.1f;
     CHECK(HudSpeedAccuracyFor(0.f, threshold) == HudSpeedAccuracy::Accurate);
     CHECK(HudSpeedAccuracyFor(73.04f, threshold) == HudSpeedAccuracy::Accurate);
     CHECK(HudSpeedAccuracyFor(threshold - kHudThresholdSlack, threshold) == HudSpeedAccuracy::Borderline);
-    // The game's own crouch-walking speeds, on either side of its float threshold (finding 33).
     CHECK(HudSpeedAccuracyFor(73.099998f, threshold) == HudSpeedAccuracy::Borderline);
     CHECK(HudSpeedAccuracyFor(73.100006f, threshold) == HudSpeedAccuracy::Borderline);
-    // And the demo's readings of them, up to 0.018 u/s off.
     CHECK(HudSpeedAccuracyFor(73.0875f, threshold) == HudSpeedAccuracy::Borderline);
     CHECK(HudSpeedAccuracyFor(73.116f, threshold) == HudSpeedAccuracy::Borderline);
     CHECK(HudSpeedAccuracyFor(threshold + kHudThresholdSlack, threshold) == HudSpeedAccuracy::Borderline);
@@ -125,22 +117,18 @@ TEST_CASE("Speed accuracy: borderline within the slack of the threshold, either 
 
 TEST_CASE("Distance to the limit agrees with the word") {
     const float threshold = 76.5f;
-    // The numbers on screen: the limit shows as 77.
     CHECK(Distance(HudLiveState::Accurate, 10.f, threshold) == "67 under limit");
     CHECK(Distance(HudLiveState::Accurate, 75.4f, threshold) == "2 under limit");
     CHECK(Distance(HudLiveState::Accurate, 76.4f, threshold) == "1 under limit");
     CHECK(Distance(HudLiveState::Accurate, 76.44f, threshold) == "1 under limit");
-    // Shown as 73 like the AK-47's limit, but under it by more than the slack.
     CHECK(Distance(HudLiveState::Accurate, 73.f, 73.1f) == "just under limit");
     CHECK(Distance(HudLiveState::Borderline, 76.46f, threshold) == "may be inaccurate");
     CHECK(Distance(HudLiveState::Borderline, 76.5f, threshold) == "may be inaccurate");
     CHECK(Distance(HudLiveState::Borderline, 76.54f, threshold) == "may be inaccurate");
-    // Past the slack, shown as 77 too: moving, so never "under".
     CHECK(Distance(HudLiveState::Moving, 76.6f, threshold) == "just over limit");
     CHECK(Distance(HudLiveState::Moving, 77.f, threshold) == "just over limit");
     CHECK(Distance(HudLiveState::Moving, 77.6f, threshold) == "1 over limit");
     CHECK(Distance(HudLiveState::Moving, 225.f, threshold) == "148 over limit");
-    // 156.1 against 73.1 shows as 156 and 73: 83 over, even where the float difference is a hair under 83.
     CHECK(Distance(HudLiveState::Moving, 156.0999f, 73.1f) == "83 over limit");
     CHECK(Distance(HudLiveState::InAir, 225.f, threshold) == "no accuracy in the air");
     CHECK(Distance(HudLiveState::Unknown, 10.f, threshold) == "ground state unknown");

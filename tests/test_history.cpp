@@ -1,4 +1,3 @@
-// The tests write their history files with the C library, as the plugin reads them.
 #define _CRT_SECURE_NO_WARNINGS
 #include <doctest/doctest.h>
 
@@ -30,7 +29,7 @@ HudFileRecord Moving(float vx, float vy, uint16_t itemDef = 7, uint16_t pawn = 1
     r.hasButtons = true;
     r.vx = vx;
     r.vy = vy;
-    r.buttons = 0x8;  // W
+    r.buttons = 0x8;
     r.itemDef = itemDef;
     r.pawnIndex = pawn;
     r.isOnGround = 1;
@@ -118,7 +117,7 @@ TEST_CASE("history file: reads back what the generator's layout holds") {
     CHECK(file.PlayerName(0) == "b1t");
     CHECK(file.FindPlayer(76561197960690195ULL, 99) == 0);
     CHECK(file.FindPlayer(0, 3) == 1);
-    CHECK(file.FindPlayer(0, 10) == -1);  // a bot's controller only matches bots
+    CHECK(file.FindPlayer(0, 10) == -1);
     CHECK(file.FindPlayer(1, 3) == -1);
 
     std::vector<HudFileRecord> out;
@@ -143,7 +142,6 @@ TEST_CASE("history file: reads back what the generator's layout holds") {
     CHECK(out[2].isCrouched == 1);
     CHECK(out[1].isCrouched == 0);
 
-    // Clipped to the file: ticks outside it aren't present.
     REQUIRE(file.Read(1, 995, 1001, &out));
     REQUIRE(out.size() == 7);
     CHECK_FALSE(out[0].isPresent);
@@ -161,7 +159,6 @@ TEST_CASE("history file: reads back what the generator's layout holds") {
     std::remove(path.c_str());
 }
 
-// tools/history wrote the fixture (TestFixture in format_test.go): what the writer writes, the reader reads.
 TEST_CASE("history file: reads tools/history's fixture field by field") {
     std::string source = __FILE__;
     std::string path = source.substr(0, source.find_last_of("\\/") + 1) + "fixtures/history.hudhist";
@@ -180,7 +177,7 @@ TEST_CASE("history file: reads tools/history's fixture field by field") {
     CHECK(file.PlayerName(0) == "b1t");
     CHECK(file.PlayerSteamId(1) == 0);
     CHECK(file.PlayerControllerIndex(1) == 3);
-    CHECK(file.PlayerName(1) == "BOT Kurt with a name far too long to fit in for");  // 47 bytes and the NUL
+    CHECK(file.PlayerName(1) == "BOT Kurt with a name far too long to fit in for");
     CHECK(file.PlayerName(2) == "c");
 
     std::vector<HudFileRecord> records;
@@ -236,7 +233,7 @@ TEST_CASE("history file: reads tools/history's fixture field by field") {
     CHECK(died->record.spread == 0.002f);
     CHECK(died->hasRecoilIndexBefore);
     CHECK(died->recoilIndexBefore == 0.f);
-    CHECK_FALSE(died->record.hasExtra);  // NaN: unknown
+    CHECK_FALSE(died->record.hasExtra);
     CHECK(died->hasPenaltyBefore);
     CHECK(died->penaltyBefore == 0.0056f);
     CHECK_FALSE(died->hasPenaltyAfter);
@@ -248,7 +245,7 @@ TEST_CASE("history file: reads tools/history's fixture field by field") {
     const HudFileShot* extra = file.ShotAt(0, 101);
     REQUIRE(extra != nullptr);
     CHECK(extra->itemDef == 9);
-    CHECK(extra->hitsEnemy == 1);  // flag bit 3 (version 7)
+    CHECK(extra->hitsEnemy == 1);
     CHECK(extra->hasExtra);
     CHECK(extra->record.mode == 1);
     CHECK(extra->record.inaccuracy == 0.0169429f);
@@ -291,7 +288,7 @@ TEST_CASE("history file: reads tools/history's fixture field by field") {
     CHECK(world.roundSeconds == -1.f);
     CHECK(world.roundTimeSeconds == -1.f);
     CHECK(world.distance == -1.f);
-    CHECK(world.weapon == "World with a name far too l");  // 27 bytes and the NUL
+    CHECK(world.weapon == "World with a name far too l");
 
     REQUIRE(file.HasKickTable());
     REQUIRE(file.Kicks().size() == 3);
@@ -337,15 +334,27 @@ TEST_CASE("history file: refuses what isn't a whole file of this version") {
     CHECK_FALSE(file.Open(path.c_str(), &error));
     CHECK(error == "another version of the history file");
 
-    // Version 1, from before the hit flags: still read, without hits.
     std::vector<uint8_t> old = TestFileBytes(0, 10, players, {}, {}, 1);
     path = WriteTestFile("hud_test_version1.hudhist", old);
     CHECK(file.Open(path.c_str(), &error));
     file.Close();
     std::remove(path.c_str());
 
+    CHECK_FALSE(file.Open(TestTempPath("hud_test_none.hudhist").c_str(), &error));
+    CHECK(error == HudHistoryFile::kNotOpened);
+    CHECK(std::string(HudHistoryFile::kNotOpened) == "can't be opened");
+    CHECK_FALSE(file.IsOpen());
+    for (const char* name : {"hud_test_cut.hudhist", "hud_test_magic.hudhist", "hud_test_version.hudhist"}) {
+        std::remove(TestTempPath(name).c_str());
+    }
+}
+
 #ifdef _WIN32
-    // By a wide path, as the plugin opens the launcher's: a name outside the ANSI code page.
+TEST_CASE("history file: opens by a path outside the ANSI code page") {
+    std::vector<TestPlayer> players = {{1, 2, "a", std::vector<HudFileRecord>(10)}};
+    std::vector<uint8_t> old = TestFileBytes(0, 10, players, {}, {}, 1);
+    std::string error;
+    HudHistoryFile file;
     std::wstring wide = Widen(TestTempPath("hud_test_\xd0\xa2\xd0\xb5\xd1\x81\xd1\x82.hudhist"));
     std::FILE* wideFile = _wfopen(wide.c_str(), L"wb");
     REQUIRE(wideFile != nullptr);
@@ -354,16 +363,8 @@ TEST_CASE("history file: refuses what isn't a whole file of this version") {
     CHECK(file.Open(wide.c_str(), &error));
     file.Close();
     _wremove(wide.c_str());
-#endif
-
-    CHECK_FALSE(file.Open(TestTempPath("hud_test_none.hudhist").c_str(), &error));
-    CHECK(error == HudHistoryFile::kNotOpened);
-    CHECK(std::string(HudHistoryFile::kNotOpened) == "can't be opened");  // --sheet prints it
-    CHECK_FALSE(file.IsOpen());
-    for (const char* name : {"hud_test_cut.hudhist", "hud_test_magic.hudhist", "hud_test_version.hudhist"}) {
-        std::remove(TestTempPath(name).c_str());
-    }
 }
+#endif
 
 TEST_CASE("history file: version 6's kill table, read back as format.go writes it") {
     std::vector<TestPlayer> players = {{1, 2, "b1t", std::vector<HudFileRecord>(10)},
@@ -393,7 +394,6 @@ TEST_CASE("history file: version 6's kill table, read back as format.go writes i
     CHECK(file.Version() == 6);
     CHECK(file.HasKillTable());
     CHECK_FALSE(file.HasShotTable());
-    // Kept in tick order whatever the file's.
     REQUIRE(file.Kills().size() == 2);
     const HudFileKill& first = file.Kills()[0];
     CHECK(first.tick == 105);
@@ -407,17 +407,14 @@ TEST_CASE("history file: version 6's kill table, read back as format.go writes i
     CHECK(first.roundTimeSeconds == 115.f);
     CHECK(first.distance == 512.5f);
     CHECK(first.weapon == "M4A4");
-    // NaN, unknown, reads as -1.
     CHECK(file.Kills()[1].killer == -1);
     CHECK(file.Kills()[1].roundSeconds == -1.f);
     CHECK(file.Kills()[1].distance == -1.f);
     CHECK(file.Kills()[1].weapon == "World");
-    // The records still read from the bigger header.
     std::vector<HudFileRecord> records;
     CHECK(file.Read(1, 100, 109, &records));
     file.Close();
 
-    // Version 5 has none.
     path = WriteTestFile("hud_test_kills5.hudhist", TestFileBytes(100, 10, players, {}, {}, 5));
     REQUIRE(file.Open(path.c_str(), &error));
     CHECK_FALSE(file.HasKillTable());
@@ -457,7 +454,6 @@ TEST_CASE("history file: version 9's kick table, read back as format.go writes i
         k.angle[2] = -0.5f;
         return k;
     };
-    // Unsorted on purpose, after a shot table and a kill table.
     std::vector<HudFileKick> kicks = {kick(1, 106, -3.35863495f), kick(0, 103, -0.537231445f),
                                       kick(1, 103, -1.96985495f), kick(0, 105, -0.75f)};
     TestShot shot = {0, 104, 7, 0, {}};
@@ -473,7 +469,6 @@ TEST_CASE("history file: version 9's kick table, read back as format.go writes i
     CHECK(file.HasShotTable());
     CHECK(file.Kills().size() == 1);
     REQUIRE(file.HasKickTable());
-    // Kept by tick and player whatever the file's order.
     const std::vector<HudFileKick>& read = file.Kicks();
     REQUIRE(read.size() == 4);
     CHECK((read[0].tick == 103 && read[0].player == 0));
@@ -485,7 +480,6 @@ TEST_CASE("history file: version 9's kick table, read back as format.go writes i
     CHECK(read[3].angle[1] == 0.125f);
     CHECK(read[3].angle[2] == -0.5f);
 
-    // The player's latest kick on the ticks asked, both ends in.
     CHECK(HudFindKick(read, 0, 100, 109) == &read[2]);
     CHECK(HudFindKick(read, 0, 100, 104) == &read[0]);
     CHECK(HudFindKick(read, 0, 103, 103) == &read[0]);
@@ -499,7 +493,6 @@ TEST_CASE("history file: version 9's kick table, read back as format.go writes i
     file.Close();
     CHECK(file.Kicks().empty());
 
-    // Version 8 has none, and its 104-byte header still reads.
     path = WriteTestFile("hud_test_kicks8.hudhist", TestFileBytes(100, 10, players, {}, {kill}, 8, kicks));
     REQUIRE_MESSAGE(file.Open(path.c_str(), &error), error);
     CHECK_FALSE(file.HasKickTable());
@@ -507,7 +500,6 @@ TEST_CASE("history file: version 9's kick table, read back as format.go writes i
     CHECK(file.Kills().size() == 1);
     file.Close();
 
-    // None in the table: read, and empty.
     path = WriteTestFile("hud_test_kicks0.hudhist", TestFileBytes(100, 10, players, {}, {kill}));
     REQUIRE_MESSAGE(file.Open(path.c_str(), &error), error);
     CHECK(file.HasKickTable());
@@ -547,7 +539,7 @@ TEST_CASE("history file: version 9's kick table, read back as format.go writes i
 
 TEST_CASE("history record: the HUD's own speed, limit and colours") {
     HudShotLimit previous = {true, 50.f};
-    HudFileRecord ak = Moving(60.f, 80.f);  // 100 u/s with an AK-47
+    HudFileRecord ak = Moving(60.f, 80.f);
     ak.shots = 1;
     HudTickRecord record = HudRecordFromFile(ak, 500, 42, &previous);
     CHECK(record.tick == 500);
@@ -568,7 +560,6 @@ TEST_CASE("history record: the HUD's own speed, limit and colours") {
     CHECK(record.calls[0].shots == 1);
     CHECK(record.calls[0].shotLimit.threshold == 50.f);
 
-    // An AWP scoped in: the scoped max speed. The speed tracker's float maths, bit for bit.
     HudFileRecord awp = Moving(3.3f, 4.4f, 9);
     awp.isScoped = 1;
     record = HudRecordFromFile(awp, 1, 42, nullptr);
@@ -577,7 +568,6 @@ TEST_CASE("history record: the HUD's own speed, limit and colours") {
     CHECK(record.sample.accuracy == HudSpeedAccuracy::Accurate);
     CHECK(record.calls[0].shotLimit.threshold == record.limit.threshold);
 
-    // A knife: no limit. Dead: speed 0. No keys yet: none shown.
     HudFileRecord knife = Moving(200.f, 0.f, 507);
     knife.isAlive = false;
     knife.hasButtons = false;
@@ -588,13 +578,10 @@ TEST_CASE("history record: the HUD's own speed, limit and colours") {
     CHECK_FALSE(record.sample.hasButtons);
     CHECK(record.sample.fraction == 0.f);
 
-    // An unknown weapon: no limit at all.
     record = HudRecordFromFile(Moving(10.f, 0.f, 9999), 1, 42, nullptr);
     CHECK_FALSE(record.limit.hasThreshold);
     CHECK(record.limit.threshold == 0.f);
 
-    // The weapon held, for Rule F's events: a gun in its mode, any other item by its def; dead or holding nothing
-    // (item 0) unknown, as live.
     record = HudRecordFromFile(awp, 1, 42, nullptr);
     CHECK(record.gun.heldItemDef == 9);
     CHECK(record.gun.heldModeIndex == 1);
@@ -611,10 +598,10 @@ TEST_CASE("history record: calls that change nothing aren't kept") {
     update.tick = 10;
     update.shots = 0;
     HudRecordCall(&record, update);
-    HudRecordCall(&record, update);  // same tick, no shots: nothing
+    HudRecordCall(&record, update);
     CHECK(record.callCount == 1);
     update.shots = 2;
-    HudRecordCall(&record, update);  // shots count
+    HudRecordCall(&record, update);
     CHECK(record.callCount == 2);
     HudTrackerCall gap;
     gap.kind = HudTrackerCallKind::Gap;
@@ -636,8 +623,6 @@ TEST_CASE("history record: calls that change nothing aren't kept") {
 
 namespace {
 
-// A live run the way PublishPanel makes it: frames with their tick (repeats, skipped ticks), the graph's samples and
-// the shot tracker's calls, each kept in the retention as hud_state.cpp keeps them.
 struct LiveRun {
     HudSpeedHistory history;
     HudShotTracker tracker;
@@ -688,23 +673,20 @@ struct LiveRun {
     }
 };
 
-// Plays a stretch from `from` with counter-strafes, bursts, jumps, repeated frames and skipped ticks.
 void PlayStretch(LiveRun& run, int from, int to, unsigned seed) {
     std::mt19937 random(seed);
     std::uniform_real_distribution<float> unit(0.f, 1.f);
     float speed = 0.f;
     HudShotLimit lastLimit = {true, 73.1f};
     for (int tick = from; tick <= to; tick++) {
-        // Speed up or brake, as strafing does.
         speed += unit(random) < 0.5f ? 21.f : -30.f;
         speed = speed < 0.f ? 0.f : speed > 215.f ? 215.f : speed;
-        float threshold = unit(random) < 0.05f ? 0.f : 73.1f;  // now and then a knife
+        float threshold = unit(random) < 0.05f ? 0.f : 73.1f;
         int ground = unit(random) < 0.08f ? 0 : unit(random) < 0.01f ? -1 : 1;
         int shots = unit(random) < 0.12f ? 1 + (int)(unit(random) * 2) : 0;
         bool gap = unit(random) < 0.02f;
         uint64_t buttons = (uint64_t)(unit(random) * 2048);
         if (unit(random) < 0.03f && tick + 2 <= to) {
-            // Two ticks without a frame (fast playback), their keys filled in, a shot placed on the first.
             run.Undrawn(tick, buttons);
             run.Undrawn(tick + 1, buttons);
             HudTrackerCall added;
@@ -720,7 +702,6 @@ void PlayStretch(LiveRun& run, int from, int to, unsigned seed) {
         } else {
             run.Frame(tick, speed, threshold, ground, shots, lastLimit, gap, buttons);
         }
-        // A second frame on the same tick, as at high frame rates: no shots (they're held), maybe another ground.
         if (unit(random) < 0.4f) {
             run.Frame(tick, speed, threshold, unit(random) < 0.1f ? 0 : ground, 0, lastLimit, false, buttons);
         }
@@ -735,11 +716,9 @@ TEST_CASE("restore: a seek back gives the graph and shot row watching left, exac
         CAPTURE(seed);
         LiveRun run;
         PlayStretch(run, 5000, 6100, seed);
-        // What was on screen at 6100, before the seek.
         HudSpeedHistory atTarget = run.history;
         HudShotTracker trackerAtTarget = run.tracker;
 
-        // Keep watching to 6600, then seek back to 6101: the graph must be the one shown at 6100.
         PlayStretch(run, 6101, 6600, seed + 100);
         run.pass++;
         HudRestoreRequest request;
@@ -750,7 +729,7 @@ TEST_CASE("restore: a seek back gives the graph and shot row watching left, exac
         HudSpeedHistory history;
         HudShotTracker tracker;
         HudRestoreResult result = HudRestoreGraph(request, &history, &tracker);
-        CHECK(result.liveTicks == 1101);  // every tick since 5000: within kHudReplayTicks
+        CHECK(result.liveTicks == 1101);
         CHECK(result.fileTicks == 0);
         CHECK(result.firstTick == 5000);
         REQUIRE(result.hasLast);
@@ -780,7 +759,7 @@ TEST_CASE("restore: nothing before the tick, another player or another pawn give
     CHECK(history.IsEmpty());
 
     request.player = run.player;
-    request.pawnIndex = 105;  // respawned with another pawn
+    request.pawnIndex = 105;
     CHECK(HudRestoreGraph(request, &history, &tracker).liveTicks == 0);
     CHECK(history.IsEmpty());
     CHECK(tracker.MarkerCount() == 0);
@@ -791,7 +770,6 @@ TEST_CASE("restore: nothing before the tick, another player or another pawn give
 }
 
 TEST_CASE("restore: a seek forward fills the graph from the file, replayed like live frames") {
-    // The file has the player from tick 1000 (its numbering), the demo's ticks one later: file = demo - 1.
     std::vector<TestPlayer> players = {{76561198000000001ULL, 4, "a", {}}};
     std::mt19937 random(9);
     std::uniform_real_distribution<float> unit(0.f, 1.f);
@@ -803,7 +781,7 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
         r.isOnGround = unit(random) < 0.05f ? 0 : 1;
         r.buttons = (uint64_t)(unit(random) * 4096);
         if (t < 300) {
-            r.pawnIndex = 90;  // a pawn before this one
+            r.pawnIndex = 90;
         }
         players[0].records.push_back(r);
     }
@@ -813,7 +791,7 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
     REQUIRE(file.Open(path.c_str(), &error));
 
     HudRestoreRequest request;
-    request.tick = 2801;  // demo tick
+    request.tick = 2801;
     request.player = 76561198000000001ULL;
     request.pawnIndex = 104;
     request.file = &file;
@@ -825,7 +803,6 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
     CHECK(result.firstTick == 2801 - kHudReplayTicks);
     REQUIRE(result.hasLast);
 
-    // The same ticks fed as live frames would be, each shot judged by the tick before's limit.
     HudSpeedHistory expected;
     HudShotTracker expectedTracker;
     std::vector<HudFileRecord> records;
@@ -848,18 +825,15 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
     CheckSameHistory(history, expected, 2800 - kHudHistoryTicks, 2800);
     CheckSameTracker(tracker, expectedTracker);
     CHECK(tracker.MarkerCount() > 50);
-    // Demo tick 2800 is file tick 2799.
     const HudHistorySample* newest = history.At(2800);
     REQUIRE(newest != nullptr);
     CHECK(newest->speed == HudFileSpeed(records.back()));
 
-    // Back to where the file's pawn changes: the graph starts after it.
     request.tick = 1500;
     result = HudRestoreGraph(request, &history, &tracker);
-    CHECK(result.firstTick == 1301);  // file tick 1300, the first of the second pawn
+    CHECK(result.firstTick == 1301);
     CHECK(result.fileTicks == 199);
 
-    // Dead, or not in the file: the graph stops there.
     file.Close();
     players[0].records[1700 - 1000].isAlive = false;
     path = WriteTestFile("hud_test_restore.hudhist", TestFileBytes(1000, 2000, players));
@@ -875,8 +849,6 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
 }
 
 TEST_CASE("restore and follow: a hit's aim punch time from the kick table, looked up as the live ticks are") {
-    // Hits (the modifier's drop) on file ticks 1100, 1200, 1300 and 1400; kicks 2 ticks before the first, 1 before
-    // the second, none for the third (an arm), and on the fourth's own tick (another hit's, not this one's).
     constexpr uint64_t steamId = 76561198000000002ULL;
     std::vector<TestPlayer> players = {{steamId, 3, "a", {}}};
     for (int t = 0; t < 600; t++) {
@@ -902,7 +874,6 @@ TEST_CASE("restore and follow: a hit's aim punch time from the kick table, looke
     CHECK(HudFileHitPunchMs(file, 0, 1400, true) == 0);
     CHECK(HudFileHitPunchMs(file, 0, 1100, false) == -1);
 
-    // After a seek: the rebuilt graph's hits carry them (demo tick = file tick + 1 here).
     HudRestoreRequest request;
     request.tick = 1501;
     request.player = steamId;
@@ -918,7 +889,6 @@ TEST_CASE("restore and follow: a hit's aim punch time from the kick table, looke
         REQUIRE(history.At(pair[0]) != nullptr);
         CHECK(history.At(pair[0])->hitPunchMs == pair[1]);
     }
-    // Followed from before the first hit, the same.
     HudFileFollower follower;
     REQUIRE(follower.Follow(file, -1, steamId, 1050));
     for (int tick = 1050; tick <= 1450; tick += 3) {
@@ -931,7 +901,6 @@ TEST_CASE("restore and follow: a hit's aim punch time from the kick table, looke
     }
     file.Close();
 
-    // Version 8 has no kick table: the hits are there, their times aren't known.
     path = WriteTestFile("hud_test_hit_punch8.hudhist", TestFileBytes(1000, 600, players, {}, {}, 8));
     REQUIRE_MESSAGE(file.Open(path.c_str(), &error), error);
     CHECK(HudFileHitPunchMs(file, 0, 1100, true) == -1);
@@ -944,7 +913,6 @@ TEST_CASE("restore and follow: a hit's aim punch time from the kick table, looke
 }
 
 TEST_CASE("restore: the file's ticks first, kept live ticks where it has none") {
-    // File ticks 2100..2199 don't have the player (a gap the parser left); the rest do.
     std::vector<TestPlayer> players = {{77, 1, "a", {}}};
     for (int t = 0; t < 3000; t++) {
         HudFileRecord r = Moving(50.f + (float)(t % 100), 0.f);
@@ -956,8 +924,6 @@ TEST_CASE("restore: the file's ticks first, kept live ticks where it has none") 
     std::string error;
     REQUIRE(file.Open(path.c_str(), &error));
 
-    // Watched from 2000 to 2300, a quarter u/s off the file (as right after a seek, when the game shows a tick late),
-    // with a shot in the file's gap and one outside it.
     LiveRun run;
     run.player = 77;
     for (int tick = 2000; tick <= 2300; tick++) {
@@ -975,7 +941,7 @@ TEST_CASE("restore: the file's ticks first, kept live ticks where it has none") 
     HudSpeedHistory history;
     HudShotTracker tracker;
     HudRestoreResult result = HudRestoreGraph(request, &history, &tracker);
-    CHECK(result.liveTicks == 100);  // demo ticks 2101..2200, file ticks 2100..2199
+    CHECK(result.liveTicks == 100);
     CHECK(result.fileTicks == kHudReplayTicks - 100);
     CHECK(result.firstTick == 2301 - kHudReplayTicks);
     REQUIRE(history.At(2150) != nullptr);
@@ -983,17 +949,15 @@ TEST_CASE("restore: the file's ticks first, kept live ticks where it has none") 
     CHECK(history.At(2150)->speed == run.retention.Find(2150, 77)->sample.speed);
     CHECK(history.At(2250)->speed == 50.f + (float)(2249 % 100));
     CHECK(history.At(2000)->speed == 50.f + (float)(1999 % 100));
-    REQUIRE(tracker.MarkerCount() == 1);  // the live shot in the gap; the file has none at 2250
+    REQUIRE(tracker.MarkerCount() == 1);
     CHECK(tracker.Marker(0).tick == 2150);
 
-    // Without the file, everything kept from watching.
     request.file = nullptr;
     result = HudRestoreGraph(request, &history, &tracker);
     CHECK(result.liveTicks == 301);
     CHECK(result.fileTicks == 0);
     CHECK(tracker.MarkerCount() == 2);
 
-    // The file's gap with nothing kept there: the graph starts after it.
     HudRetention empty;
     request.retention = &empty;
     request.file = &file;
@@ -1004,7 +968,6 @@ TEST_CASE("restore: the file's ticks first, kept live ticks where it has none") 
 }
 
 TEST_CASE("follower: tick by tick it holds what a restore at that tick holds, and stops at the end of the life") {
-    // A random walk with shots in the shot table: file = demo - 1. A new pawn from file tick 1300, a death at 2900.
     const uint64_t steamId = 76561198000000001ULL;
     std::vector<TestPlayer> players = {{steamId, 4, "a", {}}};
     std::vector<TestShot> shots;
@@ -1043,7 +1006,6 @@ TEST_CASE("follower: tick by tick it holds what a restore at that tick holds, an
     std::string error;
     REQUIRE(file.Open(path.c_str(), &error));
 
-    // What a restore at the tick holds, from the start of the life (live: since the follower started).
     auto check = [&](const HudFileFollower& follower, int tick, int ticks) {
         HudRestoreRequest request;
         request.tick = tick + 1;
@@ -1069,7 +1031,6 @@ TEST_CASE("follower: tick by tick it holds what a restore at that tick holds, an
     HudFileFollower follower;
     REQUIRE(follower.Follow(file, -1, steamId, 1400));
     check(follower, 1400, kHudReplayTicks);
-    // Steps of 0 to 5 ticks, as frames at 1x to 4x bring them.
     int tick = 1400;
     int calls = 0;
     while (tick < 2850) {
@@ -1083,24 +1044,20 @@ TEST_CASE("follower: tick by tick it holds what a restore at that tick holds, an
     check(follower, tick, 5000);
     CHECK(follower.Tracker().MarkerCount() > 30);
 
-    // The life ends at demo tick 2900 (file 2899): the follower stays on 2900, the last tick alive.
     REQUIRE(follower.Follow(file, -1, steamId, 2905));
     CHECK(follower.Tick() == 2900);
     REQUIRE(follower.Follow(file, -1, steamId, 2910));
     CHECK(follower.Tick() == 2900);
-    // A start on a dead tick has nothing to follow.
     HudFileFollower other;
     CHECK_FALSE(other.Follow(file, -1, steamId, 2920));
     CHECK(other.Tick() == -1);
 
-    // A jump, a step back and another offset start over: then it holds what a restore holds.
     REQUIRE(follower.Follow(file, -1, steamId, 2000));
     check(follower, 2000, kHudReplayTicks);
     REQUIRE(follower.Follow(file, -1, steamId, 2100));
     check(follower, 2100, kHudReplayTicks);
     REQUIRE(follower.Follow(file, -1, steamId, 2101));
     check(follower, 2101, kHudReplayTicks + 1);
-    // Another player isn't in the file.
     CHECK_FALSE(follower.Follow(file, -1, 5, 2102));
     CHECK(follower.Tick() == -1);
     file.Close();
@@ -1108,8 +1065,6 @@ TEST_CASE("follower: tick by tick it holds what a restore at that tick holds, an
 }
 
 TEST_CASE("follower: over a gap in the file the tick before's state, without its shot; a long gap ends the life") {
-    // File = demo - 1. No update of the player on file ticks 1200 and 1201 (demo 1201 and 1202), as matchmaking demos
-    // have now and then, nor on 1400 to 1415. A shot on file tick 1199.
     const uint64_t steamId = 76561198000000002ULL;
     std::vector<TestPlayer> players = {{steamId, 4, "a", {}}};
     for (int t = 0; t < 600; t++) {
@@ -1133,14 +1088,12 @@ TEST_CASE("follower: over a gap in the file the tick before's state, without its
         CHECK(follower.Record().sample.speed == doctest::Approx(speedAt(isGap ? 1200 : tick)).epsilon(1e-5));
         CHECK(follower.State().shots == (tick == 1200 ? 1 : 0));
     }
-    // 8 ticks of the long gap carried on, then it holds as at a death until a jump starts it over.
     for (int tick = 1261; tick <= 1420; tick++) {
         REQUIRE(follower.Follow(file, -1, steamId, tick));
     }
     CHECK(follower.Tick() == 1400 + kHudFollowMaxGap);
     REQUIRE(follower.Follow(file, -1, steamId, 1480));
     CHECK(follower.Tick() == 1480);
-    // A start in a gap has nothing to follow.
     HudFileFollower other;
     CHECK_FALSE(other.Follow(file, -1, steamId, 1202));
     file.Close();
@@ -1162,9 +1115,6 @@ TEST_CASE("alignment: lines the file up by the shown tick, at any playback speed
     std::string error;
     REQUIRE(file.Open(path.c_str(), &error));
 
-    // The file's tick is the shown tick less 5002. Player 77 watched at 1x, where the shown tick runs 5000 ahead of the
-    // demo's (file = demo - 2); 88 at 4x, where it runs 4999 ahead but a third of the frames show a state a tick or two
-    // behind, and the first after the seek up to 15: lined up by the demo tick, those would miss.
     HudRetention retention;
     for (int tick = 200; tick < 300; tick++) {
         HudTickRecord& a = retention.Live(tick, 77, 104, 1);
@@ -1199,7 +1149,6 @@ TEST_CASE("alignment: lines the file up by the shown tick, at any playback speed
     CHECK(lead + alignment.shownOffset == -3);
     CHECK_FALSE(HudShownLead(retention, 0.5f, &lead));
 
-    // Fast-forwarding, standing still and an unknown shown tick don't count.
     HudRetention few;
     for (int tick = 200; tick < 400; tick++) {
         HudTickRecord& a = few.Live(tick, 77, 104, 1);
@@ -1212,9 +1161,8 @@ TEST_CASE("alignment: lines the file up by the shown tick, at any playback speed
     }
     HudAlignment some = HudAlignHistoryFile(few, file);
     CHECK(some.compared == 25);
-    CHECK_FALSE(some.isLinedUp);  // under kHudAlignMinTicks
+    CHECK_FALSE(some.isLinedUp);
 
-    // Another demo's file: nothing matches at any offset.
     std::vector<TestPlayer> other = players;
     for (TestPlayer& player : other) {
         for (HudFileRecord& r : player.records) {
@@ -1233,8 +1181,6 @@ TEST_CASE("alignment: lines the file up by the shown tick, at any playback speed
     std::remove(otherPath.c_str());
 }
 TEST_CASE("burst index: the whole file, read in chunks, gives each player's bursts on their ticks") {
-    // Two players over 20,000 ticks (the reader goes 8,192 at a time): a moving shot for one right across a chunk's
-    // edge, an accurate one for the other near the end.
     const int firstTick = 500;
     const int tickCount = 20000;
     std::vector<TestPlayer> players = {{76561197960690195ULL, 10, "b1t", {}}, {0, 3, "BOT Kurt", {}}};
@@ -1242,7 +1188,7 @@ TEST_CASE("burst index: the whole file, read in chunks, gives each player's burs
         players[0].records.push_back(Moving(t < 8190 ? 200.f : t < 8193 ? 100.f : 0.f, 0.f));
         players[1].records.push_back(Moving(0.f, 0.f));
     }
-    players[0].records[8191].shots = 1;  // file tick 8691, at 100 u/s: moving, under the limit 2 ticks later
+    players[0].records[8191].shots = 1;
     players[1].records[19990].shots = 2;
     std::string path = WriteTestFile("hud-test-index.hudhist", TestFileBytes(firstTick, tickCount, players));
     HudHistoryFile file;
@@ -1260,7 +1206,7 @@ TEST_CASE("burst index: the whole file, read in chunks, gives each player's burs
     CHECK(bursts[0].tick == firstTick + 19990);
     CHECK(bursts[0].verdict == HudShotVerdict::Accurate);
     CHECK(bursts[0].burstShots == 2);
-    CHECK(bursts[0].ticksAccurateBefore == -1);  // still since the first tick: before the stretch began
+    CHECK(bursts[0].ticksAccurateBefore == -1);
     CHECK_FALSE(HudIndexBursts(file, 2, &bursts));
     file.Close();
     std::remove(path.c_str());
