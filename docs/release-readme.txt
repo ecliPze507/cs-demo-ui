@@ -16,6 +16,12 @@ point you jump to, or a switch of player. The result is kept for the five
 newest demos (up to about 60 MB each) in %LOCALAPPDATA%\cs-demo-ui\history,
 so the same demo starts with it ready.
 
+Some demos, FACEIT's among them, crash CS2 right after loading, with or
+without the HUD. For those, CS2 plays a copy without the fault, made in
+%LOCALAPPDATA%\cs-demo-ui\playable (next to the demo if that path has
+non-ASCII characters) and deleted when CS2 closes. It needs as much disk
+space as the demo.
+
 With hud-history.exe there, the launcher turns on CS2's TrueView: the player
 you follow is drawn as they saw themselves, a few ticks ahead of the server,
 and the panel shows that moment too. For the server's view instead:
