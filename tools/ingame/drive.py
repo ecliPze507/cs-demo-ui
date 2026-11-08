@@ -24,6 +24,14 @@ gdi32 = ctypes.WinDLL("gdi32")
 kernel32 = ctypes.WinDLL("kernel32")
 user32.SetProcessDPIAware()
 
+PW_CLIENTONLY = 0x1
+PW_RENDERFULLCONTENT = 0x2
+MOUSEEVENTF_MOVE = 0x1
+MOUSEEVENTF_LEFTDOWN = 0x2
+MOUSEEVENTF_LEFTUP = 0x4
+MOUSEEVENTF_WHEEL = 0x800
+WHEEL_DELTA = 120
+
 
 class MOUSEINPUT(ctypes.Structure):
     _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD),
@@ -88,7 +96,7 @@ def capture(hwnd, path):
     mem = gdi32.CreateCompatibleDC(hdc)
     bmp = gdi32.CreateCompatibleBitmap(hdc, w, h)
     gdi32.SelectObject(mem, bmp)
-    ok = user32.PrintWindow(hwnd, mem, 3)
+    ok = user32.PrintWindow(hwnd, mem, PW_CLIENTONLY | PW_RENDERFULLCONTENT)
     info = struct.pack("<IiiHHIIiiII", 40, w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
     buf = ctypes.create_string_buffer(w * h * 4)
     gdi32.GetDIBits(mem, bmp, 0, h, buf, info, 0)
@@ -192,25 +200,25 @@ def main():
             pt = wintypes.POINT(x, y)
             user32.ClientToScreen(hwnd, ctypes.byref(pt))
             user32.SetCursorPos(pt.x, pt.y)
-            mouse(0x1)
+            mouse(MOUSEEVENTF_MOVE)
             # A click right after a move can get lost at 4x.
             time.sleep(0.3)
             say(f"move {x} {y}")
         elif op == "click":
-            mouse(0x2)
+            mouse(MOUSEEVENTF_LEFTDOWN)
             time.sleep(0.04)
-            mouse(0x4)
+            mouse(MOUSEEVENTF_LEFTUP)
             say(f"click {arg}".strip())
         elif op == "wheel":
             for _ in range(abs(int(arg))):
-                mouse(0x800, 120 if int(arg) > 0 else -120)
+                mouse(MOUSEEVENTF_WHEEL, WHEEL_DELTA if int(arg) > 0 else -WHEEL_DELTA)
                 time.sleep(0.1)
             say(f"wheel {arg}")
         elif op == "down":
-            mouse(0x2)
+            mouse(MOUSEEVENTF_LEFTDOWN)
             say(f"down {arg}".strip())
         elif op == "up":
-            mouse(0x4)
+            mouse(MOUSEEVENTF_LEFTUP)
             say(f"up {arg}".strip())
         elif op == "drag":
             x, y, steps = (int(v) for v in arg.split())
@@ -221,7 +229,7 @@ def main():
                 pt = wintypes.POINT(round(start.x + (x - start.x) * i / steps), round(start.y + (y - start.y) * i / steps))
                 user32.ClientToScreen(hwnd, ctypes.byref(pt))
                 user32.SetCursorPos(pt.x, pt.y)
-                mouse(0x1)
+                mouse(MOUSEEVENTF_MOVE)
                 time.sleep(0.02)
             say(f"drag to {x} {y} in {steps} steps")
         else:

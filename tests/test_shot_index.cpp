@@ -426,7 +426,8 @@ TEST_CASE("bad shot landing: a short jump forward, a seek elsewhere, paused or s
     CHECK(landing.Update(9000, false, false, false, 1.0) == HudLandingStep::None);
 }
 
-TEST_CASE("shot markers: a press is a click when released near where it went down") {
+TEST_CASE(
+    "shot markers: a press is a click when released near where it went down, though the graph scrolled the shot away") {
     CHECK(HudIsMarkerClick(100.f, 50.f, 100.f, 50.f));
     CHECK(HudIsMarkerClick(100.f, 50.f, 105.f, 53.f));
     CHECK_FALSE(HudIsMarkerClick(100.f, 50.f, 112.f, 50.f));

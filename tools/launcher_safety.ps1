@@ -62,11 +62,11 @@ function Test-Bytes([byte[]]$a, [byte[]]$b) {
 
 function Start-Launcher([string[]]$arguments) {
     $out = [IO.Path]::GetTempFileName()
-    $in = [IO.Path]::GetTempFileName()
+    $emptyStdin = [IO.Path]::GetTempFileName()
     $process = Start-Process -FilePath $Launcher -ArgumentList $arguments -PassThru -NoNewWindow `
-        -RedirectStandardOutput $out -RedirectStandardInput $in
+        -RedirectStandardOutput $out -RedirectStandardInput $emptyStdin
     $null = $process.Handle  # else ExitCode reads empty after exit
-    [pscustomobject]@{ Process = $process; Out = $out; In = $in }
+    [pscustomobject]@{ Process = $process; Out = $out; In = $emptyStdin }
 }
 
 function Wait-Launcher($run, [int]$seconds = $TimeoutSeconds) {

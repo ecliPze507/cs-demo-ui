@@ -17,6 +17,7 @@ int HudRecoveryWindowTicks(const HudWeaponSpeed* weapon, float tickInterval);
 constexpr int kHudFallbackBurstGapTicks = 16;
 
 constexpr int kHudRecoveryStanceTicks = 512;
+static_assert(kHudRecoveryStanceTicks > kHudFreshEventWindowTicks + 1);
 
 enum class HudBurstStart : uint8_t {
     Unknown,

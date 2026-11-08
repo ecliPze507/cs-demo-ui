@@ -264,7 +264,7 @@ def same_text(a: Path, b: Path) -> bool:
     return a.read_text(encoding="utf-8").strip() == b.read_text(encoding="utf-8").strip()
 
 
-def go_check(binary: Path) -> list:
+def go_check(binary: Path) -> list[str]:
     problems = []
     try:
         info = go("version", "-m", str(binary.resolve())).splitlines()

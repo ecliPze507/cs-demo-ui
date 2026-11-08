@@ -340,17 +340,6 @@ TEST_CASE("history file: refuses what isn't a whole file of this version") {
     file.Close();
     std::remove(path.c_str());
 
-#ifdef _WIN32
-    std::wstring wide = Widen(TestTempPath("hud_test_\xd0\xa2\xd0\xb5\xd1\x81\xd1\x82.hudhist"));
-    std::FILE* wideFile = _wfopen(wide.c_str(), L"wb");
-    REQUIRE(wideFile != nullptr);
-    REQUIRE(std::fwrite(old.data(), 1, old.size(), wideFile) == old.size());
-    std::fclose(wideFile);
-    CHECK(file.Open(wide.c_str(), &error));
-    file.Close();
-    _wremove(wide.c_str());
-#endif
-
     CHECK_FALSE(file.Open(TestTempPath("hud_test_none.hudhist").c_str(), &error));
     CHECK(error == HudHistoryFile::kNotOpened);
     CHECK(std::string(HudHistoryFile::kNotOpened) == "can't be opened");
@@ -359,6 +348,23 @@ TEST_CASE("history file: refuses what isn't a whole file of this version") {
         std::remove(TestTempPath(name).c_str());
     }
 }
+
+#ifdef _WIN32
+TEST_CASE("history file: opens by a path outside the ANSI code page") {
+    std::vector<TestPlayer> players = {{1, 2, "a", std::vector<HudFileRecord>(10)}};
+    std::vector<uint8_t> old = TestFileBytes(0, 10, players, {}, {}, 1);
+    std::string error;
+    HudHistoryFile file;
+    std::wstring wide = Widen(TestTempPath("hud_test_\xd0\xa2\xd0\xb5\xd1\x81\xd1\x82.hudhist"));
+    std::FILE* wideFile = _wfopen(wide.c_str(), L"wb");
+    REQUIRE(wideFile != nullptr);
+    REQUIRE(std::fwrite(old.data(), 1, old.size(), wideFile) == old.size());
+    std::fclose(wideFile);
+    CHECK(file.Open(wide.c_str(), &error));
+    file.Close();
+    _wremove(wide.c_str());
+}
+#endif
 
 TEST_CASE("history file: version 6's kill table, read back as format.go writes it") {
     std::vector<TestPlayer> players = {{1, 2, "b1t", std::vector<HudFileRecord>(10)},

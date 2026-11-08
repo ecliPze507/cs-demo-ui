@@ -254,7 +254,7 @@ int HudHitPunchMsAt(const HudGameTicks& ticks, int hitTick) {
     const HudGameTick* kicks[kPlaces] = {};
     bool isCovered[kPlaces] = {};
     const HudGameTick* previous = nullptr;
-    for (int tick = hitTick - kHudHitPunchBefore[0] - kHudHitPunchTicks; tick <= hitTick; tick++) {
+    for (int tick = hitTick - kHudHitPunchBefore[0] - kHudHitPunchMaxReadGapTicks; tick <= hitTick; tick++) {
         const HudGameTick* state = ticks.At(tick);
         if (state == nullptr || !state->hasPunch) {
             continue;
@@ -280,8 +280,11 @@ int HudHitPunchMsAt(const HudGameTicks& ticks, int hitTick) {
     return isAllCovered ? 0 : -1;
 }
 
+static constexpr int kLastTickPunchBaseUnitsOverlap = 3 * kHudPunchBaseSlackTicks;
+
 int HudPunchBaseUnit(const HudGameTick* shot) {
-    if (shot == nullptr || !shot->hasPunch || shot->recoilBaseTick <= 0 || shot->tick <= 3 * kHudPunchBaseSlackTicks) {
+    if (shot == nullptr || !shot->hasPunch || shot->recoilBaseTick <= 0 ||
+        shot->tick <= kLastTickPunchBaseUnitsOverlap) {
         return 0;
     }
     const int units[] = {1, kHudPunchStepsPerTick};

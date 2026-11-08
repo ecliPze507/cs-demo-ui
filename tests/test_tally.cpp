@@ -153,14 +153,14 @@ TEST_CASE("Tally: the streak keeps the newest bursts, oldest first") {
     HudFirstShotTally tally;
     WatchTicks(tally, 0, 5000, 1);
     tally.Record(7, 100, 1, V::InAir, true);
-    for (int i = 0; i < kHudBurstHistory; i++) {
+    for (int i = 0; i < kHudStreakBursts; i++) {
         tally.Record(7, 200 + i * 100, 1, i == 0 ? V::Moving : V::Accurate, true);
     }
     HudFirstShotCounts counts = tally.Count(7, 5000, 1, false);
-    CHECK(counts.demoTotal == kHudBurstHistory + 1);
-    REQUIRE(counts.recentCount == kHudBurstHistory);
+    CHECK(counts.demoTotal == kHudStreakBursts + 1);
+    REQUIRE(counts.recentCount == kHudStreakBursts);
     CHECK(counts.recent[0] == V::Moving);
-    CHECK(counts.recent[kHudBurstHistory - 1] == V::Accurate);
+    CHECK(counts.recent[kHudStreakBursts - 1] == V::Accurate);
 }
 
 TEST_CASE("Tally: watched stretches merge in any order") {

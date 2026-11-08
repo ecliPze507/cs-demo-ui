@@ -27,8 +27,8 @@ bool HudPlayerShotTicks(const HudHistoryFile& file, std::vector<std::vector<int>
 struct HudKillStop {
     int index = 0;
     int number = 0;
-    int killTick = 0;
-    int fightStartTick = -1;
+    int killFileTick = 0;
+    int fightStartFileTick = -1;
     HudLanding landing;
     int killer = -1;
     int victim = 0;

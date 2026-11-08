@@ -53,7 +53,7 @@ Logs with a shot_source column (tallies: verdict_source) judge shots by the game
                  landing tick without Extra, either), else by speed, on >= 99% of matched shots
   fresh penalty  a burst's first shot the record calls accurate is RECOVERING or ACCURATE as Rule F says, >= 99%
   shot cause     a RECOVERING shot's cause (landing, drew, scoped) is Rule F's, its time within a tick, >= 99%
-  punch          "punched" agrees with Rule P, its offset within PUNCH_TOLERANCE and the log's rounding, >= 99%
+  punch          "punched" agrees with Rule P, its offset within PUNCH_TOLERANCE_DEGREES and the log's rounding, >= 99%
   punch time     on a shot both call punched, "clean in N ms" and when the punch read 0 (the panel's strip) are
                  within PUNCH_MS_TOLERANCE, >= 99%
   tally source, tally cause   the same for the tally's shots of every player
@@ -80,7 +80,9 @@ import math
 import struct
 import sys
 from collections import Counter, defaultdict
+from dataclasses import dataclass
 from pathlib import Path
+from typing import NamedTuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import gen_weapon_speeds  # noqa: E402  (the game's weapon data, as the generated table holds it)
@@ -137,6 +139,9 @@ SPIKE_SPEED = 400.0
 THRESHOLD_SLACK = 0.05  # findings 32, 33
 ACCURACY_FRACTION = 0.34  # CS2's (finding 32)
 LIMIT_TOLERANCE = 0.01
+LOG_STEP = 0.001
+LOG_ROUNDING = LOG_STEP / 2
+SLOW_MOTION_TIMESCALE = 0.5
 DEFAULT_LIMITS = Path(__file__).resolve().parent.parent / "validation" / "weapon_speeds.json"
 SHOT_TOLERANCE = 2
 LATE_STOP_TICKS = 32
@@ -151,7 +156,7 @@ MIN_SAMPLE = 50
 JITTER = 1
 MAX_SHOWN_SHIFT = 32  # kHudMaxTickJump
 SETTLE_TICKS = 32
-ALIVE_TICKS = 16
+SPAWN_TELEPORT_TICKS = 16
 SEEK_TICKS = 64
 WATCH_GAP_TICKS = 32
 LIFE_GAP_TICKS = 32
@@ -294,7 +299,7 @@ PUNCH_MAX_STEPS = 3000
 PUNCH_SOLVE_STEPS = 40
 PUNCH_TICK_MS = PUNCH_STEP_SECONDS * PUNCH_STEPS_PER_TICK * 1000
 FRESH_EXCESS_TOLERANCE = 1e-8
-PUNCH_TOLERANCE = 1e-3
+PUNCH_TOLERANCE_DEGREES = 1e-3
 PUNCH_MS_TOLERANCE = 0.05
 
 
@@ -448,6 +453,12 @@ def hit_punch_offset(angle, base_time, attack):
     return PUNCH_BULLET_SCALE * math.hypot(p[0], p[1])
 
 
+class PunchMark(NamedTuple):
+    offset: float
+    cone: float
+    punched: bool
+
+
 def punch_mark(shot):
     """Rule P."""
     offset = hit_punch_offset(shot.punch_before, shot.punch_base_before, shot.attack)
@@ -458,7 +469,7 @@ def punch_mark(shot):
     if offset is None or shot.inaccuracy is None or shot.spread is None:
         return None
     cone = math.degrees(math.atan(shot.inaccuracy + shot.spread))
-    return offset, cone, offset > 0 and offset > cone
+    return PunchMark(offset, cone, offset > 0 and offset > cone)
 
 
 def hit_punch_ticks_until(angle, degrees):
@@ -480,22 +491,31 @@ def hit_punch_ticks_until(angle, degrees):
 
 def punch_times(shot):
     mark = punch_mark(shot)
-    if mark is None or not mark[2]:
+    if mark is None or not mark.punched:
         return None
     states = [(shot.punch_before, shot.punch_base_before)]
     if shot.punch_after != shot.punch_before or shot.punch_base_after != shot.punch_base_before:
         states.append((shot.punch_after, shot.punch_base_after))
     known = [(hit_punch_offset(a, b, shot.attack), a, b) for a, b in states]
     _, angle, base = min((s for s in known if s[0] is not None), key=lambda s: s[0])
-    return shot.attack - base, hit_punch_ticks_until(angle, mark[1]), hit_punch_ticks_until(angle, 0.0)
+    return shot.attack - base, hit_punch_ticks_until(angle, mark.cone), hit_punch_ticks_until(angle, 0.0)
 
 
+class FreshOutcome(NamedTuple):
+    verdict: str
+    cause: str | None
+    ticks_before: int | None
+
+
+@dataclass(slots=True)
 class ShotJudgement:
-    __slots__ = ("shot", "verdicts", "term", "exact", "starts", "fresh", "mark")
-
-    def __init__(self, shot, verdicts, term, exact, starts, fresh, mark):
-        self.shot, self.verdicts, self.term, self.exact = shot, verdicts, term, exact
-        self.starts, self.fresh, self.mark = starts, fresh, mark
+    shot: FireBullets
+    verdicts: set[str]
+    term: set[str]
+    exact: bool
+    starts: set[bool]
+    fresh: set[FreshOutcome] | None
+    mark: PunchMark | None
 
 
 class GameRules:
@@ -572,11 +592,12 @@ class GameRules:
                 return row.ducking
 
             mode = 1 if shot.weapon_mode_before == "1" else 0
-            near = clock.has_shot and shot.tick - clock.last_tick <= recovery_window_ticks(clock.weapon) + JITTER + 1
+            may_not_have_recovered = (clock.has_shot and
+                                      shot.tick - clock.last_tick <= recovery_window_ticks(clock.weapon) + JITTER + 1)
             nearby = {clock.copy().shot(shot.tick + d, weapon, mode, crouched_at) for d in (-JITTER, JITTER)}
             start = clock.shot(shot.tick, weapon, mode, crouched_at)
             starts = {start != "continues"} | {n != "continues" for n in nearby}
-            if missing and near:
+            if missing and may_not_have_recovered:
                 starts = {True, False}
 
             term, used = movement_term(shot, weapon, k, self.interval)
@@ -592,7 +613,7 @@ class GameRules:
             fresh = None
             if "accurate" in verdicts and True in starts:
                 fresh = self._fresh(steamid, shot, weapon, used, before)
-                outcomes = {"accurate", "recovering"} if fresh is None else {f[0] for f in fresh}
+                outcomes = {"accurate", "recovering"} if fresh is None else {f.verdict for f in fresh}
                 if False in starts:
                     outcomes.add("accurate")
                 verdicts = (verdicts - {"accurate"}) | outcomes
@@ -618,15 +639,15 @@ class GameRules:
         line = FRESH_PENALTY_SHARE * added + FRESH_PENALTY_SLACK
         outcomes = set()
         if excess <= line + FRESH_EXCESS_TOLERANCE:
-            outcomes.add(("accurate", None, None))
+            outcomes.add(FreshOutcome("accurate", None, None))
         if excess <= line - FRESH_EXCESS_TOLERANCE:
             return outcomes
         event = self._latest_event(steamid, shot, k, before)
         if event is None:
-            outcomes.add(("accurate", None, None))
+            outcomes.add(FreshOutcome("accurate", None, None))
         else:
             tick, cause = event
-            outcomes.add(("recovering", cause, shot.tick - tick))
+            outcomes.add(FreshOutcome("recovering", cause, shot.tick - tick))
         return outcomes
 
     def _latest_event(self, steamid, shot, k, before):
@@ -1049,8 +1070,8 @@ def shown_units(value):
     return math.floor(value + 0.5)
 
 
-def near_rounding(value, logged_step=0.0005):
-    return abs((value + 0.5) - round(value + 0.5)) <= logged_step
+def near_rounding(value, rounding=LOG_ROUNDING):
+    return abs((value + 0.5) - round(value + 0.5)) <= rounding
 
 
 def ground_state(value):
@@ -1079,8 +1100,8 @@ def panel_text_matches(word, line, shows_threshold, on_ground, speed, threshold)
     expected = expected_panel_text(shows_threshold, on_ground, speed, threshold)
     if (word, line) == expected:
         return True, *expected
-    if near_rounding(speed) or near_band_edge(speed, threshold, 0.0005):
-        for nudge in (-0.001, 0.001):
+    if near_rounding(speed) or near_band_edge(speed, threshold, LOG_ROUNDING):
+        for nudge in (-LOG_STEP, LOG_STEP):
             if (word, line) == expected_panel_text(shows_threshold, on_ground, speed + nudge, threshold):
                 return True, *expected
     return False, *expected
@@ -1175,7 +1196,8 @@ def compare_recovering_timing(steamid, demo_tick, burst, rules, shots, offset, t
         return
     ref_tick = min(candidates, key=lambda t: (abs(t - tick), t))
     judged = rules.at(steamid, ref_tick)
-    options = {(f[1], f[2]) for f in (judged.fresh or ()) if f[0] == "recovering"} if judged is not None else set()
+    options = ({(f.cause, f.ticks_before) for f in (judged.fresh or ()) if f.verdict == "recovering"}
+               if judged is not None else set())
     if not options:
         return
     ok = any(c == cause and abs(ticks - t) <= JITTER for c, t in options)
@@ -1217,7 +1239,7 @@ def compare_glide(frames, settled_ticks, reference, offset, limits, tallies, mis
             word = "in_air" if current.airborne else speed_accuracy(drawn, limit)
             if f.get("on_ground") == "-1":
                 word = "unknown"
-            edge = LIMIT_TOLERANCE + 0.0005
+            edge = LIMIT_TOLERANCE + LOG_ROUNDING
             sides = {speed_accuracy(drawn + d, limit) for d in (-edge, edge)}
             near = not current.airborne and near_band_edge(drawn, limit, edge)
             if word != f["live_state"] and not (near and f["live_state"] in sides):
@@ -1613,7 +1635,7 @@ def check_source(check, label, source, judged, rules, tallies, mismatches):
 
 def check_fresh(label, verdict, judged, tallies, mismatches):
     certain_first = judged.term == {"accurate"} and judged.starts == {True} and judged.fresh is not None
-    calls = {f[0] for f in judged.fresh} if judged.fresh is not None else set()
+    calls = {f.verdict for f in judged.fresh} if judged.fresh is not None else set()
     if not (certain_first and len(calls) == 1 and verdict in ("accurate", "recovering")):
         return
     expected = calls.pop()
@@ -1622,11 +1644,12 @@ def check_fresh(label, verdict, judged, tallies, mismatches):
     if not ok:
         fresh = next(iter(judged.fresh))
         note(mismatches, "fresh penalty", f"{label}: HUD {verdict}, Rule F {expected}"
-                                          + (f" ({fresh[1]} {fresh[2]} ticks before)" if fresh[1] else ""))
+                                          + (f" ({fresh.cause} {fresh.ticks_before} ticks before)"
+                                             if fresh.cause else ""))
 
 
 def check_cause(check, label, verdict, cause_text, ms_text, judged, interval, tallies, mismatches):
-    options = {(f[1], f[2]) for f in judged.fresh or () if f[0] == "recovering"}
+    options = {(f.cause, f.ticks_before) for f in judged.fresh or () if f.verdict == "recovering"}
     cause = cause_name(cause_text)
     if verdict != "recovering" or not options or cause == "unknown":
         return
@@ -1648,12 +1671,12 @@ def check_punch(label, details, judged, tallies, mismatches):
         return
     offset, cone, punched = judged.mark
     said = details["shot_punched"] == "1"
-    either = abs(offset - cone) <= PUNCH_TOLERANCE
+    either = abs(offset - cone) <= PUNCH_TOLERANCE_DEGREES
     ok = said == punched or either
     text = details.get("shot_punch_deg", "")
     logged = number(text)
     if logged is not None and (said or logged > 0):
-        ok &= abs(logged - offset) <= PUNCH_TOLERANCE + logged_step(text) / 2
+        ok &= abs(logged - offset) <= PUNCH_TOLERANCE_DEGREES + logged_step(text) / 2
     tallies["punch"].add(ok, ok and not either)
     if not ok:
         note(mismatches, "punch", f"{label}: HUD punched {int(said)} {text} deg, reference {offset:.4f} deg "
@@ -1822,7 +1845,7 @@ def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None,
                                                   f"{'has' if near else 'has no'} gun damage to an enemy by the shooter")
 
         if "live_state" in r and r["live_state"] and limit is not None:
-            if float(r["timescale"] or 1) > 0.5:
+            if float(r["timescale"] or 1) > SLOW_MOTION_TIMESCALE:
                 ok, word, line = panel_text_matches(r["live_state"], r["distance_text"], r["shows_threshold"] == "1",
                                                     ground_state(r["on_ground"]), float(r["speed"]), limit)
                 tallies["panel text"].add(ok, ok)
@@ -1832,7 +1855,7 @@ def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None,
 
         ref = reference.get(steamid, tick)
         if ref is None or not all(
-            x is not None and x.alive for x in (reference.get(steamid, tick - d) for d in (0, 8, ALIVE_TICKS))
+            x is not None and x.alive for x in (reference.get(steamid, tick - d) for d in (0, 8, SPAWN_TELEPORT_TICKS))
         ):
             continue
         eligible += 1
@@ -2057,7 +2080,7 @@ def main(argv=None):
             for steamid in {r["steamid"] for r in tally_shots[path]} - {"0"}:
                 low, high = wanted.get(steamid, (first, last))
                 wanted[steamid] = (min(low, first), max(high, last))
-    margin = MAX_OFFSET + MAX_KEY_SHIFT + ALIVE_TICKS + JITTER + 3 + FRESH_EVENT_LOOKBACK_TICKS
+    margin = MAX_OFFSET + MAX_KEY_SHIFT + SPAWN_TELEPORT_TICKS + JITTER + 3 + FRESH_EVENT_LOOKBACK_TICKS
     wanted = {steamid: (low - margin, high + margin) for steamid, (low, high) in wanted.items()}
     reference = Reference.load(args.reference, wanted)
     shots = None

@@ -19,7 +19,7 @@ bool EndsWithIgnoreCase(const std::wstring& text, const std::wstring& end);
 
 bool ReadFileBytes(const std::wstring& path, std::string* bytes, std::string* error);
 bool PathExists(const std::wstring& path);
-bool FileSizeAndTime(const std::wstring& path, uint64_t* size, uint64_t* lastWrite);
+bool FileSizeAndTime(const std::wstring& path, uint64_t* size, uint64_t* lastWriteFileTime);
 uint64_t FileTimeNow();
 bool DeleteTree(const std::wstring& path);
 std::vector<std::wstring> ListFolder(const std::wstring& path);
@@ -55,6 +55,6 @@ bool IsCurrentProcessElevated();
 bool EndProcess(HANDLE process);
 bool EndProcess(DWORD pid);
 
-void SetEnv(const std::wstring& name, const std::wstring& value);
+void SetOrRemoveEnv(const std::wstring& name, const std::wstring& value);
 bool ReadRegistryString(HKEY root, const wchar_t* subKey, const wchar_t* valueName, std::wstring* value);
 bool ReadRegistryDword(HKEY root, const wchar_t* subKey, const wchar_t* valueName, DWORD* value);

@@ -8,6 +8,7 @@
 #include "hud_shots.h"
 
 constexpr int kHudSameShotTicks = 2;
+static_assert(kHudSameShotTicks < kHudMinShotTicks);
 
 struct HudFirstShotCounts {
     bool hasRound = false;
@@ -18,7 +19,7 @@ struct HudFirstShotCounts {
     int demoAccurate = 0;
     int demoTotal = 0;
     int recentCount = 0;
-    HudShotVerdict recent[kHudBurstHistory] = {};
+    HudShotVerdict recent[kHudStreakBursts] = {};
 };
 
 enum class HudTallyRecord : uint8_t {

@@ -24,7 +24,7 @@ FLOAT_FIELDS = {"speed", "fraction", "threshold"}
 SUMMARY_FIELDS = ["tick", "speed", "verdict", "threshold", "burst_shots", "accurate_before", "until_accurate",
                   "tick_read", "by_hit"]
 NEWER_FIELDS = {"hit", "by_hit", "hit_punch_ms"}
-REFERENCE_STEP = 0.0015
+REFERENCE_ROUNDING = 0.0015
 MAX_OFFSET = 8
 
 
@@ -173,7 +173,7 @@ def find_offset(dumps, reference):
         hits = 0
         for player, tick, speed in moving:
             ref = reference[player].get(tick + offset)
-            hits += ref is not None and abs(float(ref["speed"]) - speed) <= REFERENCE_STEP
+            hits += ref is not None and abs(float(ref["speed"]) - speed) <= REFERENCE_ROUNDING
         if best is None or hits > best[1]:
             best = (offset, hits)
     return best[0]
@@ -278,9 +278,9 @@ def main(argv=None):
                     if refs[1] is not None:
                         line += f" (reference: tick before {refs[0]}, tick {refs[1]}, tick after {refs[2]})"
                         rebuilt_right = refs[1] == b or (field == "speed" and
-                                                         abs(float(refs[1]) - float(b)) < REFERENCE_STEP)
+                                                         abs(float(refs[1]) - float(b)) < REFERENCE_ROUNDING)
                         watched_right = refs[1] == w or (field == "speed" and
-                                                         abs(float(refs[1]) - float(w)) < REFERENCE_STEP)
+                                                         abs(float(refs[1]) - float(w)) < REFERENCE_ROUNDING)
                         neighbour = w in (refs[0], refs[2])
                         verdict = ("rebuilt has the demo's value, watched the next or previous tick's"
                                    if rebuilt_right and not watched_right and neighbour else
@@ -334,14 +334,14 @@ def main(argv=None):
                 delta = abs(float(ref["speed"]) - float(sample["speed"]))
                 stats = per_player[dump["steamid"]]
                 stats[0] += 1
-                stats[1] += delta <= REFERENCE_STEP
+                stats[1] += delta <= REFERENCE_ROUNDING
                 stats[2] = max(stats[2], delta)
         reference_summary = {"offset": offset, "players": {p: {"ticks": s[0], "within": s[1], "max_delta": s[2]}
                                                            for p, s in per_player.items()},
                              "differences": dict(explained)}
         print(f"rebuilt graphs' speeds against the reference parser, at demo tick {offset:+d}:")
         for player, (count, within, worst) in sorted(per_player.items()):
-            print(f"  {player}: {within} of {count} drawn samples within {REFERENCE_STEP} u/s (largest difference "
+            print(f"  {player}: {within} of {count} drawn samples within {REFERENCE_ROUNDING} u/s (largest difference "
                   f"{worst:.4f})")
 
     if args.json:

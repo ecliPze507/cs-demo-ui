@@ -350,7 +350,7 @@ static bool UpdateSpectated(uint8_t* entitySystem, int tick) {
 }
 
 static void ProbeAllPlayers(uint8_t* entitySystem, int tick) {
-    if (!HudCsvIsProbing(tick)) {
+    if (!HudCsvTakeProbeTick(tick)) {
         return;
     }
 
@@ -1172,12 +1172,12 @@ static void CountShots(uint8_t* entitySystem, CEntityHandle weaponHandle) {
         PlaceShots(shots, lastShotTime, placement, tickWithout, snapshot.controllerIndex - 1);
     for (size_t i = 0; i < placed.size(); i++) {
         const PlacedShot& shot = placed[i];
-        queuedShots.push_back({shot.shots, shot.lastShotTime, shot.span.tick, shot.span.first, shot.span.last});
+        queuedShots.push_back({shot.shots, shot.lastShotTime, shot.span.likeliest, shot.span.first, shot.span.last});
         fireBullets.NoteDetected(snapshot.pawnIndex, shot.span.first, shot.span.last);
         if (placed.size() > 1) {
             Log("HUD: shot %d of %d in one update at %.4f, tick %d (%d to %d), cycle %.4f, shot before %.4f, "
                 "reading without %d",
-                (int)i + 1, (int)placed.size(), shot.lastShotTime, shot.span.tick, shot.span.first, shot.span.last,
+                (int)i + 1, (int)placed.size(), shot.lastShotTime, shot.span.likeliest, shot.span.first, shot.span.last,
                 placement.cycle, placement.previousShotTime, tickWithout);
         }
     }
@@ -1364,7 +1364,7 @@ static void CountOtherPlayersShots(uint8_t* entitySystem, int newestOtherTick) {
         }
         const HudStateSample* newest = other.states.Newest();
         for (const PlacedShot& shot : placed) {
-            if (shot.span.tick >= 0) {
+            if (shot.span.likeliest >= 0) {
                 fireBullets.NoteDetected(pawnIndex, shot.span.first, shot.span.last);
             } else if (newest != NULL) {
                 int from = tickWithout >= 0 ? tickWithout + 1 : newest->tick - kHudMaxShotUpdateTicks;
@@ -1382,14 +1382,14 @@ static void CountOtherPlayersShots(uint8_t* entitySystem, int newestOtherTick) {
                 HudShotVerdict spanVerdict = HudShotVerdict::Unknown;
                 HudStateSample spanBefore, spanAfter;
                 bool hasReadings =
-                    newest != NULL && VerdictOverTicks(other.states, shot.span.tick, shot.span.first, shot.span.last,
-                                                       slot, &spanVerdict, &spanBefore, &spanAfter);
+                    newest != NULL && VerdictOverTicks(other.states, shot.span.likeliest, shot.span.first,
+                                                       shot.span.last, slot, &spanVerdict, &spanBefore, &spanAfter);
                 pending.verdict = hasReadings ? spanVerdict : HudShotVerdict::Unknown;
                 pending.row.isTickRead =
-                    hasReadings && shot.span.first == shot.span.last && shot.span.tick == spanAfter.tick;
+                    hasReadings && shot.span.first == shot.span.last && shot.span.likeliest == spanAfter.tick;
                 pending.row.speed = pending.row.isTickRead ? spanAfter.speed : -1.f;
                 pending.ticksBefore =
-                    newest != NULL && newest->tick > shot.span.tick ? newest->tick - shot.span.tick : 0;
+                    newest != NULL && newest->tick > shot.span.likeliest ? newest->tick - shot.span.likeliest : 0;
             }
             pending.player = HudPlayerKey(controller.steamId, controller.entityIndex);
             pending.row.steamId = controller.steamId;
@@ -1399,14 +1399,14 @@ static void CountOtherPlayersShots(uint8_t* entitySystem, int newestOtherTick) {
             pending.row.source = "background";
             pending.row.lastShotTime = shot.lastShotTime;
             pending.row.simulationTime = reading.hasSimulationTime ? reading.simulationTime : -1.f;
-            pending.shotTick = shot.span.tick;
-            int clockTick = shot.span.tick >= 0 ? shot.span.tick : newest != NULL ? newest->tick : tick;
+            pending.shotTick = shot.span.likeliest;
+            int clockTick = shot.span.likeliest >= 0 ? shot.span.likeliest : newest != NULL ? newest->tick : tick;
             HudShotGame game;
             HudFactsSource factsSource = HudFactsSource::Live;
-            bool isOneTick = shot.span.tick >= 0 && shot.span.first == shot.span.last;
+            bool isOneTick = shot.span.likeliest >= 0 && shot.span.first == shot.span.last;
             if (isOneTick && fired.weapon != NULL) {
-                game = JudgeShot(slot, pawnIndex, fired.weapon->itemDefinitionIndex, shot.span.tick, shot.lastShotTime,
-                                 controller.steamId, controller.entityIndex, &factsSource);
+                game = JudgeShot(slot, pawnIndex, fired.weapon->itemDefinitionIndex, shot.span.likeliest,
+                                 shot.lastShotTime, controller.steamId, controller.entityIndex, &factsSource);
             }
             pending.row.facts = HudFactsSourceName(factsSource);
             bool isThisReading = ticksBefore < 0 && shotIndex + 1 == placed.size();

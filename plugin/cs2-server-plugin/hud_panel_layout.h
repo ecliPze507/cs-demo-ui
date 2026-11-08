@@ -94,6 +94,8 @@ inline constexpr HudControl kHudMenu[] = {
 };
 constexpr int kHudMenuRows = (int)(sizeof(kHudMenu) / sizeof(kHudMenu[0]));
 constexpr int kHudMenuFirstPart = 3;
+static_assert(kHudMenu[0] == HudControl::MenuStepKills);
+static_assert(kHudMenu[kHudMenuFirstPart - 1] == HudControl::MenuKillSheet);
 
 struct HudPanelGeometry {
     float width = 0.f;

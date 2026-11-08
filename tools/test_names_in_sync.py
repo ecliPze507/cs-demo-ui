@@ -131,7 +131,7 @@ class NamesInSync(unittest.TestCase):
         for name, pattern in lines.items():
             self.assertTrue(any(re.search(pattern, s) for s in written), f"$LogLines.{name}: '{pattern}'")
 
-    def test_plugin_environment(self):
+    def test_testbench_sets_exactly_the_variables_the_plugin_reads(self):
         names = set(ps_table(read(ROOT / "tools" / "testbench.ps1"), "hudEnv"))
         read_by_plugin = {s for p in plugin_sources() + [SHARED / "hud_contract.h"] for s in string_literals(read(p))
                           if re.fullmatch(r"HUD_[A-Z_]+", s)}

@@ -128,10 +128,10 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
             accurateSinceTick_ = -1;
         } else if (accurateSinceTick_ == -1) {
             accurateSinceTick_ = tick;
-            isAccurateSinceKnown_ = lastTick_ != -1 && !wasGroundUnknown_;
+            isAccurateSinceKnown_ = lastTick_ != -1 && !isPreviousTickUnknown_;
             isAccurateSinceHit_ = isHit;
         }
-        wasGroundUnknown_ = isGroundUnknown;
+        isPreviousTickUnknown_ = isGroundUnknown;
 
         if (summary_.hasShot && summary_.verdict != HudShotVerdict::Accurate &&
             summary_.verdict != HudShotVerdict::Recovering && summary_.ticksUntilAccurate == kHudTimingPending) {
@@ -183,7 +183,7 @@ void HudShotTracker::Apply(const HudTrackerCall& call) {
 
 void HudShotTracker::MarkGap() {
     accurateSinceTick_ = -1;
-    wasGroundUnknown_ = true;
+    isPreviousTickUnknown_ = true;
     if (summary_.hasShot && summary_.ticksUntilAccurate == kHudTimingPending) {
         summary_.ticksUntilAccurate = kHudTimingUnknown;
     }
@@ -293,10 +293,13 @@ struct DerivedTicks {
     int Earliest() const { return IsOnTick() ? (int)std::round(ticks) : (int)std::ceil(ticks); }
 };
 
+static constexpr double kDerivedTimeFloatSteps = 2.0;
+static constexpr double kMinFloatStepTicks = 0.01;
+
 static DerivedTicks Derive(double time, float magnitudeOf, double interval) {
     float magnitude = std::fabs(magnitudeOf);
     double step = (std::nextafter(magnitude, INFINITY) - magnitude) / interval;
-    return {time / interval, 2.0 * std::max(0.01, step)};
+    return {time / interval, kDerivedTimeFloatSteps * std::max(kMinFloatStepTicks, step)};
 }
 
 float HudShotCycle(float lastShotTime, int nextAttackTick, float nextAttackRatio, float tickInterval) {

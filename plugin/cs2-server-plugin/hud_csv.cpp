@@ -133,7 +133,7 @@ void HudCsvWriteUndrawnRow(int tick, uint64_t steamId, int keysTick, bool hasBut
     }
 }
 
-bool HudCsvIsProbing(int tick) {
+bool HudCsvTakeProbeTick(int tick) {
     if (!isEnabled || probeFile.hasFailed || tick == lastProbedTick) {
         return false;
     }

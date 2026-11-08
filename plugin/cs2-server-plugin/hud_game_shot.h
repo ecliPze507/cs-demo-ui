@@ -168,7 +168,7 @@ class HudGameTicks {
 // CS2 starts a hit's punch this many ticks before its mark (hud_hits.h), likeliest first; the history file too
 // (docs/history.md, version 9).
 inline constexpr int kHudHitPunchBefore[] = {2, 1};
-constexpr int kHudHitPunchTicks = 4;
+constexpr int kHudHitPunchMaxReadGapTicks = 4;
 
 // CS2's punch base tick is on the pawn's own clock: only its change tells.
 int HudHitPunchMsAt(const HudGameTicks& ticks, int hitTick);

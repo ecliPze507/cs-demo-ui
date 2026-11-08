@@ -111,13 +111,13 @@ static float markerPressX = 0.f;
 static float markerPressY = 0.f;
 static std::atomic<float> graphZoom{1.f};
 
-void HudSetKeysPanelPosition(float fractionX, float fractionY) { keysPanel.Place(fractionX, fractionY); }
+void HudSetKeysPanelRightMiddle(float fractionX, float fractionY) { keysPanel.Place(fractionX, fractionY); }
 
-bool HudGetKeysPanelPosition(float* fractionX, float* fractionY) { return keysPanel.GetPlace(fractionX, fractionY); }
+bool HudGetKeysPanelRightMiddle(float* fractionX, float* fractionY) { return keysPanel.GetPlace(fractionX, fractionY); }
 
-void HudSetButtonsPanelPosition(float fractionX, float fractionY) { buttonsPanel.Place(fractionX, fractionY); }
+void HudSetButtonsPanelRightMiddle(float fractionX, float fractionY) { buttonsPanel.Place(fractionX, fractionY); }
 
-bool HudGetButtonsPanelPosition(float* fractionX, float* fractionY) {
+bool HudGetButtonsPanelRightMiddle(float* fractionX, float* fractionY) {
     return buttonsPanel.GetPlace(fractionX, fractionY);
 }
 

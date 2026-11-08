@@ -8,6 +8,8 @@
 #include "hud_fonts_resources.h"
 #include "log.h"
 
+static constexpr WORD kRtRcData = 10;
+
 static ImFont* boldFont = nullptr;
 static ImFont* semiBoldFont = nullptr;
 
@@ -17,7 +19,7 @@ static bool FindEmbeddedFont(int id, void** data, int* size) {
                             (LPCWSTR)&HudLoadFonts, &module)) {
         return false;
     }
-    HRSRC resource = FindResourceW(module, MAKEINTRESOURCEW(id), MAKEINTRESOURCEW(10));
+    HRSRC resource = FindResourceW(module, MAKEINTRESOURCEW(id), MAKEINTRESOURCEW(kRtRcData));
     HGLOBAL handle = resource != nullptr ? LoadResource(module, resource) : nullptr;
     *data = handle != nullptr ? LockResource(handle) : nullptr;
     *size = resource != nullptr ? (int)SizeofResource(module, resource) : 0;

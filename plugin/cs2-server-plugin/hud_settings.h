@@ -93,8 +93,8 @@ HudStepMode HudGetStepMode();
 void HudSetStepMode(HudStepMode mode);
 std::string HudStepsCommand(HudStepMode mode);
 
-void HudSetKeysPanelPosition(float fractionX, float fractionY);
-bool HudGetKeysPanelPosition(float* fractionX, float* fractionY);
+void HudSetKeysPanelRightMiddle(float fractionX, float fractionY);
+bool HudGetKeysPanelRightMiddle(float* fractionX, float* fractionY);
 
-void HudSetButtonsPanelPosition(float fractionX, float fractionY);
-bool HudGetButtonsPanelPosition(float* fractionX, float* fractionY);
+void HudSetButtonsPanelRightMiddle(float fractionX, float fractionY);
+bool HudGetButtonsPanelRightMiddle(float* fractionX, float* fractionY);

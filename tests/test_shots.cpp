@@ -1,9 +1,13 @@
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 
 #include "hud_shots.h"
+#include "hud_speed_history.h"
+#include "hud_weapon.h"
+#include "hud_weapon_speeds.generated.h"
 
 TEST_CASE("Detector: a magazine going down is shots") {
     HudShotDetector detector;
@@ -463,11 +467,11 @@ TEST_CASE("Shots of one update: the earlier one a cycle before the newest, after
     mac10.previousTime = 1386.1001f;
     mac10.tickWithout = 88712;
     HudShotSpan earlier = HudShotSpanOf(mac10, 0, dt);
-    CHECK(earlier.tick == 88716);
+    CHECK(earlier.likeliest == 88716);
     CHECK(earlier.first == 88716);
     CHECK(earlier.last == 88716);
     HudShotSpan newest = HudShotSpanOf(mac10, 1, dt);
-    CHECK(newest.tick == 88720);
+    CHECK(newest.likeliest == 88720);
     CHECK(newest.first == 88720);
 
     HudShotUpdate m4;
@@ -477,7 +481,7 @@ TEST_CASE("Shots of one update: the earlier one a cycle before the newest, after
     m4.previousTime = 1707.3427f;
     m4.tickWithout = 109274;
     earlier = HudShotSpanOf(m4, 0, dt);
-    CHECK(earlier.tick == 109276);
+    CHECK(earlier.likeliest == 109276);
     CHECK(earlier.first == earlier.last);
 }
 
@@ -490,7 +494,7 @@ TEST_CASE("Shots of one update: the start of a spray, exact only with fire held 
     ak.tickWithout = 633;
     ak.fireFrom = 620;
     HudShotSpan span = HudShotSpanOf(ak, 0, dt);
-    CHECK(span.tick == 637);
+    CHECK(span.likeliest == 637);
     CHECK(span.first == 634);
     CHECK(span.last == 637);
 
@@ -524,7 +528,7 @@ TEST_CASE("Shots of one update: a press of the fire key places a tap, once the g
     HoldFire(glock, 658, 660);
     HoldFire(glock, 670, 672);
     HudShotSpan span = HudShotSpanOf(glock, 0, dt);
-    CHECK(span.tick == 658);
+    CHECK(span.likeliest == 658);
     CHECK(span.first == 658);
     CHECK(span.last == 658);
 
@@ -532,7 +536,7 @@ TEST_CASE("Shots of one update: a press of the fire key places a tap, once the g
     span = HudShotSpanOf(glock, 0, dt);
     CHECK(span.first == 653);
     CHECK(span.last == 663);
-    CHECK(span.tick == 663);
+    CHECK(span.likeliest == 663);
 }
 
 TEST_CASE("Shots of one update: fire held since before the gun was ready fires when it is") {
@@ -561,7 +565,7 @@ TEST_CASE("Shots of one update: without a cycle, or a wrong one, only the readin
     HudShotSpan span = HudShotSpanOf(update, 0, dt);
     CHECK(span.first == 634);
     CHECK(span.last == 643);
-    CHECK(span.tick == 643);
+    CHECK(span.likeliest == 643);
 
     update.cycle = 0.5f;
     span = HudShotSpanOf(update, 0, dt);
@@ -585,7 +589,7 @@ TEST_CASE("Shots of one update: three in a spray, each a cycle apart") {
     CHECK(HudShotSpanOf(p90, 0, dt).last == 1291);
     CHECK(HudShotSpanOf(p90, 1, dt).first == 1295);
     CHECK(HudShotSpanOf(p90, 1, dt).last == 1295);
-    CHECK(HudShotSpanOf(p90, 2, dt).tick == 1300);
+    CHECK(HudShotSpanOf(p90, 2, dt).likeliest == 1300);
 }
 
 TEST_CASE("Shots of one update: a spray shot on a tick may be that tick's or the next's") {
@@ -599,7 +603,7 @@ TEST_CASE("Shots of one update: a spray shot on a tick may be that tick's or the
     update.fireKnown = ~0ull;
     HoldFire(update, 60, 72);
     HudShotSpan span = HudShotSpanOf(update, 0, dt);
-    CHECK(span.tick == 68);
+    CHECK(span.likeliest == 68);
     CHECK(span.first == 68);
     CHECK(span.last == 69);
 }
@@ -610,6 +614,41 @@ TEST_CASE("Cycle: from the next attack, snapped to the 0.5 ms grid; implausible 
     CHECK(HudShotCycle(158.01727f, 10117, 0.585f, dt) == (float)(140 * kHudShotCycleGrid));
     CHECK(HudShotCycle(158.01727f, 10100, 0.f, dt) == -1.f);
     CHECK(HudShotCycle(158.01727f, 10400, 0.f, dt) == -1.f);
+}
+
+TEST_CASE("Cycle: every gun's is plausible, on the 0.5 ms grid and longer than kHudMinShotTicks") {
+    for (const HudWeaponSpeed& weapon : kHudWeaponSpeeds) {
+        if (!HudWeaponShowsThreshold(weapon.category)) {
+            continue;
+        }
+        CAPTURE(weapon.className);
+        for (float cycle : weapon.cycle) {
+            CHECK(cycle >= kHudMinShotCycle);
+            CHECK(cycle <= kHudMaxShotCycle);
+            CHECK(cycle / kHudDefaultTickInterval > kHudMinShotTicks);
+            double grids = cycle / kHudShotCycleGrid;
+            CHECK(std::fabs(grids - std::round(grids)) < 1e-3);
+        }
+    }
+}
+
+TEST_CASE("Tracker: the markers and bursts kept cover the longest graph with the fastest gun") {
+    float fastestCycle = kHudMaxShotCycle;
+    float shortestBurst = kHudMaxShotCycle;
+    for (const HudWeaponSpeed& weapon : kHudWeaponSpeeds) {
+        if (!HudWeaponShowsThreshold(weapon.category)) {
+            continue;
+        }
+        const HudWeaponRecovery& recovery = weapon.recovery;
+        float shortestRecovery = std::min({recovery.stand, recovery.standFinal, recovery.crouch, recovery.crouchFinal});
+        for (float cycle : weapon.cycle) {
+            fastestCycle = std::min(fastestCycle, cycle);
+            shortestBurst = std::min(shortestBurst, std::max(shortestRecovery, cycle));
+        }
+    }
+    double graphSeconds = kHudHistoryTicks * (double)kHudDefaultTickInterval;
+    CHECK(kHudShotMarkers >= std::ceil(graphSeconds / fastestCycle));
+    CHECK(kHudKeptBursts >= std::ceil(graphSeconds / shortestBurst));
 }
 
 TEST_CASE("Detector: the shot counted before an update, for placing that update's shots") {

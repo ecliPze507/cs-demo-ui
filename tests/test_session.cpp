@@ -179,23 +179,37 @@ TEST_CASE("a journal whose folder is gone is dropped") {
     CHECK(JournaledGameRoots(f.env).empty());
 }
 
+static HANDLE LockPluginDll(const Fixture& f) {
+    return CreateFileW(f.paths.pluginDll.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
+                       FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+
 TEST_CASE("a locked server.dll keeps the journal until it can be deleted") {
     Fixture f;
     f.Install();
-    HANDLE locked = CreateFileW(f.paths.pluginDll.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING,
-                                FILE_ATTRIBUTE_NORMAL, nullptr);
+    HANDLE locked = LockPluginDll(f);
     REQUIRE(locked != INVALID_HANDLE_VALUE);
     CleanupResult result = CleanUpGameFolder(f.paths, f.env, 1);
     CHECK_FALSE(result.clean);
     CHECK(result.dllLocked);
     CHECK(result.problem.find("is still in use") != std::string::npos);
-    CHECK(f.Said("Removed the cs-demo-ui line from gameinfo.gi."));
-    CHECK(ReadFile(f.paths.gameinfo) == kGameinfo);
     CHECK(JournaledGameRoots(f.env).size() == 1);
     CloseHandle(locked);
 
     CHECK(CleanUpGameFolder(f.paths, f.env, 0).clean);
     CHECK(JournaledGameRoots(f.env).empty());
+}
+
+TEST_CASE("a locked server.dll still loses its gameinfo.gi line, so CS2 can't load the plugin again") {
+    Fixture f;
+    f.Install();
+    HANDLE locked = LockPluginDll(f);
+    REQUIRE(locked != INVALID_HANDLE_VALUE);
+    CleanupResult result = CleanUpGameFolder(f.paths, f.env, 0);
+    CloseHandle(locked);
+    CHECK(result.dllLocked);
+    CHECK(f.Said("Removed the cs-demo-ui line from gameinfo.gi."));
+    CHECK(ReadFile(f.paths.gameinfo) == kGameinfo);
 }
 
 TEST_CASE("every problem of a clean-up is said, not only the last") {
@@ -315,6 +329,19 @@ TEST_CASE("recordings that can't be saved keep the folder, but not the DLL or th
     CHECK(JournaledGameRoots(f.env).empty());
 }
 
+TEST_CASE("a locked server.dll leaves the recordings, which CS2 may still be writing, where they are") {
+    Fixture f;
+    f.Install();
+    WriteRecording(f, L"2026_11_03_12_10_36", L"hudtest0000.jpg", "frame 0");
+    HANDLE locked = LockPluginDll(f);
+    REQUIRE(locked != INVALID_HANDLE_VALUE);
+    CleanupResult result = CleanUpGameFolder(f.paths, f.env, 0);
+    CloseHandle(locked);
+    CHECK(result.dllLocked);
+    CHECK(ReadFile(f.paths.pluginMovie + L"\\2026_11_03_12_10_36\\hudtest0000.jpg") == "frame 0");
+    CHECK_FALSE(PathExists(f.env.recordingsFolder));
+}
+
 TEST_CASE("without recordings, no recordings folder is created") {
     Fixture f;
     f.Install();
@@ -340,7 +367,7 @@ TEST_CASE("a link inside the recordings is left behind, not followed") {
     CHECK(ReadFile(outside + L"\\keep.txt") == "keep");
 }
 
-TEST_CASE("moving a folder entry by entry skips links and removes what it moved") {
+TEST_CASE("MoveTree's walk to another drive, run on one: it skips links and removes what it moved") {
     Fixture f;
     std::wstring from = f.base + L"\\from";
     std::wstring to = f.base + L"\\to";
@@ -392,6 +419,27 @@ TEST_CASE("installing twice without cleaning up is refused") {
     f.Install();
     std::string id, error;
     CHECK_FALSE(InstallSession(f.paths, f.plugin, f.pluginHash, f.env, &id, &error));
+}
+
+TEST_CASE("an install that fails after its first step leaves a journal, so the next start sweeps the folder") {
+    Fixture f;
+    std::string id, error;
+    HANDLE locked = INVALID_HANDLE_VALUE;
+    SUBCASE("at server.dll") { REQUIRE_MESSAGE(CreateFolderTree(f.paths.pluginDll, &error), error); }
+    SUBCASE("at the gameinfo.gi line") {
+        locked = CreateFileW(f.paths.gameinfoTemp.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL,
+                             nullptr);
+        REQUIRE(locked != INVALID_HANDLE_VALUE);
+    }
+    CHECK_FALSE(InstallSession(f.paths, f.plugin, f.pluginHash, f.env, &id, &error));
+    if (locked != INVALID_HANDLE_VALUE) {
+        CloseHandle(locked);
+    }
+    CHECK(ReadFile(f.paths.gameinfo) == kGameinfo);
+    GamePaths other = MakeGamePaths(f.base + L"\\other");
+    std::vector<std::wstring> folders = FoldersToSweep(other, f.env);
+    REQUIRE(folders.size() == 1);
+    CHECK(SamePath(folders[0], f.paths.root));
 }
 
 TEST_CASE("the folders swept before a session: journaled ones, and this one with leftovers") {

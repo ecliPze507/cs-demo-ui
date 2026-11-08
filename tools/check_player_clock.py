@@ -3,6 +3,10 @@ import csv
 import math
 import sys
 
+SLOWED_TOLERANCE = 0.0002
+NEW_PASS_FRAME_GAP = 30
+Death = collections.namedtuple("Death", "first_dead_tick last_alive_tick")
+
 
 def load_reference(path):
     ref = {}
@@ -59,7 +63,7 @@ def main():
             continue
         last = before.get(r["steamid"])
         if last is not None and last["alive"] == "1" and r["alive"] == "0":
-            deaths[r["steamid"]].append((int(r["demo_tick"]), int(last["demo_tick"])))
+            deaths[r["steamid"]].append(Death(int(r["demo_tick"]), int(last["demo_tick"])))
         before[r["steamid"]] = r
     if not rows or "panel_tick" not in rows[0]:
         print("no rows with the player clock's columns")
@@ -82,8 +86,8 @@ def main():
         if int(r["panel_tick"]) == r["shown"]:
             continue
         panel, demo = int(r["panel_tick"]), int(r["demo_tick"])
-        death = next((d for d in deaths[r["steamid"]] if d[0] > demo), None)
-        if death is not None and panel == death[1] and death[0] - demo <= 32:
+        death = next((d for d in deaths[r["steamid"]] if d.first_dead_tick > demo), None)
+        if death is not None and panel == death.last_alive_tick and death.first_dead_tick - demo <= 32:
             held += 1
             r["shown"] = panel
         else:
@@ -108,7 +112,7 @@ def main():
         if r.get("panel_modifier") not in (None, "") and at.get("velocity_modifier") not in (None, ""):
             shown, real = float(r["panel_modifier"]), float(at["velocity_modifier"])
             if shown < 1 or real < 1:
-                checked.append(("slowed", abs(shown - real) <= 0.0002))
+                checked.append(("slowed", abs(shown - real) <= SLOWED_TOLERANCE))
         for name, ok in checked:
             checks[f"{name} ok" if ok else f"{name} off"] += 1
             if not ok and len(misses[name]) < 5:
@@ -157,7 +161,7 @@ def check_off(following, off_path, drawn_path):
         if o["velocity_modifier"] not in ("", "-1") and r.get("panel_modifier") not in (None, ""):
             shown, real = float(r["panel_modifier"]), float(o["velocity_modifier"])
             if shown < 1 or real < 1:
-                tests.append(("slowed", abs(shown - real) <= 0.0002))
+                tests.append(("slowed", abs(shown - real) <= SLOWED_TOLERANCE))
         for name, ok in tests:
             checks[(name, ok)] += 1
             if not ok and len(misses[name]) < 5:
@@ -239,7 +243,7 @@ def drawn_passes(drawn_path):
             if r["paused"] != "0" or r["skipping"] != "0":
                 continue
             key, frame = (r["steamid"], int(r["demo_tick"])), int(r["frame"])
-            if key not in last_frame or frame - last_frame[key] > 30:
+            if key not in last_frame or frame - last_frame[key] > NEW_PASS_FRAME_GAP:
                 passes[key].append(None)
             last_frame[key] = frame
             if passes[key][-1] is None and r["start_shown_tick"] not in ("", "-1"):

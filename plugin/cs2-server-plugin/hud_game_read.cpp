@@ -20,6 +20,10 @@ constexpr int kQuantizedFloatValueFallbackOffset = 0;
 #define HUD_COUNT_FIELD(id, className, fieldName, isOptional) +1
 constexpr int kHudFirstSchemaField = FIELD_COUNT - (0 HUD_SCHEMA_FIELDS(HUD_COUNT_FIELD));
 #undef HUD_COUNT_FIELD
+#define HUD_FIELD_ID(id, className, fieldName, isOptional) FIELD_##id,
+constexpr SchemaFieldId kHudSchemaFieldIds[] = {HUD_SCHEMA_FIELDS(HUD_FIELD_ID)};
+#undef HUD_FIELD_ID
+static_assert(kHudFirstSchemaField == kHudSchemaFieldIds[0]);
 
 static HudFieldStatus LogHudFields() {
     for (int i = kHudFirstSchemaField; i < FIELD_COUNT; i++) {
@@ -597,7 +601,11 @@ void HudClearCapture() {
 
 int HudSpectatedNewestTick() { return spectatedNewestTick; }
 
-bool HudIsStateAhead() { return spectatedRollbackTick != -1 && spectatedNewestTick - spectatedRollbackTick <= 128; }
+static constexpr int kRecentRollbackTicks = 128;
+
+bool HudIsStateAhead() {
+    return spectatedRollbackTick != -1 && spectatedNewestTick - spectatedRollbackTick <= kRecentRollbackTicks;
+}
 
 void HudClearStateAhead() {
     spectatedNewestTick = -1;

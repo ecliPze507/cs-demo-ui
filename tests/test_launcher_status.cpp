@@ -283,6 +283,24 @@ TEST_CASE("launcher summary: what to practise needs a few shots of one kind") {
     CHECK(FormatSummary(DemoSummary()).empty());
 }
 
+TEST_CASE("launcher summary: what to practise, on a tie, is holding, then gliding, the simplest fix first") {
+    DemoSummary s;
+    s.firstShots = 10;
+    s.tooEarly = 9;
+    s.holding = 3;
+    s.gliding = 3;
+    s.counterStrafing = 3;
+    CHECK(PractiseLine(s).find("went with a movement key still held") != std::string::npos);
+    s.holding = 2;
+    CHECK(PractiseLine(s).find("went while you glided") != std::string::npos);
+}
+
+TEST_CASE("launcher summary: progress.csv's columns as on users' disks, a new one only at the end") {
+    CHECK(ProgressCsvHeader() ==
+          "date,demo,map,steamid,first_shots,accurate,tagged,too_early,median_too_early_ms,kept_moving,moving_other,"
+          "in_air,at_limit,unknown,holding,gliding,counter_strafing,recovering\n");
+}
+
 TEST_CASE("launcher summary: progress.csv rows, pooled over the player's last demos") {
     DemoSummary s;
     s.firstShots = 46;

@@ -9,26 +9,28 @@
 #include "hud_shot_index.h"
 #include "hud_shots.h"
 #include "hud_tally.h"
+#include "hud_weapon.h"
+#include "hud_weapon_speeds.generated.h"
 
 namespace {
 
-const HudWeaponSpeed kAk = {
+const HudWeaponSpeed kFrozenAk = {
     7,           "weapon_ak47", 215.f, 215.f, HudWeaponCategory::Rifle, {0.368f, 0.506f, 0.305257f, 0.419728f, 2, 5},
     {0.1f, 0.1f}};
-const HudWeaponSpeed kDeagle = {1,
-                                "weapon_deagle",
-                                230.f,
-                                230.f,
-                                HudWeaponCategory::Pistol,
-                                {0.8112f, 0.8112f, 0.449927f, 0.449927f, 3, 10},
-                                {0.225f, 0.225f}};
-const HudWeaponSpeed kNegev = {28,
-                               "weapon_negev",
-                               150.f,
-                               150.f,
-                               HudWeaponCategory::MachineGun,
-                               {0.3f, 0.1f, 0.25f, 0.08f, 9, 12},
-                               {0.075f, 0.075f}};
+const HudWeaponSpeed kFrozenDeagle = {1,
+                                      "weapon_deagle",
+                                      230.f,
+                                      230.f,
+                                      HudWeaponCategory::Pistol,
+                                      {0.8112f, 0.8112f, 0.449927f, 0.449927f, 3, 10},
+                                      {0.225f, 0.225f}};
+const HudWeaponSpeed kFrozenNegev = {28,
+                                     "weapon_negev",
+                                     150.f,
+                                     150.f,
+                                     HudWeaponCategory::MachineGun,
+                                     {0.3f, 0.1f, 0.25f, 0.08f, 9, 12},
+                                     {0.075f, 0.075f}};
 constexpr float kTick = 1.f / 64.f;
 
 void Stance(HudRecoveryClock& clock, int from, int to, int isCrouched) {
@@ -56,50 +58,59 @@ TEST_CASE("A tick's shots: the gun of the tick before, this tick's stance and he
 }
 
 TEST_CASE("Recovery time: standing, crouched, and the final one late in a spray") {
-    CHECK(HudRecoveryTimeFor(kAk.recovery, false, 0) == doctest::Approx(0.368f));
-    CHECK(HudRecoveryTimeFor(kAk.recovery, false, 2) == doctest::Approx(0.368f));
-    CHECK(HudRecoveryTimeFor(kAk.recovery, false, 3) == doctest::Approx(0.414f));
-    CHECK(HudRecoveryTimeFor(kAk.recovery, false, 5) == doctest::Approx(0.506f));
-    CHECK(HudRecoveryTimeFor(kAk.recovery, false, 30) == doctest::Approx(0.506f));
-    CHECK(HudRecoveryTimeFor(kAk.recovery, true, 10) == doctest::Approx(0.419728f));
-    CHECK(HudRecoveryTimeFor(kNegev.recovery, false, 12) == doctest::Approx(0.1f));
-    CHECK(HudRecoveryTimeFor(kNegev.recovery, true, 10) == doctest::Approx(0.193333f));
+    CHECK(HudRecoveryTimeFor(kFrozenAk.recovery, false, 0) == doctest::Approx(0.368f));
+    CHECK(HudRecoveryTimeFor(kFrozenAk.recovery, false, 2) == doctest::Approx(0.368f));
+    CHECK(HudRecoveryTimeFor(kFrozenAk.recovery, false, 3) == doctest::Approx(0.414f));
+    CHECK(HudRecoveryTimeFor(kFrozenAk.recovery, false, 5) == doctest::Approx(0.506f));
+    CHECK(HudRecoveryTimeFor(kFrozenAk.recovery, false, 30) == doctest::Approx(0.506f));
+    CHECK(HudRecoveryTimeFor(kFrozenAk.recovery, true, 10) == doctest::Approx(0.419728f));
+    CHECK(HudRecoveryTimeFor(kFrozenNegev.recovery, false, 12) == doctest::Approx(0.1f));
+    CHECK(HudRecoveryTimeFor(kFrozenNegev.recovery, true, 10) == doctest::Approx(0.193333f));
     HudWeaponRecovery step = {1.f, 2.f, 1.f, 2.f, 3, 3};
     CHECK(HudRecoveryTimeFor(step, false, 2) == doctest::Approx(1.f));
     CHECK(HudRecoveryTimeFor(step, false, 3) == doctest::Approx(2.f));
 }
 
 TEST_CASE("Recovery window: the longest the gun can take, in ticks") {
-    CHECK(HudRecoveryWindowTicks(&kAk, kTick) == 33);
-    CHECK(HudRecoveryWindowTicks(&kDeagle, kTick) == 52);
+    CHECK(HudRecoveryWindowTicks(&kFrozenAk, kTick) == 33);
+    CHECK(HudRecoveryWindowTicks(&kFrozenDeagle, kTick) == 52);
     CHECK(HudRecoveryWindowTicks(nullptr, kTick) == kHudFallbackBurstGapTicks);
+}
+
+TEST_CASE("Recovery clock: the stance kept outlasts every gun's longest recovery") {
+    for (const HudWeaponSpeed& weapon : kHudWeaponSpeeds) {
+        if (HudWeaponShowsThreshold(weapon.category)) {
+            CAPTURE(weapon.className);
+            CHECK(HudRecoveryWindowTicks(&weapon, kTick) < kHudRecoveryStanceTicks);
+        }
+    }
 }
 
 TEST_CASE("Recovery clock: a tap recovers in the gun's recovery time") {
     HudRecoveryClock ak;
     Stance(ak, 90, 200, 0);
-    CHECK(ak.Shot(100, &kAk, 0, 1, kTick) == HudBurstStart::Unknown);
-    CHECK(ak.Shot(123, &kAk, 0, 1, kTick) == HudBurstStart::Continues);
-    CHECK(ak.Shot(147, &kAk, 0, 1, kTick) == HudBurstStart::Starts);
+    CHECK(ak.Shot(100, &kFrozenAk, 0, 1, kTick) == HudBurstStart::Unknown);
+    CHECK(ak.Shot(123, &kFrozenAk, 0, 1, kTick) == HudBurstStart::Continues);
+    CHECK(ak.Shot(147, &kFrozenAk, 0, 1, kTick) == HudBurstStart::Starts);
 
     HudRecoveryClock deagle;
     Stance(deagle, 0, 200, 0);
-    deagle.Shot(10, &kDeagle, 0, 1, kTick);
-    CHECK(deagle.Shot(61, &kDeagle, 0, 1, kTick) == HudBurstStart::Continues);
-    CHECK(deagle.Shot(113, &kDeagle, 0, 1, kTick) == HudBurstStart::Starts);
+    deagle.Shot(10, &kFrozenDeagle, 0, 1, kTick);
+    CHECK(deagle.Shot(61, &kFrozenDeagle, 0, 1, kTick) == HudBurstStart::Continues);
+    CHECK(deagle.Shot(113, &kFrozenDeagle, 0, 1, kTick) == HudBurstStart::Starts);
 }
 
 TEST_CASE("Recovery clock: crouched recovers faster; an unknown stance counts as standing") {
     HudRecoveryClock crouched;
     Stance(crouched, 0, 100, 1);
-    crouched.Shot(10, &kAk, 0, 1, kTick);
-    CHECK(crouched.Shot(29, &kAk, 0, 1, kTick) == HudBurstStart::Continues);
-    CHECK(crouched.Shot(49, &kAk, 0, 1, kTick) == HudBurstStart::Starts);
+    crouched.Shot(10, &kFrozenAk, 0, 1, kTick);
+    CHECK(crouched.Shot(29, &kFrozenAk, 0, 1, kTick) == HudBurstStart::Continues);
+    CHECK(crouched.Shot(49, &kFrozenAk, 0, 1, kTick) == HudBurstStart::Starts);
 
     HudRecoveryClock unknown;
-    unknown.Shot(10, &kAk, 0, 1, kTick);
-    CHECK(unknown.Shot(30, &kAk, 0, 1, kTick) == HudBurstStart::Continues);
-    CHECK(unknown.Shot(54, &kAk, 0, 1, kTick) == HudBurstStart::Starts);
+    unknown.Shot(10, &kFrozenAk, 0, 1, kTick);
+    CHECK(unknown.Shot(30, &kFrozenAk, 0, 1, kTick) == HudBurstStart::Continues);
+    CHECK(unknown.Shot(54, &kFrozenAk, 0, 1, kTick) == HudBurstStart::Starts);
 }
 
 TEST_CASE("Recovery clock: after a spray the gun takes its final time until the recoil index falls") {
@@ -107,35 +118,35 @@ TEST_CASE("Recovery clock: after a spray the gun takes its final time until the 
     Stance(ak, 290, 500, 0);
     const int spray[] = {300, 306, 313, 319, 326, 332, 338, 345, 351, 358};
     for (int tick : spray) {
-        HudBurstStart start = ak.Shot(tick, &kAk, 0, 1, kTick);
+        HudBurstStart start = ak.Shot(tick, &kFrozenAk, 0, 1, kTick);
         CHECK(start == (tick == 300 ? HudBurstStart::Unknown : HudBurstStart::Continues));
     }
     HudRecoveryClock early = ak;
-    CHECK(early.Shot(358 + 29, &kAk, 0, 1, kTick) == HudBurstStart::Continues);
-    CHECK(ak.Shot(358 + 30, &kAk, 0, 1, kTick) == HudBurstStart::Starts);
+    CHECK(early.Shot(358 + 29, &kFrozenAk, 0, 1, kTick) == HudBurstStart::Continues);
+    CHECK(ak.Shot(358 + 30, &kFrozenAk, 0, 1, kTick) == HudBurstStart::Starts);
 
     HudRecoveryClock negev;
     Stance(negev, 690, 900, 0);
     int last = 0;
     for (int i = 0; i < 20; i++) {
         last = 700 + (int)(i * 4.8 + 0.5);
-        negev.Shot(last, &kNegev, 0, 1, kTick);
+        negev.Shot(last, &kFrozenNegev, 0, 1, kTick);
     }
     HudRecoveryClock standing = negev;
-    CHECK(standing.Shot(last + 6, &kNegev, 0, 1, kTick) == HudBurstStart::Continues);
+    CHECK(standing.Shot(last + 6, &kFrozenNegev, 0, 1, kTick) == HudBurstStart::Continues);
     standing = negev;
-    CHECK(standing.Shot(last + 7, &kNegev, 0, 1, kTick) == HudBurstStart::Starts);
+    CHECK(standing.Shot(last + 7, &kFrozenNegev, 0, 1, kTick) == HudBurstStart::Starts);
     HudRecoveryClock ducked = negev;
     Stance(ducked, last + 1, last + 10, 1);
-    CHECK(ducked.Shot(last + 6, &kNegev, 0, 1, kTick) == HudBurstStart::Starts);
+    CHECK(ducked.Shot(last + 6, &kFrozenNegev, 0, 1, kTick) == HudBurstStart::Starts);
 }
 
 TEST_CASE("Recovery clock: another gun starts a burst, an earlier tick continues, no data falls back to 250 ms") {
     HudRecoveryClock clock;
-    clock.Shot(100, &kAk, 0, 1, kTick);
-    CHECK(clock.Shot(105, &kDeagle, 0, 1, kTick) == HudBurstStart::Starts);
-    CHECK(clock.Shot(103, &kDeagle, 0, 1, kTick) == HudBurstStart::Continues);
-    CHECK(clock.Shot(105, &kDeagle, 0, 1, kTick) == HudBurstStart::Continues);
+    clock.Shot(100, &kFrozenAk, 0, 1, kTick);
+    CHECK(clock.Shot(105, &kFrozenDeagle, 0, 1, kTick) == HudBurstStart::Starts);
+    CHECK(clock.Shot(103, &kFrozenDeagle, 0, 1, kTick) == HudBurstStart::Continues);
+    CHECK(clock.Shot(105, &kFrozenDeagle, 0, 1, kTick) == HudBurstStart::Continues);
 
     HudRecoveryClock unknown;
     CHECK(unknown.Shot(10, nullptr, 0, 1, kTick) == HudBurstStart::Unknown);

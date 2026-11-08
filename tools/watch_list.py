@@ -39,16 +39,16 @@ def build_actions(clips, tick_rate, before=3.0, after=2.0, slowmo=0.25, pause=Fa
     lead, tail = round(before * tick_rate), round(after * tick_rate)
     slow_lead, slow_tail = round(SLOW_LEAD_SECONDS * tick_rate), round(SLOW_TAIL_SECONDS * tick_rate)
     actions = []
-    windows = []
+    unbroken_stretches = []
     slow = []
     previous = None
     for clip in sorted(clips, key=lambda c: c["start"]):
         w0, w1 = max(1, clip["start"] - lead), clip["end"] + tail
-        if windows and w0 <= windows[-1][1]:
-            windows[-1][1] = max(windows[-1][1], w1)
+        if unbroken_stretches and w0 <= unbroken_stretches[-1][1]:
+            unbroken_stretches[-1][1] = max(unbroken_stretches[-1][1], w1)
             spec_tick = max(w0, previous["end"])
         else:
-            windows.append([w0, w1])
+            unbroken_stretches.append([w0, w1])
             spec_tick = w0
         if previous is None or previous["slot"] != clip["slot"] or spec_tick == w0:
             actions.append((spec_tick, ORDER["spec_mode"], "spec_mode 1"))
@@ -66,14 +66,14 @@ def build_actions(clips, tick_rate, before=3.0, after=2.0, slowmo=0.25, pause=Fa
     for a, b in slow:
         actions.append((a, ORDER["slow"], f"demo_timescale {slowmo:g}"))
         actions.append((b, ORDER["unslow"], "demo_timescale 1"))
-    for k, (w0, _) in enumerate(windows):
-        jump_from = 1 if k == 0 else windows[k - 1][1]
+    for k, (w0, _) in enumerate(unbroken_stretches):
+        jump_from = 1 if k == 0 else unbroken_stretches[k - 1][1]
         if k > 0:
             actions.append((jump_from, ORDER["reset"], "demo_timescale 1"))
         actions.append((jump_from, ORDER["goto"], f"demo_gototick {w0}"))
-    if windows:
-        actions.append((windows[-1][1], ORDER["reset"], "demo_timescale 1"))
-        actions.append((windows[-1][1], ORDER["end"], "demo_pause"))
+    if unbroken_stretches:
+        actions.append((unbroken_stretches[-1][1], ORDER["reset"], "demo_timescale 1"))
+        actions.append((unbroken_stretches[-1][1], ORDER["end"], "demo_pause"))
 
     actions.sort(key=lambda a: (a[0], a[1]))
     return [{"tick": tick, "cmd": cmd} for tick, _, cmd in actions]

@@ -33,7 +33,8 @@ void HudRecordCall(HudTickRecord* record, const HudTrackerCall& call);
 
 void HudReplayRecord(const HudTickRecord& record, HudSpeedHistory* history, HudShotTracker* tracker);
 
-constexpr int kHudRetainedTicks = 2048;
+constexpr int kHudRetainedSeekBackTicks = 22 * 64;
+constexpr int kHudRetainedTicks = kHudRetainedSeekBackTicks + kHudHistoryTicks;
 
 class HudRetention {
    public:
@@ -84,7 +85,7 @@ constexpr int kHudLeadMinSeen = 3;
 HudAlignment HudAlignHistoryFile(const HudRetention& retention, const HudHistoryFile& file);
 
 bool HudShownLead(const HudRetention& retention, float timeScale, int* lead);
-constexpr int kHudReplayTicks = 1280;
+constexpr int kHudReplayTicks = 2 * kHudHistoryTicks;
 
 struct HudRestoreRequest {
     int tick = 0;

@@ -64,83 +64,83 @@ const uint8_t kNegativeAttackTick[] = {
     0x80, 0x3d, 0x40, 0x00, 0x88, 0x01, 0x00, 0x90, 0x01, 0x00, 0x98, 0x01, 0x7b,
 };
 
-const HudWeaponSpeed kGlock = {4,
-                               "weapon_glock",
-                               240.f,
-                               240.f,
-                               HudWeaponCategory::Pistol,
-                               {0.2f, 0.33f, 0.2f, 0.33f, 0, 5},
-                               {0.15f, 0.3f},
-                               {{0.0056f, 0.0056f}, {0.0042f, 0.003f}, {0.056f, 0.045f}},
-                               true};
-const HudWeaponSpeed kUsp = {61,
-                             "weapon_usp_silencer",
-                             240.f,
-                             240.f,
-                             HudWeaponCategory::Pistol,
-                             {0.349532f, 0.349532f, 0.291277f, 0.291277f, 3, 10},
-                             {0.17f, 0.17f},
-                             {{0.0049f, 0.0049f}, {0.00368f, 0.00368f}, {0.071f, 0.052f}},
-                             true};
-const HudWeaponSpeed kP2000 = {32,
-                               "weapon_hkp2000",
-                               240.f,
-                               240.f,
-                               HudWeaponCategory::Pistol,
-                               {0.349532f, 0.349532f, 0.291277f, 0.291277f, 3, 10},
-                               {0.17f, 0.17f},
-                               {{0.0049f, 0.0049f}, {0.00368f, 0.00368f}, {0.05f, 0.01315f}}};
-const HudWeaponSpeed kP90 = {19,
-                             "weapon_p90",
-                             230.f,
-                             230.f,
-                             HudWeaponCategory::Smg,
-                             {0.372098f, 0.372098f, 0.265784f, 0.265784f, 2, 5},
-                             {0.07f, 0.07f},
-                             {{0.01365f, 0.01365f}, {0.01024f, 0.01024f}, {0.00285f, 0.00285f}}};
-const HudWeaponSpeed kMp9 = {34,
-                             "weapon_mp9",
-                             240.f,
-                             240.f,
-                             HudWeaponCategory::Smg,
-                             {0.25789f, 0.25789f, 0.184207f, 0.184207f, 2, 5},
-                             {0.07f, 0.07f},
-                             {{0.009f, 0.009f}, {0.008f, 0.008f}, {0.0037f, 0.0037f}}};
-const HudWeaponSpeed kAwp = {9,
-                             "weapon_awp",
-                             200.f,
-                             100.f,
-                             HudWeaponCategory::Sniper,
-                             {0.34539f, 0.34539f, 0.24671f, 0.24671f, 2, 5},
-                             {1.455f, 1.455f},
-                             {{0.0808f, 0.002f}, {0.0606f, 0.0015f}, {0.05385f, 0.05385f}},
-                             true,
-                             true};
-const HudWeaponSpeed kAug = {8,
-                             "weapon_aug",
-                             220.f,
-                             150.f,
-                             HudWeaponCategory::Rifle,
-                             {0.429727f, 0.429727f, 0.30552f, 0.30552f, 2, 5},
-                             {0.1f, 0.1f},
-                             {{0.0049f, 0.00368f}, {0.00368f, 0.00311f}, {0.00729f, 0.00729f}},
-                             true};
-const HudWeaponSpeed kTec9 = {30,
-                              "weapon_tec9",
-                              240.f,
-                              240.f,
-                              HudWeaponCategory::Pistol,
-                              {0.391f, 0.391f, 0.315f, 0.315f, 3, 10},
-                              {0.12f, 0.12f},
-                              {{0.0049f, 0.00903f}, {0.00368f, 0.00727f}, {0.045f, 0.03688f}}};
-const HudWeaponSpeed kElite = {2,
-                               "weapon_elite",
-                               240.f,
-                               240.f,
-                               HudWeaponCategory::Pistol,
-                               {0.524989f, 0.524989f, 0.437491f, 0.437491f, 3, 10},
-                               {0.12f, 0.12f},
-                               {{0.007f, 0.01f}, {0.00525f, 0.0075f}, {0.01116f, 0.01196f}}};
+const HudWeaponSpeed kFrozenGlock = {4,
+                                     "weapon_glock",
+                                     240.f,
+                                     240.f,
+                                     HudWeaponCategory::Pistol,
+                                     {0.2f, 0.33f, 0.2f, 0.33f, 0, 5},
+                                     {0.15f, 0.3f},
+                                     {{0.0056f, 0.0056f}, {0.0042f, 0.003f}, {0.056f, 0.045f}},
+                                     true};
+const HudWeaponSpeed kFrozenUsp = {61,
+                                   "weapon_usp_silencer",
+                                   240.f,
+                                   240.f,
+                                   HudWeaponCategory::Pistol,
+                                   {0.349532f, 0.349532f, 0.291277f, 0.291277f, 3, 10},
+                                   {0.17f, 0.17f},
+                                   {{0.0049f, 0.0049f}, {0.00368f, 0.00368f}, {0.071f, 0.052f}},
+                                   true};
+const HudWeaponSpeed kFrozenP2000 = {32,
+                                     "weapon_hkp2000",
+                                     240.f,
+                                     240.f,
+                                     HudWeaponCategory::Pistol,
+                                     {0.349532f, 0.349532f, 0.291277f, 0.291277f, 3, 10},
+                                     {0.17f, 0.17f},
+                                     {{0.0049f, 0.0049f}, {0.00368f, 0.00368f}, {0.05f, 0.01315f}}};
+const HudWeaponSpeed kFrozenP90 = {19,
+                                   "weapon_p90",
+                                   230.f,
+                                   230.f,
+                                   HudWeaponCategory::Smg,
+                                   {0.372098f, 0.372098f, 0.265784f, 0.265784f, 2, 5},
+                                   {0.07f, 0.07f},
+                                   {{0.01365f, 0.01365f}, {0.01024f, 0.01024f}, {0.00285f, 0.00285f}}};
+const HudWeaponSpeed kFrozenMp9 = {34,
+                                   "weapon_mp9",
+                                   240.f,
+                                   240.f,
+                                   HudWeaponCategory::Smg,
+                                   {0.25789f, 0.25789f, 0.184207f, 0.184207f, 2, 5},
+                                   {0.07f, 0.07f},
+                                   {{0.009f, 0.009f}, {0.008f, 0.008f}, {0.0037f, 0.0037f}}};
+const HudWeaponSpeed kFrozenAwp = {9,
+                                   "weapon_awp",
+                                   200.f,
+                                   100.f,
+                                   HudWeaponCategory::Sniper,
+                                   {0.34539f, 0.34539f, 0.24671f, 0.24671f, 2, 5},
+                                   {1.455f, 1.455f},
+                                   {{0.0808f, 0.002f}, {0.0606f, 0.0015f}, {0.05385f, 0.05385f}},
+                                   true,
+                                   true};
+const HudWeaponSpeed kFrozenAug = {8,
+                                   "weapon_aug",
+                                   220.f,
+                                   150.f,
+                                   HudWeaponCategory::Rifle,
+                                   {0.429727f, 0.429727f, 0.30552f, 0.30552f, 2, 5},
+                                   {0.1f, 0.1f},
+                                   {{0.0049f, 0.00368f}, {0.00368f, 0.00311f}, {0.00729f, 0.00729f}},
+                                   true};
+const HudWeaponSpeed kFrozenTec9 = {30,
+                                    "weapon_tec9",
+                                    240.f,
+                                    240.f,
+                                    HudWeaponCategory::Pistol,
+                                    {0.391f, 0.391f, 0.315f, 0.315f, 3, 10},
+                                    {0.12f, 0.12f},
+                                    {{0.0049f, 0.00903f}, {0.00368f, 0.00727f}, {0.045f, 0.03688f}}};
+const HudWeaponSpeed kFrozenElite = {2,
+                                     "weapon_elite",
+                                     240.f,
+                                     240.f,
+                                     HudWeaponCategory::Pistol,
+                                     {0.524989f, 0.524989f, 0.437491f, 0.437491f, 3, 10},
+                                     {0.12f, 0.12f},
+                                     {{0.007f, 0.01f}, {0.00525f, 0.0075f}, {0.01116f, 0.01196f}}};
 constexpr float kTick = 1.f / 64.f;
 
 HudFireRecord Record(float inaccuracy, float spread, float recoilIndex) {
@@ -317,8 +317,8 @@ TEST_CASE("FireBullets store: a shot's record by pawn, gun and the shot time's w
 }
 
 TEST_CASE("Rule V: Extra's movement term, else the inaccuracy less the penalty of the tick before") {
-    HudShotFacts moving =
-        Grounded(&kGlock, 0, WithExtra(Record(0.015579477f, 0.00200000009f, 0.f), 0.00997947715f, 0.f), 0.0055999998f);
+    HudShotFacts moving = Grounded(
+        &kFrozenGlock, 0, WithExtra(Record(0.015579477f, 0.00200000009f, 0.f), 0.00997947715f, 0.f), 0.0055999998f);
     HudShotGame game = HudJudgeShot(moving, kTick);
     CHECK(game.hasRecord);
     CHECK(game.isJudged);
@@ -327,7 +327,8 @@ TEST_CASE("Rule V: Extra's movement term, else the inaccuracy less the penalty o
     CHECK(game.base == 0.0056f);
     CHECK(game.fire == 0.056f);
 
-    HudShotFacts still = Grounded(&kUsp, 1, WithExtra(Record(0.00490000239f, 0.0015f, 0.f), 0.f, 0.f), 0.00490000239f);
+    HudShotFacts still =
+        Grounded(&kFrozenUsp, 1, WithExtra(Record(0.00490000239f, 0.0015f, 0.f), 0.f, 0.f), 0.00490000239f);
     game = HudJudgeShot(still, kTick);
     CHECK(game.isJudged);
     CHECK(game.verdict == HudShotVerdict::Accurate);
@@ -337,14 +338,14 @@ TEST_CASE("Rule V: Extra's movement term, else the inaccuracy less the penalty o
     CHECK(game.verdict == HudShotVerdict::Accurate);
     CHECK(game.penalty == 0.00490000239f);
 
-    game = HudJudgeShot(Grounded(&kGlock, 0, Record(0.0228094496f, 0.002f, 1.f), 0.0189645272f), kTick);
+    game = HudJudgeShot(Grounded(&kFrozenGlock, 0, Record(0.0228094496f, 0.002f, 1.f), 0.0189645272f), kTick);
     CHECK(game.isJudged);
     CHECK(game.verdict == HudShotVerdict::Moving);
     CHECK(game.penalty == 0.0189645272f);
 }
 
 TEST_CASE("Rule V: the shot tick's own recovery ran first, so the term is against one more tick of it") {
-    HudShotFacts f = Grounded(&kGlock, 0, Record(0.00572422054f, 0.002f, 0.294937909f), 0.00574870268f);
+    HudShotFacts f = Grounded(&kFrozenGlock, 0, Record(0.00572422054f, 0.002f, 0.294937909f), 0.00574870268f);
     HudShotGame game = HudJudgeShot(f, kTick);
     CHECK(game.isJudged);
     CHECK(game.verdict == HudShotVerdict::Accurate);
@@ -372,7 +373,8 @@ TEST_CASE("Rule V: the shot tick's own recovery ran first, so the term is agains
     spray.hasRecoilIndexBefore = false;
     CHECK(HudJudgeShot(spray, kTick).verdict == HudShotVerdict::Moving);
 
-    HudShotFacts extra = Grounded(&kUsp, 1, WithExtra(Record(0.00493511744f, 0.0015f, 0.f), 0.f, 0.f), 0.00493892469f);
+    HudShotFacts extra =
+        Grounded(&kFrozenUsp, 1, WithExtra(Record(0.00493511744f, 0.0015f, 0.f), 0.f, 0.f), 0.00493892469f);
     game = HudJudgeShot(extra, kTick);
     CHECK(game.verdict == HudShotVerdict::Accurate);
     CHECK(game.penalty == 0.00493511744f);
@@ -380,12 +382,12 @@ TEST_CASE("Rule V: the shot tick's own recovery ran first, so the term is agains
 
 TEST_CASE("Rule V: in the air, a landing tick, no record, no ground state") {
     HudFireRecord record = Record(0.184207767f, 0.001f, 6.f);
-    HudShotFacts landing = Grounded(&kP90, 0, WithExtra(record, 0.0309999995f, 0.f), 0.114164971f);
+    HudShotFacts landing = Grounded(&kFrozenP90, 0, WithExtra(record, 0.0309999995f, 0.f), 0.114164971f);
     landing.wasOnGround = 0;
     HudShotGame game = HudJudgeShot(landing, kTick);
     CHECK(game.isJudged);
     CHECK(game.verdict == HudShotVerdict::Moving);
-    HudShotFacts faceit = Grounded(&kMp9, 0, Record(0.109694801f, 0.0006f, 0.f), 0.0590000004f);
+    HudShotFacts faceit = Grounded(&kFrozenMp9, 0, Record(0.109694801f, 0.0006f, 0.f), 0.0590000004f);
     faceit.wasOnGround = 0;
     game = HudJudgeShot(faceit, kTick);
     CHECK(game.hasRecord);
@@ -395,14 +397,14 @@ TEST_CASE("Rule V: in the air, a landing tick, no record, no ground state") {
     faceit.wasOnGround = -1;
     CHECK_FALSE(HudJudgeShot(faceit, kTick).isJudged);
 
-    HudShotFacts air = Grounded(&kMp9, 0, Record(0.2f, 0.0006f, 0.f), 0.2f);
+    HudShotFacts air = Grounded(&kFrozenMp9, 0, Record(0.2f, 0.0006f, 0.f), 0.2f);
     air.isOnGround = 0;
     game = HudJudgeShot(air, kTick);
     CHECK(game.isJudged);
     CHECK(game.verdict == HudShotVerdict::InAir);
     CHECK(game.penalty == 0.2f);
     HudShotFacts takeOff =
-        Grounded(&kMp9, 0, WithExtra(Record(0.39647114f, 0.0006f, 5.f), 0.15020165f, 0.0990995f), 0.017918732f);
+        Grounded(&kFrozenMp9, 0, WithExtra(Record(0.39647114f, 0.0006f, 5.f), 0.15020165f, 0.0990995f), 0.017918732f);
     takeOff.isOnGround = 0;
     game = HudJudgeShot(takeOff, kTick);
     CHECK(game.verdict == HudShotVerdict::InAir);
@@ -417,7 +419,7 @@ TEST_CASE("Rule V: in the air, a landing tick, no record, no ground state") {
     CHECK(game.penalty == 0.017918732f);
     air.isOnGround = -1;
     CHECK_FALSE(HudJudgeShot(air, kTick).isJudged);
-    HudShotFacts none = Grounded(&kGlock, 0, Record(0.f, 0.f, 0.f), 0.0123f);
+    HudShotFacts none = Grounded(&kFrozenGlock, 0, Record(0.f, 0.f, 0.f), 0.0123f);
     none.hasRecord = false;
     game = HudJudgeShot(none, kTick);
     CHECK_FALSE(game.hasRecord);
@@ -427,7 +429,8 @@ TEST_CASE("Rule V: in the air, a landing tick, no record, no ground state") {
 }
 
 TEST_CASE("Rule V: the mode index picks the base; the Dual Berettas' is always 0") {
-    HudShotFacts awp = Grounded(&kAwp, 1, WithExtra(Record(0.00350780878f, 0.0002f, 0.f), 0.f, 0.f), 0.00350780878f);
+    HudShotFacts awp =
+        Grounded(&kFrozenAwp, 1, WithExtra(Record(0.00350780878f, 0.0002f, 0.f), 0.f, 0.f), 0.00350780878f);
     HudShotGame game = HudJudgeShot(awp, kTick);
     CHECK(game.verdict == HudShotVerdict::Accurate);
     CHECK(game.base == 0.002f);
@@ -442,16 +445,16 @@ TEST_CASE("Rule V: the mode index picks the base; the Dual Berettas' is always 0
     CHECK(game.base == 0.002f);
     awp.record.mode = 0;
     CHECK(HudJudgeShot(awp, kTick).base == 0.0808f);
-    HudShotFacts elite = Grounded(&kElite, 1, Record(0.01f, 0.f, 0.f), 0.01f);
+    HudShotFacts elite = Grounded(&kFrozenElite, 1, Record(0.01f, 0.f, 0.f), 0.01f);
     CHECK(HudJudgeShot(elite, kTick).base == 0.007f);
-    CHECK(HudGameModeIndex(&kElite, 1) == 0);
-    CHECK(HudGameModeIndex(&kAwp, 1) == 1);
+    CHECK(HudGameModeIndex(&kFrozenElite, 1) == 0);
+    CHECK(HudGameModeIndex(&kFrozenAwp, 1) == 1);
     CHECK(HudGameModeIndex(nullptr, 1) == 1);
-    CHECK(HudGameModeIndex(&kAwp, -1) == 0);
+    CHECK(HudGameModeIndex(&kFrozenAwp, -1) == 0);
 }
 
 TEST_CASE("Speed rule with a record: the limit of the record's mode; a scope that can't be read stays unknown") {
-    HudShotFacts awp = Grounded(&kAwp, 0, Record(0.0808f, 0.0002f, 0.f), 0.0808f);
+    HudShotFacts awp = Grounded(&kFrozenAwp, 0, Record(0.0808f, 0.0002f, 0.f), 0.0808f);
     awp.record.mode = 1;
     HudShotGame game = HudJudgeShot(awp, kTick);
     CHECK(game.hasThreshold);
@@ -486,7 +489,7 @@ TEST_CASE("Speed rule with a record: the limit of the record's mode; a scope tha
     for (int tick = 0; tick < 100; tick++) {
         tracker.Update(tick, 50.f, unscoped, true, 1, 0, limit, false, gun);
     }
-    HudShotGame speed = Fired(kAwp, 1, 0.f);
+    HudShotGame speed = Fired(kFrozenAwp, 1, 0.f);
     speed.isJudged = false;
     speed.hasThreshold = true;
     speed.threshold = GetHudAccuracyThreshold(100.f);
@@ -534,7 +537,7 @@ TEST_CASE("Rule P: the hit punch's decay, stepped every half tick") {
 }
 
 TEST_CASE("Rule P: punched shots from the corpus, the offset twice the hit punch at the shot") {
-    HudShotFacts f = Grounded(&kP2000, 0, WithExtra(Record(0.0278836228f, 0.002f, 3.f), 0.f, 0.f), 0.0278836228f);
+    HudShotFacts f = Grounded(&kFrozenP2000, 0, WithExtra(Record(0.0278836228f, 0.002f, 3.f), 0.f, 0.f), 0.0278836228f);
     f.punchStates = 1;
     f.punch[0].angle[0] = -3.5332916f;
     f.punch[0].ticksSinceBase = 0.424021363f;
@@ -550,7 +553,7 @@ TEST_CASE("Rule P: punched shots from the corpus, the offset twice the hit punch
     CHECK(game.punchGoneTicks == doctest::Approx(7.369144).epsilon(1e-5));
     CHECK((game.punchCleanTicks - game.punchShotTicks) * kHudPunchTickMs == doctest::Approx(69.826).epsilon(1e-4));
 
-    HudShotFacts head = Grounded(&kUsp, 1, WithExtra(Record(0.00490026921f, 0.0015f, 0.f), 0.f, 0.f), 0.0049f);
+    HudShotFacts head = Grounded(&kFrozenUsp, 1, WithExtra(Record(0.00490026921f, 0.0015f, 0.f), 0.f, 0.f), 0.0049f);
     head.punchStates = 1;
     head.punch[0].angle[0] = -36.f;
     head.punch[0].angle[2] = 27.f;
@@ -562,7 +565,8 @@ TEST_CASE("Rule P: punched shots from the corpus, the offset twice the hit punch
     CHECK(game.punchGoneTicks * kHudPunchTickMs == doctest::Approx(375.823).epsilon(1e-5));
     CHECK(game.punchCleanTicks * kHudPunchTickMs == doctest::Approx(365.144).epsilon(1e-5));
 
-    HudShotFacts both = Grounded(&kUsp, 1, WithExtra(Record(0.0149598299f, 0.0015f, 0.f), 0.f, 0.f), 0.0149598299f);
+    HudShotFacts both =
+        Grounded(&kFrozenUsp, 1, WithExtra(Record(0.0149598299f, 0.0015f, 0.f), 0.f, 0.f), 0.0149598299f);
     both.punchStates = 2;
     both.punch[0].angle[0] = -3.0175898f;
     both.punch[0].ticksSinceBase = 2.509556f;
@@ -611,7 +615,7 @@ TEST_CASE("Shot facts: the ticks kept at the network updates, the gun's own pena
     ticks.Note(before);
     ticks.Note(after);
     HudShotFacts f;
-    HudFactsFromTicks(ticks, 44279, &kP2000, &f);
+    HudFactsFromTicks(ticks, 44279, &kFrozenP2000, &f);
     CHECK(f.isOnGround == 1);
     CHECK(f.wasOnGround == 1);
     CHECK(f.isCrouched == 0);
@@ -627,12 +631,12 @@ TEST_CASE("Shot facts: the ticks kept at the network updates, the gun's own pena
     ticks.Note(after);
     before.itemDef = 42;
     ticks.Note(before);
-    HudFactsFromTicks(ticks, 44279, &kP2000, &f);
+    HudFactsFromTicks(ticks, 44279, &kFrozenP2000, &f);
     CHECK(f.punchStates == 2);
     CHECK(f.punch[1].ticksSinceBase == doctest::Approx(-0.575978637).epsilon(1e-6));
     CHECK_FALSE(f.hasPenaltyBefore);
     CHECK_FALSE(f.hasRecoilIndexBefore);
-    HudFactsFromTicks(ticks, 44300, &kP2000, &f);
+    HudFactsFromTicks(ticks, 44300, &kFrozenP2000, &f);
     CHECK(f.isOnGround == -1);
     CHECK(f.wasOnGround == -1);
     CHECK(f.punchStates == 0);
@@ -641,6 +645,21 @@ TEST_CASE("Shot facts: the ticks kept at the network updates, the gun's own pena
     ticks.Note(late);
     CHECK(ticks.At(44279) == nullptr);
     CHECK(ticks.At(44279 + kHudGameTicks) != nullptr);
+}
+
+static HudGameTick HitPunchState(int tick, int32_t base, float pitch) {
+    HudGameTick t;
+    t.tick = tick;
+    t.hasPunch = true;
+    t.punchAngle[0] = pitch;
+    t.punchBaseTick = base;
+    return t;
+}
+
+static void NoteSteadyHitPunch(HudGameTicks* ticks, int from, int to, int32_t base) {
+    for (int tick = from; tick <= to; tick++) {
+        ticks->Note(HitPunchState(tick, base, 0.f));
+    }
 }
 
 TEST_CASE("Hit punch time: how long a hit's aim punch moves the bullets, the ms over its mark on the graph") {
@@ -655,51 +674,41 @@ TEST_CASE("Hit punch time: how long a hit's aim punch moves the bullets, the ms 
 
     CHECK(kHudHitPunchBefore[0] == 2);
     CHECK(kHudHitPunchBefore[1] == 1);
-    auto state = [](int tick, int32_t base, float pitch) {
-        HudGameTick t;
-        t.tick = tick;
-        t.hasPunch = true;
-        t.punchAngle[0] = pitch;
-        t.punchBaseTick = base;
-        return t;
-    };
-    auto steady = [&](HudGameTicks* ticks, int from, int to, int32_t base) {
-        for (int tick = from; tick <= to; tick++) {
-            ticks->Note(state(tick, base, 0.f));
-        }
-    };
     HudGameTicks ticks;
-    steady(&ticks, 990, 1000, 1800);
+    NoteSteadyHitPunch(&ticks, 990, 1000, 1800);
     CHECK(HudHitPunchMsAt(ticks, 1000) == 0);
-    ticks.Note(state(998, 1990, ak[0]));
-    steady(&ticks, 999, 1000, 1990);
+    ticks.Note(HitPunchState(998, 1990, ak[0]));
+    NoteSteadyHitPunch(&ticks, 999, 1000, 1990);
     CHECK(HudHitPunchMsAt(ticks, 1000) == 26);
-    ticks.Note(state(999, 1994, body[0]));
+    ticks.Note(HitPunchState(999, 1994, body[0]));
     CHECK(HudHitPunchMsAt(ticks, 1000) == 26);
-    steady(&ticks, 990, 998, 1800);
+    NoteSteadyHitPunch(&ticks, 990, 998, 1800);
     CHECK(HudHitPunchMsAt(ticks, 1000) == 115);
-    steady(&ticks, 990, 1000, 1800);
-    ticks.Note(state(1000, 1999, body[0]));
+    NoteSteadyHitPunch(&ticks, 990, 1000, 1800);
+    ticks.Note(HitPunchState(1000, 1999, body[0]));
     CHECK(HudHitPunchMsAt(ticks, 1000) == 0);
-    steady(&ticks, 990, 1000, 1800);
-    steady(&ticks, 997, 1000, 1997);
+    NoteSteadyHitPunch(&ticks, 990, 1000, 1800);
+    NoteSteadyHitPunch(&ticks, 997, 1000, 1997);
     CHECK(HudHitPunchMsAt(ticks, 1000) == 0);
-    steady(&ticks, 990, 997, 1800);
-    steady(&ticks, 998, 1000, 0);
+    NoteSteadyHitPunch(&ticks, 990, 997, 1800);
+    NoteSteadyHitPunch(&ticks, 998, 1000, 0);
     CHECK(HudHitPunchMsAt(ticks, 1000) == 0);
+}
 
+TEST_CASE("Hit punch time: 0 when the ticks read cover the kick and show no change, -1 when they don't cover it") {
+    const float ak[3] = {-0.537f, 0.f, 0.f};
     HudGameTicks gaps;
-    gaps.Note(state(994, 3000, 0.f));
-    gaps.Note(state(1000, 3010, ak[0]));
+    gaps.Note(HitPunchState(994, 3000, 0.f));
+    gaps.Note(HitPunchState(1000, 3010, ak[0]));
     CHECK(HudHitPunchMsAt(gaps, 1000) == 26);
-    gaps.Note(state(1000, 3000, 0.f));
+    gaps.Note(HitPunchState(1000, 3000, 0.f));
     CHECK(HudHitPunchMsAt(gaps, 1000) == 0);
     HudGameTicks far;
-    far.Note(state(993, 3000, 0.f));
-    far.Note(state(1000, 3010, ak[0]));
+    far.Note(HitPunchState(993, 3000, 0.f));
+    far.Note(HitPunchState(1000, 3010, ak[0]));
     CHECK(HudHitPunchMsAt(far, 1000) == -1);
     HudGameTicks early;
-    steady(&early, 990, 998, 3000);
+    NoteSteadyHitPunch(&early, 990, 998, 3000);
     CHECK(HudHitPunchMsAt(early, 1000) == -1);
     CHECK(HudHitPunchMsAt(HudGameTicks(), 1000) == -1);
 }
@@ -708,9 +717,9 @@ TEST_CASE("Rule F: a landing since, with the penalty still over the line, makes 
     HudRecoveryClock clock;
     Note(clock, 60, 100, Held(0, 4, 0));
     Note(clock, 101, 200, Held(1, 4, 0));
-    HudShotGame shot = Fired(kGlock, 0, 0.05f);
+    HudShotGame shot = Fired(kFrozenGlock, 0, 0.05f);
     HudFreshPenalty fresh;
-    HudBurstStart start = clock.Shot(110, &kGlock, 0, 1, kTick, &shot, &fresh);
+    HudBurstStart start = clock.Shot(110, &kFrozenGlock, 0, 1, kTick, &shot, &fresh);
     CHECK(start == HudBurstStart::Unknown);
     CHECK(fresh.isTested);
     CHECK(fresh.isFresh);
@@ -724,27 +733,27 @@ TEST_CASE("Rule F: a landing since, with the penalty still over the line, makes 
     HudRecoveryClock later;
     Note(later, 0, 100, Held(0, 4, 0));
     Note(later, 101, 400, Held(1, 4, 0));
-    later.Shot(140, &kGlock, 0, 1, kTick, &shot, &fresh);
+    later.Shot(140, &kFrozenGlock, 0, 1, kTick, &shot, &fresh);
     CHECK(fresh.isFresh);
     CHECK(fresh.ticks == 39);
     HudRecoveryClock edge;
     Note(edge, 0, 100, Held(0, 4, 0));
     Note(edge, 101, 400, Held(1, 4, 0));
-    edge.Shot(101 + kHudFreshEventWindowTicks, &kGlock, 0, 1, kTick, &shot, &fresh);
+    edge.Shot(101 + kHudFreshEventWindowTicks, &kFrozenGlock, 0, 1, kTick, &shot, &fresh);
     CHECK(fresh.isFresh);
     CHECK(fresh.ticks == kHudFreshEventWindowTicks);
     HudRecoveryClock past;
     Note(past, 0, 100, Held(0, 4, 0));
     Note(past, 101, 400, Held(1, 4, 0));
-    past.Shot(102 + kHudFreshEventWindowTicks, &kGlock, 0, 1, kTick, &shot, &fresh);
+    past.Shot(102 + kHudFreshEventWindowTicks, &kFrozenGlock, 0, 1, kTick, &shot, &fresh);
     CHECK(fresh.isTested);
     CHECK_FALSE(fresh.isFresh);
 
     HudRecoveryClock small;
     Note(small, 60, 100, Held(0, 4, 0));
     Note(small, 101, 200, Held(1, 4, 0));
-    HudShotGame recovered = Fired(kGlock, 0, 0.0055f);
-    small.Shot(110, &kGlock, 0, 1, kTick, &recovered, &fresh);
+    HudShotGame recovered = Fired(kFrozenGlock, 0, 0.0055f);
+    small.Shot(110, &kFrozenGlock, 0, 1, kTick, &recovered, &fresh);
     CHECK(fresh.isTested);
     CHECK_FALSE(fresh.isFresh);
     CHECK(fresh.excess == doctest::Approx(0.0055).epsilon(1e-4));
@@ -754,17 +763,17 @@ TEST_CASE("Rule F: a landing since, with the penalty still over the line, makes 
     HudRecoveryClock blind;
     Note(blind, 60, 100, Held(0, 4, 0));
     Note(blind, 101, 200, Held(1, 4, 0));
-    blind.Shot(110, &kGlock, 0, 1, kTick, &unknown, &fresh);
+    blind.Shot(110, &kFrozenGlock, 0, 1, kTick, &unknown, &fresh);
     CHECK_FALSE(fresh.isTested);
 }
 
 TEST_CASE("Rule F: a draw and a scope change are causes, the latest pending one; a crouch isn't") {
-    HudShotGame shot = Fired(kGlock, 0, 0.05f);
+    HudShotGame shot = Fired(kFrozenGlock, 0, 0.05f);
     HudFreshPenalty fresh;
     HudRecoveryClock drew;
     Note(drew, 60, 104, Held(1, 42, 0));
     Note(drew, 105, 200, Held(1, 4, 0));
-    drew.Shot(110, &kGlock, 0, 1, kTick, &shot, &fresh);
+    drew.Shot(110, &kFrozenGlock, 0, 1, kTick, &shot, &fresh);
     CHECK(fresh.isFresh);
     CHECK(fresh.cause == HudFreshCause::Drew);
     CHECK(fresh.ticks == 5);
@@ -773,39 +782,39 @@ TEST_CASE("Rule F: a draw and a scope change are causes, the latest pending one;
     Note(both, 60, 99, Held(0, 42, 0));
     Note(both, 100, 104, Held(1, 42, 0));
     Note(both, 105, 200, Held(1, 4, 0));
-    both.Shot(110, &kGlock, 0, 1, kTick, &shot, &fresh);
+    both.Shot(110, &kFrozenGlock, 0, 1, kTick, &shot, &fresh);
     CHECK(fresh.cause == HudFreshCause::Drew);
     HudRecoveryClock tie;
     Note(tie, 60, 104, Held(0, 42, 0));
     Note(tie, 105, 200, Held(1, 4, 0));
-    tie.Shot(110, &kGlock, 0, 1, kTick, &shot, &fresh);
+    tie.Shot(110, &kFrozenGlock, 0, 1, kTick, &shot, &fresh);
     CHECK(fresh.cause == HudFreshCause::Drew);
 
-    HudShotGame awpShot = Fired(kAwp, 1, 0.04f);
+    HudShotGame awpShot = Fired(kFrozenAwp, 1, 0.04f);
     HudRecoveryClock awp;
     Note(awp, 60, 104, Held(1, 9, 0));
     Note(awp, 105, 119, Held(1, 9, 1));
     Note(awp, 120, 200, Held(1, 9, 0));
-    awp.Shot(120, &kAwp, 0, 1, kTick, &awpShot, &fresh);
+    awp.Shot(120, &kFrozenAwp, 0, 1, kTick, &awpShot, &fresh);
     CHECK(fresh.isFresh);
     CHECK(fresh.cause == HudFreshCause::Scoped);
     CHECK(fresh.ticks == 15);
     HudRecoveryClock still;
     Note(still, 0, 119, Held(1, 9, 1));
     Note(still, 120, 200, Held(1, 9, 0));
-    still.Shot(120, &kAwp, 0, 1, kTick, &awpShot, &fresh);
+    still.Shot(120, &kFrozenAwp, 0, 1, kTick, &awpShot, &fresh);
     CHECK(fresh.isTested);
     CHECK_FALSE(fresh.isFresh);
 
     HudRecoveryClock crouch;
     Note(crouch, 60, 104, Held(1, 4, 0, 0));
     Note(crouch, 105, 200, Held(1, 4, 0, 1));
-    crouch.Shot(110, &kGlock, 0, 1, kTick, &shot, &fresh);
+    crouch.Shot(110, &kFrozenGlock, 0, 1, kTick, &shot, &fresh);
     CHECK_FALSE(fresh.isFresh);
     HudRecoveryClock blind;
     Note(blind, 60, 104, Held(1, 0, -1));
     Note(blind, 105, 200, Held(1, 4, 0));
-    blind.Shot(110, &kGlock, 0, 1, kTick, &shot, &fresh);
+    blind.Shot(110, &kFrozenGlock, 0, 1, kTick, &shot, &fresh);
     CHECK_FALSE(fresh.isFresh);
     HudRecoveryClock old;
     HudTickState standing;
@@ -813,41 +822,41 @@ TEST_CASE("Rule F: a draw and a scope change are causes, the latest pending one;
     for (int tick = 60; tick <= 200; tick++) {
         old.Note(tick, standing);
     }
-    old.Shot(110, &kGlock, 0, 1, kTick, &shot, &fresh);
+    old.Shot(110, &kFrozenGlock, 0, 1, kTick, &shot, &fresh);
     CHECK_FALSE(fresh.isFresh);
 
     HudRecoveryClock gap;
     Note(gap, 60, 100, Held(0, 4, 0));
     Note(gap, 103, 200, Held(1, 4, 0));
-    gap.Shot(110, &kGlock, 0, 1, kTick, &shot, &fresh);
+    gap.Shot(110, &kFrozenGlock, 0, 1, kTick, &shot, &fresh);
     CHECK(fresh.isTested);
     CHECK_FALSE(fresh.isFresh);
 }
 
 TEST_CASE("Rule F with the gun's mode unreadable: no cause it can't see (finding 51)") {
-    CHECK(HudIsGameModeKnown(&kAwp, 1, -1));
-    CHECK(HudIsGameModeKnown(&kAwp, -1, 1));
-    CHECK_FALSE(HudIsGameModeKnown(&kAwp, -1, -1));
-    CHECK_FALSE(HudIsGameModeKnown(&kUsp, -1, 0));
-    CHECK_FALSE(HudIsGameModeKnown(&kGlock, -1, -1));
-    CHECK(HudIsGameModeKnown(&kTec9, -1, -1));
-    CHECK(HudIsGameModeKnown(&kP90, -1, -1));
-    CHECK(HudIsGameModeKnown(&kElite, -1, -1));
+    CHECK(HudIsGameModeKnown(&kFrozenAwp, 1, -1));
+    CHECK(HudIsGameModeKnown(&kFrozenAwp, -1, 1));
+    CHECK_FALSE(HudIsGameModeKnown(&kFrozenAwp, -1, -1));
+    CHECK_FALSE(HudIsGameModeKnown(&kFrozenUsp, -1, 0));
+    CHECK_FALSE(HudIsGameModeKnown(&kFrozenGlock, -1, -1));
+    CHECK(HudIsGameModeKnown(&kFrozenTec9, -1, -1));
+    CHECK(HudIsGameModeKnown(&kFrozenP90, -1, -1));
+    CHECK(HudIsGameModeKnown(&kFrozenElite, -1, -1));
     CHECK(HudIsGameModeKnown(nullptr, -1, -1));
-    CHECK(HudModeChangeLeavesPenalty(kAwp, 1));
-    CHECK_FALSE(HudModeChangeLeavesPenalty(kAwp, 0));
-    CHECK(HudModeChangeLeavesPenalty(kAug, 1));
-    CHECK_FALSE(HudModeChangeLeavesPenalty(kUsp, 1));
-    CHECK_FALSE(HudModeChangeLeavesPenalty(kUsp, 0));
-    CHECK_FALSE(HudModeChangeLeavesPenalty(kGlock, 1));
-    CHECK_FALSE(HudModeChangeLeavesPenalty(kTec9, 0));
-    CHECK_FALSE(HudModeChangeLeavesPenalty(kElite, 1));
+    CHECK(HudModeChangeLeavesPenalty(kFrozenAwp, 1));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kFrozenAwp, 0));
+    CHECK(HudModeChangeLeavesPenalty(kFrozenAug, 1));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kFrozenUsp, 1));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kFrozenUsp, 0));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kFrozenGlock, 1));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kFrozenTec9, 0));
+    CHECK_FALSE(HudModeChangeLeavesPenalty(kFrozenElite, 1));
 
     HudFreshPenalty fresh;
-    HudShotGame usp = Fired(kUsp, 1, 0.05f);
+    HudShotGame usp = Fired(kFrozenUsp, 1, 0.05f);
     HudRecoveryClock silenced;
     Note(silenced, 60, 200, Held(1, 61, -1));
-    HudBurstStart start = silenced.Shot(110, &kUsp, 1, 1, kTick, &usp, &fresh);
+    HudBurstStart start = silenced.Shot(110, &kFrozenUsp, 1, 1, kTick, &usp, &fresh);
     CHECK(fresh.isTested);
     CHECK_FALSE(fresh.isFresh);
     CHECK_FALSE(fresh.isUnknown);
@@ -855,21 +864,21 @@ TEST_CASE("Rule F with the gun's mode unreadable: no cause it can't see (finding
     HudRecoveryClock landed;
     Note(landed, 60, 100, Held(0, 61, -1));
     Note(landed, 101, 200, Held(1, 61, -1));
-    landed.Shot(110, &kUsp, 1, 1, kTick, &usp, &fresh);
+    landed.Shot(110, &kFrozenUsp, 1, 1, kTick, &usp, &fresh);
     CHECK(fresh.cause == HudFreshCause::Landed);
     CHECK(fresh.ticks == 9);
     HudRecoveryClock drew;
     Note(drew, 60, 104, Held(1, 42, -1));
     Note(drew, 105, 200, Held(1, 61, -1));
-    drew.Shot(110, &kUsp, 1, 1, kTick, &usp, &fresh);
+    drew.Shot(110, &kFrozenUsp, 1, 1, kTick, &usp, &fresh);
     CHECK(fresh.cause == HudFreshCause::Drew);
     CHECK(fresh.ticks == 5);
 
-    HudShotGame aug = Fired(kAug, 1, 0.05f);
+    HudShotGame aug = Fired(kFrozenAug, 1, 0.05f);
     HudRecoveryClock augLanded;
     Note(augLanded, 60, 100, Held(0, 8, -1));
     Note(augLanded, 101, 200, Held(1, 8, -1));
-    start = augLanded.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    start = augLanded.Shot(110, &kFrozenAug, 1, 1, kTick, &aug, &fresh);
     CHECK(fresh.isFresh);
     CHECK(fresh.cause == HudFreshCause::Unknown);
     CHECK(fresh.ticks == -1);
@@ -877,40 +886,40 @@ TEST_CASE("Rule F with the gun's mode unreadable: no cause it can't see (finding
     HudRecoveryClock augDrew;
     Note(augDrew, 60, 104, Held(1, 42, -1));
     Note(augDrew, 105, 200, Held(1, 8, -1));
-    augDrew.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    augDrew.Shot(110, &kFrozenAug, 1, 1, kTick, &aug, &fresh);
     CHECK(fresh.isFresh);
     CHECK(fresh.cause == HudFreshCause::Unknown);
     HudRecoveryClock augNow;
     Note(augNow, 60, 109, Held(0, 8, -1));
     Note(augNow, 110, 200, Held(1, 8, -1));
-    augNow.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    augNow.Shot(110, &kFrozenAug, 1, 1, kTick, &aug, &fresh);
     CHECK(fresh.cause == HudFreshCause::Landed);
     CHECK(fresh.ticks == 0);
     HudRecoveryClock augNone;
     Note(augNone, 60, 200, Held(1, 8, -1));
-    start = augNone.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    start = augNone.Shot(110, &kFrozenAug, 1, 1, kTick, &aug, &fresh);
     CHECK_FALSE(fresh.isFresh);
     CHECK(fresh.isUnknown);
     CHECK(HudFreshVerdict(HudShotVerdict::Accurate, start, fresh) == HudShotVerdict::Unknown);
     CHECK(HudFreshVerdict(HudShotVerdict::Moving, start, fresh) == HudShotVerdict::Moving);
-    HudShotGame augUnscoped = Fired(kAug, 0, 0.05f);
+    HudShotGame augUnscoped = Fired(kFrozenAug, 0, 0.05f);
     HudRecoveryClock augOut;
     Note(augOut, 60, 200, Held(1, 8, -1));
-    augOut.Shot(110, &kAug, 0, 1, kTick, &augUnscoped, &fresh);
+    augOut.Shot(110, &kFrozenAug, 0, 1, kTick, &augUnscoped, &fresh);
     CHECK_FALSE(fresh.isFresh);
     CHECK_FALSE(fresh.isUnknown);
     HudRecoveryClock augSeen;
     Note(augSeen, 60, 200, Held(1, 8, 1));
-    augSeen.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    augSeen.Shot(110, &kFrozenAug, 1, 1, kTick, &aug, &fresh);
     CHECK_FALSE(fresh.isFresh);
     CHECK_FALSE(fresh.isUnknown);
 
-    HudShotGame scoped = Fired(kAwp, 1, 0.001f);
-    HudShotGame over = Fired(kAwp, 1, 0.006f);
+    HudShotGame scoped = Fired(kFrozenAwp, 1, 0.001f);
+    HudShotGame over = Fired(kFrozenAwp, 1, 0.006f);
     HudRecoveryClock awp;
     Note(awp, 0, 300, Held(1, 9, -1));
-    awp.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
-    start = awp.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    awp.Shot(50, &kFrozenAwp, 1, 1, kTick, &scoped, &fresh);
+    start = awp.Shot(150, &kFrozenAwp, 1, 1, kTick, &over, &fresh);
     CHECK(fresh.isFresh);
     CHECK(fresh.cause == HudFreshCause::Unknown);
     CHECK(fresh.ticks == -1);
@@ -918,50 +927,50 @@ TEST_CASE("Rule F with the gun's mode unreadable: no cause it can't see (finding
     HudRecoveryClock awpGap;
     Note(awpGap, 0, 100, Held(1, 9, 0));
     Note(awpGap, 104, 300, Held(1, 9, 1));
-    awpGap.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
-    awpGap.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    awpGap.Shot(50, &kFrozenAwp, 1, 1, kTick, &scoped, &fresh);
+    awpGap.Shot(150, &kFrozenAwp, 1, 1, kTick, &over, &fresh);
     CHECK(fresh.isFresh);
     CHECK(fresh.cause == HudFreshCause::Unknown);
     HudRecoveryClock awpSparse;
     for (int t = 0; t <= 300; t += 3) {
         awpSparse.Note(t, Held(1, 9, t < 105 ? 0 : 1));
     }
-    awpSparse.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
-    awpSparse.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    awpSparse.Shot(50, &kFrozenAwp, 1, 1, kTick, &scoped, &fresh);
+    awpSparse.Shot(150, &kFrozenAwp, 1, 1, kTick, &over, &fresh);
     CHECK(fresh.isFresh);
     CHECK(fresh.cause == HudFreshCause::Unknown);
     HudRecoveryClock awpLate;
     Note(awpLate, 0, 100, Held(1, 9, 0));
     Note(awpLate, 104, 119, Held(0, 9, 1));
     Note(awpLate, 120, 300, Held(1, 9, 1));
-    awpLate.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
-    awpLate.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    awpLate.Shot(50, &kFrozenAwp, 1, 1, kTick, &scoped, &fresh);
+    awpLate.Shot(150, &kFrozenAwp, 1, 1, kTick, &over, &fresh);
     CHECK(fresh.cause == HudFreshCause::Landed);
     CHECK(fresh.ticks == 30);
     HudRecoveryClock awpEarly;
     Note(awpEarly, 0, 89, Held(0, 9, 0));
     Note(awpEarly, 90, 100, Held(1, 9, 0));
     Note(awpEarly, 104, 300, Held(1, 9, 1));
-    awpEarly.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
-    awpEarly.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    awpEarly.Shot(50, &kFrozenAwp, 1, 1, kTick, &scoped, &fresh);
+    awpEarly.Shot(150, &kFrozenAwp, 1, 1, kTick, &over, &fresh);
     CHECK(fresh.cause == HudFreshCause::Unknown);
     HudRecoveryClock augFirst;
     Note(augFirst, 100, 200, Held(1, 8, 1));
-    augFirst.Shot(110, &kAug, 1, 1, kTick, &aug, &fresh);
+    augFirst.Shot(110, &kFrozenAug, 1, 1, kTick, &aug, &fresh);
     CHECK_FALSE(fresh.isFresh);
     CHECK_FALSE(fresh.isUnknown);
     HudRecoveryClock uspGap;
     Note(uspGap, 60, 100, Held(1, 61, 1));
     Note(uspGap, 104, 200, Held(1, 61, 1));
-    uspGap.Shot(110, &kUsp, 1, 1, kTick, &usp, &fresh);
+    uspGap.Shot(110, &kFrozenUsp, 1, 1, kTick, &usp, &fresh);
     CHECK_FALSE(fresh.isFresh);
     CHECK_FALSE(fresh.isUnknown);
 
-    HudShotGame within = Fired(kAwp, 1, 0.003f);
+    HudShotGame within = Fired(kFrozenAwp, 1, 0.003f);
     HudRecoveryClock awpWithin;
     Note(awpWithin, 0, 300, Held(1, 9, -1));
-    awpWithin.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
-    awpWithin.Shot(150, &kAwp, 1, 1, kTick, &within, &fresh);
+    awpWithin.Shot(50, &kFrozenAwp, 1, 1, kTick, &scoped, &fresh);
+    awpWithin.Shot(150, &kFrozenAwp, 1, 1, kTick, &within, &fresh);
     CHECK_FALSE(fresh.isFresh);
     CHECK_FALSE(fresh.isUnknown);
 }
@@ -971,11 +980,11 @@ TEST_CASE("Rule F: against what the shot before added, and only events since it,
     Note(clock, 0, 84, Held(1, 4, 0));
     Note(clock, 85, 85, Held(0, 4, 0));
     Note(clock, 86, 200, Held(1, 4, 0));
-    HudShotGame first = Fired(kGlock, 0, 0.001f);
+    HudShotGame first = Fired(kFrozenGlock, 0, 0.001f);
     HudFreshPenalty fresh;
-    clock.Shot(50, &kGlock, 0, 1, kTick, &first, &fresh);
-    HudShotGame next = Fired(kGlock, 0, 0.007f);
-    HudBurstStart start = clock.Shot(90, &kGlock, 0, 1, kTick, &next, &fresh);
+    clock.Shot(50, &kFrozenGlock, 0, 1, kTick, &first, &fresh);
+    HudShotGame next = Fired(kFrozenGlock, 0, 0.007f);
+    HudBurstStart start = clock.Shot(90, &kFrozenGlock, 0, 1, kTick, &next, &fresh);
     CHECK(start == HudBurstStart::Starts);
     CHECK(fresh.reference == doctest::Approx(0.057).epsilon(1e-4));
     CHECK(fresh.isFresh);
@@ -986,33 +995,33 @@ TEST_CASE("Rule F: against what the shot before added, and only events since it,
     Note(spray, 0, 84, Held(1, 4, 0));
     Note(spray, 85, 85, Held(0, 4, 0));
     Note(spray, 86, 200, Held(1, 4, 0));
-    HudShotGame sprayed = Fired(kGlock, 0, 0.1f);
-    spray.Shot(50, &kGlock, 0, 1, kTick, &sprayed, &fresh);
-    spray.Shot(90, &kGlock, 0, 1, kTick, &next, &fresh);
+    HudShotGame sprayed = Fired(kFrozenGlock, 0, 0.1f);
+    spray.Shot(50, &kFrozenGlock, 0, 1, kTick, &sprayed, &fresh);
+    spray.Shot(90, &kFrozenGlock, 0, 1, kTick, &next, &fresh);
     CHECK_FALSE(fresh.isFresh);
 
     HudRecoveryClock before;
     Note(before, 0, 44, Held(0, 4, 0));
     Note(before, 45, 200, Held(1, 4, 0));
-    before.Shot(50, &kGlock, 0, 1, kTick, &first, &fresh);
-    before.Shot(56, &kGlock, 0, 1, kTick, &next, &fresh);
+    before.Shot(50, &kFrozenGlock, 0, 1, kTick, &first, &fresh);
+    before.Shot(56, &kFrozenGlock, 0, 1, kTick, &next, &fresh);
     CHECK(fresh.isTested);
     CHECK_FALSE(fresh.isFresh);
     HudRecoveryClock switched;
     Note(switched, 0, 44, Held(0, 61, 1));
     Note(switched, 45, 200, Held(1, 4, 0));
-    HudShotGame usp = Fired(kUsp, 1, 0.001f);
-    switched.Shot(40, &kUsp, 1, 1, kTick, &usp, &fresh);
-    switched.Shot(56, &kGlock, 0, 1, kTick, &next, &fresh);
+    HudShotGame usp = Fired(kFrozenUsp, 1, 0.001f);
+    switched.Shot(40, &kFrozenUsp, 1, 1, kTick, &usp, &fresh);
+    switched.Shot(56, &kFrozenGlock, 0, 1, kTick, &next, &fresh);
     CHECK(fresh.reference == doctest::Approx(0.056));
     CHECK(fresh.isFresh);
     CHECK(fresh.cause == HudFreshCause::Drew);
 
-    HudShotGame scoped = Fired(kAwp, 1, 0.001f);
+    HudShotGame scoped = Fired(kFrozenAwp, 1, 0.001f);
     double added = 0.0;
     REQUIRE(HudShotAdded(scoped, &added));
     CHECK(added == doctest::Approx(0.001 + 0.05385).epsilon(1e-4));
-    HudShotGame tap = Fired(kGlock, 0, 0.001f);
+    HudShotGame tap = Fired(kFrozenGlock, 0, 0.001f);
     REQUIRE(HudShotAdded(tap, &added));
     CHECK(added == doctest::Approx(0.057).epsilon(1e-4));
     tap.hasPenalty = false;
@@ -1021,18 +1030,18 @@ TEST_CASE("Rule F: against what the shot before added, and only events since it,
     Note(awp, 0, 99, Held(1, 9, 1));
     Note(awp, 100, 109, Held(0, 9, 0));
     Note(awp, 110, 300, Held(1, 9, 1));
-    awp.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
-    HudShotGame again = Fired(kAwp, 1, 0.003f);
-    awp.Shot(150, &kAwp, 1, 1, kTick, &again, &fresh);
+    awp.Shot(50, &kFrozenAwp, 1, 1, kTick, &scoped, &fresh);
+    HudShotGame again = Fired(kFrozenAwp, 1, 0.003f);
+    awp.Shot(150, &kFrozenAwp, 1, 1, kTick, &again, &fresh);
     CHECK(fresh.reference == doctest::Approx(0.05485).epsilon(1e-4));
     CHECK_FALSE(fresh.isFresh);
     HudRecoveryClock more;
     Note(more, 0, 99, Held(1, 9, 1));
     Note(more, 100, 109, Held(0, 9, 0));
     Note(more, 110, 300, Held(1, 9, 1));
-    more.Shot(50, &kAwp, 1, 1, kTick, &scoped, &fresh);
-    HudShotGame over = Fired(kAwp, 1, 0.006f);
-    more.Shot(150, &kAwp, 1, 1, kTick, &over, &fresh);
+    more.Shot(50, &kFrozenAwp, 1, 1, kTick, &scoped, &fresh);
+    HudShotGame over = Fired(kFrozenAwp, 1, 0.006f);
+    more.Shot(150, &kFrozenAwp, 1, 1, kTick, &over, &fresh);
     CHECK(fresh.isFresh);
     CHECK(fresh.cause == HudFreshCause::Scoped);
     CHECK(fresh.ticks == 40);
@@ -1584,7 +1593,7 @@ TEST_CASE("Live shot facts: the history file's entry first, its punch times writ
     HudLiveShot shot;
     shot.ticks = &ticks;
     shot.shotTick = shotTick;
-    shot.weapon = &kUsp;
+    shot.weapon = &kFrozenUsp;
     shot.record = &record;
     HudLiveJudgement live = HudJudgeLiveShot(shot, kTick);
     CHECK(live.source == HudFactsSource::Live);
@@ -1619,9 +1628,9 @@ TEST_CASE("Live shot facts: the history file's entry first, its punch times writ
     CHECK(exact.game.isPunched);
     CHECK(exact.isOnGround == 1);
     CHECK(exact.speed == 0.f);
-    shot.weapon = &kGlock;
+    shot.weapon = &kFrozenGlock;
     CHECK(HudJudgeLiveShot(shot, kTick).source == HudFactsSource::Live);
-    shot.weapon = &kUsp;
+    shot.weapon = &kFrozenUsp;
     shot.fileOffset = 6047 - shotTick + 1;
     CHECK(HudJudgeLiveShot(shot, kTick).source == HudFactsSource::File);
     file.Close();
@@ -1699,7 +1708,7 @@ TEST_CASE("Live shot facts: CS2 1.41.9.6 holds the punch base ticks in whole tic
     mmRecord.attackFrac = 0.14311485f;
     shot.ticks = &mm;
     shot.shotTick = 87915;
-    shot.weapon = &kUsp;
+    shot.weapon = &kFrozenUsp;
     shot.record = &mmRecord;
     HudLiveJudgement extra = HudJudgeLiveShot(shot, kTick);
     CHECK(extra.source == HudFactsSource::Extra);

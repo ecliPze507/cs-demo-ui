@@ -14,7 +14,7 @@ static std::wstring LowerWide(std::wstring text) {
     return text;
 }
 
-std::wstring HistoryFileName(const std::wstring& demoPath, uint64_t size, uint64_t lastWrite,
+std::wstring HistoryFileName(const std::wstring& demoPath, uint64_t size, uint64_t lastWriteFileTime,
                              const std::string& readerSha256) {
     uint64_t hash = 0xcbf29ce484222325ULL;
     auto add = [&hash](uint64_t byte) {
@@ -29,7 +29,7 @@ std::wstring HistoryFileName(const std::wstring& demoPath, uint64_t size, uint64
         add(size >> (8 * i));
     }
     for (int i = 0; i < 8; i++) {
-        add(lastWrite >> (8 * i));
+        add(lastWriteFileTime >> (8 * i));
     }
     for (char c : Lower(readerSha256)) {
         add((uint64_t)(unsigned char)c);
@@ -58,22 +58,23 @@ std::wstring HistoryFileName(const std::wstring& demoPath, uint64_t size, uint64
 }
 
 std::vector<std::wstring> HistoryFilesToRemove(const std::vector<HistoryCacheEntry>& entries, size_t keep,
-                                               const std::wstring& inUse, uint64_t now) {
-    constexpr uint64_t kHour = 36000000000ULL;
+                                               const std::wstring& inUse, uint64_t nowFileTime) {
+    constexpr uint64_t kHourInFileTime = 36000000000ULL;
     std::vector<std::wstring> remove;
     std::vector<HistoryCacheEntry> files;
     for (const HistoryCacheEntry& entry : entries) {
         std::wstring name = LowerWide(entry.name);
         if (EndsWith(name, std::wstring(kExtension) + kHistoryPartialSuffix)) {
-            if (now > entry.lastWrite && now - entry.lastWrite > kHour) {
+            if (nowFileTime > entry.lastWriteFileTime && nowFileTime - entry.lastWriteFileTime > kHourInFileTime) {
                 remove.push_back(entry.name);
             }
         } else if (EndsWith(name, kExtension) && name != LowerWide(inUse)) {
             files.push_back(entry);
         }
     }
-    std::sort(files.begin(), files.end(),
-              [](const HistoryCacheEntry& a, const HistoryCacheEntry& b) { return a.lastWrite > b.lastWrite; });
+    std::sort(files.begin(), files.end(), [](const HistoryCacheEntry& a, const HistoryCacheEntry& b) {
+        return a.lastWriteFileTime > b.lastWriteFileTime;
+    });
     size_t others = keep > 0 ? keep - 1 : 0;
     for (size_t i = files.size(); i-- > others;) {
         remove.push_back(files[i].name);

@@ -7,7 +7,9 @@
 #include "hud_panel_frame.h"
 #include "hud_weapon.h"
 
-HudRgba HudInaccurateColor(float fraction) { return fraction > kHudFullInaccuracyFraction ? kHudRed : kHudAmber; }
+HudRgba HudInaccurateColor(float fractionOfMaxSpeed) {
+    return fractionOfMaxSpeed > kHudFullInaccuracyFraction ? kHudRed : kHudAmber;
+}
 
 HudLiveState HudLiveStateFor(bool hasPlayer, bool showsThreshold, int isOnGround, float speed, float threshold) {
     if (!hasPlayer) {
@@ -67,8 +69,8 @@ static_assert(sizeof(looks) / sizeof(looks[0]) == (int)HudLiveState::Recovering 
 
 const HudStateLook& HudLookOf(HudLiveState state) { return looks[(int)state]; }
 
-HudRgba HudLiveColor(HudLiveState state, float fraction) {
-    return state == HudLiveState::Moving ? HudInaccurateColor(fraction) : HudLookOf(state).color;
+HudRgba HudLiveColor(HudLiveState state, float fractionOfMaxSpeed) {
+    return state == HudLiveState::Moving ? HudInaccurateColor(fractionOfMaxSpeed) : HudLookOf(state).color;
 }
 
 const char* HudLiveStateName(HudLiveState state) { return HudLookOf(state).name; }

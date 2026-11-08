@@ -10,7 +10,7 @@ constexpr float kBaseWidth = 360.f;
 constexpr float kLeftGutter = 56.f;
 constexpr float kRightMargin = 6.f;
 constexpr float kBasePlotWidth = kBaseWidth - kLeftGutter - kRightMargin;
-constexpr float kUnitsPerSecond = kBasePlotWidth / (127.f / 64.f);
+constexpr float kUnitsPerSecond = kBasePlotWidth / (kHudGraphMinSeconds - kHudDefaultTickInterval);
 
 constexpr float kHeaderBaseline = 14.f;
 constexpr float kHeaderHeight = 20.f;
@@ -44,7 +44,7 @@ constexpr float kBadShotGroupGap = 10.f;
 constexpr float kBadShotButtonWidth = 22.f;
 constexpr float kBadShotCounterWidth = 36.f;
 constexpr float kKillCounterWidth = 70.f;
-constexpr float kKillLinePanelWidth = 360.f;
+constexpr float kKillLinePanelWidth = kBaseWidth;
 constexpr float kMenuToggleWidth = 22.f;
 constexpr float kMenuToggleGap = 6.f;
 constexpr float kMenuToggleClear = kButtonTop + kButtonHeight + 3.f;

@@ -202,7 +202,7 @@ static void DrawHitMark(ImDrawList* drawList, ImVec2 c, float s) {
     }
 }
 
-constexpr float kNoLimitScaleSpeed = 250.f;
+constexpr float kKnifeMaxSpeed = 250.f;
 
 static HudLiveState LiveStateOf(const HudPanelFrame& frame) {
     return HudLiveStateFor(frame.hasPlayer, frame.showsThreshold, frame.isOnGround, frame.speed, frame.threshold);
@@ -339,7 +339,7 @@ static void DrawBar(ImDrawList* drawList, const HudPanelFrame& frame, const Geom
     float s = g.s;
     float x0 = g.X(g.p.barLeft), x1 = g.X(g.p.right), y = g.Y(g.p.barTop);
     drawList->AddRectFilled(ImVec2(x0, y), ImVec2(x1, y + 5.f * s), Col(kInk, kGhost));
-    float maxSpeed = frame.showsThreshold ? frame.maxSpeed : kNoLimitScaleSpeed;
+    float maxSpeed = frame.showsThreshold ? frame.maxSpeed : kKnifeMaxSpeed;
     float fraction = frame.hasPlayer ? HudBarFraction(frame.speed, maxSpeed) : 0.f;
     if (fraction > 0.f) {
         HudRgba color = frame.showsThreshold ? LiveColor(frame) : kHudNeutralColor;
@@ -370,7 +370,7 @@ static PlotScale PlotScaleOf(const HudPanelFrame& frame, const Geometry& g) {
     plot.top = g.Y(p.graphTop);
     plot.bottom = g.Y(p.graphBottom);
     plot.step = (plot.x1 - plot.x0) / p.shownSteps;
-    plot.graphMax = (frame.showsThreshold && frame.maxSpeed > 0.f ? frame.maxSpeed : kNoLimitScaleSpeed) * 1.05f;
+    plot.graphMax = (frame.showsThreshold && frame.maxSpeed > 0.f ? frame.maxSpeed : kKnifeMaxSpeed) * 1.05f;
     plot.newest = frame.history.IsEmpty() ? -1 : frame.history.NewestTick();
     plot.shift = (1.f - ClampToRange(frame.tickFraction, 0.f, 1.f)) * plot.step;
     return plot;
@@ -424,6 +424,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         float x = x1 - (back / interval) * step;
         char label[16];
         FormatAxisLabel(back, label, sizeof(label));
+        bool isOldestLine = line == lastLine;
         if (x >= x0) {
             drawList->AddRectFilled(ImVec2(x, top), ImVec2(x + 1.f * s, plotBottom), Col(kInk, 0.10f));
             float halfWidth = TextWidth(axis.font, axis.size, label, axis.tracking) * 0.5f;
@@ -432,7 +433,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
                 DrawLabel(drawList, axis, isAtEdge ? x0 : x, axisBaseline, Col(kInk, kFaint), label,
                           isAtEdge ? Align::Left : Align::Center, s);
             }
-        } else if (line == lastLine && p.hasAxis) {
+        } else if (isOldestLine && p.hasAxis) {
             DrawLabel(drawList, axis, x0, axisBaseline, Col(kInk, kFaint), label, Align::Left, s);
         }
     }
@@ -475,9 +476,10 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     float shift = plot.shift;
     bool isClipped = ClampToRange(frame.tickFraction, 0.f, 1.f) < 1.f;
     bool isZoomed = p.zoom > 1.f;
+    constexpr float kNewestMarkRoom = 10.f;
     if (isClipped || isZoomed) {
-        drawList->PushClipRect(ImVec2(x0, top - 30.f * s), ImVec2(isClipped ? x1 : x1 + 10.f * s, plotBottom + 1.f * s),
-                               true);
+        drawList->PushClipRect(ImVec2(x0, top - 30.f * s),
+                               ImVec2(isClipped ? x1 : x1 + kNewestMarkRoom * s, plotBottom + 1.f * s), true);
     }
 
     // Undrawn ticks (measurement spec G13).

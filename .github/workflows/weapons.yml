@@ -51,7 +51,7 @@ jobs:
       - name: Regenerate
         run: python3 -I tools/gen_weapon_speeds.py --commit "${{ steps.source.outputs.sha }}"
 
-      - name: Compare
+      - name: Compare the table, not the lines naming the source commit
         id: compare
         run: |
           if diff -q <(git show "HEAD:$HEADER" | grep -v 'GameTracking-CS2') <(grep -v 'GameTracking-CS2' "$HEADER") > /dev/null; then

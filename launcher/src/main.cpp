@@ -316,9 +316,10 @@ bool LaunchGame(const GamePaths& paths, const std::wstring& demo, const std::vec
                 const PluginEnvironment& plugin, PROCESS_INFORMATION* process, std::string* error) {
     std::wstring commandLine = Cs2CommandLine(paths.exe, demo, extra, !plugin.historyFile.empty());
     Say("Starting: " + Narrow(commandLine));
-    SetEnv(Widen(kHudEnvFollowPlayer), plugin.followPlayer != 0 ? Widen(std::to_string(plugin.followPlayer)) : L"");
-    SetEnv(Widen(kHudEnvHistoryFile), plugin.historyFile);
-    SetEnv(Widen(kHudEnvKillSheet), plugin.killSheet);
+    SetOrRemoveEnv(Widen(kHudEnvFollowPlayer),
+                   plugin.followPlayer != 0 ? Widen(std::to_string(plugin.followPlayer)) : L"");
+    SetOrRemoveEnv(Widen(kHudEnvHistoryFile), plugin.historyFile);
+    SetOrRemoveEnv(Widen(kHudEnvKillSheet), plugin.killSheet);
     DWORD code = 0;
     if (!StartProcess(paths.exe, commandLine, CREATE_SUSPENDED, paths.binFolder, process, &code)) {
         *error = "can't start CS2: " + ErrorText(code);
@@ -592,6 +593,8 @@ void PollLogTail(LogTail* tail) {
 
 enum class WatchEnd { Exited, Stopped, NotInsecure };
 
+constexpr ULONGLONG kRelaunchGraceMs = 3000;
+
 // Not a std::function: there a lambda's RTTI name carries this anonymous namespace's hash of the build folder.
 template <typename Poll>
 WatchEnd WatchGame(const GamePaths& paths, HANDLE child, DWORD childPid, const Poll& poll) {
@@ -633,7 +636,7 @@ WatchEnd WatchGame(const GamePaths& paths, HANDLE child, DWORD childPid, const P
         if (child == nullptr && running.empty()) {
             if (quietSince == 0) {
                 quietSince = GetTickCount64();
-            } else if (GetTickCount64() - quietSince >= 3000) {
+            } else if (GetTickCount64() - quietSince >= kRelaunchGraceMs) {
                 return WatchEnd::Exited;
             }
         } else {
@@ -734,7 +737,8 @@ void SaySummary(const std::wstring& historyFile, const FollowChoice& follow, con
     std::string demoName = Narrow(demo.substr(demo.find_last_of(L"\\/") + 1));
     std::string text, readError;
     if (!ReadFileBytes(progress, &text, &readError)) {
-        if (FileExists(progress)) {
+        bool hasRowsUnread = FileExists(progress);
+        if (hasRowsUnread) {
             Say("  Not added to " + Narrow(progress) + ": it can't be read (" + readError + ").");
             return;
         }

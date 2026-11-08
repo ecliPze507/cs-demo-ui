@@ -44,7 +44,7 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - name: Checkout again, elsewhere
+      - name: Second checkout, at another depth, for the build-folder check
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           path: second/build/copy

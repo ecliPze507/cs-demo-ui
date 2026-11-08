@@ -493,22 +493,22 @@ func (c *collector) newShot(tick, player int, shooter *common.Player, w *weaponS
 	maxSpeed float64, scoped bool) *shot {
 	eye, _ := shooter.PositionEyes()
 	sh := &shot{
-		tick:             tick,
-		round:            c.round,
-		roundTime:        float64(tick - c.roundStartTick),
-		afterRoundEnd:    c.afterRoundEnd,
-		player:           player,
-		slot:             shooter.EntityID,
-		team:             int(shooter.Team),
-		weapon:           w,
-		scoped:           scoped,
-		maxSpeed:         maxSpeed,
-		threshold:        accuracyThreshold(maxSpeed),
-		stretchThreshold: accuracyThreshold(maxSpeed),
-		ducking:          shooter.IsDucking(),
-		walking:          shooter.IsWalking(),
-		eye:              [3]float64{eye.X, eye.Y, eye.Z},
-		view:             viewVector(float64(shooter.ViewDirectionY()), float64(shooter.ViewDirectionX())),
+		tick:            tick,
+		round:           c.round,
+		roundTicks:      tick - c.roundStartTick,
+		afterRoundEnd:   c.afterRoundEnd,
+		player:          player,
+		slot:            shooter.EntityID,
+		team:            int(shooter.Team),
+		weapon:          w,
+		scoped:          scoped,
+		maxSpeed:        maxSpeed,
+		threshold:       accuracyThreshold(maxSpeed),
+		timingThreshold: accuracyThreshold(maxSpeed),
+		ducking:         shooter.IsDucking(),
+		walking:         shooter.IsWalking(),
+		eye:             [3]float64{eye.X, eye.Y, eye.Z},
+		view:            viewVector(float64(shooter.ViewDirectionY()), float64(shooter.ViewDirectionX())),
 	}
 	mode, _ := intProperty(weapon, "m_weaponMode")
 	sh.weaponMode = clampMode(mode)
@@ -522,7 +522,7 @@ func (c *collector) completeFire(p pendingFire) {
 	w, shooter := p.w, p.shooter
 	maxSpeed, scoped := w.recordLimit(p.record.mode)
 	sh := c.newShot(p.tick, player, shooter, w, p.weapon, maxSpeed, scoped)
-	sh.stretchThreshold = accuracyThreshold(p.maxSpeed)
+	sh.timingThreshold = accuracyThreshold(p.maxSpeed)
 	sh.scopeFlip = shooter.IsScoped() != p.scoped
 	sh.modeIndex = w.inaccuracyMode(p.record.mode)
 	sh.fb, sh.groundBefore, sh.diedThisTick = p.record, p.groundBefore, !shooter.IsAlive()

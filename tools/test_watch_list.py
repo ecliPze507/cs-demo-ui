@@ -98,6 +98,11 @@ class Select(unittest.TestCase):
         self.assertEqual(watch_list.clip_for(chosen, "player"), {"start": 100, "end": 150, "shot": 112, "slot": 7})
         self.assertEqual(watch_list.clip_for(chosen, "opponent")["slot"], 2)
 
+    def test_a_player_who_didnt_fire_slows_down_at_the_duels_first_shot(self):
+        chosen = watch_list.select(self.duels, {ME}, opened="no")[0]
+        chosen["b_first_shot_tick"] = ""
+        self.assertEqual(watch_list.clip_for(chosen, "player")["shot"], 110)
+
 
 if __name__ == "__main__":
     unittest.main()

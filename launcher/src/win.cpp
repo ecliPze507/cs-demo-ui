@@ -57,13 +57,13 @@ bool ReadFileBytes(const std::wstring& path, std::string* bytes, std::string* er
 
 bool PathExists(const std::wstring& path) { return GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES; }
 
-bool FileSizeAndTime(const std::wstring& path, uint64_t* size, uint64_t* lastWrite) {
+bool FileSizeAndTime(const std::wstring& path, uint64_t* size, uint64_t* lastWriteFileTime) {
     WIN32_FILE_ATTRIBUTE_DATA data;
     if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) {
         return false;
     }
     *size = Join(data.nFileSizeHigh, data.nFileSizeLow);
-    *lastWrite = Join(data.ftLastWriteTime.dwHighDateTime, data.ftLastWriteTime.dwLowDateTime);
+    *lastWriteFileTime = Join(data.ftLastWriteTime.dwHighDateTime, data.ftLastWriteTime.dwLowDateTime);
     return true;
 }
 
@@ -411,7 +411,7 @@ bool EndProcess(DWORD pid) {
     return ok;
 }
 
-void SetEnv(const std::wstring& name, const std::wstring& value) {
+void SetOrRemoveEnv(const std::wstring& name, const std::wstring& value) {
     SetEnvironmentVariableW(name.c_str(), value.empty() ? nullptr : value.c_str());
 }
 

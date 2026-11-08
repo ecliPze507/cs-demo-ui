@@ -150,7 +150,7 @@ HudFirstShotCounts HudFirstShotTally::Count(uint64_t player, int tick, int round
             continue;
         }
 
-        counts.recent[recentTotal % kHudBurstHistory] = shot.verdict;
+        counts.recent[recentTotal % kHudStreakBursts] = shot.verdict;
         recentTotal++;
         if (shot.verdict == HudShotVerdict::Unknown || shot.verdict == HudShotVerdict::Borderline) {
             continue;
@@ -164,13 +164,13 @@ HudFirstShotCounts HudFirstShotTally::Count(uint64_t player, int tick, int round
         }
     }
 
-    counts.recentCount = recentTotal < kHudBurstHistory ? recentTotal : kHudBurstHistory;
-    if (recentTotal > kHudBurstHistory) {
-        HudShotVerdict ordered[kHudBurstHistory];
-        for (int i = 0; i < kHudBurstHistory; i++) {
-            ordered[i] = counts.recent[(recentTotal + i) % kHudBurstHistory];
+    counts.recentCount = recentTotal < kHudStreakBursts ? recentTotal : kHudStreakBursts;
+    if (recentTotal > kHudStreakBursts) {
+        HudShotVerdict ordered[kHudStreakBursts];
+        for (int i = 0; i < kHudStreakBursts; i++) {
+            ordered[i] = counts.recent[(recentTotal + i) % kHudStreakBursts];
         }
-        std::copy(ordered, ordered + kHudBurstHistory, counts.recent);
+        std::copy(ordered, ordered + kHudStreakBursts, counts.recent);
     }
     return counts;
 }

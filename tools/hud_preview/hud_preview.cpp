@@ -119,6 +119,7 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
         }
     }
 
+    constexpr double kTestCopyFrameSeconds = 1.0 / 37.0;
     double time = 0.0;
     int previousTick = -1;
     while (std::getline(file, line)) {
@@ -134,7 +135,8 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
         bool isPaused = get("paused") == "1";
         if (previousTick >= 0) {
             int ticks = row.tick - previousTick;
-            time += (ticks > 0 && ticks <= kHudMaxTickJump && !isPaused) ? ticks / 64.0 / timescale : 1.0 / 37.0;
+            time +=
+                (ticks > 0 && ticks <= kHudMaxTickJump && !isPaused) ? ticks / 64.0 / timescale : kTestCopyFrameSeconds;
         }
         previousTick = row.tick;
         row.time = time;
@@ -741,7 +743,8 @@ int main(int argc, char** argv) {
     for (const Shot& shot : shots) {
         firstWanted = firstWanted < 0 || shot.tick < firstWanted ? shot.tick : firstWanted;
     }
-    int warmFrom = firstWanted - 256;
+    constexpr int kWarmUpTicks = 256;
+    int warmFrom = firstWanted - kWarmUpTicks;
 
     while (next < rows.size() && rows[next].tick < warmFrom) {
         publisher.Apply(rows[next]);

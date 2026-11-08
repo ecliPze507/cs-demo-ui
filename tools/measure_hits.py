@@ -6,7 +6,7 @@ import argparse
 import csv
 import json
 import sys
-from collections import Counter, defaultdict
+from collections import Counter, defaultdict, namedtuple
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
@@ -18,6 +18,7 @@ CAP_SLACK = 0.05  # u/s: the networked speed's precision (finding 32)
 MAX_CAP_OVER_SHARE = 1e-4  # a hit within a tick cuts only the movement after it
 NOT_GUNS = {"hegrenade", "inferno", "molotov", "incgrenade", "decoy", "flashbang", "smokegrenade", "planted_c4",
             "taser", ""}
+PlayerTick = namedtuple("PlayerTick", "tick alive modifier speed airborne key")
 
 
 def hurt_kind(weapon):
@@ -75,9 +76,8 @@ def measure(job):
 
     previous = {}
     hits = defaultdict(set)
-    hit_rows = []
     modifier_at = defaultdict(dict)
-    accurate = defaultdict(dict)
+    accurate_by_own_limit = defaultdict(dict)
     alive_at = defaultdict(dict)
     ducking_at = defaultdict(dict)
     gun_at = defaultdict(dict)
@@ -104,29 +104,28 @@ def measure(job):
             alive_at[steamid][tick] = alive
             ducking_at[steamid][tick] = f[c["ducking"]] == "1"
             gun_at[steamid][tick] = (f[c["weapon_def"]], f[c["weapon_mode"]])
-            accurate[steamid][tick] = (None if limit is None else
-                                       alive and not airborne and cr.speed_accuracy(speed, limit) == "accurate")
+            accurate_by_own_limit[steamid][tick] = (
+                None if limit is None else alive and not airborne and cr.speed_accuracy(speed, limit) == "accurate")
             p = previous.get(steamid)
             if modifier is not None and modifier < 1:
                 modifier_at[steamid][tick] = modifier
-            is_drop = (p is not None and p[0] == tick - 1 and alive and p[1] and modifier is not None
-                       and p[2] is not None and modifier < p[2] - cr.HIT_MIN_DROP)
+            is_drop = (p is not None and p.tick == tick - 1 and alive and p.alive and modifier is not None
+                       and p.modifier is not None and modifier < p.modifier - cr.HIT_MIN_DROP)
             if is_drop:
                 hits[steamid].add(tick)
-                hit_rows.append((steamid, tick, p[3], speed, p[2], modifier))
             # A landing carries air speed; on a tick the weapon or scope changed, either max speed may apply.
             if (alive and modifier is not None and modifier < 1 and not airborne and p is not None
-                    and p[0] == tick - 1 and not p[4]):
+                    and p.tick == tick - 1 and not p.airborne):
                 top = speeds.get(key)
-                if top is not None and p[5] != key:
-                    other = speeds.get(p[5])
+                if top is not None and p.key != key:
+                    other = speeds.get(p.key)
                     top = None if other is None else max(top, other)
                 if not is_networked:
                     cap["no networked velocity"] += 1
                 elif top is None:
                     cap["no measured max speed"] += 1
                 else:
-                    if is_drop and p[5] == key and p[3] > modifier * top + 1:
+                    if is_drop and p.key == key and p.speed > modifier * top + 1:
                         cut["cut on the drop tick" if speed <= modifier * top + CAP_SLACK else "not yet"] += 1
                     cap["ticks"] += 1
                     if speed <= modifier * top + CAP_SLACK:
@@ -135,7 +134,7 @@ def measure(job):
                         cap["over"] += 1
                         if len(cap_worst) < 20:
                             cap_worst.append([tick, steamid, round(speed, 3), round(modifier * top, 3)])
-            previous[steamid] = (tick, alive, modifier, speed, airborne, key)
+            previous[steamid] = PlayerTick(tick, alive, modifier, speed, airborne, key)
 
     lag = Counter()
     unexplained = []
@@ -178,7 +177,7 @@ def measure(job):
             is_first = start != "continues"
             if not is_first:
                 continue
-            state = accurate[steamid]
+            state = accurate_by_own_limit[steamid]
             if state.get(tick) is not True:
                 continue
             start = tick

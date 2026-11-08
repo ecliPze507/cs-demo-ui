@@ -18,7 +18,8 @@ GAME_HEADER = ["demo_tick", "paused", "timescale", "skipping", "steamid", "alive
                "weapon_def", "is_scoped", "threshold", "shows_threshold", "above_threshold", "buttons",
                "buttons_valid", "on_ground", "shots", "shot_verdict"]
 W, D = 1 << 3, 1 << 10
-THRESHOLD = 73.1
+MAX_SPEED = 215.0
+THRESHOLD = round(compare_reference.ACCURACY_FRACTION * MAX_SPEED, 2)
 
 
 def speed_at(tick):
@@ -96,7 +97,7 @@ def write_hurts(path, ticks, attacks=()):
 
 
 def write_limits(path, speeds=None):
-    speeds = speeds if speeds is not None else {"7": 215.0, "9": 215.0}
+    speeds = speeds if speeds is not None else {"7": MAX_SPEED, "9": MAX_SPEED}
     weapons = [{"weapon_def": int(d), "weapon_mode": "0", "scoped": False, "max_speed": v} for d, v in speeds.items()]
     Path(path).write_text(json.dumps({"weapons": weapons}), encoding="utf-8")
 
@@ -158,6 +159,12 @@ class CompareReferenceTest(unittest.TestCase):
     def check(self, output, name):
         line = next(line for line in output.splitlines() if line.strip().startswith(name))
         return line.split()[len(name.split())]
+
+    def test_the_test_speeds_dont_repeat_within_the_offsets_searched(self):
+        moving = [t for t in range(900, 1500) if not 1100 <= t < 1180]
+        for t in moving:
+            later = {speed_at(u) for u in moving if 0 < u - t <= 2 * compare_reference.MAX_OFFSET}
+            self.assertNotIn(speed_at(t), later, t)
 
     def test_matching_logs_pass_and_the_offset_is_found(self):
         write_game(self.game, offset=-2)
@@ -384,7 +391,7 @@ class CompareReferenceTest(unittest.TestCase):
     def test_a_weapon_without_a_measured_speed_is_counted_not_checked(self):
         write_game(self.game, offset=-2)
         write_shots(self.folder / "shots.csv")
-        write_limits(self.folder / "limits.json", {"7": 215.0})
+        write_limits(self.folder / "limits.json", {"7": MAX_SPEED})
         code, output = run(self.reference, self.game, self.folder / "shots.csv")
         self.assertEqual(code, 0, output)
         line = next(l for l in output.splitlines() if l.strip().startswith("unmeasured") and "All" not in l)
@@ -443,8 +450,11 @@ class HitTest(unittest.TestCase):
 
     def test_the_white_line_on_the_shots_that_damaged_an_enemy(self):
         damaged = SHOT_TICKS[3:6]
-        others = [(SHOT_TICKS[8], 30, 2, True), (SHOT_TICKS[9], 0, 3, True), (SHOT_TICKS[10], 50, 3, False)]
-        write_hurts(self.hurts, [t - 2 for t in HIT_TICKS], [(t, 27, 3, True) for t in damaged] + others)
+        teammate = (SHOT_TICKS[8], 30, 2, True)
+        no_health_taken = (SHOT_TICKS[9], 0, 3, True)
+        grenade = (SHOT_TICKS[10], 50, 3, False)
+        write_hurts(self.hurts, [t - 2 for t in HIT_TICKS],
+                    [(t, 27, 3, True) for t in damaged] + [teammate, no_health_taken, grenade])
         write_game(self.game, hit_ticks=HIT_TICKS, connected=damaged)
         code, output = run(self.reference, self.game, hurts=self.hurts)
         self.assertEqual(self.check(output, "connected"), "PASS", output)
@@ -812,6 +822,14 @@ class TallyAndRoundTest(unittest.TestCase):
         bursts = compare_reference.expected_bursts(reference, STEAMID, [920, 1000], [0], stretches, 0, self.LIMITS)
         self.assertEqual([(b[0], b[3]) for b in bursts], [(920, {False}), (1000, {True})])
 
+    def test_a_burst_goes_by_the_tick_befores_gun_as_the_huds(self):
+        weapons = compare_reference.load_weapon_recovery()
+        ak_from_the_shot = {t: "7" for t in range(1000, 1100)}
+        deagle_until_the_shot = standing_reference(range(900, 1100), weapon="1", weapons=ak_from_the_shot)
+        _, window, _ = compare_reference.reference_burst_starts(deagle_until_the_shot, STEAMID, [1000], weapons)[1000]
+        self.assertEqual(window, compare_reference.recovery_window_ticks(weapons[1]))
+        self.assertNotEqual(window, compare_reference.recovery_window_ticks(weapons[7]))
+
     def test_the_recovery_clock_matches_the_huds(self):
         weapons = compare_reference.load_weapon_recovery()
         ak, deagle = weapons[7], weapons[1]
@@ -865,8 +883,8 @@ class TallyAndRoundTest(unittest.TestCase):
 
 
 AK = 7
-AK_BASE = compare_reference.float32(0.00641)
-AK_FIRE = compare_reference.float32(0.0078)
+AK_BASE = compare_reference.load_weapon_recovery()[AK]["inaccuracy_stand"][0]
+AK_FIRE = compare_reference.load_weapon_recovery()[AK]["inaccuracy_fire"][0]
 
 
 def fb_row(tick, steamid=STEAMID, item_def=AK, penalty=None, extra=True, move=0.0, **fields):
@@ -1225,9 +1243,9 @@ class GameRulesTest(unittest.TestCase):
         self.assertEqual(punch_at((-36.0, 0.0, 27.0), float("nan")), [0.0, 0.0, 0.0])
 
     def test_rule_p_takes_the_smaller_of_the_two_punch_states(self):
-        attack = 1000.25
         shot = fb(1000, punch_before_pitch=-2.0, punch_base_tick_before=2 * 998, punch_after_pitch=-5.0,
                   punch_base_tick_after=2 * 1001)
+        attack = shot.attack
         offset, cone, punched = compare_reference.punch_mark(shot)
         self.assertAlmostEqual(offset, 2 * abs(self.pitch_only(-2.0, 2 * (attack - 998))), places=9)
         self.assertTrue(punched)
@@ -1241,7 +1259,7 @@ class GameRulesTest(unittest.TestCase):
         self.assertFalse(compare_reference.punch_mark(small)[2])
         self.assertIsNone(compare_reference.punch_times(small))
 
-    def test_punch_times_clean_and_gone(self):
+    def test_punch_times_match_the_huds(self):
         until = compare_reference.hit_punch_ticks_until
         cone = math.degrees(math.atan(compare_reference.float32(0.0278836228) + compare_reference.float32(0.002)))
         p2000 = (compare_reference.float32(-3.5332916), 0.0, 0.0)
@@ -1257,11 +1275,22 @@ class GameRulesTest(unittest.TestCase):
         self.assertLess(clean, gone)
         self.assertAlmostEqual(gone, until((-2.0, 0.0, 0.0), 0.0), places=9)
 
-    def test_a_shot_without_a_record_keeps_the_speed_rule(self):
+    def test_a_shot_without_a_record_keeps_the_speed_rule_and_may_be_recovering(self):
         rules = self.rules_for([fb(1000)])
         self.assertIsNone(rules.at(STEAMID, 1100))
         self.assertEqual(rules.verdicts(STEAMID, 1100), {"accurate", "recovering"})
         self.assertEqual(rules.verdicts(STEAMID, 1000), {"accurate"})
+
+    def test_fire_bullets_load_every_tick_for_the_burst_clock_and_rule_f(self):
+        path = Path(tempfile.mkdtemp()) / "shots.csv"
+        rows = [fb_row(10), fb_row(500000), fb_row(20, steamid="76561198000000002")]
+        with open(path, "w", newline="", encoding="utf-8") as handle:
+            w = csv.DictWriter(handle, list(rows[0]))
+            w.writeheader()
+            w.writerows(rows)
+        loaded = compare_reference.load_fire_bullets(path, {STEAMID})
+        self.assertEqual({steamid: [s.tick for s in shots] for steamid, shots in loaded.items()},
+                         {STEAMID: [10, 500000]})
 
 
 class GameRuleChecksTest(unittest.TestCase):

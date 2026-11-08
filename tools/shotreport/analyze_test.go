@@ -25,7 +25,7 @@ func trackOf(start int, speeds []float64, air ...int) *track {
 func akShot(tick int) *shot {
 	w := ak()
 	return &shot{tick: tick, player: 0, team: 2, weapon: w, maxSpeed: w.maxSpeedUnscoped,
-		threshold: accuracyThreshold(w.maxSpeedUnscoped), stretchThreshold: accuracyThreshold(w.maxSpeedUnscoped)}
+		threshold: accuracyThreshold(w.maxSpeedUnscoped), timingThreshold: accuracyThreshold(w.maxSpeedUnscoped)}
 }
 
 func TestWeaponTable(t *testing.T) {

@@ -15,7 +15,7 @@ constexpr HudRgba kHudGreen = {163, 227, 91, 255};
 constexpr HudRgba kHudAmber = {242, 179, 61, 255};
 constexpr HudRgba kHudRed = {239, 75, 63, 255};
 
-HudRgba HudInaccurateColor(float fraction);
+HudRgba HudInaccurateColor(float fractionOfMaxSpeed);
 
 constexpr HudRgba kHudNeutralColor = {148, 163, 184, 255};
 constexpr HudRgba kHudBorderlineColor = {236, 214, 72, 255};
@@ -48,7 +48,7 @@ struct HudStateLook {
 };
 const HudStateLook& HudLookOf(HudLiveState state);
 inline const HudStateLook& HudLookOf(HudShotVerdict verdict) { return HudLookOf(HudLiveStateOf(verdict)); }
-HudRgba HudLiveColor(HudLiveState state, float fraction);
+HudRgba HudLiveColor(HudLiveState state, float fractionOfMaxSpeed);
 
 inline int HudShownUnits(float value) { return (int)(value + 0.5f); }
 

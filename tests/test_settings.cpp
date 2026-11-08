@@ -43,6 +43,33 @@ TEST_CASE("settings: each toggle has one row in the menu, and starts at its defa
     CHECK(std::string(HudControlName(HudToggleControl(HudToggle::KeysPanel))) == "menu_keys_panel");
 }
 
+TEST_CASE("settings: kHudToggles is in HudToggle order") {
+    const struct {
+        HudToggle toggle;
+        const char* name;
+    } names[] = {
+        {HudToggle::KeysPanel, "hud_keyboard"},
+        {HudToggle::KeyLanes, "hud_key_lanes"},
+        {HudToggle::KillsOfPlayer, "hud_kills_of_player"},
+        {HudToggle::ReplayButtons, "hud_replay_buttons"},
+        {HudToggle::HitMarks, "hud_hit_marks"},
+        {HudToggle::Punch, "hud_punch"},
+        {HudToggle::ShotDetails, "hud_shot_details"},
+        {HudToggle::WeaponLine, "hud_weapon_line"},
+        {HudToggle::SpeedReadout, "hud_speed_readout"},
+        {HudToggle::LimitDistance, "hud_limit_distance"},
+        {HudToggle::Tagged, "hud_tagged"},
+        {HudToggle::TimeAxis, "hud_time_axis"},
+        {HudToggle::ShotVerdict, "hud_shot_verdict"},
+        {HudToggle::PunchStrip, "hud_punch_strip"},
+        {HudToggle::ShotInfo, "hud_shot_info"},
+    };
+    CHECK((int)(sizeof(names) / sizeof(names[0])) == kHudToggleCount);
+    for (const auto& entry : names) {
+        CHECK(std::string(kHudToggles[(int)entry.toggle].name) == entry.name);
+    }
+}
+
 TEST_CASE("settings: the commands the panel's controls queue") {
     CHECK(HudFlipCommand(HudToggle::Punch) == "hud_punch 0");
     HudSetOn(HudToggle::Punch, false);

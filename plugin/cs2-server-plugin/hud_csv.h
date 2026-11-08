@@ -27,6 +27,6 @@ bool HudCsvIsDrawnLogOn();
 void HudCsvWriteDrawnRow(const HudDrawnRow& row);
 void HudCsvWriteGraphDump(const char* reason, int frameTick, uint64_t steamId, const HudSpeedHistory& history,
                           const HudShotTracker& tracker);
-bool HudCsvIsProbing(int tick);
+bool HudCsvTakeProbeTick(int tick);
 void HudCsvWriteProbeRow(const HudProbeRow& row);
 void HudCsvOnDemoStopped();

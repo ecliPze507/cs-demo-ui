@@ -4,7 +4,9 @@ import unittest
 from fractions import Fraction
 from pathlib import Path
 
+import compare_reference
 import gen_weapon_speeds
+from g2 import analyze
 
 ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugin" / "cs2-server-plugin"
@@ -97,6 +99,14 @@ class RulesInSync(unittest.TestCase):
             self.assertEqual(value, go_constant(go, go_name), cpp_name)
             if python_name:
                 self.assertEqual(value, python_constant(reference, python_name), python_name)
+
+    def test_the_g2_analysis_judges_by_the_huds_speed_rule(self):
+        hud, analysis = hud_sources(), read(ROOT / "tools" / "g2" / "analyze.py")
+        for cpp_name, python_name in [("kHudAccuracyThresholdFraction", "HUD_FRACTION"),
+                                      ("kHudThresholdSlack", "HUD_SLACK")]:
+            self.assertEqual(cpp_constant(hud, cpp_name), python_constant(analysis, python_name), python_name)
+        for speed in (73.0, 73.05, 73.1, 73.15, 73.2):
+            self.assertEqual(analyze.hud_accuracy(speed, 73.1), compare_reference.speed_accuracy(speed, 73.1), speed)
 
     def test_shot_timing_rules(self):
         hud, go, reference = hud_sources(), go_sources(REPORT), compare_reference_source()

@@ -100,14 +100,14 @@ std::vector<HudKillStop> HudKillStops(const HudHistoryFile& file, const std::vec
         HudKillStop stop;
         stop.index = (int)i;
         stop.number = (int)stops.size() + 1;
-        stop.killTick = kill.tick;
+        stop.killFileTick = kill.tick;
         stop.killer = kill.killer;
         stop.victim = kill.victim;
         bool hasShots = kill.killer < (int)shotTicks.size();
-        stop.fightStartTick = HudIsGunKill(kill) && hasShots
-                                  ? HudFightStartTick(shotTicks[(size_t)kill.killer], kill.tick, file.TickInterval())
-                                  : -1;
-        stop.landing = HudKillLandingFor(stop.fightStartTick, kill.tick, file.TickInterval());
+        stop.fightStartFileTick = HudIsGunKill(kill) && hasShots ? HudFightStartTick(shotTicks[(size_t)kill.killer],
+                                                                                     kill.tick, file.TickInterval())
+                                                                 : -1;
+        stop.landing = HudKillLandingFor(stop.fightStartFileTick, kill.tick, file.TickInterval());
         stops.push_back(stop);
     }
     return stops;
@@ -222,17 +222,17 @@ std::vector<HudKillReview> HudReviewKills(const HudHistoryFile& file, const std:
         const HudIndexedBurst* first = nullptr;
         int count = 0;
         int shots = 0;
-        if (stop.fightStartTick >= 0 && stop.killer >= 0 && stop.killer < (int)bursts.size()) {
-            BurstsIn(bursts[(size_t)stop.killer], stop.fightStartTick, stop.killTick, &count, &shots, &first);
-            if (first == nullptr || first->tick > stop.fightStartTick) {
+        if (stop.fightStartFileTick >= 0 && stop.killer >= 0 && stop.killer < (int)bursts.size()) {
+            BurstsIn(bursts[(size_t)stop.killer], stop.fightStartFileTick, stop.killFileTick, &count, &shots, &first);
+            if (first == nullptr || first->tick > stop.fightStartFileTick) {
                 for (const HudIndexedBurst& burst : bursts[(size_t)stop.killer]) {
-                    if (burst.tick > stop.fightStartTick) {
+                    if (burst.tick > stop.fightStartFileTick) {
                         break;
                     }
                     first = &burst;
                 }
-                if (first != nullptr && first->tick <= stop.fightStartTick) {
-                    BurstsIn(bursts[(size_t)stop.killer], first->tick, stop.killTick, &count, &shots, &first);
+                if (first != nullptr && first->tick <= stop.fightStartFileTick) {
+                    BurstsIn(bursts[(size_t)stop.killer], first->tick, stop.killFileTick, &count, &shots, &first);
                 }
             }
         }
@@ -242,12 +242,12 @@ std::vector<HudKillReview> HudReviewKills(const HudHistoryFile& file, const std:
             row.killerBursts = count;
             row.killerShots = shots;
         }
-        int from = (stop.fightStartTick >= 0 ? stop.fightStartTick : stop.killTick) - gap;
+        int from = (stop.fightStartFileTick >= 0 ? stop.fightStartFileTick : stop.killFileTick) - gap;
         if (stop.victim >= 0 && stop.victim < (int)bursts.size()) {
             const HudIndexedBurst* victimFirst = nullptr;
             int victimCount = 0;
             int victimShots = 0;
-            BurstsIn(bursts[(size_t)stop.victim], from, stop.killTick, &victimCount, &victimShots, &victimFirst);
+            BurstsIn(bursts[(size_t)stop.victim], from, stop.killFileTick, &victimCount, &victimShots, &victimFirst);
             if (victimFirst != nullptr) {
                 row.hasVictimShot = true;
                 row.victimFirst = *victimFirst;

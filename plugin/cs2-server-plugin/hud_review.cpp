@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <memory>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -31,6 +32,8 @@ static bool isFollowTargetSeen = false;
 static bool hasLoggedFollowMissing = false;
 static int followSpectates = 0;
 static std::chrono::steady_clock::time_point followStart;
+static constexpr double kFollowWaitSeconds = 30.0;
+static constexpr double kFollowWaitForFileSeconds = 90.0;
 
 static void FollowJumpedPlayer(const HudSnapshot& snapshot) {
     if (snapshot.isValid && follow.Choose(HudPlayerKey(snapshot.steamId, snapshot.controllerIndex))) {
@@ -87,7 +90,7 @@ void HudUpdateFollow(const HudReviewFrame& frame) {
         Log("%s%llu%s (slot %d)", kHudLogFollowPlayer, (unsigned long long)follow.Target(), kHudLogFollowIsIn, slot);
     } else if (!isFollowTargetSeen && !hasLoggedFollowMissing) {
         double waited = std::chrono::duration<double>(now - followStart).count();
-        double timeout = frame.historyFilePath.empty() ? 30.0 : 90.0;
+        double timeout = frame.historyFilePath.empty() ? kFollowWaitSeconds : kFollowWaitForFileSeconds;
         bool isMissing =
             frame.historyFile.IsOpen() ? HudFindFilePlayer(frame.historyFile, follow.Target()) < 0 : waited > timeout;
         if (isMissing) {
@@ -155,7 +158,7 @@ static std::chrono::steady_clock::time_point landingStart;
 
 static std::vector<int> killStopIndexes;
 static std::vector<int> killTicks;
-static int killTicksRow = -2;
+static std::optional<int> killTicksRow;
 static int killTicksOffset = 0;
 static size_t killTicksCount = 0;
 static int landedKill = -1;
@@ -331,7 +334,7 @@ static void LandOnKill(const HudSnapshot& snapshot, int stopIndex, bool isVictim
     HudLanding target;
     target.seekTick = stop.landing.seekTick - offset > 0 ? stop.landing.seekTick - offset : 0;
     target.pauseTick = stop.landing.pauseTick - offset;
-    int killTick = stop.killTick - offset;
+    int killTick = stop.killFileTick - offset;
     landing.Start(target, killTick, tick);
     int player = isVictim ? stop.victim : stop.killer;
     bool isKnown = player >= 0 && player < (int)job.playerSteamIds.size();
@@ -375,7 +378,7 @@ static void UpdateKillSteps(const HudReviewFrame& frame, HudPanelFrame& panel, i
                 const HudKillStop& stop = job->killStops[i];
                 if (row < 0 || stop.killer == row) {
                     killStopIndexes.push_back((int)i);
-                    killTicks.push_back(stop.killTick - offset);
+                    killTicks.push_back(stop.killFileTick - offset);
                 }
             }
             killTicksRow = row;
@@ -536,6 +539,6 @@ void HudReviewOnDemoStop() {
     badShotTicksRow = -1;
     landedKill = -1;
     isVictimView = false;
-    killTicksRow = -2;
+    killTicksRow.reset();
     killTicksCount = 0;
 }

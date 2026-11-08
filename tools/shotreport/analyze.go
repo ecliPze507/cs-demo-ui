@@ -237,7 +237,7 @@ type death struct {
 type shot struct {
 	tick             int
 	round            int
-	roundTime        float64
+	roundTicks       int
 	afterRoundEnd    bool
 	player           int
 	slot             int
@@ -249,7 +249,7 @@ type shot struct {
 	scopeFlip        bool
 	maxSpeed         float64
 	threshold        float64
-	stretchThreshold float64
+	timingThreshold  float64
 	ducking          bool
 	walking          bool
 	accuracyPenalty  float64
@@ -333,7 +333,7 @@ func analyzeShot(t *track, sh *shot, tm timing) {
 
 	if sh.verdict == verdictAccurate {
 		j := i
-		for t.contiguous(j) && t.samples[j-1].accurateWith(sh.stretchThreshold) {
+		for t.contiguous(j) && t.samples[j-1].accurateWith(sh.timingThreshold) {
 			j--
 		}
 		if t.contiguous(j) {
@@ -348,7 +348,7 @@ func analyzeShot(t *track, sh *shot, tm timing) {
 			sh.ticksUntilAccurate = keptMoving
 			return
 		}
-		if t.samples[j].accurateWith(sh.stretchThreshold) {
+		if t.samples[j].accurateWith(sh.timingThreshold) {
 			sh.ticksUntilAccurate = elapsed
 			return
 		}

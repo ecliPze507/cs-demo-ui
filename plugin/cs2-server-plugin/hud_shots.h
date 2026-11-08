@@ -10,7 +10,7 @@ constexpr int kHudMaxShotsPerUpdate = 5;
 constexpr int kHudMinShotTicks = 4;
 // TrueView runs a player up to this far ahead (finding 8).
 constexpr int kHudMaxShotUpdateTicks = 8;
-constexpr int kHudMaxShotGapTicks = 32;
+constexpr int kHudMaxShotGapTicks = kHudMaxTickJump;
 
 constexpr int kHudCountedWeapons = 4;
 
@@ -52,7 +52,7 @@ inline const char* HudVerdictSourceName(bool isFromRecord) { return isFromRecord
 // 0.5 s at 64 ticks.
 constexpr int kHudLateStopTicks = 32;
 constexpr int kHudShotMarkers = 192;
-constexpr int kHudBurstHistory = 12;
+constexpr int kHudStreakBursts = 12;
 constexpr int kHudKeptBursts = 128;
 
 struct HudShotMarker {
@@ -139,7 +139,7 @@ constexpr double kHudShotCycleGrid = 0.0005;
 float HudShotCycle(float lastShotTime, int nextAttackTick, float nextAttackRatio, float tickInterval);
 
 struct HudShotSpan {
-    int tick;
+    int likeliest;
     int first;
     int last;
 };
@@ -252,7 +252,7 @@ class HudShotTracker {
     int accurateSinceTick_ = -1;
     bool isAccurateSinceKnown_ = false;
     bool isAccurateSinceHit_ = false;
-    bool wasGroundUnknown_ = false;
+    bool isPreviousTickUnknown_ = false;
     void AddShots(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead,
                   bool isLimitUnknown, uint16_t itemDef, int weaponMode, const HudShotGame* game);
 };

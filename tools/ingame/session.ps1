@@ -110,26 +110,28 @@ if ($Mode -eq 'finish') {
     exit $cleanCode
 }
 
-if (Get-TestCopyProcess $copy) { throw 'the test copy is still running: run -Mode finish first' }
-$before = Join-Path $RunDir 'csdm_settings.before.json'
-if ($state.HadSettings) {
-    Copy-Item $before $copy.Settings -Force
-    "settings restored: $((Get-FileHash $copy.Settings).Hash -eq (Get-FileHash $before).Hash)"
-} elseif (Test-Path $copy.Settings) {
-    Remove-Item $copy.Settings -Confirm:$false
-    'settings: removed (there were none before)'
+if ($Mode -eq 'restore') {
+    if (Get-TestCopyProcess $copy) { throw 'the test copy is still running: run -Mode finish first' }
+    $before = Join-Path $RunDir 'csdm_settings.before.json'
+    if ($state.HadSettings) {
+        Copy-Item $before $copy.Settings -Force
+        "settings restored: $((Get-FileHash $copy.Settings).Hash -eq (Get-FileHash $before).Hash)"
+    } elseif (Test-Path $copy.Settings) {
+        Remove-Item $copy.Settings -Confirm:$false
+        'settings: removed (there were none before)'
+    }
+    if (Test-SteamCfgBackup $cfgStore) {
+        $restored = Invoke-SteamCfg restore $cfgStore "tools\ingame\session.ps1 -Mode restore -RunDir $RunDir"
+    } else {
+        "Steam cfg: no backup left in $cfgStore, put back already"
+        $restored = $true
+    }
+    if ($state.StartedSteam) {
+        Stop-Steam
+        $state.StartedSteam = $false
+        Save-State $state
+    }
+    $gameinfoSame = Test-Gameinfo $copy
+    if ($restored) { Remove-Item $statePath -Confirm:$false }
+    if (-not $restored -or -not $gameinfoSame) { exit 1 }
 }
-if (Test-SteamCfgBackup $cfgStore) {
-    $restored = Invoke-SteamCfg restore $cfgStore "tools\ingame\session.ps1 -Mode restore -RunDir $RunDir"
-} else {
-    "Steam cfg: no backup left in $cfgStore, put back already"
-    $restored = $true
-}
-if ($state.StartedSteam) {
-    Stop-Steam
-    $state.StartedSteam = $false
-    Save-State $state
-}
-$gameinfoSame = Test-Gameinfo $copy
-if ($restored) { Remove-Item $statePath -Confirm:$false }
-if (-not $restored -or -not $gameinfoSame) { exit 1 }

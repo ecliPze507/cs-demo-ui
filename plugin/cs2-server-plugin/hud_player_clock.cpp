@@ -1,5 +1,7 @@
 #include "hud_player_clock.h"
 
+static constexpr int kMaxShownTicksPerFrame = 4;
+
 int HudPlayerClock::Update(uint64_t player, int pawnIndex, bool isAlive, bool isSkipping, int shownTick,
                            int simulationTick) {
     bool isBreak = player != player_ || pawnIndex != pawnIndex_ || !isAlive || isSkipping || shownTick < 0;
@@ -27,7 +29,8 @@ int HudPlayerClock::Update(uint64_t player, int pawnIndex, bool isAlive, bool is
         aheadShown_ = -1;
         aheadTicks_ = 0;
     } else if (shownTick != aheadShown_) {
-        bool isInRow = aheadShown_ != -1 && shownTick > aheadShown_ && shownTick - aheadShown_ <= 4;
+        bool isInRow =
+            aheadShown_ != -1 && shownTick > aheadShown_ && shownTick - aheadShown_ <= kMaxShownTicksPerFrame;
         aheadTicks_ = isInRow ? aheadTicks_ + 1 : 1;
         aheadShown_ = shownTick;
         if (aheadTicks_ >= kHudRunAheadTicks) {

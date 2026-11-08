@@ -8,6 +8,7 @@
 #include "hud_csv_rows.h"
 #include "hud_fields.h"
 #include "hud_game_shot.h"
+#include "hud_input_bits.h"
 #include "hud_shots.h"
 #include "hud_weapon.h"
 #include "memory.h"
@@ -118,7 +119,7 @@ float HudReadCycle(uint8_t* entitySystem, CEntityHandle weapon, float lastShotTi
 HudStateSample HudReadStateSample(uint8_t* entitySystem, const uint8_t* pawn, CEntityHandle weapon, float tickInterval,
                                   bool isSpeedTrusted, HudGameTick* game = NULL);
 
-constexpr uint64_t kHudMovementButtons = 0x8 | 0x10 | 0x200 | 0x400;
+constexpr uint64_t kHudMovementButtons = kHudInForward | kHudInBack | kHudInMoveLeft | kHudInMoveRight;
 uint64_t HudMovementTicks(int playerSlot, int from, int to);
 void HudReadFireTicks(int playerSlot, int to, HudShotUpdate* update);
 
