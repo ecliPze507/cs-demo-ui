@@ -447,9 +447,6 @@ void StopHistory(HistoryJob* job) {
 // tools/history/repair.go's exit code for a demo CS2 plays as it is (finding 57).
 constexpr DWORD kHistoryNoRepairCode = 3;
 
-// CS Demo Manager's files, which its plugin reads next to the demo CS2 plays.
-constexpr const wchar_t* kDemoSideFiles[] = {L".json", L".timeline.json", L".cameras.json"};
-
 struct PlayableCopy {
     std::wstring path;
     ~PlayableCopy() {
@@ -468,9 +465,7 @@ void MakePlayableCopy(const std::wstring& demo, const std::wstring& dataFolder, 
     if (slash != std::wstring::npos && EqualsIgnoreCase(demo.substr(0, slash), copies)) {
         return;
     }
-    for (const std::wstring& old : ListFolder(copies)) {
-        DeleteFileW((copies + L"\\" + old).c_str());
-    }
+    SweepPlayableCopies(copies, demo);
     std::wstring folder = ExecutableFolder();
     std::wstring tool = folder + L"\\hud-history.exe";
     if (!FileExists(tool)) {
@@ -484,6 +479,10 @@ void MakePlayableCopy(const std::wstring& demo, const std::wstring& dataFolder, 
     std::wstring path = copies + L"\\" + (slash == std::wstring::npos ? demo : demo.substr(slash + 1));
     if (!IsBasicLatin(path)) {
         path = demo.substr(0, demo.size() - 4) + L".playable.dem";
+        if (!NoteCopyBesideDemo(copies, path, &error)) {
+            Say("Can't check whether CS2 plays this demo as it is: " + error);
+            return;
+        }
     }
     std::wstring commandLine = QuoteArgument(tool, true) + L" -demo " + QuoteArgument(demo, true) + L" -repair-to " +
                                QuoteArgument(path, true);
