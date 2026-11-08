@@ -16,6 +16,11 @@ point you jump to, or a switch of player. The result is kept for the five
 newest demos (up to about 60 MB each) in %LOCALAPPDATA%\cs-demo-ui\history,
 so the same demo starts with it ready.
 
+With hud-history.exe there, the launcher turns on CS2's TrueView: the player
+you follow is drawn as they saw themselves, a few ticks ahead of the server,
+and the panel shows that moment too. For the server's view instead:
+hud-launcher match.dem -- +cl_demo_predict 0
+
 The camera starts on you (the Steam account signed in) when you're in the
 demo. To follow someone else: hud-launcher match.dem --player <SteamID64>, or
 "player = <SteamID64>" in hud-launcher.ini ("player = off": nobody).
