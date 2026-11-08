@@ -494,6 +494,10 @@ struct PlayableCopy {
 // demo itself to play.
 void MakePlayableCopy(const std::wstring& demo, const std::wstring& dataFolder, PlayableCopy* copy) {
     std::wstring copies = dataFolder + L"\\playable";
+    size_t slash = demo.find_last_of(L"\\/");
+    if (slash != std::wstring::npos && EqualsIgnoreCase(demo.substr(0, slash), copies)) {
+        return;  // a copy left by a session that didn't end: it plays as it is
+    }
     for (const std::wstring& old : ListFolder(copies)) {
         DeleteFileW((copies + L"\\" + old).c_str());
     }
@@ -507,7 +511,6 @@ void MakePlayableCopy(const std::wstring& demo, const std::wstring& dataFolder, 
         Say("Can't check whether CS2 plays this demo as it is: " + error);
         return;
     }
-    size_t slash = demo.find_last_of(L"\\/");
     std::wstring path = copies + L"\\" + (slash == std::wstring::npos ? demo : demo.substr(slash + 1));
     if (!IsBasicLatin(path)) {
         // CS2 can't play it from there (a user folder with non-ASCII characters), but can from the demo's folder
@@ -992,6 +995,7 @@ int Run(int argc, wchar_t** argv) {
     StopHistory(&history);
     if (end == WatchEnd::Stopped) {
         Say("Stopping. CS2 keeps running.");
+        playable.path.clear();  // CS2 still plays it: the next start deletes it
         CleanupResult result = CleanUpGameFolder(paths, env, 0);
         if (!result.clean) {
             Say("The plugin folder stays until CS2 closes. It's removed the next time hud-launcher starts, or run: "
