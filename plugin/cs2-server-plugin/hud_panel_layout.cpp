@@ -40,6 +40,11 @@ constexpr float kShotBelowPlot = 6.f;
 constexpr float kShotLineHeight = 17.f;
 // Under the shot row's last line: the descenders, and the punch strip at the very bottom.
 constexpr float kShotRowFoot = 8.f;
+// INFO, the shot row's toggle (hud_shot_info): this far under the graph or the lanes, as tall as the KEYS toggle, and
+// the panel's least room under it.
+constexpr float kInfoToggleBelowPlot = 2.f;
+constexpr float kInfoToggleHeight = 14.f;
+constexpr float kInfoToggleFoot = 2.f;
 // Readout text's cap heights, for where it starts: the speed's 60 and the 13 of "U/S" and the distance's 14.
 constexpr float kSmallCapHeight = 10.f;
 // Without the top line, the readout starts this near the panel's top, but nothing at the right above
@@ -52,7 +57,7 @@ constexpr float kButtonTop = 4.f;
 constexpr float kButtonHeight = 20.f;
 constexpr float kButtonsMargin = 6.f;
 constexpr float kReplayWidth = 40.f;
-constexpr float kReplayGap = 4.f;
+constexpr float kReplayGap = 4.f;  // between back and forward, and between the replay rows
 constexpr float kBadShotGroupGap = 10.f;
 constexpr float kBadShotButtonWidth = 22.f;
 constexpr float kBadShotCounterWidth = 36.f;
@@ -206,12 +211,19 @@ HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options) {
     g.hasAxis = options.showsAxis;
     g.axisBaseline = g.plotBottom + kAxisBelowPlot;
     g.shotTop = g.hasAxis ? g.axisBaseline + kShotBelowAxis : g.plotBottom + kShotBelowPlot;
-    // The shot row's lines, the verdict first; with neither, the strip alone, or no row.
-    float lines = (options.showsVerdict ? 1.f : 0.f) + (options.showsShotLine ? 1.f : 0.f);
+    // The shot row's lines, the verdict first; with neither, the strip alone, or no row. Folded (hud_shot_info), none.
+    g.hasShotInfo = options.showsShotInfo;
+    bool showsVerdict = g.hasShotInfo && options.showsVerdict;
+    bool showsShotLine = g.hasShotInfo && options.showsShotLine;
+    float lines = (showsVerdict ? 1.f : 0.f) + (showsShotLine ? 1.f : 0.f);
     g.verdictBaseline = g.shotTop + kShotLineHeight;
-    g.shotLineBaseline = g.shotTop + (options.showsVerdict ? 2.f : 1.f) * kShotLineHeight;
-    bool hasShotRow = lines > 0.f || options.showsPunchStrip;
+    g.shotLineBaseline = g.shotTop + (showsVerdict ? 2.f : 1.f) * kShotLineHeight;
+    bool hasShotRow = lines > 0.f || (g.hasShotInfo && options.showsPunchStrip);
     g.height = g.shotTop + (hasShotRow ? lines * kShotLineHeight + kShotRowFoot : 0.f);
+    // INFO, in the gutter just under the graph or the lanes, left of the time axis: the panel keeps room for it.
+    g.infoToggle = {g.plotLeft - 40.f, g.plotBottom + kInfoToggleBelowPlot, g.plotLeft - 4.f,
+                    g.plotBottom + kInfoToggleBelowPlot + kInfoToggleHeight};
+    g.height = std::max(g.height, g.infoToggle.y1 + kInfoToggleFoot);
 
     g.menuToggle = {g.right - kMenuToggleWidth, kButtonTop, g.right, kButtonTop + kButtonHeight};
     g.headerRight = g.menuToggle.x0 - kMenuToggleGap;
@@ -269,16 +281,22 @@ HudButtonsPanelGeometry HudButtonsPanelLayoutFor(const HudButtonsPanelOptions& o
         g.previousBadShot = {g.badShotCounter.x0 - kBadShotButtonWidth, kButtonTop, g.badShotCounter.x0, bottom};
         x = g.previousBadShot.x0 - kBadShotGroupGap;
     }
+    // The 2 s pair in the row, the 5 and 10 s pairs stacked above it in the same columns: back left, forward right.
     if (options.showsReplayButtons) {
-        g.replayForward = {x - kReplayWidth, kButtonTop, x, bottom};
-        g.replayBack = {g.replayForward.x0 - kReplayGap - kReplayWidth, kButtonTop, g.replayForward.x0 - kReplayGap,
-                        bottom};
+        for (int row = 0; row < kHudReplayRows; row++) {
+            float top = kButtonTop - row * (kButtonHeight + kReplayGap);
+            g.replayForward[row] = {x - kReplayWidth, top, x, top + kButtonHeight};
+            g.replayBack[row] = {x - 2.f * kReplayWidth - kReplayGap, top, x - kReplayWidth - kReplayGap,
+                                 top + kButtonHeight};
+        }
+        g.replayRowsHeight = (kHudReplayRows - 1) * (kButtonHeight + kReplayGap);
     }
 
     if (hasKillLine) {
         g.killLineHeight = kHudKillLineHeight;
-        g.killLine = {0.f, -kHudKillLineHeight, g.width, 0.f};
-        float viewTop = -kHudKillLineHeight + (kHudKillLineHeight - kViewHeight) * 0.5f;
+        float lineTop = -g.replayRowsHeight - kHudKillLineHeight;
+        g.killLine = {0.f, lineTop, g.width, -g.replayRowsHeight};
+        float viewTop = lineTop + (kHudKillLineHeight - kViewHeight) * 0.5f;
         float right = g.width - kButtonsMargin;
         g.victimView = {right - kViewWidth, viewTop, right, viewTop + kViewHeight};
         g.killerView = {g.victimView.x0 - kViewGap - kViewWidth, viewTop, g.victimView.x0 - kViewGap,
@@ -294,11 +312,13 @@ HudControl HudButtonsPanelControlAt(const HudButtonsPanelGeometry& geometry, flo
     if (geometry.victimView.Contains(x, y)) {
         return HudControl::VictimView;
     }
-    if (geometry.replayBack.Contains(x, y)) {
-        return HudControl::ReplayBack;
-    }
-    if (geometry.replayForward.Contains(x, y)) {
-        return HudControl::ReplayForward;
+    for (int row = 0; row < kHudReplayRows; row++) {
+        if (geometry.replayBack[row].Contains(x, y)) {
+            return HudReplayControl(row, true);
+        }
+        if (geometry.replayForward[row].Contains(x, y)) {
+            return HudReplayControl(row, false);
+        }
     }
     if (geometry.previousBadShot.Contains(x, y)) {
         return HudControl::PreviousBadShot;
@@ -344,6 +364,9 @@ HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y) {
     if (geometry.lanesToggle.Contains(x, y)) {
         return HudControl::LanesToggle;
     }
+    if (geometry.infoToggle.Contains(x, y)) {
+        return HudControl::InfoToggle;
+    }
     if (geometry.resizeHandle.Contains(x, y)) {
         return HudControl::GraphResize;
     }
@@ -359,6 +382,25 @@ bool HudToggleOf(HudControl control, HudToggle* toggle) {
     return true;
 }
 
+bool HudReplayOf(HudControl control, int* row, bool* isBack) {
+    int index = (int)control - (int)HudControl::ReplayBack;
+    if (index < 0 || index >= 2 * kHudReplayRows) {
+        return false;
+    }
+    *row = index / 2;
+    *isBack = index % 2 == 0;
+    return true;
+}
+
+float HudReplaySecondsOf(HudControl control) {
+    int row = 0;
+    bool isBack = false;
+    if (!HudReplayOf(control, &row, &isBack)) {
+        return 0.f;
+    }
+    return isBack ? -kHudReplaySeconds[row] : kHudReplaySeconds[row];
+}
+
 const char* HudControlName(HudControl control) {
     HudToggle toggle = HudToggle::KeysPanel;
     if (HudToggleOf(control, &toggle)) {
@@ -369,8 +411,18 @@ const char* HudControlName(HudControl control) {
             return "replay_back";
         case HudControl::ReplayForward:
             return "replay_forward";
+        case HudControl::ReplayBack5:
+            return "replay_back_5";
+        case HudControl::ReplayForward5:
+            return "replay_forward_5";
+        case HudControl::ReplayBack10:
+            return "replay_back_10";
+        case HudControl::ReplayForward10:
+            return "replay_forward_10";
         case HudControl::LanesToggle:
             return "lanes_toggle";
+        case HudControl::InfoToggle:
+            return "info_toggle";
         case HudControl::GraphResize:
             return "graph_resize";
         case HudControl::PreviousBadShot:

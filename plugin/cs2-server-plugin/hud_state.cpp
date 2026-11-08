@@ -965,6 +965,14 @@ static void PublishPanel(int tick) {
     reading.hasButtons = snapshot.hasButtons;
     reading.isOnGround = judgedGround;
     reading.isHit = snapshot.isHit;
+    // A hit's aim punch, for the ms over its mark: from the player's ticks (gameTicks), by the tick of the state the
+    // drop was read from.
+    int hitSlot = snapshot.controllerIndex - 1;
+    if (snapshot.isHit && hitSlot >= 0 && hitSlot < maxPlayerSlots) {
+        int hitStateTick = snapshot.velocityModifierTick >= 0 ? snapshot.velocityModifierTick : tick;
+        reading.hitPunchMs = HudHitPunchMsAt(gameTicks[(size_t)hitSlot], hitStateTick);
+    }
+    snapshot.hitPunchMs = reading.hitPunchMs;
     // And while a hit slows the player, the panel says by how much on the tick shown.
     snapshot.shownModifier = hitDetector.ModifierAt(tick, snapshot.keysTick, tickInterval);
     reading.velocityModifier = snapshot.shownModifier;

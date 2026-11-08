@@ -104,6 +104,10 @@ double HudHitPunchTicksUntil(const float angle[3], double degrees) {
     return hi;
 }
 
+int HudHitPunchMs(const float angle[3]) {
+    return (int)std::lround(HudHitPunchTicksUntil(angle, 0.0) * kHudPunchTickMs);
+}
+
 double HudConeDegrees(float inaccuracy, float spread) {
     return std::atan((double)inaccuracy + (double)spread) * 180.0 / 3.14159265358979323846;
 }
@@ -248,6 +252,38 @@ void HudGameTicks::Clear() {
     for (HudGameTick& state : ticks_) {
         state = HudGameTick();
     }
+}
+
+int HudHitPunchMsAt(const HudGameTicks& ticks, int hitTick) {
+    constexpr int kPlaces = (int)(sizeof(kHudHitPunchBefore) / sizeof(kHudHitPunchBefore[0]));
+    const HudGameTick* kicks[kPlaces] = {};
+    bool isCovered[kPlaces] = {};
+    const HudGameTick* previous = nullptr;
+    for (int tick = hitTick - kHudHitPunchBefore[0] - kHudHitPunchTicks; tick <= hitTick; tick++) {
+        const HudGameTick* state = ticks.At(tick);
+        if (state == nullptr || !state->hasPunch) {
+            continue;
+        }
+        // A change from the tick read before: the punch started after that tick, up to this one.
+        bool isKick =
+            previous != nullptr && state->punchBaseTick != previous->punchBaseTick && state->punchBaseTick != 0;
+        for (int i = 0; i < kPlaces && previous != nullptr; i++) {
+            int kickTick = hitTick - kHudHitPunchBefore[i];
+            if (previous->tick < kickTick && kickTick <= tick) {
+                isCovered[i] = true;
+                kicks[i] = isKick ? state : kicks[i];
+            }
+        }
+        previous = state;
+    }
+    bool isAllCovered = true;
+    for (int i = 0; i < kPlaces; i++) {
+        if (kicks[i] != nullptr) {
+            return HudHitPunchMs(kicks[i]->punchAngle);
+        }
+        isAllCovered = isAllCovered && isCovered[i];
+    }
+    return isAllCovered ? 0 : -1;
 }
 
 int HudPunchBaseUnit(const HudGameTick* shot) {

@@ -67,7 +67,7 @@ struct HudButtonsPanelLayout {
     ImVec2 position;  // the drawn rect's top left: the kill line's, when there's one
     ImVec2 size;      // zero while hidden
     float scale = 1.f;
-    float rowTop = 0.f;  // display pixels from position.y down to the row (the kill line's height)
+    float rowTop = 0.f;  // display pixels from position.y down to the row (the stacked replay buttons and kill line)
     HudButtonsPanelGeometry geometry;
     // Where the row's top right corner would be docked, for a drop near it (HudIsNearDock).
     float dockedRight = 0.f;

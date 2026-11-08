@@ -65,7 +65,7 @@ Use CS2's demo controls at the bottom of the screen for pause, speed, rounds and
 
 Pausing keeps the graph. If you paused in slow motion (0.1x, 0.25x or 0.5x), playback resumes at that speed instead of CS2's usual 1x. For 1x, pick 1x on the speed bar while the demo plays.
 
-**Replay 2 seconds** with the buttons on top of the panel: see [Adjust the panel](#adjust-the-panel).
+**Replay or skip 2, 5 or 10 seconds** with the buttons on top of the panel: see [Adjust the panel](#adjust-the-panel).
 
 ## Read the panel
 
@@ -75,18 +75,18 @@ Pausing keeps the graph. If you paused in slow motion (0.1x, 0.25x or 0.5x), pla
 |---|---|---|
 | 1 | **State and speed** | Can the player shoot accurately now: **ACCURATE** (green), **MOVING** (amber, red near full speed) or **IN AIR** (red). Next to it: speed in units per second. Pink **TAGGED** on the left: a hit has slowed the player and still does; "slowed to 31%" is how much of their normal top speed they can reach, back to 100% within 2 s. |
 | 2 | **Distance to the limit** | "63 under limit" or "48 over limit", and a bar of speed against the weapon's top speed with the limit marked (77 here). Top corner: weapon and limit ("M4A4 · limit 77"). The limit is 34% of the weapon's current top speed. |
-| 3 | **The last shot** | Was the burst's first shot accurate, and how was it timed, in large type in the verdict's colour: ✓ "stopped 31 ms before" (green, good), ✕ "94 ms too early" (amber, fired before slowing down) or ✕ "no stop within 0.5 s". Pink "tagged 47 ms before": the player was slow only because they had just been hit, not from their own counter-strafe. Pink "punched 1.4° · clean in 60 ms" at the end of the line below: a hit's aim punch threw the bullet 1.4° off, more than the gun's spread, and 60 ms later it wouldn't have. The pink strip along the bottom edge is that punch, from the hit (left) to when it's gone (right): solid while it throws a bullet outside the gun's spread, faint after, with a white tick at the shot. Until the timing is known the row names the verdict instead (✕ MOVING), and a shot in the air always does (IN AIR). Below: speed at the shot, shots in the burst, how long ago. A burst is the shots fired before the gun recovered from the one before (CS2's recovery time: 0.37 s for an AK-47 tap, longer after a spray), so its first shot is a fresh one. |
-| 4 | **The last seconds** | Speed over time, newest on the right, with the dashed limit line: 2 seconds, up to 10 if you stretch the panel. Shots: green dot (accurate), yellow "=" (at the limit), amber cross (moving), red chevron (in the air). Below: a lane each for W, A, S, D, walk and duck shows when it was held (can be folded away). Shaded band: the gap between a shot and the moment the player became accurate. White line through a shot: it did damage to an enemy, accurate or not (from the demo's damage, once the launcher's reading of the demo has lined up). Pink line with an impact mark on the drop: a hit (damage slows a player in CS2). |
+| 3 | **The last shot** | Folded away until you click **INFO** under the graph's left end. Was the burst's first shot accurate, and how was it timed, in large type in the verdict's colour: ✓ "stopped 31 ms before" (green, good), ✕ "94 ms too early" (amber, fired before slowing down) or ✕ "no stop within 0.5 s". Pink "tagged 47 ms before": the player was slow only because they had just been hit, not from their own counter-strafe. Pink "punched 1.4° · clean in 60 ms" at the end of the line below: a hit's aim punch threw the bullet 1.4° off, more than the gun's spread, and 60 ms later it wouldn't have. The pink strip along the bottom edge is that punch, from the hit (left) to when it's gone (right): solid while it throws a bullet outside the gun's spread, faint after, with a white tick at the shot. Until the timing is known the row names the verdict instead (✕ MOVING), and a shot in the air always does (IN AIR). Below: speed at the shot, shots in the burst, how long ago. A burst is the shots fired before the gun recovered from the one before (CS2's recovery time: 0.37 s for an AK-47 tap, longer after a spray), so its first shot is a fresh one. |
+| 4 | **The last seconds** | Speed over time, newest on the right, with the dashed limit line: 2 seconds, up to 10 if you stretch the panel. Shots: a dot when the player was accurate, a cross when moving or still recovering, "=" at the limit, a chevron in the air; white, or green when the shot did damage to an enemy (from the demo's damage, once the launcher's reading of the demo has lined up). Below: a lane each for W, A, S, D, walk and duck shows when it was held (can be folded away). Pink impact mark on the drop: a hit (damage slows a player in CS2). The pink "+26 ms" above it: how long that hit's aim punch moved the player's bullets; "+0 ms" for a hit with none (arms, legs, a helmeted head). |
 | 5 | **Keys panel** | Keys and mouse buttons held now: W on top, A S D under it, WALK DUCK JUMP at the bottom, mouse buttons on the right. Held keys light up green. It sits under the main panel until you drag it elsewhere. |
 
-The controls (the buttons on top of the panel, **KEYS**, the short bar on the left edge, **≡**) show only with the mouse cursor: see [Adjust the panel](#adjust-the-panel).
+The controls (the buttons on top of the panel, **KEYS**, **INFO**, the short bar on the left edge, **≡**) show only with the mouse cursor: see [Adjust the panel](#adjust-the-panel).
 
 ### Three moments
 
 | Mid-strafe | Shot fired too early | Clean counter-strafe |
 |---|---|---|
 | ![Panel showing MOVING at 152 u/s, 75 over the limit](images/how-to-use/panel-moving.png) | ![Panel showing the last shot as MOVING, 94 ms too early](images/how-to-use/panel-too-early.png) | ![Panel showing the last shot as ACCURATE, stopped 31 ms before](images/how-to-use/panel-accurate.png) |
-| b1t just fired at 209 u/s and is still moving at 152. The shot is the amber cross at the graph's right; the shot row says **✕ MOVING** until he slows down. | 0.14 s later he's below the limit, so the shot row shows how early the shot was: **✕ 94 ms too early**. The shaded band is that gap. | Eight seconds later, Galil: he fired 31 ms after dropping under the limit. He's moving again; the shot row keeps the verdict. |
+| b1t just fired at 209 u/s and is still moving at 152. The shot is the amber cross at the graph's right; the shot row says **✕ MOVING** until he slows down. | 0.14 s later he's below the limit, so the shot row shows how early the shot was: **✕ 94 ms too early**. | Eight seconds later, Galil: he fired 31 ms after dropping under the limit. He's moving again; the shot row keeps the verdict. |
 
 ### Good to know
 
@@ -106,19 +106,20 @@ The controls (the buttons on top of the panel, **KEYS**, the short bar on the le
 
 ![The keys panel dragged to the bottom of the screen, apart from the main panel](images/how-to-use/keys-moved.jpg)
 
-**Move the buttons:** the strip on top of the panel (replay 2 s, ◁ ▷, the kill line) is a panel of its own too. Drag it by its empty part or its counter anywhere, e.g. nearer CS2's demo controls (mind the player's health and ammo bar at the bottom middle). It keeps its place; drop it back on top of the main panel and it snaps there again and follows it.
+**Move the buttons:** the strip on top of the panel (the replay buttons, ◁ ▷, the kill line) is a panel of its own too. Drag it by its empty part or its counter anywhere, e.g. nearer CS2's demo controls (mind the player's health and ammo bar at the bottom middle). It keeps its place; drop it back on top of the main panel and it snaps there again and follows it.
 
 The panel's own controls show only while the mouse cursor does (e.g. with CS2's demo controls open), so plain watching and recordings don't show them:
 
 ![The panel under the mouse, with its outline, and its controls marked A, B and C](images/how-to-use/panel-controls.png)
 
-- **A: replay 2 seconds.** Left button: back 2 seconds; right: forward 2 seconds. Both keep the demo playing, or start it if paused, at 1x if it was faster (at 2x or 4x shots can't be judged). After a jump, as after any seek or switch of player, the graph still shows the seconds before it. (The launcher reads the demo for this while CS2 starts; the first seconds of watching line it up.)
+- **A: replay or skip 2, 5 or 10 seconds.** Left column: back; right column: forward. 2 s in the row beside ◁ ▷, 5 and 10 s stacked above it. All keep the demo playing, or start it if paused, at 1x if it was faster (at 2x or 4x shots can't be judged). After a jump, as after any seek or switch of player, the graph still shows the seconds before it. (The launcher reads the demo for this while CS2 starts; the first seconds of watching line it up.)
 - **◁ 4/17 ▷: jump between bad shots.** The player on screen's first shots of a burst that went moving, in the air or still recovering (from a landing, a re-draw or a scope change), in the whole demo (warmup left out): 4 of 17 here. ▷ goes to the next, ◁ to the one before. Each jump plays the 1.5 seconds before the shot at 1x and pauses half a second after it, when its timing is known; while paused there, the shot row stays on that shot even if the player fired again. Greyed: the demo's history isn't read or lined up yet, or there's none that way.
-- **Point at a shot on the graph** to see that burst in the shot row and the shaded band, with a ring round its mark; **click it** to replay it the same way.
+- **Point at a shot on the graph** to see that burst in the shot row (with INFO open), with a ring round its mark; **click it** to replay it the same way.
 - **Mouse wheel over the graph: zoom.** Wheel up shows less time across the same width, down to a quarter of a second, so the ticks around a shot spread out; wheel down goes back. The newest tick stays at the right, and the time axis labels in milliseconds when zoomed in. Not saved.
 - **B: fold the key lanes.** Click **KEYS** to hide the lanes under the graph (the panel gets shorter); click again to show them. Saved.
+- **INFO: the shot row.** Click **INFO** under the graph's left end to show the shot row (verdict, details, punch); click again to fold it away. Folded at first. Saved.
 - **C: show more time.** Drag the short bar on the left edge to the left to stretch the graph and key lanes, up to 10 seconds; drag back for less. While you drag, the edge lights up and the panel shows the seconds. The rest of the panel stays put. Saved.
-- **≡ (top right): the menu.** What ◁ ▷ step through (**KILLS** or **BAD SHOTS**, see [Review every kill](#review-every-kill)), **Write kill sheet** (the spreadsheet of every kill, [below](#review-every-kill)), and the parts of the panel to turn off, to show only what a clip is about: the replay buttons, the weapon and limit, the state word and speed, the distance to the limit, TAGGED, the hit marks on the graph, the key lanes, the time axis, the shot row's verdict line, its details line (speed, burst, how long ago), the punch line, the punch strip and the keys panel, in the order they sit on the panel. The panel closes up round a part turned off. Click a row to switch it; a check means on. With the weapon off, what a CS2 update left unreadable ("hits off") still shows at the top. A click anywhere else closes the menu, and so does putting the cursor away. Saved.
+- **≡ (top right): the menu.** What ◁ ▷ step through (**KILLS** or **BAD SHOTS**, see [Review every kill](#review-every-kill)), **Write kill sheet** (the spreadsheet of every kill, [below](#review-every-kill)), and the parts of the panel to turn off, to show only what a clip is about: the replay buttons, the weapon and limit, the state word and speed, the distance to the limit, TAGGED, the hit marks on the graph, the key lanes, the time axis, the shot row (as INFO), its verdict line, its details line (speed, burst, how long ago), the punch line, the punch strip and the keys panel, in the order they sit on the panel. The shot row's lines are greyed while it's folded. The panel closes up round a part turned off. Click a row to switch it; a check means on. With the weapon off, what a CS2 update left unreadable ("hits off") still shows at the top. A click anywhere else closes the menu, and so does putting the cursor away. Saved.
 
 ![The panel stretched to show 6 seconds, while its edge is being dragged](images/how-to-use/panel-stretched.png)
 
@@ -145,8 +146,9 @@ C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\ga
 | `"hud_speed_readout": false` | hides the state word (ACCURATE…) and the speed | `hud_speed_readout 0` |
 | `"hud_limit_distance": false` | hides "62 under limit" | `hud_limit_distance 0` |
 | `"hud_tagged": false` | hides TAGGED and "slowed to 45%" | `hud_tagged 0` |
-| `"hud_hit_marks": false` | hides the hit marks on the graph | `hud_hit_marks 0` |
+| `"hud_hit_marks": false` | hides the hit marks and their "+26 ms" on the graph | `hud_hit_marks 0` |
 | `"hud_time_axis": false` | hides the time axis under the graph | `hud_time_axis 0` |
+| `"hud_shot_info": true` | shows the shot row (INFO) | `hud_shot_info 1` |
 | `"hud_shot_verdict": false` | hides the shot row's verdict line ("94 ms too early") | `hud_shot_verdict 0` |
 | `"hud_shot_details": false` | hides the shot row's details line | `hud_shot_details 0` |
 | `"hud_punch": false` | hides "punched … · clean in … ms" | `hud_punch 0` |

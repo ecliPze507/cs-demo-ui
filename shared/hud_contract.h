@@ -75,6 +75,7 @@ inline constexpr const char* kHudShownSettings[] = {
     "hud_time_axis",
     "hud_shot_verdict",
     "hud_punch_strip",
+    "hud_shot_info",
     "csdm_overlay_scale",
     "csdm_overlay_background_opacity",
 };

@@ -88,8 +88,8 @@ static Panel buttonsPanel;
 static std::atomic<float> displayWidth{0.f};
 static std::atomic<float> displayHeight{0.f};
 
-// The place a drag gives the panel (HudPlaceOf), of the part below rowTop: the buttons panel's kill line above its row
-// isn't part of what's placed.
+// The place a drag gives the panel (HudPlaceOf), of the part below rowTop: what the buttons panel stacks above its row
+// (the 5 and 10 s buttons, the kill line) isn't part of what's placed.
 static bool DragTo(Panel& panel, float x, float y, float rowTop, float* fractionX, float* fractionY) {
     float w = displayWidth;
     float h = displayHeight;
@@ -255,7 +255,7 @@ static void Replay(HudControl control) {
         std::lock_guard<std::mutex> lock(layoutMutex);
         tickInterval = mainLayout.tickInterval;
     }
-    float seconds = control == HudControl::ReplayBack ? -kHudReplaySeconds : kHudReplaySeconds;
+    float seconds = HudReplaySecondsOf(control);
     int tick = playbackTick;
     int target = HudReplayTargetTick(tick, seconds, tickInterval, playbackTotalTicks);
     if (!SeekPlaybackToTick(target)) {
@@ -271,6 +271,10 @@ static void Press(HudControl control) {
     switch (control) {
         case HudControl::ReplayBack:
         case HudControl::ReplayForward:
+        case HudControl::ReplayBack5:
+        case HudControl::ReplayForward5:
+        case HudControl::ReplayBack10:
+        case HudControl::ReplayForward10:
             Replay(control);
             break;
         case HudControl::PreviousBadShot:
@@ -284,6 +288,11 @@ static void Press(HudControl control) {
             Log("HUD: %s pressed, %s the key lanes", HudControlName(control),
                 HudIsOn(HudToggle::KeyLanes) ? "hiding" : "showing");
             QueueEngineCommand(HudFlipCommand(HudToggle::KeyLanes));
+            break;
+        case HudControl::InfoToggle:
+            Log("HUD: %s pressed, %s the shot row", HudControlName(control),
+                HudIsOn(HudToggle::ShotInfo) ? "folding" : "showing");
+            QueueEngineCommand(HudFlipCommand(HudToggle::ShotInfo));
             break;
         case HudControl::KillerView:
         case HudControl::VictimView:

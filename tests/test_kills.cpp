@@ -324,13 +324,16 @@ TEST_CASE(
 
     options.showsReplayButtons = false;
     HudButtonsPanelGeometry without = HudButtonsPanelLayoutFor(options);
-    CHECK(without.replayBack.IsEmpty());
-    CHECK(without.replayForward.IsEmpty());
+    for (int row = 0; row < kHudReplayRows; row++) {
+        CHECK(without.replayBack[row].IsEmpty());
+        CHECK(without.replayForward[row].IsEmpty());
+    }
+    CHECK(without.replayRowsHeight == 0.f);
     CHECK(without.width < with.width);
     // ▷ stays the same distance from the right edge: placed by that edge, it doesn't move.
     CHECK(FromRight(without, without.nextBadShot.x0) == doctest::Approx(FromRight(with, with.nextBadShot.x0)));
-    float y = (with.replayBack.y0 + with.replayBack.y1) * 0.5f;
-    CHECK(HudButtonsPanelControlAt(without, with.replayBack.x0 + 2.f, y) != HudControl::ReplayBack);
+    float y = (with.replayBack[0].y0 + with.replayBack[0].y1) * 0.5f;
+    CHECK(HudButtonsPanelControlAt(without, with.replayBack[0].x0 + 2.f, y) != HudControl::ReplayBack);
 
     options.showsReplayButtons = true;
     options.isKillSteps = true;
@@ -356,14 +359,18 @@ TEST_CASE("kill line: above the buttons, its two views at the right; the buttons
     options.hasKillLine = true;
     HudButtonsPanelGeometry g = HudButtonsPanelLayoutFor(options);
     CHECK(g.killLineHeight == kHudKillLineHeight);
-    CHECK(g.killLine.y0 == -kHudKillLineHeight);
-    CHECK(g.killLine.y1 == 0.f);
+    // Over the replay buttons stacked above the row (5 and 10 s), clear of them.
+    CHECK(g.replayRowsHeight > 0.f);
+    CHECK(g.killLine.y1 == -g.replayRowsHeight);
+    CHECK(g.killLine.y0 == -g.replayRowsHeight - kHudKillLineHeight);
+    CHECK(g.killLine.y1 <= g.replayBack[kHudReplayRows - 1].y0);
+    CHECK(g.killLine.y0 == -g.AboveHeight());
     CHECK(g.killLine.x1 == g.width);
     CHECK(g.width >= 360.f);  // the line needs the room
     CHECK(g.victimView.x1 < g.width);
     CHECK(g.killerView.x1 < g.victimView.x0);
-    CHECK(g.victimView.y0 >= -kHudKillLineHeight);
-    CHECK(g.victimView.y1 <= 0.f);
+    CHECK(g.victimView.y0 >= g.killLine.y0);
+    CHECK(g.victimView.y1 <= g.killLine.y1);
     float y = (g.victimView.y0 + g.victimView.y1) * 0.5f;
     CHECK(HudButtonsPanelControlAt(g, (g.victimView.x0 + g.victimView.x1) * 0.5f, y) == HudControl::VictimView);
     CHECK(HudButtonsPanelControlAt(g, (g.killerView.x0 + g.killerView.x1) * 0.5f, y) == HudControl::KillerView);

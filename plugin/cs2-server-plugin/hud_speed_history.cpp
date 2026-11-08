@@ -1,5 +1,6 @@
 #include "hud_speed_history.h"
 
+#include <algorithm>
 #include <cstring>
 
 #include "hud_ticks.h"
@@ -19,13 +20,13 @@ void HudSpeedHistory::Clear() {
 }
 
 void HudSpeedHistory::Push(int tick, float speed, float fraction, bool hasZone, uint64_t buttons, bool hasButtons,
-                           int isOnGround, HudSpeedAccuracy accuracy, bool isHit) {
+                           int isOnGround, HudSpeedAccuracy accuracy, bool isHit, int hitPunchMs) {
     Store({tick, speed, fraction, hasZone, hasButtons, (int8_t)(isOnGround < 0 ? -1 : isOnGround > 0), buttons,
-           accuracy, true, isHit});
+           accuracy, true, isHit, (int16_t)(isHit && hitPunchMs >= 0 ? std::min(hitPunchMs, 32767) : -1)});
 }
 
 void HudSpeedHistory::PushUndrawn(int tick, uint64_t buttons, bool hasButtons) {
-    Store({tick, 0.f, 0.f, false, hasButtons, -1, buttons, HudSpeedAccuracy::Moving, false, false});
+    Store({tick, 0.f, 0.f, false, hasButtons, -1, buttons, HudSpeedAccuracy::Moving, false, false, -1});
 }
 
 void HudSpeedHistory::Store(const HudHistorySample& sample) {

@@ -18,14 +18,14 @@ static const char* const kTicksHeader =
     "demo_predict,keys_tick,keys_tick_own,network_tick,on_ground,shots,shot_verdict,burst_tick,burst_verdict,timing_"
     "ticks,timing_text,"
     "live_state,distance_text,round,round_accurate,round_total,demo_accurate,demo_total,partial_round,warmup,"
-    "shot_threshold,shot_ticks,is_hit,burst_by_hit,modifier_tick,shown_modifier,shot_cause,shot_cause_ms,"
+    "shot_threshold,shot_ticks,is_hit,burst_by_hit,modifier_tick,shown_modifier,hit_punch_ms,shot_cause,shot_cause_ms,"
     "shot_punch_deg,"
     "shot_punched,shot_source,shot_punch_early_ms,shot_punch_gone_ms,shot_hits_enemy,"
     "player_tick,panel_tick,panel_speed,panel_buttons,panel_on_ground,panel_modifier,panel_burst_tick,"
     "panel_burst_verdict";
 static const char* const kGraphHeader =
     "dump,reason,frame_tick,steamid,kind,tick,speed,fraction,has_zone,has_buttons,on_ground,buttons,accuracy,"
-    "drawn,verdict,threshold,burst_shots,accurate_before,until_accurate,tick_read,hit,by_hit";
+    "drawn,verdict,threshold,burst_shots,accurate_before,until_accurate,tick_read,hit,by_hit,hit_punch_ms";
 
 TEST_CASE("csv: every row's names are its file's header, whatever it knows") {
     HudSnapshot s;
@@ -142,10 +142,10 @@ TEST_CASE("csv: the graph's rows fill their own columns") {
     sample.isDrawn = true;
     sample.isHit = true;
     CHECK(HudCsvGraphSampleLine(dump, sample).Values() ==
-          "2,restore,999,7,sample,990,0.100000001,0.5,1,0,-1,512,2,1,,,,,,,1,");
+          "2,restore,999,7,sample,990,0.100000001,0.5,1,0,-1,512,2,1,,,,,,,1,,");
 
     HudShotMarker marker = {991, 80.f, HudShotVerdict::Moving};
-    CHECK(HudCsvGraphMarkerLine(dump, marker).Values() == "2,restore,999,7,marker,991,80,,,,,,,,moving,,,,,,,");
+    CHECK(HudCsvGraphMarkerLine(dump, marker).Values() == "2,restore,999,7,marker,991,80,,,,,,,,moving,,,,,,,,");
 
     HudShotSummary summary;
     summary.tick = 991;
@@ -156,5 +156,5 @@ TEST_CASE("csv: the graph's rows fill their own columns") {
     summary.ticksUntilAccurate = 4;
     summary.isStopFromHit = true;
     CHECK(HudCsvGraphSummaryLine(dump, summary).Values() ==
-          "2,restore,999,7,summary,991,80,,,,,,,,moving,73.0999985,3,-1,4,1,,1");
+          "2,restore,999,7,summary,991,80,,,,,,,,moving,73.0999985,3,-1,4,1,,1,");
 }

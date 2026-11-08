@@ -730,6 +730,78 @@ TEST_CASE("Shot facts: the ticks kept at the network updates, the gun's own pena
     CHECK(ticks.At(44279 + kHudGameTicks) != nullptr);
 }
 
+TEST_CASE("Hit punch time: how long a hit's aim punch moves the bullets, the ms over its mark on the graph") {
+    // Jeff's AK_spread_test: an AK's armored chest hit kicks -0.537 degrees and is gone 26 ms later.
+    const float ak[3] = {-0.537f, 0.f, 0.f};
+    CHECK(HudHitPunchMs(ak) == 26);
+    // The corpus' cases above: an unarmored body hit gone after 7.369 ticks (115 ms), an unhelmeted head after 376.
+    const float body[3] = {-3.5332916f, 0.f, 0.f};
+    CHECK(HudHitPunchMs(body) == 115);
+    const float head[3] = {-36.f, 0.f, 27.f};
+    CHECK(HudHitPunchMs(head) == 376);
+    const float none[3] = {};
+    CHECK(HudHitPunchMs(none) == 0);
+
+    // From the player's ticks: the base tick changed 2 ticks before the mark, else 1 (kHudHitPunchBefore).
+    CHECK(kHudHitPunchBefore[0] == 2);
+    CHECK(kHudHitPunchBefore[1] == 1);
+    auto state = [](int tick, int32_t base, float pitch) {
+        HudGameTick t;
+        t.tick = tick;
+        t.hasPunch = true;
+        t.punchAngle[0] = pitch;
+        t.punchBaseTick = base;
+        return t;
+    };
+    auto steady = [&](HudGameTicks* ticks, int from, int to, int32_t base) {
+        for (int tick = from; tick <= to; tick++) {
+            ticks->Note(state(tick, base, 0.f));
+        }
+    };
+    HudGameTicks ticks;
+    steady(&ticks, 990, 1000, 1800);
+    // No change: a hit without a punch (an arm, a leg, a helmeted head).
+    CHECK(HudHitPunchMsAt(ticks, 1000) == 0);
+    // The kick 2 ticks before the mark, as on 743 of 751 hits.
+    ticks.Note(state(998, 1990, ak[0]));
+    steady(&ticks, 999, 1000, 1990);
+    CHECK(HudHitPunchMsAt(ticks, 1000) == 26);
+    // A second hit's kick a tick later: still the mark's own, 2 before.
+    ticks.Note(state(999, 1994, body[0]));
+    CHECK(HudHitPunchMsAt(ticks, 1000) == 26);
+    // 1 before, when there's none 2 before.
+    steady(&ticks, 990, 998, 1800);
+    CHECK(HudHitPunchMsAt(ticks, 1000) == 115);
+    // On the mark's own tick, or 3 before: not this hit's (an arm hit right after a body hit).
+    steady(&ticks, 990, 1000, 1800);
+    ticks.Note(state(1000, 1999, body[0]));
+    CHECK(HudHitPunchMsAt(ticks, 1000) == 0);
+    steady(&ticks, 990, 1000, 1800);
+    steady(&ticks, 997, 1000, 1997);
+    CHECK(HudHitPunchMsAt(ticks, 1000) == 0);
+    // A base back to 0 isn't a kick.
+    steady(&ticks, 990, 997, 1800);
+    steady(&ticks, 998, 1000, 0);
+    CHECK(HudHitPunchMsAt(ticks, 1000) == 0);
+
+    // Ticks not read: a change seen on the next tick read covers the ones between, up to kHudHitPunchTicks back.
+    HudGameTicks gaps;
+    gaps.Note(state(994, 3000, 0.f));
+    gaps.Note(state(1000, 3010, ak[0]));
+    CHECK(HudHitPunchMsAt(gaps, 1000) == 26);
+    gaps.Note(state(1000, 3000, 0.f));
+    CHECK(HudHitPunchMsAt(gaps, 1000) == 0);
+    // What can't be told: the tick read before is too far back, the ticks read stop before the mark, none at all.
+    HudGameTicks far;
+    far.Note(state(993, 3000, 0.f));
+    far.Note(state(1000, 3010, ak[0]));
+    CHECK(HudHitPunchMsAt(far, 1000) == -1);
+    HudGameTicks early;
+    steady(&early, 990, 998, 3000);
+    CHECK(HudHitPunchMsAt(early, 1000) == -1);
+    CHECK(HudHitPunchMsAt(HudGameTicks(), 1000) == -1);
+}
+
 TEST_CASE("Rule F: a landing since, with the penalty still over the line, makes a burst's first shot RECOVERING") {
     // A Glock landed on tick 101 and fired 9 ticks later, its penalty 0.05 over the base: far over a tenth of what a
     // shot adds (0.0056).

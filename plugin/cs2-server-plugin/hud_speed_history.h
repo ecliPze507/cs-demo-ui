@@ -27,12 +27,16 @@ struct HudHistorySample {
     bool isDrawn;
     // The player was hit on this tick: the velocity modifier dropped, and with it the speed (hud_hits.h).
     bool isHit;
+    // A hit's aim punch: ms from the hit until it reads 0 (HudHitPunchMs), 0 for a hit without one (an arm, a leg, a
+    // helmeted head), -1 unknown or no hit. The graph writes it over the hit's mark.
+    int16_t hitPunchMs = -1;
 };
 
 class HudSpeedHistory {
    public:
     void Push(int tick, float speed, float fraction, bool hasZone, uint64_t buttons = 0, bool hasButtons = false,
-              int isOnGround = 1, HudSpeedAccuracy accuracy = HudSpeedAccuracy::Moving, bool isHit = false);
+              int isOnGround = 1, HudSpeedAccuracy accuracy = HudSpeedAccuracy::Moving, bool isHit = false,
+              int hitPunchMs = -1);
     // A tick the game drew no frame on, before the next drawn one: its keys, no speed.
     void PushUndrawn(int tick, uint64_t buttons, bool hasButtons);
     // A sample as At returns it, from a replay (hud_history_store.h).

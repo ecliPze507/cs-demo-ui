@@ -33,12 +33,14 @@ from collections import Counter, defaultdict
 
 HISTORY_TICKS = 640  # kHudHistoryTicks (tools/test_rules_in_sync.py checks it)
 DUMP_COLUMNS = ["dump", "reason", "frame_tick", "steamid", "kind", "tick"]
-SAMPLE_FIELDS = ["speed", "fraction", "has_zone", "has_buttons", "on_ground", "buttons", "accuracy", "drawn", "hit"]
+SAMPLE_FIELDS = ["speed", "fraction", "has_zone", "has_buttons", "on_ground", "buttons", "accuracy", "drawn", "hit",
+                 "hit_punch_ms"]
 FLOAT_FIELDS = {"speed", "fraction", "threshold"}
 SUMMARY_FIELDS = ["tick", "speed", "verdict", "threshold", "burst_shots", "accurate_before", "until_accurate",
                   "tick_read", "by_hit"]
-# In dumps since 5 Nov 2026 (hud_hits.h): left out of the comparison, and said so, when a file lacks them.
-NEWER_FIELDS = {"hit", "by_hit"}
+# In dumps since 5 Nov 2026 (hud_hits.h; hit_punch_ms since 8 Nov): left out of the comparison, and said so, when a
+# file lacks them.
+NEWER_FIELDS = {"hit", "by_hit", "hit_punch_ms"}
 REFERENCE_STEP = 0.0015  # u/s: the reference writes speeds with 3 decimals, so a speed this close is its value
 MAX_OFFSET = 8  # ticks searched either way for the reference's offset
 
@@ -275,7 +277,7 @@ def main(argv=None):
     explained = Counter()
     print(f"{title}: {len(results)} frames")
     if left_out:
-        print(f"not compared: {', '.join(sorted(left_out))} (a dump from before 5 Nov 2026 has no such column)")
+        print(f"not compared: {', '.join(sorted(left_out))} (an older dump has no such column)")
     print(f"{'frame':>7} {'how':8} {'ticks':>5} {'same':>5} {'differ':>6} {'missing':>7} {'extra':>5}  markers  last burst")
     for r in results:
         differ = len(r["differences"])

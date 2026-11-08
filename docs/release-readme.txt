@@ -26,8 +26,10 @@ demo. To follow someone else: hud-launcher match.dem --player <SteamID64>, or
 "player = <SteamID64>" in hud-launcher.ini ("player = off": nobody).
 
 With the mouse cursor out, the two arrows on top of the panel ("4/17" between
-them) jump between the moving or airborne first shots of the player on screen.
-That strip of buttons can be dragged anywhere. The panel's menu (three lines,
+them) jump between the moving or airborne first shots of the player on screen,
+and the buttons beside them go back or forward 2, 5 or 10 seconds. That strip
+of buttons can be dragged anywhere. INFO, under the graph's left end, shows
+the last shot's timing and details. The panel's menu (three lines,
 top right) switches the arrows to every kill in the demo, writes a spreadsheet
 of the kills next to the demo ("Write kill sheet"), and turns most parts of
 the panel off, so a clip shows only what it's about. For many demos without

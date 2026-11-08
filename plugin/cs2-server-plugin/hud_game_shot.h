@@ -92,6 +92,9 @@ double HudHitPunchOffset(const float angle[3], double ticksSinceBase);
 double HudHitPunchTicksUntil(const float angle[3], double degrees);
 // Ticks of the punch model in milliseconds: it steps twice a 64-tick tick whatever the demo's tick rate.
 constexpr double kHudPunchTickMs = kHudPunchStepSeconds * kHudPunchStepsPerTick * 1000.0;
+// How long a hit punch moves the bullets: whole ms from its base time until it reads 0 (HudHitPunchTicksUntil, 0
+// degrees). The graph writes it over the hit ("+26 ms", Jeff's change requests, 8 Nov 2026). 0 for no punch.
+int HudHitPunchMs(const float angle[3]);
 // The spread cone's half angle in degrees: inaccuracy and spread are tangents.
 double HudConeDegrees(float inaccuracy, float spread);
 
@@ -239,6 +242,20 @@ class HudGameTicks {
    private:
     HudGameTick ticks_[kHudGameTicks];
 };
+
+// Where a hit's punch starts, in ticks before its mark (the velocity modifier's drop, hud_hits.h), the usual first: 2
+// ticks before on 743 of 751 hits, 1 before on 4, and no arm, leg or helmeted head hit has one (docs/history.md,
+// version 9). The history file's kicks and the live ticks are looked up the same way.
+inline constexpr int kHudHitPunchBefore[] = {2, 1};
+// How many ticks before the first of those the tick read before it may be: a change seen over a longer gap could be
+// another hit's.
+constexpr int kHudHitPunchTicks = 4;
+
+// The aim punch of a hit marked at hitTick, from the player's ticks: the hit punch's base tick changed (to a value
+// other than 0) between two ticks read around one of kHudHitPunchBefore's ticks, in their order (the base's value is on
+// the pawn's own clock, so only its change tells). Its ms (HudHitPunchMs); 0 when the ticks read cover both and show no
+// change (an arm, a leg or a helmeted head: no punch); -1 when they don't.
+int HudHitPunchMsAt(const HudGameTicks& ticks, int hitTick);
 
 // The facts of a shot on shotTick (simulation numbering) by this gun from the ticks kept: k, ground, stance, the
 // penalties and the punch. The record's part is the caller's.

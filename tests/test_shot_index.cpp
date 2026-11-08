@@ -342,7 +342,7 @@ TEST_CASE("shot markers: a click takes the nearest within reach, the newest on a
 
 TEST_CASE("buttons panel: the bad-shot buttons sit after the replay buttons, apart from them and the edge") {
     HudButtonsPanelGeometry g = HudButtonsPanelLayoutFor(HudButtonsPanelOptions());
-    CHECK(g.previousBadShot.x0 >= g.replayForward.x1 + 4.f);
+    CHECK(g.previousBadShot.x0 >= g.replayForward[0].x1 + 4.f);
     CHECK(g.badShotCounter.x0 >= g.previousBadShot.x1);
     CHECK(g.nextBadShot.x0 >= g.badShotCounter.x1);
     CHECK(g.nextBadShot.x1 < g.width);

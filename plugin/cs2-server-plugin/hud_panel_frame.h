@@ -79,6 +79,7 @@ struct HudPanelReading {
     bool hasButtons = false;
     int isOnGround = -1;  // as judged: -1 also when the limit is unknown
     bool isHit = false;
+    int hitPunchMs = -1;           // the hit's aim punch (HudHistorySample::hitPunchMs)
     float velocityModifier = 1.f;  // m_flVelocityModifier: a hit's slowdown, 1 none or unknown (hud_hits.h)
 };
 

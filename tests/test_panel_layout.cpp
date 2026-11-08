@@ -149,6 +149,33 @@ TEST_CASE("Parts off: the time axis and the shot row's lines close up") {
     CHECK(HudPanelLayoutFor(options).height == doctest::Approx(all.verdictBaseline + 8.f));
 }
 
+TEST_CASE("INFO folds the shot row away, its toggle under the graph's left; the panel keeps room for it") {
+    // Jeff's change list, 8 Nov 2026: the shot row "can take the whole screen for no reason", one click hides it.
+    HudPanelGeometry open = HudPanelLayoutFor(HudPanelOptions());
+    HudPanelOptions options;
+    options.showsShotInfo = false;
+    HudPanelGeometry folded = HudPanelLayoutFor(options);
+    CHECK(open.hasShotInfo);
+    CHECK_FALSE(folded.hasShotInfo);
+    CHECK(folded.height == doctest::Approx(open.shotTop));
+    CHECK(open.height - folded.height == doctest::Approx(2.f * 17.f + 8.f));
+    // The graph and the lanes stay where they were.
+    CHECK(folded.graphTop == open.graphTop);
+    CHECK(folded.plotBottom == open.plotBottom);
+    options.showsAxis = false;
+    options.showsLanes = false;
+    HudPanelGeometry bare = HudPanelLayoutFor(options);
+    for (const HudPanelGeometry* g : {&open, &folded, &bare}) {
+        CHECK(g->infoToggle.x1 <= g->plotLeft);
+        CHECK(g->infoToggle.y0 > g->plotBottom);
+        CHECK(g->infoToggle.y1 <= g->height);
+        CHECK(HudControlAt(*g, Middle(g->infoToggle, true), Middle(g->infoToggle, false)) == HudControl::InfoToggle);
+        // Clear of the KEYS toggle and the grip above it.
+        CHECK(g->infoToggle.y0 > g->lanesToggle.y1);
+        CHECK(g->infoToggle.y0 > g->resizeHandle.y1);
+    }
+}
+
 TEST_CASE("Item 1: a longer window widens the panel to the left at the same room per second") {
     HudPanelGeometry two = Layout(2.f);
     HudPanelGeometry six = Layout(6.f);
@@ -404,17 +431,43 @@ TEST_CASE("Item 4: hidden lanes fold the panel up to the graph, the KEYS toggle 
 
 TEST_CASE("Item 5: replay buttons in the buttons panel, back then forward; the main panel keeps its own controls") {
     HudButtonsPanelGeometry b = HudButtonsPanelLayoutFor(HudButtonsPanelOptions());
-    CHECK(b.replayBack.x1 < b.replayForward.x0);
-    CHECK(b.replayBack.y0 == b.replayForward.y0);
-    CHECK(b.replayBack.x0 >= 0.f);
-    CHECK(b.replayForward.y1 <= b.rowHeight);
-    CHECK(HudButtonsPanelControlAt(b, Middle(b.replayBack, true), Middle(b.replayBack, false)) ==
-          HudControl::ReplayBack);
-    CHECK(HudButtonsPanelControlAt(b, Middle(b.replayForward, true), Middle(b.replayForward, false)) ==
-          HudControl::ReplayForward);
-    // Between them: no control, so a press there moves the panel.
-    CHECK(HudButtonsPanelControlAt(b, (b.replayBack.x1 + b.replayForward.x0) * 0.5f, Middle(b.replayBack, false)) ==
-          HudControl::None);
+    // Jeff's change list, 8 Nov 2026: -2 +2 in the row, -5 +5 and -10 +10 stacked above it in the same columns.
+    CHECK(kHudReplaySeconds[0] == 2.f);
+    CHECK(kHudReplaySeconds[1] == 5.f);
+    CHECK(kHudReplaySeconds[2] == 10.f);
+    CHECK(b.replayForward[0].y1 <= b.rowHeight);
+    for (int row = 0; row < kHudReplayRows; row++) {
+        CAPTURE(row);
+        const HudRect& back = b.replayBack[row];
+        const HudRect& forward = b.replayForward[row];
+        CHECK(back.x1 < forward.x0);
+        CHECK(back.y0 == forward.y0);
+        CHECK(back.x0 >= 0.f);
+        CHECK(back.x0 == b.replayBack[0].x0);
+        CHECK(forward.x1 == b.replayForward[0].x1);
+        CHECK(HudButtonsPanelControlAt(b, Middle(back, true), Middle(back, false)) == HudReplayControl(row, true));
+        CHECK(HudButtonsPanelControlAt(b, Middle(forward, true), Middle(forward, false)) ==
+              HudReplayControl(row, false));
+        // Between them: no control, so a press there moves the panel.
+        CHECK(HudButtonsPanelControlAt(b, (back.x1 + forward.x0) * 0.5f, Middle(back, false)) == HudControl::None);
+        for (bool isBack : {true, false}) {
+            int foundRow = -1;
+            bool foundBack = !isBack;
+            CHECK(HudReplayOf(HudReplayControl(row, isBack), &foundRow, &foundBack));
+            CHECK(foundRow == row);
+            CHECK(foundBack == isBack);
+            CHECK(HudReplaySecondsOf(HudReplayControl(row, isBack)) == (isBack ? -1.f : 1.f) * kHudReplaySeconds[row]);
+        }
+        if (row > 0) {
+            // Stacked upward, apart, and inside what the panel draws above its row.
+            CHECK(back.y1 < b.replayBack[row - 1].y0);
+            CHECK(back.y0 >= -b.AboveHeight());
+        }
+    }
+    int row = -1;
+    bool isBack = false;
+    CHECK_FALSE(HudReplayOf(HudControl::LanesToggle, &row, &isBack));
+    CHECK(HudReplaySecondsOf(HudControl::LanesToggle) == 0.f);
     for (float seconds : {2.f, 9.f}) {
         HudPanelGeometry g = Layout(seconds);
         CAPTURE(seconds);
@@ -425,9 +478,9 @@ TEST_CASE("Item 5: replay buttons in the buttons panel, back then forward; the m
     }
     // No two of the main panel's controls overlap.
     HudPanelGeometry g = Layout(2.f);
-    const HudRect* rects[] = {&g.menuToggle, &g.lanesToggle, &g.resizeHandle};
-    for (int i = 0; i < 3; i++) {
-        for (int j = i + 1; j < 3; j++) {
+    const HudRect* rects[] = {&g.menuToggle, &g.lanesToggle, &g.resizeHandle, &g.infoToggle};
+    for (int i = 0; i < 4; i++) {
+        for (int j = i + 1; j < 4; j++) {
             bool isApart = rects[i]->x1 < rects[j]->x0 || rects[j]->x1 < rects[i]->x0 || rects[i]->y1 < rects[j]->y0 ||
                            rects[j]->y1 < rects[i]->y0;
             CHECK(isApart);
@@ -435,20 +488,30 @@ TEST_CASE("Item 5: replay buttons in the buttons panel, back then forward; the m
     }
 }
 
-TEST_CASE("Item 5: replay goes 2 s back, skip 2 s forward, kept within the demo") {
+TEST_CASE("Item 5: replay goes 2, 5 or 10 s back, skip as far forward, kept within the demo") {
     constexpr float k64 = 1.f / 64.f;
-    CHECK(HudReplayTargetTick(1000, -kHudReplaySeconds, k64, 50000) == 872);
-    CHECK(HudReplayTargetTick(1000, kHudReplaySeconds, k64, 50000) == 1128);
-    CHECK(HudReplayTargetTick(1000, -kHudReplaySeconds, 1.f / 128.f, 50000) == 744);
-    CHECK(HudReplayTargetTick(100, -kHudReplaySeconds, k64, 50000) == 0);
-    CHECK(HudReplayTargetTick(49950, kHudReplaySeconds, k64, 50000) == 50000);
+    float two = HudReplaySecondsOf(HudControl::ReplayForward);
+    CHECK(HudReplayTargetTick(1000, -two, k64, 50000) == 872);
+    CHECK(HudReplayTargetTick(1000, two, k64, 50000) == 1128);
+    CHECK(HudReplayTargetTick(1000, -two, 1.f / 128.f, 50000) == 744);
+    CHECK(HudReplayTargetTick(100, -two, k64, 50000) == 0);
+    CHECK(HudReplayTargetTick(49950, two, k64, 50000) == 50000);
     // The demo's length unknown: no upper limit.
-    CHECK(HudReplayTargetTick(49950, kHudReplaySeconds, k64, 0) == 50078);
+    CHECK(HudReplayTargetTick(49950, two, k64, 0) == 50078);
+    CHECK(HudReplayTargetTick(1000, HudReplaySecondsOf(HudControl::ReplayBack5), k64, 50000) == 680);
+    CHECK(HudReplayTargetTick(1000, HudReplaySecondsOf(HudControl::ReplayForward5), k64, 50000) == 1320);
+    CHECK(HudReplayTargetTick(1000, HudReplaySecondsOf(HudControl::ReplayBack10), k64, 50000) == 360);
+    CHECK(HudReplayTargetTick(1000, HudReplaySecondsOf(HudControl::ReplayForward10), k64, 50000) == 1640);
 }
 
 TEST_CASE("Control names for the logs") {
     CHECK(std::string(HudControlName(HudControl::ReplayBack)) == "replay_back");
     CHECK(std::string(HudControlName(HudControl::ReplayForward)) == "replay_forward");
+    CHECK(std::string(HudControlName(HudControl::ReplayBack5)) == "replay_back_5");
+    CHECK(std::string(HudControlName(HudControl::ReplayForward5)) == "replay_forward_5");
+    CHECK(std::string(HudControlName(HudControl::ReplayBack10)) == "replay_back_10");
+    CHECK(std::string(HudControlName(HudControl::ReplayForward10)) == "replay_forward_10");
+    CHECK(std::string(HudControlName(HudControl::InfoToggle)) == "info_toggle");
     CHECK(std::string(HudControlName(HudControl::LanesToggle)) == "lanes_toggle");
     CHECK(std::string(HudControlName(HudControl::GraphResize)) == "graph_resize");
     CHECK(std::string(HudControlName(HudControl::None)) == "none");

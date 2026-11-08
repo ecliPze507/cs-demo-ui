@@ -55,6 +55,7 @@ struct HudSnapshot {
     int velocityModifierTick = -1;  // the tick of that reading's state (its simulation time), -1 unknown
     bool isHit = false;             // it dropped on this tick: the player was hit (HudHitDetector)
     float shownModifier = 1.f;      // the modifier on the tick shown (HudHitDetector::ModifierAt), 1 none or unknown
+    int hitPunchMs = -1;            // a hit's aim punch time over its mark (HudHitPunchMsAt), -1 none or unknown
 
     uint64_t buttons = 0;
     bool hasButtons = false;     // buttons is real input, not a default 0 (see hud_keys.h)

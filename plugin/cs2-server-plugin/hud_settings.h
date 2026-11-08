@@ -14,7 +14,7 @@ enum class HudToggle : uint8_t {
     KillsOfPlayer,  // with the kill steps: only the player on screen's kills, not everyone's
     // The parts of the panel the menu can turn off (kill review, 6 Nov 2026: "some config toggle now that allows us to
     // activate/deactivate stuff so we don't get too crowded").
-    ReplayButtons,  // back or forward 2 s
+    ReplayButtons,  // back or forward 2, 5 or 10 s
     HitMarks,       // the hits on the graph
     Punch,          // a punched shot's "punched 1.4 deg, clean in 60 ms"
     ShotDetails,    // the shot row's "18 u/s · 1st of 2 · 0.1 s ago"
@@ -27,8 +27,11 @@ enum class HudToggle : uint8_t {
     TimeAxis,       // "-2 s ... now" under the graph
     ShotVerdict,    // the shot row's top line: "78 ms too early"
     PunchStrip,     // a punched shot's strip along the shot row's bottom
+    // Jeff's change requests (8 Nov 2026, "they can take the whole screen for no reason"): the whole shot row, folded
+    // away by default. The INFO toggle left of it flips it in one click; its parts keep their own switches.
+    ShotInfo,
 };
-constexpr int kHudToggleCount = (int)HudToggle::PunchStrip + 1;
+constexpr int kHudToggleCount = (int)HudToggle::ShotInfo + 1;
 
 struct HudToggleSetting {
     const char* name;  // the convar
@@ -47,9 +50,10 @@ inline constexpr HudToggleSetting kHudToggles[] = {
     {"hud_kills_of_player", false,
      "With hud_steps 1: 1 steps through the kills of the player on screen only, 0 through everyone's.",
      "Only this player's kills", "menu_kills_of_player", "--kills-of-player"},
-    {"hud_replay_buttons", true, "Draws the HUD panel's replay buttons (back or forward 2 s), 0 to hide them.",
-     "Replay 2 s buttons", "menu_replay_buttons", "--replay-buttons"},
-    {"hud_hit_marks", true, "Marks hits on the HUD panel's graph (the pink drop, impact and line), 0 to hide them.",
+    {"hud_replay_buttons", true, "Draws the HUD panel's replay buttons (back or forward 2, 5 or 10 s), 0 to hide them.",
+     "Replay buttons", "menu_replay_buttons", "--replay-buttons"},
+    {"hud_hit_marks", true,
+     "Marks hits on the HUD panel's graph (the pink drop, impact and aim punch time), 0 to hide them.",
      "Hit marks on the graph", "menu_hit_marks", "--hit-marks"},
     {"hud_punch", true, "Shows a punched shot's \"punched 1.4 deg, clean in 60 ms\" in the HUD panel, 0 to hide it.",
      "Punch line", "menu_punch", "--punch-line"},
@@ -73,6 +77,10 @@ inline constexpr HudToggleSetting kHudToggles[] = {
      "menu_shot_verdict", "--shot-verdict"},
     {"hud_punch_strip", true, "Shows a punched shot's strip along the bottom of the HUD panel, 0 to hide it.",
      "Punch strip", "menu_punch_strip", "--punch-strip"},
+    {"hud_shot_info", false,
+     "Shows the shot row under the HUD panel's graph (verdict, details, punch), 0 to fold it away. INFO left of it "
+     "flips it too.",
+     "Shot info", "menu_shot_info", "--shot-info"},
 };
 static_assert(sizeof(kHudToggles) / sizeof(kHudToggles[0]) == kHudToggleCount, "one entry per HudToggle");
 

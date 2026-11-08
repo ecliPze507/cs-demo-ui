@@ -75,10 +75,15 @@ class HudRetention {
 
 // The record a live frame would have made from the file's state of a tick: speed, limit, colours, verdicts by the
 // HUD's own rules. previousLimit and previousGun: the tick before's, for the shots (nullptr: none, the tick's own).
-// game: the shots' answer from the file's shot table (HudJudgeFileShot), nullptr without one.
+// game: the shots' answer from the file's shot table (HudJudgeFileShot), nullptr without one. hitPunchMs: the tick's
+// hit's aim punch time (HudFileHitPunchMs).
 HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player,
                                 const HudShotLimit* previousLimit, const HudRecoveryInput* previousGun = nullptr,
-                                const HudShotGame* game = nullptr);
+                                const HudShotGame* game = nullptr, int hitPunchMs = -1);
+
+// The aim punch time over a hit the file marks on fileTick, for its player's row: the kick table's (version 9) as the
+// live ticks are looked up (kHudHitPunchBefore), 0 when it has none there. -1 without a hit or without the table.
+int HudFileHitPunchMs(const HudHistoryFile& file, int row, int fileTick, bool isHit);
 
 // Rule V and P for a shot of the file's shot table (version 5): its record, and the shooter's ground, stance and mode
 // from the records of its tick and the tick before (before: nullptr when the file has none). A shot on the tick its

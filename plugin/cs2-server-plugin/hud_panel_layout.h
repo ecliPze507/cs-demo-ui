@@ -13,10 +13,12 @@
 // keyboard is a W / A S D / WALK DUCK JUMP cluster with the mouse buttons beside it, the key lanes can be collapsed,
 // and two buttons replay or skip 2 seconds. Tester changelog v2 (5 Nov 2026): the keyboard is a panel of its own, moved
 // apart from the main one (HudKeysPanelLayoutFor, HudDockedKeysPanel). Kill review (6 Nov 2026): so are the buttons
-// (HudButtonsPanelLayoutFor).
+// (HudButtonsPanelLayoutFor). Jeff's change requests (8 Nov 2026): replay and skip 5 and 10 s too, in rows above the
+// 2 s ones.
 
-// How far the replay buttons jump.
-constexpr float kHudReplaySeconds = 2.f;
+// How far the replay buttons jump: the bottom row's, then the rows above it.
+inline constexpr float kHudReplaySeconds[] = {2.f, 5.f, 10.f};
+constexpr int kHudReplayRows = (int)(sizeof(kHudReplaySeconds) / sizeof(kHudReplaySeconds[0]));
 
 struct HudRect {
     float x0 = 0.f, y0 = 0.f, x1 = 0.f, y1 = 0.f;
@@ -28,9 +30,14 @@ struct HudRect {
 // What the mouse can press on the panels. Anywhere else moves the panel it's on.
 enum class HudControl : uint8_t {
     None,
-    ReplayBack,       // back 2 s, then play
-    ReplayForward,    // forward 2 s, then play
+    ReplayBack,     // back 2 s, then play
+    ReplayForward,  // forward 2 s, then play
+    ReplayBack5,    // the same for 5 s
+    ReplayForward5,
+    ReplayBack10,  // and 10 s
+    ReplayForward10,
     LanesToggle,      // show or hide the key lanes under the graph
+    InfoToggle,       // fold the shot row away or show it (hud_shot_info)
     GraphResize,      // the left edge: drag to stretch the graph
     PreviousBadShot,  // ◁: the previous step, a bad shot (hud_shot_index.h) or a kill (hud_kills.h), played into
     NextBadShot,      // ▷: the next one
@@ -56,6 +63,14 @@ constexpr HudControl HudToggleControl(HudToggle toggle) {
 // The toggle a menu row's control switches; false for any other control.
 bool HudToggleOf(HudControl control, HudToggle* toggle);
 
+// A replay button's row (kHudReplaySeconds) and direction; false for any other control.
+bool HudReplayOf(HudControl control, int* row, bool* isBack);
+constexpr HudControl HudReplayControl(int row, bool isBack) {
+    return (HudControl)((int)HudControl::ReplayBack + 2 * row + (isBack ? 0 : 1));
+}
+// Seconds a replay button jumps: negative back. 0 for any other control.
+float HudReplaySecondsOf(HudControl control);
+
 // Which of the panel's rows are there. A part turned off leaves no gap: the rows under it move up and the panel gets
 // shorter. Rows that come and go with the demo keep their room while their setting is on (TAGGED, the punch line), so
 // the panel doesn't jump.
@@ -67,11 +82,14 @@ struct HudPanelOptions {
     // The graph's zoom (the mouse wheel over it): 1 shows the whole window, 4 its newest quarter across the same width.
     // Clamped (HudClampGraphZoom).
     float zoom = 1.f;
-    bool showsHeader = true;      // the top line: hud_weapon_line, or what a CS2 update left unreadable
-    bool showsSpeed = true;       // the state word and the speed (hud_speed_readout)
-    bool showsDistance = true;    // "62 under limit" (hud_limit_distance)
-    bool showsTagged = true;      // TAGGED and "slowed to 45%" (hud_tagged)
-    bool showsAxis = true;        // the time axis (hud_time_axis)
+    bool showsHeader = true;    // the top line: hud_weapon_line, or what a CS2 update left unreadable
+    bool showsSpeed = true;     // the state word and the speed (hud_speed_readout)
+    bool showsDistance = true;  // "62 under limit" (hud_limit_distance)
+    bool showsTagged = true;    // TAGGED and "slowed to 45%" (hud_tagged)
+    bool showsAxis = true;      // the time axis (hud_time_axis)
+    // The shot row (hud_shot_info). Folded, none of its parts show, whatever their own switches say; the panel keeps
+    // room under the graph for the INFO toggle.
+    bool showsShotInfo = true;
     bool showsVerdict = true;     // the shot row's verdict line (hud_shot_verdict)
     bool showsShotLine = true;    // the line under it: the details (hud_shot_details) or the punch (hud_punch)
     bool showsPunchStrip = true;  // hud_punch_strip
@@ -100,6 +118,7 @@ inline constexpr HudControl kHudMenu[] = {
     HudToggleControl(HudToggle::HitMarks),
     HudToggleControl(HudToggle::KeyLanes),
     HudToggleControl(HudToggle::TimeAxis),
+    HudToggleControl(HudToggle::ShotInfo),
     HudToggleControl(HudToggle::ShotVerdict),
     HudToggleControl(HudToggle::ShotDetails),
     HudToggleControl(HudToggle::Punch),
@@ -141,7 +160,9 @@ struct HudPanelGeometry {
     // The shot row's lines: the verdict, then the details and the punch. The punch strip ends at the panel's bottom.
     float verdictBaseline = 0.f;
     float shotLineBaseline = 0.f;
+    bool hasShotInfo = false;  // the shot row is unfolded
     HudRect lanesToggle;
+    HudRect infoToggle;  // INFO, in the gutter left of the time axis
     HudRect resizeHandle;
     HudRect graphArea;        // the graph, the lanes and the time axis: the mouse wheel zooms there
     float headerRight = 0.f;  // while the controls are shown, the top line ends here, left of the menu's ≡
@@ -168,14 +189,16 @@ struct HudButtonsPanelOptions {
 constexpr float kHudKillLineHeight = 22.f;
 
 // In 1080p units from the buttons row's top left. The buttons sit at the row's right, so the panel, placed by its right
-// edge, keeps them where they are when it widens for the kill line; and the kill line is at negative y, so the row
-// stays put when it comes and goes: ▷ is clicked again and again.
+// edge, keeps them where they are when it widens for the kill line; and the 5 and 10 s buttons and the kill line are
+// at negative y, so the row stays put when they come and go: ▷ is clicked again and again.
 struct HudButtonsPanelGeometry {
     float width = 0.f;  // 0: nothing to show, and the panel isn't drawn
     float rowHeight = 0.f;
-    float killLineHeight = 0.f;  // 0 without the kill line
-    HudRect replayBack;
-    HudRect replayForward;
+    float replayRowsHeight = 0.f;  // the 5 and 10 s rows above the row; 0 without the replay buttons
+    float killLineHeight = 0.f;    // 0 without the kill line, above those
+    // By kHudReplaySeconds: the 2 s pair in the row, the others up above it, back on the left.
+    HudRect replayBack[kHudReplayRows];
+    HudRect replayForward[kHudReplayRows];
     HudRect previousBadShot;
     HudRect badShotCounter;  // "4/17" between the two, not a button
     HudRect nextBadShot;
@@ -183,6 +206,9 @@ struct HudButtonsPanelGeometry {
     HudRect killLine;
     HudRect killerView;
     HudRect victimView;
+
+    // Everything above the row: the replay rows, then the kill line.
+    float AboveHeight() const { return replayRowsHeight + killLineHeight; }
 };
 
 HudButtonsPanelGeometry HudButtonsPanelLayoutFor(const HudButtonsPanelOptions& options);

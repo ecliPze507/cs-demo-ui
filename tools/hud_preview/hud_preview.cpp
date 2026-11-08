@@ -5,18 +5,19 @@
 //               [--at TICK out.png]... [--frames FROM TO dir] [--fps 30] [--timescale 1] [--settle 1]
 //               [--hover] [--scale 1] [--pos 0.98,0.5] [--bench N] [--no-player out.png] [--no-input]
 //               [--keyboard on|off] [--lanes on|off] [--graph-seconds 2..10] [--zoom Z] [--controls] [--cursor X,Y]
-//               [--active replay_back|replay_forward|lanes_toggle|graph_resize|previous_bad_shot|next_bad_shot]
+//               [--active replay_back|replay_forward_10|...|lanes_toggle|info_toggle|graph_resize|next_bad_shot]
 //               [--keys-pos X,Y] [--keys-hover] [--bad-shots POS/COUNT|waiting] [--punch DEG,SHOT,CLEAN,GONE]
 //               [--steps kills|bad-shots] [--kill-line "LEFT|KILLER|VICTIM|RIGHT"] [--victim-view] [--menu]
 //               [--replay-buttons on|off] [--hit-marks on|off] [--punch-line on|off] [--shot-details on|off]
 //               [--weapon-line on|off] [--speed-readout on|off] [--limit-distance on|off] [--tagged on|off]
-//               [--time-axis on|off] [--shot-verdict on|off] [--punch-strip on|off]
+//               [--time-axis on|off] [--shot-verdict on|off] [--punch-strip on|off] [--shot-info on|off]
 //               [--kills-of-player on|off] [--buttons-pos X,Y] [--buttons-hover] [--connected TICK,TICK...]
-//               [--kill-sheet ready|writing|written|appdata|there|failed|off]
+//               [--kill-sheet ready|writing|written|appdata|there|failed|off] [--hit-punch MS]
 //
 // --zoom zooms the graph Z times, as the mouse wheel over it does (from the first frame; the panel eases to it).
-// A shot that hurt an enemy gets its white line from the log's shot_hits_enemy; --connected marks those ticks' shots
-// instead, for logs from before that column.
+// A shot that hurt an enemy is drawn green by the log's shot_hits_enemy; --connected marks those ticks' shots instead,
+// for logs from before that column. A hit's "+26 ms" comes from the log's hit_punch_ms; --hit-punch gives every hit
+// that time instead, for logs from before that column.
 // --steps kills makes the steps kills (hud_kills.h; --bad-shots gives their POS/COUNT), --kill-line draws a kill landed
 // on with --controls, --menu opens the menu (≡). The on|off settings are the menu's; --kill-sheet is the menu's Write
 // kill sheet row (off: greyed out, as without the launcher's path).
@@ -91,6 +92,7 @@ struct Row {
     int isOnGround = 1;  // -1 unknown
     int shots = 0;
     bool isHit = false;            // the HUD marked a hit on this tick (hud_hits.h), when the log has it
+    int hitPunchMs = -1;           // that hit's aim punch time (hit_punch_ms), -1 unknown
     int hitsEnemy = -1;            // the shots on this tick hurt an enemy (shot_hits_enemy), -1 unknown
     float velocityModifier = 1.f;  // TAGGED's modifier (shown_modifier, else velocity_modifier), when the log has it
 };
@@ -168,6 +170,9 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
         if (column.find("is_hit") != column.end()) {
             row.isHit = get("is_hit") == "1";
         }
+        if (column.find("hit_punch_ms") != column.end() && !get("hit_punch_ms").empty()) {
+            row.hitPunchMs = atoi(get("hit_punch_ms").c_str());
+        }
         if (column.find("shot_hits_enemy") != column.end() && !get("shot_hits_enemy").empty()) {
             row.hitsEnemy = atoi(get("shot_hits_enemy").c_str());
         }
@@ -191,6 +196,7 @@ struct Publisher {
     bool hasPunch = false;  // --punch
     HudShotGame punch;
     std::vector<int> connected;  // --connected: these ticks' shots hurt an enemy, whatever the log says
+    int hitPunchMs = -1;         // --hit-punch: every hit's aim punch time, whatever the log says; -1 the log's
     // --steps kills, --kill-line, --victim-view: the kill steps and a kill landed on (hud_kills.h).
     bool isKillSteps = false;
     bool hasKillLine = false;
@@ -264,6 +270,7 @@ struct Publisher {
         reading.hasButtons = row.hasButtons;
         reading.isOnGround = row.isOnGround;
         reading.isHit = row.isHit;
+        reading.hitPunchMs = hitPunchMs >= 0 ? hitPunchMs : row.hitPunchMs;
         reading.velocityModifier = row.velocityModifier;
         HudShowReading(reading, &panelTick, &frame);
         HudShotGame game = punch;
@@ -486,6 +493,7 @@ int main(int argc, char** argv) {
     float buttonsFractionX = 0.98f, buttonsFractionY = 0.3f;
     float graphZoom = 1.f;
     std::vector<int> connectedTicks;
+    int hitPunchMs = -1;
     HudKillSheetState killSheet = HudKillSheetState::Unavailable;
 
     for (int i = 1; i < argc; i++) {
@@ -523,6 +531,8 @@ int main(int argc, char** argv) {
             HudSetGraphSeconds((float)atof(next().c_str()));
         else if (arg == "--zoom")
             graphZoom = (float)atof(next().c_str());
+        else if (arg == "--hit-punch")
+            hitPunchMs = atoi(next().c_str());
         else if (arg == "--connected") {
             std::stringstream list(next());
             std::string tick;
@@ -734,6 +744,7 @@ int main(int argc, char** argv) {
     publisher.hasPunch = hasPunchGame;
     publisher.punch = punchGame;
     publisher.connected = connectedTicks;
+    publisher.hitPunchMs = hitPunchMs;
     publisher.isKillSteps = isKillSteps;
     publisher.hasKillLine = hasKillLine;
     publisher.isVictimView = isVictimView;

@@ -155,6 +155,8 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.Int("modifier_tick", s.velocityModifierTick);
     // The modifier on the tick shown: the panel's "TAGGED, slowed to N%" while under 1.
     line.Number("shown_modifier", "%.4f", s.shownModifier);
+    // A hit's aim punch time, the "+26 ms" over its mark (HudHitPunchMsAt); empty without a hit or while unknown.
+    line.IntIf("hit_punch_ms", s.hitPunchMs >= 0, s.hitPunchMs);
 
     // The shot row's shots on this tick by the game's own record (hud_game_shot.h): a recovering shot's cause and how
     // long before it (ms), the hit punch's offset in degrees and whether it left the spread cone, what decided the
@@ -327,6 +329,7 @@ HudCsvLine HudCsvGraphSampleLine(const HudCsvGraphDump& dump, const HudHistorySa
     GraphEmpty(line, {"verdict", "threshold", "burst_shots", "accurate_before", "until_accurate", "tick_read"});
     line.Int("hit", sample.isHit);
     line.Text("by_hit", "");
+    line.IntIf("hit_punch_ms", sample.hitPunchMs >= 0, sample.hitPunchMs);
     return line;
 }
 
@@ -334,7 +337,8 @@ HudCsvLine HudCsvGraphMarkerLine(const HudCsvGraphDump& dump, const HudShotMarke
     HudCsvLine line = GraphLine(dump, "marker", marker.tick, marker.speed);
     GraphEmpty(line, {"fraction", "has_zone", "has_buttons", "on_ground", "buttons", "accuracy", "drawn"});
     line.Text("verdict", HudShotVerdictName(marker.verdict));
-    GraphEmpty(line, {"threshold", "burst_shots", "accurate_before", "until_accurate", "tick_read", "hit", "by_hit"});
+    GraphEmpty(line, {"threshold", "burst_shots", "accurate_before", "until_accurate", "tick_read", "hit", "by_hit",
+                      "hit_punch_ms"});
     return line;
 }
 
@@ -349,5 +353,6 @@ HudCsvLine HudCsvGraphSummaryLine(const HudCsvGraphDump& dump, const HudShotSumm
     line.Int("tick_read", summary.isTickRead);
     line.Text("hit", "");
     line.Int("by_hit", summary.isStopFromHit);
+    line.Text("hit_punch_ms", "");
     return line;
 }

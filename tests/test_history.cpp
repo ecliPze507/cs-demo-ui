@@ -50,6 +50,7 @@ void CheckSameSample(const HudHistorySample& a, const HudHistorySample& b) {
     CHECK(a.accuracy == b.accuracy);
     CHECK(a.isDrawn == b.isDrawn);
     CHECK(a.isHit == b.isHit);
+    CHECK(a.hitPunchMs == b.hitPunchMs);
 }
 
 void CheckSameTracker(const HudShotTracker& a, const HudShotTracker& b) {
@@ -869,6 +870,75 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
     request.player = 5;
     request.tick = 1801;
     CHECK(HudRestoreGraph(request, &history, &tracker).fileTicks == 0);
+    file.Close();
+    std::remove(path.c_str());
+}
+
+TEST_CASE("restore and follow: a hit's aim punch time from the kick table, looked up as the live ticks are") {
+    // Hits (the modifier's drop) on file ticks 1100, 1200, 1300 and 1400; kicks 2 ticks before the first, 1 before
+    // the second, none for the third (an arm), and on the fourth's own tick (another hit's, not this one's).
+    constexpr uint64_t steamId = 76561198000000002ULL;
+    std::vector<TestPlayer> players = {{steamId, 3, "a", {}}};
+    for (int t = 0; t < 600; t++) {
+        HudFileRecord r = Moving(60.f, 0.f);
+        r.isHit = t == 100 || t == 200 || t == 300 || t == 400;
+        players[0].records.push_back(r);
+    }
+    auto kick = [](int tick, float pitch) {
+        HudFileKick k;
+        k.player = 0;
+        k.tick = tick;
+        k.angle[0] = pitch;
+        return k;
+    };
+    std::vector<HudFileKick> kicks = {kick(1098, -0.537231445f), kick(1199, -3.5332916f), kick(1400, -0.537231445f)};
+    std::string path = WriteTestFile("hud_test_hit_punch.hudhist", TestFileBytes(1000, 600, players, {}, {}, 9, kicks));
+    HudHistoryFile file;
+    std::string error;
+    REQUIRE_MESSAGE(file.Open(path.c_str(), &error), error);
+    CHECK(HudFileHitPunchMs(file, 0, 1100, true) == 26);
+    CHECK(HudFileHitPunchMs(file, 0, 1200, true) == 115);
+    CHECK(HudFileHitPunchMs(file, 0, 1300, true) == 0);
+    CHECK(HudFileHitPunchMs(file, 0, 1400, true) == 0);
+    CHECK(HudFileHitPunchMs(file, 0, 1100, false) == -1);
+
+    // After a seek: the rebuilt graph's hits carry them (demo tick = file tick + 1 here).
+    HudRestoreRequest request;
+    request.tick = 1501;
+    request.player = steamId;
+    request.file = &file;
+    request.fileOffset = -1;
+    request.ticks = 500;
+    HudSpeedHistory history;
+    HudShotTracker tracker;
+    REQUIRE(HudRestoreGraph(request, &history, &tracker).hasLast);
+    const int expected[][2] = {{1101, 26}, {1201, 115}, {1301, 0}, {1401, 0}, {1102, -1}};
+    for (const auto& pair : expected) {
+        CAPTURE(pair[0]);
+        REQUIRE(history.At(pair[0]) != nullptr);
+        CHECK(history.At(pair[0])->hitPunchMs == pair[1]);
+    }
+    // Followed from before the first hit, the same.
+    HudFileFollower follower;
+    REQUIRE(follower.Follow(file, -1, steamId, 1050));
+    for (int tick = 1050; tick <= 1450; tick += 3) {
+        REQUIRE(follower.Follow(file, -1, steamId, tick));
+    }
+    for (const auto& pair : expected) {
+        CAPTURE(pair[0]);
+        REQUIRE(follower.History().At(pair[0]) != nullptr);
+        CHECK(follower.History().At(pair[0])->hitPunchMs == pair[1]);
+    }
+    file.Close();
+
+    // Version 8 has no kick table: the hits are there, their times aren't known.
+    path = WriteTestFile("hud_test_hit_punch8.hudhist", TestFileBytes(1000, 600, players, {}, {}, 8));
+    REQUIRE_MESSAGE(file.Open(path.c_str(), &error), error);
+    CHECK(HudFileHitPunchMs(file, 0, 1100, true) == -1);
+    REQUIRE(HudRestoreGraph(request, &history, &tracker).hasLast);
+    REQUIRE(history.At(1101) != nullptr);
+    CHECK(history.At(1101)->isHit);
+    CHECK(history.At(1101)->hitPunchMs == -1);
     file.Close();
     std::remove(path.c_str());
 }
