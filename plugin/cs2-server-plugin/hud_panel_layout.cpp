@@ -14,13 +14,37 @@ constexpr float kRightMargin = 6.f;
 constexpr float kBasePlotWidth = kBaseWidth - kLeftGutter - kRightMargin;
 constexpr float kUnitsPerSecond = kBasePlotWidth / (127.f / 64.f);
 
-constexpr float kGraphTop = 106.f;
-constexpr float kGraphBottom = 166.f;
-constexpr float kLanesTop = 170.f;
-constexpr float kLanesBottom = 224.f;
+// Top to bottom, every part shown: the top line (baseline 14), the readout from 20 (the state word's baseline 40, the
+// distance's 61, the speed's 62), the speed bar at 82, the graph 106 to 166, the lanes 170 to 224, the time axis'
+// baseline at 236, the shot row from 242 (its lines' baselines 259 and 276), the bottom at 284.
+constexpr float kHeaderBaseline = 14.f;
+constexpr float kHeaderHeight = 20.f;
+// The readout with the speed or TAGGED: two lines, the speed beside both. From its top.
+constexpr float kWordBelowTop = 20.f;
+constexpr float kDistanceBelowTop = 41.f;
+constexpr float kNumberBelowTop = 42.f;
+constexpr float kReadoutHeight = 62.f;
+// The distance alone: one line.
+constexpr float kDistanceLineHeight = 41.f;
+// The bar's limit mark stands this far above it.
+constexpr float kBarMarkAbove = 4.f;
+// From the bar's top to the graph's: the limit's number sits under the bar.
+constexpr float kBarToGraph = 24.f;
+constexpr float kGraphHeight = 60.f;
+constexpr float kLanesGap = 4.f;
+constexpr float kLanesHeight = 54.f;
 constexpr float kAxisBelowPlot = 12.f;
 constexpr float kShotBelowAxis = 6.f;
-constexpr float kShotRowHeight = 42.f;
+// Without the axis, the shot row starts this far under the graph or the lanes.
+constexpr float kShotBelowPlot = 6.f;
+constexpr float kShotLineHeight = 17.f;
+// Under the shot row's last line: the descenders, and the punch strip at the very bottom.
+constexpr float kShotRowFoot = 8.f;
+// Readout text's cap heights, for where it starts: the speed's 60 and the 13 of "U/S" and the distance's 14.
+constexpr float kSmallCapHeight = 10.f;
+// Without the top line, the readout starts this near the panel's top, but nothing at the right above
+// kMenuToggleClear: the ≡ is there while the cursor is out.
+constexpr float kLeastReadoutTop = 4.f;
 
 // The buttons panel's row: the replay buttons, then, after a wider gap, the steps with their counter between them:
 // ◁ 4/17 ▷. Kills take a wider counter, "KILL 14/183". At the row's right, with the panel's margin round them.
@@ -38,6 +62,8 @@ constexpr float kKillLinePanelWidth = 360.f;
 // The menu's ≡ at the top right, as tall as the buttons; the top line ends this far left of it.
 constexpr float kMenuToggleWidth = 22.f;
 constexpr float kMenuToggleGap = 6.f;
+// Text at the panel's right starts below this without the top line.
+constexpr float kMenuToggleClear = kButtonTop + kButtonHeight + 3.f;
 // The open menu: under the ≡, right-aligned with the panel's content, one row per setting.
 constexpr float kMenuWidth = 196.f;
 constexpr float kMenuTopGap = 2.f;
@@ -144,22 +170,58 @@ HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options) {
     g.plotLeft = g.right - plotWidth;
     g.barLeft = g.right - kBasePlotWidth;
 
-    g.graphTop = kGraphTop;
-    g.graphBottom = kGraphBottom;
+    // The readout: two lines with the speed or TAGGED, else the distance alone, else nothing; the bar under it. What
+    // starts highest at the panel's right: "U/S" beside the speed, the distance, or the bar (its limit mark stands up
+    // a third of the way along, far from the ≡).
+    bool isTwoLines = options.showsSpeed || options.showsTagged;
+    bool isDistanceLine = !isTwoLines && options.showsDistance;
+    float readoutHeight = isTwoLines ? kReadoutHeight : (isDistanceLine ? kDistanceLineHeight : kBarMarkAbove);
+    float rightStart = 0.f;
+    if (options.showsSpeed) {
+        rightStart = kNumberBelowTop - kSmallCapHeight;
+    } else if (isTwoLines) {
+        rightStart = options.showsDistance ? kDistanceBelowTop - kSmallCapHeight : readoutHeight;
+    } else if (isDistanceLine) {
+        rightStart = kWordBelowTop - kSmallCapHeight;
+    } else {
+        rightStart = readoutHeight;
+    }
+    // Under the top line; without it, as high as the ≡ leaves room for, never lower than under the top line.
+    float readoutTop = kHeaderHeight;
+    if (!options.showsHeader) {
+        readoutTop = std::min(kHeaderHeight, std::max(kLeastReadoutTop, kMenuToggleClear - rightStart));
+    }
+    g.headerBaseline = kHeaderBaseline;
+    g.wordBaseline = readoutTop + kWordBelowTop;
+    g.distanceBaseline = readoutTop + (isTwoLines ? kDistanceBelowTop : kWordBelowTop);
+    g.numberBaseline = readoutTop + kNumberBelowTop;
+    g.barTop = readoutTop + readoutHeight;
+
+    g.graphTop = g.barTop + kBarToGraph;
+    g.graphBottom = g.graphTop + kGraphHeight;
     g.hasLanes = options.showsLanes;
-    g.lanesTop = g.hasLanes ? kLanesTop : kGraphBottom;
-    g.lanesBottom = g.hasLanes ? kLanesBottom : kGraphBottom;
+    g.lanesTop = g.hasLanes ? g.graphBottom + kLanesGap : g.graphBottom;
+    g.lanesBottom = g.hasLanes ? g.lanesTop + kLanesHeight : g.graphBottom;
     g.plotBottom = g.lanesBottom;
+    g.hasAxis = options.showsAxis;
     g.axisBaseline = g.plotBottom + kAxisBelowPlot;
-    g.shotTop = g.axisBaseline + kShotBelowAxis;
-    g.height = g.shotTop + kShotRowHeight;
+    g.shotTop = g.hasAxis ? g.axisBaseline + kShotBelowAxis : g.plotBottom + kShotBelowPlot;
+    // The shot row's lines, the verdict first; with neither, the strip alone, or no row.
+    float lines = (options.showsVerdict ? 1.f : 0.f) + (options.showsShotLine ? 1.f : 0.f);
+    g.verdictBaseline = g.shotTop + kShotLineHeight;
+    g.shotLineBaseline = g.shotTop + (options.showsVerdict ? 2.f : 1.f) * kShotLineHeight;
+    bool hasShotRow = lines > 0.f || options.showsPunchStrip;
+    g.height = g.shotTop + (hasShotRow ? lines * kShotLineHeight + kShotRowFoot : 0.f);
 
     g.menuToggle = {g.right - kMenuToggleWidth, kButtonTop, g.right, kButtonTop + kButtonHeight};
     g.headerRight = g.menuToggle.x0 - kMenuToggleGap;
 
     if (options.isMenuOpen) {
-        float top = g.menuToggle.y1 + kMenuTopGap;
-        g.menu = {g.right - kMenuWidth, top, g.right, top + 2.f * kMenuPadding + kHudMenuRows * kMenuRowHeight};
+        float height = 2.f * kMenuPadding + kHudMenuRows * kMenuRowHeight;
+        float top = options.hasMenuTop ? options.menuTop : g.menuToggle.y1 + kMenuTopGap;
+        // Up when it would leave the display; its top stays on it.
+        top = std::max(std::min(top, options.menuBottomLimit - height), options.menuTopLimit);
+        g.menu = {g.right - kMenuWidth, top, g.right, top + height};
         for (int i = 0; i < kHudMenuRows; i++) {
             float rowTop = top + kMenuPadding + i * kMenuRowHeight;
             g.menuRows[i] = {g.menu.x0, rowTop, g.menu.x1, rowTop + kMenuRowHeight};
@@ -174,7 +236,7 @@ HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options) {
     g.lanesToggle = {g.plotLeft - 40.f, g.graphBottom - 13.f, g.plotLeft - 4.f, g.graphBottom + 1.f};
     // The panel's left edge, along the graph and the lanes.
     g.resizeHandle = {0.f, g.graphTop, 14.f, g.plotBottom};
-    g.graphArea = {g.plotLeft, g.graphTop, g.right, g.axisBaseline + 3.f};
+    g.graphArea = {g.plotLeft, g.graphTop, g.right, (g.hasAxis ? g.axisBaseline : g.plotBottom) + 3.f};
     return g;
 }
 

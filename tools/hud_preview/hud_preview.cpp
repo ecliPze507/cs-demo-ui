@@ -9,6 +9,8 @@
 //               [--keys-pos X,Y] [--keys-hover] [--bad-shots POS/COUNT|waiting] [--punch DEG,SHOT,CLEAN,GONE]
 //               [--steps kills|bad-shots] [--kill-line "LEFT|KILLER|VICTIM|RIGHT"] [--victim-view] [--menu]
 //               [--replay-buttons on|off] [--hit-marks on|off] [--punch-line on|off] [--shot-details on|off]
+//               [--weapon-line on|off] [--speed-readout on|off] [--limit-distance on|off] [--tagged on|off]
+//               [--time-axis on|off] [--shot-verdict on|off] [--punch-strip on|off]
 //               [--kills-of-player on|off] [--buttons-pos X,Y] [--buttons-hover] [--connected TICK,TICK...]
 //               [--kill-sheet ready|writing|written|appdata|there|failed|off]
 //

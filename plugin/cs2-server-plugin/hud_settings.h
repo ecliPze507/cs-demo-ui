@@ -16,10 +16,19 @@ enum class HudToggle : uint8_t {
     // activate/deactivate stuff so we don't get too crowded").
     ReplayButtons,  // back or forward 2 s
     HitMarks,       // the hits on the graph
-    Punch,          // a punched shot's "punched 1.4 deg, clean in 60 ms" and its strip
+    Punch,          // a punched shot's "punched 1.4 deg, clean in 60 ms"
     ShotDetails,    // the shot row's "18 u/s · 1st of 2 · 0.1 s ago"
+    // For Jeff's video (8 Nov 2026, "so that Jeff can focus on only what he needs"). A part turned off leaves no gap:
+    // the panel closes up (HudPanelLayoutFor).
+    WeaponLine,     // the top line's weapon and limit
+    SpeedReadout,   // the state word and the speed
+    LimitDistance,  // "62 under limit"
+    Tagged,         // TAGGED and "slowed to 45%" while a hit slows the player
+    TimeAxis,       // "-2 s ... now" under the graph
+    ShotVerdict,    // the shot row's top line: "78 ms too early"
+    PunchStrip,     // a punched shot's strip along the shot row's bottom
 };
-constexpr int kHudToggleCount = (int)HudToggle::ShotDetails + 1;
+constexpr int kHudToggleCount = (int)HudToggle::PunchStrip + 1;
 
 struct HudToggleSetting {
     const char* name;  // the convar
@@ -40,15 +49,30 @@ inline constexpr HudToggleSetting kHudToggles[] = {
      "Only this player's kills", "menu_kills_of_player", "--kills-of-player"},
     {"hud_replay_buttons", true, "Draws the HUD panel's replay buttons (back or forward 2 s), 0 to hide them.",
      "Replay 2 s buttons", "menu_replay_buttons", "--replay-buttons"},
-    {"hud_hit_marks", true,
-     "Marks hits in the HUD panel (the pink drop, impact and line on the graph, TAGGED while slowed), 0 to hide them.",
-     "Hit marks", "menu_hit_marks", "--hit-marks"},
-    {"hud_punch", true,
-     "Shows a punched shot's \"punched 1.4 deg, clean in 60 ms\" and its strip in the HUD panel, 0 to hide them.",
-     "Punch line and strip", "menu_punch", "--punch-line"},
+    {"hud_hit_marks", true, "Marks hits on the HUD panel's graph (the pink drop, impact and line), 0 to hide them.",
+     "Hit marks on the graph", "menu_hit_marks", "--hit-marks"},
+    {"hud_punch", true, "Shows a punched shot's \"punched 1.4 deg, clean in 60 ms\" in the HUD panel, 0 to hide it.",
+     "Punch line", "menu_punch", "--punch-line"},
     {"hud_shot_details", true,
      "Shows the shot row's details line (speed, burst, how long ago) in the HUD panel, 0 to hide it.",
      "Shot details line", "menu_shot_details", "--shot-details"},
+    {"hud_weapon_line", true,
+     "Shows the weapon and its limit at the top of the HUD panel, 0 to hide them. What a CS2 update left unreadable "
+     "still shows.",
+     "Weapon and limit", "menu_weapon_line", "--weapon-line"},
+    {"hud_speed_readout", true, "Shows the HUD panel's state word (ACCURATE, MOVING) and speed, 0 to hide them.",
+     "State and speed", "menu_speed_readout", "--speed-readout"},
+    {"hud_limit_distance", true, "Shows how far the speed is from the limit (\"62 under limit\"), 0 to hide it.",
+     "Distance to limit", "menu_limit_distance", "--limit-distance"},
+    {"hud_tagged", true, "Shows TAGGED and \"slowed to 45%\" while a hit slows the player, 0 to hide them.",
+     "TAGGED while slowed", "menu_tagged", "--tagged"},
+    {"hud_time_axis", true, "Shows the time axis (\"-2 s ... now\") under the HUD panel's graph, 0 to hide it.",
+     "Time axis", "menu_time_axis", "--time-axis"},
+    {"hud_shot_verdict", true,
+     "Shows the shot row's verdict line (\"78 ms too early\") in the HUD panel, 0 to hide it.", "Shot verdict line",
+     "menu_shot_verdict", "--shot-verdict"},
+    {"hud_punch_strip", true, "Shows a punched shot's strip along the bottom of the HUD panel, 0 to hide it.",
+     "Punch strip", "menu_punch_strip", "--punch-strip"},
 };
 static_assert(sizeof(kHudToggles) / sizeof(kHudToggles[0]) == kHudToggleCount, "one entry per HudToggle");
 

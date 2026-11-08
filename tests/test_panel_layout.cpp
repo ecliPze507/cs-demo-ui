@@ -38,6 +38,115 @@ TEST_CASE("Default layout is the original panel: 360 wide, 2 s across 128 ticks,
     CHECK(g.axisBaseline == 236.f);
     CHECK(g.shotTop == 242.f);
     CHECK(g.height == doctest::Approx(284.f));
+    // The readout and the shot row's lines, where hud_panel.cpp drew them before they could be turned off.
+    CHECK(g.headerBaseline == 14.f);
+    CHECK(g.wordBaseline == 40.f);
+    CHECK(g.distanceBaseline == 61.f);
+    CHECK(g.numberBaseline == 62.f);
+    CHECK(g.barTop == 82.f);
+    CHECK(g.hasAxis);
+    CHECK(g.verdictBaseline == 259.f);
+    CHECK(g.shotLineBaseline == 276.f);
+}
+
+// The parts the menu turns off (8 Nov 2026, for Jeff's video): each closes up.
+static HudPanelOptions Parts(bool header, bool speed, bool distance, bool tagged) {
+    HudPanelOptions options;
+    options.showsHeader = header;
+    options.showsSpeed = speed;
+    options.showsDistance = distance;
+    options.showsTagged = tagged;
+    return options;
+}
+
+TEST_CASE("Parts off: without the top line the readout moves up, clear of the menu's ≡") {
+    HudPanelGeometry all = HudPanelLayoutFor(HudPanelOptions());
+    HudPanelGeometry g = HudPanelLayoutFor(Parts(false, true, true, true));
+    CHECK(g.wordBaseline == doctest::Approx(24.f));
+    CHECK(g.numberBaseline == doctest::Approx(46.f));
+    CHECK(g.barTop == doctest::Approx(66.f));
+    CHECK(all.height - g.height == doctest::Approx(16.f));
+    // "U/S" at the right starts under the ≡.
+    CHECK(g.numberBaseline - 10.f > g.menuToggle.y1);
+
+    // The distance alone: one line, at the right, under the ≡.
+    HudPanelGeometry distance = HudPanelLayoutFor(Parts(false, false, true, false));
+    CHECK(distance.distanceBaseline - 10.f > distance.menuToggle.y1);
+    CHECK(distance.barTop < all.barTop);
+
+    // Nothing above the bar: the ≡'s room stays, the same as under the top line.
+    HudPanelGeometry bare = HudPanelLayoutFor(Parts(false, false, false, false));
+    CHECK(bare.barTop == HudPanelLayoutFor(Parts(true, false, false, false)).barTop);
+    CHECK(bare.barTop >= bare.menuToggle.y1);
+}
+
+TEST_CASE("Parts off: every mix of the readout's parts closes up and keeps the graph's width") {
+    HudPanelGeometry all = HudPanelLayoutFor(HudPanelOptions());
+    for (int mix = 0; mix < 16; mix++) {
+        bool header = (mix & 1) != 0, speed = (mix & 2) != 0, distance = (mix & 4) != 0, tagged = (mix & 8) != 0;
+        CAPTURE(mix);
+        HudPanelGeometry g = HudPanelLayoutFor(Parts(header, speed, distance, tagged));
+        CHECK(g.height <= all.height);
+        CHECK(g.width == all.width);
+        CHECK(g.plotLeft == all.plotLeft);
+        CHECK(g.graphBottom - g.graphTop == doctest::Approx(60.f));
+        CHECK(g.graphTop - g.barTop == doctest::Approx(24.f));
+        // Text stays inside the panel: the state word's and TAGGED's capitals, the speed's 60.
+        CHECK(g.wordBaseline - 13.f >= 0.f);
+        if (speed) {
+            CHECK(g.numberBaseline - 43.f >= 0.f);
+        }
+        // Without the top line nothing at the right starts above the ≡'s bottom. The bar's limit mark stands up a third
+        // of the way along, away from it.
+        if (!header) {
+            CHECK(g.barTop >= g.menuToggle.y1);
+            if (speed) {
+                CHECK(g.numberBaseline - 10.f > g.menuToggle.y1);
+            } else if (distance) {
+                CHECK(g.distanceBaseline - 10.f > g.menuToggle.y1);
+            }
+        }
+        // The distance sits on the bar's side of the word line, above the bar's limit mark.
+        if (distance) {
+            CHECK(g.distanceBaseline >= g.wordBaseline);
+            CHECK(g.distanceBaseline + 4.f < g.barTop - 4.f);
+        }
+    }
+    // Less shown, never taller.
+    CHECK(HudPanelLayoutFor(Parts(true, false, true, false)).height < all.height);
+    CHECK(HudPanelLayoutFor(Parts(true, false, false, false)).height <
+          HudPanelLayoutFor(Parts(true, false, true, false)).height);
+    // TAGGED keeps both lines' room while it's on, so the panel doesn't jump when a hit slows the player.
+    CHECK(HudPanelLayoutFor(Parts(true, false, false, true)).height == all.height);
+}
+
+TEST_CASE("Parts off: the time axis and the shot row's lines close up") {
+    HudPanelGeometry all = HudPanelLayoutFor(HudPanelOptions());
+    HudPanelOptions options;
+    options.showsAxis = false;
+    HudPanelGeometry noAxis = HudPanelLayoutFor(options);
+    CHECK_FALSE(noAxis.hasAxis);
+    CHECK(noAxis.shotTop == doctest::Approx(noAxis.plotBottom + 6.f));
+    CHECK(all.height - noAxis.height == doctest::Approx(12.f));
+    CHECK(noAxis.graphArea.y1 == doctest::Approx(noAxis.plotBottom + 3.f));
+    CHECK(noAxis.graphArea.y1 < noAxis.verdictBaseline - 13.f);
+
+    options = HudPanelOptions();
+    options.showsVerdict = false;
+    HudPanelGeometry noVerdict = HudPanelLayoutFor(options);
+    CHECK(noVerdict.shotLineBaseline == doctest::Approx(noVerdict.shotTop + 17.f));
+    CHECK(all.height - noVerdict.height == doctest::Approx(17.f));
+
+    options.showsShotLine = false;
+    CHECK(HudPanelLayoutFor(options).height == doctest::Approx(all.shotTop + 8.f));  // the punch strip alone
+    options.showsPunchStrip = false;
+    CHECK(HudPanelLayoutFor(options).height == doctest::Approx(all.shotTop));  // no shot row
+
+    options = HudPanelOptions();
+    options.showsShotLine = false;
+    options.showsPunchStrip = false;
+    // The verdict alone keeps the row's foot under it.
+    CHECK(HudPanelLayoutFor(options).height == doctest::Approx(all.verdictBaseline + 8.f));
 }
 
 TEST_CASE("Item 1: a longer window widens the panel to the left at the same room per second") {

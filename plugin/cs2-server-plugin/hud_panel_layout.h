@@ -56,6 +56,9 @@ constexpr HudControl HudToggleControl(HudToggle toggle) {
 // The toggle a menu row's control switches; false for any other control.
 bool HudToggleOf(HudControl control, HudToggle* toggle);
 
+// Which of the panel's rows are there. A part turned off leaves no gap: the rows under it move up and the panel gets
+// shorter. Rows that come and go with the demo keep their room while their setting is on (TAGGED, the punch line), so
+// the panel doesn't jump.
 struct HudPanelOptions {
     float graphSeconds = kHudGraphMinSeconds;
     float tickInterval = kHudDefaultTickInterval;
@@ -64,21 +67,44 @@ struct HudPanelOptions {
     // The graph's zoom (the mouse wheel over it): 1 shows the whole window, 4 its newest quarter across the same width.
     // Clamped (HudClampGraphZoom).
     float zoom = 1.f;
+    bool showsHeader = true;      // the top line: hud_weapon_line, or what a CS2 update left unreadable
+    bool showsSpeed = true;       // the state word and the speed (hud_speed_readout)
+    bool showsDistance = true;    // "62 under limit" (hud_limit_distance)
+    bool showsTagged = true;      // TAGGED and "slowed to 45%" (hud_tagged)
+    bool showsAxis = true;        // the time axis (hud_time_axis)
+    bool showsVerdict = true;     // the shot row's verdict line (hud_shot_verdict)
+    bool showsShotLine = true;    // the line under it: the details (hud_shot_details) or the punch (hud_punch)
+    bool showsPunchStrip = true;  // hud_punch_strip
+    // Where the open menu may go, in panel units from the panel's top: the display's top and bottom. It opens under
+    // the ≡ and moves up when it would leave the display.
+    float menuTopLimit = -1e9f;
+    float menuBottomLimit = 1e9f;
+    // Where it stays while open, in the same units: a row that changes the panel's height doesn't move the rows under
+    // the cursor (in game, 8 Nov 2026: State and speed grew the panel and the next click took the row below).
+    bool hasMenuTop = false;
+    float menuTop = 0.f;
 };
 
 // The menu's rows, top to bottom. The first holds two choices, MenuStepKills and MenuStepBadShots; only this player's
 // kills is grey while the steps are bad shots; the kill sheet's row is an action. A rule sets the parts that can be
-// turned off (from kHudMenuFirstPart) apart.
+// turned off (from kHudMenuFirstPart) apart; they're in the order they sit on the panels, top to bottom.
 inline constexpr HudControl kHudMenu[] = {
     HudControl::MenuStepKills,
     HudToggleControl(HudToggle::KillsOfPlayer),
     HudControl::MenuKillSheet,
     HudToggleControl(HudToggle::ReplayButtons),
-    HudToggleControl(HudToggle::KeyLanes),
-    HudToggleControl(HudToggle::KeysPanel),
+    HudToggleControl(HudToggle::WeaponLine),
+    HudToggleControl(HudToggle::SpeedReadout),
+    HudToggleControl(HudToggle::LimitDistance),
+    HudToggleControl(HudToggle::Tagged),
     HudToggleControl(HudToggle::HitMarks),
-    HudToggleControl(HudToggle::Punch),
+    HudToggleControl(HudToggle::KeyLanes),
+    HudToggleControl(HudToggle::TimeAxis),
+    HudToggleControl(HudToggle::ShotVerdict),
     HudToggleControl(HudToggle::ShotDetails),
+    HudToggleControl(HudToggle::Punch),
+    HudToggleControl(HudToggle::PunchStrip),
+    HudToggleControl(HudToggle::KeysPanel),
 };
 constexpr int kHudMenuRows = (int)(sizeof(kHudMenu) / sizeof(kHudMenu[0]));
 constexpr int kHudMenuFirstPart = 3;
@@ -96,14 +122,25 @@ struct HudPanelGeometry {
     float zoom = 1.f;
     float shownSteps = 0.f;  // tick steps across the graph at that zoom: (windowTicks - 1) / zoom
     int shownTicks = 0;      // ticks that can be on it, a part of one at the left edge included
+    // The readout: the state word and TAGGED on one baseline, the distance and "slowed to" on the next, the speed
+    // beside both. Without the speed and TAGGED, the distance alone takes the first.
+    float headerBaseline = 0.f;
+    float wordBaseline = 0.f;
+    float distanceBaseline = 0.f;
+    float numberBaseline = 0.f;
+    float barTop = 0.f;
     float graphTop = 0.f;
     float graphBottom = 0.f;
     bool hasLanes = false;
     float lanesTop = 0.f;
     float lanesBottom = 0.f;
     float plotBottom = 0.f;  // the lanes' bottom, or the graph's when they're hidden
+    bool hasAxis = false;
     float axisBaseline = 0.f;
     float shotTop = 0.f;
+    // The shot row's lines: the verdict, then the details and the punch. The punch strip ends at the panel's bottom.
+    float verdictBaseline = 0.f;
+    float shotLineBaseline = 0.f;
     HudRect lanesToggle;
     HudRect resizeHandle;
     HudRect graphArea;        // the graph, the lanes and the time axis: the mouse wheel zooms there

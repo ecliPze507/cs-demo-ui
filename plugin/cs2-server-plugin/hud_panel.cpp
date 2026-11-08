@@ -284,8 +284,6 @@ struct ButtonsGeometry {
     float Y(float y) const { return origin.y + y * s; }
 };
 
-// The speed bar's top, 1080p units: the readout above it doesn't move with the graph's length.
-constexpr float kBarTop = 82.f;
 // The punch strip's height at the shot row's bottom edge, 1080p units: 3 was a hairline in a 720p window.
 constexpr float kPunchStripHeight = 5.f;
 
@@ -299,13 +297,15 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
     HudRgba color = LiveColor(frame);
 
     // The weapon, then the rest: its limit, and what a CS2 update left unreadable or a speed estimated from position
-    // changes ("hits off", "speed estimated").
+    // changes ("hits off", "speed estimated"). The menu can turn the weapon and limit off (hud_weapon_line); what's
+    // unreadable stays, and the layout keeps the line for it (HudPanelOptions::showsHeader).
     const char* weapon = "";
     char rest[160] = "";
     if (!frame.hasPlayer) {
-        // "No player" is also free-cam; a CS2 update that renamed a required field is said apart (hud_fields.h).
+        // "No player" is also free-cam; a CS2 update that renamed a required field is said apart (hud_fields.h). The
+        // readout is empty then, so it has the room even without the top line.
         weapon = frame.arePlayersUnreadable ? "can't read players: CS2 update" : "No player";
-    } else {
+    } else if (HudIsOn(HudToggle::WeaponLine)) {
         weapon = frame.weaponName;
         if (frame.showsThreshold && frame.isLimitUnknown) {
             snprintf(rest, sizeof(rest), "limit ?");
@@ -313,10 +313,10 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
             snprintf(rest, sizeof(rest), "%slimit %d", frame.isScoped ? "scoped  \xC2\xB7  " : "",
                      HudShownUnits(frame.threshold));
         }
-        if (frame.fieldsOff[0] != '\0') {
-            size_t used = strlen(rest);
-            snprintf(rest + used, sizeof(rest) - used, "%s%s", used > 0 ? "  \xC2\xB7  " : "", frame.fieldsOff);
-        }
+    }
+    if (frame.hasPlayer && frame.fieldsOff[0] != '\0') {
+        size_t used = strlen(rest);
+        snprintf(rest + used, sizeof(rest) - used, "%s%s", used > 0 ? "  \xC2\xB7  " : "", frame.fieldsOff);
     }
     char header[224];
     snprintf(header, sizeof(header), "%s%s%s", weapon, weapon[0] != '\0' && rest[0] != '\0' ? "  \xC2\xB7  " : "",
@@ -331,55 +331,62 @@ static void DrawReadout(ImDrawList* drawList, const HudPanelFrame& frame, const 
     HudHeaderFit fit = HudFitHeader(fullWidth, restWidth, room);
     headerStyle.size *= fit.scale;
     headerStyle.tracking *= fit.scale;
-    DrawLabel(drawList, headerStyle, g.X(headerRight), g.Y(14.f), Col(kInk, kMuted), fit.hasWeapon ? header : rest,
-              Align::Right, s);
+    DrawLabel(drawList, headerStyle, g.X(headerRight), g.Y(g.p.headerBaseline), Col(kInk, kMuted),
+              fit.hasWeapon ? header : rest, Align::Right, s);
     if (state == HudLiveState::NoPlayer) {
         return;
     }
 
-    char speed[16];
-    snprintf(speed, sizeof(speed), "%d", HudShownUnits(frame.speed));
-    float numberRight = g.X(g.p.right - 30.f);
-    TextStyle number = {HudBoldFont(), 60.f * s, 0.f, true};
-    float numberWidth = DrawLabel(drawList, number, numberRight, g.Y(62.f), Col(color), speed, Align::Right, s);
-    DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 1.f * s, true}, g.X(g.p.right), g.Y(62.f), Col(kInk, kMuted),
-              "U/S", Align::Right, s);
+    // Without the speed (hud_speed_readout), the distance line ends at the panel's right.
+    float wordRight = g.X(g.p.right);
+    if (HudIsOn(HudToggle::SpeedReadout)) {
+        char speed[16];
+        snprintf(speed, sizeof(speed), "%d", HudShownUnits(frame.speed));
+        float numberRight = g.X(g.p.right - 30.f);
+        TextStyle number = {HudBoldFont(), 60.f * s, 0.f, true};
+        float numberWidth =
+            DrawLabel(drawList, number, numberRight, g.Y(g.p.numberBaseline), Col(color), speed, Align::Right, s);
+        DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 1.f * s, true}, g.X(g.p.right), g.Y(g.p.numberBaseline),
+                  Col(kInk, kMuted), "U/S", Align::Right, s);
 
-    // The word and the distance line keep their place while the number changes width: a counter-strafe takes it from
-    // three digits to one in a quarter second, and they jumped 30 units sideways right while being read. Room for three
-    // digits, the most a player's speed shows.
-    float numberRoom = TextWidth(number.font, number.size, "888", number.tracking);
-    float wordRight = numberRight - (numberWidth > numberRoom ? numberWidth : numberRoom) - 14.f * s;
-    ImU32 wordColor = state == HudLiveState::NoLimit ? Col(kInk, kMuted) : Col(color);
-    float wordWidth = DrawLabel(drawList, {HudBoldFont(), 17.f * s, 2.f * s, true}, wordRight, g.Y(40.f), wordColor,
-                                look.word, Align::Right, s);
-    if (look.icon != HudIcon::None) {
-        ImVec2 center = ImVec2(wordRight - wordWidth - 13.f * s, g.Y(34.f));
-        DrawIcon(drawList, look.icon, ImVec2(center.x, center.y + 1.f * s), 6.f * s, Col(kBlack, 0.8f), 2.2f * s);
-        DrawIcon(drawList, look.icon, center, 6.f * s, Col(color), 2.2f * s);
+        // The word and the distance line keep their place while the number changes width: a counter-strafe takes it
+        // from three digits to one in a quarter second, and they jumped 30 units sideways right while being read. Room
+        // for three digits, the most a player's speed shows.
+        float numberRoom = TextWidth(number.font, number.size, "888", number.tracking);
+        wordRight = numberRight - (numberWidth > numberRoom ? numberWidth : numberRoom) - 14.f * s;
+        ImU32 wordColor = state == HudLiveState::NoLimit ? Col(kInk, kMuted) : Col(color);
+        float wordWidth = DrawLabel(drawList, {HudBoldFont(), 17.f * s, 2.f * s, true}, wordRight,
+                                    g.Y(g.p.wordBaseline), wordColor, look.word, Align::Right, s);
+        if (look.icon != HudIcon::None) {
+            ImVec2 center = ImVec2(wordRight - wordWidth - 13.f * s, g.Y(g.p.wordBaseline - 6.f));
+            DrawIcon(drawList, look.icon, ImVec2(center.x, center.y + 1.f * s), 6.f * s, Col(kBlack, 0.8f), 2.2f * s);
+            DrawIcon(drawList, look.icon, center, 6.f * s, Col(color), 2.2f * s);
+        }
     }
 
-    char distance[48];
-    HudFormatLimitDistance(state, frame.speed, frame.threshold, frame.isLimitUnknown, distance, sizeof(distance));
-    DrawLabel(drawList, {HudSemiBoldFont(), 14.f * s, 0.5f * s, true}, wordRight, g.Y(61.f), Col(kInk), distance,
-              Align::Right, s);
+    if (HudIsOn(HudToggle::LimitDistance)) {
+        char distance[48];
+        HudFormatLimitDistance(state, frame.speed, frame.threshold, frame.isLimitUnknown, distance, sizeof(distance));
+        DrawLabel(drawList, {HudSemiBoldFont(), 14.f * s, 0.5f * s, true}, wordRight, g.Y(g.p.distanceBaseline),
+                  Col(kInk), distance, Align::Right, s);
+    }
 
     // While a hit slows the player, on the left: TAGGED in the hit's pink, and by how much (tester, 7 Nov 2026: getting
-    // shot didn't show; finding 53).
+    // shot didn't show; finding 53). Its own switch since 8 Nov 2026 (hud_tagged), apart from the graph's hit marks.
     char slowed[32];
-    if (HudIsOn(HudToggle::HitMarks) && HudFormatSlowed(frame.velocityModifier, slowed, sizeof(slowed))) {
+    if (HudIsOn(HudToggle::Tagged) && HudFormatSlowed(frame.velocityModifier, slowed, sizeof(slowed))) {
         float left = g.X(0.f);
-        DrawLabel(drawList, {HudBoldFont(), 17.f * s, 2.f * s, true}, left, g.Y(40.f), Col(kHudHitColor), "TAGGED",
-                  Align::Left, s);
-        DrawLabel(drawList, {HudSemiBoldFont(), 14.f * s, 0.5f * s, true}, left, g.Y(61.f), Col(kInk), slowed,
-                  Align::Left, s);
+        DrawLabel(drawList, {HudBoldFont(), 17.f * s, 2.f * s, true}, left, g.Y(g.p.wordBaseline), Col(kHudHitColor),
+                  "TAGGED", Align::Left, s);
+        DrawLabel(drawList, {HudSemiBoldFont(), 14.f * s, 0.5f * s, true}, left, g.Y(g.p.distanceBaseline), Col(kInk),
+                  slowed, Align::Left, s);
     }
 }
 
 // 2: speed as a fraction of the max speed, the limit marked.
 static void DrawBar(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g) {
     float s = g.s;
-    float x0 = g.X(g.p.barLeft), x1 = g.X(g.p.right), y = g.Y(kBarTop);
+    float x0 = g.X(g.p.barLeft), x1 = g.X(g.p.right), y = g.Y(g.p.barTop);
     drawList->AddRectFilled(ImVec2(x0, y), ImVec2(x1, y + 5.f * s), Col(kInk, kGhost));
     float maxSpeed = frame.showsThreshold ? frame.maxSpeed : kNoLimitScaleSpeed;
     float fraction = frame.hasPlayer ? HudBarFraction(frame.speed, maxSpeed) : 0.f;
@@ -472,7 +479,8 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
 
     // Time back: a faint vertical through the graph and lanes at each whole second, labelled on the time axis; zoomed
     // in, closer (HudGraphGridSeconds). The oldest line's label sits at the left edge when the line falls just outside
-    // (2 s: the 128th tick is 1.98 s back), as the 2-second panel always had it.
+    // (2 s: the 128th tick is 1.98 s back), as the 2-second panel always had it. The menu can turn the labels off
+    // (hud_time_axis); the lines stay.
     TextStyle axis = {HudSemiBoldFont(), 10.f * s, 0.4f * s, true};
     float axisBaseline = g.Y(p.axisBaseline);
     float grid = HudGraphGridSeconds(p.zoom);
@@ -486,13 +494,17 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
             drawList->AddRectFilled(ImVec2(x, top), ImVec2(x + 1.f * s, plotBottom), Col(kInk, 0.10f));
             float halfWidth = TextWidth(axis.font, axis.size, label, axis.tracking) * 0.5f;
             bool isAtEdge = x - halfWidth < x0;
-            DrawLabel(drawList, axis, isAtEdge ? x0 : x, axisBaseline, Col(kInk, kFaint), label,
-                      isAtEdge ? Align::Left : Align::Center, s);
-        } else if (line == lastLine) {
+            if (p.hasAxis) {
+                DrawLabel(drawList, axis, isAtEdge ? x0 : x, axisBaseline, Col(kInk, kFaint), label,
+                          isAtEdge ? Align::Left : Align::Center, s);
+            }
+        } else if (line == lastLine && p.hasAxis) {
             DrawLabel(drawList, axis, x0, axisBaseline, Col(kInk, kFaint), label, Align::Left, s);
         }
     }
-    DrawLabel(drawList, axis, x1, axisBaseline, Col(kInk, kFaint), "now", Align::Right, s);
+    if (p.hasAxis) {
+        DrawLabel(drawList, axis, x1, axisBaseline, Col(kInk, kFaint), "now", Align::Right, s);
+    }
 
     if (frame.showsThreshold && frame.hasPlayer) {
         float y = yFor(frame.threshold);
@@ -761,10 +773,14 @@ static void DrawPunchStrip(ImDrawList* drawList, const Geometry& g, const HudSho
 static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g,
                         const HudShotSummary& shot) {
     float s = g.s;
-    float top = g.Y(g.p.shotTop);
     if (!frame.hasPlayer) {
         return;
     }
+    // The menu can turn each line off (hud_shot_verdict, hud_shot_details, hud_punch) and the strip (hud_punch_strip);
+    // the lines left move up (HudPanelLayoutFor).
+    bool showsVerdict = HudIsOn(HudToggle::ShotVerdict);
+    float verdictBaseline = g.Y(g.p.verdictBaseline);
+    float lineBaseline = g.Y(g.p.shotLineBaseline);
 
     // Shots that can't be read live: a shot the graph got back from the history file after a seek would stay here as
     // the latest while the ones after it go unseen (in game, 5 Nov 2026: "stopped 391 ms before · 13.3 s ago").
@@ -788,25 +804,26 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         bool isWordShown =
             !hasTiming || shot.verdict == HudShotVerdict::InAir || shot.verdict == HudShotVerdict::Recovering;
         float right = g.X(g.p.right);
-        float baseline = top + 17.f * s;
-        float textLeft = right;
-        if (hasTiming) {
-            textLeft -= DrawLabel(drawList, {HudBoldFont(), 19.f * s, 0.3f * s, true}, right, baseline,
-                                  Col(isTagged ? kHudHitColor : color, alpha), timing, Align::Right, s);
-        } else {
-            // Why there's no timing, in plain ink as before.
-            textLeft -= DrawLabel(drawList, {HudBoldFont(), 15.f * s, 0.3f * s, true}, right, baseline,
-                                  Col(kInk, alpha), HudShotNote(shot), Align::Right, s);
+        if (showsVerdict) {
+            float textLeft = right;
+            if (hasTiming) {
+                textLeft -= DrawLabel(drawList, {HudBoldFont(), 19.f * s, 0.3f * s, true}, right, verdictBaseline,
+                                      Col(isTagged ? kHudHitColor : color, alpha), timing, Align::Right, s);
+            } else {
+                // Why there's no timing, in plain ink as before.
+                textLeft -= DrawLabel(drawList, {HudBoldFont(), 15.f * s, 0.3f * s, true}, right, verdictBaseline,
+                                      Col(kInk, alpha), HudShotNote(shot), Align::Right, s);
+            }
+            if (isWordShown) {
+                float wordRight = textLeft - 10.f * s;
+                textLeft = wordRight - DrawLabel(drawList, {HudBoldFont(), 15.f * s, 1.5f * s, true}, wordRight,
+                                                 verdictBaseline, Col(color, alpha), look.word, Align::Right, s);
+            }
+            ImVec2 iconCenter = ImVec2(textLeft - 13.f * s, verdictBaseline - 6.f * s);
+            DrawIcon(drawList, look.icon, ImVec2(iconCenter.x, iconCenter.y + 1.f * s), 5.5f * s,
+                     Col(kBlack, 0.8f * alpha), 2.2f * s);
+            DrawIcon(drawList, look.icon, iconCenter, 5.5f * s, Col(color, alpha), 2.2f * s);
         }
-        if (isWordShown) {
-            float wordRight = textLeft - 10.f * s;
-            textLeft = wordRight - DrawLabel(drawList, {HudBoldFont(), 15.f * s, 1.5f * s, true}, wordRight, baseline,
-                                             Col(color, alpha), look.word, Align::Right, s);
-        }
-        ImVec2 iconCenter = ImVec2(textLeft - 13.f * s, top + 11.f * s);
-        DrawIcon(drawList, look.icon, ImVec2(iconCenter.x, iconCenter.y + 1.f * s), 5.5f * s, Col(kBlack, 0.8f * alpha),
-                 2.2f * s);
-        DrawIcon(drawList, look.icon, iconCenter, 5.5f * s, Col(color, alpha), 2.2f * s);
 
         float interval = HudTickIntervalOrDefault(frame.tickInterval);
         float seconds = (newest - shot.tick) * interval;
@@ -829,10 +846,13 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         TextStyle detailsStyle = {HudSemiBoldFont(), 12.5f * s, 0.3f * s, true};
         float detailsRight = right;
         // Rule P (hud_game_shot.h): the hit punch moved the bullet out of the gun's spread cone. Last on the line, in
-        // the hit's pink, as "tagged". The menu can turn it off (hud_punch).
+        // the hit's pink, as "tagged".
+        bool showsDetails = HudIsOn(HudToggle::ShotDetails);
         if (shot.isPunched && HudIsOn(HudToggle::Punch)) {
+            // After the details, a separator; alone on the line, none.
             char punched[64];
-            int length = snprintf(punched, sizeof(punched), "  \xC2\xB7  punched %.1f\xC2\xB0", shot.punchDegrees);
+            int length = snprintf(punched, sizeof(punched), "%spunched %.1f\xC2\xB0",
+                                  showsDetails ? "  \xC2\xB7  " : "", shot.punchDegrees);
             // How much longer the player had to wait for the punch to stop costing the shot. Tester, 6 Nov 2026: "how
             // much time until the aimpunch no longer punches". Not "too early": the counter-strafe's timing above says
             // that, and a moving shot read "141 ms too early" over "7 ms too early" (in game, 6 Nov 2026).
@@ -843,18 +863,21 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
             }
             // Bold and a size up from the rest of the line: at 720p the pink in semibold 12.5 was hard to read.
             TextStyle punchStyle = {HudBoldFont(), 13.5f * s, 0.3f * s, true};
-            detailsRight -= DrawLabel(drawList, punchStyle, right, top + 34.f * s, Col(kHudHitColor, alpha), punched,
+            detailsRight -= DrawLabel(drawList, punchStyle, right, lineBaseline, Col(kHudHitColor, alpha), punched,
                                       Align::Right, s);
+        }
+        if (shot.isPunched && HudIsOn(HudToggle::PunchStrip)) {
             DrawPunchStrip(drawList, g, shot, alpha);
         }
-        // The details line can be turned off from the menu (hud_shot_details); a punch keeps its place at the right.
-        if (HudIsOn(HudToggle::ShotDetails)) {
-            DrawLabel(drawList, detailsStyle, detailsRight, top + 34.f * s, Col(kInk, kMuted * alpha), details,
+        // Without the punch line, the details keep the right edge.
+        if (showsDetails) {
+            DrawLabel(drawList, detailsStyle, detailsRight, lineBaseline, Col(kInk, kMuted * alpha), details,
                       Align::Right, s);
         }
-    } else if (frame.showsThreshold || frame.areShotsOff) {
-        // Shots that can't be read (hud_fields.h) aren't "not yet".
-        DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 0.3f * s, true}, g.X(g.p.right), top + 17.f * s,
+    } else if (showsVerdict && (frame.showsThreshold || frame.areShotsOff)) {
+        // Shots that can't be read (hud_fields.h) aren't "not yet". Without the verdict line, the top line says
+        // "shots off".
+        DrawLabel(drawList, {HudSemiBoldFont(), 13.f * s, 0.3f * s, true}, g.X(g.p.right), verdictBaseline,
                   Col(kInk, kMuted), frame.areShotsOff ? "can't read shots: CS2 update" : "no shot yet", Align::Right,
                   s);
     }
@@ -1346,6 +1369,9 @@ static HudRect RectOf(const HudPanelLayout& panel) {
 
 // The graph's zoom drawn, on its way to the wheel's (HudEaseGraphZoom). Render thread.
 static float shownZoom = 1.f;
+// The open menu's top on the display, kept while it stays open (HudPanelOptions::menuTop). Render thread.
+static bool wasMenuOpen = false;
+static float menuScreenTop = 0.f;
 
 HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     HudPanelLayout layout = {};
@@ -1370,6 +1396,16 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     options.isMenuOpen = style.isMouseUsable && style.isMenuOpen;
     shownZoom = HudEaseGraphZoom(shownZoom, style.graphZoom, ImGui::GetIO().DeltaTime);
     options.zoom = shownZoom;
+    // What a CS2 update left unreadable keeps the top line, the weapon turned off or not. It doesn't change while the
+    // game runs, so the panel doesn't jump.
+    options.showsHeader = HudIsOn(HudToggle::WeaponLine) || (frame.hasPlayer && frame.fieldsOff[0] != '\0');
+    options.showsSpeed = HudIsOn(HudToggle::SpeedReadout);
+    options.showsDistance = HudIsOn(HudToggle::LimitDistance);
+    options.showsTagged = HudIsOn(HudToggle::Tagged);
+    options.showsAxis = HudIsOn(HudToggle::TimeAxis);
+    options.showsVerdict = HudIsOn(HudToggle::ShotVerdict);
+    options.showsShotLine = HudIsOn(HudToggle::ShotDetails) || HudIsOn(HudToggle::Punch);
+    options.showsPunchStrip = HudIsOn(HudToggle::PunchStrip);
     HudPanelGeometry parts = HudPanelLayoutFor(options);
     // A graph stretched wider than the screen (a smaller window, a bigger scale) shows what fits.
     if (parts.width * s > displaySize.x) {
@@ -1380,6 +1416,17 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     HudRect placed =
         HudPlacedRect(style.fractionX, style.fractionY, panelSize.x, panelSize.y, displaySize.x, displaySize.y);
     ImVec2 panelPosition = ImVec2(placed.x0, placed.y0);
+    // The open menu is taller than a short panel: it stays on the display, now that the panel's place is known. Once
+    // open, it stays where it opened, while its rows change the panel's height round it.
+    if (options.isMenuOpen) {
+        options.menuTopLimit = -panelPosition.y / s;
+        options.menuBottomLimit = (displaySize.y - panelPosition.y) / s;
+        options.hasMenuTop = wasMenuOpen;
+        options.menuTop = (menuScreenTop - panelPosition.y) / s;
+        parts = HudPanelLayoutFor(options);
+        menuScreenTop = panelPosition.y + parts.menu.y0 * s;
+    }
+    wasMenuOpen = options.isMenuOpen;
     ImVec2 panelEnd = ImVec2(panelPosition.x + panelSize.x, panelPosition.y + panelSize.y);
     Geometry g = {panelPosition, s, parts};
 
