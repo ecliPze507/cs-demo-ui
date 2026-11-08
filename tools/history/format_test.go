@@ -25,8 +25,8 @@ func fixtureParts() (fileHeader, []playerEntry, [][]record, []shotEntry, []killE
 		flags: recordPresent | recordAlive | recordHasVelocity | recordHasButtons | recordInMatch, onGround: yes,
 		isScoped: no, weaponMode: unknown, isCrouched: yes, shots: 1}
 	b := record{vx: 0.5, vy: -250, itemDef: 9, pawnIndex: 200,
-		flags: recordPresent | recordAlive | recordHasVelocity | recordHasModifier | recordHit, onGround: no,
-		isScoped: yes, weaponMode: yes, isCrouched: no, shots: 2}
+		flags:    recordPresent | recordAlive | recordHasVelocity | recordHasModifier | recordHit | recordModifierRead,
+		onGround: no, isScoped: yes, weaponMode: yes, isCrouched: no, shots: 2, modifier: 0.265846}
 	c := record{flags: recordPresent, shots: 1}
 	rows := [][]record{{{}, a, {}}, {b, {}, {}}, {{}, c, {}}}
 	nan := unknownFloat

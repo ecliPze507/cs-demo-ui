@@ -27,6 +27,7 @@ $HudLogs = [ordered]@{
     'hud-undrawn.csv' = '.undrawn.csv'
     'hud-shots.csv'   = '.shots.csv'
     'hud-graph.csv'   = '.graph.csv'
+    'hud-drawn.csv'   = '.drawn.csv'
     'csdm.log'        = '.log'
 }
 

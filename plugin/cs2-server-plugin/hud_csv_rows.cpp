@@ -171,6 +171,18 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.NumberIf("shot_punch_gone_ms", hasPunchTimes, "%.2f", added.punchGoneTicks * kHudPunchTickMs);
     // They hurt an enemy (the history file's, version 7): the graph's white line. Empty when unknown.
     line.IntIf("shot_hits_enemy", s.hasShotAdded && added.hitsEnemy >= 0, added.hitsEnemy);
+    // The player's tick (TrueView, hud_player_clock.h), and what the panel shows there from the history file. Empty
+    // panel columns: the panel is live, on the tick shown.
+    line.Int("player_tick", s.playerTick);
+    const bool isFollowing = s.panelTick >= 0;
+    line.Int("panel_tick", s.panelTick);
+    line.NumberIf("panel_speed", isFollowing, "%.3f", s.panelSpeed);
+    line.IntIf("panel_buttons", isFollowing, (long long)s.panelButtons);
+    line.IntIf("panel_on_ground", isFollowing, s.panelOnGround);
+    line.NumberIf("panel_modifier", isFollowing, "%.4f", s.panelModifier);
+    line.IntIf("panel_burst_tick", isFollowing, s.panelBurstTick);
+    line.Text("panel_burst_verdict",
+              isFollowing && s.panelBurstTick >= 0 ? HudShotVerdictName(s.panelBurstVerdict) : "");
     return line;
 }
 
@@ -189,6 +201,14 @@ HudCsvLine HudCsvFrameLine(const HudSnapshot& s) {
     line.Int("on_ground", s.isOnGround);
     line.Text("live_state", HudLiveStateName(s.liveState));
     line.Text("distance_text", s.distanceText);
+    // The panel on the player's clock glides between its own ticks: their fraction and the speed it draws.
+    const bool isFollowing = s.panelTick >= 0;
+    line.Int("panel_tick", s.panelTick);
+    line.NumberIf("panel_fraction", isFollowing, "%.4f", s.panelFraction);
+    line.NumberIf("panel_previous_speed", isFollowing, "%.3f", s.panelPreviousSpeed);
+    line.NumberIf("panel_speed", isFollowing, "%.3f", s.panelSpeed);
+    line.NumberIf("panel_drawn_speed", isFollowing, "%.3f",
+                  HudDrawnSpeed(s.panelPreviousSpeed, s.panelSpeed, s.panelFraction));
     return line;
 }
 
@@ -240,6 +260,38 @@ HudCsvLine HudCsvProbeLine(const HudProbeRow& row) {
     line.NumberIf("sim_time", row.hasSimulationTime, "%.4f", row.simulationTime);
     line.Unsigned("buttons", row.buttons);
     line.Int("buttons_valid", row.hasButtons);
+    return line;
+}
+
+HudCsvLine HudCsvDrawnLine(const HudDrawnRow& row) {
+    static const char* const kStart[3] = {"start_x", "start_y", "start_z"};
+    static const char* const kOrigin[3] = {"x", "y", "z"};
+    static const char* const kAbs[3] = {"abs_x", "abs_y", "abs_z"};
+    static const char* const kClient[3] = {"client_vx", "client_vy", "client_vz"};
+    static const char* const kServer[3] = {"server_vx", "server_vy", "server_vz"};
+
+    HudCsvLine line;
+    line.Int("frame", row.frame);
+    line.Int("demo_tick", row.tick);
+    line.Int("paused", row.isPaused);
+    line.Number("timescale", "%.3f", row.timeScale);
+    line.Int("skipping", row.isSkipping);
+    line.Unsigned("steamid", row.steamId);
+    line.Int("pawn", row.pawnIndex);
+    line.Int("alive", row.isAlive);
+    line.Int("start_shown_tick", row.startShownTick);
+    Vector(line, kStart, true, row.startPosition);
+    line.NumberIf("start_sim_time", row.hasStartSimulationTime, "%.6f", row.startSimulationTime);
+    line.Int("start_cmd_tick", row.startCommandTick);
+    line.Int("net_updates", row.networkUpdates);
+    line.Int("shown_tick", row.shownTick);
+    Vector(line, kOrigin, row.hasNetworkOrigin, row.networkOrigin);
+    Vector(line, kAbs, row.hasAbsOrigin, row.absOrigin);
+    line.NumberIf("sim_time", row.hasSimulationTime, "%.6f", row.simulationTime);
+    line.Int("cmd_tick", row.commandTick);
+    line.IntIf("tick_base", row.hasTickBase, row.tickBase);
+    Vector(line, kClient, row.hasClientVelocity, row.clientVelocity);
+    Vector(line, kServer, row.hasServerVelocity, row.serverVelocity);
     return line;
 }
 

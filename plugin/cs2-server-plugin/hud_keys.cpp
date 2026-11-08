@@ -13,6 +13,7 @@ struct SlotKeys {
     int lastCommand = 0;
     bool isValid = false;  // a full command since the last break in the numbering
     uint64_t latest = 0;
+    int latestTick = -1;
     KeysEntry history[kHudKeysHistoryTicks];
 };
 
@@ -44,6 +45,7 @@ void HudKeysOnCommand(int playerSlot, int commandNumber, int executedTick, uint6
         // What's kept belongs to another stretch of the demo.
         ClearHistory(keys);
         keys.isValid = false;
+        keys.latestTick = -1;
     }
     if (isFull) {
         keys.isValid = true;
@@ -52,6 +54,7 @@ void HudKeysOnCommand(int playerSlot, int commandNumber, int executedTick, uint6
     keys.hasCommand = true;
     keys.lastCommand = commandNumber;
     keys.latest = buttons;
+    keys.latestTick = executedTick;
     if (keys.isValid) {
         KeysEntry& entry = keys.history[HistoryIndex(executedTick)];
         entry.tick = executedTick;
@@ -87,6 +90,10 @@ bool HudKeysLatest(int playerSlot, uint64_t* buttons) {
 
     *buttons = slots[playerSlot].latest;
     return true;
+}
+
+int HudKeysLatestTick(int playerSlot) {
+    return playerSlot >= 0 && playerSlot < kHudKeysMaxSlots ? slots[playerSlot].latestTick : -1;
 }
 
 void HudKeysReset() {

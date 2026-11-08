@@ -6,6 +6,7 @@
 #include <string>
 
 #include "convars.h"
+#include "hud_dev.h"
 #include "hud_playback.h"
 #include "hud_shots.h"
 #include "hud_speed_history.h"
@@ -28,7 +29,9 @@ static CsvFile framesFile = {"hud-frames.csv", 32};
 static CsvFile undrawnFile = {"hud-undrawn.csv", 1};
 static CsvFile shotsFile = {"hud-shots.csv", 1};
 static CsvFile graphFile = {"hud-graph.csv", 0};
-static CsvFile* const kFiles[] = {&ticksFile, &probeFile, &framesFile, &undrawnFile, &shotsFile, &graphFile};
+static CsvFile drawnFile = {"hud-drawn.csv", 64};
+static CsvFile* const kFiles[] = {&ticksFile, &probeFile, &framesFile, &undrawnFile,
+                                  &shotsFile, &graphFile, &drawnFile};
 
 static bool isEnabled = false;
 static bool hasCheckedEnvironment = false;
@@ -118,6 +121,14 @@ void HudCsvWriteFrameRow(const HudSnapshot& s) {
 void HudCsvWriteShotRow(const HudShotRow& row) {
     if (isEnabled) {
         WriteLine(shotsFile, HudCsvShotLine(row));
+    }
+}
+
+bool HudCsvIsDrawnLogOn() { return isEnabled && HudIsDrawnLogOn(); }
+
+void HudCsvWriteDrawnRow(const HudDrawnRow& row) {
+    if (HudCsvIsDrawnLogOn()) {
+        WriteLine(drawnFile, HudCsvDrawnLine(row));
     }
 }
 

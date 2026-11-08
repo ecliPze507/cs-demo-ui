@@ -398,6 +398,30 @@ HudRound HudReadRound(uint8_t* entitySystem) {
     return round;
 }
 
+bool HudReadDrawn(uint8_t* entitySystem, const CEntityIdentity* controller, HudDrawnRow* row) {
+    CEntityIdentity* pawnIdentity = HudFindPawn(entitySystem, controller);
+    if (pawnIdentity == NULL) {
+        return false;
+    }
+    const uint8_t* pawn = (const uint8_t*)pawnIdentity->m_pInstance;
+    row->pawnIndex = pawnIdentity->GetEntityIndex().Get();
+    uint8_t lifeState = 0;
+    row->isAlive = HudReadField(pawn, FIELD_HUD_LIFE_STATE, &lifeState) && lifeState == 0;
+
+    const uint8_t* sceneNode = NULL;
+    if (HudReadField(pawn, FIELD_GAME_SCENE_NODE, &sceneNode) && IsPlausiblePointer(sceneNode)) {
+        row->hasAbsOrigin = HudReadField(sceneNode, FIELD_SCENE_NODE_ABS_ORIGIN, &row->absOrigin);
+        int networkOriginOffset = GetSchemaOffset(FIELD_HUD_NETWORK_ORIGIN);
+        row->hasNetworkOrigin =
+            networkOriginOffset != -1 && HudReadAt(sceneNode, networkOriginOffset, &row->networkOrigin);
+    }
+    row->hasSimulationTime = HudReadField(pawn, FIELD_HUD_SIMULATION_TIME, &row->simulationTime);
+    row->hasTickBase = HudReadField(controller->m_pInstance, FIELD_HUD_TICK_BASE, &row->tickBase);
+    row->hasClientVelocity = HudReadNetworkVelocity(pawn, FIELD_HUD_CLIENT_VELOCITY, row->clientVelocity);
+    row->hasServerVelocity = HudReadNetworkVelocity(pawn, FIELD_HUD_SERVER_VELOCITY, row->serverVelocity);
+    return true;
+}
+
 bool HudReadShownTick(uint8_t* entitySystem, int spectatedPawnIndex, const HudPawnReading& spectated,
                       float tickInterval, int* tick, bool* isOwn) {
     PlayerController controllers[maxPlayerSlots];

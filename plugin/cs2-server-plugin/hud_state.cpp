@@ -30,6 +30,7 @@
 #include "hud_panel_frame.h"
 #include "hud_panel_model.h"
 #include "hud_playback.h"
+#include "hud_player_clock.h"
 #include "hud_player_key.h"
 #include "hud_review.h"
 #include "hud_shots.h"
@@ -696,6 +697,102 @@ static bool FileOffset(int tick, int* offset) {
 
 static HudReviewFrame ReviewFrame() { return {snapshot, wasSeekThisFrame, historyFilePath, historyFile, FileOffset}; }
 
+// The panel on the player's clock (hud_player_clock.h). Once TrueView has run a player ahead, the panel follows the
+// history file at their tick, where the picture is, rather than the readings of the tick on screen. It stays live
+// until the file lines up, while fast-forwarding, and where the file doesn't have the player alive.
+static HudPlayerClock playerClock;
+static HudFileFollower& fileFollower = *new HudFileFollower();
+static HudPanelFrame& followFrame = *new HudPanelFrame();
+static uint64_t followPlayer = 0;
+static int followPawnIndex = 0;
+static bool wasFollowing = false;
+// Slow motion glides between the panel's ticks, which on the player's clock change on other frames than the demo's.
+static HudTickClock followClock;
+static double frameNowSeconds = 0.0;
+
+static void NotePlayerClock() {
+    int simulationTick =
+        snapshot.isValid && snapshot.hasSimulationTime ? HudSimulationTick(snapshot.simulationTime, tickInterval) : -1;
+    playerClock.Update(HudPlayerKey(snapshot.steamId, snapshot.controllerIndex), snapshot.pawnIndex,
+                       snapshot.isValid && snapshot.isAlive, snapshot.isSkipping, snapshot.isValid ? shownTick : -1,
+                       simulationTick);
+    snapshot.playerTick = playerClock.Tick();
+}
+
+// The tick on screen read from the spectated player's own time (nobody else counted, finding 50) is TrueView's once it
+// runs them ahead: 3 to 5 ticks past the snapshot on 4% of the frames on a FACEIT demo, which raised the lead the
+// history file lines up by. Those frames don't count for it.
+static bool IsShownTickTheSnapshots() { return !(snapshot.isKeysTickOwn && playerClock.HasRunAhead()); }
+
+// The frame to publish: the live one, or a copy with the history file's state of the player's tick.
+static const HudPanelFrame& PlayerClockFrame(int tick) {
+    snapshot.panelTick = -1;
+    uint64_t player = HudPlayerKey(snapshot.steamId, snapshot.controllerIndex);
+    int offset = 0;
+    int lead = 0;
+    bool canFollow = snapshot.isValid && snapshot.isAlive && !snapshot.isSkipping && playerClock.HasRunAhead() &&
+                     playerClock.Tick() >= 0 && HistoryFileOffset(tick, &offset, &lead);
+    if (player != followPlayer || snapshot.pawnIndex != followPawnIndex) {
+        fileFollower.Clear();
+        followPlayer = player;
+        followPawnIndex = snapshot.pawnIndex;
+    }
+    // In the graph's numbering, the demo tick's: the shown tick less its lead (HistoryFileOffset).
+    bool isFollowing = canFollow && fileFollower.Follow(historyFile, offset, player, playerClock.Tick() - lead);
+    if (isFollowing != wasFollowing) {
+        wasFollowing = isFollowing;
+        Log("HUD: panel %s at tick %d (player's tick %d, %d past the tick shown)",
+            isFollowing ? "follows the history file on the player's clock" : "back on the tick shown", tick,
+            playerClock.Tick(), playerClock.Lead());
+    }
+    if (!isFollowing) {
+        fileFollower.Clear();
+        return panelFrame;
+    }
+
+    const HudFileRecord& state = fileFollower.State();
+    const HudTickRecord& record = fileFollower.Record();
+    followFrame = panelFrame;
+    followFrame.history = fileFollower.History();
+    followFrame.shots = fileFollower.Tracker();
+    followFrame.speed = record.sample.speed;
+    const HudHistorySample* before = followFrame.history.At(fileFollower.Tick() - 1);
+    followFrame.previousSpeed = before != nullptr ? before->speed : record.sample.speed;
+    const HudWeaponSpeed* weapon = state.itemDef != 0 ? FindHudWeapon(state.itemDef) : nullptr;
+    HudWeaponLimit limit = HudWeaponLimitOf(weapon, state.weaponMode, state.isScoped);
+    followFrame.showsThreshold = limit.showsThreshold;
+    followFrame.maxSpeed = limit.maxSpeed;
+    followFrame.threshold = limit.threshold;
+    followFrame.isScoped = state.isScoped == 1;
+    if (weapon != nullptr) {
+        snprintf(followFrame.weaponName, sizeof(followFrame.weaponName), "%s", HudWeaponDisplayName(weapon->className));
+    }
+    followFrame.tickFraction =
+        followClock.Update(fileFollower.Tick(), snapshot.isPaused, snapshot.isSkipping ? 1.f : snapshot.timeScale,
+                           frameNowSeconds, tickInterval);
+    followFrame.hasInputData = state.hasButtons;
+    followFrame.buttons = state.hasButtons ? state.buttons : 0;
+    followFrame.isOnGround = followFrame.isLimitUnknown ? -1 : record.sample.isOnGround;
+    // The hit's slowdown on that tick: the file's (version 8). The live readings come with the tick on screen, up to 7
+    // ticks behind, and after a hit the modifier can hold still for a few ticks; older files take their line carried
+    // on (hud_hits.h).
+    followFrame.velocityModifier =
+        state.modifier >= 0.f ? (state.modifier < 1.f ? state.modifier : 1.f)
+                              : hitDetector.ModifierAt(fileFollower.Tick(), fileFollower.Tick() + lead, tickInterval);
+
+    snapshot.panelTick = fileFollower.Tick();
+    snapshot.panelSpeed = followFrame.speed;
+    snapshot.panelPreviousSpeed = followFrame.previousSpeed;
+    snapshot.panelFraction = followFrame.tickFraction;
+    snapshot.panelModifier = followFrame.velocityModifier;
+    snapshot.panelButtons = followFrame.buttons;
+    snapshot.panelOnGround = followFrame.isOnGround;
+    const HudShotSummary& burst = followFrame.shots.Summary();
+    snapshot.panelBurstTick = burst.hasShot ? burst.tick : -1;
+    snapshot.panelBurstVerdict = burst.verdict;
+    return followFrame;
+}
+
 static int lastGraphDumpTick = -1;
 
 // The graph as published this frame, to hud-graph.csv: on a frame it was rebuilt on (RestoreGraph wrote the rebuilt
@@ -915,7 +1012,7 @@ static void PublishPanel(int tick) {
         if (record->shownTick < 0) {
             record->isNetworked = snapshot.velocity.source == HudSpeedSource::Networked;
             record->timeScale = snapshot.isSkipping ? 0.f : snapshot.timeScale;
-            record->shownTick = shownTick;
+            record->shownTick = IsShownTickTheSnapshots() ? shownTick : -1;
             record->limit = tickLimit;
             record->gun = tickRecovery;
         }
@@ -1041,7 +1138,7 @@ static void PublishPanel(int tick) {
     panelFrame.tickFraction = tickClock.Fraction();
     NoteShownForLogs();
     DumpGraph(tick);
-    HudPublishPanelFrame(panelFrame);
+    HudPublishPanelFrame(PlayerClockFrame(tick));
 }
 
 // Where the update time goes, reported with the cost log.
@@ -1743,14 +1840,63 @@ static void UpdateOnNetwork() {
     RecordOnlyShots(entitySystem, newestOtherTick >= 0 ? newestOtherTick : HudSpectatedNewestTick(), IsDemoSkipping());
 }
 
+// hud-drawn.csv (HudDrawnRow): the frame's start as UpdateSpectated left it, and the network updates since.
+static HudDrawnRow drawnStart;
+static int drawnFrame = 0;
+
 void HudOnNetworkUpdate() {
+    drawnStart.networkUpdates++;
     auto start = std::chrono::steady_clock::now();
     UpdateOnNetwork();
     networkUpdateMicroseconds +=
         std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
 }
 
+// The frame's start for hud-drawn.csv, once the spectated player is read. A frame that doesn't get here writes no row.
+static void NoteDrawnStart() {
+    if (!HudCsvIsDrawnLogOn() || !snapshot.isValid) {
+        return;
+    }
+    drawnStart.frame = drawnFrame;
+    drawnStart.tick = snapshot.tick;
+    drawnStart.isPaused = snapshot.isPaused;
+    drawnStart.timeScale = snapshot.timeScale;
+    drawnStart.isSkipping = snapshot.isSkipping;
+    drawnStart.steamId = snapshot.steamId;
+    drawnStart.startShownTick = snapshot.keysTick;
+    memcpy(drawnStart.startPosition, snapshot.position, sizeof(drawnStart.startPosition));
+    drawnStart.hasStartSimulationTime = snapshot.hasSimulationTime;
+    drawnStart.startSimulationTime = snapshot.simulationTime;
+    drawnStart.startCommandTick = HudKeysLatestTick(snapshot.controllerIndex - 1);
+}
+
+void HudOnRenderStart() {
+    if (!isPlayingDemo || drawnStart.frame == 0 || !HudCsvIsDrawnLogOn()) {
+        return;
+    }
+    SpectatedPlayer spectated;
+    uint8_t* entitySystem = GetEntitySystem();
+    if (entitySystem == NULL || !GetSpectatedPlayer(&spectated) || spectated.steamId != drawnStart.steamId) {
+        return;
+    }
+    CEntityIdentity* controller = FindPlayerController(spectated.controllerEntityIndex, spectated.steamId);
+    HudDrawnRow row = drawnStart;
+    if (controller == NULL || !HudReadDrawn(entitySystem, controller, &row)) {
+        return;
+    }
+    HudPawnReading own;
+    own.hasSimulationTime = row.hasSimulationTime;
+    own.simulationTime = row.simulationTime;
+    if (!HudReadShownTick(entitySystem, row.pawnIndex, own, tickInterval, &row.shownTick)) {
+        row.shownTick = -1;
+    }
+    row.commandTick = HudKeysLatestTick(spectated.controllerEntityIndex - 1);
+    HudCsvWriteDrawnRow(row);
+}
+
 static void UpdateHud() {
+    drawnStart = HudDrawnRow();
+    drawnFrame++;
     HudCsvOnFrameStart();
     ShowPanelUnlessHidden();
 
@@ -1786,6 +1932,8 @@ static void UpdateHud() {
             hasLoggedAlignmentFailure = false;
             HudReviewOnDemoStop();
             HudKeysReset();
+            playerClock.Reset();
+            fileFollower.Clear();
             HudCsvOnDemoStopped();
         }
         wasPlayingDemo = false;
@@ -1831,6 +1979,7 @@ static void UpdateHud() {
     HandleSeek(tick);
     snapshot.tick = tick;
     double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    frameNowSeconds = now;
     // Fast-forwarding isn't watched: no blending.
     tickClock.Update(tick, snapshot.isPaused, snapshot.isSkipping ? 1.f : snapshot.timeScale, now, tickInterval);
 
@@ -1867,6 +2016,8 @@ static void UpdateHud() {
         SectionTimer timer{SectionSpectated};
         snapshot.isValid = UpdateSpectated(entitySystem, tick);
     }
+    NoteDrawnStart();
+    NotePlayerClock();
     if (snapshot.isValid && snapshot.velocity.source == HudSpeedSource::Networked) {
         isNetworkedVelocityTrusted = true;
     }
@@ -1875,7 +2026,8 @@ static void UpdateHud() {
     }
     HudUpdateFollow(ReviewFrame());
     steadyLead.Update(snapshot.isSkipping, snapshot.timeScale, tick,
-                      snapshot.isValid && shownTick != -1 && !snapshot.isPaused, shownTick - tick);
+                      snapshot.isValid && shownTick != -1 && !snapshot.isPaused && IsShownTickTheSnapshots(),
+                      shownTick - tick);
     // Ticks skipped: the shot row's timings around them aren't known to the tick (HudShotTracker::MarkGap). Judged on
     // the tick on screen: with TrueView the network readings jump ahead by 2 or 3 ticks all the time, and every
     // burst's timing was dropped (FURIA vs NaVi, 4 Nov 2026). A jump further than kMaxGapTicks was a seek.

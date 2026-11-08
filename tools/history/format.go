@@ -21,14 +21,14 @@ import (
 //	         killEntry)
 const (
 	fileMagic             = "HUDHIST\x00"
-	fileVersion           = 7 // what each version added, and which ones the plugin reads: docs/history.md
+	fileVersion           = 8 // what each version added, and which ones the plugin reads: docs/history.md
 	headerSize            = 104
 	headerShotCountAt     = 88
 	headerShotEntrySizeAt = 92
 	headerKillCountAt     = 96
 	headerKillEntrySizeAt = 100
 	playerEntrySize       = 64
-	recordSize            = 24
+	recordSize            = 28 // 24 before version 8
 	shotEntrySize         = 80
 	killEntrySize         = 64
 	killWeaponSize        = 28
@@ -69,6 +69,9 @@ const (
 	// The match is on: a round's freeze time has ended outside warmup, and it isn't warmup now. What the shot report
 	// counts (tools/shotreport), and what the plugin's bad-shot steps and the launcher's summary count.
 	recordInMatch = 1 << 6
+	// m_flVelocityModifier was read on this tick, alive: record.modifier holds it (version 8). TAGGED's value on a
+	// tick the HUD hasn't read yet (the player's own tick with TrueView, validation.md finding 55).
+	recordModifierRead = 1 << 7
 )
 
 // hitMinDrop is kHudHitMinDrop in the plugin: a smaller fall of the modifier isn't a hit.
@@ -124,6 +127,7 @@ type record struct {
 	weaponMode triState // the active weapon's m_weaponMode: no = 0 (primary), yes = 1 (secondary)
 	isCrouched triState // the pawn's FL_DUCKING in m_fFlags: the plugin's burst rule times recovery by it (hud_recovery.h)
 	shots      uint8    // gun shots fired on this tick
+	modifier   float32  // m_flVelocityModifier, with recordModifierRead
 }
 
 func (r record) encode(out []byte) {
@@ -136,6 +140,11 @@ func (r record) encode(out []byte) {
 	out[21] = uint8(r.onGround) | uint8(r.isScoped)<<2 | uint8(r.weaponMode)<<4 | uint8(r.isCrouched)<<6
 	out[22] = r.shots
 	out[23] = 0
+	modifier := float32(0)
+	if r.flags&recordModifierRead != 0 {
+		modifier = r.modifier
+	}
+	binary.LittleEndian.PutUint32(out[24:], math.Float32bits(modifier))
 }
 
 // shotEntry is one gun shot as the game recorded it (CMsgTEFireBullets, docs/history.md), with the shooter's fields

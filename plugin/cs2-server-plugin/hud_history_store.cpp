@@ -398,3 +398,88 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
     result.shots = tracker->MarkerCount();
     return result;
 }
+
+void HudFileFollower::Clear() {
+    history_.Clear();
+    tracker_.Clear();
+    player_ = 0;
+    fileOffset_ = 0;
+    tick_ = -1;
+    filePawn_ = -1;
+    isStopped_ = false;
+    gapTicks_ = 0;
+    state_ = HudFileRecord();
+    record_ = HudTickRecord();
+}
+
+bool HudFileFollower::Follow(const HudHistoryFile& file, int fileOffset, uint64_t player, int tick) {
+    int row = HudFindFilePlayer(file, player);
+    if (row < 0 || tick < 0) {
+        Clear();
+        return false;
+    }
+    float interval = HudTickIntervalOrDefault(file.TickInterval());
+    bool isNext = tick_ >= 0 && player == player_ && fileOffset == fileOffset_ && tick >= tick_ &&
+                  tick - tick_ <= kHudFollowMaxStep;
+    if (!isNext) {
+        Clear();
+        tracker_.SetTickInterval(interval);
+        HudRestoreRequest request;
+        request.tick = tick + 1;
+        request.player = player;
+        request.file = &file;
+        request.fileOffset = fileOffset;
+        HudRestoreResult result = HudRestoreGraph(request, &history_, &tracker_);
+        if (!result.hasLast || !file.Read(row, tick + fileOffset, tick + fileOffset, &read_) || read_.empty()) {
+            Clear();
+            return false;
+        }
+        player_ = player;
+        fileOffset_ = fileOffset;
+        tick_ = tick;
+        state_ = read_[0];
+        record_ = result.last;
+        filePawn_ = state_.pawnIndex;
+        return true;
+    }
+    if (tick == tick_ || isStopped_) {
+        return true;
+    }
+
+    int from = tick_;
+    if (!file.Read(row, from + fileOffset, tick + fileOffset, &read_)) {
+        Clear();
+        return false;
+    }
+    for (int t = from + 1; t <= tick; t++) {
+        const HudFileRecord& read = read_[(size_t)(t - from)];
+        bool isGap = !read.isPresent || !read.hasVelocity;
+        if (isGap ? ++gapTicks_ > kHudFollowMaxGap : !read.isAlive || read.pawnIndex != filePawn_) {
+            isStopped_ = true;
+            break;
+        }
+        HudFileRecord carried;
+        if (isGap) {
+            // No update of the player on this tick: the tick before's state, as the game shows it, without its shots.
+            carried = state_;
+            carried.shots = 0;
+            carried.isHit = false;
+        } else {
+            gapTicks_ = 0;
+        }
+        const HudFileRecord& state = isGap ? carried : read;
+        // The tick's shots as the game recorded them, judged as HudRestoreGraph judges them.
+        const HudFileShot* shot = !isGap && state.shots > 0 ? file.ShotAt(row, t + fileOffset) : nullptr;
+        HudShotGame game;
+        if (shot != nullptr) {
+            game = HudJudgeFileShot(*shot, state, &read_[(size_t)(t - from - 1)], interval);
+        }
+        HudTickRecord record =
+            HudRecordFromFile(state, t, player, &record_.limit, &record_.gun, shot != nullptr ? &game : nullptr);
+        HudReplayRecord(record, &history_, &tracker_);
+        record_ = record;
+        state_ = state;
+        tick_ = t;
+    }
+    return true;
+}

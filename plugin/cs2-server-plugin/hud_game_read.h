@@ -5,6 +5,7 @@
 #include <string>
 
 #include "entity2/entityidentity.h"
+#include "hud_csv_rows.h"
 #include "hud_fields.h"
 #include "hud_game_shot.h"
 #include "hud_shots.h"
@@ -87,6 +88,10 @@ struct HudPawnReading {
 // The controller's pawn and its active weapon. For the spectated pawn, the weapon, ground state, stance and velocity
 // modifier are the last network update's (HudCaptureSpectated). False without a pawn or its position.
 bool HudReadPawn(uint8_t* entitySystem, const CEntityIdentity* controller, HudPawnReading* reading);
+// The controller's pawn as it is now, with no field taken from the network update (HudCaptureSpectated): for
+// hud-drawn.csv (HudDrawnRow), read as the frame is about to be drawn. Fills the row's pawn, alive and the "about to be
+// drawn" fields but the ticks. False without a pawn.
+bool HudReadDrawn(uint8_t* entitySystem, const CEntityIdentity* controller, HudDrawnRow* row);
 // One weapon entity's definition, mode and accuracy penalty, into reading.
 void HudReadWeaponAt(uint8_t* entitySystem, CEntityHandle weaponHandle, HudPawnReading* reading);
 inline HudWeaponLimit HudLimitOf(const HudPawnReading& reading) {

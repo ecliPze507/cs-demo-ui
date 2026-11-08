@@ -12,7 +12,10 @@
     [ { "Name": "mm2-r10", "Demo": "shadow_1\\MM_2.dem", "Segment": "60555:3", "Seconds": 100 },
       { "Name": "mm1-4x", "Demo": "shadow_1\\MM_1.dem", "Segment": "97562:2", "Seconds": 35,
         "After": "demo_timescale 4", "Dll": "...\\server.dll", "History": "...\\MM_1.hudhist" } ]
-  After, Dll, History and HideField are optional (validate.ps1 -AfterSeek, -Dll, -HistoryFile, -HideField). Each
+  After, Dll, History, HideField, GameArgs, Drawn and Actions are optional (validate.ps1 -AfterSeek, -Dll,
+  -HistoryFile, -HideField, -GameArgs, -DrawnLog, -MoreActions; GameArgs is a list of launch options, e.g.
+  ["+cl_demo_predict", "2"] to force TrueView on; "Drawn": true writes the per-frame drawn log; Actions are demo
+  actions, e.g. [{"tick": 82000, "cmd": "spec_player 7"}]). Each
   check logs to <OutDir>\<Name>.run.log and its results go to <OutDir>\<Name>; this prints its verdict. -DryRun prints
   the plan and starts nothing. Keep a batch to about 10 minutes of play.
 #>
@@ -46,6 +49,9 @@ $plans = foreach ($r in $list) {
     if ($r.Dll) { $arguments.Dll = (Resolve-Path $r.Dll).Path }
     if ($r.History) { $arguments.HistoryFile = (Resolve-Path $r.History).Path }
     if ($r.HideField) { $arguments.HideField = $r.HideField }
+    if ($r.GameArgs) { $arguments.GameArgs = [string[]]@($r.GameArgs | ForEach-Object { $_ }) }
+    if ($r.Drawn) { $arguments.DrawnLog = $true }
+    if ($r.Actions) { $arguments.MoreActions = @($r.Actions | ForEach-Object { $_ }) }
     [pscustomobject]@{ Name = $r.Name; Seconds = ($seconds + $launchSeconds) * $segments.Count; Arguments = $arguments }
 }
 "test copy: $($copy.Root)"

@@ -36,15 +36,16 @@ inline void TestPut(std::vector<uint8_t>& out, size_t at, const void* value, siz
 
 inline uint8_t TestTri(int value) { return value < 0 ? 0 : value > 0 ? 2 : 1; }
 
-// Version 6 has the kill table after the shots, and an 8 bytes longer header. With shots the file has the shot table
-// (kHudHistoryShotTable, version 5 on); without, its shots are the records' counts.
+// Version 6 has the kill table after the shots, and an 8 bytes longer header; version 8 the records' modifier. With
+// shots the file has the shot table (kHudHistoryShotTable, version 5 on); without, its shots are the records' counts.
 inline std::vector<uint8_t> TestFileBytes(int firstTick, int tickCount, const std::vector<TestPlayer>& players,
                                           const std::vector<TestShot>& shots = {},
                                           const std::vector<HudFileKill>& kills = {},
                                           uint32_t version = kHudHistoryFileVersion) {
     uint32_t headerSize = version >= 6 ? 104 : 96;
     size_t records = headerSize + players.size() * 64;
-    size_t shotTable = records + players.size() * (size_t)tickCount * kHudHistoryRecordSize;
+    const size_t recordSize = (size_t)HudHistoryRecordSize(version);
+    size_t shotTable = records + players.size() * (size_t)tickCount * recordSize;
     size_t killTable = shotTable + shots.size() * kHudHistoryShotEntrySize;
     std::vector<uint8_t> out(killTable + (version >= 6 ? kills.size() * kHudHistoryKillEntrySize : 0));
     auto u32 = [&](size_t at, uint32_t value) { TestPut(out, at, &value, 4); };
@@ -53,7 +54,7 @@ inline std::vector<uint8_t> TestFileBytes(int firstTick, int tickCount, const st
     u32(8, version);
     u32(12, headerSize);
     u32(16, 64);
-    u32(20, kHudHistoryRecordSize);
+    u32(20, (uint32_t)recordSize);
     u32(24, (uint32_t)players.size());
     u32(28, (uint32_t)firstTick);
     u32(32, (uint32_t)tickCount);
@@ -73,7 +74,7 @@ inline std::vector<uint8_t> TestFileBytes(int firstTick, int tickCount, const st
         memcpy(out.data() + at + 16, players[p].name.data(), players[p].name.size());
         for (int t = 0; t < tickCount; t++) {
             const HudFileRecord& r = players[p].records[(size_t)t];
-            size_t record = records + (p * (size_t)tickCount + (size_t)t) * kHudHistoryRecordSize;
+            size_t record = records + (p * (size_t)tickCount + (size_t)t) * recordSize;
             f32(record, r.vx);
             f32(record + 4, r.vy);
             TestPut(out, record + 8, &r.buttons, 8);
@@ -81,10 +82,13 @@ inline std::vector<uint8_t> TestFileBytes(int firstTick, int tickCount, const st
             TestPut(out, record + 18, &r.pawnIndex, 2);
             out[record + 20] = (uint8_t)((r.isPresent ? 1 : 0) | (r.isAlive ? 2 : 0) | (r.hasVelocity ? 4 : 0) |
                                          (r.hasButtons ? 8 : 0) | (r.hasModifier ? 16 : 0) | (r.isHit ? 32 : 0) |
-                                         (r.isInMatch ? 64 : 0));
+                                         (r.isInMatch ? 64 : 0) | (version >= 8 && r.modifier >= 0.f ? 128 : 0));
             out[record + 21] = (uint8_t)(TestTri(r.isOnGround) | TestTri(r.isScoped) << 2 | TestTri(r.weaponMode) << 4 |
                                          TestTri(r.isCrouched) << 6);
             out[record + 22] = (uint8_t)r.shots;
+            if (version >= 8 && r.modifier >= 0.f) {
+                f32(record + 24, r.modifier);
+            }
         }
     }
     for (size_t i = 0; i < shots.size(); i++) {

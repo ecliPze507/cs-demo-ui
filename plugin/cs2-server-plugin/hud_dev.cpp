@@ -40,6 +40,7 @@ static std::vector<std::string> ListOf(const char* name, char separator) {
 // run-time initializer (and its guard) lands where the build folder decides, so server.dll would depend on it.
 static int isDeltaForced = -1;  // -1: not read yet
 static int isGroundUnknownForced = -1;
+static int isDrawnLogOn = -1;
 static bool hasReadHiddenFields = false;
 static std::string hiddenFields;
 static std::set<std::string> loggedHiddenFields;
@@ -52,6 +53,16 @@ bool HudIsDeltaForced() {
         }
     }
     return isDeltaForced == 1;
+}
+
+bool HudIsDrawnLogOn() {
+    if (isDrawnLogOn == -1) {
+        isDrawnLogOn = IsSwitchOn("HUD_DEV_DRAWN") ? 1 : 0;
+        if (isDrawnLogOn == 1) {
+            Log("HUD: hud-drawn.csv on (HUD_DEV_DRAWN=1)");
+        }
+    }
+    return isDrawnLogOn == 1;
 }
 
 bool HudIsFieldHidden(const char* className, const char* fieldName) {

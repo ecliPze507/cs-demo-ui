@@ -60,6 +60,9 @@ param(
     # Ticks to write the whole graph on, to hud-graph.csv (HUD_DEV_GRAPH_DUMPS, e.g. "129780:8,130300:8"); the graph is
     # also written after every rebuild. -Csv only.
     [string]$GraphDumps = '',
+    # Writes hud-drawn.csv, a row per frame on the spectated player as it's about to be drawn (HUD_DEV_DRAWN=1). -Csv
+    # only.
+    [switch]$DrawnLog,
     # Where this run's logs go, as <LogName>.csv, <LogName>.players.csv, ..., <LogName>.log. -Runs 1 only.
     [string]$LogName = ''
 )
@@ -156,6 +159,7 @@ $hudEnv = [ordered]@{
     HUD_DEV_FORCE_GROUND_UNKNOWN = if ($ForceGroundUnknown) { '1' } else { '' }
     HUD_DEV_HIDE_FIELD           = $HideField
     HUD_DEV_GRAPH_DUMPS          = $GraphDumps
+    HUD_DEV_DRAWN                = if ($DrawnLog) { '1' } else { '' }
     HUD_FOLLOW_PLAYER            = $FollowPlayer
     HUD_HISTORY_FILE             = if ($HistoryFile) { (Resolve-Path $HistoryFile).Path } else { '' }
     HUD_KILL_SHEET               = if ($KillSheet) { Get-FullPath $KillSheet } else { '' }
