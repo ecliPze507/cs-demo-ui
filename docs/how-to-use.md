@@ -36,7 +36,7 @@ CS2 1.41.9.6: the version this release was checked on.
 The camera follows you (the Steam account signed in, 7656…) when you're in the demo ("player = off" in hud-launcher.ini turns it off).
 Panel settings: …\game\csgo\cfg\csdm_settings.json (…). Change them with CS2 closed: hud-launcher --settings opens the file.
 Installed the plugin for this session (…).
-Starting: "…\cs2.exe" -insecure -novid +playdemo "C:\demos\match.dem"
+Starting: "…\cs2.exe" -insecure -novid +cl_demo_predict 2 +playdemo "C:\demos\match.dem"
 CS2 is running (process 12345). Keep this window open: it removes the plugin when CS2 closes.
 Graph history ready after 15 s: a seek now shows the seconds before it.
 The HUD is running in CS2.
@@ -94,7 +94,8 @@ The controls (the buttons on top of the panel, **KEYS**, the short bar on the le
 - **UNKNOWN** (grey): the panel couldn't read whether the player was on the ground, or whether a scoped gun was scoped (can happen after a CS2 update). Shots aren't judged until a new version can read it; the shot row says which ("ground state unknown", "scope unknown").
 - **After a CS2 update** the panel says what it can't read rather than show a wrong number: the top line ends with "hits off" or "off: shots, scope, hits", a scoped gun's limit reads "limit ?", the shot row "can't read shots: CS2 update", and with nothing readable the top line says "can't read players: CS2 update". The console says the same in words. Look for a newer cs-demo-ui.
 - Knives, grenades and the Zeus have no accuracy limit: speed only.
-- Times are in demo ticks (15.6 ms each). Every value comes from the demo tick on screen: pausing freezes it, slow motion stretches it.
+- Times are in demo ticks (15.6 ms each). Every value comes from the tick on screen: pausing freezes it, slow motion stretches it.
+- **The player's own view.** With the graph history (`hud-history.exe` next to the launcher), the launcher turns on CS2's TrueView (`cl_demo_predict 2`): the demo shows the player you follow as they saw themselves, a few ticks ahead of the server (1 to 3 on LAN, up to 7 in matchmaking). Once the graph history is ready, the panel shows that tick too, the moment on screen, from the demo's own values. To watch the server's view instead: `hud-launcher match.dem -- +cl_demo_predict 0`.
 - At 2x or 4x CS2 skips ticks, and a shot that can't be proven reads "tick skipped, play slower". Judge shots at 1x or slower.
 
 ## Adjust the panel

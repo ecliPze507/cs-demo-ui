@@ -325,7 +325,8 @@ struct PluginEnvironment {
 // Starts cs2.exe directly, suspended, and lets it run only once its command line is confirmed to hold -insecure.
 bool LaunchGame(const GamePaths& paths, const std::wstring& demo, const std::vector<std::wstring>& extra,
                 const PluginEnvironment& plugin, PROCESS_INFORMATION* process, std::string* error) {
-    std::wstring commandLine = Cs2CommandLine(paths.exe, demo, extra);
+    // TrueView only where the panel can follow it: with a history file.
+    std::wstring commandLine = Cs2CommandLine(paths.exe, demo, extra, !plugin.historyFile.empty());
     Say("Starting: " + Narrow(commandLine));
     SetEnv(Widen(kHudEnvFollowPlayer), plugin.followPlayer != 0 ? Widen(std::to_string(plugin.followPlayer)) : L"");
     SetEnv(Widen(kHudEnvHistoryFile), plugin.historyFile);

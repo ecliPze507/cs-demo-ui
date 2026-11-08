@@ -27,7 +27,7 @@ Drag a `.dem` file onto `hud-launcher.exe`, or run it from a terminal. Keep its 
 
    Each file is written to a temp file and renamed into place, never half-written.
 5. **Reads the demo for the graph's history** in the background at low priority while CS2 starts: `hud-history.exe` (next to the launcher) writes every player's state on every tick to `%LOCALAPPDATA%\cs-demo-ui\history\<demo>-<hash>.hudhist`; CS2 gets the path in `HUD_HISTORY_FILE`, so after a seek the graph shows the seconds before it ([docs/history.md](../docs/history.md)). The same demo reuses its file; the name also hashes the reader, so another release's reader writes its own. `hud-history.exe` must be the exact build the launcher was compiled with (SHA-256 built in), held open against changes from the check until it has started. Missing or different: the launcher says so and continues without history. A reading still running when CS2 closes is stopped, and its unfinished file removed.
-6. **Starts `cs2.exe` suspended** with `-insecure -novid +playdemo "<demo>"`, reads its command line back, and resumes it only if `-insecure` is there.
+6. **Starts `cs2.exe` suspended** with `-insecure -novid +cl_demo_predict 2 +playdemo "<demo>"` (TrueView on: the picture is the followed player's own view, and the panel follows it; `-- +cl_demo_predict 0` turns it off; without a history file, CS2's own default, as the panel can't follow then), reads its command line back, and resumes it only if `-insecure` is there.
 7. **Watches** until no `cs2.exe` from that folder runs. One that appears without `-insecure` is ended.
 8. **Restores:** removes only its own line from `gameinfo.gi`, even if Steam changed the file meanwhile (it says so), then the plugin folder. A locked `server.dll` is retried for 60 s, then it offers to end the CS2 holding it. The journal is deleted once the folder is clean.
 
@@ -49,7 +49,7 @@ Besides the steps above ([`core/status.h`](core/status.h), [`core/summary.h`](co
 ## What it leaves
 
 - `game\bin\win64\csdm.log` (plugin log) and `game\csgo\cfg\csdm_settings.json` (panel position and visibility), as CS Demo Manager's plugin does. Neither loads anything.
-- History files in `%LOCALAPPDATA%\cs-demo-ui\history`, outside the game folder: the newest five, about 60 MB each per hour of match. Older ones are removed at the next start, and an unfinished reading's `.partial` file once it's an hour old.
+- History files in `%LOCALAPPDATA%\cs-demo-ui\history`, outside the game folder: the newest five, about 70 MB each per hour of match. Older ones are removed at the next start, and an unfinished reading's `.partial` file once it's an hour old.
 - The kill sheet, `<demo>.kills.xlsx` next to the demo (in `%LOCALAPPDATA%\cs-demo-ui\sheets` where the demo's folder can't be written): one row per kill in the match, numbered as the panel's kill steps count them, with the panel's verdicts and two columns for the viewer's own call and notes ([`hud_kill_sheet.h`](../plugin/cs2-server-plugin/hud_kill_sheet.h), written by [`shared/xlsx.h`](../shared/xlsx.h) without a library). Only when asked: the panel's menu writes it (the launcher names the place in `HUD_KILL_SHEET`), and so does `--sheet`. Never over an existing one, which holds the viewer's notes ([`shared/kill_sheet.h`](../shared/kill_sheet.h)).
 - `%LOCALAPPDATA%\cs-demo-ui\progress.csv`: one row per demo summed up (date, demo, map, SteamID64, counts). A new count goes on as the last column, so older rows read blank there. Delete it to start over.
 
