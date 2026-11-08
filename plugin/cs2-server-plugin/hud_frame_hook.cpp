@@ -57,6 +57,8 @@ static void HudFrameStageNotify(void* thisptr, ClientFrameStage_t stage) {
         HudOnFrameStart();
     } else if (stage == ClientFrameStage_t::FRAME_NET_UPDATE_POSTDATAUPDATE_END) {
         HudOnNetworkUpdate();
+    } else if (stage == ClientFrameStage_t::FRAME_RENDER_START) {
+        HudOnRenderStart();
     }
 }
 

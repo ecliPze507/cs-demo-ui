@@ -137,14 +137,28 @@ TEST_CASE("-insecure must be its own argument") {
 }
 
 TEST_CASE("the command line CS2 starts with") {
-    std::wstring commandLine = Cs2CommandLine(L"C:\\Program Files\\cs2.exe", L"C:\\my demos\\a.dem", {L"-sw", L"x y"});
+    std::wstring commandLine =
+        Cs2CommandLine(L"C:\\Program Files\\cs2.exe", L"C:\\my demos\\a.dem", {L"-sw", L"x y"}, true);
     CHECK(commandLine ==
-          L"\"C:\\Program Files\\cs2.exe\" -insecure -novid +playdemo \"C:\\my demos\\a.dem\" -sw \"x y\"");
+          L"\"C:\\Program Files\\cs2.exe\" -insecure -novid +cl_demo_predict 2 +playdemo "
+          L"\"C:\\my demos\\a.dem\" -sw \"x y\"");
     CHECK(HasArgument(commandLine, kInsecure));
     std::vector<std::wstring> arguments = SplitCommandLine(commandLine);
-    REQUIRE(arguments.size() == 7);
-    CHECK(arguments[4] == L"C:\\my demos\\a.dem");
-    CHECK(arguments[6] == L"x y");
+    REQUIRE(arguments.size() == 9);
+    CHECK(arguments[6] == L"C:\\my demos\\a.dem");
+    CHECK(arguments[8] == L"x y");
+    // Without a history file the panel can't follow TrueView: CS2's own default.
+    CHECK(Cs2CommandLine(L"cs2.exe", L"a.dem", {}, false) == L"\"cs2.exe\" -insecure -novid +playdemo \"a.dem\"");
+    // TrueView as the user sets it, in any case, also as one argument.
+    CHECK(Cs2CommandLine(L"cs2.exe", L"a.dem", {L"+cl_demo_predict", L"0"}, true) ==
+          L"\"cs2.exe\" -insecure -novid +playdemo \"a.dem\" +cl_demo_predict 0");
+    CHECK(Cs2CommandLine(L"cs2.exe", L"a.dem", {L"+CL_Demo_Predict", L"0"}, true) ==
+          L"\"cs2.exe\" -insecure -novid +playdemo \"a.dem\" +CL_Demo_Predict 0");
+    CHECK(Cs2CommandLine(L"cs2.exe", L"a.dem", {L"+cl_demo_predict 1"}, true) ==
+          L"\"cs2.exe\" -insecure -novid +playdemo \"a.dem\" \"+cl_demo_predict 1\"");
+    // Another convar that starts the same way isn't it.
+    CHECK(SetsConvar({L"+cl_demo_predict_x", L"1"}, kDemoPredict) == false);
+    CHECK(SetsConvar({L"-sw", L"+cl_demo_predict"}, kDemoPredict));
 }
 
 TEST_CASE("demo paths must be basic Latin") {

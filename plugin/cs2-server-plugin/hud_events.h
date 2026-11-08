@@ -9,6 +9,10 @@ void HudOnFrameStart();
 // as the demo sent them, before TrueView's prediction can change them (HudCaptureSpectated, hud_game_read.h).
 void HudOnNetworkUpdate();
 
+// Game thread, at FRAME_RENDER_START: the frame is about to be drawn, after its network update and TrueView's run of
+// the spectated player. Writes hud-drawn.csv when it's on (hud_dev.h).
+void HudOnRenderStart();
+
 // Game thread, where the engine unserializes a demo's messages (net_messages.cpp): a CMsgTEFireBullets, the engine's
 // protobuf object (CNetMessage::AsProto), kept for joining to the shot it records.
 void HudOnFireBulletsMessage(const void* engineMessage);

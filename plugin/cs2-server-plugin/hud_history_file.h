@@ -16,7 +16,7 @@
 // The file's ticks are the parser's, a few ticks from the demo's own (HudAlignHistoryFile finds by how much).
 
 // What each version added, and how older ones read: docs/history.md.
-constexpr uint32_t kHudHistoryFileVersion = 7;
+constexpr uint32_t kHudHistoryFileVersion = 8;
 constexpr uint32_t kHudHistoryFileOldestVersion = 1;
 // Header flags.
 constexpr uint32_t kHudHistoryShotsFromGameEvents = 1u << 0;
@@ -46,9 +46,13 @@ struct HudFileRecord {
     // report does (tools/shotreport).
     bool isInMatch = true;
     int isCrouched = -1;  // the pawn's FL_DUCKING (version 4): 1, 0, -1 unknown
+    // m_flVelocityModifier on this tick (version 8), -1 unknown: TAGGED's value on a tick the HUD hasn't read yet.
+    float modifier = -1.f;
 };
 
-constexpr int kHudHistoryRecordSize = 24;
+// A record's size in this version's files; version 8 added the modifier's 4 bytes.
+constexpr int kHudHistoryRecordSize = 28;
+constexpr int HudHistoryRecordSize(uint32_t version) { return version >= 8 ? kHudHistoryRecordSize : 24; }
 
 // One gun shot as the game recorded it (CMsgTEFireBullets, hud_fire_bullets.h), with the shooter's fields the rules
 // judge it by (hud_game_shot.h). tools/history/format.go writes it; a NaN there is unknown here (has... false).
@@ -110,7 +114,7 @@ struct HudFileKill {
 
 constexpr int kHudHistoryKillEntrySize = 64;
 
-// Decodes one record of kHudHistoryRecordSize bytes, of a file of this version.
+// Decodes one record of HudHistoryRecordSize(version) bytes, of a file of this version.
 HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes, uint32_t version = kHudHistoryFileVersion);
 
 class HudHistoryFile {
@@ -171,6 +175,7 @@ class HudHistoryFile {
 
     std::FILE* file_ = nullptr;
     uint32_t version_ = 0;
+    int recordSize_ = kHudHistoryRecordSize;
     uint32_t headerSize_ = 0;
     uint32_t playerEntrySize_ = 0;
     int firstTick_ = 0;

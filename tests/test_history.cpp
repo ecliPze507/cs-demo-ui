@@ -203,6 +203,7 @@ TEST_CASE("history file: reads tools/history's fixture field by field") {
     CHECK(a.weaponMode == -1);
     CHECK(a.isCrouched == 1);
     CHECK(a.shots == 1);
+    CHECK(a.modifier == -1.f);
     REQUIRE(file.Read(1, 100, 100, &records));
     const HudFileRecord b = records[0];
     CHECK(b.vx == 0.5f);
@@ -218,6 +219,7 @@ TEST_CASE("history file: reads tools/history's fixture field by field") {
     CHECK(b.weaponMode == 1);
     CHECK(b.isCrouched == 0);
     CHECK(b.shots == 2);
+    CHECK(b.modifier == 0.265846f);
 
     REQUIRE(file.HasShotTable());
     REQUIRE(file.Shots().size() == 4);
@@ -806,6 +808,151 @@ TEST_CASE("restore: the file's ticks first, kept live ticks where it has none") 
     file.Close();
     std::remove(path.c_str());
 }
+
+TEST_CASE("follower: tick by tick it holds what a restore at that tick holds, and stops at the end of the life") {
+    // A random walk with shots in the shot table: file = demo - 1. A new pawn from file tick 1300, a death at 2900.
+    const uint64_t steamId = 76561198000000001ULL;
+    std::vector<TestPlayer> players = {{steamId, 4, "a", {}}};
+    std::vector<TestShot> shots;
+    std::mt19937 random(21);
+    std::uniform_real_distribution<float> unit(0.f, 1.f);
+    const float nan = std::nanf("");
+    for (int t = 0; t < 2000; t++) {
+        float angle = unit(random) * 6.28f;
+        float speed = unit(random) < 0.5f ? unit(random) * 70.f : 100.f + unit(random) * 115.f;
+        HudFileRecord r = Moving(speed * std::cos(angle), speed * std::sin(angle), t % 400 < 200 ? 7 : 9);
+        r.isOnGround = unit(random) < 0.05f ? 0 : 1;
+        r.isScoped = r.itemDef == 9 && unit(random) < 0.5f ? 1 : 0;
+        r.isCrouched = unit(random) < 0.2f ? 1 : 0;
+        r.buttons = (uint64_t)(unit(random) * 4096);
+        r.isHit = unit(random) < 0.01f;
+        r.modifier = unit(random) < 0.1f ? -1.f : 0.2f + unit(random) * 0.8f;
+        r.pawnIndex = t < 300 ? 90 : 104;
+        r.isAlive = t < 1900;
+        if (r.isAlive && unit(random) < 0.08f) {
+            r.shots = 1;
+            TestShot shot = {0, 1000 + t, r.itemDef, 0, {}};
+            for (float& v : shot.values) {
+                v = nan;
+            }
+            shot.values[0] = unit(random) * 0.05f;
+            shot.values[1] = 0.0006f;
+            shot.values[2] = 0.f;
+            shot.values[5] = shot.values[0];
+            shot.values[6] = shot.values[0] + 0.008f;
+            shots.push_back(shot);
+        }
+        players[0].records.push_back(r);
+    }
+    std::string path = WriteTestFile("hud_test_follow.hudhist", TestFileBytes(1000, 2000, players, shots));
+    HudHistoryFile file;
+    std::string error;
+    REQUIRE(file.Open(path.c_str(), &error));
+
+    // What a restore at the tick holds, from the start of the life (live: since the follower started).
+    auto check = [&](const HudFileFollower& follower, int tick, int ticks) {
+        HudRestoreRequest request;
+        request.tick = tick + 1;
+        request.player = steamId;
+        request.file = &file;
+        request.fileOffset = -1;
+        request.ticks = ticks;
+        HudSpeedHistory history;
+        HudShotTracker tracker;
+        HudRestoreResult result = HudRestoreGraph(request, &history, &tracker);
+        REQUIRE(result.hasLast);
+        REQUIRE(follower.Tick() == tick);
+        CheckSameHistory(follower.History(), history, tick - kHudHistoryTicks, tick);
+        CheckSameTracker(follower.Tracker(), tracker);
+        CheckSameSample(follower.Record().sample, result.last.sample);
+        std::vector<HudFileRecord> state;
+        REQUIRE(file.Read(0, tick - 1, tick - 1, &state));
+        CHECK(follower.State().vx == state[0].vx);
+        CHECK(follower.State().buttons == state[0].buttons);
+        CHECK(follower.State().modifier == state[0].modifier);
+    };
+
+    HudFileFollower follower;
+    REQUIRE(follower.Follow(file, -1, steamId, 1400));
+    check(follower, 1400, kHudReplayTicks);
+    // Steps of 0 to 5 ticks, as frames at 1x to 4x bring them.
+    int tick = 1400;
+    int calls = 0;
+    while (tick < 2850) {
+        tick += (int)(unit(random) * 6.f);
+        REQUIRE(follower.Follow(file, -1, steamId, tick));
+        if (++calls % 50 == 0) {
+            check(follower, tick, 5000);
+        }
+    }
+    CHECK(calls > 300);
+    check(follower, tick, 5000);
+    CHECK(follower.Tracker().MarkerCount() > 30);
+
+    // The life ends at demo tick 2900 (file 2899): the follower stays on 2900, the last tick alive.
+    REQUIRE(follower.Follow(file, -1, steamId, 2905));
+    CHECK(follower.Tick() == 2900);
+    REQUIRE(follower.Follow(file, -1, steamId, 2910));
+    CHECK(follower.Tick() == 2900);
+    // A start on a dead tick has nothing to follow.
+    HudFileFollower other;
+    CHECK_FALSE(other.Follow(file, -1, steamId, 2920));
+    CHECK(other.Tick() == -1);
+
+    // A jump, a step back and another offset start over: then it holds what a restore holds.
+    REQUIRE(follower.Follow(file, -1, steamId, 2000));
+    check(follower, 2000, kHudReplayTicks);
+    REQUIRE(follower.Follow(file, -1, steamId, 2100));
+    check(follower, 2100, kHudReplayTicks);
+    REQUIRE(follower.Follow(file, -1, steamId, 2101));
+    check(follower, 2101, kHudReplayTicks + 1);
+    // Another player isn't in the file.
+    CHECK_FALSE(follower.Follow(file, -1, 5, 2102));
+    CHECK(follower.Tick() == -1);
+    file.Close();
+    std::remove(path.c_str());
+}
+
+TEST_CASE("follower: over a gap in the file the tick before's state, without its shot; a long gap ends the life") {
+    // File = demo - 1. No update of the player on file ticks 1200 and 1201 (demo 1201 and 1202), as matchmaking demos
+    // have now and then, nor on 1400 to 1415. A shot on file tick 1199.
+    const uint64_t steamId = 76561198000000002ULL;
+    std::vector<TestPlayer> players = {{steamId, 4, "a", {}}};
+    for (int t = 0; t < 600; t++) {
+        HudFileRecord r = Moving(100.f + 0.1f * (float)t, 0.f);
+        r.isPresent = !(t == 200 || t == 201 || (t >= 400 && t < 416));
+        r.shots = t == 199 ? 1 : 0;
+        players[0].records.push_back(r);
+    }
+    std::string path = WriteTestFile("hud_test_follow_gap.hudhist", TestFileBytes(1000, 600, players));
+    HudHistoryFile file;
+    std::string error;
+    REQUIRE(file.Open(path.c_str(), &error));
+    auto speedAt = [](int demoTick) { return 100.f + 0.1f * (float)(demoTick - 1 - 1000); };
+
+    HudFileFollower follower;
+    REQUIRE(follower.Follow(file, -1, steamId, 1150));
+    for (int tick = 1151; tick <= 1260; tick++) {
+        REQUIRE(follower.Follow(file, -1, steamId, tick));
+        CHECK(follower.Tick() == tick);
+        bool isGap = tick == 1201 || tick == 1202;
+        CHECK(follower.Record().sample.speed == doctest::Approx(speedAt(isGap ? 1200 : tick)).epsilon(1e-5));
+        CHECK(follower.State().shots == (tick == 1200 ? 1 : 0));
+    }
+    // 8 ticks of the long gap carried on, then it holds as at a death until a jump starts it over.
+    for (int tick = 1261; tick <= 1420; tick++) {
+        REQUIRE(follower.Follow(file, -1, steamId, tick));
+    }
+    CHECK(follower.Tick() == 1400 + kHudFollowMaxGap);
+    REQUIRE(follower.Follow(file, -1, steamId, 1480));
+    CHECK(follower.Tick() == 1480);
+    // A start in a gap has nothing to follow.
+    HudFileFollower other;
+    CHECK_FALSE(other.Follow(file, -1, steamId, 1202));
+    file.Close();
+    std::remove(path.c_str());
+}
+
 TEST_CASE("alignment: lines the file up by the shown tick, at any playback speed, and refuses another demo's file") {
     std::vector<TestPlayer> players = {{77, 1, "a", {}}, {88, 2, "b", {}}};
     std::mt19937 random(5);

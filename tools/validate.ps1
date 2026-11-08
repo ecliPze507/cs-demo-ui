@@ -38,7 +38,13 @@ param(
     # the history file the plugin reads, as the launcher gives it (tools/history; docs/history.md), and the test copy.
     [string]$Dll = '',
     [string]$HistoryFile = '',
-    [string]$GameRoot = ''
+    [string]$GameRoot = '',
+    # Also write <label>.drawn.csv, a row per frame on the spectated player as it's about to be drawn (testbench.ps1
+    # -DrawnLog).
+    [switch]$DrawnLog,
+    # More demo actions, objects with tick and cmd, e.g. a player switch or a seek. In-process only (tools/ingame/run.ps1
+    # "Actions"). An action fires again each time playback passes its tick, so a seek back repeats.
+    [object[]]$MoreActions = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -67,6 +73,7 @@ foreach ($segment in $Segments) {
     $tick, $player = $segment -split ':'
     if ($player) { $actions += [ordered]@{ tick = [int]$tick + $specDelay; cmd = "spec_player $player" } }
 }
+foreach ($a in $MoreActions) { $actions += [ordered]@{ tick = [int]$a.tick; cmd = [string]$a.cmd } }
 $playDemo = $Demo
 if ($actions.Count) {
     $json = ConvertTo-Json -Depth 4 -InputObject @([ordered]@{ actions = @($actions | Sort-Object { $_.tick }) })
@@ -84,7 +91,7 @@ foreach ($segment in $Segments) {
     # didn't hook or the demo didn't play.
     & (Join-Path $PSScriptRoot 'testbench.ps1') -Flavour hud -Runs 1 -Csv -PlaySeconds $PlaySeconds -Exec $commands `
         -GameArgs $GameArgs -Demo $playDemo -ForceGroundUnknown:$ForceGroundUnknown -Dll $Dll -HistoryFile $HistoryFile `
-        -HideField $HideField -GameRoot $GameRoot -LogName $label
+        -HideField $HideField -GameRoot $GameRoot -LogName $label -DrawnLog:$DrawnLog
     if ($LASTEXITCODE) { throw "segment ${segment}: the plugin didn't hook or the demo didn't play" }
 
     if (-not (Test-Path "$label.csv")) { throw "No HUD log for segment $segment" }

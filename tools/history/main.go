@@ -624,8 +624,9 @@ func (c *collector) onKill(e events.Kill) {
 	c.kills = append(c.kills, collected)
 }
 
-// noteModifier sets the record's hit flags from the pawn's m_flVelocityModifier and the one of the tick before, as the
-// plugin's HudHitDetector does live: a hit is a drop of more than hitMinDrop, alive on both ticks, same pawn.
+// noteModifier keeps the pawn's m_flVelocityModifier in the record, and sets its hit flags from it and the one of the
+// tick before, as the plugin's HudHitDetector does live: a hit is a drop of more than hitMinDrop, alive on both ticks,
+// same pawn.
 func (t *track) noteModifier(player *common.Player, tick int, r *record) {
 	pawn := player.PlayerPawnEntity()
 	modifier, ok := float32(0), false
@@ -636,6 +637,8 @@ func (t *track) noteModifier(player *common.Player, tick int, r *record) {
 		t.hasModifier = false
 		return
 	}
+	r.flags |= recordModifierRead
+	r.modifier = modifier
 	if t.hasModifier && t.modifierTick == tick-1 && t.modifierPawn == r.pawnIndex {
 		r.flags |= recordHasModifier
 		if modifier < t.modifier-hitMinDrop {
@@ -921,6 +924,12 @@ var csvColumns = []struct {
 	{"shots", func(r csvRow) string { return strconv.Itoa(int(r.shots)) }},
 	{"has_modifier", func(r csvRow) string { return r.flag(recordHasModifier) }},
 	{"hit", func(r csvRow) string { return r.flag(recordHit) }},
+	{"modifier", func(r csvRow) string {
+		if r.flags&recordModifierRead == 0 {
+			return ""
+		}
+		return strconv.FormatFloat(float64(r.modifier), 'f', 6, 32)
+	}},
 	{"in_match", func(r csvRow) string { return r.flag(recordInMatch) }},
 	{"crouched", func(r csvRow) string { return triText(r.isCrouched) }},
 }

@@ -86,6 +86,43 @@ struct HudProbeRow {
 };
 HudCsvLine HudCsvProbeLine(const HudProbeRow& row);
 
+// hud-drawn.csv: the spectated player on one frame, read as it's about to be drawn (after the frame's network update
+// and TrueView's run of the player) and at the frame's start (what the panel took), to find the tick TrueView draws
+// them at. Ticks -1: unknown.
+struct HudDrawnRow {
+    int frame = 0;
+    int tick = 0;  // the demo's tick counter at the frame's start
+    bool isPaused = false;
+    float timeScale = 1.f;
+    bool isSkipping = false;
+    uint64_t steamId = 0;
+    int pawnIndex = 0;
+    bool isAlive = false;
+    // At the frame's start: the tick on screen, the position, the simulation time, the latest decoded command's tick.
+    int startShownTick = -1;
+    float startPosition[3] = {};
+    bool hasStartSimulationTime = false;
+    float startSimulationTime = 0.f;
+    int startCommandTick = -1;
+    int networkUpdates = 0;  // between the frame's start and the draw
+    // About to be drawn: the same, the rendered origin beside the network one, the controller's tick base, velocities.
+    int shownTick = -1;
+    bool hasNetworkOrigin = false;
+    float networkOrigin[3] = {};
+    bool hasAbsOrigin = false;
+    float absOrigin[3] = {};
+    bool hasSimulationTime = false;
+    float simulationTime = 0.f;
+    int commandTick = -1;
+    bool hasTickBase = false;
+    uint32_t tickBase = 0;
+    bool hasClientVelocity = false;
+    float clientVelocity[3] = {};
+    bool hasServerVelocity = false;
+    float serverVelocity[3] = {};
+};
+HudCsvLine HudCsvDrawnLine(const HudDrawnRow& row);
+
 // hud-graph.csv: one row per sample of the graph, per shot marker, and the last burst, of one dump.
 struct HudCsvGraphDump {
     int dump = 0;

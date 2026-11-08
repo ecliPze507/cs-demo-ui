@@ -20,7 +20,9 @@ static const char* const kTicksHeader =
     "live_state,distance_text,round,round_accurate,round_total,demo_accurate,demo_total,partial_round,warmup,"
     "shot_threshold,shot_ticks,is_hit,burst_by_hit,modifier_tick,shown_modifier,shot_cause,shot_cause_ms,"
     "shot_punch_deg,"
-    "shot_punched,shot_source,shot_punch_early_ms,shot_punch_gone_ms,shot_hits_enemy";
+    "shot_punched,shot_source,shot_punch_early_ms,shot_punch_gone_ms,shot_hits_enemy,"
+    "player_tick,panel_tick,panel_speed,panel_buttons,panel_on_ground,panel_modifier,panel_burst_tick,"
+    "panel_burst_verdict";
 static const char* const kGraphHeader =
     "dump,reason,frame_tick,steamid,kind,tick,speed,fraction,has_zone,has_buttons,on_ground,buttons,accuracy,"
     "drawn,verdict,threshold,burst_shots,accurate_before,until_accurate,tick_read,hit,by_hit";
@@ -38,7 +40,8 @@ TEST_CASE("csv: every row's names are its file's header, whatever it knows") {
 
     CHECK(HudCsvFrameLine(s).Header() ==
           "demo_tick,paused,timescale,steamid,tick_fraction,previous_speed,speed,drawn_speed,threshold,"
-          "shows_threshold,on_ground,live_state,distance_text");
+          "shows_threshold,on_ground,live_state,distance_text,panel_tick,panel_fraction,panel_previous_speed,"
+          "panel_speed,panel_drawn_speed");
     CHECK(HudCsvUndrawnLine(0, 0, 0, false, 0).Header() == "demo_tick,steamid,keys_tick,buttons_valid,buttons");
     CHECK(HudCsvShotLine(HudShotRow()).Header() ==
           "demo_tick,steamid,round,shots,speed,threshold,on_ground,verdict,source,record,last_shot_time,sim_time,"

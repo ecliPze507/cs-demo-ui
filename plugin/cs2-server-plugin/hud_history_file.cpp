@@ -91,6 +91,10 @@ HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes, uint32_t version) {
     record.weaponMode = TriState(state >> 4 & 3);
     record.isCrouched = version >= 4 ? TriState(state >> 6 & 3) : -1;
     record.shots = bytes[22];
+    if (version >= 8 && (flags & 128) != 0) {
+        float modifier = F32(bytes + 24);
+        record.modifier = std::isfinite(modifier) && modifier >= 0.f ? modifier : -1.f;
+    }
     return record;
 }
 
@@ -165,6 +169,7 @@ void HudHistoryFile::Close() {
     }
     players_.clear();
     tickCount_ = 0;
+    recordSize_ = kHudHistoryRecordSize;
     hasShotTable_ = false;
     shots_.clear();
     hasKillTable_ = false;
@@ -222,7 +227,8 @@ bool HudHistoryFile::Read(std::FILE* file, std::string* error) {
     tickInterval_ = F32(header + 36);
     flags_ = U32(header + 48);
     mapName_ = FixedString(header + kMapNameOffset, kMapNameSize);
-    if (headerSize_ < kHeaderSize || playerEntrySize_ < kPlayerEntrySize || recordSize != kHudHistoryRecordSize ||
+    recordSize_ = HudHistoryRecordSize(version);
+    if (headerSize_ < kHeaderSize || playerEntrySize_ < kPlayerEntrySize || recordSize != (uint32_t)recordSize_ ||
         playerCount == 0 || playerCount > kMaxPlayers || tickCount_ <= 0 ||
         !(tickInterval_ > 0.f && tickInterval_ < 1.f)) {
         return fail("header out of range");
@@ -245,9 +251,9 @@ bool HudHistoryFile::Read(std::FILE* file, std::string* error) {
 
     // The last record must be there: the generator renames the file only once it's written in full.
     int64_t end = (int64_t)headerSize_ + (int64_t)playerCount * playerEntrySize_ +
-                  (int64_t)playerCount * tickCount_ * kHudHistoryRecordSize;
+                  (int64_t)playerCount * tickCount_ * recordSize_;
     uint8_t last[kHudHistoryRecordSize];
-    if (!Seek(file_, end - kHudHistoryRecordSize) || std::fread(last, 1, sizeof(last), file_) != sizeof(last)) {
+    if (!Seek(file_, end - recordSize_) || std::fread(last, 1, (size_t)recordSize_, file_) != (size_t)recordSize_) {
         return fail("cut short in its records");
     }
 
@@ -362,15 +368,15 @@ bool HudHistoryFile::Read(int player, int from, int to, std::vector<HudFileRecor
     }
 
     int64_t records = (int64_t)headerSize_ + (int64_t)players_.size() * playerEntrySize_;
-    int64_t offset = records + ((int64_t)player * tickCount_ + (first - firstTick_)) * kHudHistoryRecordSize;
+    int64_t offset = records + ((int64_t)player * tickCount_ + (first - firstTick_)) * recordSize_;
     size_t count = (size_t)(last - first + 1);
-    std::vector<uint8_t> bytes(count * kHudHistoryRecordSize);
+    std::vector<uint8_t> bytes(count * (size_t)recordSize_);
     if (!Seek(file_, offset) || std::fread(bytes.data(), 1, bytes.size(), file_) != bytes.size()) {
         out->clear();
         return false;
     }
     for (size_t i = 0; i < count; i++) {
-        (*out)[(size_t)(first - from) + i] = HudDecodeHistoryRecord(bytes.data() + i * kHudHistoryRecordSize, version_);
+        (*out)[(size_t)(first - from) + i] = HudDecodeHistoryRecord(bytes.data() + i * recordSize_, version_);
     }
     return true;
 }

@@ -1,6 +1,8 @@
 #include <doctest/doctest.h>
 
+#include <cmath>
 #include <cstdint>
+#include <cstring>
 
 #include "hud_history_file.h"
 #include "hud_recovery.h"
@@ -220,6 +222,21 @@ TEST_CASE("History record: the stance from version 4 on") {
     CHECK(HudDecodeHistoryRecord(bytes, 4).isCrouched == 0);
     bytes[21] = 0;
     CHECK(HudDecodeHistoryRecord(bytes, 4).isCrouched == -1);
+}
+
+TEST_CASE("History record: the velocity modifier from version 8 on, when read") {
+    uint8_t bytes[kHudHistoryRecordSize] = {};
+    bytes[20] = 1 | 2 | 128;  // present, alive, modifier read
+    float modifier = 0.218235f;
+    memcpy(bytes + 24, &modifier, 4);
+    CHECK(HudDecodeHistoryRecord(bytes, 8).modifier == modifier);
+    CHECK(HudDecodeHistoryRecord(bytes, 7).modifier == -1.f);
+    bytes[20] = 1 | 2;
+    CHECK(HudDecodeHistoryRecord(bytes, 8).modifier == -1.f);
+    bytes[20] = 1 | 2 | 128;
+    modifier = std::nanf("");
+    memcpy(bytes + 24, &modifier, 4);
+    CHECK(HudDecodeHistoryRecord(bytes, 8).modifier == -1.f);
 }
 
 TEST_CASE("Shot index: a shot on the tick the player switches away is the gun's, not a new burst") {

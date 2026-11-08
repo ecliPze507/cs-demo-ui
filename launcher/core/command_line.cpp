@@ -4,6 +4,8 @@ namespace {
 
 bool IsSpace(wchar_t c) { return c == L' ' || c == L'\t'; }
 
+wchar_t AsciiLower(wchar_t c) { return c >= L'A' && c <= L'Z' ? (wchar_t)(c - L'A' + L'a') : c; }
+
 }  // namespace
 
 std::vector<std::wstring> SplitCommandLine(const std::wstring& commandLine) {
@@ -105,9 +107,30 @@ bool HasArgument(const std::wstring& commandLine, const std::wstring& argument) 
     return false;
 }
 
-std::wstring Cs2CommandLine(const std::wstring& exe, const std::wstring& demo, const std::vector<std::wstring>& extra) {
-    std::wstring commandLine =
-        QuoteArgument(exe, true) + L" " + kInsecure + L" -novid +playdemo " + QuoteArgument(demo, true);
+bool SetsConvar(const std::vector<std::wstring>& extra, const std::wstring& convar) {
+    for (const std::wstring& argument : extra) {
+        if (argument.size() < convar.size() || (argument.size() > convar.size() && !IsSpace(argument[convar.size()]))) {
+            continue;
+        }
+        bool same = true;
+        for (size_t i = 0; i < convar.size() && same; i++) {
+            same = AsciiLower(argument[i]) == AsciiLower(convar[i]);
+        }
+        if (same) {
+            return true;
+        }
+    }
+    return false;
+}
+
+std::wstring Cs2CommandLine(const std::wstring& exe, const std::wstring& demo, const std::vector<std::wstring>& extra,
+                            bool trueView) {
+    std::wstring commandLine = QuoteArgument(exe, true) + L" " + kInsecure + L" -novid";
+    // Before the demo, as the in-game checks ran it.
+    if (trueView && !SetsConvar(extra, kDemoPredict)) {
+        commandLine += std::wstring(L" ") + kDemoPredict + L" 2";
+    }
+    commandLine += L" +playdemo " + QuoteArgument(demo, true);
     for (const std::wstring& argument : extra) {
         commandLine += L" " + QuoteArgument(argument);
     }

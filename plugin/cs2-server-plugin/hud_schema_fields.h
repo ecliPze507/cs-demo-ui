@@ -49,4 +49,5 @@
     X(HUD_ROUND_START_COUNT, "CCSGameRules", "m_nRoundStartCount", true)                               \
     X(HUD_TOTAL_ROUNDS_PLAYED, "CCSGameRules", "m_totalRoundsPlayed", true)                            \
     X(HUD_WARMUP_PERIOD, "CCSGameRules", "m_bWarmupPeriod", true)                                      \
-    X(HUD_FREEZE_PERIOD, "CCSGameRules", "m_bFreezePeriod", true)
+    X(HUD_FREEZE_PERIOD, "CCSGameRules", "m_bFreezePeriod", true)                                      \
+    X(HUD_TICK_BASE, "CBasePlayerController", "m_nTickBase", true)

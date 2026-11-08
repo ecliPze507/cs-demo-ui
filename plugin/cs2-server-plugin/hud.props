@@ -95,6 +95,8 @@ if exist *.lib del *.lib</Command>
     <!-- The graph after a seek: what was watched, and the history file tools/history writes (hud_history_store.h). -->
     <ClCompile Include="hud_history_file.cpp" />
     <ClCompile Include="hud_history_store.cpp" />
+    <!-- The panel on the spectated player's own clock while TrueView runs them ahead (hud_player_clock.h). -->
+    <ClCompile Include="hud_player_clock.cpp" />
     <!-- Every burst in the whole demo from the history file: the bad-shot steps, the launcher's summary. -->
     <ClCompile Include="hud_shot_index.cpp" />
     <!-- Every kill in the demo from the history file: the kill steps, and the kill sheet the menu writes. -->

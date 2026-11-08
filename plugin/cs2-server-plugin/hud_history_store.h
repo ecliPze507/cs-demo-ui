@@ -147,3 +147,43 @@ struct HudRestoreResult {
 // tick's from the file when it has the player there, else the live record kept for this player and pawn, until the
 // pawn changes, the player is dead or there's neither.
 HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHistory* history, HudShotTracker* tracker);
+
+// A jump further than this starts the graph over.
+constexpr int kHudFollowMaxStep = 64;
+// Matchmaking demos lack a player on a tick now and then, 1 to 6 ticks at a time (84 to 3,349 gaps a match in four;
+// none in the pro and FACEIT demos but a disconnect). A gap up to this long carries the tick before's state on; a
+// longer one ends the life.
+constexpr int kHudFollowMaxGap = 8;
+
+// The panel on the player's clock (hud_player_clock.h). TrueView draws the spectated player a few ticks past the
+// snapshot on screen, ticks the game has no readings of yet, so the graph and the shot tracker come from the history
+// file up to the player's tick: each tick's state made into a record and replayed as HudRestoreGraph does.
+class HudFileFollower {
+   public:
+    // Brings the graph and the tracker up to this tick (the graph's numbering: file tick = tick + fileOffset), the
+    // file's ticks in order. Starts over for another player, an earlier tick, another offset or a jump past
+    // kHudFollowMaxStep. Stays on the last tick of the player's life in the file: the file has a death before TrueView
+    // draws it. Over a gap in the file (kHudFollowMaxGap), the tick before's state, without its shots and hit. False
+    // when the file doesn't have the player alive on the tick or the stretch before it.
+    bool Follow(const HudHistoryFile& file, int fileOffset, uint64_t player, int tick);
+    void Clear();
+
+    int Tick() const { return tick_; }  // the newest tick fed, -1 none
+    const HudSpeedHistory& History() const { return history_; }
+    const HudShotTracker& Tracker() const { return tracker_; }
+    const HudFileRecord& State() const { return state_; }    // the file's state on Tick()
+    const HudTickRecord& Record() const { return record_; }  // and its record: speed, limit, gun
+
+   private:
+    HudSpeedHistory history_;
+    HudShotTracker tracker_;
+    uint64_t player_ = 0;
+    int fileOffset_ = 0;
+    int tick_ = -1;
+    int filePawn_ = -1;
+    bool isStopped_ = false;  // the next tick in the file is another life
+    int gapTicks_ = 0;        // the ticks of the gap Tick() is in, 0 none
+    HudFileRecord state_;
+    HudTickRecord record_;
+    std::vector<HudFileRecord> read_;
+};

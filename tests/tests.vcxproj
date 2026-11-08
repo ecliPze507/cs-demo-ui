@@ -78,6 +78,7 @@
     <ClCompile Include="test_tally.cpp" />
     <ClCompile Include="test_playback.cpp" />
     <ClCompile Include="test_history.cpp" />
+    <ClCompile Include="test_player_clock.cpp" />
     <ClCompile Include="test_hits.cpp" />
     <ClCompile Include="test_fields.cpp" />
     <ClCompile Include="test_shot_index.cpp" />
@@ -106,6 +107,7 @@
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_hits.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_history_file.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_history_store.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_player_clock.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_csv_rows.cpp" />
     <!-- Plugin units with no SDK dependency. -->
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_velocity.cpp" />

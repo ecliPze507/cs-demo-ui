@@ -30,6 +30,10 @@ bool HudKeysAt(int playerSlot, int serverTick, uint64_t* buttons);
 // The latest decoded command's keys, for when the displayed tick isn't known. False when they aren't known.
 bool HudKeysLatest(int playerSlot, uint64_t* buttons);
 
+// The server tick the latest decoded command ran on, -1 none since the last break. TrueView runs the spectated player
+// on the decoded commands, ahead of the tick on screen (hud-drawn.csv).
+int HudKeysLatestTick(int playerSlot);
+
 // HudKeysAt the tick on screen, or HudKeysLatest when it's -1 (unknown).
 inline bool HudKeysShown(int playerSlot, int shownTick, uint64_t* buttons) {
     return shownTick != -1 ? HudKeysAt(playerSlot, shownTick, buttons) : HudKeysLatest(playerSlot, buttons);

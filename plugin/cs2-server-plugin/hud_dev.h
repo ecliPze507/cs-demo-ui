@@ -13,6 +13,9 @@ bool HudIsFieldHidden(const char* className, const char* fieldName);
 // HUD_DEV_FORCE_GROUND_UNKNOWN=1: every ground state reads as unknown, as a field a CS2 update renamed would
 // (measurement spec G5).
 bool HudIsGroundUnknownForced();
+// HUD_DEV_DRAWN=1, with the CSV logs on: hud-drawn.csv, a row per frame on the spectated player as it's about to be
+// drawn, for finding the tick TrueView draws them at.
+bool HudIsDrawnLogOn();
 // HUD_DEV_EXEC="demo_gototick 20000;demo_timescale 2": the commands, queued when a demo starts, since the developer
 // console may be off.
 void HudRunDevCommands();

@@ -96,6 +96,19 @@ struct HudSnapshot {
     // The game's round counter (m_nRoundStartCount), -1 unknown, and the first-shot counts (G12; hud-ticks.csv).
     int round = -1;
     HudFirstShotCounts firstShots;
+    // The panel on the player's clock (hud_player_clock.h): their tick, numbered as keysTick (-1 unknown), and while
+    // the panel follows the history file there (HudFileFollower), what it shows: its tick in the graph's numbering
+    // (-1: the panel is live), the speed, keys and ground state of that tick and the shot row's burst.
+    int playerTick = -1;
+    int panelTick = -1;
+    float panelSpeed = 0.f;
+    float panelPreviousSpeed = 0.f;  // slow motion: the speed of its tick before, and how far it is from it
+    float panelFraction = 1.f;
+    float panelModifier = 1.f;  // TAGGED's modifier on its tick
+    uint64_t panelButtons = 0;
+    int panelOnGround = -1;
+    int panelBurstTick = -1;
+    HudShotVerdict panelBurstVerdict = HudShotVerdict::Accurate;
 };
 
 const HudSnapshot& GetHudSnapshot();
