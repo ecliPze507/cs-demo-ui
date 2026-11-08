@@ -224,9 +224,12 @@ function Start-SteamIfNeeded {
     $true
 }
 
+# Returns once Steam has exited: a script run straight after would otherwise find Steam still running, not start it,
+# and lose it while CS2 loads (two batches of 7 Nov 2026).
 function Stop-Steam {
     Start-Process -FilePath (Join-Path (Get-SteamPath) 'steam.exe') -ArgumentList '-shutdown'
-    Write-Host 'Steam shutdown requested'
+    $gone = Wait-Until -Seconds 90 -PollMilliseconds 1000 { -not (Get-Process steam -ErrorAction SilentlyContinue) }
+    Write-Host "Steam shut down: $gone"
 }
 
 # "<path below $Dir> <SHA-256>" for every file in $Dir (only those that also exist in $Only, when given).
