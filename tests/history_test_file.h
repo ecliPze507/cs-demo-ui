@@ -36,18 +36,21 @@ inline void TestPut(std::vector<uint8_t>& out, size_t at, const void* value, siz
 
 inline uint8_t TestTri(int value) { return value < 0 ? 0 : value > 0 ? 2 : 1; }
 
-// Version 6 has the kill table after the shots, and an 8 bytes longer header; version 8 the records' modifier. With
-// shots the file has the shot table (kHudHistoryShotTable, version 5 on); without, its shots are the records' counts.
+// Version 6 has the kill table after the shots, and an 8 bytes longer header; version 8 the records' modifier;
+// version 9 the kick table after the kills, and 8 more header bytes. With shots the file has the shot table
+// (kHudHistoryShotTable, version 5 on); without, its shots are the records' counts.
 inline std::vector<uint8_t> TestFileBytes(int firstTick, int tickCount, const std::vector<TestPlayer>& players,
                                           const std::vector<TestShot>& shots = {},
                                           const std::vector<HudFileKill>& kills = {},
-                                          uint32_t version = kHudHistoryFileVersion) {
-    uint32_t headerSize = version >= 6 ? 104 : 96;
+                                          uint32_t version = kHudHistoryFileVersion,
+                                          const std::vector<HudFileKick>& kicks = {}) {
+    uint32_t headerSize = version >= 9 ? 112 : version >= 6 ? 104 : 96;
     size_t records = headerSize + players.size() * 64;
     const size_t recordSize = (size_t)HudHistoryRecordSize(version);
     size_t shotTable = records + players.size() * (size_t)tickCount * recordSize;
     size_t killTable = shotTable + shots.size() * kHudHistoryShotEntrySize;
-    std::vector<uint8_t> out(killTable + (version >= 6 ? kills.size() * kHudHistoryKillEntrySize : 0));
+    size_t kickTable = killTable + (version >= 6 ? kills.size() * kHudHistoryKillEntrySize : 0);
+    std::vector<uint8_t> out(kickTable + (version >= 9 ? kicks.size() * kHudHistoryKickEntrySize : 0));
     auto u32 = [&](size_t at, uint32_t value) { TestPut(out, at, &value, 4); };
     auto f32 = [&](size_t at, float value) { TestPut(out, at, &value, 4); };
     memcpy(out.data(), "HUDHIST\0", 8);
@@ -66,6 +69,10 @@ inline std::vector<uint8_t> TestFileBytes(int firstTick, int tickCount, const st
     if (version >= 6) {
         u32(96, (uint32_t)kills.size());
         u32(100, kHudHistoryKillEntrySize);
+    }
+    if (version >= 9) {
+        u32(104, (uint32_t)kicks.size());
+        u32(108, kHudHistoryKickEntrySize);
     }
     for (size_t p = 0; p < players.size(); p++) {
         size_t at = headerSize + p * 64;
@@ -116,6 +123,14 @@ inline std::vector<uint8_t> TestFileBytes(int firstTick, int tickCount, const st
             f32(at + 28, kill.roundTimeSeconds < 0.f ? nan : kill.roundTimeSeconds);
             f32(at + 32, kill.distance < 0.f ? nan : kill.distance);
             memcpy(out.data() + at + 36, kill.weapon.data(), kill.weapon.size() < 27 ? kill.weapon.size() : 27);
+        }
+    }
+    if (version >= 9) {
+        for (size_t i = 0; i < kicks.size(); i++) {
+            size_t at = kickTable + i * kHudHistoryKickEntrySize;
+            u32(at, (uint32_t)kicks[i].player);
+            u32(at + 4, (uint32_t)kicks[i].tick);
+            TestPut(out, at + 8, kicks[i].angle, sizeof(kicks[i].angle));
         }
     }
     return out;

@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"math"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -93,6 +94,11 @@ type track struct {
 	modifier     float32
 	modifierTick int
 	modifierPawn uint16
+	// The hit punch's base tick on the last tick read, for the kick table (notePunch), and the kicks so far.
+	hasPunch  bool
+	punchBase int64
+	punchPawn uint16
+	kicks     []kickEntry
 }
 
 type collector struct {
@@ -543,6 +549,7 @@ func (c *collector) onFrameDone() {
 			i := t.index(tick, c.firstTick)
 			r := recordOf(player, t.hasButtons)
 			t.noteModifier(player, tick, &r)
+			t.notePunch(player, tick, r.pawnIndex)
 			if c.isMatchStarted && !state.IsWarmupPeriod() {
 				r.flags |= recordInMatch
 			}
@@ -646,6 +653,27 @@ func (t *track) noteModifier(player *common.Player, tick int, r *record) {
 		}
 	}
 	t.hasModifier, t.modifier, t.modifierTick, t.modifierPawn = true, modifier, tick, r.pawnIndex
+}
+
+// notePunch adds a kick when the pawn's hit punch starts anew: m_unpredictableBaseTick differs from the last tick read,
+// isn't 0, and the pawn is the same. A new pawn, or the player's first tick, only sets the base. The base is on the
+// pawn's tick base, a few hundred ticks from the demo's, so a change marks the hit, not the value.
+func (t *track) notePunch(player *common.Player, tick int, pawnIndex uint16) {
+	pawn := player.PlayerPawnEntity()
+	base, ok := int64(0), false
+	if pawn != nil {
+		base, ok = intProperty(pawn, "m_pAimPunchServices.m_unpredictableBaseTick")
+	}
+	if !ok {
+		t.hasPunch = false
+		return
+	}
+	if t.hasPunch && t.punchPawn == pawnIndex && base != t.punchBase && base != 0 {
+		if angle, ok := angleProperty(pawn, "m_pAimPunchServices.m_unpredictableBaseAngle"); ok {
+			t.kicks = append(t.kicks, kickEntry{tick: int32(tick), angle: angle})
+		}
+	}
+	t.hasPunch, t.punchBase, t.punchPawn = true, base, pawnIndex
 }
 
 func run(demoPath, outPath, csvPath string) (err error) {
@@ -800,12 +828,30 @@ func run(demoPath, outPath, csvPath string) (err error) {
 	}
 	sort.SliceStable(kills, func(i, j int) bool { return kills[i].tick < kills[j].tick })
 
+	var kicks []kickEntry
+	for _, key := range c.order {
+		for _, k := range c.tracks[key].kicks {
+			k.playerIndex = playerIndex[key]
+			kicks = append(kicks, k)
+		}
+	}
+	sort.SliceStable(kicks, func(i, j int) bool {
+		if kicks[i].tick != kicks[j].tick {
+			return kicks[i].tick < kicks[j].tick
+		}
+		return kicks[i].playerIndex < kicks[j].playerIndex
+	})
+	// One a player and tick, the first: a tick read twice (the parser's tick going back) could give two.
+	kicks = slices.CompactFunc(kicks, func(a, b kickEntry) bool {
+		return a.tick == b.tick && a.playerIndex == b.playerIndex
+	})
+
 	partial := outPath + ".partial"
 	out, err := os.Create(partial)
 	if err != nil {
 		return err
 	}
-	writeErr := writeFile(out, header, players, rows, table, kills)
+	writeErr := writeFile(out, header, players, rows, table, kills, kicks)
 	if closeErr := out.Close(); writeErr == nil {
 		writeErr = closeErr
 	}
@@ -860,6 +906,7 @@ func run(demoPath, outPath, csvPath string) (err error) {
 		}
 	}
 	fmt.Printf("  %d kills, %d of them in the match\n", len(kills), inMatch)
+	fmt.Printf("  %d hit punches\n", len(kicks))
 	for _, kind := range []string{"kill without a victim", "kill before the first tick"} {
 		if c.counts[kind] > 0 {
 			fmt.Printf("  %s: %d\n", kind, c.counts[kind])

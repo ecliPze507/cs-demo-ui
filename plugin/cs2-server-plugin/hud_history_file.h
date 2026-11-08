@@ -16,7 +16,7 @@
 // The file's ticks are the parser's, a few ticks from the demo's own (HudAlignHistoryFile finds by how much).
 
 // What each version added, and how older ones read: docs/history.md.
-constexpr uint32_t kHudHistoryFileVersion = 8;
+constexpr uint32_t kHudHistoryFileVersion = 9;
 constexpr uint32_t kHudHistoryFileOldestVersion = 1;
 // Header flags.
 constexpr uint32_t kHudHistoryShotsFromGameEvents = 1u << 0;
@@ -114,6 +114,20 @@ struct HudFileKill {
 
 constexpr int kHudHistoryKillEntrySize = 64;
 
+// One hit punch's start (version 9): a tick on which the pawn's m_pAimPunchServices.m_unpredictableBaseTick changed to
+// another value than 0, on the same pawn as the tick before. A body hit sets it on the damage tick, a tick or two
+// before the velocity modifier's hit flag (HudFileRecord::isHit); arm, leg and helmeted head hits set nothing.
+struct HudFileKick {
+    int player = 0;       // the player table's row
+    int tick = 0;         // the file's tick, as the records: the tick m_unpredictableBaseTick changed on
+    float angle[3] = {};  // m_pAimPunchServices.m_unpredictableBaseAngle at the end of that tick (pitch, yaw, roll)
+};
+
+constexpr int kHudHistoryKickEntrySize = 24;
+
+// The player's latest kick on ticks fromTick..toTick, nullptr none. kicks sorted by tick, as HudHistoryFile::Kicks.
+const HudFileKick* HudFindKick(const std::vector<HudFileKick>& kicks, int player, int fromTick, int toTick);
+
 // Decodes one record of HudHistoryRecordSize(version) bytes, of a file of this version.
 HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes, uint32_t version = kHudHistoryFileVersion);
 
@@ -165,6 +179,10 @@ class HudHistoryFile {
     bool HasKillTable() const { return hasKillTable_; }
     const std::vector<HudFileKill>& Kills() const { return kills_; }
 
+    // The hit punch table (version 9): read whole by Open, sorted by tick and player. Empty for older files.
+    bool HasKickTable() const { return hasKickTable_; }
+    const std::vector<HudFileKick>& Kicks() const { return kicks_; }
+
    private:
     bool Read(std::FILE* file, std::string* error);
     struct Player {
@@ -188,4 +206,6 @@ class HudHistoryFile {
     std::vector<HudFileShot> shots_;
     bool hasKillTable_ = false;
     std::vector<HudFileKill> kills_;
+    bool hasKickTable_ = false;
+    std::vector<HudFileKick> kicks_;
 };

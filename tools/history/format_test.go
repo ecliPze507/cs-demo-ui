@@ -14,8 +14,8 @@ import (
 var fixtureFile = filepath.Join("..", "..", "tests", "fixtures", "history.hudhist")
 
 // Every field set: three players (one a bot with a name too long for its entry), a shot table with and without Extra,
-// and a kill by a player and one by the world.
-func fixtureParts() (fileHeader, []playerEntry, [][]record, []shotEntry, []killEntry) {
+// a kill by a player and one by the world, and three hit punches, two on one tick.
+func fixtureParts() (fileHeader, []playerEntry, [][]record, []shotEntry, []killEntry, []kickEntry) {
 	header := fileHeader{firstTick: 100, tickCount: 3, tickInterval: 1.0 / 64, demoSize: 461318231,
 		flags: flagShotTable, mapName: "de_ancient"}
 	players := []playerEntry{{steamID: 76561198246607476, controllerIndex: 9, name: "b1t"},
@@ -49,13 +49,16 @@ func fixtureParts() (fileHeader, []playerEntry, [][]record, []shotEntry, []killE
 	world := killEntry{tick: 102, killer: noPlayer, victim: 0, assister: noPlayer,
 		flags: killWallbang | killNoScope | killTeamKill | killFlashAssist, roundSeconds: nan, roundTimeSeconds: nan,
 		distance: nan, weapon: "World with a name far too long for the table"}
-	return header, players, rows, shots, []killEntry{headshot, world}
+	kicks := []kickEntry{{playerIndex: 0, tick: 100, angle: [3]float32{-0.537231445, 0, 0}},
+		{playerIndex: 2, tick: 100, angle: [3]float32{-1.96985495, 0.25, -0.75}},
+		{playerIndex: 1, tick: 102, angle: [3]float32{-3.35863495, -1.5, 2}}}
+	return header, players, rows, shots, []killEntry{headshot, world}, kicks
 }
 
 func TestFixture(t *testing.T) {
 	var out bytes.Buffer
-	header, players, rows, shots, kills := fixtureParts()
-	if err := writeFile(&out, header, players, rows, shots, kills); err != nil {
+	header, players, rows, shots, kills, kicks := fixtureParts()
+	if err := writeFile(&out, header, players, rows, shots, kills, kicks); err != nil {
 		t.Fatal(err)
 	}
 	if os.Getenv("HUD_UPDATE_FIXTURE") != "" {
@@ -79,7 +82,7 @@ func TestShotTableMustMatchTheRecords(t *testing.T) {
 	players := []playerEntry{{steamID: 1}, {steamID: 2}}
 	rows := [][]record{{{}, {shots: 1}, {}}, {{}, {shots: 1}, {}}}
 	good := []shotEntry{{playerIndex: 0, tick: 101}, {playerIndex: 1, tick: 101}}
-	if err := writeFile(&bytes.Buffer{}, header, players, rows, good, nil); err != nil {
+	if err := writeFile(&bytes.Buffer{}, header, players, rows, good, nil, nil); err != nil {
 		t.Fatal(err)
 	}
 	for name, c := range map[string]struct {
@@ -95,13 +98,14 @@ func TestShotTableMustMatchTheRecords(t *testing.T) {
 	} {
 		h := header
 		h.flags = c.flags
-		err := writeFile(&bytes.Buffer{}, h, players, rows, c.shots, nil)
+		err := writeFile(&bytes.Buffer{}, h, players, rows, c.shots, nil, nil)
 		if err == nil || !strings.Contains(err.Error(), c.error) {
 			t.Errorf("%s: %v, want %q", name, err, c.error)
 		}
 	}
 	// Without the table the counts are the records' own (weapon_fire or m_fLastShotTime).
-	if err := writeFile(&bytes.Buffer{}, fileHeader{firstTick: 100, tickCount: 3}, players, rows, nil, nil); err != nil {
+	if err := writeFile(&bytes.Buffer{}, fileHeader{firstTick: 100, tickCount: 3}, players, rows, nil, nil,
+		nil); err != nil {
 		t.Error(err)
 	}
 }
@@ -113,7 +117,7 @@ func TestKillTableMustMatchThePlayers(t *testing.T) {
 	shots := []shotEntry{{playerIndex: 0, tick: 101}}
 	first := killEntry{tick: 101, killer: 0, victim: 1, assister: noPlayer}
 	second := killEntry{tick: 102, killer: noPlayer, victim: 0, assister: noPlayer}
-	if err := writeFile(&bytes.Buffer{}, header, players, rows, shots, []killEntry{first, second}); err != nil {
+	if err := writeFile(&bytes.Buffer{}, header, players, rows, shots, []killEntry{first, second}, nil); err != nil {
 		t.Fatal(err)
 	}
 	for name, c := range map[string]struct {
@@ -125,7 +129,35 @@ func TestKillTableMustMatchThePlayers(t *testing.T) {
 		"unknown victim":   {[]killEntry{{tick: 101, victim: 2, killer: 0, assister: noPlayer}}, "not in the table"},
 		"unknown killer":   {[]killEntry{{tick: 101, victim: 0, killer: 5, assister: noPlayer}}, "not in the table"},
 	} {
-		err := writeFile(&bytes.Buffer{}, header, players, rows, shots, c.kills)
+		err := writeFile(&bytes.Buffer{}, header, players, rows, shots, c.kills, nil)
+		if err == nil || !strings.Contains(err.Error(), c.error) {
+			t.Errorf("%s: %v, want %q", name, err, c.error)
+		}
+	}
+}
+
+func TestKickTableMustBeSortedInsideTheFile(t *testing.T) {
+	header := fileHeader{firstTick: 100, tickCount: 3}
+	players := []playerEntry{{steamID: 1}, {steamID: 2}}
+	rows := [][]record{{{}, {}, {}}, {{}, {}, {}}}
+	first := kickEntry{playerIndex: 1, tick: 100, angle: [3]float32{-0.5, 0, 0}}
+	second := kickEntry{playerIndex: 0, tick: 102}
+	both := kickEntry{playerIndex: 0, tick: 100}
+	if err := writeFile(&bytes.Buffer{}, header, players, rows, nil, nil, []kickEntry{both, first, second}); err != nil {
+		t.Fatal(err)
+	}
+	for name, c := range map[string]struct {
+		kicks []kickEntry
+		error string
+	}{
+		"out of order":       {[]kickEntry{second, first}, "out of order"},
+		"players unsorted":   {[]kickEntry{first, both}, "out of order"},
+		"twice on one tick":  {[]kickEntry{first, first}, "out of order"},
+		"before the file":    {[]kickEntry{{playerIndex: 0, tick: 99}}, "outside the file"},
+		"after the file":     {[]kickEntry{{playerIndex: 0, tick: 103}}, "outside the file"},
+		"not in the players": {[]kickEntry{{playerIndex: 2, tick: 101}}, "outside the file"},
+	} {
+		err := writeFile(&bytes.Buffer{}, header, players, rows, nil, nil, c.kicks)
 		if err == nil || !strings.Contains(err.Error(), c.error) {
 			t.Errorf("%s: %v, want %q", name, err, c.error)
 		}

@@ -291,6 +291,26 @@ TEST_CASE("history file: reads tools/history's fixture field by field") {
     CHECK(world.roundTimeSeconds == -1.f);
     CHECK(world.distance == -1.f);
     CHECK(world.weapon == "World with a name far too l");  // 27 bytes and the NUL
+
+    REQUIRE(file.HasKickTable());
+    REQUIRE(file.Kicks().size() == 3);
+    const HudFileKick& kick = file.Kicks()[0];
+    CHECK(kick.player == 0);
+    CHECK(kick.tick == 100);
+    CHECK(kick.angle[0] == -0.537231445f);
+    CHECK(kick.angle[1] == 0.f);
+    CHECK(kick.angle[2] == 0.f);
+    CHECK(file.Kicks()[1].player == 2);
+    CHECK(file.Kicks()[1].tick == 100);
+    CHECK(file.Kicks()[1].angle[0] == -1.96985495f);
+    CHECK(file.Kicks()[1].angle[1] == 0.25f);
+    CHECK(file.Kicks()[1].angle[2] == -0.75f);
+    const HudFileKick& bot = file.Kicks()[2];
+    CHECK(bot.player == 1);
+    CHECK(bot.tick == 102);
+    CHECK(bot.angle[0] == -3.35863495f);
+    CHECK(bot.angle[1] == -1.5f);
+    CHECK(bot.angle[2] == 2.f);
 }
 
 TEST_CASE("history file: refuses what isn't a whole file of this version") {
@@ -416,6 +436,110 @@ TEST_CASE("history file: version 6's kill table, read back as format.go writes i
     CHECK(error == "kill table out of range");
     for (const char* name : {"hud_test_kills.hudhist", "hud_test_kills5.hudhist", "hud_test_kills_cut.hudhist",
                              "hud_test_kills_range.hudhist"}) {
+        std::remove(TestTempPath(name).c_str());
+    }
+}
+
+TEST_CASE("history file: version 9's kick table, read back as format.go writes it") {
+    std::vector<TestPlayer> players = {{1, 2, "b1t", std::vector<HudFileRecord>(10)},
+                                       {3, 4, "YEKINDAR", std::vector<HudFileRecord>(10)}};
+    HudFileKill kill;
+    kill.tick = 108;
+    kill.victim = 1;
+    kill.killer = 0;
+    auto kick = [](int player, int tick, float pitch) {
+        HudFileKick k;
+        k.player = player;
+        k.tick = tick;
+        k.angle[0] = pitch;
+        k.angle[1] = 0.125f;
+        k.angle[2] = -0.5f;
+        return k;
+    };
+    // Unsorted on purpose, after a shot table and a kill table.
+    std::vector<HudFileKick> kicks = {kick(1, 106, -3.35863495f), kick(0, 103, -0.537231445f),
+                                      kick(1, 103, -1.96985495f), kick(0, 105, -0.75f)};
+    TestShot shot = {0, 104, 7, 0, {}};
+    std::vector<TestPlayer> shooting = players;
+    shooting[0].records[4].shots = 1;
+    std::string error;
+    HudHistoryFile file;
+
+    std::string path = WriteTestFile("hud_test_kicks.hudhist",
+                                     TestFileBytes(100, 10, shooting, {shot}, {kill}, kHudHistoryFileVersion, kicks));
+    REQUIRE_MESSAGE(file.Open(path.c_str(), &error), error);
+    CHECK(file.Version() == 9);
+    CHECK(file.HasShotTable());
+    CHECK(file.Kills().size() == 1);
+    REQUIRE(file.HasKickTable());
+    // Kept by tick and player whatever the file's order.
+    const std::vector<HudFileKick>& read = file.Kicks();
+    REQUIRE(read.size() == 4);
+    CHECK((read[0].tick == 103 && read[0].player == 0));
+    CHECK((read[1].tick == 103 && read[1].player == 1));
+    CHECK((read[2].tick == 105 && read[2].player == 0));
+    CHECK((read[3].tick == 106 && read[3].player == 1));
+    CHECK(read[0].angle[0] == -0.537231445f);
+    CHECK(read[1].angle[0] == -1.96985495f);
+    CHECK(read[3].angle[1] == 0.125f);
+    CHECK(read[3].angle[2] == -0.5f);
+
+    // The player's latest kick on the ticks asked, both ends in.
+    CHECK(HudFindKick(read, 0, 100, 109) == &read[2]);
+    CHECK(HudFindKick(read, 0, 100, 104) == &read[0]);
+    CHECK(HudFindKick(read, 0, 103, 103) == &read[0]);
+    CHECK(HudFindKick(read, 1, 103, 105) == &read[1]);
+    CHECK(HudFindKick(read, 1, 106, 106) == &read[3]);
+    CHECK(HudFindKick(read, 1, 104, 105) == nullptr);
+    CHECK(HudFindKick(read, 0, 106, 109) == nullptr);
+    CHECK(HudFindKick(read, 0, 100, 102) == nullptr);
+    CHECK(HudFindKick(read, 2, 100, 109) == nullptr);
+    CHECK(HudFindKick({}, 0, 100, 109) == nullptr);
+    file.Close();
+    CHECK(file.Kicks().empty());
+
+    // Version 8 has none, and its 104-byte header still reads.
+    path = WriteTestFile("hud_test_kicks8.hudhist", TestFileBytes(100, 10, players, {}, {kill}, 8, kicks));
+    REQUIRE_MESSAGE(file.Open(path.c_str(), &error), error);
+    CHECK_FALSE(file.HasKickTable());
+    CHECK(file.Kicks().empty());
+    CHECK(file.Kills().size() == 1);
+    file.Close();
+
+    // None in the table: read, and empty.
+    path = WriteTestFile("hud_test_kicks0.hudhist", TestFileBytes(100, 10, players, {}, {kill}));
+    REQUIRE_MESSAGE(file.Open(path.c_str(), &error), error);
+    CHECK(file.HasKickTable());
+    CHECK(file.Kicks().empty());
+    file.Close();
+
+    std::vector<uint8_t> cut = TestFileBytes(100, 10, players, {}, {kill}, kHudHistoryFileVersion, kicks);
+    cut.resize(cut.size() - 1);
+    path = WriteTestFile("hud_test_kicks_cut.hudhist", cut);
+    CHECK_FALSE(file.Open(path.c_str(), &error));
+    CHECK(error == "cut short in its kick table");
+
+    std::vector<uint8_t> small = TestFileBytes(100, 10, players, {}, {}, kHudHistoryFileVersion, kicks);
+    small[108] = kHudHistoryKickEntrySize - 1;
+    path = WriteTestFile("hud_test_kicks_size.hudhist", small);
+    CHECK_FALSE(file.Open(path.c_str(), &error));
+    CHECK(error == "kick table out of range");
+
+    std::vector<uint8_t> shortHeader = TestFileBytes(100, 10, players, {}, {}, kHudHistoryFileVersion, kicks);
+    shortHeader[12] = 104;
+    path = WriteTestFile("hud_test_kicks_header.hudhist", shortHeader);
+    CHECK_FALSE(file.Open(path.c_str(), &error));
+    CHECK(error == "header out of range");
+
+    for (HudFileKick stranger : {kick(2, 103, 0.f), kick(0, 99, 0.f), kick(0, 110, 0.f)}) {
+        path = WriteTestFile("hud_test_kicks_range.hudhist",
+                             TestFileBytes(100, 10, players, {}, {}, kHudHistoryFileVersion, {stranger}));
+        CHECK_FALSE(file.Open(path.c_str(), &error));
+        CHECK(error == "kick table out of range");
+    }
+    for (const char* name :
+         {"hud_test_kicks.hudhist", "hud_test_kicks8.hudhist", "hud_test_kicks0.hudhist", "hud_test_kicks_cut.hudhist",
+          "hud_test_kicks_size.hudhist", "hud_test_kicks_header.hudhist", "hud_test_kicks_range.hudhist"}) {
         std::remove(TestTempPath(name).c_str());
     }
 }

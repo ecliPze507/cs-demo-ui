@@ -19,18 +19,22 @@ import (
 //	         sorted by tick and player (see shotEntry)
 //	kills    killCount entries of killEntrySize bytes: every death the game reported (player_death), by tick (see
 //	         killEntry)
+//	kicks    kickCount entries of kickEntrySize bytes: each hit punch's start, sorted by tick and player (see kickEntry)
 const (
 	fileMagic             = "HUDHIST\x00"
-	fileVersion           = 8 // what each version added, and which ones the plugin reads: docs/history.md
-	headerSize            = 104
+	fileVersion           = 9   // what each version added, and which ones the plugin reads: docs/history.md
+	headerSize            = 112 // 104 before version 9
 	headerShotCountAt     = 88
 	headerShotEntrySizeAt = 92
 	headerKillCountAt     = 96
 	headerKillEntrySizeAt = 100
+	headerKickCountAt     = 104
+	headerKickEntrySizeAt = 108
 	playerEntrySize       = 64
 	recordSize            = 28 // 24 before version 8
 	shotEntrySize         = 80
 	killEntrySize         = 64
+	kickEntrySize         = 24
 	killWeaponSize        = 28
 	nameSize              = 48
 	mapNameSize           = 32
@@ -253,6 +257,24 @@ func (k killEntry) encode(out []byte) {
 	putString(out[36:36+killWeaponSize], k.weapon)
 }
 
+// kickEntry is one hit punch's start (version 9): a tick on which the pawn's m_pAimPunchServices.m_unpredictableBaseTick
+// changed to another value than 0, on the pawn of the tick before. The plugin times the punch's decay from it
+// (HudHitPunchTicksUntil). A body hit sets it on the damage tick; arm, leg and helmeted head hits set nothing.
+type kickEntry struct {
+	playerIndex uint32     // into the player table
+	tick        int32      // demo tick, as the records
+	angle       [3]float32 // m_unpredictableBaseAngle at the end of the tick (pitch, yaw, roll)
+}
+
+func (k kickEntry) encode(out []byte) {
+	clear(out)
+	binary.LittleEndian.PutUint32(out[0:], k.playerIndex)
+	binary.LittleEndian.PutUint32(out[4:], uint32(k.tick))
+	for i := 0; i < 3; i++ {
+		binary.LittleEndian.PutUint32(out[8+4*i:], math.Float32bits(k.angle[i]))
+	}
+}
+
 // unknownFloat is the shot table's "unknown".
 var unknownFloat = float32(math.NaN())
 
@@ -269,9 +291,10 @@ func putString(out []byte, s string) {
 }
 
 // writeFile writes the file. shots is the shot table, sorted by tick and player; with flagShotTable, every record's
-// shots count must be the table's for its player and tick. kills is the kill table, sorted by tick.
+// shots count must be the table's for its player and tick. kills is the kill table, sorted by tick; kicks the hit
+// punch table, sorted by tick and player.
 func writeFile(w io.Writer, header fileHeader, players []playerEntry, records [][]record, shots []shotEntry,
-	kills []killEntry) error {
+	kills []killEntry, kicks []kickEntry) error {
 	if len(players) != len(records) {
 		return fmt.Errorf("%d players but %d record rows", len(players), len(records))
 	}
@@ -279,6 +302,9 @@ func writeFile(w io.Writer, header fileHeader, players []playerEntry, records []
 		return err
 	}
 	if err := checkKillTable(header, players, kills); err != nil {
+		return err
+	}
+	if err := checkKickTable(header, players, kicks); err != nil {
 		return err
 	}
 	buffered := bufio.NewWriterSize(w, 1<<20)
@@ -300,6 +326,8 @@ func writeFile(w io.Writer, header fileHeader, players []playerEntry, records []
 	binary.LittleEndian.PutUint32(head[headerShotEntrySizeAt:], shotEntrySize)
 	binary.LittleEndian.PutUint32(head[headerKillCountAt:], uint32(len(kills)))
 	binary.LittleEndian.PutUint32(head[headerKillEntrySizeAt:], killEntrySize)
+	binary.LittleEndian.PutUint32(head[headerKickCountAt:], uint32(len(kicks)))
+	binary.LittleEndian.PutUint32(head[headerKickEntrySizeAt:], kickEntrySize)
 	if _, err := buffered.Write(head); err != nil {
 		return err
 	}
@@ -343,7 +371,28 @@ func writeFile(w io.Writer, header fileHeader, players []playerEntry, records []
 			return err
 		}
 	}
+
+	entry = make([]byte, kickEntrySize)
+	for _, k := range kicks {
+		k.encode(entry)
+		if _, err := buffered.Write(entry); err != nil {
+			return err
+		}
+	}
 	return buffered.Flush()
+}
+
+// checkKickTable checks what the plugin relies on: kicks sorted by tick and player, inside the file.
+func checkKickTable(header fileHeader, players []playerEntry, kicks []kickEntry) error {
+	for i, k := range kicks {
+		if int(k.playerIndex) >= len(players) || k.tick < header.firstTick || k.tick-header.firstTick >= header.tickCount {
+			return fmt.Errorf("kick %d (player %d, tick %d) is outside the file", i, k.playerIndex, k.tick)
+		}
+		if i > 0 && (k.tick < kicks[i-1].tick || k.tick == kicks[i-1].tick && k.playerIndex <= kicks[i-1].playerIndex) {
+			return fmt.Errorf("kick %d (player %d, tick %d) is out of order", i, k.playerIndex, k.tick)
+		}
+	}
+	return nil
 }
 
 // checkKillTable checks what the plugin relies on: kills sorted by tick, inside the file, naming players of the table.

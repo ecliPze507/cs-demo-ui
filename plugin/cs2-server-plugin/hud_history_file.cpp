@@ -27,6 +27,12 @@ constexpr int kKillWeaponSize = 28;
 constexpr uint32_t kNoPlayer = 0xFFFFFFFFu;
 // More than any demo has: a long match has a few hundred.
 constexpr uint32_t kMaxKills = 1u << 16;
+// Version 9: the header grew by these 8 bytes, the kick table's entry count and entry size.
+constexpr uint32_t kKickHeaderSize = 112;
+constexpr int kKickCountOffset = 104;
+constexpr int kKickEntrySizeOffset = 108;
+// More than any demo has: kicks are hits, fewer than the shots.
+constexpr uint32_t kMaxKicks = 1u << 20;
 // Shot entry flags.
 constexpr uint16_t kShotHasExtra = 1u << 0;
 constexpr uint16_t kShotShooterDied = 1u << 1;
@@ -174,6 +180,8 @@ void HudHistoryFile::Close() {
     shots_.clear();
     hasKillTable_ = false;
     kills_.clear();
+    hasKickTable_ = false;
+    kicks_.clear();
 }
 
 // Shared, so the launcher can still remove an older file while the game reads this one.
@@ -322,7 +330,61 @@ bool HudHistoryFile::Read(std::FILE* file, std::string* error) {
                          [](const HudFileKill& a, const HudFileKill& b) { return a.tick < b.tick; });
         hasKillTable_ = true;
     }
+
+    // Version 9: the kick table, after the kills; its count and entry size in the 8 header bytes after the first 104.
+    if (version_ >= 9) {
+        uint8_t more[kKickHeaderSize - kKillHeaderSize];
+        if (headerSize_ < kKickHeaderSize || !Seek(file_, kKillHeaderSize) ||
+            std::fread(more, 1, sizeof(more), file_) != sizeof(more)) {
+            return fail("header out of range");
+        }
+        uint32_t kickCount = U32(more + (kKickCountOffset - kKillHeaderSize));
+        uint32_t kickEntrySize = U32(more + (kKickEntrySizeOffset - kKillHeaderSize));
+        if (kickEntrySize < (uint32_t)kHudHistoryKickEntrySize || kickEntrySize > 4096 || kickCount > kMaxKicks) {
+            return fail("kick table out of range");
+        }
+        int64_t killTableSize = (int64_t)killCount * killEntrySize;
+        std::vector<uint8_t> table((size_t)kickCount * kickEntrySize);
+        if (kickCount > 0 && (!Seek(file_, end + shotTableSize + killTableSize) ||
+                              std::fread(table.data(), 1, table.size(), file_) != table.size())) {
+            return fail("cut short in its kick table");
+        }
+        kicks_.reserve(kickCount);
+        for (uint32_t i = 0; i < kickCount; i++) {
+            const uint8_t* bytes = table.data() + (size_t)i * kickEntrySize;
+            uint32_t player = U32(bytes);
+            HudFileKick kick;
+            kick.player = player < playerCount ? (int)player : -1;
+            kick.tick = (int)U32(bytes + 4);
+            for (int axis = 0; axis < 3; axis++) {
+                kick.angle[axis] = F32(bytes + 8 + 4 * axis);
+            }
+            if (kick.player < 0 || kick.tick < firstTick_ || kick.tick > LastTick()) {
+                return fail("kick table out of range");
+            }
+            kicks_.push_back(kick);
+        }
+        std::stable_sort(kicks_.begin(), kicks_.end(), [](const HudFileKick& a, const HudFileKick& b) {
+            return a.tick != b.tick ? a.tick < b.tick : a.player < b.player;
+        });
+        hasKickTable_ = true;
+    }
     return true;
+}
+
+const HudFileKick* HudFindKick(const std::vector<HudFileKick>& kicks, int player, int fromTick, int toTick) {
+    auto it = std::upper_bound(kicks.begin(), kicks.end(), toTick,
+                               [](int tick, const HudFileKick& kick) { return tick < kick.tick; });
+    while (it != kicks.begin()) {
+        --it;
+        if (it->tick < fromTick) {
+            break;
+        }
+        if (it->player == player) {
+            return &*it;
+        }
+    }
+    return nullptr;
 }
 
 const HudFileShot* HudHistoryFile::ShotAt(int player, int tick, int* count) const {
