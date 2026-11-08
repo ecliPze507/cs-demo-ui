@@ -48,3 +48,10 @@ CleanupResult CleanUpGameFolder(const GamePaths& paths, const SessionEnv& env, i
 std::vector<std::wstring> JournaledGameRoots(const SessionEnv& env);
 
 std::vector<std::wstring> FoldersToSweep(const GamePaths& current, const SessionEnv& env);
+
+// CS Demo Manager's files, which its plugin reads next to the demo CS2 plays.
+inline constexpr const wchar_t* kDemoSideFiles[] = {L".json", L".timeline.json", L".cameras.json"};
+
+bool NoteCopyBesideDemo(const std::wstring& copiesFolder, const std::wstring& copy, std::string* error);
+
+void SweepPlayableCopies(const std::wstring& copiesFolder, const std::wstring& demo);

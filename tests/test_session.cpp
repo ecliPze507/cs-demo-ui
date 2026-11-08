@@ -395,6 +395,58 @@ TEST_CASE("MoveTree's walk to another drive, run on one: it skips links and remo
     CHECK(ReadFile(to + L"\\b.wav") == "b");
 }
 
+TEST_CASE("a playable copy left beside its demo goes at the next start, the demo about to play stays") {
+    Fixture f;
+    std::wstring copies = f.base + L"\\appdata\\cs-demo-ui\\playable";
+    std::wstring demos = f.base + L"\\demos";
+    std::string error;
+    REQUIRE(CreateFolderTree(copies, &error));
+    REQUIRE(CreateFolderTree(demos, &error));
+    std::wstring left = demos + L"\\a.playable.dem";
+    std::wstring playing = demos + L"\\b.playable.dem";
+    WriteFile(demos + L"\\a.dem", "demo");
+    WriteFile(left, "copy");
+    WriteFile(left + L".json", "sequences");
+    WriteFile(playing, "copy");
+    WriteFile(copies + L"\\c.dem", "copy");
+    REQUIRE_MESSAGE(NoteCopyBesideDemo(copies, left, &error), error);
+    REQUIRE_MESSAGE(NoteCopyBesideDemo(copies, playing, &error), error);
+
+    SweepPlayableCopies(copies, playing);
+    CHECK_FALSE(FileExists(left));
+    CHECK_FALSE(FileExists(left + L".json"));
+    CHECK_FALSE(FileExists(copies + L"\\c.dem"));
+    CHECK(FileExists(demos + L"\\a.dem"));
+    CHECK(FileExists(playing));
+
+    SweepPlayableCopies(copies, demos + L"\\a.dem");
+    CHECK_FALSE(FileExists(playing));
+    CHECK(ListFolder(copies).empty());
+}
+
+TEST_CASE("a playable copy beside its demo that can't be deleted yet stays noted, once") {
+    Fixture f;
+    std::wstring copies = f.base + L"\\appdata\\cs-demo-ui\\playable";
+    std::wstring copy = f.base + L"\\a.playable.dem";
+    std::string error;
+    REQUIRE(CreateFolderTree(copies, &error));
+    WriteFile(copy, "copy");
+    REQUIRE_MESSAGE(NoteCopyBesideDemo(copies, copy, &error), error);
+    REQUIRE_MESSAGE(NoteCopyBesideDemo(copies, copy, &error), error);
+    CHECK(ReadFile(copies + L"\\beside-demos.txt") == Narrow(copy) + "\n");
+
+    HANDLE held = CreateFileW(copy.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    REQUIRE(held != INVALID_HANDLE_VALUE);
+    SweepPlayableCopies(copies, f.base + L"\\a.dem");
+    CHECK(FileExists(copy));
+    CHECK(ReadFile(copies + L"\\beside-demos.txt") == Narrow(copy) + "\n");
+    CloseHandle(held);
+
+    SweepPlayableCopies(copies, f.base + L"\\a.dem");
+    CHECK_FALSE(FileExists(copy));
+    CHECK(ListFolder(copies).empty());
+}
+
 TEST_CASE("UnusedPath counts up past what exists") {
     Fixture f;
     std::wstring path = f.base + L"\\clip";

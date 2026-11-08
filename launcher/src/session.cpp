@@ -308,3 +308,76 @@ std::vector<std::wstring> FoldersToSweep(const GamePaths& current, const Session
     }
     return folders;
 }
+
+static const wchar_t kCopiesBesideDemosName[] = L"beside-demos.txt";
+
+static std::wstring CopiesBesideDemosPath(const std::wstring& copiesFolder) {
+    return copiesFolder + L"\\" + kCopiesBesideDemosName;
+}
+
+static std::vector<std::wstring> CopiesBesideDemos(const std::wstring& copiesFolder) {
+    std::vector<std::wstring> copies;
+    std::string text, error;
+    if (!ReadFileBytes(CopiesBesideDemosPath(copiesFolder), &text, &error)) {
+        return copies;
+    }
+    size_t start = 0;
+    while (start < text.size()) {
+        size_t end = text.find('\n', start);
+        end = end == std::string::npos ? text.size() : end;
+        if (end > start) {
+            copies.push_back(Widen(text.substr(start, end - start)));
+        }
+        start = end + 1;
+    }
+    return copies;
+}
+
+static bool WriteCopiesBesideDemos(const std::wstring& copiesFolder, const std::vector<std::wstring>& copies,
+                                   std::string* error) {
+    std::wstring path = CopiesBesideDemosPath(copiesFolder);
+    if (copies.empty()) {
+        DeleteFileW(path.c_str());
+        return true;
+    }
+    std::string text;
+    for (const std::wstring& copy : copies) {
+        text += Narrow(copy) + "\n";
+    }
+    return WriteFileAtomic(path, path + L".tmp", text, error);
+}
+
+static bool DeleteCopy(const std::wstring& copy) {
+    if (!DeleteFileW(copy.c_str()) && GetLastError() != ERROR_FILE_NOT_FOUND) {
+        return false;
+    }
+    DeleteFileW((copy + L".partial").c_str());
+    for (const wchar_t* suffix : kDemoSideFiles) {
+        DeleteFileW((copy + suffix).c_str());
+    }
+    return true;
+}
+
+bool NoteCopyBesideDemo(const std::wstring& copiesFolder, const std::wstring& copy, std::string* error) {
+    std::vector<std::wstring> copies = CopiesBesideDemos(copiesFolder);
+    if (!ContainsPath(copies, copy)) {
+        copies.push_back(copy);
+    }
+    return WriteCopiesBesideDemos(copiesFolder, copies, error);
+}
+
+void SweepPlayableCopies(const std::wstring& copiesFolder, const std::wstring& demo) {
+    std::vector<std::wstring> kept;
+    for (const std::wstring& copy : CopiesBesideDemos(copiesFolder)) {
+        if (SamePath(copy, demo) || !DeleteCopy(copy)) {
+            kept.push_back(copy);
+        }
+    }
+    for (const std::wstring& old : ListFolder(copiesFolder)) {
+        if (!EqualsIgnoreCase(old, kCopiesBesideDemosName)) {
+            DeleteFileW((copiesFolder + L"\\" + old).c_str());
+        }
+    }
+    std::string error;
+    WriteCopiesBesideDemos(copiesFolder, kept, &error);
+}
