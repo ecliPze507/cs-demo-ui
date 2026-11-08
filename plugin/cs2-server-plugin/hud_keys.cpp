@@ -11,7 +11,7 @@ struct KeysEntry {
 struct SlotKeys {
     bool hasCommand = false;
     int lastCommand = 0;
-    bool isValid = false;  // a full command since the last break in the numbering
+    bool isValid = false;
     uint64_t latest = 0;
     int latestTick = -1;
     KeysEntry history[kHudKeysHistoryTicks];
@@ -38,11 +38,10 @@ void HudKeysOnCommand(int playerSlot, int commandNumber, int executedTick, uint6
     }
 
     SlotKeys& keys = slots[playerSlot];
-    // A repeated number (seen in demos) still follows; one going back or skipping ahead doesn't.
+    // Demos repeat command numbers at times.
     int gap = commandNumber - keys.lastCommand;
     bool follows = keys.hasCommand && gap >= 0 && gap <= kHudKeysMaxCommandGap;
     if (!follows) {
-        // What's kept belongs to another stretch of the demo.
         ClearHistory(keys);
         keys.isValid = false;
         keys.latestTick = -1;

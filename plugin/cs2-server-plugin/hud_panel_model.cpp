@@ -53,7 +53,6 @@ HudLiveState HudLiveStateOf(HudShotVerdict verdict) {
     }
 }
 
-// By HudLiveState. Recovering is a fresh penalty: inaccurate, like a shot on the move.
 static const HudStateLook looks[] = {
     {"", HudIcon::None, kHudInk, "no_player"},
     {"SPEED", HudIcon::None, kHudInk, "no_limit"},
@@ -74,7 +73,6 @@ HudRgba HudLiveColor(HudLiveState state, float fraction) {
 
 const char* HudLiveStateName(HudLiveState state) { return HudLookOf(state).name; }
 
-// The live line where it isn't a distance; the shot row's note takes it too.
 static const char* StateNote(HudLiveState state, bool isLimitUnknown) {
     switch (state) {
         case HudLiveState::NoLimit:
@@ -126,7 +124,7 @@ void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, bo
 
 const char* HudShotNote(const HudShotSummary& shot) {
     if (shot.verdict == HudShotVerdict::Unknown && !shot.isTickRead) {
-        return "tick skipped, play slower";  // G15: the game never read it
+        return "tick skipped, play slower";  // measurement spec G15
     }
     bool isUndecided = shot.verdict == HudShotVerdict::Unknown || shot.verdict == HudShotVerdict::Borderline;
     return isUndecided ? StateNote(HudLiveStateOf(shot.verdict), shot.isLimitUnknown) : "\xE2\x80\x94";
@@ -138,7 +136,7 @@ bool HudFormatSlowed(float modifier, char* out, size_t size) {
     }
     out[0] = '\0';
     if (!(modifier >= 0.f)) {
-        return false;  // not a number: unknown
+        return false;
     }
     int percent = (int)std::floor((double)modifier * 100.0 + 0.5);
     if (percent >= 100) {
@@ -210,7 +208,6 @@ const char* HudWeaponDisplayName(const char* className) {
         }
     }
 
-    // Every knife skin has its own class (weapon_knife_karambit, weapon_bayonet...).
     if (strstr(className, "knife") != nullptr || strcmp(className, "weapon_bayonet") == 0) {
         return "Knife";
     }

@@ -109,7 +109,6 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.NumberIf("max_speed", s.isWeaponKnown, "%.4f", s.maxSpeed);
     line.NumberIf("threshold", s.isWeaponKnown, "%.4f", s.threshold);
     line.Int("shows_threshold", s.showsThreshold);
-    // Over the threshold and its slack; a borderline speed is neither (live_state says which).
     line.Int("above_threshold",
              s.isWeaponKnown && HudSpeedAccuracyFor(s.velocity.speed, s.threshold) == HudSpeedAccuracy::Moving);
     line.NumberIf("accuracy_penalty", s.hasAccuracyPenalty, "%.4f", s.accuracyPenalty);
@@ -117,26 +116,20 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.Unsigned("buttons", s.buttons);
     line.Int("network_position", s.isNetworkPosition);
     line.Int("buttons_valid", s.hasButtons);
-    // TrueView: T3 compares runs with cl_demo_predict 0 and 2.
     line.IntIf("demo_predict", demoPredict != nullptr, demoPredict != nullptr ? *demoPredict : 0);
     line.Int("keys_tick", s.keysTick);
-    // Finding 50: the shown tick from the spectated player's own time, and the network side's newest other tick.
     line.Int("keys_tick_own", s.isKeysTickOwn);
     line.Int("network_tick", s.networkTick);
     line.Int("on_ground", s.isOnGround);
 
     line.Int("shots", s.shotsTaken);
-    // The panel's verdict for those shots, for guns only: as the shot row judged them (the game's record, or the speed
-    // rule by the limit they were fired with, the tick before's).
     line.Text("shot_verdict", s.hasShotAdded ? HudShotVerdictName(s.shotAdded.verdict) : "");
-    // What the panel shows (measurement spec G3): the shot row's burst and its timing, the word and the distance.
     line.Int("burst_tick", s.burstTick);
     line.Text("burst_verdict", s.burstTick >= 0 ? HudShotVerdictName(s.burstVerdict) : "");
     line.Int("timing_ticks", s.timingTicks);
     line.Text("timing_text", s.timingText);
     line.Text("live_state", HudLiveStateName(s.liveState));
     line.Text("distance_text", s.distanceText);
-    // The first-shot count shown (measurement spec G12).
     line.Int("round", s.round);
     line.Int("round_accurate", s.firstShots.roundAccurate);
     line.Int("round_total", s.firstShots.roundTotal);
@@ -144,23 +137,16 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.Int("demo_total", s.firstShots.demoTotal);
     line.Int("partial_round", s.firstShots.isPartialRound);
     line.Int("warmup", s.firstShots.isWarmup);
-    // The tick before's limit. A shot with a record is judged by its mode's (finding 49), in the shots log's threshold.
+    // The tick before's limit. A shot with a record is judged by its mode's, in hud-shots.csv (finding 49).
     line.NumberIf("shot_threshold", s.shotLimit.hasThreshold, "%.4f", s.shotLimit.threshold);
-    // Each shot the panel took, on its own tick (G15): "tick:verdict" separated by spaces.
+    // "tick:verdict", space-separated.
     line.Text("shot_ticks", s.shotList);
-    // A hit on this tick (hud_hits.h), whether the shot row's stop was one, and the tick of the modifier reading's own
-    // state: TrueView hands some over ahead of the tick shown.
     line.Int("is_hit", s.isHit);
     line.Int("burst_by_hit", s.isBurstStopFromHit);
     line.Int("modifier_tick", s.velocityModifierTick);
-    // The modifier on the tick shown: the panel's "TAGGED, slowed to N%" while under 1.
     line.Number("shown_modifier", "%.4f", s.shownModifier);
-    // A hit's aim punch time, the "+26 ms" over its mark (HudHitPunchMsAt); empty without a hit or while unknown.
     line.IntIf("hit_punch_ms", s.hitPunchMs >= 0, s.hitPunchMs);
 
-    // The shot row's shots on this tick by the game's own record (hud_game_shot.h): a recovering shot's cause and how
-    // long before it (ms), the hit punch's offset in degrees and whether it left the spread cone, what decided the
-    // verdict, and for a punched shot how long after it the punch came within the cone and after the hit it read 0.
     const HudJudgedShot& added = s.shotAdded;
     const bool hasPunch = s.hasShotAdded && added.hasPunch;
     const bool hasPunchTimes = s.hasShotAdded && added.hasPunchTimes;
@@ -171,10 +157,8 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.Text("shot_source", s.hasShotAdded ? HudVerdictSourceName(added.isFromRecord) : "");
     line.NumberIf("shot_punch_early_ms", hasPunchTimes, "%.2f", HudPunchCleanInMs(added));
     line.NumberIf("shot_punch_gone_ms", hasPunchTimes, "%.2f", added.punchGoneTicks * kHudPunchTickMs);
-    // They hurt an enemy (the history file's, version 7): the graph's white line. Empty when unknown.
     line.IntIf("shot_hits_enemy", s.hasShotAdded && added.hitsEnemy >= 0, added.hitsEnemy);
-    // The player's tick (TrueView, hud_player_clock.h), and what the panel shows there from the history file. Empty
-    // panel columns: the panel is live, on the tick shown.
+    // panel_tick -1, the other panel columns empty: the panel is live.
     line.Int("player_tick", s.playerTick);
     const bool isFollowing = s.panelTick >= 0;
     line.Int("panel_tick", s.panelTick);
@@ -203,7 +187,6 @@ HudCsvLine HudCsvFrameLine(const HudSnapshot& s) {
     line.Int("on_ground", s.isOnGround);
     line.Text("live_state", HudLiveStateName(s.liveState));
     line.Text("distance_text", s.distanceText);
-    // The panel on the player's clock glides between its own ticks: their fraction and the speed it draws.
     const bool isFollowing = s.panelTick >= 0;
     line.Int("panel_tick", s.panelTick);
     line.NumberIf("panel_fraction", isFollowing, "%.4f", s.panelFraction);
@@ -297,8 +280,7 @@ HudCsvLine HudCsvDrawnLine(const HudDrawnRow& row) {
     return line;
 }
 
-// The graph's three kinds of row share one header: each fills its own columns and leaves the others empty. %.9g
-// writes a float so it reads back bit for bit.
+// %.9g: a float reads back bit for bit.
 static HudCsvLine GraphLine(const HudCsvGraphDump& dump, const char* kind, int tick, float speed) {
     HudCsvLine line;
     line.Int("dump", dump.dump);

@@ -74,13 +74,11 @@ void HudRetention::Clear() {
 
 float HudFileSpeed(const HudFileRecord& file) {
     if (!file.isAlive) {
-        return 0.f;  // as the speed tracker reports a dead pawn
+        return 0.f;
     }
     return HudHorizontalSpeed(file.vx, file.vy);
 }
 
-// The weapon held on a tick of the file and its mode index, for Rule F's events (HudRecoveryInput). Unknown (-1)
-// when dead or holding nothing, as live: the file's item 0 is also a def the demo didn't give.
 static void HeldFromFile(const HudFileRecord& file, HudRecoveryInput* recovery) {
     recovery->heldItemDef = 0;
     recovery->heldModeIndex = -1;
@@ -100,7 +98,6 @@ HudShotGame HudJudgeFileShot(const HudFileShot& shot, const HudFileRecord& recor
     HudShotFacts facts;
     facts.weapon = FindHudWeapon(shot.itemDef);
     const HudFileRecord* previous = before != nullptr && before->isPresent && before->isAlive ? before : nullptr;
-    // The mode index of the tick before, when it held the gun (a switch on it has another's); else the shot tick's.
     HudRecoveryInput held;
     if (previous != nullptr && previous->itemDef == shot.itemDef) {
         HeldFromFile(*previous, &held);
@@ -118,7 +115,6 @@ HudShotGame HudJudgeFileShot(const HudFileShot& shot, const HudFileRecord& recor
     facts.penaltyBefore = shot.penaltyBefore;
     facts.hasRecoilIndexBefore = shot.hasRecoilIndexBefore;
     facts.recoilIndexBefore = shot.recoilIndexBefore;
-    // The tick before's hit punch, and the shot tick's when it differs (a hit in the shot's own tick).
     facts.punchStates = 0;
     if (shot.hasPunchBefore) {
         facts.punch[facts.punchStates++] = shot.punchBefore;
@@ -203,7 +199,6 @@ struct Candidate {
     float speed;
 };
 
-// The most common value, ties to the smallest; false when there are none.
 bool MostCommon(const std::vector<int>& values, int* result) {
     std::map<int, int> counts;
     for (int value : values) {
@@ -235,9 +230,7 @@ bool HudShownLead(const HudRetention& retention, float timeScale, int* lead) {
     if (total < kHudLeadMinTicks) {
         return false;
     }
-    // The state shown only ever lags its steady lead: on a few frames at 1x, on a third at 4x, and by up to 18 ticks
-    // for a second after a seek there (4 Nov 2026). The most common value can be a lagging one; the largest seen a few
-    // times is the lead.
+    // The state shown only ever lags its lead, so the most common value can be a lagging one.
     for (auto it = counts.rbegin(); it != counts.rend(); ++it) {
         if (it->second >= kHudLeadMinSeen) {
             *lead = it->first;
@@ -248,7 +241,6 @@ bool HudShownLead(const HudRetention& retention, float timeScale, int* lead) {
 }
 
 HudAlignment HudAlignHistoryFile(const HudRetention& retention, const HudHistoryFile& file) {
-    // The kept live ticks, by player, and how far the shown tick ran ahead of the demo's.
     std::map<uint64_t, std::vector<Candidate>> byPlayer;
     std::vector<int> leads;
     for (int i = 0; i < retention.Capacity(); i++) {
@@ -267,7 +259,6 @@ HudAlignment HudAlignHistoryFile(const HudRetention& retention, const HudHistory
         return alignment;
     }
 
-    // Offsets around the file being on the demo's ticks: file tick = shown tick - lead + k.
     int compared = 0;
     int matched[2 * kHudAlignMaxOffset + 1] = {};
     int exact[2 * kHudAlignMaxOffset + 1] = {};
@@ -339,10 +330,9 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
         fileRecords.clear();
     }
 
-    // Picked newest first; the file's ticks are made into records oldest first, each with the tick before.
     struct Picked {
         int tick = 0;
-        const HudFileRecord* file = nullptr;  // else record is the live one
+        const HudFileRecord* file = nullptr;
         int hitPunchMs = -1;
         bool hasGame = false;
         HudShotGame game;
@@ -356,13 +346,10 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
         if (!fileRecords.empty()) {
             const HudFileRecord& file = fileRecords[(size_t)(tick - oldest)];
             if (file.isPresent && file.hasVelocity) {
-                // The file's pawn numbering is the parser's: a change of pawn within it, or a death, ends the
-                // stretch, as it would have live.
                 if (!file.isAlive || (filePawn != -1 && file.pawnIndex != filePawn)) {
                     break;
                 }
                 filePawn = file.pawnIndex;
-                // The tick's shots as the game recorded them (version 5), judged as a live frame judges them.
                 const HudFileShot* shot =
                     file.shots > 0 ? request.file->ShotAt(fileRow, tick + request.fileOffset) : nullptr;
                 Picked fromFile;
@@ -382,7 +369,7 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
         const HudTickRecord* live =
             request.retention != nullptr ? request.retention->Find(tick, request.player) : nullptr;
         if (live == nullptr || live->pawnIndex != request.pawnIndex) {
-            break;  // nothing known, or another pawn: watching, the graph started over there
+            break;
         }
         Picked fromLive;
         fromLive.tick = tick;
@@ -394,8 +381,6 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
     for (size_t i = picked.size(); i-- > 0;) {
         Picked& p = picked[i];
         if (p.file != nullptr) {
-            // The file's shots are judged by the limit of the tick before, and put in bursts by its gun, as live ones
-            // (HudShotLimit, HudRecoveryInput).
             const HudTickRecord* before =
                 i + 1 < picked.size() && picked[i + 1].tick == p.tick - 1 ? &picked[i + 1].record : nullptr;
             p.record = HudRecordFromFile(*p.file, p.tick, request.player, before != nullptr ? &before->limit : nullptr,
@@ -477,7 +462,6 @@ bool HudFileFollower::Follow(const HudHistoryFile& file, int fileOffset, uint64_
         }
         HudFileRecord carried;
         if (isGap) {
-            // No update of the player on this tick: the tick before's state, as the game shows it, without its shots.
             carried = state_;
             carried.shots = 0;
             carried.isHit = false;
@@ -485,7 +469,6 @@ bool HudFileFollower::Follow(const HudHistoryFile& file, int fileOffset, uint64_
             gapTicks_ = 0;
         }
         const HudFileRecord& state = isGap ? carried : read;
-        // The tick's shots as the game recorded them, judged as HudRestoreGraph judges them.
         const HudFileShot* shot = !isGap && state.shots > 0 ? file.ShotAt(row, t + fileOffset) : nullptr;
         HudShotGame game;
         if (shot != nullptr) {

@@ -1,15 +1,4 @@
-"""Formats the C++ sources with the pinned clang-format, or checks them (--check, for CI).
-
-Covers our files: hud_* in plugin/, and every tracked .cpp/.h outside plugin/ except deps/. Upstream's plugin files
-are left alone, so subtree pulls don't conflict over layout; upstream formats them with the same major version. The
-root .clang-format is plugin/.clang-format's style, for launcher/, shared/, tests/ and tools/.
-
-The pin is tools/requirements-format.txt. This script uses the copy pip installed into out/clang-format of this
-checkout, else of the main checkout (for a git worktree), else the one on PATH; --install installs the pinned version
-into this checkout's out/clang-format when neither checkout has it.
-
-Usage: python -I tools/format.py [--check] [--install] [--clang-format PATH]
-"""
+"""Formats our C++ with the pinned clang-format."""
 
 import argparse
 import os
@@ -29,7 +18,6 @@ def required_major():
 
 
 def main_checkout():
-    """The main checkout of this repository: the first entry of `git worktree list`."""
     out = subprocess.run(["git", "worktree", "list", "--porcelain"], cwd=ROOT, capture_output=True, text=True,
                          check=True)
     return out.stdout.splitlines()[0].removeprefix("worktree ")
@@ -52,7 +40,6 @@ def find_clang_format(may_install):
 
 
 def sources():
-    # New files too, before they're added: a check that missed them passed locally and failed in CI (6 Nov 2026).
     out = subprocess.run(
         ["git", "ls-files", "--cached", "--others", "--exclude-standard", "*.cpp", "*.h"],
         cwd=ROOT,
@@ -64,6 +51,7 @@ def sources():
         parts = path.split("/")
         if "deps" in parts:
             continue
+        # Upstream's files keep upstream's layout, so subtree pulls merge.
         if parts[0] == "plugin" and not parts[-1].startswith("hud_"):
             continue
         yield path
@@ -87,7 +75,7 @@ def main():
     files = list(sources())
     mode = ["--dry-run", "--Werror"] if args.check else ["-i"]
     failed, unexplained = [], False
-    # In batches: Windows caps a command line at 32k characters.
+    # Windows caps a command line at 32k characters.
     for start in range(0, len(files), 50):
         batch = files[start:start + 50]
         result = subprocess.run([clang_format, "--style=file", *mode, *batch], cwd=ROOT,
@@ -95,7 +83,6 @@ def main():
         if result.returncode:
             named = sorted({line.split(":")[0] for line in result.stderr.splitlines() if ": error:" in line})
             failed += named
-            # A failure that names no file (a bad .clang-format, a file it can't read) fails too.
             unexplained |= not named
             if not args.check or not named:
                 sys.stderr.write(result.stderr)

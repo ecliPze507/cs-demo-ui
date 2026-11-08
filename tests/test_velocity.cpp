@@ -22,7 +22,6 @@ HudVelocityInput WithNetworked(HudVelocityInput input, float vx, float vy = 0.f)
     return input;
 }
 
-// Moves at `speed` u/s along x, one snapshot every `ticksPerSnapshot` ticks, from tick 100.
 float RunSteady(HudVelocityTracker& tracker, float speed, int ticksPerSnapshot, int ticks) {
     for (int tick = 100; tick < 100 + ticks; tick++) {
         int snapshotTick = tick - (tick - 100) % ticksPerSnapshot;
@@ -55,7 +54,6 @@ TEST_CASE("Three ticks per snapshot uses the real gap, not one tick") {
 }
 
 TEST_CASE("GOTV snapshots every 6-7 ticks: one interval, so a stop shows within one snapshot") {
-    // Seen in pro GOTV demos: positions change every 6 or 7 ticks.
     HudVelocityTracker tracker;
     int snapshotTicks[] = {100, 106, 113, 119, 126, 132};
     float x = 0.f;
@@ -69,8 +67,6 @@ TEST_CASE("GOTV snapshots every 6-7 ticks: one interval, so a stop shows within 
     }
     CHECK(tracker.Last().speed == doctest::Approx(250.f).epsilon(0.001));
 
-    // A counter-strafe: the next snapshot moved at 50 u/s on average. The reading follows at once rather than being
-    // averaged with the 250 u/s before it.
     x += 6 * kTick * 50.f;
     for (int tick = 133; tick <= 138; tick++) {
         tracker.Update(At(tick, tick == 138 ? x : x - 6 * kTick * 50.f));
@@ -79,8 +75,6 @@ TEST_CASE("GOTV snapshots every 6-7 ticks: one interval, so a stop shows within 
 }
 
 TEST_CASE("TrueView prediction rollbacks don't read as 50% or 150% speed") {
-    // Seen in-game (Ancient, tick 45610+): the spectated player's position moves every tick, and every few ticks
-    // snaps back to the exact value of two ticks earlier before moving on.
     HudVelocityTracker tracker;
     auto truePosition = [](int tick) { return (tick - 100) * kTick * 250.f; };
     for (int tick = 100; tick < 160; tick++) {
@@ -93,7 +87,6 @@ TEST_CASE("TrueView prediction rollbacks don't read as 50% or 150% speed") {
 }
 
 TEST_CASE("A rollback to a position between earlier samples is skipped too") {
-    // Seen in-game (Mirage, tick 46073): the correction lands between two earlier positions, not on one of them.
     HudVelocityTracker tracker;
     auto truePosition = [](float tick) { return (tick - 100.f) * kTick * 250.f; };
     for (int tick = 100; tick < 160; tick++) {
@@ -120,7 +113,6 @@ TEST_CASE("A slow reversal (A/D strafe) still counts") {
 }
 
 TEST_CASE("Interpolation jitter is averaged over the window") {
-    // Seen in-game: positions read per frame wobble around the networked path by about a unit.
     HudVelocityTracker tracker;
     for (int tick = 100; tick < 140; tick++) {
         float jitter = (tick % 2 == 0) ? 0.5f : -0.5f;
@@ -136,7 +128,6 @@ TEST_CASE("Diagonal movement counts both horizontal axes, not z") {
     tracker.Update(At(100, 0.f, 0.f));
     HudVelocityInput input = At(101, 3.f * kTick * 100.f, 4.f * kTick * 100.f);
     input.z = 50.f;
-    // z changes by 50 units in one tick: 3200 u/s, still under the axis cap.
     CHECK(tracker.Update(input).speed == doctest::Approx(500.f).epsilon(0.001));
 }
 
@@ -210,7 +201,6 @@ TEST_CASE("A filled networked velocity is used") {
     CHECK(result.speed == doctest::Approx(200.f));
     CHECK(result.isNetworkedTrusted);
 
-    // Trusted and stopping: 0 is a real reading.
     CHECK(tracker.Update(WithNetworked(At(102, 1.f), 0.f)).speed == 0.f);
     CHECK(tracker.Last().source == HudSpeedSource::Networked);
 }

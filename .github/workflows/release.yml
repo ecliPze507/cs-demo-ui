@@ -1,14 +1,5 @@
 name: release
 
-# Builds a release and saves it as a DRAFT on GitHub; a person reviews and publishes it.
-#
-#   git tag v1.0.0 && git push origin v1.0.0          # release from a tag
-#   gh workflow run release.yml -f version=1.0.0-rc.1  # or from the current main; the tag is made on publishing
-#
-# The build runs twice, in two folders, and the binaries must match byte for byte. The first build also runs every
-# check build.yml runs (tools/build.ps1 -Ci), on the binaries it releases. Attestations need a public repository
-# (GitHub offers them for private ones only on Enterprise Cloud), so they start once this one is public.
-
 on:
   push:
     tags: ['v*']
@@ -30,11 +21,10 @@ jobs:
     name: Build and draft the release
     runs-on: windows-latest
     permissions:
-      contents: write      # create the draft release
-      id-token: write      # sign attestations
-      attestations: write  # store them
+      contents: write      # the draft release
+      id-token: write      # signing attestations
+      attestations: write
     steps:
-      # tools/build.ps1 -Version checks the version's form.
       - name: Version
         id: version
         env:
@@ -54,7 +44,6 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      # A second copy at a different depth: the binaries must not depend on where they're built.
       - name: Checkout again, elsewhere
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -94,6 +83,7 @@ jobs:
           $attested = $env:ATTESTED -eq 'true'
           & tools\package_release.ps1 -Version $env:VERSION -Out "$env:GITHUB_WORKSPACE\dist" -NotesPath "$env:GITHUB_WORKSPACE\release-notes.md" -Attested:$attested
 
+      # Attestations need a public repository, or Enterprise Cloud.
       - name: Attest build provenance
         if: ${{ !github.event.repository.private }}
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -142,7 +132,7 @@ jobs:
             gh release edit $env:TAG --notes-file release-notes.md
           } else {
             $flags = @('--draft', '--title', "cs-demo-ui $env:VERSION", '--notes-file', 'release-notes.md')
-            # A pushed tag must exist already; a manual run's tag is created on this commit when the draft is published.
+            # GitHub creates a draft's missing tag on publishing, at --target.
             $flags += if ($env:GITHUB_EVENT_NAME -eq 'push') { @('--verify-tag') } else { @('--target', $env:GITHUB_SHA) }
             if ($env:PRERELEASE -eq 'true') { $flags += '--prerelease' }
             gh release create $env:TAG @files @flags

@@ -1,5 +1,3 @@
-"""Tests for shot_report.py's counting on small synthetic rows: python -I -m unittest discover -s tools"""
-
 import json
 import unittest
 
@@ -36,7 +34,6 @@ class States(unittest.TestCase):
         self.assertEqual(shot_report.shot_state("moving", "1", "to_walk", "speed"), "borderline")
         self.assertEqual(shot_report.shot_state("moving", "0", "to_walk", "speed"), "to_walk")
         self.assertEqual(shot_report.shot_state("in_air", "0", "in_air", "speed"), "in_air")
-        # At the limit wins over a crossing in the shot's tick: the demo can't say which side either way.
         self.assertEqual(shot_report.shot_state("at_limit", "0", "at_limit", "speed"), "at_limit")
         self.assertEqual(shot_report.shot_state("at_limit", "1", "at_limit", "speed"), "at_limit")
         self.assertIsNone(shot_report.shot_state("", "0", "", ""))
@@ -52,17 +49,14 @@ class States(unittest.TestCase):
         self.assertIsNone(shot_report.state_class(None))
 
     def test_game_record_states(self):
-        # The game's record settles the side: no borderline for a shot it judged.
         self.assertEqual(shot_report.shot_state("accurate", "1", "under_line", "fb"), "accurate")
         self.assertEqual(shot_report.shot_state("moving", "1", "to_walk", "fb"), "to_walk")
         self.assertEqual(shot_report.shot_state("accurate", "1", "under_line", "speed"), "borderline")
-        # Recovering: under the line, a fresh penalty still on the gun.
         self.assertEqual(shot_report.shot_state("recovering", "0", "under_line", "fb"), "recovering")
         self.assertEqual(shot_report.shot_state("recovering", "1", "under_line", "speed"), "recovering")
         self.assertNotIn("recovering", shot_report.OVER)
 
     def test_the_go_tools_words(self):
-        # The categories, verdicts, bands and sources are the Go tool's (tools/shotreport), as is the table format.
         go = "\n".join(p.read_text(encoding="utf-8") for p in sorted(shot_report.GO_SOURCE.glob("*.go"))
                        if not p.name.endswith("_test.go"))
         words = set(shot_report.STATES) | {c for _, _, categories in shot_report.FILTERS for c in categories} | {
@@ -88,7 +82,7 @@ class Aggregate(unittest.TestCase):
             burst(),
             burst(verdict="moving", band="fast", early="31.2"),
             burst(verdict="moving", band="full", kept="1"),
-            burst(verdict="moving", band="to_walk"),  # died before stopping: timing unknown
+            burst(verdict="moving", band="to_walk"),
             burst(borderline="1"),
             burst(verdict="at_limit", band="at_limit", hit="1"),
             burst(category="pistol", verdict="moving", band="fast", early="15.6"),
@@ -96,10 +90,10 @@ class Aggregate(unittest.TestCase):
         ]
         self.duels = [
             duel(winner="a", a_on="0.0"),
-            duel(a_state=MOVING, winner="b"),  # moving first, accurate answer won
+            duel(a_state=MOVING, winner="b"),
             duel(a_state=MOVING, winner="a"),
             duel(a=YOU, b=ME, a_state=("accurate", "0", "under_line"), b_state=MOVING, winner="a", response="600.0"),
-            duel(winner="", b_state=("", "", "")),  # no kill: not decided
+            duel(winner="", b_state=("", "", "")),
         ]
         players = [{"label": "Me", "steamids": [ME]}]
         self.stats = shot_report.aggregate(self.bursts, self.duels, ["G", "H"], players)
@@ -118,7 +112,6 @@ class Aggregate(unittest.TestCase):
         self.assertEqual(g["hit_rate"]["accurate"], {"value": 0.5, "n": 2})
         self.assertEqual(g["hit_rate"]["at_limit"], {"value": 1.0, "n": 1})
         self.assertEqual(g["hit_rate"]["over"], {"value": 0.0, "n": 3})
-        # The pistol shot only counts under All guns.
         self.assertEqual(self.row("G", "all")["bursts"], 8)
 
     def test_early(self):
@@ -142,7 +135,6 @@ class Aggregate(unittest.TestCase):
         me = self.row("Me")
         self.assertEqual(me["kind"], "player")
         self.assertEqual(me["bursts"], 7)
-        # Opened three of the four decided duels, and was b in the fourth.
         self.assertEqual(me["open_win"]["accurate"]["n"] + me["open_win"]["over"]["n"], 3)
         self.assertEqual(me["duels"], 5)
         players = {p["steamid"]: p for p in self.stats["rifle"]["players"] if p["group"] == "G"}
@@ -154,21 +146,19 @@ class Aggregate(unittest.TestCase):
         bursts = [
             burst(source="fb", punched="1"),
             burst(source="fb", punched="0"),
-            burst(source="fb", borderline="1"),  # the record decided: accurate, not borderline
+            burst(source="fb", borderline="1"),
             burst(verdict="recovering", source="fb", hit="1"),
             burst(verdict="moving", band="fast", source="fb", punched="1"),
-            burst(verdict="at_limit", band="at_limit"),  # no record: left out of the accuracy
+            burst(verdict="at_limit", band="at_limit"),
         ]
         g = next(r for r in shot_report.aggregate(bursts, [], ["G"], [])["rifle"]["rows"] if r["label"] == "G")
         self.assertEqual(g["states"]["accurate"]["n"], 3)
         self.assertEqual(g["states"]["recovering"]["n"], 1)
         self.assertEqual(g["states"]["borderline"]["n"], 0)
-        # Recovering counts against accuracy like moving; at the limit is left out.
         self.assertEqual(g["accuracy"], {"value": 0.6, "n": 5})
         self.assertAlmostEqual(g["over_share"], round(1 / 6, 4))
         self.assertAlmostEqual(g["recovering_share"], round(1 / 6, 4))
         self.assertEqual(g["hit_rate"]["recovering"], {"value": 1.0, "n": 1})
-        # Punched: of the accurate first shots only.
         self.assertEqual(g["punched"], {"n": 1, "of": 3, "share": round(1 / 3, 4)})
         self.assertIn("recovering", g["open_win"])
 

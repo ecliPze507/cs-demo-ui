@@ -51,12 +51,10 @@ TEST_CASE("Scope picks the scoped speed") {
     CHECK(SelectHudWeaponModeIndex(*awp, byMode) == 1);
     CHECK(GetHudWeaponMaxSpeed(*awp, 1) == 100.f);
 
-    // T4 fallback: the mode isn't filled during playback but the pawn says scoped.
     HudWeaponModeInput byScopeFlag;
     byScopeFlag.hasIsScoped = true;
     byScopeFlag.isScoped = true;
     CHECK(SelectHudWeaponModeIndex(*awp, byScopeFlag) == 1);
-    // A weapon without a separate scoped speed ignores the flag.
     CHECK(SelectHudWeaponModeIndex(*ak47, byScopeFlag) == 0);
 }
 

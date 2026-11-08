@@ -1,21 +1,11 @@
 #!/usr/bin/env python3
-"""Measures each weapon's max speed from demos, without the game's weapon data (measurement spec, gap G1).
+"""Measures each weapon's max speed from demos, without the game's weapon data (measurement spec, G1).
 
   python -I tools/measure_weapon_speeds.py demo1.reference.csv [demo2.reference.csv ...] \\
       [--json validation/weapon_speeds.json] [--table plugin/cs2-server-plugin/hud_weapon_speeds.generated.h]
 
-The inputs are tools/reference CSVs: one row per player and server tick. A player running on the ground with a key held
-settles at the weapon's max speed and stays there, so that speed is the most common one among such ticks; speeding up
-and slowing down pass through each speed only once. The ticks counted: alive, on the ground, outside freeze time, a
-movement key held, not crouching, not walking, faster than 50 u/s.
-
-Grouped by item definition index, m_weaponMode and the scope flag. A group's max speed is its most common speed, in
-steps of 0.1 u/s, once at least MIN_PLATEAU_TICKS ticks sit on it. Crouch-walking and walking speeds are measured the
-same way, for their ratio to the max speed.
-
-Each group is compared with the HUD's table (--table, the generated one by default), picking its speed the way the
-HUD does (SelectHudWeaponModeIndex in hud_weapon.cpp). The exit code is 1 if any measured group disagrees by more
-than AGREE_UNITS. Standard library only.
+A group's max speed (weapon, m_weaponMode, scope) is its most common running speed. Exits 1 if one differs from the
+table by more than AGREE_UNITS.
 """
 
 import argparse
@@ -31,14 +21,13 @@ import compare_reference as cr  # noqa: E402
 import gen_weapon_speeds  # noqa: E402
 
 MIN_SPEED = 50.0
-BIN = 0.1  # u/s
+BIN = 0.1
 MIN_PLATEAU_TICKS = 200
-AGREE_UNITS = 0.5  # u/s between the measured and the table's max speed
-ABOVE_MARGIN = 1.0  # u/s: ticks this far above the plateau are counted, they should be rare
+AGREE_UNITS = 0.5
+ABOVE_MARGIN = 1.0
 
 
 def gait(f, column):
-    """'run', 'crouch' or 'walk' for a counted tick, None otherwise."""
     if (f[column["alive"]] != "1" or f[column["airborne"]] != "0" or f[column["freezetime"]] != "0"
             or not int(f[column["buttons"]]) & cr.MOVEMENT_BITS):
         return None
@@ -49,7 +38,6 @@ def gait(f, column):
 
 
 def histogram(path):
-    """{(weapon_def, weapon_mode, scoped, gait): Counter of speed bins} and the class name of each weapon_def."""
     bins = defaultdict(Counter)
     classes = {}
     with open(path, newline="", encoding="utf-8") as handle:
@@ -74,8 +62,6 @@ def histogram(path):
 
 
 def plateau(counter):
-    """(speed, likely speed, ticks on it, ticks counted, ticks above it) for the most common bin. speed is None with
-    fewer than MIN_PLATEAU_TICKS on it; the likely speed is that bin all the same, for the report."""
     total = sum(counter.values())
     if not counter:
         return None, None, 0, 0, 0
@@ -86,7 +72,6 @@ def plateau(counter):
 
 
 def table_speed(weapon, weapon_def, weapon_mode, scoped):
-    """The table's max speed for a group (weapon: a row of cr.load_weapon_recovery), chosen as the HUD chooses it."""
     return weapon["max_speed"][cr.mode_index(weapon, weapon_def, weapon_mode, scoped)]
 
 

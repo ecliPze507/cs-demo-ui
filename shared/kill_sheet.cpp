@@ -20,7 +20,6 @@ KillSheetWrite WriteKillSheetFile(const std::wstring& path, const std::wstring& 
                                   const std::string& bytes) {
     KillSheetWrite write;
     size_t slash = path.find_last_of(L"\\/");
-    // No fallback folder (LOCALAPPDATA unset): only path.
     std::wstring fallback =
         fallbackFolder.empty() ? std::wstring()
                                : fallbackFolder + L"\\" + (slash == std::wstring::npos ? path : path.substr(slash + 1));
@@ -47,7 +46,6 @@ KillSheetWrite WriteKillSheetFile(const std::wstring& path, const std::wstring& 
         write.error = error;
         return write;
     }
-    // The demo's folder can't be written (a read-only share, say): the fallback folder, made with its parents.
     std::string fallbackError;
     if (CreateFolderTree(fallbackFolder, &fallbackError) &&
         WriteNewFileAtomic(fallback, fallback + L".partial", bytes, &alreadyThere, &fallbackError)) {

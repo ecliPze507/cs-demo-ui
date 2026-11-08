@@ -1,6 +1,3 @@
-// doctest runner. Each test_*.cpp holds the tests for one plugin or launcher unit; none of them needs CS2.
-// "hud_tests.exe --replay run.csv" replays a logged in-game run instead (replay.cpp), "--index file.hudhist" lists a
-// history file's bursts as the HUD indexes them (index_dump.cpp).
 #define DOCTEST_CONFIG_IMPLEMENT
 #include <doctest/doctest.h>
 

@@ -14,10 +14,9 @@
 #include "icvar.h"
 #include "log.h"
 
-// Each file opens on its first row, with that row's names as the header.
 struct CsvFile {
     const char* name;
-    int flushEvery;  // rows; 0: the writer flushes
+    int flushEvery;
     FILE* file = nullptr;
     bool hasFailed = false;
     int rowsSinceFlush = 0;
@@ -99,9 +98,6 @@ void HudCsvOnFrameStart() {
 }
 
 void HudCsvWriteRow(const HudSnapshot& s) {
-    // A row for each frame that shows a new tick, with the shots the panel took: a frame that repeats the tick takes
-    // none (the panel holds them for the next tick), so the log has every shot where the panel has it. A tick can get
-    // a second row after a frame without a player; its shots aren't written twice.
     if (!isEnabled || !s.isValid || s.isRepeatFrame) {
         return;
     }
@@ -111,7 +107,6 @@ void HudCsvWriteRow(const HudSnapshot& s) {
 }
 
 void HudCsvWriteFrameRow(const HudSnapshot& s) {
-    // Slow motion only, where the panel glides between ticks (measurement spec G4): elsewhere a frame shows its tick.
     if (!isEnabled || !s.isValid || s.isSkipping || !(s.timeScale > 0.f) || s.timeScale > kHudSmoothMaxTimeScale) {
         return;
     }

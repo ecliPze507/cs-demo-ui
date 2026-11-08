@@ -4,10 +4,8 @@
 
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\ingame\steamcfg.ps1 -Mode backup|restore|check [-Store <dir>]
 
-  The test copy writes the account's cs2_machine_convars.vcfg within 30 s of starting, and the main install shares
-  it, dev convars included. So: backup before a run, restore after (refused while CS2 runs), check to compare.
-  Default store: out\steamcfg-backup in this checkout. A backup refuses a store that holds one; a restore that worked
-  deletes it. Files the game added since the backup are listed, not deleted.
+  The test copy writes the account's cs2_machine_convars.vcfg, which the main install shares: back up before a run,
+  restore after. Default store: out\steamcfg-backup. Restore lists files added since the backup but keeps them.
 #>
 param(
     [Parameter(Mandatory)] [ValidateSet('backup', 'restore', 'check')] [string]$Mode,

@@ -13,10 +13,8 @@ namespace {
 
 bool Has(const std::string& line, const std::string& text) { return line.find(text) != std::string::npos; }
 
-// What follows the first `label` in the line, which must hold it.
 std::string After(const std::string& line, const char* label) { return line.substr(line.find(label) + strlen(label)); }
 
-// What the plugin can't read, in words for a player.
 const struct {
     const char* word;
     const char* words;
@@ -151,12 +149,10 @@ void HudLogWatch::FollowLine(const std::string& line, std::vector<std::string>* 
         return;
     }
     if (!IsFollowedPlayer(line)) {
-        return;  // someone a jump made the camera follow
+        return;
     }
     if (Has(line, kHudLogFollowIsIn) && !hasSaidFollowPresent_) {
         hasSaidFollowPresent_ = true;
-        // "The followed player": the same words whether that's you or someone set with --player. Said even after
-        // "isn't in this demo": a player can join a demo recorded on the server late.
         said->push_back(std::string(hasSaidFollowMissing_ ? "The followed player has joined the demo after all"
                                                           : "The followed player is in this demo") +
                         ": the camera stays on them, also after a death or a seek. Switch to someone else while "
@@ -238,8 +234,6 @@ std::string Cs2VersionLine(const std::string& version, const std::string& checke
     return "CS2 " + version + " (this release was checked on " + checked + ").";
 }
 
-// A number with more than 2 decimals to 2: CS2 saves a slider's float as "0.6274510025978088" (in game, 5 Nov 2026),
-// which reads as noise in the window. An array on one line, "[0.51, 0.88]", as CS2 writes it over several.
 static std::string SettingText(const nlohmann::json& value) {
     if (value.is_array()) {
         std::string text;

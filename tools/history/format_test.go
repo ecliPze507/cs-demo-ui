@@ -8,13 +8,8 @@ import (
 	"testing"
 )
 
-// fixtureFile holds what writeFile writes for fixtureParts. The plugin's unit tests read it field by field
-// (test_history.cpp), so the reader is checked against this writer. After a change to the layout, rewrite it with
-// HUD_UPDATE_FIXTURE=1 go test, then update test_history.cpp.
 var fixtureFile = filepath.Join("..", "..", "tests", "fixtures", "history.hudhist")
 
-// Every field set: three players (one a bot with a name too long for its entry), a shot table with and without Extra,
-// a kill by a player and one by the world, and three hit punches, two on one tick.
 func fixtureParts() (fileHeader, []playerEntry, [][]record, []shotEntry, []killEntry, []kickEntry) {
 	header := fileHeader{firstTick: 100, tickCount: 3, tickInterval: 1.0 / 64, demoSize: 461318231,
 		flags: flagShotTable, mapName: "de_ancient"}
@@ -42,7 +37,6 @@ func fixtureParts() (fileHeader, []playerEntry, [][]record, []shotEntry, []killE
 		punchSinceBefore: 7.0714, punchAfter: [3]float32{-1.5, 0, -0.75}, punchSinceAfter: -0.4286,
 		aimPunchPitch: -2.5, aimPunchYaw: 0.125}
 	shots := []shotEntry{died, burst, withExtra, {playerIndex: 2, tick: 101, itemDef: 9}}
-	// Between them the two kills set every flag, each bit on another kill than the bits next to it.
 	headshot := killEntry{tick: 101, killer: 0, victim: 1, assister: 2, itemDef: 7,
 		flags: killHeadshot | killThroughSmoke | killAttackerBlind | killInMatch | killAfterPlant, round: 14,
 		roundSeconds: 37.25, roundTimeSeconds: 115, distance: 512.5, weapon: "AK-47"}
@@ -103,7 +97,6 @@ func TestShotTableMustMatchTheRecords(t *testing.T) {
 			t.Errorf("%s: %v, want %q", name, err, c.error)
 		}
 	}
-	// Without the table the counts are the records' own (weapon_fire or m_fLastShotTime).
 	if err := writeFile(&bytes.Buffer{}, fileHeader{firstTick: 100, tickCount: 3}, players, rows, nil, nil,
 		nil); err != nil {
 		t.Error(err)
@@ -164,18 +157,16 @@ func TestKickTableMustBeSortedInsideTheFile(t *testing.T) {
 	}
 }
 
-// The shot report's rule (tools/shotreport matchHits): a hurt goes to its attacker's latest shot on its tick or up to
-// 2 ticks before, else to one the tick after; only one that damaged an enemy marks it.
 func TestMatchHurts(t *testing.T) {
 	shot := func(key uint64, tick int32) firedShot { return firedShot{key: key, entry: shotEntry{tick: tick}} }
 	shots := []firedShot{shot(1, 100), shot(2, 100), shot(1, 103), shot(1, 110), shot(1, 120), shot(2, 130)}
 	hurts := []collectedHurt{
-		{tick: 100, attacker: 1, damagesEnemy: true},  // its own tick: shot 0
-		{tick: 105, attacker: 1, damagesEnemy: true},  // 2 after 103: shot 2
-		{tick: 109, attacker: 1, damagesEnemy: true},  // a tick before 110: shot 3
-		{tick: 120, attacker: 1, damagesEnemy: false}, // a teammate, or no damage: shot 4 isn't marked
-		{tick: 125, attacker: 1, damagesEnemy: true},  // 5 after 120, none after: no shot
-		{tick: 130, attacker: 3, damagesEnemy: true},  // no shots of that player
+		{tick: 100, attacker: 1, damagesEnemy: true},
+		{tick: 105, attacker: 1, damagesEnemy: true},
+		{tick: 109, attacker: 1, damagesEnemy: true},
+		{tick: 120, attacker: 1, damagesEnemy: false},
+		{tick: 125, attacker: 1, damagesEnemy: true},
+		{tick: 130, attacker: 3, damagesEnemy: true},
 	}
 	if unmatched := matchHurts(shots, hurts); unmatched != 2 {
 		t.Errorf("%d hurts without a shot, want 2", unmatched)
@@ -189,7 +180,7 @@ func TestMatchHurts(t *testing.T) {
 
 func TestPutStringCutsAtCharacterBoundary(t *testing.T) {
 	out := make([]byte, 6)
-	putString(out, "abcdé") // é is two bytes: 5 + 1 doesn't fit with the NUL
+	putString(out, "abcdé")
 	if got := string(bytes.TrimRight(out, "\x00")); got != "abcd" {
 		t.Errorf("%q", got)
 	}

@@ -1,8 +1,5 @@
 name: build-upstream
 
-# Proves the fork still builds as upstream CSDM (HudMinimal=false). Runs only when something it compiles can change:
-# upstream's plugin files, hud.props, our hud_*.h headers (upstream files include some) and the build script. Our
-# hud_*.cpp files aren't compiled in this flavour.
 on:
   push:
     branches: [main]

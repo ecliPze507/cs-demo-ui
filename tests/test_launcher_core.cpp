@@ -43,7 +43,7 @@ TEST_CASE("journal parsing rejects other files") {
     std::string error;
     CHECK_FALSE(ParseJournal("", &journal, &error));
     CHECK_FALSE(ParseJournal("hello\nsession 1\n", &journal, &error));
-    CHECK_FALSE(ParseJournal("cs-demo-ui session journal 1\nsession 1\n", &journal, &error));  // no folder
+    CHECK_FALSE(ParseJournal("cs-demo-ui session journal 1\nsession 1\n", &journal, &error));
     CHECK(ParseJournal("cs-demo-ui session journal 1\r\ngame_root D:\\cs2\r\nfuture_key x\r\n", &journal, &error));
     CHECK(journal.gameRoot == "D:\\cs2");
 }
@@ -147,16 +147,13 @@ TEST_CASE("the command line CS2 starts with") {
     REQUIRE(arguments.size() == 9);
     CHECK(arguments[6] == L"C:\\my demos\\a.dem");
     CHECK(arguments[8] == L"x y");
-    // Without a history file the panel can't follow TrueView: CS2's own default.
     CHECK(Cs2CommandLine(L"cs2.exe", L"a.dem", {}, false) == L"\"cs2.exe\" -insecure -novid +playdemo \"a.dem\"");
-    // TrueView as the user sets it, in any case, also as one argument.
     CHECK(Cs2CommandLine(L"cs2.exe", L"a.dem", {L"+cl_demo_predict", L"0"}, true) ==
           L"\"cs2.exe\" -insecure -novid +playdemo \"a.dem\" +cl_demo_predict 0");
     CHECK(Cs2CommandLine(L"cs2.exe", L"a.dem", {L"+CL_Demo_Predict", L"0"}, true) ==
           L"\"cs2.exe\" -insecure -novid +playdemo \"a.dem\" +CL_Demo_Predict 0");
     CHECK(Cs2CommandLine(L"cs2.exe", L"a.dem", {L"+cl_demo_predict 1"}, true) ==
           L"\"cs2.exe\" -insecure -novid +playdemo \"a.dem\" \"+cl_demo_predict 1\"");
-    // Another convar that starts the same way isn't it.
     CHECK(SetsConvar({L"+cl_demo_predict_x", L"1"}, kDemoPredict) == false);
     CHECK(SetsConvar({L"-sw", L"+cl_demo_predict"}, kDemoPredict));
 }
@@ -185,7 +182,6 @@ TEST_CASE("history cache: one file per demo version, the newest few kept") {
     CHECK(name.size() == std::wstring(L"furia-vs-natus-vincere-m1-ancient-").size() + 16 + 8);
     CHECK(name.rfind(L"furia-vs-natus-vincere-m1-ancient-", 0) == 0);
     CHECK(name.substr(name.size() - 8) == L".hudhist");
-    // The same demo and reader, however they're written; another size, time, file or reader: another name.
     CHECK(HistoryFileName(L"c:\\DEMOS\\furia-vs-natus-vincere-m1-ancient.dem", 461318231, 1000, reader) == name);
     std::string upperReader = reader;
     for (char& c : upperReader) {
@@ -196,7 +192,6 @@ TEST_CASE("history cache: one file per demo version, the newest few kept") {
     CHECK(HistoryFileName(demo, 461318231, 1001, reader) != name);
     CHECK(HistoryFileName(L"C:\\other\\furia-vs-natus-vincere-m1-ancient.dem", 461318231, 1000, reader) != name);
     CHECK(HistoryFileName(demo, 461318231, 1000, std::string(64, '0')) != name);
-    // Odd characters become underscores; a bare name works.
     CHECK(HistoryFileName(L"D:\\x\\my demo (1).DEM", 1, 1, reader).rfind(L"my_demo__1_-", 0) == 0);
     CHECK(HistoryFileName(L"match.dem", 1, 1, reader).rfind(L"match-", 0) == 0);
 
@@ -212,10 +207,8 @@ TEST_CASE("history cache: one file per demo version, the newest few kept") {
         {L"new.hudhist.partial", 61 * hour - 1},
         {L"notes.txt", 1},
     };
-    // Keep 3: the one in use (the oldest here) and the two newest others.
     std::vector<std::wstring> removed = HistoryFilesToRemove(entries, 3, L"a-1.hudhist", 61 * hour);
     std::vector<std::wstring> expected = {L"old.hudhist.partial", L"b-2.hudhist", L"c-3.hudhist", L"d-4.hudhist"};
     CHECK(removed == expected);
-    // Nothing to remove when there are few enough.
     CHECK(HistoryFilesToRemove({{L"a-1.hudhist", 1}}, 5, L"z.hudhist", 2).empty());
 }

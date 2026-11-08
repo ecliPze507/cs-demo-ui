@@ -1,23 +1,16 @@
 <#
 .SYNOPSIS
-  Runs a list of tools\validate.ps1 checks on the CS2 TEST COPY with everything around them handled: backs up the
-  Steam account's cfg folder, starts Steam -silent if needed, runs each check, then closes the test copy, restores
-  and checks the cfg folder, shuts Steam down if it started it, and checks gameinfo.gi.
-  Only with the user's OK in chat for this run: it launches CS2.
+  Runs a list of tools\validate.ps1 checks on the CS2 TEST COPY, backing up and restoring the Steam cfg folder.
 
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\ingame\run.ps1 -Runs runs.json -OutDir ..\m4\<name> [-DryRun]
 
-  runs.json, an array of checks (Demo: a path, or relative to <workspace>\demos; Segment: tick:player, or several
-  separated by commas, each a launch of CS2):
+  runs.json (Demo: a path, or relative to <workspace>\demos; Segment: tick:player, several separated by commas):
     [ { "Name": "mm2-r10", "Demo": "shadow_1\\MM_2.dem", "Segment": "60555:3", "Seconds": 100 },
       { "Name": "mm1-4x", "Demo": "shadow_1\\MM_1.dem", "Segment": "97562:2", "Seconds": 35,
         "After": "demo_timescale 4", "Dll": "...\\server.dll", "History": "...\\MM_1.hudhist" } ]
-  After, Dll, History, HideField, GameArgs, Drawn and Actions are optional (validate.ps1 -AfterSeek, -Dll,
-  -HistoryFile, -HideField, -GameArgs, -DrawnLog, -MoreActions; GameArgs is a list of launch options, e.g.
-  ["+cl_demo_predict", "2"] to force TrueView on; "Drawn": true writes the per-frame drawn log; Actions are demo
-  actions, e.g. [{"tick": 82000, "cmd": "spec_player 7"}]). Each
-  check logs to <OutDir>\<Name>.run.log and its results go to <OutDir>\<Name>; this prints its verdict. -DryRun prints
-  the plan and starts nothing. Keep a batch to about 10 minutes of play.
+  Optional, as validate.ps1's: After (-AfterSeek), Dll, History (-HistoryFile), HideField, GameArgs (a list),
+  Drawn (true: -DrawnLog), Actions (-MoreActions, [{"tick": 82000, "cmd": "spec_player 7"}]).
+  Results go to <OutDir>\<Name>, the log to <OutDir>\<Name>.run.log. -DryRun prints the plan only.
 #>
 param(
     [Parameter(Mandatory)] [string]$Runs,
@@ -31,10 +24,9 @@ Import-Module (Join-Path $PSScriptRoot '..\common.psm1') -Force
 $copy = Get-TestCopy $GameRoot
 New-Item -ItemType Directory -Force $OutDir | Out-Null
 $OutDir = (Resolve-Path $OutDir).Path
-# PS 5.1's ConvertFrom-Json outputs a JSON array as one object: unroll it.
+# PS 5.1's ConvertFrom-Json returns an array as one object.
 $list = @((Get-Content $Runs -Raw | ConvertFrom-Json) | ForEach-Object { $_ })
 $validate = Join-Path $Repo 'tools\validate.ps1'
-# CS2's start and the clean-up around each launch, for the time estimate.
 $launchSeconds = 40
 
 $plans = foreach ($r in $list) {

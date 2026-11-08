@@ -9,7 +9,6 @@
 #include "log.h"
 #include "vtable.h"
 
-// Defined in main.cpp.
 typedef void (*FrameStageNotifyFn)(void* thisptr, ClientFrameStage_t curStage);
 extern FrameStageNotifyFn originalFrameStageNotify;
 void NewFrameStageNotify(void* thisptr, ClientFrameStage_t stage);
@@ -19,7 +18,6 @@ static int hookedIndex = -1;
 static std::atomic<bool> isDisabled{false};
 static bool hasLoggedFirstFrame = false;
 
-// Puts the original back rather than reading garbage through a slot that isn't FrameStageNotify.
 static void DisableFrameHook(int stage) {
     if (isDisabled.exchange(true)) {
         return;
@@ -45,7 +43,6 @@ static void HudFrameStageNotify(void* thisptr, ClientFrameStage_t stage) {
         return;
     }
 
-    // Game thread only, so no lock. Shows in csdm.log that the game loop runs, not just that the slot was patched.
     if (stage == ClientFrameStage_t::FRAME_START && !hasLoggedFirstFrame) {
         hasLoggedFirstFrame = true;
         Log("%s", kHudLogFirstFrame);

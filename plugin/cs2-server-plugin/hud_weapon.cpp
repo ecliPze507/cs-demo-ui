@@ -19,7 +19,6 @@ const HudWeaponSpeed* FindHudWeaponByClassName(const char* className) {
 }
 
 const HudWeaponSpeed* FindHudWeapon(uint16_t itemDefinitionIndex) {
-    // The table is sorted by item definition index.
     int low = 0;
     int high = (int)(sizeof(kHudWeaponSpeeds) / sizeof(kHudWeaponSpeeds[0])) - 1;
     while (low <= high) {

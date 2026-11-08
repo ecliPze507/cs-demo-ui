@@ -1,24 +1,16 @@
 <#
 .SYNOPSIS
-  Builds everything in the right order and runs the unit tests. CI runs this script: build.yml with -Ci,
-  release.yml with -Version, build-upstream.yml with -Upstream.
+  Builds the plugin, history reader, launcher and unit tests, and runs the tests.
 
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 [-Ci] [-Clean] [-NoTests] [-Version <x.y.z>]
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Upstream [-Clean]
 
-  Default: plugin, history reader, launcher (it embeds the SHA-256 of that server.dll and hud-history.exe), unit tests.
-  -Ci adds the formatting checks, go vet/test, the no-networking import check, THIRD-PARTY-NOTICES.md, the panel
-  preview, the Python tests, the reference parser and the shot report.
-  -Clean rebuilds from nothing: only a clean build gives the same DLL hashes as CI.
-  -NoTests skips building and running the unit tests.
-  -Version: the launcher's version, x.y.z or x.y.z-suffix (release.yml takes it from the tag). Without it: "dev".
-  -Upstream builds only the plugin as upstream CS Demo Manager builds it (HudMinimal=false), into
-  out\plugin-upstream-Release, e.g. for testbench.ps1 -Flavour upstream.
-
-  Writes out\build-info.json, the MSVC, Windows SDK and Go versions that built the binaries (for the release notes).
-  Works in any git worktree: it fetches missing submodules (doctest, s2sdk...) first, and -Ci installs the pinned
-  clang-format where tools\format.py finds it.
-  Stops at the first failing step and prints a summary with each step's time and the binaries' hashes.
+  -Ci adds every CI check.
+  -Clean rebuilds from nothing: only a clean build gives CI's DLL hashes.
+  -NoTests skips the unit tests.
+  -Version: the launcher's version, x.y.z or x.y.z-suffix. Default "dev".
+  -Upstream builds only the plugin as upstream CS Demo Manager does (HudMinimal=false), into
+  out\plugin-upstream-Release.
 #>
 param(
     [switch]$Ci,
@@ -70,7 +62,7 @@ function Step([string]$Name, [scriptblock]$Body) {
     $results.Add(('PASS  {0}  ({1:N0} s)' -f $Name, ((Get-Date) - $start).TotalSeconds))
 }
 
-# -products *: vswhere lists only full Visual Studio installs by default, not the Build Tools.
+# Without -products *, vswhere skips the Build Tools.
 $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
 $vs = & $vswhere -latest -products * -requires Microsoft.Component.MSBuild -property installationPath | Select-Object -First 1
 $msbuild = if ($vs) { Join-Path $vs 'MSBuild\Current\Bin\amd64\MSBuild.exe' }
@@ -82,11 +74,10 @@ function Build([string]$Project, [string[]]$Properties = @()) {
     & $msbuild $Project "-t:$target" @configuration @Properties -m -v:minimal -nologo
 }
 
-# A fresh worktree has no submodules; the builds then fail on doctest/doctest.h or the s2sdk headers.
 $missing = @('tests\deps\doctest\doctest\doctest.h', 'plugin\cs2-server-plugin\deps\s2sdk\public') |
     Where-Object { -not (Test-Path $_) }
 if ($missing) {
-    # Not --recursive: a nested protobuf checkout fails there on Windows' path length limit, and the build needs none.
+    # Not --recursive: nested checkouts hit Windows' path length limit, and the build needs none.
     Step 'submodules' { git submodule update --init }
 }
 
@@ -121,7 +112,6 @@ Step 'launcher' {
 }
 
 Step 'build info' {
-    # What MSBuild resolves for the launcher: the toolset and the Windows SDK it compiled with.
     $properties = (& $msbuild launcher\launcher.vcxproj @configuration -getProperty:VCToolsVersion `
             -getProperty:TargetPlatformVersion -nologo | Out-String | ConvertFrom-Json).Properties
     $go = (& go version out\history\hud-history.exe) -join ''
@@ -141,8 +131,7 @@ if ($Ci) {
         }
     }
     Step 'no build folder in the binaries' {
-        # A path such as an assert's __FILE__ makes the bytes depend on where the repository is checked out.
-        $latin1 = [Text.Encoding]::GetEncoding(28591)  # one char a byte, so any offset is searched
+        $latin1 = [Text.Encoding]::GetEncoding(28591)
         $paths = @($root, $latin1.GetString([Text.Encoding]::Unicode.GetBytes($root)))
         foreach ($binary in $binaries) {
             $text = $latin1.GetString([IO.File]::ReadAllBytes((Join-Path $root $binary)))

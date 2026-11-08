@@ -9,13 +9,12 @@
 
 namespace {
 
-// Protobuf's wire types.
 constexpr uint32_t kVarint = 0;
 constexpr uint32_t kFixed64 = 1;
 constexpr uint32_t kLengthDelimited = 2;
 constexpr uint32_t kFixed32 = 5;
 
-// Field numbers, cs_gameevents.proto.
+// cs_gameevents.proto's field numbers.
 constexpr uint32_t kFieldMode = 4;
 constexpr uint32_t kFieldPlayer = 6;
 constexpr uint32_t kFieldInaccuracy = 7;
@@ -24,13 +23,11 @@ constexpr uint32_t kFieldSpread = 9;
 constexpr uint32_t kFieldItemDef = 11;
 constexpr uint32_t kFieldExtra = 16;
 constexpr uint32_t kFieldTick = 19;
-// CMsgTEFireBullets.Extra.
 constexpr uint32_t kExtraAimPunch = 1;
 constexpr uint32_t kExtraAttackTick = 2;
 constexpr uint32_t kExtraAttackFrac = 3;
 constexpr uint32_t kExtraInaccuracyMove = 6;
 constexpr uint32_t kExtraInaccuracyAir = 7;
-// CMsgQAngle.
 constexpr uint32_t kAngleX = 1;
 constexpr uint32_t kAngleY = 2;
 constexpr uint32_t kAngleZ = 3;
@@ -70,7 +67,6 @@ struct Reader {
         return true;
     }
 
-    // A field's key: its number and wire type.
     bool Key(uint32_t* field, uint32_t* wireType) {
         uint64_t key = 0;
         if (!Varint(&key) || key >> 3 == 0 || key >> 3 > 0x1FFFFFFF) {
@@ -112,7 +108,7 @@ struct Reader {
                 at += 4;
                 return true;
             default:
-                return false;  // groups (3, 4) aren't in these messages; 6 and 7 aren't protobuf
+                return false;  // no groups in these messages
         }
     }
 };
@@ -149,7 +145,7 @@ bool ReadExtra(Reader reader, HudFireBullets* out) {
             ok = reader.Nested(&angle) && ReadAngle(angle, out->aimPunch);
         } else if (field == kExtraAttackTick && wireType == kVarint) {
             ok = reader.Varint(&varint);
-            out->attackTick = (int32_t)(uint32_t)varint;  // int32: a negative one is the 64-bit two's complement
+            out->attackTick = (int32_t)(uint32_t)varint;  // protobuf sign-extends a negative int32
         } else if (field == kExtraAttackFrac && wireType == kFixed32) {
             ok = reader.Float(&out->attackFrac);
         } else if (field == kExtraInaccuracyMove && wireType == kFixed32) {
@@ -169,14 +165,14 @@ bool ReadExtra(Reader reader, HudFireBullets* out) {
 }  // namespace
 
 int HudFireBulletsEntityIndex(uint32_t player) {
-    // CEntityHandle: the index in the low 14 bits; the default (16777215) is the invalid handle.
+    // CEntityHandle: the index in the low 14 bits, 0xFFFFFF invalid.
     int index = (int)(player & 0x3FFF);
     return player == 0xFFFFFF || index == 0x3FFF ? -1 : index;
 }
 
 bool HudDecodeFireBullets(const uint8_t* data, size_t size, HudFireBullets* out) {
     *out = HudFireBullets();
-    out->values.mode = 0;  // protobuf's default when the field isn't sent
+    out->values.mode = 0;  // protobuf's default when not sent
     if (data == nullptr && size > 0) {
         return false;
     }
@@ -223,7 +219,6 @@ bool HudDecodeFireBullets(const uint8_t* data, size_t size, HudFireBullets* out)
 
 void HudFireBulletsStore::Add(const HudFireBullets& record) {
     int index = HudFireBulletsEntityIndex(record.player);
-    // The same shot again (a seek played its stretch again): in its place.
     for (int i = 0; i < count_; i++) {
         HudFireBullets& kept = records_[i];
         if (HudFireBulletsEntityIndex(kept.player) == index && kept.tick == record.tick &&
@@ -315,7 +310,7 @@ int HudRecordOnlyFacts(const HudGameTicks& ticks, const HudFireBullets& record, 
         facts->isOnGround = before != nullptr ? before->isOnGround : -1;
         facts->isCrouched = before != nullptr ? before->isCrouched : -1;
         facts->wasOnGround = earlier != nullptr ? earlier->isOnGround : -1;
-        facts->punchStates = 0;  // the attack time is written on the shot's tick, which the dead pawn's isn't read for
+        facts->punchStates = 0;  // CS2 writes the attack time on the death tick, which isn't read
         state = before;
     }
     *speed = state != nullptr && state->hasSpeed ? state->speed : -1.f;

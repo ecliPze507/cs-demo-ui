@@ -1,23 +1,3 @@
-"""G2 ground truth: what the game's own per-shot accuracy log says about the HUD's model.
-
-Joins the server's FireBullets lines (stdout.txt, from weapon_accuracy_logging) with the demo's state at each shot
-(shots.csv, from match.exe) by the shot's time, then answers:
-
-  1. Speed: which speed the game judges a shot by: the demo's horizontal speed at the shot's tick, at the tick
-     before, or something between them for a shot between ticks.
-  2. Threshold: up to what fraction of the weapon's max speed moving adds no inaccuracy (the HUD: 0.34).
-  3. Curve: how the movement inaccuracy grows above it, walking and running.
-  4. Verdicts: the HUD's rule (on the ground and under 0.34 x max speed by more than 0.05 u/s; within 0.05 u/s
-     either way borderline, on the shot's tick) against the game's own answer (no movement or air inaccuracy in the
-     shot), and the rule before finding 32 (0.342 x max).
-
-Without movement, the logged inaccuracy is the weapon's m_fAccuracyPenalty of the tick before, less what it has
-recovered by the shot's moment (a Glock right after a shot recovers up to 0.0025 in a tick). Movement and air only
-add to it, so a shot has a movement term when its inaccuracy is above the tick before's penalty.
-
-Usage: python tools/g2/analyze.py <run dir>...   (each with stdout.txt and shots.csv)
-"""
-
 import csv
 import math
 import os
@@ -32,14 +12,12 @@ FIRE = re.compile(r'FireBullets @\s*([\d.]+) \[ (.*?) \]: inaccuracy=([\d.]+)\s+
                   r'max dispersion=([\d.]+)\s+mode=\s*(\d+)\s+vel=\s*([\d.]+)\s+seed=\s*(-?\d+)\s*(.*)$')
 
 TICK = 1 / 64
-# The HUD's rule, hud_weapon.h: accurate under 0.34 of max speed by more than 0.05 u/s, borderline within 0.05 u/s
-# either way (finding 33). Before finding 32 the slack was 0.002 of the max speed, all of it counted accurate.
 HUD_FRACTION = 0.34
 HUD_SLACK = 0.05
 OLD_SLACK_FRACTION = 0.002
-# A rise above the tick before's penalty smaller than this counts as none (the log prints 6 decimals).
+# weapon_accuracy_logging prints 6 decimals.
 ZERO = 0.00001
-# The same speed: the demo's quantised velocity against the server's float.
+# The demo's velocity is quantised; the log has the server's float.
 SAME_SPEED = 0.05
 
 
@@ -73,7 +51,6 @@ def read_shots(path):
 
 
 def join(fires, shots):
-    """Each logged shot with the demo row of the same time."""
     by_time = defaultdict(list)
     for s in shots:
         by_time[round(s['shot_time'], 3)].append(s)
@@ -104,6 +81,7 @@ def load(dirs):
                 continue
             name, run, alt = speeds[item]
             top = alt if fire['mode'] == 1 else run
+            # Inaccuracy = the tick before's penalty + the movement and air terms (finding 40).
             rows.append(dict(fire=fire, shot=shot, name=name, max=top, frac=fire['vel'] / top,
                              extra=fire['inaccuracy'] - shot['penalty_prev'],
                              walking=shot['walking'] == 1, run=d))
@@ -159,7 +137,6 @@ def threshold_section(rows):
 def curve_section(rows):
     ground = [r for r in rows if r['fire']['state'] == 'GROUND']
     print('\n3. How the movement term grows (on the ground, standing height)')
-    # Each weapon's term at full speed: the median of its shots at 0.96 of max or more.
     full = defaultdict(list)
     for r in ground:
         if r['frac'] >= 0.96 and not r['walking']:
@@ -189,7 +166,6 @@ def curve_section(rows):
 
 
 def hud_accuracy(speed, threshold):
-    """The HUD's rule, HudSpeedAccuracyFor in hud_weapon.h: borderline within the slack of the threshold either way."""
     if speed > threshold + HUD_SLACK:
         return 'moving'
     return 'borderline' if speed >= threshold - HUD_SLACK else 'accurate'

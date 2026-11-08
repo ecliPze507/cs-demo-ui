@@ -1,6 +1,4 @@
-"""server.dll must be the same wherever it's built (release.yml builds it twice and compares). MSVC's link-time code
-generation places a function-local static with a run-time initializer, and its guard, by the build folder, so our
-plugin code has none. python -I -m unittest discover -s tools"""
+"""MSVC's LTCG places a function-local static with a run-time initializer by the build folder."""
 
 import re
 import unittest
@@ -10,7 +8,6 @@ ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugin" / "cs2-server-plugin"
 SHARED = ROOT / "shared"
 
-# An indented static (inside a function) of a std:: type, or initialized by a call or a lambda.
 RUN_TIME_STATIC = re.compile(r"^\s+static\s+(?!constexpr\b)(?:const\s+)?(?:std::|[^;=]*=[^;]*[(\[])")
 
 

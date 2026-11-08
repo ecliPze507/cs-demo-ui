@@ -1,20 +1,15 @@
 <#
 .SYNOPSIS
-  Launcher safety tests S1-S3 (see the Implementation scope), run against a SEPARATE copy of CS2 with a real demo.
-  Steam must be running. Starts CS2 several times, windowed. Refuses to touch Steam's own install.
+  Launcher safety tests on a SEPARATE copy of CS2 with a real demo. Steam must be running.
 
-  S3  normal session: the game quits by itself; nothing is left and gameinfo.gi is byte-identical.
+  S3  normal session: nothing is left and gameinfo.gi is byte-identical.
   S1a CS2 killed while loading: the launcher still cleans up.
-  S1b launcher and CS2 both killed while loading: the next launcher start sweeps the leftovers.
-  S2  gameinfo.gi changed while the game runs (a Steam update): only cs-demo-ui's line is removed.
-  S2b gameinfo.gi changed after S1b, with the session line still in it: the sweep removes only that line.
-  R1  a startmovie recording in the plugin folder is moved to the recordings folder before the folder goes.
+  S1b launcher and CS2 killed while loading: the next launcher start sweeps the leftovers.
+  S2  gameinfo.gi changed while the game runs: only cs-demo-ui's line is removed.
+  S2b gameinfo.gi changed after S1b: the sweep removes only the session line.
+  R1  a startmovie recording in the plugin folder is moved out before the folder goes.
 
-  The launcher runs with LOCALAPPDATA pointed at a scratch folder, so its journals, history files and progress.csv
-  start empty and the person's own %LOCALAPPDATA%\cs-demo-ui stays untouched. The Steam account's CS2 cfg folder is
-  backed up first and restored at the end; a failed restore counts as a failed test.
-
-  S4 (plugin loaded without -insecure) is not here: run it by hand, on a throwaway offline account only.
+  LOCALAPPDATA points at a scratch folder. A failed Steam cfg restore fails the run.
 
 .EXAMPLE
   powershell -NoProfile -File tools\launcher_safety.ps1 -Demo ..\demos\match.dem
@@ -67,10 +62,10 @@ function Test-Bytes([byte[]]$a, [byte[]]$b) {
 
 function Start-Launcher([string[]]$arguments) {
     $out = [IO.Path]::GetTempFileName()
-    $in = [IO.Path]::GetTempFileName()  # empty stdin: nobody to answer a prompt
+    $in = [IO.Path]::GetTempFileName()
     $process = Start-Process -FilePath $Launcher -ArgumentList $arguments -PassThru -NoNewWindow `
         -RedirectStandardOutput $out -RedirectStandardInput $in
-    $null = $process.Handle  # keeps the exit code readable after exit
+    $null = $process.Handle  # else ExitCode reads empty after exit
     [pscustomobject]@{ Process = $process; Out = $out; In = $in }
 }
 
@@ -118,14 +113,11 @@ function Add-Result([string]$test, [bool]$pass, [string]$detail) {
 $launchArgs = @('--game', (Quote $copy.Root), (Quote $Demo)) + $gameArgs
 $realLocalAppData = $env:LOCALAPPDATA
 New-Item -ItemType Directory -Force (Join-Path $scratch 'LocalAppData') | Out-Null
-# The test copy writes the Steam account's cfg folder, which the main install shares: put back at the end.
 $cfgStore = Join-Path $scratch 'steamcfg-backup'
 if (-not (Invoke-SteamCfg backup $cfgStore)) { throw 'Steam cfg backup failed' }
-# Inherited by the launcher, and by CS2 through it.
 $env:LOCALAPPDATA = Join-Path $scratch 'LocalAppData'
 try {
-    # S3: a whole session. HUD_DEV_EXEC makes the plugin run "quit" once the demo plays; the launcher inherits it.
-    Remove-Item $log -ErrorAction SilentlyContinue  # the plugin starts a new log, but only once it loads
+    Remove-Item $log -ErrorAction SilentlyContinue
     $env:HUD_DEV_EXEC = 'quit'
     $run = Start-Launcher $launchArgs
     $result = Wait-Launcher $run
@@ -137,7 +129,6 @@ try {
     Add-Result 'S3' $pass "exit $($result.Code); hooked=$($logText -match $LogLines.Hooked); plugin removed the line in Connect=$earlyRemoval; byte-identical=$(Test-Bytes $state.Bytes $baseline)"
     if (-not $pass) { $result.Output }
 
-    # S1a: CS2 killed while loading, the launcher alive.
     $run = Start-Launcher $launchArgs
     $cs2 = Wait-Cs2
     $cs2 | Stop-Process -Force
@@ -147,7 +138,6 @@ try {
     Add-Result 'S1a' $pass "exit $($result.Code); byte-identical=$(Test-Bytes $state.Bytes $baseline)"
     if (-not $pass) { $result.Output }
 
-    # S1b: launcher and CS2 both killed while loading.
     $run = Start-Launcher $launchArgs
     $cs2 = Wait-Cs2
     Stop-Process -Id $run.Process.Id -Force
@@ -155,7 +145,6 @@ try {
     $null = Wait-Launcher $run 10
     Wait-Cs2Exit
     $left = Get-State
-    # S2b: a Steam update lands while the leftovers are there.
     [IO.File]::WriteAllBytes($gameinfo, $left.Bytes + $steamUpdate)
     $result = Wait-Launcher (Start-Launcher @('--game', (Quote $copy.Root), 'not-there.dem'))
     $state = Get-State
@@ -167,7 +156,6 @@ try {
     Add-Result 'S2b' $pass "line was still there=$($left.Line); only it was removed=$(Test-Bytes $state.Bytes ($baseline + $steamUpdate))"
     Restore-Baseline
 
-    # S2: gameinfo.gi changes while the game runs.
     Remove-Item $log -ErrorAction SilentlyContinue
     $run = Start-Launcher $launchArgs
     $null = Wait-Cs2
@@ -182,8 +170,6 @@ try {
     if (-not $pass) { $result.Output }
     Restore-Baseline
 
-    # R1: startmovie writes into the plugin folder; the launcher moves the recording out before removing the folder.
-    # The recordings go to the scratch folder, set through hud-launcher.ini next to the launcher (restored afterwards).
     $ini = Join-Path (Split-Path $Launcher) 'hud-launcher.ini'
     $iniBefore = if (Test-Path $ini) { [IO.File]::ReadAllBytes($ini) } else { $null }
     $recordings = Join-Path $scratch 'recordings'
@@ -212,12 +198,9 @@ try {
 } finally {
     $env:LOCALAPPDATA = $realLocalAppData
     try { Stop-Gracefully @(Get-TestCopyProcess $copy) | Out-Null } catch { Write-Host $_ }
-    # A launcher left by a throw cleans up once CS2 is gone.
     if ($run -and -not $run.Process.HasExited) { try { $null = Wait-Launcher $run 30 } catch { Write-Host $_ } }
     $cfgRestored = Invoke-SteamCfg restore $cfgStore
-    # Without a restore, the backup stays.
     if ($cfgRestored) { Remove-Item $scratch -Recurse -Force -ErrorAction SilentlyContinue }
-    # A throw between a simulated Steam update and its Restore-Baseline: the launcher keeps that line, by design.
     if (Test-Bytes ([IO.File]::ReadAllBytes($gameinfo)) ($baseline + $steamUpdate)) { Restore-Baseline }
 }
 

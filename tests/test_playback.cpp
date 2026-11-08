@@ -22,8 +22,6 @@ std::vector<int> Shown(const std::vector<Frame>& frames) {
     return shown;
 }
 
-// Feeds the frames to a history the way PublishPanel does, with the tick as read or as HudPauseTick shows it, and
-// returns whether the history still holds `kept` at the end.
 bool HistoryKeeps(const std::vector<Frame>& frames, int kept, bool isSteady) {
     HudSpeedHistory history;
     HudPauseTick pauseTick;
@@ -45,18 +43,14 @@ std::vector<Frame> PlayedUpTo(int tick, std::vector<Frame> then) {
 
 }  // namespace
 
-// Ticks read around pauses with CS2's play button, v1.0.0 (m4/pausefix/*/hud-ticks.csv and csdm.log).
-// 1x: the first paused frame reads one more, the next ones one less, the resume one more again.
 const std::vector<Frame> kPauseAt1x = {
     {129850, false, false}, {129851, true, false},  {129850, true, false},
     {129850, true, false},  {129851, false, false}, {129852, false, false},
 };
-// 1x, another pause: the paused frames read one less straight away, and so does the resume frame.
 const std::vector<Frame> kPauseAt1xResumeBehind = {
     {129633, false, false}, {129632, true, false},  {129632, true, false},
     {129632, false, false}, {129633, false, false}, {129634, false, false},
 };
-// 4x: 3 ticks back, then the resume counts up through them.
 const std::vector<Frame> kPauseAt4x = {
     {131362, false, false}, {131364, false, false}, {131365, true, false},  {131362, true, false},
     {131363, false, false}, {131364, false, false}, {131365, false, false}, {131366, false, false},
@@ -80,7 +74,6 @@ TEST_CASE("Pause: the newest tick read stays through the pause and the resume") 
 
 TEST_CASE("Pause: a step back while playing, with no pause before, is still a seek") {
     CHECK(Shown({{100, false, false}, {101, false, false}, {99, false, false}}) == std::vector<int>{100, 101, 99});
-    // Once the tick has moved past the pause, too.
     CHECK(Shown({{100, false, false},
                  {101, true, false},
                  {100, true, false},
@@ -97,8 +90,6 @@ TEST_CASE("Pause: skipping frames and long steps back are seeks") {
 }
 
 TEST_CASE("Seeks still clear the graph, paused or not") {
-    // CS2's -15s while playing, then while paused, v1.0.0 (before-v1.0.0/hud-ticks.csv): each goes through skipping
-    // frames back to a snapshot and forward again. The pause after the first one landed as it ended.
     std::vector<Frame> whilePlaying = {{131469, false, false},
                                        {131470, false, false},
                                        {129221, false, true},
@@ -120,8 +111,8 @@ TEST_CASE("Resume speed: CS2's play button after a pause in slow motion gets the
     CHECK(keeper.Update(false, 0.1f, false) == 0.f);
     CHECK(keeper.Update(true, 0.1f, false) == 0.f);
     CHECK(keeper.Update(true, 0.1f, false) == 0.f);
-    CHECK(keeper.Update(false, 1.f, false) == 0.1f);  // the play button: 1x and unpaused in one frame
-    CHECK(keeper.Update(false, 1.f, false) == 0.f);   // once
+    CHECK(keeper.Update(false, 1.f, false) == 0.1f);
+    CHECK(keeper.Update(false, 1.f, false) == 0.f);
     CHECK(keeper.Update(false, 0.1f, false) == 0.f);
 }
 
@@ -133,7 +124,6 @@ TEST_CASE("Resume speed: every slow speed, the one at the time of the resume") {
         CHECK(keeper.Update(false, 1.f, false) == speed);
     }
 
-    // Changed while paused (demo_timescale in the console): the newer one.
     HudResumeSpeed keeper;
     keeper.Update(true, 0.25f, false);
     keeper.Update(true, 0.5f, false);
@@ -191,13 +181,11 @@ TEST_CASE("Tick clock: no blending at normal speed") {
 }
 
 TEST_CASE("Tick clock: glides from the previous tick to this one in slow motion") {
-    const float interval = 1.f / 64.f;  // 156 ms of real time per tick at 0.1x
+    const float interval = 1.f / 64.f;
     HudTickClock clock;
     clock.Update(100, false, 0.1f, 0.0, interval);
-    // 1 ms of demo time into the tick.
     CHECK(clock.Update(101, false, 0.1f, 0.010, interval) == doctest::Approx(0.064f).epsilon(0.01));
     CHECK(clock.Update(101, false, 0.1f, 0.010 + 0.078125, interval) == doctest::Approx(0.564f).epsilon(0.01));
-    // Stops at the tick if the next one is late.
     CHECK(clock.Update(101, false, 0.1f, 0.010 + 0.2, interval) == 1.f);
 }
 
@@ -206,17 +194,16 @@ TEST_CASE("Tick clock: carries the time past the tick into the next one") {
     HudTickClock clock;
     clock.Update(100, false, 0.1f, 0.0, interval);
     clock.Update(101, false, 0.1f, 0.0, interval);
-    clock.Update(101, false, 0.1f, 0.15, interval);  // 0.96 of a tick
-    // 0.02 s more: 1.088 ticks counted, the tick moves on 0.088 in.
+    clock.Update(101, false, 0.1f, 0.15, interval);
     CHECK(clock.Update(102, false, 0.1f, 0.17, interval) == doctest::Approx(0.088f).epsilon(0.01));
 }
 
 TEST_CASE("Tick clock: back in step on the tick after a seek") {
     const float interval = 1.f / 64.f;
-    const double frame = 1.0 / 30.0;  // 0.21 of a tick at 0.1x; a tick lasts 4.7 frames
+    const double frame = 1.0 / 30.0;
     HudTickClock clock;
     double now = 0.0;
-    clock.Update(5000, false, 0.1f, now, interval);  // the seek: on the tick
+    clock.Update(5000, false, 0.1f, now, interval);
     int tick = 5000;
     double tickEnds = interval / 0.1;
     float firstOfTick = 1.f;
@@ -226,7 +213,6 @@ TEST_CASE("Tick clock: back in step on the tick after a seek") {
             tick++;
             tickEnds += interval / 0.1;
             firstOfTick = clock.Update(tick, false, 0.1f, now, interval);
-            // Each tick starts within one frame's worth of its start, never most of a tick ahead.
             CHECK(firstOfTick <= 0.22f);
         } else {
             clock.Update(tick, false, 0.1f, now, interval);
@@ -243,9 +229,7 @@ TEST_CASE("Tick clock: holds while paused, restarts on a seek, ignores hitches")
     CHECK(half == doctest::Approx(0.5f));
     CHECK(clock.Update(101, true, 0.25f, 5.0, interval) == doctest::Approx(half));
     CHECK(clock.Update(101, false, 0.25f, 5.01, interval) == doctest::Approx(0.66f).epsilon(0.01));
-    // A seek lands on its tick.
     CHECK(clock.Update(5000, false, 0.25f, 5.02, interval) == 1.f);
-    // A long frame (loading) doesn't jump ahead.
     float before = clock.Update(5001, false, 0.25f, 5.03, interval);
     CHECK(clock.Update(5001, false, 0.25f, 9.0, interval) == doctest::Approx(before));
 }
@@ -255,9 +239,7 @@ TEST_CASE("Tick clock: turns blending on and off with the timescale") {
     HudTickClock clock;
     clock.Update(100, false, 1.f, 0.0, interval);
     clock.Update(101, false, 1.f, 0.016, interval);
-    // Slowed down mid-tick: it was at the tick at full speed, and stays there until the next one.
     CHECK(clock.Update(101, false, 0.1f, 0.03, interval) == 1.f);
-    // The clock was past the tick, but carries at most this frame's 1 ms.
     CHECK(clock.Update(102, false, 0.1f, 0.04, interval) == doctest::Approx(0.064f).epsilon(0.01));
     CHECK(clock.Update(102, false, 2.f, 0.05, interval) == 1.f);
 }

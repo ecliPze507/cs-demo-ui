@@ -1,12 +1,7 @@
 package main
 
-// A copy of a demo that CS2 can play, for demos that crash it (docs/validation.md, finding 57). Some recordings,
-// FACEIT's among them, add an entry to the instancebaseline string table in their first packet and so carry the table
-// in their first full packet too. CS2 skips back through that packet a few seconds after it loads a demo, and that
-// skip ends the demo and crashes the game, with or without the plugin. Without the table in the full packet the demo
-// loads, but a seek back into its first minute crashes CS2: it starts again from the string tables saved after the
-// sign-on, which lack the entry. The copy moves the full packet's table into those saved tables. Every other byte
-// stays as it was, but for the header's two offsets to the end of the file, which move with the two messages' sizes.
+// CS2 crashes on a demo whose first full packet's instancebaseline table has an entry the sign-on's saved string
+// tables lack (validation.md finding 57). The copy moves that table into the saved tables.
 
 import (
 	"bufio"
@@ -23,26 +18,23 @@ import (
 
 const (
 	demoStamp          = "PBDEMS2\x00"
-	demoHeaderSize     = 16 // the stamp, then two int32 file offsets: the file info and the spawn groups at the end
-	demStringTables    = 6  // EDemoCommands: the string tables saved after the sign-on
+	demoHeaderSize     = 16 // the stamp, then int32 offsets of the file info and the spawn groups
+	demStringTables    = 6  // EDemoCommands
 	demFullPacket      = 13
-	demIsCompressed    = 64 // a flag on the command: the body is Snappy-compressed
+	demIsCompressed    = 64
 	repairedTable      = "instancebaseline"
-	repairSearchLimit  = 64 << 20 // the first full packet comes within the first megabyte
+	repairSearchLimit  = 64 << 20
 	repairMaxBodyBytes = 64 << 20
 )
 
-// errNoRepair: the demo plays as it is, or isn't one this repair knows.
 var errNoRepair = errors.New("the demo needs no repair")
 
-// A demo message: where it is in the file, its command and tick, and its body, decompressed.
 type demoMessage struct {
 	start, end    int64
 	command, tick uint64
 	body          []byte
 }
 
-// repairDemo writes the copy to outPath (through outPath.partial), or returns errNoRepair and writes nothing.
 func repairDemo(demoPath, outPath string) error {
 	in, err := os.Open(demoPath)
 	if err != nil {
@@ -107,8 +99,6 @@ func repairDemo(demoPath, outPath string) error {
 	}
 }
 
-// writePlayableCopy moves the first full packet's table into the saved string tables, when both have it and the full
-// packet's has an entry the saved one lacks. A change to an entry's data alone doesn't crash CS2 (AK_spread_test).
 func writePlayableCopy(in io.ReaderAt, size int64, outPath string, header []byte, signOn, full *demoMessage) error {
 	fullPacket, table, err := takeFullPacketTable(full.body, repairedTable)
 	if err != nil {
@@ -173,8 +163,7 @@ func readVarint(r io.ByteReader) (value uint64, n int, err error) {
 	return 0, n, errors.New("varint too long")
 }
 
-// takeFullPacketTable copies a CDemoFullPacket without the string table named name (CDemoStringTables.tables, field
-// 1 of field 1), and returns that table (nil when there is none). Every other field is copied as it is.
+// Field 1 of field 1: CDemoFullPacket.string_table.tables.
 func takeFullPacketTable(fullPacket []byte, name string) (out, table []byte, err error) {
 	err = eachField(fullPacket, func(number protowire.Number, kind protowire.Type, field, value []byte) error {
 		if number != 1 || kind != protowire.BytesType {
@@ -200,7 +189,7 @@ func takeFullPacketTable(fullPacket []byte, name string) (out, table []byte, err
 	return out, table, err
 }
 
-// replaceTable copies a CDemoStringTables with its table of table's name replaced by table.
+// Field 1: CDemoStringTables.tables.
 func replaceTable(stringTables, table []byte) (out []byte, replaced bool, err error) {
 	name := tableName(table)
 	err = eachField(stringTables, func(number protowire.Number, kind protowire.Type, field, value []byte) error {
@@ -216,7 +205,6 @@ func replaceTable(stringTables, table []byte) (out []byte, replaced bool, err er
 	return out, replaced, err
 }
 
-// findTable is a CDemoStringTables' table of that name, or nil.
 func findTable(stringTables []byte, name string) (table []byte) {
 	eachField(stringTables, func(n protowire.Number, k protowire.Type, f, v []byte) error {
 		if n == 1 && k == protowire.BytesType && table == nil && tableName(v) == name {
@@ -227,7 +215,7 @@ func findTable(stringTables []byte, name string) (table []byte) {
 	return table
 }
 
-// tableKeys are a CDemoStringTables.table_t's entry keys (items, field 2; each item's str, field 1).
+// table_t.items (2), each item's str (1).
 func tableKeys(table []byte) (keys []string) {
 	eachField(table, func(n protowire.Number, k protowire.Type, f, item []byte) error {
 		if n == 2 && k == protowire.BytesType {
@@ -245,7 +233,7 @@ func tableKeys(table []byte) (keys []string) {
 	return keys
 }
 
-// tableName is a CDemoStringTables.table_t's table_name (field 1), or "".
+// table_t.table_name (1).
 func tableName(table []byte) string {
 	name := ""
 	eachField(table, func(n protowire.Number, k protowire.Type, f, v []byte) error {
@@ -257,8 +245,6 @@ func tableName(table []byte) string {
 	return name
 }
 
-// eachField calls fn with each field of a protobuf message: its number and wire type, the whole field as it is
-// encoded, and for a length-delimited field its contents.
 func eachField(b []byte, fn func(number protowire.Number, kind protowire.Type, field, value []byte) error) error {
 	for len(b) > 0 {
 		number, kind, tagLength := protowire.ConsumeTag(b)
@@ -282,8 +268,7 @@ func eachField(b []byte, fn func(number protowire.Number, kind protowire.Type, f
 	return nil
 }
 
-// moveEndOffsets moves the header's offsets that point past the message at start (the file info and spawn groups at
-// the end of the file) by delta. Others, such as 0 in a demo cut short, stay.
+// A demo cut short has 0 offsets.
 func moveEndOffsets(header []byte, start, delta int64) {
 	for _, at := range []int{8, 12} {
 		value := int64(int32(binary.LittleEndian.Uint32(header[at:])))
@@ -293,7 +278,6 @@ func moveEndOffsets(header []byte, start, delta int64) {
 	}
 }
 
-// writeRepaired writes the parts one after the other to outPath, through outPath.partial.
 func writeRepaired(outPath string, parts ...io.Reader) error {
 	partial := outPath + ".partial"
 	out, err := os.Create(partial)

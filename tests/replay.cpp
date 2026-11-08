@@ -1,8 +1,3 @@
-// hud_tests.exe --replay [--spikes] file.csv [more.csv ...]
-//
-// Feeds the per-tick inputs a run logged in hud-ticks.csv (HUD_CSV=1) through HudVelocityTracker with the networked
-// velocity hidden, and scores the result against that networked velocity, like test T2. Lets the position fallback be
-// tuned against real in-game data without starting CS2.
 #include "replay.h"
 
 #include <algorithm>
@@ -40,7 +35,7 @@ struct Row {
     float truth;
     bool showsThreshold;
     float threshold;
-    float shown;  // filled by the replay
+    float shown;
 };
 
 bool ReplayFile(const char* path, bool showSpikes) {
@@ -68,7 +63,7 @@ bool ReplayFile(const char* path, bool showSpikes) {
     while (std::getline(file, line)) {
         std::vector<std::string> f = Split(line);
         if (f.size() < header.size()) {
-            continue;  // the last row, cut when the game closed
+            continue;
         }
         Row row = {};
         row.tick = std::stoi(f[column["demo_tick"]]);
@@ -97,7 +92,6 @@ bool ReplayFile(const char* path, bool showSpikes) {
         row.shown = tracker.Update(row.input).speed;
     }
 
-    // --spikes prints the inputs before every reading above 350 u/s.
     if (showSpikes) {
         for (size_t i = 0; i < rows.size(); i++) {
             if (rows[i].input.isAlive && rows[i].shown > 350.f) {
@@ -131,7 +125,6 @@ bool ReplayFile(const char* path, bool showSpikes) {
     std::sort(errors.begin(), errors.end());
     auto percentile = [&](double p) { return errors.empty() ? 0.f : errors[(size_t)(p * (errors.size() - 1))]; };
 
-    // Above/below threshold agreement, away from (more than 7 ticks from) a crossing of the networked value.
     std::set<std::pair<std::string, int>> crossings;
     const Row* previous = nullptr;
     for (const Row& row : rows) {

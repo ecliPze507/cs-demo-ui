@@ -1,7 +1,3 @@
-// G2 ground truth: a stand-in server.dll for the test copy's dedicated server. It forwards everything to the game's
-// own server.dll and makes the game's hidden developer convars usable, above all weapon_accuracy_logging, which
-// prints the game's own inaccuracy, spread and speed for every shot. Never for the main install or online play.
-
 #include <windows.h>
 
 #include <atomic>
@@ -46,9 +42,8 @@ static bool IsAccuracyName(const char* name) {
     return name && (strstr(name, "accuracy") || strstr(name, "recoil") || strstr(name, "spread"));
 }
 
-// ICvar::RegisterConVar, slot 38 of the vtable (counted in the SDK's icvar.h: 11 IAppSystem methods, then ICvar's).
-// Every convar the game's DLLs create passes through it, with the flags it asks for. The hook takes the hiding flags
-// off the request, so the convar is registered like any other.
+// ICvar::RegisterConVar: slot 38 in the SDK's icvar.h (11 IAppSystem methods, then ICvar's). Every convar the game's
+// DLLs create passes through it.
 typedef void (*RegisterConVarFn)(ICvar* self, const ConVarCreation_t& setup, uint64 additionalFlags, ConVarRef* ref,
                                  ConVarData** data);
 static const int kRegisterConVarSlot = 38;
@@ -59,7 +54,7 @@ static void HookedRegisterConVar(ICvar* self, const ConVarCreation_t& setup, uin
     uint64 asked = setup.m_nFlags;
     bool hidden = ((asked | additionalFlags) & kHiding) != 0;
     if (hidden) {
-        // The creation info is the caller's own (static or on its stack); restore it afterwards.
+        // The caller's own (static or on its stack): restore it afterwards.
         DWORD old = 0;
         uint64* flags = const_cast<uint64*>(&setup.m_nFlags);
         bool writable = VirtualProtect(flags, sizeof(*flags), PAGE_READWRITE, &old) != 0;
@@ -100,7 +95,6 @@ static void HookRegisterConVar() {
     Note("hooked RegisterConVar");
 }
 
-// Clears the hiding flags of convars registered before the hook (tier0's and the engine's own).
 static int Unlock() {
     int changed = 0;
     for (ConVarRef it = g_pCVar->FindFirstConVar(); it.IsValidRef(); it = g_pCVar->FindNextConVar(it)) {
@@ -113,7 +107,6 @@ static int Unlock() {
     return changed;
 }
 
-// The accuracy-related convars and whether a plain lookup finds each, into the log once the game has started.
 static DWORD WINAPI Report(LPVOID) {
     Sleep(10000);
     int total = 0;
@@ -136,8 +129,8 @@ extern "C" __declspec(dllexport) void* CreateInterface(const char* name, int* re
             return nullptr;
         }
         Note("unlocked before the hook %d", Unlock());
-        HookRegisterConVar();  // before the game's server.dll loads and registers its convars
-        // csgo\g2shim\bin -> csgo\bin\win64\server.dll
+        HookRegisterConVar();  // server.dll registers its convars as it loads
+        // csgo\g2shim\bin (tools/g2/run_server.ps1) -> csgo\bin\win64\server.dll
         std::string dir = ModuleDirectory();
         for (int i = 0; i < 2; i++) dir = dir.substr(0, dir.find_last_of('\\'));
         std::string path = dir + "\\bin\\win64\\server.dll";

@@ -27,7 +27,6 @@ enum KillSheetColumn : int {
     kKillSheetColumns,
 };
 
-// In KillSheetColumn's order: the header, and the width in characters.
 static const struct {
     const char* header;
     double width;
@@ -51,10 +50,8 @@ static const struct {
 };
 static_assert(std::size(kKillSheetLayout) == kKillSheetColumns);
 
-// The answers the call column offers; anything else can still be typed.
 static const char* const kKillSheetCalls[] = {"accurate", "inaccurate", "unsure"};
 
-// A unit is an inch.
 constexpr double kMetresPerUnit = 0.0254;
 
 XlsxSheet KillSheetFor(const HudHistoryFile& file, const HudFileReview& fileReview) {

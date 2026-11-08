@@ -14,12 +14,9 @@
 #include "player_controllers.h"
 #include "player_slots.h"
 
-// CNetworkedQuantizedFloat isn't in the client schema. The T1 raw dump (build 14193) shows each one holding its float
-// value at offset 0: m_vecServerVelocity read -144.30 at m_vecX (+0x10) and -5.98 at m_vecY (+0x18) while the pawn
-// moved at about that speed. Used only when the schema doesn't give the offset.
+// CNetworkedQuantizedFloat isn't in the client schema; it holds its float at offset 0.
 constexpr int kQuantizedFloatValueFallbackOffset = 0;
 
-// The HUD's fields come last in SCHEMA_FIELDS (schema.h).
 #define HUD_COUNT_FIELD(id, className, fieldName, isOptional) +1
 constexpr int kHudFirstSchemaField = FIELD_COUNT - (0 HUD_SCHEMA_FIELDS(HUD_COUNT_FIELD));
 #undef HUD_COUNT_FIELD
@@ -47,14 +44,14 @@ static HudFieldStatus LogHudFields() {
     found.serverVelocity = isFound(FIELD_HUD_SERVER_VELOCITY) && isFound(FIELD_HUD_VELOCITY_VECTOR_X) &&
                            isFound(FIELD_HUD_VELOCITY_VECTOR_Y);
     HudFieldStatus status = HudFieldStatusFor(found);
-    // The launcher reads this line and says it in its window (launcher/core/status.cpp).
+    // launcher/core/status.cpp reads this line.
     char line[96];
     HudFormatFieldsLog(status, line, sizeof(line));
     Log("%s", line);
     return status;
 }
 
-// Read and logged once (a static with a run-time initializer would make server.dll depend on the build folder).
+// Not a function-local static: MSVC LTCG would make server.dll depend on the build folder.
 static bool hasFieldStatus = false;
 static HudFieldStatus fieldStatus;
 
@@ -66,7 +63,6 @@ const HudFieldStatus& HudReadFieldStatus() {
     return fieldStatus;
 }
 
-// A CNetworkVelocityVector field: its three CNetworkedQuantizedFloat values.
 static bool HudReadNetworkVelocity(const uint8_t* pawn, SchemaFieldId field, float out[3]) {
     int base = GetSchemaOffset(field);
     int value = GetSchemaOffset(FIELD_HUD_QUANTIZED_FLOAT_VALUE);
@@ -107,7 +103,6 @@ void HudLogRawVelocityOnce(const uint8_t* pawn, float deltaSpeed) {
             raw[8], raw[9], raw[10]);
     }
 
-    // The network origin (cell coordinates), beside the rendered one, to work out its layout.
     const uint8_t* sceneNode = NULL;
     int originOffset = GetSchemaOffset(FIELD_HUD_NETWORK_ORIGIN);
     float absOrigin[3];
@@ -134,7 +129,7 @@ void HudLogRawVelocityOnce(const uint8_t* pawn, float deltaSpeed) {
 }
 
 CEntityIdentity* HudFindPawn(uint8_t* entitySystem, const CEntityIdentity* controller) {
-    // m_hPawn moves to the observer pawn while the player is dead, m_hPlayerPawn keeps the player's own pawn.
+    // m_hPawn becomes the observer pawn while dead; m_hPlayerPawn stays.
     const SchemaFieldId pawnFields[] = {FIELD_CONTROLLER_PLAYER_PAWN, FIELD_CONTROLLER_PAWN};
     for (SchemaFieldId pawnField : pawnFields) {
         CEntityHandle handle;
@@ -172,7 +167,6 @@ int HudReadIsScoped(const uint8_t* pawn) {
     return HudReadField(pawn, FIELD_HUD_IS_SCOPED, &isScoped) ? (isScoped ? 1 : 0) : -1;
 }
 
-// The entity's designer name ("weapon_ak47", "cs_gamerules"), NULL when it can't be read.
 static const char* HudReadDesignerName(const CEntityIdentity* identity) {
     const char* name = identity->GetClassname();
     return IsReadableMemory(name, 1) ? name : NULL;
@@ -189,7 +183,6 @@ bool HudReadActiveWeaponHandle(const uint8_t* pawn, CEntityHandle* handle) {
            HudReadField(weaponServices, FIELD_HUD_ACTIVE_WEAPON, handle) && handle->IsValid();
 }
 
-// The spectated pawn as the last network update left it (HudCaptureSpectated).
 struct NetworkCapture {
     int weaponPawnIndex = 0;
     CEntityHandle weaponHandle;
@@ -199,15 +192,12 @@ struct NetworkCapture {
     bool isCrouched = false;
     int modifierPawnIndex = 0;
     float modifier = 1.f;
-    int modifierTick = -1;  // the tick of the reading's own state: TrueView hands some over ahead (hud_hits.h)
+    int modifierTick = -1;
 };
 static NetworkCapture capture;
-// The spectated player's newest simulation tick at the network updates, and the last one where it went back a few
-// ticks: TrueView running their state ahead of the tick on screen and back.
 static int spectatedNewestTick = -1;
 static int spectatedRollbackTick = -1;
 
-// m_hGroundEntity set: 1, 0, -1 unknown.
 static int HudReadIsOnGround(const uint8_t* pawn) {
     CEntityHandle groundEntity;
     if (HudIsGroundUnknownForced() || !HudReadField(pawn, FIELD_HUD_GROUND_ENTITY, &groundEntity)) {
@@ -218,9 +208,7 @@ static int HudReadIsOnGround(const uint8_t* pawn) {
 
 constexpr uint32_t kFlDucking = 1u << 1;
 
-// Crouched for the gun's recovery: the pawn's FL_DUCKING, the tick's own, as the game times recovery by it (of the
-// ticks it changed on, 4,358 decayed at the rate it gives and 3 at the tick before's, docs/validation.md finding 39).
-// 1, 0, -1 unknown.
+// CS2 times recovery by the tick's own FL_DUCKING (finding 39).
 static int HudReadIsCrouched(const uint8_t* pawn) {
     uint32_t flags = 0;
     if (!HudReadField(pawn, FIELD_HUD_FLAGS, &flags)) {
@@ -296,11 +284,8 @@ bool HudReadPawn(uint8_t* entitySystem, const CEntityIdentity* controller, HudPa
         return false;
     }
 
-    // m_vecAbsOrigin is where the pawn is drawn: interpolated, and for the spectated player re-simulated by TrueView,
-    // which wobbles it by a few units and made position deltas spike past 400 u/s (T2, Mirage). The network origin is
-    // what the server sent. Its CNetworkOriginCellCoordQuantizedVector starts with the decoded position (cells at
-    // +0x10, quantized parts from +0x18; logged in-game, build 14194), the same pattern as the velocity vector. Used
-    // when it sits within kMaxOriginDisagreement of the rendered origin, as a check that the layout still holds.
+    // m_vecAbsOrigin is interpolated, and TrueView wobbles the spectated player's. The network origin starts with the
+    // decoded position; within kMaxOriginDisagreement of the drawn one, that layout still holds.
     float networkOrigin[3];
     int networkOriginOffset = GetSchemaOffset(FIELD_HUD_NETWORK_ORIGIN);
     if (networkOriginOffset != -1 && HudReadAt(sceneNode, networkOriginOffset, &networkOrigin) &&
@@ -325,7 +310,6 @@ bool HudReadPawn(uint8_t* entitySystem, const CEntityIdentity* controller, HudPa
     if (reading->pawnIndex != 0 && reading->pawnIndex == capture.groundPawnIndex) {
         reading->isOnGround = capture.isOnGround ? 1 : 0;
     }
-    // As the demo sent it, like the ground state: TrueView re-simulates the spectated pawn's crouch too.
     reading->isCrouched = HudReadIsCrouched(reading->pawn);
     if (reading->pawnIndex != 0 && reading->pawnIndex == capture.crouchPawnIndex) {
         reading->isCrouched = capture.isCrouched ? 1 : 0;
@@ -340,8 +324,6 @@ bool HudReadPawn(uint8_t* entitySystem, const CEntityIdentity* controller, HudPa
     return true;
 }
 
-// The game rules entity (cs_gamerules), found by its designer name and looked for again when the cached index stops
-// matching. A search walks every entity slot, so it runs at most once every kGameRulesSearchFrames frames.
 constexpr int kGameRulesSearchFrames = 64;
 constexpr int kGameRulesMaxIndex = 8192;
 static int gameRulesIndex = -1;
@@ -493,8 +475,6 @@ void HudReadFireTicks(int playerSlot, int to, HudShotUpdate* update) {
     }
 }
 
-// The pawn's aim punch fields (m_pAimPunchServices), for Rule P (hud_game_shot.h): the hit punch's base angle and tick,
-// and the own recoil's base tick and interpolation amount, which a shot writes half a tick after its attack.
 static void ReadAimPunch(const uint8_t* pawn, HudGameTick* state) {
     state->hasPunch = false;
     const uint8_t* services = NULL;

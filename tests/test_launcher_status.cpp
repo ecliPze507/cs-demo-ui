@@ -11,12 +11,11 @@
 
 TEST_CASE("launcher status: the plugin's log lines, in any chunks, said once each in plain words") {
     HudLogWatch watch;
-    // A line can arrive in two reads.
     CHECK(watch.Feed("CreateInterface called with Source2ServerConfig001\nFirst hoo").empty());
     std::vector<std::string> said = watch.Feed("ked frame\r\nHUD fields: all read\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0] == "The HUD is running in CS2.");
-    CHECK(watch.Feed("First hooked frame\n").empty());  // once
+    CHECK(watch.Feed("First hooked frame\n").empty());
 
     said = watch.Feed(
         "HUD: bad shots indexed in 312 ms: 216 in the file's 10 players\n"
@@ -28,7 +27,6 @@ TEST_CASE("launcher status: the plugin's log lines, in any chunks, said once eac
 
 TEST_CASE("launcher status: what a CS2 update broke, by feature") {
     HudLogWatch watch;
-    // The plugin's own line (hud_fields.h).
     HudFieldStatus status;
     status.hasScope = false;
     status.hasHits = false;
@@ -59,15 +57,12 @@ TEST_CASE("launcher status: what a CS2 update broke, by feature") {
     said = missing.Feed("HUD: follow: player 76561198000000001 isn't in this demo; the camera is left as it is\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0] == "The followed player isn't in this demo: the camera is left as CS2 sets it.");
-    // Joined later after all (a demo recorded on the server): said too, not swallowed (review of 5 Nov 2026).
     said = missing.Feed("HUD: follow: player 76561198000000001 is in this demo (slot 4)\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0].find("The followed player has joined the demo after all") == 0);
     said = missing.Feed("HUD: follow: player 76561198000000001 is in this demo (slot 4)\n");
     CHECK(said.empty());
 
-    // A jump to someone else's kill: the camera follows them, which isn't the followed player joining (in game,
-    // 6 Nov 2026, a pro demo).
     HudLogWatch jumped;
     said = jumped.Feed(
         "HUD: follow: player 76561198610730112 (HUD_FOLLOW_PLAYER)\n"
@@ -76,7 +71,6 @@ TEST_CASE("launcher status: what a CS2 update broke, by feature") {
         "HUD: follow: player 76561197960690195 is in this demo (slot 8)\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0] == "The followed player isn't in this demo: the camera is left as CS2 sets it.");
-    // The player asked for, joining late: still said.
     said = jumped.Feed("HUD: follow: player 76561198610730112 is in this demo (slot 9)\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0].find("The followed player has joined the demo after all") == 0);
@@ -104,7 +98,6 @@ TEST_CASE("launcher status: the kill sheet the panel's menu wrote, kept or could
     said = watch.Feed("HUD: kill sheet not written: can't create C:\\demos\\match.kills.xlsx.partial (error 5)\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0] == "No kill sheet: can't create C:\\demos\\match.kills.xlsx.partial (error 5).");
-    // --sheet says the same from its own write.
     CHECK(KillSheetSentence(KillSheetResult::WrittenToFallback, "C:\\sheets\\match.kills.xlsx", 3, "") ==
           "Kill sheet: C:\\sheets\\match.kills.xlsx, 3 kills numbered as the panel steps through them.");
 }
@@ -127,7 +120,7 @@ TEST_CASE("launcher status: the CS2 version against the one the release was chec
     CHECK(Cs2PatchVersion("PatchVersion=1.41.9.5\r\n") == "1.41.9.5");
     CHECK(Cs2PatchVersion("ProductName=cs2\n").empty());
     CHECK(CompareVersions("1.41.9.5", "1.41.9.5") == 0);
-    CHECK(CompareVersions("1.41.10.0", "1.41.9.5") == 1);  // numbers, not text
+    CHECK(CompareVersions("1.41.10.0", "1.41.9.5") == 1);
     CHECK(CompareVersions("1.41.9", "1.41.9.0") == 0);
     CHECK(CompareVersions("1.40.12.1", "1.41.9.5") == -1);
     CHECK(Cs2VersionLine("1.41.9.6", "1.41.9.5").find("is newer than 1.41.9.5") != std::string::npos);
@@ -146,8 +139,7 @@ TEST_CASE("launcher status: the panel's settings from csdm_settings.json") {
     CHECK(settings[2] == "hud_keys_pos [0.9, 0.7]");
     CHECK(settings[3] == "csdm_overlay_scale 1.2");
     CHECK(HudSettingsIn("{}").empty());
-    CHECK(HudSettingsIn("{\"hud_key_lanes\":").empty());  // cut short: nothing made up
-    // A slider's float as CS2 saves it, to 2 decimals (in game, 5 Nov 2026); short ones and other values as they are.
+    CHECK(HudSettingsIn("{\"hud_key_lanes\":").empty());
     std::vector<std::string> saved = HudSettingsIn(
         "{\"csdm_overlay_background_opacity\": 0.6274510025978088, \"hud_keys_pos\": [0.9862500429153442, 0.3171],"
         " \"csdm_overlay_scale\": 1.0, \"hud_graph_seconds\": -1.005}");
@@ -156,7 +148,6 @@ TEST_CASE("launcher status: the panel's settings from csdm_settings.json") {
     CHECK(saved[1] == "hud_keys_pos [0.99, 0.32]");
     CHECK(saved[2] == "csdm_overlay_scale 1.0");
     CHECK(saved[3] == "csdm_overlay_background_opacity 0.63");
-    // As CS2 writes the file, an array over several lines (in game, 6 Nov 2026): on one line.
     std::vector<std::string> written = HudSettingsIn(
         "{\n  \"hud_buttons_pos\": [\n    0.5081250667572021,\n    0.8773148655891418\n  ],\n  \"hud_steps\": 1\n}\n");
     REQUIRE(written.size() == 2);
@@ -192,7 +183,6 @@ TEST_CASE("launcher summary: someone else's shots by their name, the account sig
                                       "counter-strafe before shooting.") != std::string::npos);
     s.gliding = 6;
     CHECK(PractiseLine(s, "b1t").find("went while gliding to a stop") != std::string::npos);
-    // Control characters in a name from a demo don't reach the window.
     CHECK(SummaryOwner("a\nb\x1b") == "a b 's");
     CHECK(SummaryOwner("") == "your");
 }
@@ -203,18 +193,17 @@ TEST_CASE("launcher player: the Steam account signed in, one set, or nobody") {
     CHECK(me.steamId == 76561197997372351ULL);
     CHECK(me.error.empty());
     CHECK(ChooseFollowPlayer("AUTO", "--player", 37106623).steamId == 76561197997372351ULL);
-    CHECK(ChooseFollowPlayer("", "hud-launcher.ini", 0).steamId == 0);  // nobody signed in
+    CHECK(ChooseFollowPlayer("", "hud-launcher.ini", 0).steamId == 0);
     CHECK(ChooseFollowPlayer("off", "--player", 37106623).steamId == 0);
     FollowChoice set = ChooseFollowPlayer("76561198200982290", "hud-launcher.ini", 37106623);
     CHECK(set.steamId == 76561198200982290ULL);
     CHECK(set.how == "player 76561198200982290 (hud-launcher.ini)");
-    // The summary says "your" only for the account signed in, set by "auto" or by its own SteamID64.
     CHECK(me.isYou);
     CHECK_FALSE(set.isYou);
     FollowChoice mine = ChooseFollowPlayer("76561197997372351", "--player", 37106623);
     CHECK(mine.isYou);
     CHECK(mine.how == "you (76561197997372351, --player)");
-    CHECK_FALSE(ChooseFollowPlayer("76561197997372351", "--player", 0).isYou);  // nobody signed in
+    CHECK_FALSE(ChooseFollowPlayer("76561197997372351", "--player", 0).isYou);
     CHECK_FALSE(ChooseFollowPlayer("b1t", "--player", 0).error.empty());
     CHECK_FALSE(ChooseFollowPlayer("12345", "--player", 0).error.empty());
     CHECK_FALSE(ChooseFollowPlayer("00000000000000001", "--player", 0).error.empty());
@@ -240,15 +229,15 @@ TEST_CASE("launcher summary: the panel's verdicts counted, warmup left out, how 
         bursts.push_back(Burst(HudShotVerdict::Accurate));
     }
     bursts.back().isStopFromHit = true;
-    bursts.push_back(Burst(HudShotVerdict::Moving, 2, HudMoveKeys::CounterStrafing));  // 31 ms
-    bursts.push_back(Burst(HudShotVerdict::Moving, 4, HudMoveKeys::CounterStrafing));  // 63 ms
-    bursts.push_back(Burst(HudShotVerdict::Moving, 6, HudMoveKeys::CounterStrafing));  // 94 ms
+    bursts.push_back(Burst(HudShotVerdict::Moving, 2, HudMoveKeys::CounterStrafing));
+    bursts.push_back(Burst(HudShotVerdict::Moving, 4, HudMoveKeys::CounterStrafing));
+    bursts.push_back(Burst(HudShotVerdict::Moving, 6, HudMoveKeys::CounterStrafing));
     bursts.push_back(Burst(HudShotVerdict::Moving, kHudKeptMoving, HudMoveKeys::Holding));
     bursts.push_back(Burst(HudShotVerdict::Moving, kHudTimingPending, HudMoveKeys::Gliding));
     bursts.push_back(Burst(HudShotVerdict::InAir, kHudKeptMoving));
     bursts.push_back(Burst(HudShotVerdict::Borderline, kHudTimingUnknown));
-    bursts.push_back(Burst(HudShotVerdict::Recovering, kHudTimingUnknown));            // a fresh penalty: not accurate
-    bursts.push_back(Burst(HudShotVerdict::Moving, 30, HudMoveKeys::Holding, false));  // warmup
+    bursts.push_back(Burst(HudShotVerdict::Recovering, kHudTimingUnknown));
+    bursts.push_back(Burst(HudShotVerdict::Moving, 30, HudMoveKeys::Holding, false));
 
     DemoSummary s = SummarizeBursts(bursts, 1.f / 64.f);
     CHECK(s.firstShots == 14);
@@ -303,20 +292,17 @@ TEST_CASE("launcher summary: progress.csv rows, pooled over the player's last de
     s.firstShots = 50;
     s.accurate = 25;
     text += ProgressCsvRow("2026-11-02", "faceit2.dem", "de_inferno", 76561197997372351ULL, s);
-    text += ProgressCsvRow("2026-11-02", "pro, demo.dem", "de_nuke", 76561198000000001ULL, s);  // someone else
-    CHECK(text.find("pro  demo.dem") != std::string::npos);  // a comma in a name doesn't break the row
+    text += ProgressCsvRow("2026-11-02", "pro, demo.dem", "de_nuke", 76561198000000001ULL, s);
+    CHECK(text.find("pro  demo.dem") != std::string::npos);
 
     PooledProgress pooled = PoolProgress(text, 76561197997372351ULL, "faceit3.dem", 5);
     CHECK(pooled.demos == 2);
     CHECK(pooled.firstShots == 96);
     CHECK(pooled.accurate == 56);
-    // This demo itself is left out (watched again), and only the last few count.
     CHECK(PoolProgress(text, 76561197997372351ULL, "faceit2.dem", 5).demos == 1);
     CHECK(PoolProgress(text, 76561197997372351ULL, "faceit3.dem", 1).firstShots == 50);
     CHECK(PoolProgress("", 76561197997372351ULL, "x.dem", 5).demos == 0);
-    // The window's line: 56 of 96 is 58%.
     CHECK(PooledLine(pooled) == "Your last 2 other demos together: 58% accurate of 96 first shots.");
-    // One demo before (in game, 5 Nov 2026: w0nderful's Nuke after his Ancient, 34 of 45).
     PooledProgress one;
     one.demos = 1;
     one.firstShots = 45;
@@ -331,14 +317,11 @@ TEST_CASE("launcher summary: a rerun replaces its row, each demo pools once, the
     DemoSummary s;
     s.firstShots = 40;
     s.accurate = 20;
-    // Empty: the header, then the row.
     std::string text = ProgressCsvWith("", ProgressCsvRow("2026-11-01", "a.dem", "de_nuke", kMe, s), kMe, "a.dem");
     CHECK(text.find(ProgressCsvHeader()) == 0);
     text = ProgressCsvWith(text, ProgressCsvRow("2026-11-01", "a.dem", "de_nuke", kOther, s), kOther, "a.dem");
     s.firstShots = 50;
     text = ProgressCsvWith(text, ProgressCsvRow("2026-11-02", "b.dem", "de_mirage", kMe, s), kMe, "b.dem");
-    // a.dem again (review of 5 Nov 2026: reruns added rows and pooled as more demos): its row is replaced, the
-    // other player's row of it stays.
     s.firstShots = 44;
     text = ProgressCsvWith(text, ProgressCsvRow("2026-11-03", "a.dem", "de_nuke", kMe, s), kMe, "a.dem");
     CHECK(text.find("2026-11-01,a.dem,de_nuke,76561197997372351") == std::string::npos);
@@ -347,7 +330,6 @@ TEST_CASE("launcher summary: a rerun replaces its row, each demo pools once, the
     PooledProgress pooled = PoolProgress(text, kMe, "c.dem", 5);
     CHECK(pooled.demos == 2);
     CHECK(pooled.firstShots == 94);
-    // A file from before: the same demo three times counts once, its latest row.
     std::string old = ProgressCsvHeader() + ProgressCsvRow("2026-11-01", "a.dem", "m", kMe, s) +
                       ProgressCsvRow("2026-11-02", "a.dem", "m", kMe, s) +
                       ProgressCsvRow("2026-11-03", "b.dem", "m", kMe, s);
@@ -356,12 +338,10 @@ TEST_CASE("launcher summary: a rerun replaces its row, each demo pools once, the
     PooledProgress once = PoolProgress(old, kMe, "c.dem", 5);
     CHECK(once.demos == 2);
     CHECK(once.firstShots == 10 + 44);
-    // A name with a comma is stored with a space: this demo is still left out.
     std::string comma = ProgressCsvWith("", ProgressCsvRow("2026-11-01", "a,b.dem", "m", kMe, s), kMe, "a,b.dem");
     CHECK(PoolProgress(comma, kMe, "a,b.dem", 5).demos == 0);
     CHECK(ProgressCsvWith(comma, ProgressCsvRow("2026-11-02", "a,b.dem", "m", kMe, s), kMe, "a,b.dem")
               .find("2026-11-01") == std::string::npos);
-    // Saved by hand without a last newline, or with Windows line ends: no rows run together.
     std::string byHand = "date,demo\r\n2026-10-30,x.dem,m,76561197997372351,30,15";
     std::string fixed = ProgressCsvWith(byHand, ProgressCsvRow("2026-11-05", "y.dem", "m", kMe, s), kMe, "y.dem");
     CHECK(fixed.find("2026-10-30,x.dem,m,76561197997372351,30,15\n2026-11-05,y.dem") != std::string::npos);
@@ -388,7 +368,6 @@ TEST_CASE("launcher summary: progress.csv counts recovering, and a file from bef
     CHECK(pooled.demos == 1);
     CHECK(pooled.firstShots == 30);
     CHECK(pooled.accurate == 15);
-    // The current header goes in place of the old one; the old row stays as it is.
     std::string updated = ProgressCsvWith(old, row, kMe, "b.dem");
     CHECK(updated == ProgressCsvHeader() + oldRow + row);
     CHECK(PoolProgress(updated, kMe, "c.dem", 5).firstShots == 70);

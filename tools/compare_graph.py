@@ -1,27 +1,12 @@
-"""Checks graphs rebuilt after a seek against the graph watching left at the same tick (hud_history_store.h).
+"""Checks graphs rebuilt after a seek against the graph watching left at the same tick (docs/history.md).
 
     python -I tools/compare_graph.py watched-graph.csv seeks-graph.csv [--reference demo.reference.csv]
                                      [--json out.json]
     python -I tools/compare_graph.py --self seeks-graph.csv [...]
 
-Both files are hud-graph.csv logs (HUD_CSV=1): each dump is the whole graph and shot tracker as the panel drew them on
-one frame (HudCsvWriteGraphDump). The first comes from a run that watched the stretch without a seek, with dumps at
-chosen ticks (HUD_DEV_GRAPH_DUMPS); the second from a run that seeked to those ticks, where the plugin rebuilt the
-graph from what it kept and from the history file. For every frame tick and player both dumped, the watched run's
-first dump and the other run's last are compared. With --self, one run against itself: for every frame tick it dumped
-more than once (watched, then rebuilt after a seek back), the first dump against the last. With --restores, only what
-each seek or switch of player rebuilt is compared: the plugin writes it ("restore") before the frame's own tick goes
-in, as the graph up to the tick before.
-
-- every tick of the graph's window (kHudHistoryTicks back from its newest): speed and colour fraction bit for bit,
-  limit shown, keys, ground state, accuracy band, drawn or not, hit or not;
-- the shot markers in that window: tick, speed bit for bit, verdict;
-- the last burst the shot row describes: tick, speed, limit, verdict, shots, timing, whether its stop was a hit's.
-
-With --reference (tools/reference's CSV for the same demo, an independent parser), every rebuilt sample's speed is
-checked against it at the offset that matches best, so ticks the watched run never showed (after a switch of player)
-are checked too; and each tick where the two graphs differ is shown with the reference's value on that tick and the
-ticks either side, to tell which graph has the demo's value.
+Both files are hud-graph.csv logs (HUD_CSV=1). Each frame's first watched dump is compared with its last rebuilt one;
+--self compares one run's first and last dump of each frame. --reference: tools/reference's CSV of the demo, to check
+every rebuilt speed and show its value at each difference. --json writes the results.
 """
 
 import argparse
@@ -31,28 +16,23 @@ import struct
 import sys
 from collections import Counter, defaultdict
 
-HISTORY_TICKS = 640  # kHudHistoryTicks (tools/test_rules_in_sync.py checks it)
+HISTORY_TICKS = 640  # kHudHistoryTicks (test_rules_in_sync.py)
 DUMP_COLUMNS = ["dump", "reason", "frame_tick", "steamid", "kind", "tick"]
 SAMPLE_FIELDS = ["speed", "fraction", "has_zone", "has_buttons", "on_ground", "buttons", "accuracy", "drawn", "hit",
                  "hit_punch_ms"]
 FLOAT_FIELDS = {"speed", "fraction", "threshold"}
 SUMMARY_FIELDS = ["tick", "speed", "verdict", "threshold", "burst_shots", "accurate_before", "until_accurate",
                   "tick_read", "by_hit"]
-# In dumps since 5 Nov 2026 (hud_hits.h; hit_punch_ms since 8 Nov): left out of the comparison, and said so, when a
-# file lacks them.
 NEWER_FIELDS = {"hit", "by_hit", "hit_punch_ms"}
-REFERENCE_STEP = 0.0015  # u/s: the reference writes speeds with 3 decimals, so a speed this close is its value
-MAX_OFFSET = 8  # ticks searched either way for the reference's offset
+REFERENCE_STEP = 0.0015
+MAX_OFFSET = 8
 
 
 def float_bits(text):
-    """The float32 the plugin wrote with %.9g, as its bits: equal bits, equal value."""
     return struct.unpack("<I", struct.pack("<f", float(text)))[0]
 
 
 def load_dumps(path):
-    """({(frame_tick, steamid): [dumps in the order written]}, each with its samples, markers and summary; the
-    NEWER_FIELDS the file lacks). Exits when it lacks any other column."""
     by_number = {}
     with open(path, newline="", encoding="utf-8") as f:
         reader = csv.DictReader(f)
@@ -89,9 +69,7 @@ def window(dump):
 
 
 class Fields:
-    """Compares the fields of two dumps. Speeds (and what's worked out from them) within `tolerance` u/s count as the
-    same; 0: bit for bit. The game decodes the networked velocity about a millionth larger than the parser the history
-    file comes from (docs/history.md). Keeps the largest speed difference it saw. left_out: fields not compared."""
+    """tolerance: CS2 decodes velocity slightly unlike the history file's parser (docs/history.md)."""
 
     def __init__(self, tolerance, left_out=frozenset()):
         self.tolerance = tolerance
@@ -112,7 +90,6 @@ class Fields:
         return a == b
 
     def same_markers(self, a, b):
-        """Markers in tick order, each with the same tick, verdict and (within the tolerance) speed."""
         a = sorted(a, key=lambda m: (int(m["tick"]), m["verdict"], float(m["speed"])))
         b = sorted(b, key=lambda m: (int(m["tick"]), m["verdict"], float(m["speed"])))
         return len(a) == len(b) and all(marker_key(x) == marker_key(y) and self.same("speed", x["speed"], y["speed"])
@@ -124,8 +101,6 @@ def marker_key(row):
 
 
 def compare_dump(watched, rebuilt, fields, shift):
-    """One frame's dumps. shift: rebuilt tick = watched tick + shift (--shift: at 4x the game shows each state a demo
-    tick later than at 1x)."""
     result = {"frame_tick": watched["frame_tick"], "steamid": watched["steamid"], "reason": rebuilt["reason"],
               "ticks": 0, "identical": 0, "missing": 0, "extra": 0, "fields": Counter(), "differences": [],
               "markers": 0, "markers_identical": True, "summary_identical": True, "newest": None}
@@ -181,7 +156,6 @@ def compare_dump(watched, rebuilt, fields, shift):
 
 
 def load_reference(path, steamids, first, last):
-    """{steamid: {tick: row}} from tools/reference's CSV, for the ticks the dumps hold."""
     rows = defaultdict(dict)
     with open(path, newline="", encoding="utf-8") as f:
         for row in csv.DictReader(f):
@@ -192,7 +166,6 @@ def load_reference(path, steamids, first, last):
 
 
 def find_offset(dumps, reference):
-    """Reference tick = demo tick + offset, matching the most moving speeds within REFERENCE_STEP."""
     moving = [(d["steamid"], t, float(s["speed"])) for d in dumps for t, s in d["samples"].items()
               if s["drawn"] == "1" and float(s["speed"]) > 5]
     best = None
@@ -207,7 +180,6 @@ def find_offset(dumps, reference):
 
 
 def reference_value(ref, field):
-    """The sample field as the reference has it: speed, keys, or ground state (1 on the ground, 0 in the air)."""
     if ref is None:
         return None
     if field == "speed":
@@ -290,7 +262,6 @@ def main(argv=None):
         for d in r["differences"]:
             line = f"          tick {d['tick']}:"
             if reference is not None and set(d["fields"]) <= {"fraction", "has_zone", "accuracy"}:
-                # The weapon's max speed and limit: the active weapon the reference has around the tick.
                 weapons = [(reference[r["steamid"]].get(d["tick"] + shift + offset + k) or {}).get("weapon_def", "?")
                            for k in range(-2, 3)]
                 is_switch = len(set(weapons)) > 1

@@ -1,9 +1,4 @@
-// Command match lists every gun shot in a G2 ground-truth demo with the demo's state around it, as CSV on stdout:
-// one row per change of a weapon's m_fLastShotTime, which is the time the game's FireBullets log prints for the
-// shot, so analyze.py can join the two by time. It reads the demo with demoinfocs-golang only; nothing is shared
-// with the HUD.
-//
-// Usage: match <demo.dem> > shots.csv
+// m_fLastShotTime is the time CS2's FireBullets log prints, so analyze.py can join on it.
 package main
 
 import (
@@ -20,7 +15,6 @@ import (
 	"github.com/markus-wa/demoinfocs-golang/v6/pkg/demoinfocs/sendtables"
 )
 
-// The pawn and weapon values kept from each tick, so a shot can be judged by the tick before it too.
 type pawnState struct {
 	vx, vy, vz             float64
 	flags                  int64
@@ -93,7 +87,6 @@ func readWeapon(e *sendtables.Entity) weaponState {
 	return s
 }
 
-// Grenades change m_fLastShotTime all the time and fire no bullets; knives, the taser and the bomb aren't guns either.
 func isGun(class string) bool {
 	for _, not := range []string{"Grenade", "Flashbang", "Decoy", "Molotov", "Incendiary", "Knife", "Taser", "C4"} {
 		if strings.Contains(class, not) {

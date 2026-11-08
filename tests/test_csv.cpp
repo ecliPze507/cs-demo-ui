@@ -8,7 +8,7 @@
 #include "hud_speed_history.h"
 #include "hud_state.h"
 
-// The headers the tools read (tools/compare_*.py, docs/validation.md runs): a renamed or moved column breaks them.
+// tools/compare_*.py read these: keep every column's name and place.
 static const char* const kTicksHeader =
     "demo_tick,paused,timescale,skipping,steamid,controller,pawn,alive,x,y,z,sim_time,interp_frame,"
     "server_vx,server_vy,server_vz,client_vx,client_vy,client_vz,abs_vx,abs_vy,abs_vz,"
@@ -59,7 +59,6 @@ TEST_CASE("csv: every row's names are its file's header, whatever it knows") {
     CHECK(HudCsvGraphSummaryLine(dump, summary).Header() == kGraphHeader);
 }
 
-// A column of a line, by name.
 static std::string Column(const HudCsvLine& line, const char* name) {
     std::string values = line.Values() + ",";
     size_t start = 0;
@@ -74,8 +73,6 @@ static std::string Column(const HudCsvLine& line, const char* name) {
 }
 
 TEST_CASE("csv: a tick's shots are the ones the panel took, as the shot row judged them") {
-    // Seen on this frame but held by the panel (a frame repeating its tick, or dropped after a jump, a switch of
-    // player or an invalid frame): not in the row. The log used to keep them itself and judge them again by speed.
     HudSnapshot s;
     s.shots = 2;
     s.shotLimit.hasThreshold = true;
@@ -85,7 +82,6 @@ TEST_CASE("csv: a tick's shots are the ones the panel took, as the shot row judg
     HudCsvLine none = HudCsvTickLine(s, nullptr);
     CHECK(Column(none, "shots") == "0");
     CHECK(Column(none, "shot_verdict") == "");
-    // Taken: the shot row's verdict (here the record's, whatever the speed says).
     s.shotsTaken = 3;
     s.hasShotAdded = true;
     s.shotAdded.verdict = HudShotVerdict::Accurate;
@@ -94,7 +90,7 @@ TEST_CASE("csv: a tick's shots are the ones the panel took, as the shot row judg
     CHECK(Column(taken, "shots") == "3");
     CHECK(Column(taken, "shot_verdict") == "accurate");
     CHECK(Column(taken, "shot_ticks") == "100:accurate 100:accurate 100:accurate ");
-    CHECK(Column(taken, "shot_hits_enemy") == "");  // unknown: no history file
+    CHECK(Column(taken, "shot_hits_enemy") == "");
     s.shotAdded.hitsEnemy = 0;
     CHECK(Column(HudCsvTickLine(s, nullptr), "shot_hits_enemy") == "0");
     s.shotAdded.hitsEnemy = 1;

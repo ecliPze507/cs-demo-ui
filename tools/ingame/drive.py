@@ -1,18 +1,16 @@
-# Scripted mouse input and window captures for the CS2 TEST COPY only. Sends input only while that game window is in
-# front, captures only that window (PrintWindow). Steps come from a file, one per line:
-#   move X Y            cursor to window client coordinates, then 0.3 s for the game to take it in
-#   click               left click
-#   down / up           left button down / up (for drags)
-#   drag X Y N          move to X Y in N steps (button held after "down")
-#   wheel N             N notches of the mouse wheel where the cursor is: up (away from the player) positive
+# Mouse input and captures for the CS2 test copy's window only, while it is in front. Steps file, one a line:
+#   move X Y            cursor to window client coordinates
+#   click
+#   down / up           left button
+#   drag X Y N          move to X Y in N steps
+#   wheel N             N notches, up positive
 #   sleep S
-#   fromnow             later waitlogs only see csdm.log lines written after this point
-#   waitlog REGEX [S]   wait for a csdm.log line matching REGEX (default timeout 60 s); each line matches once
-#   shot NAME           capture the window to <outdir>/NAME.png
-#   note TEXT           print a note into the timeline
-# Usage: python -I drive.py <game pid> <steps file> <outdir> <csdm.log>   (session.ps1 -Mode steps finds the pid)
-#        python -I drive.py --shot <game pid> <file.png>                  (capture.ps1)
-# Tips for steps files: tools/ingame/README.md.
+#   fromnow             later waitlogs see only csdm.log lines written after this
+#   waitlog REGEX [S]   wait for a csdm.log line matching REGEX (default 60 s); each line matches once
+#   shot NAME           capture to <outdir>/NAME.png
+#   note TEXT
+# Usage: python -I drive.py <game pid> <steps file> <outdir> <csdm.log>
+#        python -I drive.py --shot <game pid> <file.png>
 import ctypes
 import re
 import struct
@@ -83,7 +81,6 @@ def focus(hwnd):
 
 
 def capture(hwnd, path):
-    """The window's client area to a PNG. Returns PrintWindow's result and the size."""
     rect = wintypes.RECT()
     user32.GetClientRect(hwnd, ctypes.byref(rect))
     w, h = rect.right, rect.bottom
@@ -91,7 +88,7 @@ def capture(hwnd, path):
     mem = gdi32.CreateCompatibleDC(hdc)
     bmp = gdi32.CreateCompatibleBitmap(hdc, w, h)
     gdi32.SelectObject(mem, bmp)
-    ok = user32.PrintWindow(hwnd, mem, 3)  # PW_CLIENTONLY | PW_RENDERFULLCONTENT
+    ok = user32.PrintWindow(hwnd, mem, 3)
     info = struct.pack("<IiiHHIIiiII", 40, w, -h, 1, 32, 0, 0, 0, 0, 0, 0)
     buf = ctypes.create_string_buffer(w * h * 4)
     gdi32.GetDIBits(mem, bmp, 0, h, buf, info, 0)
@@ -120,7 +117,7 @@ def capture(hwnd, path):
 
 
 def main():
-    # The console's code page (cp1252) can't print every character of a note or log line.
+    # The console's cp1252 can't print every character.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if sys.argv[1] == "--shot":
         pid, path = int(sys.argv[2]), sys.argv[3]
@@ -134,7 +131,6 @@ def main():
     hwnd = game_window(pid)
     if not hwnd:
         sys.exit("no game window")
-    # From the start of the log: a marker can come before this script starts. The markers are unique per run.
     log_pos = 0
     t0 = time.time()
 
@@ -170,8 +166,6 @@ def main():
                 with open(log_path, "rb") as f:
                     f.seek(log_pos)
                     complete = f.read().split(b"\n")[:-1]
-                # The position moves by each line's bytes as read: a line that isn't valid UTF-8 decodes to
-                # replacement characters of another length.
                 for raw in complete:
                     log_pos += len(raw) + 1
                     text = raw.decode("utf-8", "replace")
@@ -209,7 +203,7 @@ def main():
             say(f"click {arg}".strip())
         elif op == "wheel":
             for _ in range(abs(int(arg))):
-                mouse(0x800, 120 if int(arg) > 0 else -120)  # MOUSEEVENTF_WHEEL, WHEEL_DELTA
+                mouse(0x800, 120 if int(arg) > 0 else -120)
                 time.sleep(0.1)
             say(f"wheel {arg}")
         elif op == "down":

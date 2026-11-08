@@ -26,8 +26,6 @@ bool HudModeChangeLeavesPenalty(const HudWeaponSpeed& weapon, int k) {
     return weapon.hasModes && weapon.inaccuracy.stand[index] < weapon.inaccuracy.stand[1 - index];
 }
 
-// One half-tick step of a punch part: the angle decays exponentially, then linearly along its direction (to nothing
-// when less is left), then moves by its velocity, which decays too.
 static void PunchStep(double a[3], double v[3]) {
     double e = std::exp(-kHudPunchDecayExponential * kHudPunchStepSeconds);
     for (int i = 0; i < 3; i++) {
@@ -53,7 +51,7 @@ void HudPunchValue(const float angle[3], const float velocity[3], double steps, 
     out[0] = out[1] = out[2] = 0.0;
     double n = steps < 0.0 ? 0.0 : steps;
     if (!(n <= kHudPunchMaxSteps)) {
-        return;  // long gone (or not a number)
+        return;
     }
     double a[3] = {angle[0], angle[1], angle[2]};
     double v[3] = {velocity[0], velocity[1], velocity[2]};
@@ -126,7 +124,6 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
         game.hasThreshold = facts.hasRecord && HudWeaponShowsThreshold(weapon->category);
         game.threshold = GetHudAccuracyThreshold(GetHudWeaponMaxSpeed(*weapon, k));
     }
-    // Without a record (or when only the speed rule can tell), the penalty the shot used is the tick before's.
     game.hasPenalty = facts.hasPenaltyBefore;
     game.penalty = facts.penaltyBefore;
 
@@ -155,14 +152,13 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
         }
     }
 
-    // With Extra, the penalty the shot used is the inaccuracy less its movement and air terms, in the air too: on a
-    // take-off tick the tick before's isn't it.
+    // CS2's inaccuracy is the penalty plus Extra's terms (finding 40); the tick before's penalty is wrong on a take-off
+    // (finding 46).
     double inaccuracy = record.inaccuracy;
     if (facts.hasRecord && record.hasExtra && facts.isOnGround != -1) {
         game.hasPenalty = true;
         game.penalty = (float)(inaccuracy - record.inaccuracyMove - record.inaccuracyAir);
     }
-    // Rule V. In the air whatever the record says.
     if (facts.isOnGround == 0) {
         game.isJudged = facts.hasRecord;
         game.verdict = HudShotVerdict::InAir;
@@ -175,14 +171,13 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
     if (record.hasExtra) {
         term = record.inaccuracyMove;
     } else if (facts.wasOnGround != 1 || !facts.hasPenaltyBefore) {
-        // A landing tick: its penalty went in before the shot and can't be told from a movement term.
+        // CS2 adds a landing's penalty before the shot: no telling it from a movement term.
         return game;
     } else {
         double penalty = facts.penaltyBefore;
         double d = inaccuracy - penalty;
         if (d < 0.0) {
-            // The shot tick's own recovery ran first (2.5% of shots): one tick of it, by the shot tick's stance and
-            // the gun's recoil index of the tick before (the record's without it).
+            // CS2 ran this tick's recovery before the shot, timed by the tick before's recoil index.
             if (weapon == nullptr) {
                 return game;
             }
@@ -264,7 +259,6 @@ int HudHitPunchMsAt(const HudGameTicks& ticks, int hitTick) {
         if (state == nullptr || !state->hasPunch) {
             continue;
         }
-        // A change from the tick read before: the punch started after that tick, up to this one.
         bool isKick =
             previous != nullptr && state->punchBaseTick != previous->punchBaseTick && state->punchBaseTick != 0;
         for (int i = 0; i < kPlaces && previous != nullptr; i++) {
@@ -287,7 +281,6 @@ int HudHitPunchMsAt(const HudGameTicks& ticks, int hitTick) {
 }
 
 int HudPunchBaseUnit(const HudGameTick* shot) {
-    // Up to 3 x the slack, a tick's two windows overlap.
     if (shot == nullptr || !shot->hasPunch || shot->recoilBaseTick <= 0 || shot->tick <= 3 * kHudPunchBaseSlackTicks) {
         return 0;
     }
@@ -301,8 +294,6 @@ int HudPunchBaseUnit(const HudGameTick* shot) {
     return 0;
 }
 
-// The hit punch states of a shot: before's, and after's when it differs, against the attack time from after's own
-// recoil base (kHudPunchBaseLeadTicks). False when the attack time isn't known.
 static bool HudPunchStatesFrom(const HudGameTick* before, const HudGameTick& after, HudShotFacts* facts) {
     facts->punchStates = 0;
     int unit = HudPunchBaseUnit(&after);
@@ -346,7 +337,6 @@ void HudFactsFromTicks(const HudGameTicks& ticks, int shotTick, const HudWeaponS
     const HudGameTick* after = ticks.At(shotTick);
     const HudGameTick* before = ticks.At(shotTick - 1);
     uint16_t gun = weapon != nullptr ? weapon->itemDefinitionIndex : 0;
-    // The gun's own fields: a tick that held another weapon has that one's (a switch on the tick before or after).
     auto holdsGun = [&](const HudGameTick* state) { return state != nullptr && (gun == 0 || state->itemDef == gun); };
     facts->modeIndex = holdsGun(before) && before->modeIndex >= 0 ? before->modeIndex
                        : holdsGun(after) && after->modeIndex >= 0 ? after->modeIndex

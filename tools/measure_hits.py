@@ -1,28 +1,6 @@
 #!/usr/bin/env python3
-"""Measures hits ("tagging") in demos, for the HUD's hit marks and "tagged" shot timing (docs/validation.md, finding 37).
-
-  python -I tools/measure_hits.py <dir with <demo>.reference.csv, <demo>.shots.csv, <demo>.hurts.csv>...
-                                  [--json validation/hits.json] [--examples hits-examples.csv]
-
-The inputs are tools/reference outputs (-shots, -hurts). The HUD calls a tick a hit when the spectated pawn's
-m_flVelocityModifier is lower than on the tick before (hud_hits.h). This checks that rule against what the HUD doesn't
-read:
-
-  1. Cause: every drop of the modifier has a player_hurt game event (the server's record of damage) for that player
-     0 to 3 ticks before it, and how many ticks before.
-  2. Effect: on the ground, with the modifier below 1, the speed is at most modifier x the weapon's max speed (measured
-     from demos, validation/weapon_speeds.json; the reference's own, not the HUD's table): the hit cuts the speed on
-     the drop's tick, so the mark goes there.
-  3. The other way: which player_hurt events have no drop after them, by what hurt.
-  4. Shots: of the accurate first shots of bursts (the shot row's), how many became accurate on a hit's tick, i.e. the
-     shot row said "stopped N ms before" for a stop the player didn't make. By demo category.
-
-2 and 4 leave out demos below protocol 14089 (validation/corpus.json): they don't network the velocity, the parser
-works it out from positions, which overshoots a cut by a tick. 1 and 3 don't need the speed.
-
-Every player is counted, not only one spectated. Standard library only; tools/compare_reference.py for the HUD's
-accuracy rule, so the two can't drift apart.
-"""
+"""Measures hits ("tagging") in demos (finding 37), from folders of tools/reference output: <demo>.reference.csv,
+.shots.csv and .hurts.csv."""
 
 import argparse
 import csv
@@ -36,8 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import compare_reference as cr  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
-CAP_SLACK = 0.05  # u/s, the networked speed's precision (finding 32)
-MAX_CAP_OVER_SHARE = 1e-4  # of ground ticks over modifier x max speed: a hit within a tick, see main()
+CAP_SLACK = 0.05  # u/s: the networked speed's precision (finding 32)
+MAX_CAP_OVER_SHARE = 1e-4  # a hit within a tick cuts only the movement after it
 NOT_GUNS = {"hegrenade", "inferno", "molotov", "incgrenade", "decoy", "flashbang", "smokegrenade", "planted_c4",
             "taser", ""}
 
@@ -64,12 +42,11 @@ def max_speeds(limits):
     return {key: limit / cr.ACCURACY_FRACTION for key, limit in limits.items()}
 
 
-# Before this protocol demos don't network the velocity (T2): demoinfocs derives it from positions.
+# Below it, demoinfocs derives the velocity from positions (T2).
 NETWORKED_VELOCITY_PROTOCOL = 14089
 
 
 def old_demos():
-    """Corpus demo names (file stem) without networked velocity."""
     corpus = json.loads((ROOT / "validation" / "corpus.json").read_text(encoding="utf-8"))
     return {Path(d["file"]).stem for d in corpus["demos"] if d.get("protocol", 99999) < NETWORKED_VELOCITY_PROTOCOL}
 
@@ -97,13 +74,13 @@ def measure(job):
             shots[steamid] = sorted(set(ticks))
 
     previous = {}
-    hits = defaultdict(set)              # steamid -> drop ticks
-    hit_rows = []                        # (steamid, tick, speed before, speed, modifier before, modifier)
-    modifier_at = defaultdict(dict)      # steamid -> tick -> modifier, below 1 or the tick after
-    accurate = defaultdict(dict)         # steamid -> tick -> True/False/None (HUD rule, own limit)
+    hits = defaultdict(set)
+    hit_rows = []
+    modifier_at = defaultdict(dict)
+    accurate = defaultdict(dict)
     alive_at = defaultdict(dict)
-    ducking_at = defaultdict(dict)       # steamid -> tick -> FL_DUCKING, for the burst rule
-    gun_at = defaultdict(dict)           # steamid -> tick -> (weapon_def, weapon_mode)
+    ducking_at = defaultdict(dict)
+    gun_at = defaultdict(dict)
     cap = Counter()
     cap_worst = []
     cut = Counter()
@@ -137,9 +114,7 @@ def measure(job):
             if is_drop:
                 hits[steamid].add(tick)
                 hit_rows.append((steamid, tick, p[3], speed, p[2], modifier))
-            # The cap: on the ground this tick and the one before (a landing carries air speed), from the networked
-            # velocity (older demos only have position deltas, which overshoot). On a tick the weapon or scope changed,
-            # the tick's movement may have run with either one's max speed: the larger.
+            # A landing carries air speed; on a tick the weapon or scope changed, either max speed may apply.
             if (alive and modifier is not None and modifier < 1 and not airborne and p is not None
                     and p[0] == tick - 1 and not p[4]):
                 top = speeds.get(key)
@@ -151,7 +126,6 @@ def measure(job):
                 elif top is None:
                     cap["no measured max speed"] += 1
                 else:
-                    # Where the hit's new cap is under the speed before it, the speed is cut on the drop's tick.
                     if is_drop and p[5] == key and p[3] > modifier * top + 1:
                         cut["cut on the drop tick" if speed <= modifier * top + CAP_SLACK else "not yet"] += 1
                     cap["ticks"] += 1
@@ -163,7 +137,6 @@ def measure(job):
                             cap_worst.append([tick, steamid, round(speed, 3), round(modifier * top, 3)])
             previous[steamid] = (tick, alive, modifier, speed, airborne, key)
 
-    # 1. Cause
     lag = Counter()
     unexplained = []
     caused_by = Counter()
@@ -177,7 +150,6 @@ def measure(job):
             else:
                 unexplained.append([tick, steamid])
 
-    # 3. Hurts without a drop
     no_drop = Counter()
     for steamid, events in hurts.items():
         for tick, weapon, health in events:
@@ -193,14 +165,12 @@ def measure(job):
             reason = f"died within {cr.HIT_CAUSE_TICKS} ticks" if died else "already slowed" if slowed else "no drop"
             no_drop[(hurt_kind(weapon), reason)] += 1
 
-    # 4. Accurate first shots
     first = Counter()
     examples = []
     weapons = cr.load_weapon_recovery()
     for steamid, ticks in shots.items():
         clock = cr.RecoveryClock()
         for tick in ticks:
-            # The burst rule (cr.RecoveryClock), by the gun of the tick before.
             gun = gun_at[steamid].get(tick - 1) or gun_at[steamid].get(tick) or ("", "")
             weapon = weapons.get(int(gun[0])) if gun[0].isdigit() else None
             start = clock.shot(tick, weapon, 1 if gun[1] == "1" else 0,
@@ -209,16 +179,13 @@ def measure(job):
             if not is_first:
                 continue
             state = accurate[steamid]
-            # The shot's verdict: its tick's speed and ground, by the limit of the tick before (HudShotLimit). Here
-            # the tick's own accurate flag, with the shot's tick judged as the tick's: close enough for a count, and
-            # the in-game comparison checks the HUD's own rule exactly.
             if state.get(tick) is not True:
                 continue
             start = tick
             while state.get(start - 1) is True and tick - start < cr.MAX_ACCURATE_WALK:
                 start -= 1
             if state.get(start - 1) is None:
-                continue  # began before a tick without a limit: unknown, as the HUD's -1
+                continue
             if is_old:
                 continue
             first["accurate first shots"] += 1
@@ -319,8 +286,6 @@ def main():
             w = csv.writer(handle, lineterminator="\n")
             w.writerow(["demo", "shot_tick", "steamid", "ticks_accurate_before", "hit_tick"])
             w.writerows(sorted(examples))
-    # A hit within a tick cuts only the movement after it: on 2 of 232,732 ticks (MM_2 24542, faceit4 2229) the speed
-    # fell most of the way on the drop's tick, 1.7 and 22 u/s short of the cap, and the rest on the next.
     ok = total["drops_without_hurt"] == 0 and total["cap over"] <= total["cap ticks"] * MAX_CAP_OVER_SHARE
     return 0 if ok else 1
 

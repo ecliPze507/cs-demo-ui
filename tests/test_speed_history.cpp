@@ -42,12 +42,10 @@ TEST_CASE("History: skipped ticks are empty, not samples from a window ago") {
 
 TEST_CASE("History: pause repeats a tick, seeks clear") {
     HudSpeedHistory history;
-    // The tick's first frame stays: a later frame on it can hold the next tick's keys already.
     history.Push(100, 10.f, 0.f, true, 0x8, true);
     history.Push(100, 10.f, 0.f, true, 0x208, true);
     REQUIRE(history.At(100) != nullptr);
     CHECK(history.At(100)->buttons == 0x8);
-    // A tick filled in without a frame (keys only) is replaced once it's drawn.
     history.PushUndrawn(101, 0x8, true);
     history.Push(101, 20.f, 0.f, true, 0x208, true);
     REQUIRE(history.At(101) != nullptr);
@@ -88,9 +86,9 @@ TEST_CASE("History keeps a hit's aim punch time for the ms over its mark, only o
     history.Push(13, 40.f, 0.2f, true, 0, false, 1, HudSpeedAccuracy::Moving, false, 25);
     history.PushUndrawn(14, 0, false);
     CHECK(history.At(10)->hitPunchMs == 25);
-    CHECK(history.At(11)->hitPunchMs == 0);   // a hit without a punch
-    CHECK(history.At(12)->hitPunchMs == -1);  // not known
-    CHECK(history.At(13)->hitPunchMs == -1);  // no hit
+    CHECK(history.At(11)->hitPunchMs == 0);
+    CHECK(history.At(12)->hitPunchMs == -1);
+    CHECK(history.At(13)->hitPunchMs == -1);
     CHECK(history.At(14)->hitPunchMs == -1);
 }
 

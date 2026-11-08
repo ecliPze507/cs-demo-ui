@@ -49,7 +49,6 @@ TEST_CASE("settings: the commands the panel's controls queue") {
     CHECK(HudFlipCommand(HudToggle::Punch) == "hud_punch 1");
     HudSetOn(HudToggle::Punch, true);
     CHECK(HudFlipCommand(HudToggle::KillsOfPlayer) == "hud_kills_of_player 1");
-    // The shot row starts folded (Jeff's change list, 8 Nov 2026); INFO opens it.
     CHECK_FALSE(kHudToggles[(int)HudToggle::ShotInfo].isOnByDefault);
     CHECK(HudFlipCommand(HudToggle::ShotInfo) == "hud_shot_info 1");
     CHECK(HudStepsCommand(HudStepMode::Kills) == "hud_steps 1");

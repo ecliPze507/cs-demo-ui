@@ -11,7 +11,7 @@ LauncherConfig ParseLauncherConfig(const std::string& text) {
     bool isFirst = true;
     while (std::getline(stream, line)) {
         if (isFirst && line.compare(0, 3, "\xEF\xBB\xBF") == 0) {
-            line = line.substr(3);  // UTF-8 BOM, as Notepad may write
+            line = line.substr(3);
         }
         isFirst = false;
         line = Trim(line);

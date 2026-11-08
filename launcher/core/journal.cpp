@@ -6,7 +6,6 @@ namespace {
 
 constexpr const char* kHeader = "cs-demo-ui session journal 1";
 
-// One value per line: tabs, line breaks and backslashes are escaped.
 std::string Escape(const std::string& value) {
     std::string escaped;
     for (char c : value) {
@@ -41,7 +40,7 @@ std::string Unescape(const std::string& value) {
         if (next == 't' || next == 'r' || next == 'n' || next == '\\') {
             text += next == 't' ? '\t' : next == 'r' ? '\r' : next == 'n' ? '\n' : '\\';
         } else {
-            text += '\\';  // not an escape this file writes; keep it as it is
+            text += '\\';
             text += next;
         }
     }

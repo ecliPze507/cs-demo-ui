@@ -1,27 +1,3 @@
-"""Checks the panel on the player's clock (hud_player_clock.h) against the demo, from an in-game run with TrueView and
-a history file (tools/validate.ps1 -GameArgs +cl_demo_predict,2 -HistoryFile ... -DrawnLog).
-
-  following   rows where the panel follows the history file (panel_tick set), of the rows alive and playing
-  lead        the panel's tick is the player's: panel_tick = player_tick less the steady lead of the tick shown over
-              the demo tick, but where the file has the life over first: then the life's last tick until the death
-              shows. That tick (the player's, or the life's last) is the one the checks below read.
-  values      the panel's speed, keys, ground state and TAGGED's modifier ("slowed") are the reference's on that tick,
-              lined up as the live columns line up with the reference (the offset at which the live speed matches it
-              best)
-  picture     that tick against the tick of the player's predicted position at the frame's start (hud-drawn.csv, by
-              position on the reference's path): equal, or one past it where TrueView drew a tick behind
-  bursts      the shot row's burst starts on a reference shot of the player (shots.csv's FireBullets records)
-  glide       in slow motion (hud-frames.csv), the drawn speed glides on the panel's own ticks
-
-With --off, a run of the same segment with TrueView off (cl_demo_predict 0), the same against the game's own readings,
-no demo parser in the loop:
-  off values  the panel's speed, keys, ground state and slowdown = what the game read for that tick
-              without TrueView, where the readings are the server's snapshot
-  off bursts  the shot row's bursts and verdicts = those without TrueView, over the same ticks
-  off picture the drawn position's tick, by position on the TrueView-off run's path
-
-Usage: check_player_clock.py reference.csv run-ticks.csv [run.drawn.csv [shots.csv [run.frames.csv]]] [--off off.csv]
-"""
 import collections
 import csv
 import math
@@ -41,7 +17,6 @@ def speed_of(r):
 
 
 def best_offset(pairs, ref, tolerance=0.01):
-    """The d for which speed matches ref at tick + d most often, over (steamid, tick, speed) moving pairs."""
     counts = collections.Counter()
     total = 0
     for steamid, tick, speed in pairs:
@@ -68,7 +43,6 @@ def main():
     ref = load_reference(sys.argv[1])
     with open(sys.argv[2], newline="", encoding="utf-8", errors="replace") as f:
         all_rows = list(csv.DictReader(f))
-    # Each playing row's pass over its tick: 0, or more where a seek back played the tick again.
     seen = collections.Counter()
     for r in all_rows:
         r["pass"] = 0
@@ -78,8 +52,6 @@ def main():
             seen[key] += 1
     rows = [r for r in all_rows
             if r["paused"] == "0" and r["skipping"] == "0" and r["alive"] == "1" and r["keys_tick"] not in ("", "-1")]
-    # Each death's first dead demo tick and the life's last alive one (a tick without a frame has no row), per player,
-    # for the hold on a life's last tick.
     deaths = collections.defaultdict(list)
     before = {}
     for r in all_rows:
@@ -101,11 +73,7 @@ def main():
         ((r["steamid"], int(r["demo_tick"]), float(r["speed"])) for r in rows if r["speed"] != ""), ref)
     print(f"live        speed matches the reference at demo tick {live_d:+d} on {live_n} of {live_total} moving rows")
 
-    # The panel's numbering is the demo tick's: the player's tick less the steady lead of the tick shown over it.
     steady = collections.Counter(int(r["keys_tick"]) - int(r["demo_tick"]) for r in rows).most_common(1)[0][0]
-    # The tick the panel should show, in that numbering ("shown"): the player's, or the life's last where it holds it.
-    # Above 1x the tick on screen can trail the demo tick by one more on some frames; the plugin's lead and file offset
-    # then move together, so the file tick shown stays the player's while the panel's own number moves by one.
     leads = collections.Counter()
     off = held = 0
     for r in following:
@@ -113,7 +81,6 @@ def main():
         r["shown"] = int(r["player_tick"]) - steady
         if int(r["panel_tick"]) == r["shown"]:
             continue
-        # The file has the death before the picture shows it: the panel holds the life's last tick until then.
         panel, demo = int(r["panel_tick"]), int(r["demo_tick"])
         death = next((d for d in deaths[r["steamid"]] if d[0] > demo), None)
         if death is not None and panel == death[1] and death[0] - demo <= 32:
@@ -137,7 +104,6 @@ def main():
         keys_ok = int(r["panel_buttons"] or 0) == int(at["buttons"] or 0)
         ground = 0 if at["airborne"] == "1" else 1
         ground_ok = r["panel_on_ground"] == "-1" or int(r["panel_on_ground"]) == ground
-        # TAGGED's modifier, while it's under 1 on either side, as compare_reference.py's "slowed" (within 0.0002).
         checked = [("speed", speed_ok), ("keys", keys_ok), ("ground", ground_ok)]
         if r.get("panel_modifier") not in (None, "") and at.get("velocity_modifier") not in (None, ""):
             shown, real = float(r["panel_modifier"]), float(at["velocity_modifier"])
@@ -169,8 +135,6 @@ def main():
 
 
 def check_off(following, off_path, drawn_path):
-    """The panel's values on its tick against the TrueView-off run's readings of that demo tick, and the picture's tick
-    by position on that run's path."""
     off = {}
     with open(off_path, newline="", encoding="utf-8", errors="replace") as f:
         for r in csv.DictReader(f):
@@ -240,8 +204,6 @@ def check_off(following, off_path, drawn_path):
 
 
 def check_glide(frames_path):
-    """Slow motion: within one of the panel's ticks the fraction only grows, and the next tick comes once it is near
-    the end, so the drawn speed carries on rather than stepping back."""
     with open(frames_path, newline="", encoding="utf-8", errors="replace") as f:
         rows = [r for r in csv.DictReader(f) if r["paused"] == "0" and r.get("panel_tick") not in (None, "", "-1")]
     within = steps = late = 0
@@ -259,7 +221,6 @@ def check_glide(frames_path):
 
 
 def check_bursts(following, shots_path, live_d):
-    """The shot row's burst starts on a tick the reference has a shot of the player on (FireBullets records)."""
     shots = set()
     with open(shots_path, newline="", encoding="utf-8") as f:
         for r in csv.DictReader(f):
@@ -271,8 +232,6 @@ def check_bursts(following, shots_path, live_d):
 
 
 def drawn_passes(drawn_path):
-    """(steamid, tick) -> the first frame of each pass over the tick with a predicted position. A tick played again
-    after a seek back is another pass."""
     passes = collections.defaultdict(list)
     last_frame = {}
     with open(drawn_path, newline="", encoding="utf-8", errors="replace") as f:
@@ -289,13 +248,11 @@ def drawn_passes(drawn_path):
 
 
 def frame_of(passes, row):
-    """The drawn frame for a run row: the first of the row's own pass over its tick."""
     frames = passes.get((row["steamid"], int(row["demo_tick"])), [])
     return frames[row["pass"]] if row["pass"] < len(frames) else None
 
 
 def check_picture(ref, following, drawn_path, live_d):
-    """The predicted position's tick at the frame's start, on the reference's path, against the panel's."""
     passes = drawn_passes(drawn_path)
     pictured = collections.Counter()
     for row in following:

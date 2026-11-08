@@ -3,7 +3,6 @@
 int HudPlayerClock::Update(uint64_t player, int pawnIndex, bool isAlive, bool isSkipping, int shownTick,
                            int simulationTick) {
     bool isBreak = player != player_ || pawnIndex != pawnIndex_ || !isAlive || isSkipping || shownTick < 0;
-    // A seek back without a skip: what was kept is past any lead.
     if (newest_ != -1 && newest_ - shownTick > kHudPlayerClockMaxLead) {
         isBreak = true;
     }
@@ -28,7 +27,6 @@ int HudPlayerClock::Update(uint64_t player, int pawnIndex, bool isAlive, bool is
         aheadShown_ = -1;
         aheadTicks_ = 0;
     } else if (shownTick != aheadShown_) {
-        // The next tick on screen, or up to 4 on, as at 4x.
         bool isInRow = aheadShown_ != -1 && shownTick > aheadShown_ && shownTick - aheadShown_ <= 4;
         aheadTicks_ = isInRow ? aheadTicks_ + 1 : 1;
         aheadShown_ = shownTick;

@@ -1,7 +1,3 @@
-"""The HUD (C++), the shot report and the history writer (Go) share rules, written in each language, and the comparisons
-(compare_reference.py, compare_graph.py) write some of the same constants in their own code. This fails when one side
-changes without the others: python -I -m unittest discover -s tools"""
-
 import ast
 import re
 import unittest
@@ -14,7 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugin" / "cs2-server-plugin"
 REPORT = ROOT / "tools" / "shotreport"
 HISTORY = ROOT / "tools" / "history"
-HUD_TICK_RATE = 64  # the HUD's tick constants are counted at 64 ticks
+HUD_TICK_RATE = 64
 
 
 def read(path):
@@ -22,7 +18,6 @@ def read(path):
 
 
 def hud_sources():
-    """The HUD's own C++ files, whichever of them holds a constant."""
     return "\n".join(read(p) for p in sorted(PLUGIN.glob("hud_*")) if p.suffix in (".h", ".cpp"))
 
 
@@ -35,8 +30,7 @@ def compare_reference_source():
 
 
 def evaluate(expression, exact=False):
-    """A number, maybe negative, or a sum or difference of numbers (1.0 - 1e-9). exact: as Go works out a constant,
-    exactly and then rounded to a float64; else in doubles, as C++ and Python do."""
+    """exact: as Go evaluates a constant, exactly, then rounded to a float64."""
     expression = expression.strip()
 
     def value(node):
@@ -67,7 +61,6 @@ def go_constant(text, name):
 
 
 def python_constant(text, name):
-    """A module-level NAME = value, or one name of NAME, OTHER = value, value."""
     for node in ast.parse(text).body:
         if not isinstance(node, ast.Assign) or len(node.targets) != 1:
             continue
@@ -82,7 +75,6 @@ def python_constant(text, name):
 
 
 def integer(text):
-    """An integer literal or a shift of two, as C++ (with u suffixes) and Go write them."""
     parts = [int(p.strip().rstrip("uUlL"), 0) for p in text.split("<<")]
     return parts[0] << parts[1] if len(parts) == 2 else parts[0]
 
@@ -114,15 +106,12 @@ class RulesInSync(unittest.TestCase):
             value = cpp_constant(hud, cpp_name)
             self.assertEqual(value, go_seconds(go, field) * HUD_TICK_RATE, cpp_name)
             self.assertEqual(value, python_constant(reference, python_name), python_name)
-        # The codes the log's timing_ticks column carries besides a tick count.
         for cpp_name, python_name in [("kHudTimingPending", "TIMING_PENDING"), ("kHudKeptMoving", "KEPT_MOVING"),
                                       ("kHudTimingUnknown", "TIMING_UNKNOWN")]:
             self.assertEqual(cpp_constant(hud, cpp_name), python_constant(reference, python_name), python_name)
 
     def test_burst_rule(self):
-        # The recoil index's decay and the recovered tolerance; for the rest of the rule, the tests of the HUD and the
-        # report have the same cases, copied by hand (tests/test_recovery.cpp, tools/shotreport/analyze_test.go
-        # TestBurstRecovery).
+        # The rest: the same cases, by hand, in tests/test_recovery.cpp and analyze_test.go TestBurstRecovery.
         hud, go, reference = hud_sources(), go_sources(REPORT), compare_reference_source()
         for cpp_name, go_name, python_name in [
                 ("kRecoilIndexDecayPerSecond", "const recoilIndexDecayPerSecond", "RECOIL_INDEX_DECAY_PER_SECOND"),
@@ -135,15 +124,11 @@ class RulesInSync(unittest.TestCase):
         rows = gen_weapon_speeds.read_table()
         self.assertGreater(len(rows), 30)
         self.assertEqual(rows, gen_weapon_speeds.read_go_table(), "regenerate both with tools/gen_weapon_speeds.py")
-        # Both as the generator writes them, so no row is edited by hand or missed by the readers.
         commit = gen_weapon_speeds.source_commit(gen_weapon_speeds.OUTPUT)
         self.assertEqual(gen_weapon_speeds.generate(rows, commit), read(gen_weapon_speeds.OUTPUT))
         self.assertEqual(gen_weapon_speeds.generate_go(rows, commit), read(gen_weapon_speeds.GO_OUTPUT))
 
     def test_game_shot_rules(self):
-        # The rules that judge a shot by the game's own record (FireBullets): the movement term, the recovered gun at a
-        # burst's first shot and the punch mark (hud_game_shot.h, tools/shotreport/firebullets.go). The validation's
-        # reference judges with its own copy (compare_reference.py), checked here too.
         hud, go, reference = hud_sources(), go_sources(REPORT), compare_reference_source()
         for cpp_name, go_name, python_name in [
                 ("kHudMoveTermMin", "moveTermLimit", "MOVE_TERM_MIN"),
@@ -164,17 +149,12 @@ class RulesInSync(unittest.TestCase):
             value = cpp_constant(hud, cpp_name)
             self.assertEqual(value, go_constant(go, go_name), cpp_name)
             self.assertEqual(value, python_constant(reference, python_name), python_name)
-        # The shot before counts for the recovered-gun check only in the same life: the HUD's clock restarts after a
-        # jump of more than this many ticks, the report splits a track there. The comparison ends the first-shot
-        # tally's watched stretches there.
         max_jump = cpp_constant(hud, "kHudMaxTickJump")
         self.assertEqual(max_jump, go_constant(go, "const lifeGapTicks"))
         self.assertEqual(max_jump, python_constant(reference, "WATCH_GAP_TICKS"))
         self.assertEqual(max_jump, python_constant(reference, "LIFE_GAP_TICKS"))
 
     def test_history_reader(self):
-        # tools/history rebuilds the graph's history from a demo as the plugin records it live: the same hit rule,
-        # crouch flag and player key. The validation's hit checks use the hit rule too (compare_reference.py).
         hud, go = hud_sources(), go_sources(HISTORY)
         min_drop = cpp_constant(hud, "kHudHitMinDrop")
         self.assertEqual(min_drop, go_constant(go, "const hitMinDrop"))
@@ -189,7 +169,6 @@ class RulesInSync(unittest.TestCase):
         self.assertEqual(integer(cpp_key.group(1)), integer(go_key.group(1)))
 
     def test_graph_window(self):
-        # compare_graph.py compares the graph's window: the ticks the history keeps (hud_speed_history.h).
         self.assertEqual(cpp_constant(hud_sources(), "kHudHistoryTicks"),
                          python_constant(read(ROOT / "tools" / "compare_graph.py"), "HISTORY_TICKS"))
 

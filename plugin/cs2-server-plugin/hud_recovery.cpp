@@ -6,9 +6,7 @@
 #include "hud_ticks.h"
 #include "hud_weapon.h"
 
-// The recoil index falls to a hundredth a second once it decays.
-static constexpr double kRecoilIndexDecayPerSecond = 4.605170185988091;  // 2 ln 10
-// The ticks' shares of their recovery times have added up to one, give or take float rounding.
+static constexpr double kRecoilIndexDecayPerSecond = 4.605170185988091;  // ln 100: CS2's index falls 100x a second
 static constexpr double kRecoveredProgress = 1.0 - 1e-9;
 
 float HudRecoveryTimeFor(const HudWeaponRecovery& recovery, bool isCrouched, int recoilIndexFloor) {
@@ -16,7 +14,7 @@ float HudRecoveryTimeFor(const HudWeaponRecovery& recovery, bool isCrouched, int
     float final = isCrouched ? recovery.crouchFinal : recovery.standFinal;
     int start = recovery.transitionStartBullet;
     int end = recovery.transitionEndBullet;
-    // RemapValClamped, as the game's: with the two bullets the same, the final time from that bullet on.
+    // As CS2's RemapValClamped: equal bullets switch to the final time at that bullet.
     float share;
     if (end <= start) {
         share = recoilIndexFloor >= end ? 1.f : 0.f;
@@ -66,18 +64,8 @@ HudShotVerdict HudFreshVerdict(HudShotVerdict verdict, HudBurstStart start, cons
     return fresh.isFresh ? HudShotVerdict::Recovering : fresh.isUnknown ? HudShotVerdict::Unknown : verdict;
 }
 
-// Rule F (hud_game_shot.h): X, the penalty the shot used above its gun's standing floor, against what the shot before
-// added (HudShotAdded, when it was the same gun; else what one shot in this mode adds), and the latest event since the
-// shot before of the same gun and within kHudFreshEventWindowTicks, compared with a state of the tick before it. No
-// clock on the event: the penalty's own test decides (spec revisions 2 and 3). On one tick a draw comes before a mode
-// change, and both before a landing. A crouch or a stance change is no cause, nor is a shot before a tick short of its
-// own recovery.
-//
-// A mode change can't be seen on ticks that held the gun with its mode unreadable, nor across ticks not read after one
-// that was (fast playback reads one tick in a few; finding 51). It matters only for a gun with a second mode and a shot
-// in the mode with the lower floor (HudModeChangeLeavesPenalty): then no cause is given, and with no event seen the
-// shot is UNKNOWN, unless the gun leaves its scope as it fires and fired scoped, which means it scoped in since its
-// shot before or its draw.
+// Rule F. A mode change goes unseen on ticks with the mode unread or not read at all (finding 51). A gun that unscopes
+// as it fires, fired scoped, has scoped in since its shot before or its draw.
 HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game) const {
     HudFreshPenalty result;
     if (weapon == nullptr || !game.hasPenalty || !game.hasBase) {
@@ -95,8 +83,7 @@ HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, 
     if (isSameGun && lastShotTick_ + 1 > from) {
         from = lastShotTick_ + 1;
     }
-    // The shot's own tick: its gun, in the mode it fired in (a sniper drops its scope on that tick, 380 of 380 scoped
-    // AWP and SSG 08 shots in 7 corpus demos read mode 1 on the tick before and 0 on the shot's).
+    // CS2 unscopes a sniper on the tick it fires: take the mode it fired in.
     HudTickState shotState;
     if (const HudTickState* kept = StateAt(tick)) {
         shotState = *kept;
@@ -105,8 +92,8 @@ HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, 
     shotState.heldModeIndex = (int8_t)game.modeIndex;
     auto stateOf = [&](int t) { return t == tick ? &shotState : StateAt(t); };
     bool mayHideModeChange = HudModeChangeLeavesPenalty(*weapon, game.modeIndex);
-    bool isModeUnseen = false;  // after the event found: the gun held with its mode unknown, or ticks not read
-    bool isUnread = false;      // a tick not read since the shot
+    bool isModeUnseen = false;
+    bool isUnread = false;
     for (int g = tick; g >= from; g--) {
         const HudTickState* state = stateOf(g);
         const HudTickState* before = stateOf(g - 1);
@@ -165,17 +152,15 @@ HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeaponSpeed* weapon, int
     double interval = HudTickIntervalOrDefault(tickInterval);
     double decay = std::exp(-kRecoilIndexDecayPerSecond * interval);
     HudBurstStart start;
-    // The recoil index right before these shots: the last shot's, decayed over the ticks since.
     double index = 0.0;
     if (!hasShot_) {
         start = HudBurstStart::Unknown;
     } else if (weapon != weapon_) {
-        start = HudBurstStart::Starts;  // another gun: its own recovery, long done by the time it's drawn
+        start = HudBurstStart::Starts;
     } else if (weapon == nullptr) {
         start = tick - lastShotTick_ > kHudFallbackBurstGapTicks ? HudBurstStart::Starts : HudBurstStart::Continues;
     } else {
-        // It decays on the ticks more than a cycle and one after the shot (the first decaying tick was the cycle's
-        // tick or the one after, by the shot's moment within its tick: 1,300 AK-47 shots).
+        // CS2 decays the index from a tick after the cycle.
         float cycle = weapon_->cycle[HudFireMode(weaponMode_)];
         int delay = (int)std::floor(cycle / interval + 1.0);
         int gap = tick - lastShotTick_;
@@ -193,7 +178,6 @@ HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeaponSpeed* weapon, int
                 isRecovered = true;
             }
             if (isRecovered && g > delay) {
-                // Only the index is left to follow: closed form for the rest.
                 index *= std::pow(decay, gap - g);
                 break;
             }

@@ -70,7 +70,6 @@ static void Put32(std::string* out, uint32_t value) {
 }
 
 std::string XlsxZip(const std::vector<XlsxEntry>& entries) {
-    // MS-DOS date and time: 1 Jan 2026, 00:00, so the same sheet always makes the same bytes.
     constexpr uint32_t kDosTime = 0;
     constexpr uint32_t kDosDate = ((2026 - 1980) << 9) | (1 << 5) | 1;
     std::string zip;
@@ -129,7 +128,6 @@ static const char* const kXmlDeclaration = "<?xml version=\"1.0\" encoding=\"UTF
 static const char* const kMain = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 static const char* const kRelationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
 
-// A cell's XML; s="1" is the bold header style.
 static std::string CellXml(const XlsxCell& cell, int column, int row, bool isHeader) {
     std::string reference = XlsxColumnName(column) + std::to_string(row);
     std::string style = isHeader ? " s=\"1\"" : "";
@@ -244,7 +242,6 @@ std::vector<XlsxEntry> XlsxParts(const XlsxSheet& sheet) {
             list += (list.empty() ? "" : ",") + value;
         }
         std::string column = XlsxColumnName(sheet.listColumn);
-        // To the last row a sheet can have: answers typed under the kills (a note row) still get the list.
         xml +=
             "<dataValidations count=\"1\"><dataValidation type=\"list\" allowBlank=\"1\" showErrorMessage=\"0\" "
             "sqref=\"" +

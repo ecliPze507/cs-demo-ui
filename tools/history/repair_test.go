@@ -38,10 +38,6 @@ func stringTables(names []string, item string) []byte {
 	return tables
 }
 
-// A demo shaped like a FACEIT recording: the string tables saved after the sign-on (compressed, the given tables, each
-// with an entry "<name> at sign-on"; nil leaves the message out), a packet, the first full packet (compressed, with the
-// given tables, each with an entry "<name> <firstEntry>"), another packet and full packet, and the spawn groups and
-// file info at the end that the header points at.
 func testDemo(savedTables []string, firstEntry string, firstTables ...string) []byte {
 	full := bytesField(nil, 1, stringTables(firstTables, firstEntry))
 	full = bytesField(full, 2, bytesField(nil, 3, []byte{0x04, 0x0B, 0xAA, 0x55}))
@@ -77,7 +73,6 @@ func writeTemp(t *testing.T, name string, data []byte) string {
 	return path
 }
 
-// The demo's first message of a kind: where it is, its command and tick, and its body, decompressed.
 func firstMessage(t *testing.T, data []byte, kind uint64) demoMessage {
 	t.Helper()
 	at := demoHeaderSize
@@ -103,7 +98,6 @@ func firstMessage(t *testing.T, data []byte, kind uint64) demoMessage {
 	return demoMessage{}
 }
 
-// The tables of a CDemoStringTables by name, in their order.
 func tablesOf(t *testing.T, stringTables []byte) (names []string, byName map[string][]byte) {
 	t.Helper()
 	byName = map[string][]byte{}
@@ -118,7 +112,6 @@ func tablesOf(t *testing.T, stringTables []byte) (names []string, byName map[str
 	return names, byName
 }
 
-// A CDemoFullPacket's fields: its string tables (field 1) and its packet (field 2), as they are encoded.
 func fullPacketFields(t *testing.T, fullPacket []byte) (tables, packet []byte) {
 	t.Helper()
 	err := eachField(fullPacket, func(n protowire.Number, k protowire.Type, f, v []byte) error {
@@ -135,7 +128,6 @@ func fullPacketFields(t *testing.T, fullPacket []byte) (tables, packet []byte) {
 	return tables, packet
 }
 
-// The command at a header offset of the demo.
 func commandAt(t *testing.T, data []byte, headerAt int) uint64 {
 	t.Helper()
 	offset := binary.LittleEndian.Uint32(data[headerAt:])
@@ -193,7 +185,6 @@ func TestRepairMovesTheFirstFullPacketsBaselineTable(t *testing.T) {
 		t.Errorf("the saved userinfo changed")
 	}
 
-	// The messages around the two, the later full packet's own table among them, are as they were.
 	if !bytes.Equal(original[demoHeaderSize:originalSaved.start], repaired[demoHeaderSize:saved.start]) {
 		t.Errorf("the start of the demo changed")
 	}

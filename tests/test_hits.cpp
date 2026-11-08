@@ -10,27 +10,20 @@
 #include "hud_shots.h"
 #include "hud_speed_history.h"
 
-// Values from MM_2, tick 69986 on (docs/validation.md, finding 37): an AK hit at 69986, the modifier drops two ticks
-// later, recovers 0.00625 a tick, and a second hit at 69993 drops it again at 69995.
 TEST_CASE("Hits: a drop of the velocity modifier is a hit, recovery isn't") {
     HudHitDetector detector;
-    CHECK_FALSE(detector.Update(69986, 7, true, true, 1.f));  // first reading: a baseline only
+    CHECK_FALSE(detector.Update(69986, 7, true, true, 1.f));
     CHECK_FALSE(detector.Update(69987, 7, true, true, 1.f));
     CHECK(detector.Update(69988, 7, true, true, 0.296712f));
     CHECK_FALSE(detector.Update(69989, 7, true, true, 0.302962f));
-    CHECK_FALSE(detector.Update(69994, 7, true, true, 0.334211f));  // ticks skipped: still followed
+    CHECK_FALSE(detector.Update(69994, 7, true, true, 0.334211f));
     CHECK(detector.Update(69995, 7, true, true, 0.242132f));
     CHECK_FALSE(detector.Update(69996, 7, true, true, 0.248382f));
-    // Less than kHudHitMinDrop isn't a drop.
     CHECK_FALSE(detector.Update(69997, 7, true, true, 0.247882f));
 }
 
-// FURIA vs NaVi (Ancient), YEKINDAR, 5 Nov 2026, as the HUD read it in game: an AK hit at server tick 195502 (demo tick
-// 195503), then TrueView handing over states 2 or 3 ticks ahead every few ticks. Tick to tick, each step back read as a
-// hit (10 false ones in these 34 ticks). Each reading is the reference's value of its own state tick.
 TEST_CASE("Hits: TrueView's states ahead and back are one hit, on the hit's tick") {
     auto at = [](int state) { return state < 195502 ? 1.f : 0.272096f + 0.00625f * (float)(state - 195502); };
-    // demo tick -> the state tick of the HUD's reading on its first frame
     const int states[][2] = {{195500, 195500}, {195501, 195501}, {195502, 195501}, {195503, 195505}, {195504, 195503},
                              {195505, 195507}, {195506, 195505}, {195507, 195506}, {195508, 195509}, {195509, 195508},
                              {195510, 195511}, {195511, 195510}, {195512, 195511}, {195513, 195512}, {195514, 195516},
@@ -50,14 +43,11 @@ TEST_CASE("Hits: TrueView's states ahead and back are one hit, on the hit's tick
 
 namespace {
 
-// A tick as the HUD logged it in game: demo tick, the reading's state tick, the tick shown in state ticks (keys_tick),
-// the reading, and the reference's modifier on the tick shown (server tick = demo tick - 1).
 struct Logged {
     int tick, state, shown;
     float reading, game;
 };
 
-// Feeds the rows to a detector: the panel's modifier on each tick shown is the reference's. The ticks marked as hits.
 template <size_t N>
 std::string CheckShown(const Logged (&rows)[N]) {
     HudHitDetector detector;
@@ -74,10 +64,8 @@ std::string CheckShown(const Logged (&rows)[N]) {
 
 }  // namespace
 
-// The panel's "slowed to N%" (finding 53): the modifier on the tick shown, whatever state TrueView hands over.
 TEST_CASE("Hits: the modifier on the tick shown, with readings ahead and back") {
     auto at = [](int state) { return state < 195502 ? 1.f : 0.272096f + 0.00625f * (float)(state - 195502); };
-    // The FURIA vs NaVi readings above: the tick shown is the demo tick less 1 in state ticks.
     const int states[][2] = {{195500, 195500}, {195501, 195501}, {195502, 195501}, {195503, 195505}, {195504, 195503},
                              {195505, 195507}, {195506, 195505}, {195507, 195506}, {195508, 195509}, {195509, 195508},
                              {195510, 195511}, {195511, 195510}, {195512, 195511}, {195513, 195512}, {195514, 195516}};
@@ -88,8 +76,6 @@ TEST_CASE("Hits: the modifier on the tick shown, with readings ahead and back") 
         CHECK(detector.ModifierAt(s[0], s[0] - 1) == doctest::Approx(at(s[0] - 1)).epsilon(1e-5));
     }
 
-    // The tester's FACEIT demo (anubis, slot 8, m4/punch-check/proof/faceit-fix): states up to 6 ticks ahead, some
-    // back on the tick shown, and one (126152) whose value is a state ahead's.
     const Logged faceit[] = {
         {126145, 135911, 135905, 1.0000f, 1.000000f}, {126146, 135912, 135906, 1.0000f, 1.000000f},
         {126147, 135913, 135907, 1.0000f, 1.000000f}, {126148, 135914, 135908, 1.0000f, 1.000000f},
@@ -106,8 +92,6 @@ TEST_CASE("Hits: the modifier on the tick shown, with readings ahead and back") 
     };
     CHECK(CheckShown(faceit) == "126149 126154 126163 ");
 
-    // FURIA vs NaVi Nuke (m4/s3-hidden/nuke-1x): the end of a recovery, states 3 ahead reading 1 while the tick shown
-    // is still slowed, and states labelled as the tick shown whose values are 2 or 3 ticks ahead's.
     const Logged nuke[] = {
         {84172, 129966, 129966, 0.9217f, 0.921713f}, {84173, 129969, 129967, 0.9405f, 0.927963f},
         {84174, 129968, 129968, 0.9467f, 0.934213f}, {84175, 129969, 129969, 0.9530f, 0.940463f},
@@ -120,8 +104,6 @@ TEST_CASE("Hits: the modifier on the tick shown, with readings ahead and back") 
     };
     CHECK(CheckShown(nuke).empty());
 
-    // FURIA vs NaVi Ancient (m4/hits/run-furia, YEKINDAR): three hits, the modifier held still at 0.304219 by a hit
-    // that didn't lower it (262543 to 262544) and at 0.218235 after the third, states 2 or 3 ahead between.
     const Logged ancient[] = {
         {195676, 262534, 262534, 1.0000f, 1.000000f}, {195677, 262537, 262535, 1.0000f, 1.000000f},
         {195678, 262536, 262536, 0.2862f, 0.286250f}, {195679, 262537, 262537, 0.2925f, 0.292500f},
@@ -135,14 +117,12 @@ TEST_CASE("Hits: the modifier on the tick shown, with readings ahead and back") 
     };
     CHECK(CheckShown(ancient) == "195678 195682 195687 ");
 
-    // Recovered to 1, and not past it.
     HudHitDetector ahead;
     for (const Logged& row : faceit) {
         ahead.Update(row.tick, 7, true, true, row.reading, row.state);
     }
     CHECK(ahead.ModifierAt(0, 136200) == 1.f);
 
-    // Readings without state ticks go by the demo tick; with them, an unknown tick shown claims nothing.
     HudHitDetector demoTicks;
     demoTicks.Update(100, 7, true, true, 1.f);
     demoTicks.Update(101, 7, true, true, 0.3f);
@@ -150,12 +130,11 @@ TEST_CASE("Hits: the modifier on the tick shown, with readings ahead and back") 
     CHECK(ahead.ModifierAt(126200, -1) == 1.f);
     HudHitDetector none;
     CHECK(none.ModifierAt(100, 100) == 1.f);
-    none.Update(100, 7, true, false, 0.f, 100);  // unreadable
+    none.Update(100, 7, true, false, 0.f, 100);
     CHECK(none.ModifierAt(100, 100) == 1.f);
 }
 
 TEST_CASE("Hits: a modifier holding still after a hit isn't hit again, a lower one is") {
-    // MM_1, tick 100986 on: hit, the modifier holds at 0.235882 for 5 ticks, then recovers.
     HudHitDetector detector;
     CHECK_FALSE(detector.Update(100983, 7, true, true, 1.f, 100983));
     CHECK(detector.Update(100984, 7, true, true, 0.235882f, 100984));
@@ -171,7 +150,7 @@ TEST_CASE("Hits: a hit seen on a later frame of a tick goes on the next tick") {
     HudHitDetector detector;
     CHECK_FALSE(detector.Update(100, 7, true, true, 1.f, 100));
     CHECK_FALSE(detector.Update(101, 7, true, true, 1.f, 101));
-    CHECK_FALSE(detector.Update(101, 7, true, true, 0.3f, 102));  // the next tick's state, on a repeat frame
+    CHECK_FALSE(detector.Update(101, 7, true, true, 0.3f, 102));
     CHECK(detector.Update(102, 7, true, true, 0.30625f, 103));
     CHECK_FALSE(detector.Update(103, 7, true, true, 0.3125f, 104));
 }
@@ -180,7 +159,6 @@ TEST_CASE("Hits: a tick read again keeps its first answer") {
     HudHitDetector detector;
     detector.Update(100, 7, true, true, 1.f);
     CHECK(detector.Update(101, 7, true, true, 0.3f));
-    // A later frame of the same tick (the next tick's network state already in): same answer.
     CHECK(detector.Update(101, 7, true, true, 0.30625f));
     CHECK_FALSE(detector.Update(102, 7, true, true, 0.3125f));
     CHECK_FALSE(detector.Update(102, 7, true, true, 0.1f));
@@ -189,14 +167,14 @@ TEST_CASE("Hits: a tick read again keeps its first answer") {
 TEST_CASE("Hits: another pawn, a death, a seek or no reading start over without a hit") {
     HudHitDetector detector;
     detector.Update(100, 7, true, true, 1.f);
-    CHECK_FALSE(detector.Update(101, 8, true, true, 0.3f));   // another pawn: its first reading
-    CHECK_FALSE(detector.Update(102, 8, false, true, 0.2f));  // dead
-    CHECK_FALSE(detector.Update(103, 8, true, true, 0.1f));   // alive again: a baseline
-    CHECK_FALSE(detector.Update(90, 8, true, true, 0.05f));   // back (a seek)
-    CHECK_FALSE(detector.Update(200, 8, true, true, 0.01f));  // far ahead (a seek)
-    CHECK_FALSE(detector.Update(201, 8, true, false, 0.f));   // unreadable
+    CHECK_FALSE(detector.Update(101, 8, true, true, 0.3f));
+    CHECK_FALSE(detector.Update(102, 8, false, true, 0.2f));
+    CHECK_FALSE(detector.Update(103, 8, true, true, 0.1f));
+    CHECK_FALSE(detector.Update(90, 8, true, true, 0.05f));
+    CHECK_FALSE(detector.Update(200, 8, true, true, 0.01f));
+    CHECK_FALSE(detector.Update(201, 8, true, false, 0.f));
     CHECK_FALSE(detector.Update(202, 8, true, true, 0.005f));
-    CHECK_FALSE(detector.Update(203, 8, true, true, 0.0045f));  // 0.0005 down: under kHudHitMinDrop
+    CHECK_FALSE(detector.Update(203, 8, true, true, 0.0045f));
     CHECK(detector.Update(204, 8, true, true, 0.f));
     detector.Reset();
     CHECK_FALSE(detector.Update(205, 8, true, true, 0.f));
@@ -204,7 +182,6 @@ TEST_CASE("Hits: another pawn, a death, a seek or no reading start over without 
 
 namespace {
 
-// An AK (limit 73.1) running at 200 u/s, then whatever the test feeds.
 void Run(HudShotTracker& tracker, int from, int to, float speed = 200.f) {
     for (int tick = from; tick <= to; tick++) {
         tracker.Update(tick, speed, 73.1f, true, 1, 0, {true, 73.1f});
@@ -216,7 +193,6 @@ void Run(HudShotTracker& tracker, int from, int to, float speed = 200.f) {
 TEST_CASE("Tracker: an accurate stretch that starts on a hit's tick is the hit's stop") {
     HudShotTracker tracker;
     Run(tracker, 100, 110);
-    // Hit at 111: the speed is cut from 200 to 60 on that tick.
     tracker.Update(111, 60.f, 73.1f, true, 1, 0, {true, 73.1f}, true);
     Run(tracker, 112, 124, 40.f);
     tracker.Update(125, 40.f, 73.1f, true, 1, 1, {true, 73.1f});
@@ -258,7 +234,7 @@ TEST_CASE("Tracker: a stop of the player's own isn't tagged, nor one a tick afte
     }
     SUBCASE("the stretch's start unknown: no claim either way") {
         HudShotTracker tracker;
-        tracker.Update(111, 60.f, 73.1f, true, 1, 0, {true, 73.1f}, true);  // tracking starts here
+        tracker.Update(111, 60.f, 73.1f, true, 1, 0, {true, 73.1f}, true);
         tracker.Update(112, 60.f, 73.1f, true, 1, 1, {true, 73.1f});
         CHECK(tracker.Summary().ticksAccurateBefore == -1);
         CHECK_FALSE(tracker.Summary().isStopFromHit);
@@ -303,7 +279,7 @@ TEST_CASE("History: the file's hit goes to the graph and the tracker, and a repl
     file.isAlive = true;
     file.hasVelocity = true;
     file.vx = 60.f;
-    file.itemDef = 7;  // AK-47
+    file.itemDef = 7;
     file.pawnIndex = 104;
     file.isOnGround = 1;
     file.isScoped = 0;
@@ -315,7 +291,6 @@ TEST_CASE("History: the file's hit goes to the graph and the tracker, and a repl
     REQUIRE(record.callCount == 1);
     CHECK(record.calls[0].isHit);
 
-    // Live: the same ticks through the tracker directly and through recorded calls.
     HudShotTracker live;
     HudShotTracker replayed;
     HudSpeedHistory history;

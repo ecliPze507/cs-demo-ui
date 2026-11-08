@@ -1,102 +1,75 @@
 #!/usr/bin/env python3
-"""Checks the HUD's in-game log against the offline reference parser (M4 in the Implementation scope).
+"""Checks the HUD's in-game log against the reference parser (docs/validation.md).
 
   out\\reference\\reference.exe -demo match.dem -out match.reference.csv -shots match.shots.csv
   python -I tools/compare_reference.py match.reference.csv run1.csv [run2.csv ...] [--shots match.shots.csv]
                                        [--json summary.json]
 
-The in-game files are hud-ticks.csv logs (HUD_CSV=1, tools/testbench.ps1 -Csv): one row per demo tick the game showed,
-for the player the camera follows. Each row is joined with the reference row of the same player at the same server
-tick and checked against the pass criteria:
+Each row of a hud-ticks.csv log (HUD_CSV=1, tools/testbench.ps1 -Csv) is joined with the reference's row of its player
+and server tick. Checks:
 
-  speed      within 1 u/s or 1% (networked) / 3% (position deltas) on >= 99% of eligible ticks
-  limit      the HUD's accuracy threshold is 0.34 of the weapon's measured max speed (within 0.01 u/s) on 100%
-  threshold  above/below the weapon's accuracy threshold agrees on >= 99.5%, ignoring 1 tick either side of a crossing
-  weapon     100% match, ignoring 2 ticks either side of a switch
-  buttons    >= 99% per bit for W/A/S/D, crouch, walk and jump where the HUD has input data; fire >= 95%
-  key timing the keys the HUD shows belong to the same tick as the speed it shows, within 1 tick
-  spikes     no tick above 400 u/s that the reference doesn't have within a tick
-  ground     on the ground or not agrees on >= 99.9%, within a tick
+  speed          within 1 u/s or 1% (networked) / 3% (position deltas) on >= 99% of eligible ticks
+  limit          the HUD's threshold is 0.34 of the weapon's measured max speed, within 0.01 u/s, on 100%
+  threshold      above/below the threshold agrees on >= 99.5%, ignoring 1 tick either side of a crossing
+  weapon         100%, ignoring 2 ticks either side of a switch
+  buttons        >= 99% per bit for W/A/S/D, crouch, walk and jump where the HUD has input data; fire >= 95%
+  key timing     the keys shown are from the tick of the speed shown, within 1 tick
+  spikes         no tick above 400 u/s that the reference lacks within a tick
+  ground         on the ground or not agrees on >= 99.9%, within a tick
   shots found    >= 99% of the reference's gun shots have a HUD shot within 2 ticks (one to one)
   shots real     >= 99% of the HUD's shots have a reference shot within 2 ticks
   shot verdict   accurate / borderline / moving / in air agrees on >= 99% of matched shots, ignoring shots 1 tick
-                 from a change (borderline: within THRESHOLD_SLACK of the threshold either way, finding 33)
+                 from a change (borderline: within THRESHOLD_SLACK of the threshold, finding 33)
   shot timing    the shot row's ticks (how long the player had been accurate, or until they were) are within 1 tick
-                 of the reference's, for >= 99% of bursts whose verdict agrees
-  timing text    the shot row's text is what its ticks should read, on 100% of bursts ("tagged" when burst_by_hit)
-  hits real      every tick the HUD marks a hit (is_hit) has the reference's m_flVelocityModifier dropping on it, within
-                 a tick (hud_hits.h)
-  hits found     every drop of the reference's modifier on a tick the log checks is marked by the HUD, within a tick
-  hit cause      every hit the HUD marks has a player_hurt game event for that player 0 to 3 ticks before it, within a
-                 tick (--hurts, tools/reference -hurts): the server's own record of damage, which the HUD never reads
-  hit stop       an accurate burst's stop is called a hit's ("tagged") exactly when the reference's accurate stretch
-                 before the shot starts on a drop of its modifier, on 100% of bursts whose shot timing agrees
-  connected      a shot's white line (shot_hits_enemy) is there exactly when a gun's player_hurt by the shooter took
-                 health from an enemy on the shot's tick, within a tick, on >= 99% of shots the log knows it for
-                 (--hurts from tools/reference since 7 Nov 2026, with teams; finding 54)
-  slowed         TAGGED's modifier (shown_modifier, shown as "slowed to N%") is the reference's on the tick within
-                 SLOWED_TOLERANCE, on >= 99% of ticks either is under SLOWED_BELOW, within a tick (finding 53)
-  panel text     the word and the line under it follow from the speed, limit and ground state shown, on 100% of ticks
-  glide          in slow motion, every frame's speed lies between the reference's speeds of the tick before and the
-                 tick shown, and the word agrees with it (hud-frames.csv, found next to each log as <log>.frames.csv)
-  filled keys    the keys the lanes show for ticks the game drew no frame on agree with the reference on >= 99%
-                 (hud-undrawn.csv, as <log>.undrawn.csv; measurement spec G13)
-  round          each change of the HUD's round counter is within 2 ticks of a reference round start, and each round
-                 start the log watched has one (--rounds, tools/reference -rounds; G12)
-  tally found    >= 99% of every player's reference shots in the watched stretches are in the first-shot tally
-                 (hud-shots.csv, as <log>.shots.csv), and tally real >= 99% the other way round (G12)
-  tally verdict  the tally's verdict agrees on >= 99% of its shots, ignoring shots 1 tick from a change; tally speed:
-                 its speed is within 1 u/s or 1% of the reference's on >= 99%
-  first shots    the count the panel shows (this round and the demo, accurate of all, and "partial") is what the
-                 reference's shots, verdicts and round starts give for the stretches the log watched, on 100% of
-                 ticks (--rounds; G12)
+                 of the reference's on >= 99% of bursts whose verdict agrees
+  timing text    the shot row's text is what its ticks read, on 100% of bursts ("tagged" when burst_by_hit)
+  hits real      every HUD hit (is_hit) is on a drop of the reference's m_flVelocityModifier, within a tick
+  hits found     every such drop on a checked tick is a HUD hit, within a tick
+  hit cause      every HUD hit has the player's player_hurt 0 to 3 ticks before it, within a tick (--hurts)
+  hit stop       an accurate burst reads "tagged" exactly when the reference's accurate stretch before it starts on
+                 a drop, on 100% of bursts whose shot timing agrees
+  connected      a shot's white line (shot_hits_enemy) shows exactly when the shooter's gun took health from an enemy
+                 on its tick, within a tick, on >= 99% (--hurts with team columns; finding 54)
+  slowed         TAGGED's modifier (shown_modifier) is the reference's within SLOWED_TOLERANCE, within a tick, on
+                 >= 99% of ticks either is under SLOWED_BELOW (finding 53)
+  panel text     the word and the line under it follow from the speed, limit and ground state shown, on 100%
+  glide          in slow motion, each frame's speed lies between the reference's speeds of the tick before and the
+                 tick shown, and the word agrees (hud-frames.csv, next to the log as <log>.frames.csv)
+  filled keys    the lanes' keys for ticks the game drew no frame on agree on >= 99% (hud-undrawn.csv as
+                 <log>.undrawn.csv; G13)
+  round          each change of the HUD's round counter is within 2 ticks of a reference round start, and each
+                 watched start has one (--rounds; G12)
+  tally found    >= 99% of every player's reference shots in watched stretches are in the first-shot tally
+                 (hud-shots.csv as <log>.shots.csv); tally real: >= 99% the other way (G12)
+  tally verdict  agrees on >= 99%, ignoring shots 1 tick from a change; tally speed: within 1 u/s or 1%, >= 99%
+  first shots    the panel's count (this round and the demo, accurate of all, "partial") is what the reference's
+                 shots, verdicts and round starts give for the watched stretches, on 100% of ticks (--rounds; G12)
 
-Logs since 5 Nov 2026 judge shots by the game's own record of each one (CMsgTEFireBullets; the log's shot_source
-column, and the tally's verdict_source and cause). With a reference whose shots file has its "fire_bullets"
-rows, the verdicts above then follow the record's rules, worked out here from the reference's own data (GameRules):
-Rule V (the record's movement term decides accurate or moving; AT LIMIT only without a record or on a landing tick
-without Extra), Rule F (a burst's first shot with a fresh landing, re-draw or mode-change penalty left is RECOVERING)
-and Rule P (the hit punch moved the bullet out of the cone: "punched"). And:
+Logs with a shot_source column (tallies: verdict_source) judge shots by the game's record of each one
+(CMsgTEFireBullets). With "fire_bullets" rows in --shots, their verdicts follow Rules V, F and P
+(docs/shot-report.md), and these checks run too:
 
-  shot source    the HUD judged a shot by the record ("fb") exactly when the reference has one that gives the term
-                 (on a landing tick without Extra either), else by its speed, on >= 99% of matched shots
+  shot source    the HUD judged by the record ("fb") exactly when the reference's record gives Rule V's term (on a
+                 landing tick without Extra, either), else by speed, on >= 99% of matched shots
   fresh penalty  a burst's first shot the record calls accurate is RECOVERING or ACCURATE as Rule F says, >= 99%
-  shot cause     a RECOVERING shot's cause (landing, drew, scoped) is Rule F's, and its time within a tick, >= 99%
-  punch          "punched" agrees with Rule P, and the offset the HUD gives is the reference's (within PUNCH_TOLERANCE
-                 and the log's rounding), on >= 99% of matched shots
-  punch time     on a shot both call punched, how long before the punch came within the cone it was fired ("clean in 60
-                 ms") and when the punch read 0 (the panel's strip) are the reference's within PUNCH_MS_TOLERANCE,
-                 on >= 99%
-  tally source, tally cause   the same for the first-shot tally's shots of every player
+  shot cause     a RECOVERING shot's cause (landing, drew, scoped) is Rule F's, its time within a tick, >= 99%
+  punch          "punched" agrees with Rule P, its offset within PUNCH_TOLERANCE and the log's rounding, >= 99%
+  punch time     on a shot both call punched, "clean in N ms" and when the punch read 0 (the panel's strip) are
+                 within PUNCH_MS_TOLERANCE, >= 99%
+  tally source, tally cause   the same for the tally's shots of every player
 
-Older logs keep the speed rule and skip these. RECOVERING bursts have no shot timing or timing text check here.
+The reference is judged by 0.34 of its weapon's max speed measured from demos (--limits), never the HUD's. Weapons
+without a measured speed are left out of the limit, threshold and verdict checks ("unmeasured"). Shots are checked
+only with --shots, on guns; the reference's are its FireBullets records, else weapon_fire events, else
+m_fLastShotTime changes.
 
-The reference is judged with its own threshold: 0.34 of the max speed measured from demos for its weapon, mode and
-scope state (validation/weapon_speeds.json, written by tools/measure_weapon_speeds.py), never the HUD's. Ticks with a
-weapon that has no measured max speed are left out of the limit, threshold and verdict checks and counted on their own
-line ("unmeasured"). 0.34 itself is still an assumption both share (docs/measurement-spec.md, G2).
-
-The shots are checked only with --shots (tools/reference -shots) and on guns, where the HUD shows a threshold. The
-reference's shots are the game's FireBullets records when the shots file has them (references since 5 Nov 2026),
-else the server's weapon_fire game events when the demo has them, else the weapon's m_fLastShotTime changes; the HUD
-counts its magazine going down, so the two are independent.
-
-Eligible ticks: not paused, not fast-forwarding, the player alive in both logs for 16 ticks, and 32 ticks clear of a
-seek. Each row is lined up by the tick it shows (its keys_tick, add_shown_ticks), which runs a fixed number of ticks
-from the server tick (found per file, from ticks where the player moves); at fast playback it trails or leads the
-demo's tick counter by a few ticks, frame by frame. The first-shot tally and the round counter keep the demo's counter,
-with their own offset (find_demo_offset). Matches within one tick count, and the strict figure (same tick only) is
-reported beside them.
-
-The keys are compared at their own offset, found the same way, so a timing shift between keys and speed shows up once,
-as "key timing", instead of as wrong keys. The reference's keys are the user command the server executed on that tick
-(GOTV demos carry each command in the tick it ran, see tools/reference).
-
-An unknown ground state (on_ground -1, measurement spec G5) must read "unknown" in the word and the verdicts; such
+Eligible ticks: not paused or fast-forwarding, the player alive in both for 16 ticks, 32 ticks clear of a seek. Rows
+line up by the tick they show (keys_tick), the tally and the round counter by the demo tick, each with an offset found
+per file; the keys at their own offset, so a shift against the speed shows as "key timing". Matches within a tick
+count; "same tick only" is the strict figure. An unknown ground state (on_ground -1, G5) must read "unknown"; such
 shots are counted on their own line, not in the verdict checks.
 
-A log with too little movement, or without key data, counts as "no data" for what it can't show. The last block adds
-all files up; the exit code is 0 when that passes, 1 otherwise. Standard library only.
+A check without data reads "no data". The last block adds up all files; the exit code is 0 when it passes, else 1.
 """
 
 import argparse
@@ -124,7 +97,6 @@ BUTTON_BITS = {
 FIRE_BIT = 1 << 0
 MOVEMENT_BITS = BUTTON_BITS["W"] | BUTTON_BITS["S"] | BUTTON_BITS["A"] | BUTTON_BITS["D"]
 
-# Every check and its target share, in report order.
 CHECKS = {
     "speed": 0.99,
     "limit": 1.0,
@@ -162,63 +134,44 @@ CHECKS = {
     "first shots": 1.0,
 }
 SPIKE_SPEED = 400.0
-# Speeds within this much of the threshold, in u/s, either way, are borderline, as in the HUD (kHudThresholdSlack in
-# hud_weapon.h): the networked speed is within about 0.05 u/s of the game's (docs/validation.md, finding 32), and the
-# game's own side of the threshold is a float step at full crouch speed, which no demo shows (finding 33).
-THRESHOLD_SLACK = 0.05
-# Up to this fraction of the max speed, movement adds no inaccuracy (kHudAccuracyThresholdFraction): CS:GO's value,
-# which the game's own per-shot log confirms for CS2 (finding 32).
-ACCURACY_FRACTION = 0.34
-LIMIT_TOLERANCE = 0.01  # u/s between the HUD's threshold and the reference's
+THRESHOLD_SLACK = 0.05  # findings 32, 33
+ACCURACY_FRACTION = 0.34  # CS2's (finding 32)
+LIMIT_TOLERANCE = 0.01
 DEFAULT_LIMITS = Path(__file__).resolve().parent.parent / "validation" / "weapon_speeds.json"
-SHOT_TOLERANCE = 2  # ticks between a HUD shot and the reference's
-# Shot timing, as in hud_shots.h: a moving shot waits LATE_STOP_TICKS for the player to become accurate. Bursts: the
-# burst rule (RecoveryClock).
+SHOT_TOLERANCE = 2
 LATE_STOP_TICKS = 32
 TIMING_PENDING, KEPT_MOVING, TIMING_UNKNOWN = -1, -2, -3
 TICK_INTERVAL = 1 / 64
-MAX_ACCURATE_WALK = 4096  # ticks walked back to find when an accurate stretch began
-MAX_ROW_GAP = 8  # ticks between two rows of the game log within one covered stretch (it logs frames, not ticks)
+MAX_ACCURATE_WALK = 4096
+MAX_ROW_GAP = 8
 
-MAX_OFFSET = 80  # ticks searched either way for the demo tick -> server tick offset
-MAX_KEY_SHIFT = 16  # ticks searched either way for the keys' offset, around the speed's
-MIN_SAMPLE = 50  # rows needed to find an offset
-JITTER = 1  # ticks a shown value may be off its tick counter
-# Ticks the shown tick may trail or lead the demo tick: at 4x the state stood still for 14 (kHudMaxTickJump).
-MAX_SHOWN_SHIFT = 32
-SETTLE_TICKS = 32  # after a seek
-ALIVE_TICKS = 16  # alive for this long before a tick counts (spawn teleports)
-SEEK_TICKS = 64  # a jump in the game log larger than this is a seek
-WATCH_GAP_TICKS = 32  # the first-shot tally's watched stretches: frames at most this far apart (kHudMaxTickJump)
-LIFE_GAP_TICKS = 32  # a player's rows further apart than this are different lives (kHudMaxTickJump)
-ROUND_TOLERANCE = 2  # ticks between the HUD's round counter changing and the reference's round start
-HIT_MIN_DROP = 0.001  # the modifier falling less than this isn't a hit (kHudHitMinDrop)
-SLOWED_BELOW = 0.995  # TAGGED shows while the modifier reads under 100% (HudFormatSlowed)
-SLOWED_TOLERANCE = 0.0002  # the log's 4 decimals and the float
-HIT_CAUSE_TICKS = 3  # a hit's player_hurt is at most this many ticks before the drop (measure_hits.py, finding 37)
+MAX_OFFSET = 80
+MAX_KEY_SHIFT = 16
+MIN_SAMPLE = 50
+JITTER = 1
+MAX_SHOWN_SHIFT = 32  # kHudMaxTickJump
+SETTLE_TICKS = 32
+ALIVE_TICKS = 16
+SEEK_TICKS = 64
+WATCH_GAP_TICKS = 32
+LIFE_GAP_TICKS = 32
+ROUND_TOLERANCE = 2
+HIT_MIN_DROP = 0.001
+SLOWED_BELOW = 0.995
+SLOWED_TOLERANCE = 0.0002
+HIT_CAUSE_TICKS = 3  # finding 37
 
 
-# The burst rule, as in hud_recovery.h: a shot starts a new burst once the gun has recovered from the one before it.
-# The firing inaccuracy falls by a factor of 10 every recovery time: standing or crouched (the tick's FL_DUCKING, the
-# reference's "ducking"), moved to the final one as the recoil index of the tick before, rounded down, goes between the
-# transition's bullets. The index goes up by 1 a shot and, a tick after the gun could fire again, falls to a hundredth
-# a second. Worked out from the shots, as the HUD does: the reference's own index agreed on 99.94% of 38,197 shots
-# (docs/validation.md, finding 39). The recovery times are the HUD's table, the game's weapon data.
-FALLBACK_BURST_GAP_TICKS = 16  # kHudFallbackBurstGapTicks: without the gun's data, shots 250 ms apart
+FALLBACK_BURST_GAP_TICKS = 16
 RECOIL_INDEX_DECAY_PER_SECOND = 4.605170185988091  # 2 ln 10
-# The ticks' shares of their recovery times have added up to one, give or take float rounding.
 RECOVERED_PROGRESS = 1.0 - 1e-9
 
 
 def float32(value):
-    """The value as a C++ float holds it."""
     return struct.unpack("f", struct.pack("f", value))[0]
 
 
 def load_weapon_recovery(path=gen_weapon_speeds.OUTPUT):
-    """{item definition index: {item_def, name, max_speed: (unscoped, scoped), stand, stand_final, crouch,
-    crouch_final, start, end, cycle: (primary, secondary), inaccuracy_stand, inaccuracy_crouch, inaccuracy_fire:
-    (primary, secondary)}}, as the HUD's floats."""
     weapons = {}
     for def_index, name, unscoped, scoped, _, recovery, inaccuracy, *_ in gen_weapon_speeds.read_table(path):
         stand, stand_final, crouch, crouch_final, start, end, cycle0, cycle1 = recovery
@@ -235,7 +188,6 @@ def load_weapon_recovery(path=gen_weapon_speeds.OUTPUT):
 
 
 def same_gun(a, b):
-    """Whether two of the table's guns are one, as the HUD compares its table rows (None: a gun it lacks)."""
     return a is b or (a is not None and b is not None and a["item_def"] == b["item_def"])
 
 
@@ -252,7 +204,7 @@ def recovery_time(weapon, crouched, index_floor):
 
 
 def recovery_window_ticks(weapon, interval=None):
-    """HudRecoveryWindowTicks: the longest the gun can take to recover, in ticks."""
+    """HudRecoveryWindowTicks."""
     if weapon is None:
         return FALLBACK_BURST_GAP_TICKS
     interval = interval or TICK_INTERVAL
@@ -261,7 +213,7 @@ def recovery_window_ticks(weapon, interval=None):
 
 
 class RecoveryClock:
-    """HudRecoveryClock::Shot, for one player: "unknown" (the first shot), "starts" or "continues"."""
+    """HudRecoveryClock::Shot."""
 
     def __init__(self):
         self.has_shot = False
@@ -310,8 +262,6 @@ class RecoveryClock:
 
 
 def reference_burst_starts(reference, steamid, shot_ticks, weapons):
-    """{server tick: (start, window ticks, {starts or continues if the tick were one off})} for one player's shots,
-    by the burst rule over the reference's stance and guns. The gun is the tick before's, as the HUD's."""
     def crouched_at(tick):
         row = reference.get(steamid, tick)
         return row is not None and row.ducking
@@ -327,54 +277,34 @@ def reference_burst_starts(reference, steamid, shot_ticks, weapons):
     return out
 
 
-# Shots judged by the game's own record of each one (CMsgTEFireBullets: tools/reference -shots, source "fire_bullets";
-# docs/validation.md finding 40), in this file's own code: the HUD (C++) and the shot report (Go) implement the same
-# rules in theirs (docs/measurement-spec.md). The constants are the rules' own; tools/test_rules_in_sync.py compares
-# them with the HUD's and the report's.
-#
-# Rule V, the verdict: in the air on the shot's tick is IN AIR; else the record's movement term decides (Extra's
-# inaccuracy_move; without Extra the inaccuracy less the gun's penalty of the tick before, or of one more tick of
-# recovery when that is negative): MOVING above MOVE_TERM_MIN, else ACCURATE. A landing tick without Extra, or a shot
-# without a record, keeps the speed rule.
-MOVE_TERM_MIN = 0.000001  # no-term model error <= 1.9e-9, smallest real term 4.5e-5 (matchmaking)
-# Rule F, a fresh penalty (SPEC revision 3): a burst's first shot (the recovery clock's) that Rule V calls accurate is
-# RECOVERING when more is left of its penalty above the gun's standing floor than FRESH_PENALTY_SHARE of what the
-# clock's shot before added (plus FRESH_PENALTY_SLACK), and the player landed, drew the gun or changed its mode since
-# that shot and within FRESH_EVENT_LOOKBACK_TICKS. No event clock: the line decides.
+# Rules V, F and P (docs/shot-report.md), as in hud_game_shot.h and tools/shotreport/firebullets.go.
+MOVE_TERM_MIN = 0.000001
 FRESH_PENALTY_SHARE = 0.1
 FRESH_PENALTY_SLACK = 0.0000001
 FRESH_EVENT_LOOKBACK_TICKS = 256
-# Rule P, the punch mark: the hit punch (m_unpredictableBaseAngle) decays every half tick, by e^-8 a second, then 18
-# degrees a second along its direction (the own recoil's velocity decays by e^-4.5 a second; the hit punch has none);
-# linear between steps; a punch shorter than 1/32 degree reads 0. The bullet goes twice the punch's pitch and yaw;
-# punched when that is more than the cone, atan(inaccuracy + spread).
-PUNCH_STEP_SECONDS = 0.0078125  # 1/128 s, half a tick
-PUNCH_STEPS_PER_TICK = 2  # the punch's base ticks count half ticks
+PUNCH_STEP_SECONDS = 0.0078125
+PUNCH_STEPS_PER_TICK = 2
 PUNCH_DECAY_EXPONENTIAL = 8.0
 PUNCH_DECAY_LINEAR = 18.0
 PUNCH_VELOCITY_DECAY = 4.5
-PUNCH_CUTOFF_DEGREES = 0.03125  # 1/32
+PUNCH_CUTOFF_DEGREES = 0.03125
 PUNCH_BULLET_SCALE = 2.0
-PUNCH_BASE_LEAD_TICKS = 0.5  # a shot writes its own recoil's base half a tick after its attack time
-# A punched shot's times after the hit (clean: the offset within the cone; gone: the punch reads 0) are found by
-# halving the span a punch can last, this many half ticks, this many times.
+PUNCH_BASE_LEAD_TICKS = 0.5  # CS2 writes a shot's recoil base half a tick after its attack time
 PUNCH_MAX_STEPS = 3000
 PUNCH_SOLVE_STEPS = 40
-PUNCH_TICK_MS = PUNCH_STEP_SECONDS * PUNCH_STEPS_PER_TICK * 1000  # a punch-model tick: 1/64 s at any tick rate
-# How close to a line a value may read either way between this file's doubles and the HUD's floats (not rules).
+PUNCH_TICK_MS = PUNCH_STEP_SECONDS * PUNCH_STEPS_PER_TICK * 1000
 FRESH_EXCESS_TOLERANCE = 1e-8
-PUNCH_TOLERANCE = 1e-3  # degrees
-PUNCH_MS_TOLERANCE = 0.05  # ms, for the punch times
+PUNCH_TOLERANCE = 1e-3
+PUNCH_MS_TOLERANCE = 0.05
 
 
 def float32_or_none(text):
-    """A float32 written as its shortest text (tools/reference float32Text), exactly; None when empty."""
+    """Exact for tools/reference's float32Text."""
     return float32(float(text)) if text not in ("", None) else None
 
 
 class FireBullets:
-    """One "fire_bullets" row of tools/reference -shots: the record and the shooter's state of the tick before and of
-    the shot's tick (tools/reference fbColumns)."""
+    """A "fire_bullets" row of tools/reference -shots (fbColumns)."""
 
     __slots__ = ("tick", "item_def", "fb_mode", "inaccuracy", "spread", "recoil_index", "has_extra", "move", "air",
                  "penalty_before", "on_ground_before", "on_ground_after", "ducking_before", "ducking_after",
@@ -408,24 +338,18 @@ class FireBullets:
         self.recoil_index_before = float32_or_none(r.get("recoil_index_before", ""))
         self.punch_before, self.punch_base_before = angle("punch_before"), half_ticks("punch_base_tick_before")
         self.punch_after, self.punch_base_after = angle("punch_after"), half_ticks("punch_base_tick_after")
-        # The shot's attack time, in ticks: the base it wrote, less PUNCH_BASE_LEAD_TICKS.
         base, interp = r["predictable_base_tick_after"], float32_or_none(r["predictable_interp_after"])
         self.attack = (int(base) / PUNCH_STEPS_PER_TICK + interp - PUNCH_BASE_LEAD_TICKS
                        if base not in ("", "0") and interp is not None else None)
         self.died = r["died"] == "1"
-        # The shooter's pawn and scoreboard deaths on the tick before: one life from the next (references since
-        # revision 4; None before).
         self.pawn = int(r["pawn"]) if r.get("pawn") else None
         self.deaths = int(r["deaths"]) if r.get("deaths") else None
         if self.died:
-            # The dead pawn's flags are cleared on the tick it died: ground and stance are the tick before's.
+            # CS2 clears a dead pawn's flags on the tick it dies.
             self.on_ground_after, self.ducking_after = self.on_ground_before, self.ducking_before
 
 
 def load_fire_bullets(path, steamids):
-    """{steamid: [FireBullets, ...] in tick order} for these players, every tick of the demo (the burst clock and Rule F
-    need the shots before a log's first tick too). Empty when the file has no "fire_bullets" rows (references written
-    before 5 Nov 2026)."""
     shots = defaultdict(list)
     with open(path, newline="", encoding="utf-8") as handle:
         for r in csv.DictReader(handle):
@@ -436,12 +360,11 @@ def load_fire_bullets(path, steamids):
     return dict(shots)
 
 
-ELITE_ITEM_DEF = 2  # the Dual Berettas: their m_weaponMode is the hand that fires, so their mode index is always 0
+ELITE_ITEM_DEF = 2  # Dual Berettas: m_weaponMode is the firing hand
 
 
 def mode_index(weapon, item_def, weapon_mode, scoped):
-    """The weapon mode index k the HUD's limit uses (SelectHudWeaponModeIndex): 1 for m_weaponMode 1, or scoped with a
-    scoped max speed of its own; else 0."""
+    """SelectHudWeaponModeIndex."""
     if item_def == ELITE_ITEM_DEF:
         return 0
     if weapon_mode == "1":
@@ -452,19 +375,15 @@ def mode_index(weapon, item_def, weapon_mode, scoped):
 
 
 def record_mode_index(item_def, fb_mode):
-    """Rule F's mode index k: the record's mode, as the gun fired (SPEC revision 3)."""
     return 1 if fb_mode == 1 and item_def != ELITE_ITEM_DEF else 0
 
 
 def base_inaccuracy(weapon, crouched, k):
-    """The floor a gun's firing penalty recovers to: m_flInaccuracyCrouch or Stand for its mode."""
     return weapon["inaccuracy_crouch" if crouched else "inaccuracy_stand"][k]
 
 
 def movement_term(shot, weapon, k, interval=TICK_INTERVAL):
-    """Rule V's term for a shot with a record: (verdict, P, the penalty the shot used), verdict "in_air", "moving",
-    "accurate", or None when only the speed rule can tell (a landing tick without Extra, a field the demo lacks); P is
-    then the tick before's. In the air, P is Extra's (the inaccuracy less its terms), else the tick before's."""
+    """Rule V."""
     if shot.on_ground_after is None:
         return None, shot.penalty_before
     if not shot.on_ground_after:
@@ -475,29 +394,24 @@ def movement_term(shot, weapon, k, interval=TICK_INTERVAL):
         term = shot.move
         used = shot.inaccuracy - shot.move - shot.air
     elif shot.on_ground_before is not True or shot.penalty_before is None:
-        return None, shot.penalty_before  # landed on the shot's tick: the landing penalty hides the term
+        return None, shot.penalty_before  # CS2's landing penalty hides the term
     else:
         term = shot.inaccuracy - shot.penalty_before
         used = shot.penalty_before
         if term < 0:
-            # The shot tick's own recovery ran before the shot: one more tick of it, for the shot tick's stance and
-            # the gun's recoil index of the tick before. The record's index has then decayed a tick more: by it, 4 of
-            # 281 such matchmaking shots crossed an integer and got Extra's verdict wrong; by the tick before's, 1
-            # (a stance-change tick timed by the stance before, docs/validation.md finding 39).
+            # CS2 ran the shot tick's recovery before the shot.
             index = shot.recoil_index_before if shot.recoil_index_before is not None else shot.recoil_index
             if weapon is None or index is None:
                 return None, shot.penalty_before
             base = base_inaccuracy(weapon, shot.ducking_after, k)
             time = recovery_time(weapon, shot.ducking_after, math.floor(index))
-            if time > 0:  # the Zeus has none: its penalty stays
+            if time > 0:
                 used = base + (shot.penalty_before - base) * 10 ** (-interval / time)
                 term = shot.inaccuracy - used
     return ("moving" if term > MOVE_TERM_MIN else "accurate"), used
 
 
 def punch_step(angle, velocity):
-    """One half-tick step of a punch part: exponential decay, then linear along its direction (to nothing when less is
-    left), then its velocity's move."""
     h = PUNCH_STEP_SECONDS
     e = math.exp(-PUNCH_DECAY_EXPONENTIAL * h)
     angle = [a * e for a in angle]
@@ -510,8 +424,6 @@ def punch_step(angle, velocity):
 
 
 def punch_at(angle, steps, velocity=(0.0, 0.0, 0.0)):
-    """A punch part `steps` half ticks after its base time (its base angle before then), linear between steps; 0 when
-    shorter than PUNCH_CUTOFF_DEGREES, and past PUNCH_MAX_STEPS or for a step that isn't a number."""
     if not steps <= PUNCH_MAX_STEPS:
         return [0.0, 0.0, 0.0]
     steps = max(0.0, steps)
@@ -528,8 +440,6 @@ def punch_at(angle, steps, velocity=(0.0, 0.0, 0.0)):
 
 
 def hit_punch_offset(angle, base_time, attack):
-    """Degrees a hit punch (base angle, base time in ticks) moved a bullet fired at the attack time: twice its pitch
-    and yaw. None when a field is missing."""
     if angle is None or base_time is None or attack is None:
         return None
     if not any(angle):
@@ -539,8 +449,7 @@ def hit_punch_offset(angle, base_time, attack):
 
 
 def punch_mark(shot):
-    """Rule P: (offset, cone, punched) in degrees, None when it can't be told. The tick before's hit punch, or, when
-    the shot's tick has another (a hit in the same tick), the smaller of the two: the game used one or the other."""
+    """Rule P."""
     offset = hit_punch_offset(shot.punch_before, shot.punch_base_before, shot.attack)
     hit_on_the_tick = shot.punch_after != shot.punch_before or shot.punch_base_after != shot.punch_base_before
     if offset is not None and hit_on_the_tick:
@@ -553,8 +462,7 @@ def punch_mark(shot):
 
 
 def hit_punch_ticks_until(angle, degrees):
-    """Ticks after its base time when a hit punch's offset is down to `degrees` or less (0 when it already is; 0
-    degrees: when it reads 0). The offset only shrinks, so the first such time is found by halving."""
+    """Halving works: the offset only shrinks (finding 44)."""
     def offset(ticks):
         p = punch_at(angle, PUNCH_STEPS_PER_TICK * ticks)
         return PUNCH_BULLET_SCALE * math.hypot(p[0], p[1])
@@ -571,8 +479,6 @@ def hit_punch_ticks_until(angle, degrees):
 
 
 def punch_times(shot):
-    """A punched shot's times after the hit, in punch-model ticks: (the shot, clean, gone), of the hit punch state
-    Rule P took (punch_mark); None when it isn't punched or can't be told."""
     mark = punch_mark(shot)
     if mark is None or not mark[2]:
         return None
@@ -585,13 +491,6 @@ def punch_times(shot):
 
 
 class ShotJudgement:
-    """What the rules give for one shot of the reference's records. verdicts: the verdicts the HUD may show (more
-    than one where it can't be told: a tick from the burst clock's cut-off, a value at a rule's line, a row the
-    reference lacks); term: Rule V's alone (the speed rule's where the record can't tell); exact: Rule V's term came
-    from the record; starts: whether it starts a burst, {True, False} when either; fresh: Rule F's possible outcomes,
-    {(verdict, cause, ticks before)}, None where it doesn't apply or can't be told; mark: Rule P's (offset, cone,
-    punched) or None."""
-
     __slots__ = ("shot", "verdicts", "term", "exact", "starts", "fresh", "mark")
 
     def __init__(self, shot, verdicts, term, exact, starts, fresh, mark):
@@ -600,10 +499,6 @@ class ShotJudgement:
 
 
 class GameRules:
-    """The reference's verdicts by Rules V, F and P for every player's records (load_fire_bullets), worked out from
-    its own rows: ground, stance, guns and modes per tick (Reference) and the game's weapon data
-    (load_weapon_recovery). Without records (an old reference) every shot keeps the speed rule."""
-
     def __init__(self, reference, fire_bullets, limits, weapons=None, interval=TICK_INTERVAL):
         self.reference, self.limits, self.interval = reference, limits, interval
         self.weapons = load_weapon_recovery() if weapons is None else weapons
@@ -613,13 +508,9 @@ class GameRules:
             self._judge_player(steamid, shots)
 
     def at(self, steamid, tick):
-        """The judgement of the player's record on this tick, None without one."""
         return self.judged.get((steamid, tick))
 
     def verdicts(self, steamid, tick):
-        """The verdicts the HUD may show for a shot on this server tick; None when the reference can't tell. Without
-        a record, the speed rule's (with RECOVERING beside ACCURATE: the tick before's penalty, which Rule F needs,
-        isn't in the reference's rows at full precision)."""
         judged = self.at(steamid, tick)
         if judged is not None:
             return judged.verdicts
@@ -629,8 +520,7 @@ class GameRules:
         return speed | {"recovering"} if "accurate" in speed else speed
 
     def _row(self, steamid, tick):
-        """The reference's row of the tick, or, for a tick the parser didn't read (finding 11), the last one before it
-        within MAX_ROW_GAP ticks; None beyond."""
+        """The parser skips ticks (finding 11)."""
         for t in range(tick, tick - MAX_ROW_GAP - 1, -1):
             row = self.reference.get(steamid, t)
             if row is not None:
@@ -638,12 +528,7 @@ class GameRules:
         return None
 
     def _same_life(self, steamid, earlier, later):
-        """Whether two of a player's shots are in one life, as the HUD has it: no death in between (the earlier shot's
-        own tick included), the same pawn, and no more than LIFE_GAP_TICKS ticks between two rows of the player (the
-        HUD starts over after such a jump), counted from the last alive row at or before the earlier shot to the
-        later shot. A death is a rise of the scoreboard's count or a row the player is dead on: the count can reset
-        early in a match, with or without a death (faceit3). Only the player's loaded rows count: ticks before the
-        first or after the last aren't a gap."""
+        """As the HUD has it (finding 45)."""
         if earlier.died:
             return False
         if earlier.pawn is not None and later.pawn is not None and earlier.pawn != later.pawn:
@@ -671,15 +556,12 @@ class GameRules:
         previous = None
         for shot in shots:
             weapon = self.weapons.get(shot.item_def)
-            # The record's mode, the one the game fired in (a scope-in on the shot's tick), as in the HUD and the
-            # report: for Rule V and for the speed rule's limit (finding 49).
+            # The record's mode (finding 49).
             k = record_mode_index(shot.item_def, shot.fb_mode)
-            # The shot before counts for Rule F only with the same gun and in the same life, as the HUD's burst clock:
-            # a death or a new pawn resets it.
             same = clock.has_shot and weapon is not None and same_gun(clock.weapon, weapon)
             if same and not self._same_life(steamid, previous[0], shot):
                 same = False
-            before = previous if same else None  # (shot, P it used)
+            before = previous if same else None
             missing = []
 
             def crouched_at(t):
@@ -690,7 +572,6 @@ class GameRules:
                 return row.ducking
 
             mode = 1 if shot.weapon_mode_before == "1" else 0
-            # Rows the reference lacks matter only where the gun may not have recovered yet.
             near = clock.has_shot and shot.tick - clock.last_tick <= recovery_window_ticks(clock.weapon) + JITTER + 1
             nearby = {clock.copy().shot(shot.tick + d, weapon, mode, crouched_at) for d in (-JITTER, JITTER)}
             start = clock.shot(shot.tick, weapon, mode, crouched_at)
@@ -703,7 +584,7 @@ class GameRules:
             if exact:
                 verdicts = {term}
             else:
-                # The speed rule; a dead shooter's speed and ground are the tick before's.
+                # CS2 clears a dead shooter's state.
                 limit = record_limit(self.limits, shot.item_def, k)
                 verdicts = reference_verdicts(self.reference, steamid, shot.tick - shot.died, self.limits, limit) or \
                     {"accurate", "borderline", "moving", "in_air"}
@@ -720,13 +601,7 @@ class GameRules:
             previous = (shot, used)
 
     def _fresh(self, steamid, shot, weapon, used, before):
-        """Rule F's possible outcomes for a burst's first shot Rule V calls accurate: {("accurate", None, None)} or
-        {("recovering", cause, ticks before the shot)}, both where the excess sits at the line; None when it can't be
-        told (no weapon data, a field missing). before: (the clock's shot before, the P it used) when it was the same
-        gun. SPEC revisions 3 and 4: the excess over the gun's standing floor in the record's mode, whatever the stance
-        (a crouch never leaves a shot unrecovered), against what the shot before of the same gun left: its P plus one
-        shot's fire penalty, over the standing floor, both in its record's mode (its penalty after the shot isn't used:
-        a scoped AWP or SSG 08 shot sets it exactly to the unscoped floor); else what one shot in this mode adds."""
+        """Rule F."""
         if weapon is None or used is None:
             return None
         k = record_mode_index(shot.item_def, shot.fb_mode)
@@ -755,14 +630,6 @@ class GameRules:
         return outcomes
 
     def _latest_event(self, steamid, shot, k, before):
-        """Rule F's latest event for a shot: (tick, cause), None without one. Ticks after the shot before of the same
-        gun and within FRESH_EVENT_LOOKBACK_TICKS before the shot, up to its own; no event clock (revision 2: a
-        re-draw's penalty outlasts its gun's recovery time). On one tick a draw comes first, then a mode change, then a
-        landing. The shot's own tick is the shot's state: on the ground as at the shot, holding its gun in the
-        record's mode k (a sniper rifle drops its scope on the tick it fires, which is no new penalty). A tick g has an
-        event only with the reference's alive rows of g and g - 1 (a tick the parser skipped, a respawn, has none), in
-        the shot's life (after a dead row or a gap of more than LIFE_GAP_TICKS between rows: the HUD's clock restarts
-        there). A draw or a mode change needs a weapon held on both: nothing held is unknown, as in the HUD."""
         first = shot.tick - FRESH_EVENT_LOOKBACK_TICKS
         if before is not None:
             first = max(first, before.tick + 1)
@@ -806,15 +673,12 @@ class GameRules:
 
 
 class Reference:
-    """The reference rows needed for some players and a tick range, keyed by (steamid, tick)."""
-
     def __init__(self, rows):
         self.rows = rows
         self._spans = None
 
     @classmethod
     def load(cls, path, wanted):
-        """wanted: {steamid: (first tick, last tick)}, already widened by the caller."""
         rows = {}
         with open(path, newline="", encoding="utf-8") as handle:
             reader = csv.reader(handle)
@@ -833,7 +697,6 @@ class Reference:
         return self.rows.get((steamid, tick))
 
     def span(self, steamid):
-        """The first and last tick with a row of the player, None without one."""
         if self._spans is None:
             self._spans = {}
             for s, tick in self.rows:
@@ -853,18 +716,15 @@ class ReferenceRow:
         self.weapon_mode = f[column["weapon_mode"]]
         self.buttons = int(f[column["buttons"]])
         self.scoped = f[column["is_scoped"]] == "1"
-        # None in references written before the column existed.
         self.airborne = f[column["airborne"]] == "1" if "airborne" in column else None
         self.freezetime = f[column["freezetime"]] == "1" if "freezetime" in column else None
-        # m_flVelocityModifier, in references written since 5 Nov 2026.
         value = f[column["velocity_modifier"]] if "velocity_modifier" in column else ""
         self.modifier = float(value) if value else None
-        # FL_DUCKING (demoinfocs' IsDucking): the gun recovers at its crouched rate.
+        # FL_DUCKING: the gun recovers at its crouched rate.
         self.ducking = f[column["ducking"]] == "1" if "ducking" in column else False
 
 
 def load_limits(path):
-    """{(weapon_def, weapon_mode, scoped): accuracy threshold} for the groups measure_weapon_speeds.py measured."""
     data = json.loads(Path(path).read_text(encoding="utf-8"))
     return {
         (str(g["weapon_def"]), g["weapon_mode"], bool(g["scoped"])): ACCURACY_FRACTION * g["max_speed"]
@@ -873,26 +733,20 @@ def load_limits(path):
 
 
 def reference_limit(ref, limits):
-    """The reference's own accuracy threshold at one tick, None when its weapon's max speed wasn't measured."""
     return None if ref is None else limits.get((ref.weapon_def, ref.weapon_mode, ref.scoped))
 
 
 def reference_shot_limit(reference, steamid, tick, limits):
-    """The limit a shot on this server tick is judged by: the reference's own on the tick before, the weapon and scope
-    it was fired with (a sniper rifle drops its scope on the tick it fires; hud_shots.h, HudShotLimit)."""
+    """The tick before's: CS2 drops a sniper's scope on the tick it fires (HudShotLimit, finding 17)."""
     return reference_limit(reference.get(steamid, tick - 1), limits)
 
 
 def record_limit(limits, item_def, k):
-    """The measured limit of the record's mode k (record_mode_index), the one the game fired in: scoped in mode 1 where
-    the gun was measured scoped. None when that mode wasn't measured, so the tick before's is used."""
     groups = {scoped: v for (d, m, scoped), v in limits.items() if d == str(item_def) and m == str(k)}
     return groups.get(k == 1, next(iter(groups.values()), None))
 
 
 def reference_shot_verdict(reference, steamid, tick, limits, limit=None):
-    """The reference's verdict for a shot on this server tick, None when it can't tell. limit: the shot's own (its
-    record's mode's), else the tick before's."""
     ref = reference.get(steamid, tick)
     if limit is None:
         limit = reference_shot_limit(reference, steamid, tick, limits)
@@ -902,7 +756,7 @@ def reference_shot_verdict(reference, steamid, tick, limits, limit=None):
 
 
 def slowed_text(modifier):
-    """The line under TAGGED for a velocity modifier, as the HUD writes it (HudFormatSlowed): "" at 100% or unknown."""
+    """HudFormatSlowed."""
     if modifier is None or not modifier >= 0:
         return ""
     percent = math.floor(modifier * 100.0 + 0.5)
@@ -910,8 +764,7 @@ def slowed_text(modifier):
 
 
 def reference_hit(reference, steamid, tick):
-    """True when the reference's velocity modifier drops on this tick (a hit, hud_hits.h), alive on it and the tick
-    before; None when it can't tell."""
+    """A hit, as in hud_hits.h."""
     now, before = reference.get(steamid, tick), reference.get(steamid, tick - 1)
     if now is None or before is None or now.modifier is None or before.modifier is None:
         return None
@@ -919,7 +772,6 @@ def reference_hit(reference, steamid, tick):
 
 
 def load_hurts(path, wanted):
-    """{steamid: [server tick, ...]} of the player_hurt game events (tools/reference -hurts)."""
     hurts = defaultdict(list)
     with open(path, newline="", encoding="utf-8") as handle:
         for r in csv.DictReader(handle):
@@ -931,8 +783,6 @@ def load_hurts(path, wanted):
 
 
 def load_attacks(path, wanted):
-    """{attacker steamid: [server tick, ...]} of the gun damage to enemies (tools/reference -hurts: a player_hurt by a
-    gun that took health from another team's player), None from a reference written before its team and gun columns."""
     attacks = defaultdict(list)
     with open(path, newline="", encoding="utf-8") as handle:
         reader = csv.DictReader(handle)
@@ -949,14 +799,7 @@ def load_attacks(path, wanted):
 
 
 def load_shots(path, wanted):
-    """The reference's gun shots: ({steamid: [server tick, ...]}, source name), from tools/reference -shots.
-
-    The game's FireBullets records when the file has them (references since 5 Nov 2026: with the shots fired on the
-    tick the shooter died and a Glock burst's second and third bullets, no clicks on an empty magazine), else the
-    server's weapon_fire game events when the demo has any, else the m_fLastShotTime changes. A click on an empty
-    magazine ("dry", in references written since 4 Nov 2026) isn't a shot: no bullet, and the magazine the HUD watches
-    doesn't move.
-    """
+    """Leaves out dry clicks: no bullet (finding 15)."""
     by_source = defaultdict(lambda: defaultdict(list))
     with open(path, newline="", encoding="utf-8") as handle:
         for r in csv.DictReader(handle):
@@ -993,11 +836,10 @@ class Tally:
         return self.strict / self.total if self.total else None
 
 
-MAX_EXAMPLES = 10  # mismatches the report shows per check
+MAX_EXAMPLES = 10
 
 
 def note(mismatches, check, text):
-    """Keeps a mismatch of a check as an example, up to MAX_EXAMPLES."""
     if len(mismatches[check]) < MAX_EXAMPLES:
         mismatches[check].append(text)
 
@@ -1010,14 +852,10 @@ def number(value):
 
 
 def judges_by_record(rows):
-    """Whether a log or a first-shot tally judges shots by the game's record of each one (a shot_source column, since
-    5 Nov 2026); older ones keep the speed rule."""
     return bool(rows) and "shot_source" in rows[0]
 
 
 def read_log(path, rename=None):
-    """A log the game wrote: (rows as dicts, how many rows were left out). The game writes as it goes, so a row cut off
-    when it closed has a wrong number of fields: such rows are left out. rename: {column: name to read it by}."""
     with open(path, newline="", encoding="utf-8") as handle:
         reader = csv.reader(handle)
         header = [(rename or {}).get(name, name) for name in next(reader, [])]
@@ -1031,7 +869,6 @@ def read_log(path, rename=None):
 
 
 def load_game(path):
-    """hud-ticks.csv: (rows, rows left out)."""
     rows, left_out = read_log(path)
     for r in rows:
         r["tick"] = int(r["demo_tick"])
@@ -1040,12 +877,6 @@ def load_game(path):
 
 
 def add_shown_ticks(rows):
-    """Each row's "shown" tick: the tick of the state it shows, in demo ticks. The HUD's keys_tick is the simulation
-    tick on screen; at 1x it runs a fixed number of ticks ahead of the demo tick, but at fast playback the state shown
-    trails the demo's tick counter by 0 to 3 ticks, frame by frame (MM_1 at 4x: every networked speed matched the
-    reference at its keys_tick, while its demo tick was 1 to 3 ticks off). The values and the shots the row shows are
-    lined up by this tick; the first-shot tally's bookkeeping (watched stretches, its shot ticks) by the demo tick, as
-    in the HUD. r["shift"] is the shown tick minus the demo tick; 0 where there is no keys_tick (older logs)."""
     def keys_tick(r):
         value = r.get("keys_tick", "")
         return int(value) if value not in ("", "-1") else None
@@ -1062,22 +893,18 @@ def add_shown_ticks(rows):
 
 
 def shown_lead(rows):
-    """keys_tick minus the shown tick, the same on every row with a keys_tick; None without any."""
     return rows[0]["keys_lead"] if rows else None
 
 
 def shown_shifts(rows):
-    """How far the shown tick was from the demo tick, over the rows played: {shift: rows}."""
     return Counter(r["shift"] for r in rows if r["paused"] == "0" and r["skipping"] == "0")
 
 
 def load_frames(path):
-    """hud-frames.csv, one row per frame in slow motion: (rows, rows left out)."""
     return read_log(path)
 
 
 def mark_settled(rows):
-    """Marks rows within SETTLE_TICKS of a seek (the log jumping back, or ahead by more than SEEK_TICKS)."""
     last_seek = None
     previous = None
     for r in rows:
@@ -1100,11 +927,6 @@ def speed_matches(game_speed, source, reference_rows):
 
 
 def find_offset(rows, reference):
-    """The offset (server tick = demo tick + offset) that matches the most networked speeds exactly.
-
-    Only rows where the player moves count: a player standing still (a paused match, freeze time) matches every
-    offset. None when the log has too little movement to tell.
-    """
     sample = [
         r for r in rows
         if r["speed_source"] == "networked" and r["paused"] == "0" and r["skipping"] == "0" and float(r["speed"]) > 1
@@ -1125,10 +947,6 @@ def find_offset(rows, reference):
 
 
 def find_key_offset(rows, reference, speed_offset):
-    """The offset at which the movement keys (W/A/S/D) agree best, searched around the speed's.
-
-    Only rows with input data and a movement key held count. None when there are too few.
-    """
     sample = [
         r for r in rows
         if r["paused"] == "0" and r["skipping"] == "0" and r["settled"] and r.get("buttons_valid", "1") == "1"
@@ -1139,7 +957,7 @@ def find_key_offset(rows, reference, speed_offset):
     sample = sample[:: max(1, len(sample) // 3000)]
     best = (None, None)
     for offset in range(speed_offset - MAX_KEY_SHIFT, speed_offset + MAX_KEY_SHIFT + 1):
-        differing = 0  # movement bits that differ: fewer is better
+        differing = 0
         for r in sample:
             ref = reference.get(r["steamid"], r["shown"] + offset)
             if ref is not None:
@@ -1154,27 +972,23 @@ def window(reference, steamid, tick, radius):
 
 
 def speed_accuracy(speed, threshold):
-    """"accurate", "borderline" or "moving": a port of HudSpeedAccuracyFor (hud_weapon.h)."""
+    """HudSpeedAccuracyFor (hud_weapon.h)."""
     if speed > threshold + THRESHOLD_SLACK:
         return "moving"
     return "borderline" if speed >= threshold - THRESHOLD_SLACK else "accurate"
 
 
 def near_band_edge(speed, threshold, tolerance):
-    """True when a speed is within the tolerance of either edge of the borderline band, so it may read either way."""
     return any(abs(speed - (threshold + d)) <= tolerance for d in (-THRESHOLD_SLACK, THRESHOLD_SLACK))
 
 
 def reference_verdict(ref, threshold):
-    """The shot verdict the reference gives at one tick, as the HUD names it (hud_shots.cpp)."""
     if ref.airborne:
         return "in_air"
     return speed_accuracy(ref.speed, threshold)
 
 
 def is_reference_accurate(ref, limits):
-    """On the ground and clearly under its own limit (not borderline); None when that can't be told (no row, or no
-    measured limit)."""
     if ref is None or ref.airborne is None:
         return None
     limit = reference_limit(ref, limits)
@@ -1184,9 +998,7 @@ def is_reference_accurate(ref, limits):
 
 
 def reference_timing(reference, steamid, tick, verdict, limits):
-    """The shot row's ticks for a burst whose first shot the reference has on this tick, worked out from the
-    reference alone (hud_shots.cpp's rules): for an accurate shot, how long the player had been accurate; else ticks
-    until accurate, or KEPT_MOVING. None when the reference can't tell."""
+    """The shot row's ticks, by hud_shots.cpp's rules."""
     if verdict == "accurate":
         t = tick
         while tick - t < MAX_ACCURATE_WALK:
@@ -1206,12 +1018,11 @@ def reference_timing(reference, steamid, tick, verdict, limits):
     return KEPT_MOVING
 
 
-CAUSE_VERBS = {"landing": "landed", "drew": "drew", "scoped": "scoped"}  # a RECOVERING shot row's word for its cause
+CAUSE_VERBS = {"landing": "landed", "drew": "drew", "scoped": "scoped"}
 
 
 def timing_text(verdict, ticks, interval=TICK_INTERVAL, tagged=False, cause=None):
-    """What the shot row should say for its ticks: a port of HudFormatShotTiming (hud_shots.cpp). tagged: the stop was
-    a hit's (HudShotSummary::isStopFromHit). A RECOVERING shot's ticks are since its cause (landing, drew, scoped)."""
+    """HudFormatShotTiming. tagged: HudShotSummary::isStopFromHit."""
     def milliseconds(t):
         return math.floor(t * interval * 1000 + 0.5)
 
@@ -1234,23 +1045,20 @@ def timing_text(verdict, ticks, interval=TICK_INTERVAL, tagged=False, cause=None
 
 
 def shown_units(value):
-    """A speed or limit as the panel prints it (HudShownUnits)."""
+    """HudShownUnits."""
     return math.floor(value + 0.5)
 
 
 def near_rounding(value, logged_step=0.0005):
-    """True when a value logged to 3 decimals is too close to x.5 to tell which way the HUD rounded it."""
     return abs((value + 0.5) - round(value + 0.5)) <= logged_step
 
 
 def ground_state(value):
-    """A log's on_ground: True, False, or None when the HUD didn't know (-1, measurement spec G5)."""
     return None if value in ("-1", "") else value != "0"
 
 
 def expected_panel_text(shows_threshold, on_ground, speed, threshold):
-    """(word, line under it) for what the panel shows: ports of HudLiveStateFor and HudFormatLimitDistance. The line
-    is the difference of the two numbers on screen. on_ground None: unknown."""
+    """HudLiveStateFor and HudFormatLimitDistance."""
     if not shows_threshold:
         return "no_limit", "no accuracy limit"
     if on_ground is None:
@@ -1268,8 +1076,6 @@ def expected_panel_text(shows_threshold, on_ground, speed, threshold):
 
 
 def panel_text_matches(word, line, shows_threshold, on_ground, speed, threshold):
-    """(ok, expected word, expected line). A speed logged right at a rounding boundary, or at an edge of the
-    borderline band, matches either way."""
     expected = expected_panel_text(shows_threshold, on_ground, speed, threshold)
     if (word, line) == expected:
         return True, *expected
@@ -1281,9 +1087,6 @@ def panel_text_matches(word, line, shows_threshold, on_ground, speed, threshold)
 
 
 def compare_timing(rows, reference, offset, shots, limits, tallies, mismatches, rules=None):
-    """The shot row's timing (hud-ticks.csv's burst_* and timing_* columns) against the reference's, per burst. rules:
-    GameRules for a log that judges shots by the game's record: the burst's verdict is the record's, and a RECOVERING
-    burst's row ("landed 47 ms before") names Rule F's cause, its ticks since it within a tick."""
     logs_hit_stops = bool(rows) and "burst_by_hit" in rows[0]
     bursts = {}
     for r in rows:
@@ -1291,8 +1094,6 @@ def compare_timing(rows, reference, offset, shots, limits, tallies, mismatches, 
             continue
         key = (r["steamid"], int(r["burst_tick"]))
         if key not in bursts:
-            # The burst counts only if its first shot was on a tick the log checks. Its tick on the shown clock of
-            # the frame that took it, as the row's shots (add_shown_ticks).
             bursts[key] = {"counted": r["paused"] == "0" and r["skipping"] == "0" and r["settled"],
                            "shift": r.get("shift", 0)}
         bursts[key].update(verdict=r["burst_verdict"], ticks=int(r["timing_ticks"]), text=r["timing_text"],
@@ -1320,7 +1121,7 @@ def compare_timing(rows, reference, offset, shots, limits, tallies, mismatches, 
         tick = demo_tick + b["shift"] + offset
         candidates = [t for t in shots.get(steamid, []) if abs(t - tick) <= SHOT_TOLERANCE]
         if not candidates:
-            continue  # "shots real" counts it
+            continue
         ref_tick = min(candidates, key=lambda t: (abs(t - tick), t))
         if rules is not None:
             verdicts = rules.verdicts(steamid, ref_tick)
@@ -1330,7 +1131,7 @@ def compare_timing(rows, reference, offset, shots, limits, tallies, mismatches, 
         if ref_verdict is None:
             continue
         if ref_verdict != verdict:
-            continue  # "shot verdict" counts it
+            continue
         expected = reference_timing(reference, steamid, ref_tick, verdict, limits)
         if expected is None:
             continue
@@ -1345,7 +1146,6 @@ def compare_timing(rows, reference, offset, shots, limits, tallies, mismatches, 
         if not ok:
             note(mismatches, "shot timing", f"server tick {tick}: HUD {verdict} {ticks} ticks ('{b['text']}'), "
                                             f"reference {expected} (its shot on {ref_tick})")
-        # Whose stop: the reference's accurate stretch starts on a drop of its modifier (a hit) or not.
         if ok and verdict == "accurate" and expected >= 0 and logs_hit_stops:
             ref_by_hit = reference_hit(reference, steamid, ref_tick - expected)
             if ref_by_hit is not None:
@@ -1358,9 +1158,6 @@ def compare_timing(rows, reference, offset, shots, limits, tallies, mismatches, 
 
 
 def compare_recovering_timing(steamid, demo_tick, burst, rules, shots, offset, tallies, mismatches):
-    """A RECOVERING burst's shot row: its text is what its ticks read with the word for its cause ("timing text"), and
-    the cause and ticks are Rule F's for the reference's shot within a tick ("shot timing"). Not checked without a
-    cause line and ticks: the HUD couldn't tell the cause (a mode change it can't see, finding 51)."""
     ticks, text = burst["ticks"], burst["text"]
     if ticks < 0 and text == "":
         return
@@ -1375,12 +1172,12 @@ def compare_recovering_timing(steamid, demo_tick, burst, rules, shots, offset, t
     tick = demo_tick + burst["shift"] + offset
     candidates = [t for t in shots.get(steamid, []) if abs(t - tick) <= SHOT_TOLERANCE]
     if not candidates:
-        return  # "shots real" counts it
+        return
     ref_tick = min(candidates, key=lambda t: (abs(t - tick), t))
     judged = rules.at(steamid, ref_tick)
     options = {(f[1], f[2]) for f in (judged.fresh or ()) if f[0] == "recovering"} if judged is not None else set()
     if not options:
-        return  # "shot verdict" counts it
+        return
     ok = any(c == cause and abs(ticks - t) <= JITTER for c, t in options)
     tallies["shot timing"].add(ok, any(c == cause and ticks == t for c, t in options))
     if not ok:
@@ -1390,7 +1187,6 @@ def compare_recovering_timing(steamid, demo_tick, burst, rules, shots, offset, t
 
 
 def compare_glide(frames, settled_ticks, reference, offset, limits, tallies, mismatches):
-    """Slow motion: each frame's drawn speed against the reference's speeds of the tick before and the tick shown."""
     last = {}
     for f in frames:
         if f["paused"] != "0" or int(f["demo_tick"]) not in settled_ticks:
@@ -1421,8 +1217,6 @@ def compare_glide(frames, settled_ticks, reference, offset, limits, tallies, mis
             word = "in_air" if current.airborne else speed_accuracy(drawn, limit)
             if f.get("on_ground") == "-1":
                 word = "unknown"
-            # The word is the drawn speed against the limit, so only the limit's tolerance (and the log's 3 decimals)
-            # can put it on the other side of an edge of the borderline band, 0.1 u/s wide.
             edge = LIMIT_TOLERANCE + 0.0005
             sides = {speed_accuracy(drawn + d, limit) for d in (-edge, edge)}
             near = not current.airborne and near_band_edge(drawn, limit, edge)
@@ -1439,8 +1233,6 @@ def compare_glide(frames, settled_ticks, reference, offset, limits, tallies, mis
 
 
 def load_undrawn(path):
-    """hud-undrawn.csv, the ticks the game drew no frame on with the keys the lanes show for them (G13): (rows, rows
-    left out)."""
     rows, left_out = read_log(path)
     for r in rows:
         r["tick"] = int(r["demo_tick"])
@@ -1448,8 +1240,6 @@ def load_undrawn(path):
 
 
 def compare_undrawn(undrawn, reference, key_offset, tallies, mismatches, lead=None):
-    """The keys filled in for undrawn ticks, against the reference's at the keys' own offset. lead: the log's keys_tick
-    minus its shown tick (shown_lead), to line them up by their keys_tick as the log's rows are."""
     missing = 0
     for r in undrawn:
         if r["buttons_valid"] != "1":
@@ -1477,8 +1267,7 @@ def compare_undrawn(undrawn, reference, key_offset, tallies, mismatches, lead=No
 
 
 def watched_stretches(rows):
-    """The stretches of demo ticks the log watched, as the first-shot tally counts them (HudFirstShotTally::Watch):
-    frames at most WATCH_GAP_TICKS apart, not fast-forwarding. Sorted [(first, last)]."""
+    """HudFirstShotTally::Watch."""
     stretches = []
     previous = None
     for r in rows:
@@ -1501,22 +1290,19 @@ def watched_stretches(rows):
 
 
 def is_watched(stretches, first, last):
-    """Every tick from first to last is in one stretch."""
     i = bisect.bisect_right(stretches, (first, math.inf)) - 1
     return i >= 0 and stretches[i][0] <= first and stretches[i][1] >= last
 
 
 def load_rounds(path):
-    """The reference's round starts (tools/reference -rounds): sorted server ticks."""
     with open(path, newline="", encoding="utf-8") as handle:
         return sorted(int(r["tick"]) for r in csv.DictReader(handle))
 
 
 def compare_rounds(rows, rounds, offset, tallies, mismatches):
-    """The HUD's round counter changes (hud-ticks.csv "round") against the reference's round starts."""
     if not rows or "round" not in rows[0]:
         return
-    starts = [t - offset for t in rounds]  # demo ticks
+    starts = [t - offset for t in rounds]
     changes = []
     previous = None
     for r in rows:
@@ -1533,7 +1319,6 @@ def compare_rounds(rows, rounds, offset, tallies, mismatches):
                                       "round start there")
     stretches = watched_stretches(rows)
     for s in starts:
-        # Only starts the log watched across, with room either side.
         if not is_watched(stretches, s - ROUND_TOLERANCE - 1, s + ROUND_TOLERANCE + 1):
             continue
         ok = any(before - ROUND_TOLERANCE <= s <= after + ROUND_TOLERANCE for before, after in changes)
@@ -1543,9 +1328,6 @@ def compare_rounds(rows, rounds, offset, tallies, mismatches):
 
 
 def load_tally_shots(path):
-    """hud-shots.csv, every shot the first-shot tally took, as it took it (G12): (rows, rows left out). Since 5 Nov 2026
-    it has the verdict's source (fb or speed, "verdict_source", read as "shot_source", as the log's) and a RECOVERING
-    shot's cause."""
     rows, left_out = read_log(path, {"verdict_source": "shot_source"})
     for r in rows:
         r["tick"] = int(r["demo_tick"])
@@ -1553,8 +1335,6 @@ def load_tally_shots(path):
 
 
 def tally_records(shot_rows):
-    """What the tally keeps, per player: replays hud-shots.csv's added / replaced / duplicate decisions.
-    {steamid: [row, ...]} in tick order."""
     kept = defaultdict(list)
     for r in shot_rows:
         records = kept[r["steamid"]]
@@ -1569,10 +1349,6 @@ def tally_records(shot_rows):
 
 
 def find_demo_offset(shot_rows, shots, fallback):
-    """The offset for what the HUD keeps on the demo's own tick counter (the first-shot tally, its round counter): the
-    one that puts the most tally shots on a reference shot's tick, searched within MAX_KEY_SHIFT of the speed's
-    (fallback). At 1x the two are the same; at fast playback the state shown trails the counter (add_shown_ticks), so
-    the speed's offset is off by that much for the counter (MM_1 at 4x: -2 against -1). fallback with too few shots."""
     differences = Counter()
     counted = 0
     for steamid, records in tally_records(shot_rows).items():
@@ -1589,17 +1365,12 @@ def find_demo_offset(shot_rows, shots, fallback):
 
 
 def reference_verdicts(reference, steamid, tick, limits, limit=None):
-    """The verdicts the reference allows for a shot on this server tick: the set over JITTER ticks either side, so a
-    shot next to a change may read either way. None when it can't tell (no row, no measured limit). limit: as for
-    reference_shot_verdict."""
     verdicts = {reference_shot_verdict(reference, steamid, tick + d, limits, limit) for d in range(-JITTER, JITTER + 1)}
     return None if None in verdicts else verdicts
 
 
 def compare_tally_shots(shot_rows, stretches, reference, shots, offset, limits, tallies, mismatches, unmeasured,
                         rules=None):
-    """Every player's shots in the first-shot tally against the reference's, in the stretches the log watched. rules:
-    GameRules, for a tally that judges shots by the game's record (judges_by_record)."""
     kept = tally_records(shot_rows)
     server_stretches = [(a + offset, b + offset) for a, b in stretches]
 
@@ -1677,16 +1448,6 @@ def compare_tally_shots(shot_rows, stretches, reference, shots, offset, limits, 
 
 def expected_bursts(reference, steamid, shot_ticks, starts, stretches, offset, limits, unknown_ticks=(),
                     weapons=None, verdicts_of=None):
-    """The bursts the tally should count for one player from the reference alone, in demo ticks:
-    [(first tick, round index, possible verdicts, possible "counts" values)].
-
-    A burst is shots in one round (round index: the last reference round start at or before the shot) fired before
-    the gun recovered from the one before (the burst rule, RecoveryClock). It counts when the gun's window before its
-    first shot (recovery_window_ticks) was watched. Where the HUD's tick may differ by a tick from the reference's (a
-    shot a tick from recovering, a watched stretch beginning right there), either answer is allowed. unknown_ticks:
-    demo ticks where the tally judged this player's shot "unknown" (ground state or speed not known, G5): such a first
-    shot isn't counted. weapons: load_weapon_recovery(). verdicts_of(steamid, server tick): the verdicts a shot may
-    have (GameRules.verdicts, for a log that judges shots by the game's record); the speed rule's by default."""
     weapons = load_weapon_recovery() if weapons is None else weapons
     if verdicts_of is None:
         def verdicts_of(steamid, tick):
@@ -1713,15 +1474,11 @@ def expected_bursts(reference, steamid, shot_ticks, starts, stretches, offset, l
     return bursts
 
 
-FIRST_SHOT_COLUMNS = ("round_total", "round_accurate", "demo_total", "demo_accurate")  # hud-ticks.csv's counts
+FIRST_SHOT_COLUMNS = ("round_total", "round_accurate", "demo_total", "demo_accurate")
 
 
 def compare_first_shots(rows, reference, shots, rounds, offset, limits, tallies, mismatches, shot_rows=None,
                         rules=None, weapons=None):
-    """The panel's first-shot count (hud-ticks.csv round_* / demo_* / partial_round) against what the reference's
-    shots, verdicts and round starts give for the watched stretches, on each tick of the log. shot_rows: hud-shots.csv,
-    for the shots the tally judged unknown. rules: GameRules, for a log that judges shots by the game's record
-    (judges_by_record): a RECOVERING first shot counts, not as accurate. weapons: load_weapon_recovery()."""
     if not rows or "round_total" not in rows[0]:
         return
     verdicts_of = rules.verdicts if rules is not None else None
@@ -1735,16 +1492,12 @@ def compare_first_shots(rows, reference, shots, rounds, offset, limits, tallies,
     for r in rows:
         if r["paused"] != "0" or r["skipping"] != "0" or r["alive"] != "1" or r["shows_threshold"] != "1":
             continue
-        # The count of the state on screen, by the tick it shows (add_shown_ticks): the tally files each shot on its own
-        # tick through a steady lead, the same clock. By the demo tick, a frame during a state stall at 4x (5 ticks
-        # behind) read as missing the burst it hadn't shown yet (Nuke, 4 Nov 2026).
         steamid, tick = r["steamid"], r["shown"]
         if steamid not in cache:
             cache[steamid] = expected_bursts(reference, steamid, shots.get(steamid, []), starts, stretches, offset,
                                              limits, unknown[steamid], weapons, verdicts_of)
         bursts = cache[steamid]
         round_index = bisect.bisect_right(starts, tick) - 1
-        # Too close to a shot or a round start to say which side of it the tick is.
         if any(abs(b[0] - tick) <= SHOT_TOLERANCE for b in bursts) \
                 or any(abs(s - tick) <= ROUND_TOLERANCE for s in starts):
             continue
@@ -1755,7 +1508,6 @@ def compare_first_shots(rows, reference, shots, rounds, offset, limits, tallies,
                 break
             if True not in counted:
                 continue
-            # A borderline burst, like an unknown one, is left out of the counts.
             if verdicts == {"borderline"}:
                 continue
             certain = counted == {True}
@@ -1769,8 +1521,6 @@ def compare_first_shots(rows, reference, shots, rounds, offset, limits, tallies,
                 high[f"{scope}_accurate"] += accurate_high
         problems = [f"{name} {r[name]} not in {low[name]}-{high[name]}" for name in low
                     if not low[name] <= int(r[name]) <= high[name]]
-        # Not partial when the round's start was watched across and everything since, or everything since a tick
-        # of its freeze time, when nobody can shoot (a seek to the round start lands there).
         if round_index >= 0 and r["round"] not in ("", "-1"):
             start = starts[round_index]
             complete = {is_watched(stretches, start - 1 + d, tick) for d in (-ROUND_TOLERANCE, ROUND_TOLERANCE)}
@@ -1791,10 +1541,6 @@ def compare_first_shots(rows, reference, shots, rounds, offset, limits, tallies,
 
 
 def match_shots(game_ticks, reference_ticks):
-    """Pairs each HUD shot with the nearest unpaired reference shot within SHOT_TOLERANCE, in tick order.
-
-    Both lists are sorted server ticks (a tick repeats for several shots). Returns [(game index, reference index)].
-    """
     pairs = []
     used = set()
     for i, tick in enumerate(game_ticks):
@@ -1816,9 +1562,6 @@ SHOT_DETAIL_COLUMNS = ("shot_source", "shot_cause", "shot_cause_ms", "shot_punch
 
 
 def shot_details(r, count):
-    """The per-shot columns of a log row that judges shots by the game's record (SHOT_DETAIL_COLUMNS), one dict per
-    shot of the row: a column with one value per shot (space separated), or on a row with one shot its value. None per
-    shot in an older log, or where a row's several shots can't be told apart."""
     if "shot_source" not in r:
         return [None] * count
     values = {name: (r.get(name) or "").split() for name in SHOT_DETAIL_COLUMNS}
@@ -1838,7 +1581,6 @@ def shot_details(r, count):
 
 
 def cause_name(text):
-    """A cause as Rule F names it (drew, scoped, landing), from the HUD's wording; "" for none."""
     text = (text or "").strip().lower()
     for name, starts in (("drew", ("drew", "draw", "redr", "re-dr")), ("scoped", ("scop", "zoom", "mode")),
                          ("landing", ("land",))):
@@ -1848,8 +1590,6 @@ def cause_name(text):
 
 
 def expected_source(judged, has_records):
-    """The verdict sources the HUD may give a shot: "fb" where the reference's record gives Rule V's term, "speed"
-    without a record; either on a landing tick without Extra. None when the reference has no records at all."""
     if not has_records:
         return None
     if judged is None:
@@ -1858,13 +1598,10 @@ def expected_source(judged, has_records):
 
 
 def logged_step(text):
-    """The rounding step of a number as the log wrote it: 0.001 for "1.234"."""
     return 10.0 ** -len(text.split(".")[1]) if "." in text else 1.0
 
 
 def check_source(check, label, source, judged, rules, tallies, mismatches):
-    """The source the HUD judged a shot by ("fb" or "speed") against the reference's record of it (judged, None
-    without one)."""
     allowed = expected_source(judged, rules.has_records)
     if source and allowed is not None:
         ok = source in allowed
@@ -1875,7 +1612,6 @@ def check_source(check, label, source, judged, rules, tallies, mismatches):
 
 
 def check_fresh(label, verdict, judged, tallies, mismatches):
-    """Rule F's call on a burst's first shot that Rule V calls accurate, where the call is certain."""
     certain_first = judged.term == {"accurate"} and judged.starts == {True} and judged.fresh is not None
     calls = {f[0] for f in judged.fresh} if judged.fresh is not None else set()
     if not (certain_first and len(calls) == 1 and verdict in ("accurate", "recovering")):
@@ -1890,8 +1626,6 @@ def check_fresh(label, verdict, judged, tallies, mismatches):
 
 
 def check_cause(check, label, verdict, cause_text, ms_text, judged, interval, tallies, mismatches):
-    """A RECOVERING shot's cause against Rule F's, and its time (ms_text; "" when the log has none) within a tick. Not
-    checked when the HUD names none it could tell ("unknown": a mode change it can't see, finding 51)."""
     options = {(f[1], f[2]) for f in judged.fresh or () if f[0] == "recovering"}
     cause = cause_name(cause_text)
     if verdict != "recovering" or not options or cause == "unknown":
@@ -1910,8 +1644,6 @@ def check_cause(check, label, verdict, cause_text, ms_text, judged, interval, ta
 
 
 def check_punch(label, details, judged, tallies, mismatches):
-    """Rule P's mark, and on a shot both call punched its times: how long before clean it was fired, and when the
-    punch read 0 (the panel's strip)."""
     if judged.mark is None or details.get("shot_punched", "") not in ("0", "1"):
         return
     offset, cone, punched = judged.mark
@@ -1940,8 +1672,6 @@ def check_punch(label, details, judged, tallies, mismatches):
 
 
 def check_game_shot(label, verdict, details, judged, rules, tallies, mismatches, unmeasured):
-    """The checks of one shot of the log against the reference's record of it (judged, None without one): its verdict
-    source, Rule F's call and cause, Rule P's mark."""
     if details is None:
         unmeasured["shots without details"] = unmeasured.get("shots without details", 0) + 1
         return
@@ -1955,14 +1685,7 @@ def check_game_shot(label, verdict, details, judged, rules, tallies, mismatches,
 
 
 def compare_shots(shot_rows, eligible_ticks, reference, shots, tallies, mismatches, limits, unmeasured, rules=None):
-    """The shot checks for one log. shot_rows: {steamid: [(server tick, verdict, details), ...]}, one per shot
-    (details: shot_details); eligible_ticks: {steamid: {server tick, ...}} where the HUD showed a gun and the tick
-    counts. limits: the reference's own thresholds (load_limits). rules: GameRules for a log that judges shots by the
-    game's record; None, the speed rule."""
     for steamid, ticks in eligible_ticks.items():
-        # Shots count only when their whole matching window lies in a stretch the log covers: at the edge of a log, a
-        # seek or a knife-out stretch, the partner could be just outside. The log has a row per frame, not per tick,
-        # so a stretch may skip a few ticks. The matching itself uses every shot, so such a partner still pairs.
         starts, ends = [], []
         for tick in sorted(ticks):
             if ends and tick - ends[-1] <= MAX_ROW_GAP:
@@ -2042,9 +1765,6 @@ def compare_shots(shot_rows, eligible_ticks, reference, shots, tallies, mismatch
 
 
 def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None, rules=None, attacks=None):
-    """Tallies every check for one log. key_offset None skips the keys. limits: the reference's own thresholds
-    (load_limits). shots None skips the shot checks; hurts (load_hurts) None the hit cause check. rules: GameRules, for
-    a log that judges shots by the game's record (judges_by_record). attacks (load_attacks) None skips "connected"."""
     tallies = {name: Tally() for name in CHECKS}
     unmeasured = {"ticks": 0, "shots": 0, "unknown": 0}
     scope = Tally()
@@ -2057,31 +1777,26 @@ def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None,
     eligible = 0
     has_hits = bool(rows) and "is_hit" in rows[0]
     has_slowed = bool(rows) and "shown_modifier" in rows[0]
-    game_hits = set()      # (steamid, server tick) the HUD marked
-    reference_drops = []   # (steamid, server tick) of the reference's drops on ticks the log checks
+    game_hits = set()
+    reference_drops = []
 
     for r in rows:
         if r["paused"] != "0" or r["skipping"] != "0" or r["alive"] != "1" or not r["settled"]:
             continue
         steamid, tick = r["steamid"], r["shown"] + offset
-        # Shots before the reference-row test: the parser now and then reads two ticks in one frame and has no row
-        # for the first, and a shot the HUD shows on that tick still has its partner a tick away.
+        # Shots before the reference-row test: the parser skips ticks (finding 11).
         limit = number(r["threshold"])
-        # A tick with a shot limit counts for the shot checks (shot_threshold, logs since 4 Nov 2026: the tick
-        # before's; a shot with a record is judged by its mode's, finding 49).
         shot_limit = number(r["shot_threshold"]) if "shot_threshold" in r else \
             (limit if r["shows_threshold"] == "1" else None)
         if has_shots and r["shows_threshold"] == "1" and limit is not None:
             eligible_ticks[steamid].add(tick)
         if has_shots and "shot_ticks" in r:
-            # Each shot on its own tick, which can be before the row's when the game skipped ticks (logs since G15).
             if shot_limit is not None:
                 eligible_ticks[steamid].add(tick)
             entries = r["shot_ticks"].split()
             for entry, details in zip(entries, shot_details(r, len(entries))):
                 shot_tick, verdict = entry.split(":")
-                # On the row's shown clock: the HUD logs a shot as the frame's demo tick minus its ticks before
-                # the tick shown.
+                # The HUD logs shot_ticks on the frame's demo clock, not its shown one.
                 shot_rows[steamid].append((int(shot_tick) + r["shift"] + offset, verdict, details))
         elif has_shots and shot_limit is not None:
             eligible_ticks[steamid].add(tick)
@@ -2090,8 +1805,7 @@ def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None,
                 shot_rows[steamid].append((tick, r["shot_verdict"], details))
 
         if attacks is not None and r.get("shot_hits_enemy") in ("0", "1") and int(r["shots"] or 0) > 0:
-            # One answer for the row's shots (the shot row's, by the record of their tick): checked when they're on
-            # one tick.
+            # shot_hits_enemy is one value per row.
             if "shot_ticks" in r and r["shot_ticks"].split():
                 shot_ticks = {int(entry.split(":")[0]) + r["shift"] + offset for entry in r["shot_ticks"].split()}
             else:
@@ -2108,7 +1822,6 @@ def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None,
                                                   f"{'has' if near else 'has no'} gun damage to an enemy by the shooter")
 
         if "live_state" in r and r["live_state"] and limit is not None:
-            # At full speed the panel draws the tick's own speed; the per-frame blend is the glide check's.
             if float(r["timescale"] or 1) > 0.5:
                 ok, word, line = panel_text_matches(r["live_state"], r["distance_text"], r["shows_threshold"] == "1",
                                                     ground_state(r["on_ground"]), float(r["speed"]), limit)
@@ -2165,8 +1878,6 @@ def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None,
             if not ok:
                 note(mismatches, "speed", f"tick {r['tick']}: HUD {game_speed:.1f} ({source}), reference "
                                           f"{ref.speed:.1f}")
-        # A spike is a speed the player didn't have: landing from a fall can be one (410 u/s on MM_1, in the
-        # reference too), and the speed check judges that.
         if game_speed > SPIKE_SPEED and not speed_matches(game_speed, source, near):
             spikes.append(r["tick"])
 
@@ -2174,7 +1885,6 @@ def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None,
             unmeasured["unknown ticks"] = unmeasured.get("unknown ticks", 0) + 1
 
         if r["shows_threshold"] == "1" and limit is not None:
-            # The HUD's threshold against the reference's, away from weapon and scope switches.
             ref_limits = {reference_limit(x, limits) for x in window(reference, steamid, tick, JITTER + 2)}
             if None in ref_limits:
                 unmeasured["ticks"] += 1
@@ -2213,8 +1923,6 @@ def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None,
                 game_scoped = r["is_scoped"] == "1"
                 scope.add(any(x is not None and x.scoped == game_scoped for x in near), game_scoped == ref.scoped)
 
-        # Within a tick, as the other checks: it used to skip 2 ticks either side of a jump or landing, which hid
-        # TrueView putting both 2 ticks early (docs/validation.md finding 21).
         if r.get("on_ground") in ("0", "1") and ref.airborne is not None:
             around = window(reference, steamid, tick, JITTER)
             if all(x is not None for x in around):
@@ -2260,7 +1968,6 @@ def percent(value):
 
 
 def key_timing(lead):
-    """(verdict, text) for the keys' offset minus the speed's; None when there was no key data."""
     if lead is None:
         return "no data", "no key data with a movement key held"
     if lead == 0:
@@ -2272,7 +1979,6 @@ def key_timing(lead):
 
 
 def check_lines(tallies, leads, spikes, scope, unmeasured=None):
-    """The verdict and report lines for a set of tallies: "no data" when nothing could be checked."""
     lines = []
     failed = False
     any_data = False
@@ -2332,7 +2038,7 @@ def main(argv=None):
     weapons = load_weapon_recovery()
 
     games = []
-    left_out = Counter()  # {log: rows left out of it and the files next to it}
+    left_out = Counter()
     for path in args.game:
         rows, left_out[path] = load_game(path)
         games.append((path, rows))
@@ -2343,7 +2049,6 @@ def main(argv=None):
         for r in rows:
             low, high = wanted.get(r["steamid"], (r["tick"], r["tick"]))
             wanted[r["steamid"]] = (min(low, r["tick"]), max(high, r["tick"]))
-        # Every player's shots (G12): their reference rows over the log's ticks too.
         shots_path = path.with_name(path.stem + ".shots.csv")
         if shots_path.exists() and rows:
             tally_shots[path], n = load_tally_shots(shots_path)
@@ -2352,7 +2057,6 @@ def main(argv=None):
             for steamid in {r["steamid"] for r in tally_shots[path]} - {"0"}:
                 low, high = wanted.get(steamid, (first, last))
                 wanted[steamid] = (min(low, first), max(high, last))
-    # Rule F looks back to a player's last shot with the gun, or FRESH_EVENT_LOOKBACK_TICKS.
     margin = MAX_OFFSET + MAX_KEY_SHIFT + ALIVE_TICKS + JITTER + 3 + FRESH_EVENT_LOOKBACK_TICKS
     wanted = {steamid: (low - margin, high + margin) for steamid, (low, high) in wanted.items()}
     reference = Reference.load(args.reference, wanted)
@@ -2398,7 +2102,6 @@ def main(argv=None):
             left_out[path] += n
             result["unmeasured"]["undrawn without keys"] = compare_undrawn(
                 undrawn, reference, key_offset, result["tallies"], result["mismatches"], shown_lead(rows))
-        # The tally and the round counter keep the demo's own tick counter.
         demo_offset = offset
         if args.offset is None and path in tally_shots and shots is not None:
             demo_offset = find_demo_offset(tally_shots[path], shots, offset)

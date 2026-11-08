@@ -16,7 +16,6 @@ TEST_CASE("Stages past the SDK enum that CS2 sends are still plausible") {
 TEST_CASE("Out-of-range stages mean the slot isn't FrameStageNotify") {
     CHECK_FALSE(IsPlausibleFrameStage(-2));
     CHECK_FALSE(IsPlausibleFrameStage(64));
-    // What a pointer or garbage register passed as the "stage" argument looks like.
     CHECK_FALSE(IsPlausibleFrameStage(0x7ff6a000));
     CHECK_FALSE(IsPlausibleFrameStage(-2147483647 - 1));
 }

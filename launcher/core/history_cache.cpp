@@ -16,7 +16,6 @@ static std::wstring LowerWide(std::wstring text) {
 
 std::wstring HistoryFileName(const std::wstring& demoPath, uint64_t size, uint64_t lastWrite,
                              const std::string& readerSha256) {
-    // FNV-1a, 64 bits, over the lower-cased path (Windows paths ignore case), the size, the time and the reader.
     uint64_t hash = 0xcbf29ce484222325ULL;
     auto add = [&hash](uint64_t byte) {
         hash ^= byte & 0xff;
@@ -60,7 +59,7 @@ std::wstring HistoryFileName(const std::wstring& demoPath, uint64_t size, uint64
 
 std::vector<std::wstring> HistoryFilesToRemove(const std::vector<HistoryCacheEntry>& entries, size_t keep,
                                                const std::wstring& inUse, uint64_t now) {
-    constexpr uint64_t kHour = 36000000000ULL;  // in 100 ns
+    constexpr uint64_t kHour = 36000000000ULL;
     std::vector<std::wstring> remove;
     std::vector<HistoryCacheEntry> files;
     for (const HistoryCacheEntry& entry : entries) {
@@ -73,7 +72,6 @@ std::vector<std::wstring> HistoryFilesToRemove(const std::vector<HistoryCacheEnt
             files.push_back(entry);
         }
     }
-    // Newest first; the in-use file counts as one of those kept.
     std::sort(files.begin(), files.end(),
               [](const HistoryCacheEntry& a, const HistoryCacheEntry& b) { return a.lastWrite > b.lastWrite; });
     size_t others = keep > 0 ? keep - 1 : 0;

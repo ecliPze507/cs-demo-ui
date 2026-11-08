@@ -9,7 +9,6 @@ var tm64 = newTiming(64)
 
 func ak() *weaponSpeed { return findWeapon(7) }
 
-// trackOf builds a track with one sample per speed, from tick start on, on the ground unless listed in air.
 func trackOf(start int, speeds []float64, air ...int) *track {
 	t := &track{}
 	inAir := map[int]bool{}
@@ -49,7 +48,7 @@ func TestWeaponTable(t *testing.T) {
 }
 
 func TestVerdictsFollowTheHud(t *testing.T) {
-	threshold := accuracyThreshold(215) // 73.1
+	threshold := accuracyThreshold(215)
 	cases := []struct {
 		speed    float64
 		onGround bool
@@ -57,12 +56,12 @@ func TestVerdictsFollowTheHud(t *testing.T) {
 		band     string
 	}{
 		{73.04, true, verdictAccurate, "under_line"},
-		{73.06, true, verdictAtLimit, "at_limit"}, // within 0.05 u/s of the line: the demo can't tell
-		{73.1, true, verdictAtLimit, "at_limit"},  // crouch-walking at full speed
+		{73.06, true, verdictAtLimit, "at_limit"},
+		{73.1, true, verdictAtLimit, "at_limit"},
 		{73.14, true, verdictAtLimit, "at_limit"},
 		{73.16, true, verdictMoving, "to_walk"},
-		{73.5, true, verdictMoving, "to_walk"}, // accurate under the old 0.2%-of-max slack (0.43 u/s)
-		{111.8, true, verdictMoving, "fast"},   // shift-walking, 52%
+		{73.5, true, verdictMoving, "to_walk"},
+		{111.8, true, verdictMoving, "fast"},
 		{205, true, verdictMoving, "full"},
 		{10, false, verdictInAir, "in_air"},
 	}
@@ -76,7 +75,6 @@ func TestVerdictsFollowTheHud(t *testing.T) {
 }
 
 func TestMovingShotTiming(t *testing.T) {
-	// Counter-strafing: over the line at ticks 100-102, under it from 103.
 	tr := trackOf(98, []float64{215, 180, 140, 100, 90, 60, 20, 0})
 	sh := akShot(101)
 	analyzeShot(tr, sh, tm64)
@@ -85,7 +83,6 @@ func TestMovingShotTiming(t *testing.T) {
 			sh.ticksUntilAccurate)
 	}
 
-	// One tick after the line: accurate, but the line was crossed during the shot's tick.
 	sh = akShot(103)
 	analyzeShot(tr, sh, tm64)
 	if sh.verdict != verdictAccurate || !sh.borderline || sh.ticksAccurateBefore != 0 {
@@ -105,9 +102,6 @@ func TestMovingShotTiming(t *testing.T) {
 }
 
 func TestTimingTakesTheTickBeforesLine(t *testing.T) {
-	// MM_1 73345's case: the record's mode has a lower line than the tick before's (an AWP scoped in on the shot's
-	// tick). The verdict takes the record's (30), the stopped-before stretch the tick before's (73.1), as the HUD reads
-	// the unscoped ticks before.
 	tr := trackOf(95, []float64{200, 60, 50, 20, 10})
 	sh := akShot(99)
 	sh.threshold = 30
@@ -130,7 +124,6 @@ func TestKeptMovingAndUnknown(t *testing.T) {
 		t.Errorf("running for 0.6 s: %d, want kept moving", sh.ticksUntilAccurate)
 	}
 
-	// Died 10 ticks later without stopping: unknown.
 	tr = trackOf(0, speeds[:12])
 	sh = akShot(2)
 	analyzeShot(tr, sh, tm64)
@@ -138,7 +131,6 @@ func TestKeptMovingAndUnknown(t *testing.T) {
 		t.Errorf("died moving: %d, want unknown", sh.ticksUntilAccurate)
 	}
 
-	// Accurate since the track began: unknown how long.
 	tr = trackOf(0, []float64{0, 0, 0, 0})
 	sh = akShot(3)
 	analyzeShot(tr, sh, tm64)
@@ -146,7 +138,6 @@ func TestKeptMovingAndUnknown(t *testing.T) {
 		t.Errorf("standing since spawn: %v %d", sh.verdict, sh.ticksAccurateBefore)
 	}
 
-	// No sample at or right before the shot.
 	sh = akShot(50)
 	analyzeShot(tr, sh, tm64)
 	if sh.hasSample {
@@ -155,8 +146,6 @@ func TestKeptMovingAndUnknown(t *testing.T) {
 }
 
 func TestAtLimitShot(t *testing.T) {
-	// Crouch-walking along the line, then stopping: an at-limit shot has no timing, and the ticks at the limit aren't
-	// accurate for the shots after them.
 	tr := trackOf(0, []float64{73.1, 73.1, 73.1, 40, 20, 0})
 	sh := akShot(1)
 	analyzeShot(tr, sh, tm64)
@@ -170,7 +159,6 @@ func TestAtLimitShot(t *testing.T) {
 		t.Errorf("after the limit: %v before %d, want accurate, stopped 2 ticks before", sh.verdict,
 			sh.ticksAccurateBefore)
 	}
-	// A moving shot waits for a tick clearly under the line, not one at it.
 	tr = trackOf(0, []float64{120, 90, 73.1, 73.1, 50})
 	sh = akShot(0)
 	analyzeShot(tr, sh, tm64)
@@ -189,8 +177,6 @@ func TestInAirShot(t *testing.T) {
 }
 
 func TestBursts(t *testing.T) {
-	// By the AK-47's recovery: after three shots a cycle apart it needs 25 ticks, after a fourth 24. So 29, 17 ticks
-	// after 12, goes on the burst the 250 ms rule split there, and 53 starts one.
 	var shots []*shot
 	for _, tick := range []int{0, 6, 12, 29, 53, 100} {
 		shots = append(shots, akShot(tick))
@@ -213,7 +199,7 @@ func TestBursts(t *testing.T) {
 	}
 }
 
-// The recovery clock's cases of tests/test_recovery.cpp, copied by hand: nothing checks the two stay alike.
+// tests/test_recovery.cpp's cases, copied by hand.
 func TestBurstRecovery(t *testing.T) {
 	firstShots := func(ticks []int, crouched bool, weapons ...*weaponSpeed) []int {
 		tr := &track{}
@@ -338,13 +324,13 @@ func duelShot(tick, player, target int, hit bool) *shot {
 
 func TestDuels(t *testing.T) {
 	shots := []*shot{
-		duelShot(100, 1, 0, false), // B fires first and misses
+		duelShot(100, 1, 0, false),
 		duelShot(105, 0, 1, true),
-		duelShot(112, 0, 1, true),  // A kills B
-		duelShot(200, 2, 3, false), // C and D only miss: no duel
+		duelShot(112, 0, 1, true),
+		duelShot(200, 2, 3, false),
 		duelShot(210, 3, 2, false),
 		duelShot(400, 0, 3, true),
-		duelShot(700, 0, 3, true), // more than 2 s later: a new duel
+		duelShot(700, 0, 3, true),
 	}
 	deaths := []death{{tick: 112, round: 1, killer: 0, victim: 1}}
 	duels := buildDuels(shots, deaths, map[int]int{1: 2000}, tm64)
@@ -377,7 +363,7 @@ func TestOnTarget(t *testing.T) {
 	for tick := 0; tick < 20; tick++ {
 		yaw := float32(0)
 		if tick < 10 {
-			yaw = 30 // looking elsewhere until tick 10
+			yaw = 30
 		}
 		shooter.samples = append(shooter.samples, sample{tick: tick, eye: [3]float32{0, 0, 64}, yaw: yaw})
 		target.samples = append(target.samples, sample{tick: tick, eye: [3]float32{1000, 0, 64}, feetZ: 0})

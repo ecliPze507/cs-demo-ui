@@ -91,7 +91,6 @@ std::wstring QuoteArgument(const std::wstring& argument, bool forceQuotes) {
         backslashes = 0;
         quoted += c;
     }
-    // Backslashes before the closing quote must be doubled.
     quoted.append(backslashes * 2, L'\\');
     quoted += L'"';
     return quoted;
@@ -126,7 +125,6 @@ bool SetsConvar(const std::vector<std::wstring>& extra, const std::wstring& conv
 std::wstring Cs2CommandLine(const std::wstring& exe, const std::wstring& demo, const std::vector<std::wstring>& extra,
                             bool trueView) {
     std::wstring commandLine = QuoteArgument(exe, true) + L" " + kInsecure + L" -novid";
-    // Before the demo, as the in-game checks ran it.
     if (trueView && !SetsConvar(extra, kDemoPredict)) {
         commandLine += std::wstring(L" ") + kDemoPredict + L" 2";
     }

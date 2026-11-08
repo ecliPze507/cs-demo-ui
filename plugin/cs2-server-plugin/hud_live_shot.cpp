@@ -15,8 +15,6 @@ const char* HudFactsSourceName(HudFactsSource source) {
     }
 }
 
-// The file's entry for a shot on fileTick, by this gun: on its tick, else the tick before or after (the record's tick
-// and the HUD's shot tick are a tick apart for a time exactly on a tick).
 static const HudFileShot* FileEntryOf(const HudHistoryFile& file, int row, int fileTick, const HudWeaponSpeed* weapon) {
     for (int delta : {0, -1, 1}) {
         int count = 0;
@@ -35,7 +33,6 @@ HudLiveJudgement HudJudgeLiveShot(const HudLiveShot& shot, float tickInterval) {
     HudLiveJudgement judgement;
     HudFactsSource* source = &judgement.source;
     float* speed = &judgement.speed;
-    // (a) The history file's entry.
     if (shot.file != nullptr && shot.file->HasShotTable() && shot.fileRow >= 0 && shot.shotTick >= 0) {
         const HudFileShot* entry = FileEntryOf(*shot.file, shot.fileRow, shot.shotTick + shot.fileOffset, shot.weapon);
         std::vector<HudFileRecord> records;
@@ -69,8 +66,7 @@ HudLiveJudgement HudJudgeLiveShot(const HudLiveShot& shot, float tickInterval) {
             facts.record = shot.record->values;
         }
     }
-    // (b) Extra's attack time for the punch. The base ticks' unit comes from the shot tick's own recoil base: without
-    // it (the shooter died on the shot's tick) the punch is unknown.
+    // Extra's attack time: under TrueView, m_predictableBaseTick can be whole and half ticks off the demo's.
     if (shot.record != nullptr && shot.record->values.hasExtra && shot.record->attackTick > 0) {
         double attack = shot.record->attackTick + (double)shot.record->attackFrac;
         const HudGameTick* after = shot.isShooterDying ? nullptr : ticks.At(shotTick);

@@ -1,23 +1,17 @@
 <#
 .SYNOPSIS
-  A CS2 TEST COPY session driven by scripted input (drive.py) for screenshots and UX checks, with the Steam cfg folder
-  and the copy's csdm_settings.json put back afterwards.
-  Only with the user's OK in chat for this run: it launches CS2 and, with -Mode steps, moves the mouse in its window.
+  A CS2 TEST COPY session driven by drive.py, with the Steam cfg folder and csdm_settings.json put back afterwards.
 
     $s = 'powershell -NoProfile -ExecutionPolicy Bypass -File tools\ingame\session.ps1'
     $s -Mode start   -RunDir ..\m4\<name> -Demo <demo> [-Sequence seq.json] [-Exec 'demo_gototick 127309']
                      [-Settings patch.json] [-Width 1600 -Height 900] [-Dll <server.dll>] [-History <.hudhist>]
-    $s -Mode steps   -RunDir ..\m4\<name> -Steps moment1.steps     (drive.py; screenshots go to <RunDir>\shots)
+    $s -Mode steps   -RunDir ..\m4\<name> -Steps moment1.steps     (screenshots go to <RunDir>\shots)
     $s -Mode finish  -RunDir ..\m4\<name>                          (close the game, keep logs and CSVs)
     $s -Mode restore -RunDir ..\m4\<name>                          (settings, Steam cfg, Steam, gameinfo check)
 
-  start: backs up the Steam cfg folder and csdm_settings.json (first start only, so a second start to check a saved
-  setting keeps the originals), applies -Settings (a JSON object of settings, e.g. {"csdm_overlay_scale": 1.2}),
-  starts Steam -silent if needed, hard-links the demo into <RunDir>\demo with -Sequence as its <demo>.dem.json, then
-  testbench.ps1 -Csv -KeepRunning, with -History as the history file the launcher would give the plugin. -Sequence
-  is a file, not a string: JSON loses its quotes through powershell -File.
-  finish: testbench.ps1 -CleanupOnly; csdm.log, the HUD's CSVs and the saved settings go to <RunDir>\run<N>.
-  Always end with restore, also after a failed run.
+  -Settings: a JSON object of settings, e.g. {"csdm_overlay_scale": 1.2}. -Sequence: the demo's actions, a file
+  because JSON loses its quotes through powershell -File. Only the first start backs up. finish keeps csdm.log, the
+  HUD's CSVs and the saved settings in <RunDir>\run<N>. Always end with restore.
 #>
 param(
     [Parameter(Mandatory)] [ValidateSet('start', 'steps', 'finish', 'restore')] [string]$Mode,
@@ -50,7 +44,6 @@ $state = if (Test-Path $statePath) { Get-Content $statePath -Raw | ConvertFrom-J
 if ($Mode -eq 'start') {
     if (-not $Demo) { throw '-Demo is needed to start' }
     Assert-NoCs2
-    # The game would run with nothing to put back.
     if ($state -and -not (Test-SteamCfgBackup $cfgStore)) {
         throw "the session in $RunDir has no Steam cfg backup left: finish it with -Mode restore, then start again"
     }
@@ -90,7 +83,7 @@ if ($Mode -eq 'steps') {
     if (-not $proc) { throw 'the test copy is not running' }
     New-Item -ItemType Directory -Force (Join-Path $RunDir 'shots') | Out-Null
     $name = [IO.Path]::GetFileNameWithoutExtension($Steps)
-    # drive.py prints UTF-8; PowerShell decodes a program's output with the console's encoding.
+    # PowerShell decodes a program's output with [Console]::OutputEncoding.
     $consoleEncoding = [Console]::OutputEncoding
     [Console]::OutputEncoding = $utf8
     try {
@@ -117,7 +110,6 @@ if ($Mode -eq 'finish') {
     exit $cleanCode
 }
 
-# restore
 if (Get-TestCopyProcess $copy) { throw 'the test copy is still running: run -Mode finish first' }
 $before = Join-Path $RunDir 'csdm_settings.before.json'
 if ($state.HadSettings) {
@@ -127,20 +119,17 @@ if ($state.HadSettings) {
     Remove-Item $copy.Settings -Confirm:$false
     'settings: removed (there were none before)'
 }
-# Put back by hand (steamcfg.ps1), the backup is gone.
 if (Test-SteamCfgBackup $cfgStore) {
     $restored = Invoke-SteamCfg restore $cfgStore "tools\ingame\session.ps1 -Mode restore -RunDir $RunDir"
 } else {
     "Steam cfg: no backup left in $cfgStore, put back already"
     $restored = $true
 }
-# Once: a retried restore mustn't close a Steam started since.
 if ($state.StartedSteam) {
     Stop-Steam
     $state.StartedSteam = $false
     Save-State $state
 }
 $gameinfoSame = Test-Gameinfo $copy
-# Kept while the backup is, so -Mode restore can be run again.
 if ($restored) { Remove-Item $statePath -Confirm:$false }
 if (-not $restored -or -not $gameinfoSame) { exit 1 }

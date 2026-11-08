@@ -4,12 +4,11 @@
 
     dist\cs-demo-ui-<version>-windows-x64.zip   hud-launcher.exe, server.dll, hud-history.exe, README.txt,
                                                 THIRD-PARTY-NOTICES.md, LICENSE
-    dist\cs-demo-ui-<version>-symbols.zip       the PDBs, for crash reports
-    dist\cs-demo-ui-<version>.cdx.json          CycloneDX SBOM of the third-party code inside
-    dist\SHA256SUMS.txt                         sha256sum format
+    dist\cs-demo-ui-<version>-symbols.zip       the PDBs
+    dist\cs-demo-ui-<version>.cdx.json          CycloneDX SBOM
+    dist\SHA256SUMS.txt
 
-  and the release notes (not an asset) at -NotesPath. Zip entries get the commit's timestamp and a fixed order, so the
-  same binaries always give the same zip.
+  and the release notes at -NotesPath. The same binaries always give the same zip.
 
 .EXAMPLE
   powershell -NoProfile -File tools\package_release.ps1 -Version 0.1.0-rc.1
@@ -18,8 +17,7 @@ param(
     [Parameter(Mandatory)] [string]$Version,
     [string]$Out = '',
     [string]$NotesPath = '',
-    # The release workflow attests the files (public repository only); the notes and README.txt then say how to verify
-    # them. Without it, both leave the gh attestation check out.
+    # The notes and README.txt say how to verify the attestations.
     [switch]$Attested
 )
 
@@ -28,7 +26,7 @@ Import-Module (Join-Path $PSScriptRoot 'common.psm1') -Force
 $root = $Repo
 if (-not $Out) { $Out = Join-Path $root 'dist' }
 if (-not $NotesPath) { $NotesPath = Join-Path $root 'out\release-notes.md' }
-# Not $repo: names ignore case, and common.psm1's $Repo is the checkout.
+# Not $repo: PowerShell names ignore case, and $Repo is the checkout.
 $gitHubRepo = 'kauffinger/cs-demo-ui'
 Add-Type -AssemblyName System.IO.Compression
 
@@ -46,7 +44,7 @@ $dllHash = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLower()
 $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
 $historyHash = (Get-FileHash $history -Algorithm SHA256).Hash.ToLower()
 
-# Fixed timestamp for zip entries: the commit's (zip times have 2 s resolution and start in 1980).
+# Zip times have 2 s resolution.
 $commit = (git -C $root rev-parse HEAD).Trim()
 $epoch = [long](git -C $root log -1 --format=%ct HEAD)
 $time = [DateTimeOffset]::FromUnixTimeSeconds($epoch - ($epoch % 2))
@@ -78,7 +76,6 @@ $stage = Join-Path $root 'out\release-stage'
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory $stage | Out-Null
 
-# README.txt with the version and the attestation check filled in, Windows line endings for Notepad.
 $readme = (Get-Content (Join-Path $root 'docs\release-readme.txt') -Raw).Replace("`r`n", "`n")
 $check = if ($Attested) { "- With the GitHub CLI:`n  gh attestation verify server.dll -R $gitHubRepo`n" } else { '' }
 if (-not $readme.Contains("{ATTESTATION}`n")) { throw 'release-readme.txt has no {ATTESTATION} line' }
@@ -107,10 +104,8 @@ $sums = foreach ($file in Get-ChildItem $Out -File | Sort-Object Name) {
 }
 [IO.File]::WriteAllText((Join-Path $Out 'SHA256SUMS.txt'), ($sums -join "`n") + "`n")
 
-# Release notes: what's in it, and what built it (tools\build.ps1 wrote the versions).
 $built = Get-Content $buildInfo -Raw | ConvertFrom-Json
 $image = if ($env:ImageOS) { "$env:ImageOS $env:ImageVersion" } else { 'not a GitHub runner' }
-# The source line gen_weapon_speeds.py writes into the generated table.
 $weapons = [regex]::Match((Get-Content (Join-Path $root 'plugin\cs2-server-plugin\hud_weapon_speeds.generated.h') -Raw),
     'kHudWeaponDataSource = "([^"]+)"').Groups[1].Value
 if (-not $weapons) { throw 'hud_weapon_speeds.generated.h has no kHudWeaponDataSource' }

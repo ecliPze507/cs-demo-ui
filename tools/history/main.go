@@ -1,29 +1,3 @@
-// Command history reads a CS2 demo and writes every player's state on every demo tick to a history file (.hudhist,
-// see format.go) for the HUD. After a seek, or a switch of player, the plugin fills the graph's last seconds from it
-// instead of starting it empty (docs/history.md).
-//
-//	go run . -demo match.dem -out match.hudhist [-csv match.history.csv]
-//	go run . -demo match.dem -repair-to playable.dem
-//
-// The second writes a copy of a demo that crashes CS2 as it is, with the cause moved (repair.go), for the launcher to
-// play instead. It exits with 3 and writes nothing when the demo plays as it is.
-//
-// It reads the same fields the plugin reads from the game, so the graph drawn from the file matches the one drawn
-// while watching: the pawn's networked velocity (the demo's m_vecVelocity, which the game decodes into the
-// m_vecServerVelocity the plugin reads), m_hGroundEntity, m_lifeState and m_bIsScoped, the active weapon's item
-// definition index and m_weaponMode, the pawn's FL_DUCKING (m_fFlags), the keys of the user command the server ran on
-// the tick, and whether the pawn's m_flVelocityModifier dropped since the tick before (a hit, hud_hits.h in the
-// plugin). The plugin turns those into speed, limit and colours with its own code, so the HUD's rules live in one
-// place.
-//
-// Shots are the game's own record of each one, the server's FireBullets temp entity (CMsgTEFireBullets), on the tick
-// it arrived with: one per trigger pull, the shooter from its pawn handle, so shots fired on the tick the shooter died
-// and a Glock burst's second and third bullets count, and clicks on an empty magazine don't. The shot table after the
-// records keeps each record with the shooter's fields the HUD's rules judge it by (format.go). A demo without any
-// takes the server's weapon_fire game events, or the weapons' m_fLastShotTime changes when it has no such events,
-// without clicks on an empty magazine, as in tools/reference, and has no shot table.
-//
-// The file is written to <out>.partial and renamed to <out> once complete, so the plugin never reads half a file.
 package main
 
 import (
@@ -79,8 +53,7 @@ func main() {
 	}
 }
 
-// botKeyBase: bots have no Steam ID, so they're told apart by their controller, as in the plugin
-// (kHudBotKeyMark, hud_player_key.h).
+// kHudBotKeyMark in the plugin.
 const botKeyBase = 0xB0700000000
 
 func playerKey(player *common.Player) uint64 {
@@ -94,77 +67,57 @@ func hasIdentity(player *common.Player) bool {
 	return player.SteamID64 != 0 || player.IsBot
 }
 
-// shotSource is where a demo's shots come from. The file takes the first of these the demo has.
 type shotSource int
 
 const (
-	fromFireBullets  shotSource = iota // the game's FireBullets records
-	fromGameEvents                     // the server's weapon_fire game events
-	fromLastShotTime                   // the weapons' m_fLastShotTime changes
+	fromFireBullets shotSource = iota
+	fromGameEvents
+	fromLastShotTime
 	shotSourceCount
 )
 
 type track struct {
-	entry      playerEntry
-	records    []record                 // by tick - firstTick
-	shots      [shotSourceCount][]uint8 // by tick - firstTick
-	hasButtons bool
-	// The velocity modifier on the last tick read, for the hit flag: a drop since the tick before.
+	entry        playerEntry
+	records      []record
+	shots        [shotSourceCount][]uint8
+	hasButtons   bool
 	hasModifier  bool
 	modifier     float32
 	modifierTick int
 	modifierPawn uint16
-	// The hit punch's base tick on the last tick read, for the kick table (notePunch), and the kicks so far.
-	hasPunch  bool
-	punchBase int64
-	punchPawn uint16
-	kicks     []kickEntry
+	hasPunch     bool
+	punchBase    int64
+	punchPawn    uint16
+	kicks        []kickEntry
 }
 
 type collector struct {
-	parser    *demoinfocs.Parser
-	firstTick int
-	lastTick  int
-	tracks    map[uint64]*track
-	order     []uint64
-	// Gun shots seen during the current frame, written once the frame's magazines are known (dry clicks).
-	pending []pendingShot
-	// Each player's active weapon's magazine at the end of the previous frame.
-	lastClip map[uint64]int
-	// The weapon_fire and m_fLastShotTime shots kept, and the dry clicks left out.
-	fired, dry [shotSourceCount]int
-	counts     map[string]int
-	// A round's freeze time has ended outside warmup (recordInMatch).
-	isMatchStarted bool
-	// FireBullets records that arrived during the current frame, finished once its entity update is in; then every
-	// finished one, in arrival order.
+	parser             *demoinfocs.Parser
+	firstTick          int
+	lastTick           int
+	tracks             map[uint64]*track
+	order              []uint64
+	pending            []pendingShot
+	lastClip           map[uint64]int
+	fired, dry         [shotSourceCount]int
+	counts             map[string]int
+	isMatchStarted     bool
 	pendingFireBullets []pendingFireBullets
 	fireBullets        []firedShot
-	// Deaths (player_death) in the order the game reported them, and the round's facts they need: the tick its freeze
-	// time ended (-1 before that) and whether the bomb is down.
-	kills         []collectedKill
-	freezeEndTick int
-	isBombPlanted bool
-	// Gun damage (player_hurt) in the order the game reported it, for the shots that connected (matchHurts).
-	hurts []collectedHurt
+	kills              []collectedKill
+	freezeEndTick      int
+	isBombPlanted      bool
+	hurts              []collectedHurt
 }
 
-// collectedHurt is a gun's player_hurt: its tick, the attacker's playerKey, and whether it took health from an enemy
-// (not a teammate, not the attacker). The game also reports hits that do no damage (a bullet with nothing left after a
-// wall: 4 in the 15 demos); the shot report doesn't count those as hits, nor does this.
 type collectedHurt struct {
 	tick         int
 	attacker     uint64
 	damagesEnemy bool
 }
 
-// hurtWindow: a hurt goes to its attacker's shot on its tick or up to this many ticks before it, as the shot report
-// gives them (tools/shotreport matchHits). In its 15 demos every one of 7,319 gun hurts was on its shot's tick.
 const hurtWindow = 2
 
-// matchHurts marks the shots that damaged an enemy (shotHitsEnemy): each gun's player_hurt goes to its attacker's
-// latest shot on its tick or up to hurtWindow ticks before, else to one the tick after, as the shot report does.
-// Returns how many hurts found no shot.
 func matchHurts(shots []firedShot, hurts []collectedHurt) (unmatched int) {
 	tickOf := func(i int) int { return int(shots[i].entry.tick) }
 	byPlayer := map[uint64][]int{}
@@ -194,7 +147,6 @@ func matchHurts(shots []firedShot, hurts []collectedHurt) (unmatched int) {
 	return unmatched
 }
 
-// collectedKill is a kill entry with its players as playerKeys (0 none), numbered once the player table is made.
 type collectedKill struct {
 	killer, victim, assister uint64
 	entry                    killEntry
@@ -206,14 +158,11 @@ type pendingShot struct {
 	source shotSource
 }
 
-// pendingFireBullets is a FireBullets record read on arrival, with the shooter's state of the tick before (the record
-// comes in the shot tick's packet, ahead of its entity update), waiting for the state after the shot.
 type pendingFireBullets struct {
-	key    uint64 // the shooter's playerKey
-	pawn   *sendtables.Entity
-	weapon *sendtables.Entity // the firing weapon, nil if not found
-	entry  shotEntry
-	// m_unpredictableBaseTick / 2 of the tick before, NaN unknown.
+	key             uint64
+	pawn            *sendtables.Entity
+	weapon          *sendtables.Entity
+	entry           shotEntry
 	punchBaseBefore float64
 }
 
@@ -222,7 +171,6 @@ type firedShot struct {
 	entry shotEntry
 }
 
-// handleIndexMask takes the entity index out of an entity handle.
 const handleIndexMask = 1<<14 - 1
 
 func (c *collector) trackOf(player *common.Player) *track {
@@ -236,7 +184,6 @@ func (c *collector) trackOf(player *common.Player) *track {
 	return t
 }
 
-// index makes room for tick in the track and returns its slot.
 func (t *track) index(tick, firstTick int) int {
 	i := tick - firstTick
 	for len(t.records) <= i {
@@ -305,7 +252,6 @@ func boolProperty(entity *sendtables.Entity, name string) (bool, bool) {
 	return n != 0, isInt
 }
 
-// angleProperty reads a QAngle property (pitch, yaw, roll).
 func angleProperty(entity *sendtables.Entity, name string) ([3]float32, bool) {
 	value, ok := entity.PropertyValue(name)
 	if !ok || value.Any == nil {
@@ -323,7 +269,7 @@ func itemDefOf(entity *sendtables.Entity) (int64, bool) {
 	return def, ok
 }
 
-// recordOf reads one player's state, as the plugin's HudReadPawn and HudReadWeaponAt do (hud_game_read.cpp).
+// As the plugin's HudReadPawn and HudReadWeaponAt. CS2 decodes the demo's m_vecVelocity into m_vecServerVelocity.
 func recordOf(player *common.Player, hasButtons bool) record {
 	var r record
 	pawn := player.PlayerPawnEntity()
@@ -353,7 +299,6 @@ func recordOf(player *common.Player, hasButtons bool) record {
 	if scoped, ok := boolProperty(pawn, "m_bIsScoped"); ok {
 		r.isScoped = triOf(scoped, true)
 	}
-	// FL_DUCKING, which the game times a gun's recovery by (HudReadIsCrouched in the plugin).
 	if flags, ok := intProperty(pawn, "m_fFlags"); ok {
 		r.isCrouched = triOf(flags&flDucking != 0, true)
 	}
@@ -363,7 +308,6 @@ func recordOf(player *common.Player, hasButtons bool) record {
 		if ok && def > 0 && def <= math.MaxUint16 {
 			r.itemDef = uint16(def)
 		}
-		// The plugin takes m_weaponMode only when it's 0 or 1 (HudReadWeaponMode).
 		if mode, ok := intProperty(weapon.Entity, "m_weaponMode"); ok && (mode == 0 || mode == 1) {
 			r.weaponMode = triOf(mode == 1, true)
 		}
@@ -376,7 +320,6 @@ func recordOf(player *common.Player, hasButtons bool) record {
 	return r
 }
 
-// isGun says whether a shot with this equipment counts: guns only, as in the plugin and tools/reference.
 func isGun(equipment common.EquipmentType) bool {
 	switch equipment.Class() {
 	case common.EqClassPistols, common.EqClassSMG, common.EqClassHeavy, common.EqClassRifle:
@@ -386,17 +329,13 @@ func isGun(equipment common.EquipmentType) bool {
 	}
 }
 
-// isFireBulletsGun says whether a FireBullets record with this item definition is a gun shot. Only guns send one
-// (no knife, Zeus or grenade in 48,850 corpus records); a definition the parser doesn't know counts, so a gun newer
-// than the parser isn't lost.
+// An unknown definition counts: a gun newer than demoinfocs.
 func isFireBulletsGun(def uint32) bool {
 	equipment := common.EquipmentIndexMapping[uint64(def)]
 	return isGun(equipment) || equipment.Class() == common.EqClassUnknown
 }
 
-// onFireBullets takes the game's record of a gun shot. It arrives in the packet of the shot's tick ahead of that tick's
-// entity update, so the shooter's entities still hold the tick before: the firing penalty and the hit punch the shot
-// started from.
+// The record arrives ahead of its tick's entity update: the shooter's entities still hold the tick before.
 func (c *collector) onFireBullets(m *msg.CMsgTEFireBullets) {
 	state := c.parser.GameState()
 	def := m.GetItemDefIndex()
@@ -404,7 +343,6 @@ func (c *collector) onFireBullets(m *msg.CMsgTEFireBullets) {
 		c.counts["fire_bullets not a gun"]++
 		return
 	}
-	// The shooter from the record's pawn handle, which a pawn still holds on the tick its player dies.
 	player := state.Participants().FindByPawnHandle(uint64(m.GetPlayer()))
 	pawn := player.PlayerPawnEntity()
 	if player == nil || pawn == nil || pawn.ID() != int(m.GetPlayer()&handleIndexMask) || !hasIdentity(player) {
@@ -454,8 +392,6 @@ func (c *collector) onFireBullets(m *msg.CMsgTEFireBullets) {
 	c.pendingFireBullets = append(c.pendingFireBullets, pending)
 }
 
-// firingWeapon is the weapon of a FireBullets record: the active one, which it is on every switch tick in the corpus,
-// else the shooter's gun of the record's definition. Nil if neither.
 func firingWeapon(player *common.Player, def uint32) *sendtables.Entity {
 	isDef := func(weapon *common.Equipment) bool {
 		if weapon == nil || weapon.Entity == nil {
@@ -475,7 +411,6 @@ func firingWeapon(player *common.Player, def uint32) *sendtables.Entity {
 	return nil
 }
 
-// finishFireBullets completes a record with the shooter's state at the end of the shot's tick.
 func (c *collector) finishFireBullets(f pendingFireBullets) {
 	entities := c.parser.GameState().Entities()
 	e := f.entry
@@ -485,7 +420,7 @@ func (c *collector) finishFireBullets(f pendingFireBullets) {
 		}
 	}
 	if entities[f.pawn.ID()] == f.pawn {
-		// The shot's attack time: the shot writes the predictable punch's base half a tick after itself.
+		// The shot writes its predictable base half a tick after itself.
 		attack := math.NaN()
 		base, okBase := intProperty(f.pawn, "m_pAimPunchServices.m_predictableBaseTick")
 		interp, okInterp := floatProperty(f.pawn, "m_pAimPunchServices.m_predictableBaseTickInterpAmount")
@@ -533,7 +468,6 @@ func clipOf(player *common.Player) (int, bool) {
 func (c *collector) onFrameDone() {
 	state := c.parser.GameState()
 
-	// The frame's shots, on the tick they were seen, unless the magazine was empty before and after (a dry click).
 	for _, shot := range c.pending {
 		before, seen := c.lastClip[playerKey(shot.player)]
 		now, ok := clipOf(shot.player)
@@ -595,7 +529,6 @@ func (c *collector) onFrameDone() {
 	}
 }
 
-// onKill keeps a death (player_death) for the kill table, with the round's clock and the players' distance at it.
 func (c *collector) onKill(e events.Kill) {
 	if e.Victim == nil {
 		c.counts["kill without a victim"]++
@@ -651,9 +584,7 @@ func (c *collector) onKill(e events.Kill) {
 	c.kills = append(c.kills, collected)
 }
 
-// noteModifier keeps the pawn's m_flVelocityModifier in the record, and sets its hit flags from it and the one of the
-// tick before, as the plugin's HudHitDetector does live: a hit is a drop of more than hitMinDrop, alive on both ticks,
-// same pawn.
+// As the plugin's HudHitDetector.
 func (t *track) noteModifier(player *common.Player, tick int, r *record) {
 	pawn := player.PlayerPawnEntity()
 	modifier, ok := float32(0), false
@@ -675,9 +606,7 @@ func (t *track) noteModifier(player *common.Player, tick int, r *record) {
 	t.hasModifier, t.modifier, t.modifierTick, t.modifierPawn = true, modifier, tick, r.pawnIndex
 }
 
-// notePunch adds a kick when the pawn's hit punch starts anew: m_unpredictableBaseTick differs from the last tick read,
-// isn't 0, and the pawn is the same. A new pawn, or the player's first tick, only sets the base. The base is on the
-// pawn's tick base, a few hundred ticks from the demo's, so a change marks the hit, not the value.
+// m_unpredictableBaseTick counts the pawn's own ticks, not the demo's: a change marks a hit, not its value.
 func (t *track) notePunch(player *common.Player, tick int, pawnIndex uint16) {
 	pawn := player.PlayerPawnEntity()
 	base, ok := int64(0), false
@@ -732,7 +661,7 @@ func run(demoPath, outPath, csvPath string) (err error) {
 		if !isGun(common.MapEquipment(e.Data["weapon"].GetValString())) {
 			return
 		}
-		// As demoinfocs reads userid (playerByUserID32): the low byte, unless it's a full 32-bit id.
+		// As demoinfocs's playerByUserID32 reads userid.
 		var player *common.Player
 		if key := e.Data["userid"]; key != nil {
 			userID := key.GetValShort()
@@ -751,7 +680,6 @@ func run(demoPath, outPath, csvPath string) (err error) {
 
 	var fileHeaderMessage *msg.CDemoFileHeader
 	parser.RegisterNetMessageHandler(func(m *msg.CDemoFileHeader) { fileHeaderMessage = m })
-	// The match starts with the first round outside warmup, as the shot report counts it (tools/shotreport).
 	parser.RegisterEventHandler(func(events.RoundFreezetimeEnd) {
 		if !parser.GameState().IsWarmupPeriod() {
 			c.isMatchStarted = true
@@ -823,7 +751,6 @@ func run(demoPath, outPath, csvPath string) (err error) {
 		e.playerIndex = playerIndex[f.key]
 		table = append(table, e)
 	}
-	// By tick and player; a player's shots on one tick in the order they arrived.
 	sort.SliceStable(table, func(i, j int) bool {
 		if table[i].tick != table[j].tick {
 			return table[i].tick < table[j].tick
@@ -861,7 +788,7 @@ func run(demoPath, outPath, csvPath string) (err error) {
 		}
 		return kicks[i].playerIndex < kicks[j].playerIndex
 	})
-	// One a player and tick, the first: a tick read twice (the parser's tick going back) could give two.
+	// The parser's tick can go back and read a tick twice.
 	kicks = slices.CompactFunc(kicks, func(a, b kickEntry) bool {
 		return a.tick == b.tick && a.playerIndex == b.playerIndex
 	})
@@ -938,7 +865,6 @@ func run(demoPath, outPath, csvPath string) (err error) {
 	return nil
 }
 
-// csvRow is a line of the -csv file: a player's record on a tick.
 type csvRow struct {
 	record
 	tick   int
@@ -962,12 +888,10 @@ func triText(t triState) string {
 	return "-1"
 }
 
-// velocityText is a velocity or speed to 4 decimals.
 func velocityText(v float32) string {
 	return strconv.FormatFloat(float64(v), 'f', 4, 32)
 }
 
-// csvColumns are the -csv file's columns: a name, and its value in a row.
 var csvColumns = []struct {
 	name  string
 	value func(r csvRow) string
@@ -1001,7 +925,6 @@ var csvColumns = []struct {
 	{"crouched", func(r csvRow) string { return triText(r.isCrouched) }},
 }
 
-// writeCSV writes every present record.
 func writeCSV(path string, header fileHeader, players []playerEntry, rows [][]record) error {
 	file, err := os.Create(path)
 	if err != nil {

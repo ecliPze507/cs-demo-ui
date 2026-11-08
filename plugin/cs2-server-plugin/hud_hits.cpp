@@ -4,7 +4,7 @@
 
 float HudHitDetector::LineAt(int stateTick, float tickInterval) const {
     if (lineModifier_ >= 1.f) {
-        return 1.f;  // not slowed: the line is flat, before and after
+        return 1.f;
     }
     float value = lineModifier_ + kHudModifierRecoveryPerSecond * tickInterval * (float)(stateTick - lineTick_);
     return value > 1.f ? 1.f : value;
@@ -29,7 +29,7 @@ const HudHitDetector::Reading* HudHitDetector::Before(int stateTick) const {
 void HudHitDetector::Keep(int stateTick, float modifier) {
     for (int i = 0; i < readingCount_; i++) {
         if (readings_[i].tick == stateTick) {
-            readings_[i].modifier = modifier;  // the newer reading of a state wins
+            readings_[i].modifier = modifier;
             return;
         }
     }
@@ -126,7 +126,6 @@ bool HudHitDetector::Update(int tick, int pawnIndex, bool isAlive, bool hasModif
     int readingTick = isStateTick ? stateTick : tick;
     bool isDetected = false;
     if (!hasLine_ || isStateTick != isLineInStateTicks_) {
-        // First reading, or the ticks changed numbering: a new line, no hit.
         readingCount_ = 0;
         acceptedCount_ = 0;
         Anchor(readingTick, modifier);
@@ -135,22 +134,21 @@ bool HudHitDetector::Update(int tick, int pawnIndex, bool isAlive, bool hasModif
     } else {
         float expected = LineAt(readingTick, interval);
         if (modifier < expected - kHudHitMinDrop) {
-            // Under the line. A hit only if lower than the state before it too: after some hits the modifier holds
-            // still for a few ticks instead of recovering (MM_1 100986, FACEIT 2 87486), which is no new cut.
+            // CS2 holds the modifier still for a few ticks after some hits: a hit is also under the state before.
             const Reading* before = Before(readingTick);
             isDetected = before == nullptr || modifier < before->modifier - kHudHitMinDrop;
             Anchor(readingTick, modifier);
             if (isDetected) {
-                ForgetAfter(readingTick);  // readings of later states were made without this hit
+                ForgetAfter(readingTick);
             }
             Accept(readingTick, modifier, isDetected);
         } else if (modifier <= expected + kHudHitMinDrop) {
             if (readingTick > lineTick_) {
-                Anchor(readingTick, modifier);  // on the line, newer: carry it forward
+                Anchor(readingTick, modifier);
             }
             Accept(readingTick, modifier, false);
         }
-        // Above the line: a state from before the newest hit (TrueView going back), skipped.
+        // Above the line: TrueView handing back a state from before the newest hit.
     }
     Keep(readingTick, modifier);
 
@@ -161,5 +159,5 @@ bool HudHitDetector::Update(int tick, int pawnIndex, bool isAlive, bool hasModif
     } else if (isDetected) {
         isPending_ = true;
     }
-    return isHit_;  // a later frame of the tick gives the tick's answer
+    return isHit_;
 }

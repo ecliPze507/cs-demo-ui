@@ -1,8 +1,5 @@
 #pragma once
 
-// History files for the tests, in the layout tools/history/format.go writes. tests/fixtures/history.hudhist is one
-// format.go wrote: test_history.cpp reads it to check the reader against the writer.
-
 #include <doctest/doctest.h>
 
 #include <cmath>
@@ -18,7 +15,7 @@ struct TestPlayer {
     uint64_t steamId;
     uint32_t controllerIndex;
     std::string name;
-    std::vector<HudFileRecord> records;  // one per tick from firstTick
+    std::vector<HudFileRecord> records;
 };
 
 struct TestShot {
@@ -26,8 +23,7 @@ struct TestShot {
     int32_t tick;
     uint16_t itemDef;
     uint16_t flags;
-    float values[17];  // inaccuracy, spread, recoil, move, air, before, after, punch before x3, since, after x3, since,
-                       // aim pitch, aim yaw (offsets 12 to 76)
+    float values[17];
 };
 
 inline void TestPut(std::vector<uint8_t>& out, size_t at, const void* value, size_t size) {
@@ -36,9 +32,6 @@ inline void TestPut(std::vector<uint8_t>& out, size_t at, const void* value, siz
 
 inline uint8_t TestTri(int value) { return value < 0 ? 0 : value > 0 ? 2 : 1; }
 
-// Version 6 has the kill table after the shots, and an 8 bytes longer header; version 8 the records' modifier;
-// version 9 the kick table after the kills, and 8 more header bytes. With shots the file has the shot table
-// (kHudHistoryShotTable, version 5 on); without, its shots are the records' counts.
 inline std::vector<uint8_t> TestFileBytes(int firstTick, int tickCount, const std::vector<TestPlayer>& players,
                                           const std::vector<TestShot>& shots = {},
                                           const std::vector<HudFileKill>& kills = {},
@@ -144,7 +137,6 @@ inline std::string TestTempPath(const char* name) {
     return std::string(dir != nullptr ? dir : ".") + "/" + name;
 }
 
-// Written with the C library, as the plugin reads them.
 inline std::string WriteTestFile(const char* name, const std::vector<uint8_t>& bytes) {
     std::string path = TestTempPath(name);
     std::FILE* file = std::fopen(path.c_str(), "wb");
