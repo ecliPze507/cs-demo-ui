@@ -272,9 +272,28 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
     REQUIRE_FALSE(open.menu.IsEmpty());
     CHECK(open.menu.x1 == open.right);
     CHECK(open.menu.y0 > open.menuToggle.y1);
-    // Inside the panel, lanes folded or not.
-    options.showsLanes = false;
-    CHECK(HudPanelLayoutFor(options).menu.y1 < HudPanelLayoutFor(options).height);
+    // Taller than a short panel, it stays on the display: up from the display's bottom, its top on the display.
+    HudPanelOptions limited = options;
+    limited.menuTopLimit = -500.f;
+    limited.menuBottomLimit = open.menu.y1 - 40.f;
+    HudPanelGeometry raised = HudPanelLayoutFor(limited);
+    CHECK(raised.menu.y1 == doctest::Approx(limited.menuBottomLimit));
+    CHECK(raised.menu.y1 - raised.menu.y0 == doctest::Approx(open.menu.y1 - open.menu.y0));
+    CHECK(raised.menuRows[kHudMenuRows - 1].y1 <= raised.menu.y1);
+    limited.menuTopLimit = 10.f;
+    limited.menuBottomLimit = 100.f;
+    CHECK(HudPanelLayoutFor(limited).menu.y0 == doctest::Approx(10.f));
+    // Room enough: under the ≡, whatever the limits.
+    limited.menuTopLimit = -500.f;
+    limited.menuBottomLimit = 2000.f;
+    CHECK(HudPanelLayoutFor(limited).menu.y0 == open.menu.y0);
+    // Kept where it opened while the panel changes height round it, still on the display.
+    limited.hasMenuTop = true;
+    limited.menuTop = 47.f;
+    limited.showsSpeed = false;
+    CHECK(HudPanelLayoutFor(limited).menu.y0 == doctest::Approx(47.f));
+    limited.menuTop = -800.f;
+    CHECK(HudPanelLayoutFor(limited).menu.y0 == doctest::Approx(-500.f));
     // Each row is its setting; the first holds the two step choices; the rest of the box takes the click.
     for (int i = 1; i < kHudMenuRows; i++) {
         const HudRect& row = open.menuRows[i];

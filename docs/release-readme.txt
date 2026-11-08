@@ -29,8 +29,9 @@ With the mouse cursor out, the two arrows on top of the panel ("4/17" between
 them) jump between the moving or airborne first shots of the player on screen.
 That strip of buttons can be dragged anywhere. The panel's menu (three lines,
 top right) switches the arrows to every kill in the demo, writes a spreadsheet
-of the kills next to the demo ("Write kill sheet"), and turns parts of the
-panel off. For many demos without watching: hud-launcher --sheet a.dem b.dem
+of the kills next to the demo ("Write kill sheet"), and turns most parts of
+the panel off, so a clip shows only what it's about. For many demos without
+watching: hud-launcher --sheet a.dem b.dem
 
 When CS2 closes, the launcher's window sums up the player's first shots in
 the whole demo, with one thing to practise, and adds a row to

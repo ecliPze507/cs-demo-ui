@@ -6,7 +6,7 @@ cs-demo-ui adds a panel to CS2 demo playback. For the player you're watching, it
 
 *b1t (NaVi) on Ancient, FURIA vs NaVi, IEM Beijing 2026. His last shot was at 209 u/s, 94 ms before he slowed below the M4A4's limit. Now he's almost still (14 u/s): ACCURATE.*
 
-All screenshots: this demo, version 1.1.0.
+Screenshots: this demo, version 1.1.0; the menu: map 2 of the same match, Nuke, version 1.9.0.
 
 ## What you need
 
@@ -118,9 +118,11 @@ The panel's own controls show only while the mouse cursor does (e.g. with CS2's 
 - **Mouse wheel over the graph: zoom.** Wheel up shows less time across the same width, down to a quarter of a second, so the ticks around a shot spread out; wheel down goes back. The newest tick stays at the right, and the time axis labels in milliseconds when zoomed in. Not saved.
 - **B: fold the key lanes.** Click **KEYS** to hide the lanes under the graph (the panel gets shorter); click again to show them. Saved.
 - **C: show more time.** Drag the short bar on the left edge to the left to stretch the graph and key lanes, up to 10 seconds; drag back for less. While you drag, the edge lights up and the panel shows the seconds. The rest of the panel stays put. Saved.
-- **≡ (top right): the menu.** What ◁ ▷ step through (**KILLS** or **BAD SHOTS**, see [Review every kill](#review-every-kill)), **Write kill sheet** (the spreadsheet of every kill, [below](#review-every-kill)), and the parts of the panel to turn off when it gets crowded: the replay buttons, the key lanes, the keys panel, the hit marks (on the graph, and TAGGED), the punch line and strip, and the shot row's details line (speed, burst, how long ago). Click a row to switch it; a check means on. A click anywhere else closes the menu, and so does putting the cursor away. Saved.
+- **≡ (top right): the menu.** What ◁ ▷ step through (**KILLS** or **BAD SHOTS**, see [Review every kill](#review-every-kill)), **Write kill sheet** (the spreadsheet of every kill, [below](#review-every-kill)), and the parts of the panel to turn off, to show only what a clip is about: the replay buttons, the weapon and limit, the state word and speed, the distance to the limit, TAGGED, the hit marks on the graph, the key lanes, the time axis, the shot row's verdict line, its details line (speed, burst, how long ago), the punch line, the punch strip and the keys panel, in the order they sit on the panel. The panel closes up round a part turned off. Click a row to switch it; a check means on. With the weapon off, what a CS2 update left unreadable ("hits off") still shows at the top. A click anywhere else closes the menu, and so does putting the cursor away. Saved.
 
 ![The panel stretched to show 6 seconds, while its edge is being dragged](images/how-to-use/panel-stretched.png)
+
+![The panel's menu open: what ◁ ▷ step through, Write kill sheet, then a check by each part of the panel that's on](images/how-to-use/panel-menu.png)
 
 **Settings file:** with CS2 closed, run `hud-launcher --settings` to open it in Notepad, or edit `csdm_settings.json` in `game\csgo\cfg` in your CS2 folder, e.g.:
 
@@ -139,11 +141,18 @@ C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\ga
 | `"hud_steps": 1` | ◁ ▷ step through every kill (`0`: the bad shots, the default) | `hud_steps 1` |
 | `"hud_kills_of_player": true` | with `hud_steps 1`, only the player on screen's kills | `hud_kills_of_player 1` |
 | `"hud_replay_buttons": false` | hides the replay buttons | `hud_replay_buttons 0` |
-| `"hud_hit_marks": false` | hides the hit marks on the graph and TAGGED | `hud_hit_marks 0` |
-| `"hud_punch": false` | hides "punched … · clean in … ms" and its strip | `hud_punch 0` |
+| `"hud_weapon_line": false` | hides the weapon and limit at the top | `hud_weapon_line 0` |
+| `"hud_speed_readout": false` | hides the state word (ACCURATE…) and the speed | `hud_speed_readout 0` |
+| `"hud_limit_distance": false` | hides "62 under limit" | `hud_limit_distance 0` |
+| `"hud_tagged": false` | hides TAGGED and "slowed to 45%" | `hud_tagged 0` |
+| `"hud_hit_marks": false` | hides the hit marks on the graph | `hud_hit_marks 0` |
+| `"hud_time_axis": false` | hides the time axis under the graph | `hud_time_axis 0` |
+| `"hud_shot_verdict": false` | hides the shot row's verdict line ("94 ms too early") | `hud_shot_verdict 0` |
 | `"hud_shot_details": false` | hides the shot row's details line | `hud_shot_details 0` |
+| `"hud_punch": false` | hides "punched … · clean in … ms" | `hud_punch 0` |
+| `"hud_punch_strip": false` | hides the punch strip | `hud_punch_strip 0` |
 
-Console commands work while you watch if CS2's developer console is enabled. The menu (≡) changes the keys panel, the key lanes and the last six.
+Console commands work while you watch if CS2's developer console is enabled. The menu (≡) changes the keys panel, the key lanes and every line from `hud_steps` down.
 
 ## Review every kill
 

@@ -68,6 +68,13 @@ inline constexpr const char* kHudShownSettings[] = {
     "hud_hit_marks",
     "hud_punch",
     "hud_shot_details",
+    "hud_weapon_line",
+    "hud_speed_readout",
+    "hud_limit_distance",
+    "hud_tagged",
+    "hud_time_axis",
+    "hud_shot_verdict",
+    "hud_punch_strip",
     "csdm_overlay_scale",
     "csdm_overlay_background_opacity",
 };
