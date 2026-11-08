@@ -469,6 +469,92 @@ void StopHistory(HistoryJob* job) {
     DeleteFileW((job->file + kHistoryPartialSuffix).c_str());
 }
 
+// Demos CS2 crashes on right after loading them (validation finding 57): hud-history.exe -repair-to writes a copy it
+// can play, or exits with this code when the demo plays as it is (tools/history/repair.go).
+constexpr DWORD kHistoryNoRepairCode = 3;
+
+// CS Demo Manager's files for a demo (sequences, timeline, cameras), which the plugin reads next to the demo CS2 plays.
+constexpr const wchar_t* kDemoSideFiles[] = {L".json", L".timeline.json", L".cameras.json"};
+
+// The copy this session plays instead of the demo, in %LOCALAPPDATA%\cs-demo-ui\playable. It goes when the session
+// ends, and an earlier session's at the next start.
+struct PlayableCopy {
+    std::wstring path;  // empty: the demo plays as it is
+    ~PlayableCopy() {
+        if (!path.empty()) {
+            DeleteFileW(path.c_str());
+            for (const wchar_t* suffix : kDemoSideFiles) {
+                DeleteFileW((path + suffix).c_str());
+            }
+        }
+    }
+};
+
+// Has hud-history.exe check the demo and, when CS2 would crash on it, write the copy. A failure or a stop leaves the
+// demo itself to play.
+void MakePlayableCopy(const std::wstring& demo, const std::wstring& dataFolder, PlayableCopy* copy) {
+    std::wstring copies = dataFolder + L"\\playable";
+    size_t slash = demo.find_last_of(L"\\/");
+    if (slash != std::wstring::npos && EqualsIgnoreCase(demo.substr(0, slash), copies)) {
+        return;  // a copy left by a session that didn't end: it plays as it is
+    }
+    for (const std::wstring& old : ListFolder(copies)) {
+        DeleteFileW((copies + L"\\" + old).c_str());
+    }
+    std::wstring folder = ExecutableFolder();
+    std::wstring tool = folder + L"\\hud-history.exe";
+    if (!FileExists(tool)) {
+        return;
+    }
+    std::string error;
+    if (!CreateFolderTree(copies, &error)) {
+        Say("Can't check whether CS2 plays this demo as it is: " + error);
+        return;
+    }
+    std::wstring path = copies + L"\\" + (slash == std::wstring::npos ? demo : demo.substr(slash + 1));
+    if (!IsBasicLatin(path)) {
+        // CS2 can't play it from there (a user folder with non-ASCII characters), but can from the demo's folder
+        // (CheckCanStart). Only the session's end deletes it there.
+        path = demo.substr(0, demo.size() - 4) + L".playable.dem";
+    }
+    std::wstring commandLine = QuoteArgument(tool, true) + L" -demo " + QuoteArgument(demo, true) + L" -repair-to " +
+                               QuoteArgument(path, true);
+    PROCESS_INFORMATION process = {};
+    if (!StartVerifiedProcess(tool, HUD_HISTORY_SHA256, commandLine, CREATE_NO_WINDOW, folder, &process, &error)) {
+        Say("Can't check whether CS2 plays this demo as it is: " + error);
+        return;
+    }
+    CloseHandle(process.hThread);
+    HANDLE handles[2] = {g_stopRequested, process.hProcess};
+    if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) {
+        EndProcess(process.hProcess);
+        CloseHandle(process.hProcess);
+        DeleteFileW((path + L".partial").c_str());
+        return;
+    }
+    DWORD code = 1;
+    GetExitCodeProcess(process.hProcess, &code);
+    CloseHandle(process.hProcess);
+    if (code == kHistoryNoRepairCode) {
+        return;
+    }
+    if (code != 0 || !FileExists(path)) {
+        Say("CS2 may crash right after loading this demo: the copy it can play couldn't be written (hud-history.exe "
+            "exit code " +
+            std::to_string(code) + ").");
+        return;
+    }
+    copy->path = path;
+    for (const wchar_t* suffix : kDemoSideFiles) {
+        if (FileExists(demo + suffix)) {
+            CopyFileW((demo + suffix).c_str(), (path + suffix).c_str(), FALSE);
+        }
+    }
+    Say("This demo crashes CS2 right after loading (a fault in some recordings, FACEIT's among them), so CS2 plays a "
+        "copy without the fault: " +
+        Narrow(path) + ". The copy goes when CS2 closes.");
+}
+
 // The plugin's log (csdm.log next to cs2.exe), read as it grows, for what the window says (status.h). The plugin
 // deletes and writes it anew when CS2 starts, so a file still holding the last session's lines is left alone: the one
 // to read is told by its file ID, which a new file never shares with the old one.
@@ -860,6 +946,12 @@ int Run(int argc, wchar_t** argv) {
             " in the demo (\"player = off\" in hud-launcher.ini turns it off).");
     }
     SaySettings(paths);
+    PlayableCopy playable;
+    MakePlayableCopy(demo, dataFolder, &playable);
+    if (IsStopRequested()) {
+        Say("Stopped before CS2 started.");
+        return 1;
+    }
 
     // Before CS2 runs, a failure leaves 1, or 2 when the clean-up after it didn't finish.
     std::string sessionId;
@@ -884,7 +976,7 @@ int Run(int argc, wchar_t** argv) {
     plugin.historyFile = history.file;
     plugin.killSheet = history.file.empty() ? L"" : KillSheetPathFor(demo);
     PROCESS_INFORMATION process = {};
-    if (!LaunchGame(paths, demo, options.extra, plugin, &process, &error)) {
+    if (!LaunchGame(paths, playable.path.empty() ? demo : playable.path, options.extra, plugin, &process, &error)) {
         Say("Error: " + error);
         StopHistory(&history);
         return std::max(Restore(paths, env, kLockWaitSeconds), 1);
@@ -903,6 +995,7 @@ int Run(int argc, wchar_t** argv) {
     StopHistory(&history);
     if (end == WatchEnd::Stopped) {
         Say("Stopping. CS2 keeps running.");
+        playable.path.clear();  // CS2 still plays it: the next start deletes it
         CleanupResult result = CleanUpGameFolder(paths, env, 0);
         if (!result.clean) {
             Say("The plugin folder stays until CS2 closes. It's removed the next time hud-launcher starts, or run: "

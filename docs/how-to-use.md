@@ -192,6 +192,8 @@ If the launcher refuses to start, its console says why:
 
 **CS2 is elsewhere, or you want another copy:** add `game = D:\Games\Counter-Strike Global Offensive` to `hud-launcher.ini`, or run `hud-launcher match.dem --game "D:\Games\Counter-Strike Global Offensive"`.
 
+**CS2 crashed right after loading a FACEIT demo:** some recordings, FACEIT's among them, have a fault CS2 crashes on, with or without the HUD. Since 1.10.0 the launcher plays a copy without it and says so in its console. The copy goes in `%LOCALAPPDATA%\cs-demo-ui\playable` (next to the demo if that path has non-ASCII characters), needs as much free disk space as the demo, and is deleted when CS2 closes.
+
 **CS2 crashed, or you closed the console early:** the launcher cleans up on its next start. To clean up without starting a demo:
 
 ```bash
