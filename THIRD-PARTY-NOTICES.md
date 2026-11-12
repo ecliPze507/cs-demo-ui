@@ -239,7 +239,7 @@ support library is itself covered by the above license.
 
 ## Source 2 SDK (AlliedModders s2sdk)
 
-- Source: https://github.com/alliedmodders/s2sdk, commit `dbc5d9652b8de5fc199bb6776d467aa36c5ec2a5`
+- Source: https://github.com/alliedmodders/s2sdk, commit `21654ee51db760e36662550640d4c1fe3ff88808`
 - Valve's engine headers the plugin compiles against, in server.dll.
 - Licence: none (see below)
 
