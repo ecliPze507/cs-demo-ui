@@ -5,11 +5,12 @@ per-shot values. What each number means and what checks it: [measurement-spec.md
 
 ## Status
 
-8 Nov 2026.
+12 Nov 2026.
 
 - **Corpus:** the 15 demos that play on current CS2 (5 HLTV, 5 matchmaking, 5 FACEIT) pass every check: 64 segments,
   217,102 eligible ticks (3 Nov 2026, CS2 1.41.9.4 and 1.41.9.5). Later rules were checked on segments of the same
   demos; each finding gives its run.
+- **CS2 1.41.9.7** (11 Nov 2026): plays with CSDM's fix; two demos rechecked ([58](#58-cs2-14197-crashed-with-the-plugin)).
 - **Tests:** T3, T5, T6, T8 pass. T10 isn't covered ([9](#9-no-corpus-demo-tests-t10)).
 - **Open:** [38](#38-in-slow-motion-the-word-reads-in-air-a-fraction-of-a-tick-early) IN AIR a frame early in slow motion; [44](#44-how-long-a-punch-costs-the-shot) first-shot count after the camera leaves a dead
   player (also in v1.5.0); [52](#52-on-cs2-14196-the-hud-misread-the-aim-punch-of-live-judged-shots) state shown 4 ticks off on a FACEIT segment; [55](#55-the-panel-on-the-players-own-clock) hits and deaths early on
@@ -232,6 +233,7 @@ Test runs that aren't a finding's proof.
 | [55](#55-the-panel-on-the-players-own-clock) | The panel on the player's own clock | Added | `hud_player_clock.h`, `hud_history_store.h` |
 | [56](#56-a-hits-aim-punch-time-over-each-hit) | Hit punch time "+N ms" | Added | |
 | [57](#57-cs2-crashes-after-loading-some-demos-faceits-among-them) | CS2 crash on some demos | Worked around | `tools/history/repair.go` |
+| [58](#58-cs2-14197-crashed-with-the-plugin) | CS2 1.41.9.7 crashed with the plugin | Fixed | CSDM `63257efa` |
 
 ### 1. Keys ran 4 ticks ahead of the speed
 
@@ -808,3 +810,22 @@ Worked around, 8 Nov 2026.
   into the saved tables ([`repair.go`](../tools/history/repair.go), [launcher/README.md](../launcher/README.md) step 4).
 - **Proof:** the copies equal their demo outside the two messages; the 18 other demos get no copy. Through the launcher
   (`m4/faceit-crash/l7` to `l10`), no crash on Jeff's demo through 78 seeks back, or on faceit5 through 10.
+
+### 58. CS2 1.41.9.7 crashed with the plugin
+
+Fixed, 12 Nov 2026.
+
+- **Problem:** on CS2 1.41.9.7 (11 Nov 2026) the game dies with an access violation right after the plugin's first
+  hooked frame, before the demo plays (`m4/cs2-nov11/repro`, v1.10.0's code, `9100266E`).
+- **Cause:** the update removed three virtuals from `INetworkMessages` and moved others, moved three in the engine
+  interface and gave `ExecuteClientCmd` two more parameters: the plugin called and hooked the wrong slots.
+- **Fix:** CSDM's `63257efa` with s2sdk `21654ee`, pulled the day after it landed ([UPSTREAM.md](../UPSTREAM.md)).
+  The FireBullets hook is re-applied on the new lookups.
+- **Proof** (`m4/cs2-nov11`, 1x, `18A0A93B`): MM_2 from 86000 passes every check with and without the history file
+  (1,415 and 1,416 ticks, 68 of 68 tally shots by their record); FURIA vs NaVi Nuke from 80400 the same (4,807 and
+  4,799 ticks, 82 of 82). The history file lines up at the offsets of 1.41.9.6. A menu switch turns its part off and
+  on (`session`).
+- CS2's demo tick counter now reads one lower for the same state: the logs' server tick equals the demo tick, was
+  one behind. The HUD measures that offset, nothing assumes it.
+- The first MM_2 run had 1 of 68 shots judged by speed: its tick wasn't drawn while the unit tests were still
+  building. The rerun has it.
