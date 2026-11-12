@@ -28,7 +28,7 @@ $shimFolder = Join-Path $csgo 'g2shim'
 $config = Join-Path $csgo "cfg\$ConfigName"
 $shim = Join-Path $repo 'out\g2shim\server.dll'
 $rcon = Join-Path $PSScriptRoot 'rcon.py'
-$baseline = 'BFCB4F966B63CD19BFC22BC6D5E82A0E31D69E2631F7A8BD0355DB16B8C0D930'
+$baseline = '22811F39D7C6BB1FDD76745E5B226D30EE6902C017EB2772A560BCE9984F0830'
 
 function SteamConfigHashes {
     Get-ChildItem 'C:\Program Files (x86)\Steam\userdata\*\730\local\cfg\*' -File |

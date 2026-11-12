@@ -1,6 +1,6 @@
 # Upstream sync
 
-`plugin/` is [CS Demo Manager](https://github.com/akiver/cs-demo-manager)'s `cs2-server-plugin/` as a `git subtree` with history, last synced to `upstream_commit` in [`tools/pins.txt`](tools/pins.txt) (split `1b704e9`).
+`plugin/` is [CS Demo Manager](https://github.com/akiver/cs-demo-manager)'s `cs2-server-plugin/` as a `git subtree` with history, last synced to `upstream_commit` in [`tools/pins.txt`](tools/pins.txt) (split `15437c3`).
 
 ## Pulling upstream changes
 
@@ -39,11 +39,11 @@ Where a subtree pull can conflict; keep it current.
 | `user_commands.cpp` | `HandleUserCommand` passes each decoded command to `HudKeysOnCommand` (hud_keys.cpp), which stores keys by the server tick they ran on |
 | `net_messages.cpp` | The unserialize hook also finds `CMsgTEFireBullets` (id 452) and passes each to `HudOnFireBulletsMessage` (hud_events.h). It installs when only that message is found (`#else`: upstream's `if` line); the log says whether it did |
 | `memory.cpp` | On Windows, `IsReadableMemory` probes under SEH (`hud_memory_probe.cpp`) instead of `VirtualQuery`, which cost ~1 ms per call in CS2 |
-| `overlay_windows.cpp` | `InitializeImGui` calls `HudLoadFonts` (hud_fonts.cpp) after `LoadOverlayFont`: the embedded Saira Semi Condensed faces |
+| `overlay_windows.cpp` | `InitializeImGui` calls `HudLoadFonts` (hud_fonts.cpp) after `LoadOverlayFont`: the embedded Saira Semi Condensed faces. `WM_MOUSEWHEEL` goes to `ButtonsOverlayHandleMouseWheel` first (the graph's zoom) |
 | `settings.cpp` | `GetSettings` calls `HudWriteSettings`, and `ApplySettings` ends with `HudReadSettings` (hud_convars.cpp, hud_settings.h) |
 
 `plugin/LICENSE`: upstream's MIT licence, kept at upstream's root. The Linux `Makefile` doesn't build the HUD (no `HUD_MINIMAL`, no `hud_*` files).
 
 ## Release age
 
-Pin submodules, Actions and tools to releases at least 3 days old. Exception, at the owner's request: upstream `c0a0cb98` (CSDM's #1458 fix), pulled on 3 Nov 2026, the day it landed.
+Pin submodules, Actions and tools to releases at least 3 days old. Exceptions, at the owner's request: upstream `c0a0cb98` (CSDM's #1458 fix), pulled on 3 Nov 2026, the day it landed; upstream `63257efa` with s2sdk `21654ee` (the fix for the CS2 update of 11 Nov 2026), pulled on 12 Nov 2026, a day after.

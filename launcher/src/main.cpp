@@ -644,7 +644,7 @@ WatchEnd WatchGame(const GamePaths& paths, HANDLE child, DWORD childPid, const P
     }
 }
 
-constexpr const char* kCheckedCs2Version = "1.41.9.6";
+constexpr const char* kCheckedCs2Version = "1.41.9.7";
 
 void SaySettings(const GamePaths& paths) {
     std::string text, error;
