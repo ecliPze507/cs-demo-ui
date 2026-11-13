@@ -244,7 +244,14 @@ static void Replay(HudControl control) {
         Log("HUD: %s pressed, no demo playing", HudControlName(control));
         return;
     }
-    bool isFast = HudResumeAtMostRealTime(GetHudSnapshot().timeScale);
+    // A seek keeps CS2's pause, so a paused demo stays paused.
+    const HudSnapshot& snapshot = GetHudSnapshot();
+    if (snapshot.isPaused) {
+        Log("HUD: %s pressed at tick %d, seeking to tick %d (%+g s), paused", HudControlName(control), tick, target,
+            seconds);
+        return;
+    }
+    bool isFast = HudResumeAtMostRealTime(snapshot.timeScale);
     Log("HUD: %s pressed at tick %d, seeking to tick %d (%+g s) and playing%s", HudControlName(control), tick, target,
         seconds, isFast ? " at 1x" : "");
 }

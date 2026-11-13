@@ -247,7 +247,7 @@ The plugin is built against Valve's Source 2 SDK headers as published in AlliedM
 
 ## demoinfocs-golang
 
-- Source: https://github.com/markus-wa/demoinfocs-golang, Go module `github.com/markus-wa/demoinfocs-golang/v6`, version v6.0.0-rc.1
+- Source: https://github.com/markus-wa/demoinfocs-golang, Go module `github.com/markus-wa/demoinfocs-golang/v6`, version v6.0.0-rc.1.0.20261112142142-3818448a5324
 - Reads the demo, in hud-history.exe. Built without its live CSTV broadcast reader, its only network code (`tools/history/build.ps1` leaves out the one line of `pkg/demoinfocs/parser.go` that refers to it).
 - Licence: MIT
 

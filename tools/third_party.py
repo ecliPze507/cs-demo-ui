@@ -115,7 +115,7 @@ def go_module(ref, name, supplier, module, version, repo, licence, licence_file,
 
 GO_MODULES = [
     go_module("demoinfocs-golang", "demoinfocs-golang", "Markus Walther", "github.com/markus-wa/demoinfocs-golang/v6",
-              "v6.0.0-rc.1", "markus-wa/demoinfocs-golang", "MIT", "demoinfocs-golang.txt", "LICENSE.md",
+              "v6.0.0-rc.1.0.20261112142142-3818448a5324", "markus-wa/demoinfocs-golang", "MIT", "demoinfocs-golang.txt", "LICENSE.md",
               "Reads the demo, in hud-history.exe. Built without its live CSTV broadcast reader, its only network code "
               "(`tools/history/build.ps1` leaves out the one line of `pkg/demoinfocs/parser.go` that refers to it)."),
     go_module("go-unassert", "go-unassert", "Markus Walther", "github.com/markus-wa/go-unassert", "v0.1.3",

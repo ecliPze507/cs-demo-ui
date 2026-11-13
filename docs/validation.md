@@ -237,6 +237,7 @@ Test runs that aren't a finding's proof.
 | [59](#59-a-hit-punches-from-the-tick-after-the-damage-and-slows-from-the-one-after-that) | A hit punches a tick after the damage, slows two after | Fixed | `hud_game_shot.h` |
 | [60](#60-the-players-latency-from-their-own-commands) | The player's latency | Added | `hud_keys.h` |
 | [61](#61-cs2-pauses-between-two-ticks-the-tick-steps-stop-on-one) | Tick steps stop on a tick | Added | `hud_playback.h` |
+| [62](#62-demos-from-cs2-14197-had-no-history-file) | Demos from CS2 1.41.9.7 had no history file | Fixed | demoinfocs `3818448a5324` |
 
 ### 1. Keys ran 4 ticks ahead of the speed
 
@@ -892,3 +893,26 @@ Added, 13 Nov 2026.
   read 14722, 14723, 14724, 14725, 14724, 14723, 14722, 14723, 14724; ▷ while playing paused 3 on, ◁ while playing 1
   back. CS2's readout and the panel's newest tick agree on all 14 screenshots. With TrueView on (`s6`): 12 steps, each
   1 tick, the panel back on the player's clock after every seek.
+
+### 62. Demos from CS2 1.41.9.7 had no history file
+
+Fixed, 13 Nov 2026.
+
+- **Problem:** Jeff's FACEIT demo (Dust II, protocol 14197, recorded on CS2 1.41.9.7) failed in `hud-history.exe`,
+  `tools/reference` and `tools/shotreport` on its first snapshot: "unable to find existing entity 154". Without the
+  file, TrueView kept drawing the player ahead while the panel stayed on the tick shown: a shot showed 4 ticks after its
+  muzzle flash, and a headshot stayed white.
+- **Cause:** 1.41.9.7 sends 2,860 one-byte fields (`uint8`, `int8`, small enums) with a new encoder, `fixed8`: 8 raw
+  bits where demoinfocs v6.0.0-rc.1 reads a varint. It is the only change in the demo's serializers against protocol
+  14196.
+- **Fix:** demoinfocs pinned to commit `3818448a5324` (upstream PRs #764 and #765, merged 12 Nov 2026): rc.1 and the
+  fixed-width decoders, nothing else. No release has it yet.
+- **Proof** (`m4/video-55847`, `m4/protocol-14197/g1`):
+  - The demo reads: 2,227 shots from FireBullets records against 2,227 `weapon_fire` events, 416 of 417 gun hits on a
+    shot, history file in 6.4 s.
+  - Older demos read the same as before: reference ticks, shots and hits and the history file are byte for byte rc.1's
+    on faceit_anubis (14196), MM_2 and NaVi vs Falcons Mirage (14194).
+  - In game (cs2-test, TrueView on): the file lines up (117 of 117 moving ticks) and the panel follows the player's
+    clock. Redbull76's AK shot at 55850, 10.24 u/s, is a white dot, accurate by the game's record; his headshot at 55857
+    and HStree's scoped SSG 08 headshot at 101885 are green dots.
+- **Open:** without the file, the panel drew 55850 as a cross on Jeff's screen. Not reproduced.

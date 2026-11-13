@@ -98,7 +98,7 @@ The controls show only while the mouse cursor does (e.g. with CS2's demo control
 
 ![The panel under the mouse, with its outline, and its controls marked A, B and C](images/how-to-use/panel-controls.png)
 
-- **A: replay or skip 2, 5 or 10 s.** Left column back, right column forward: 2 s beside ◁ ▷, 5 and 10 s above. The demo plays on, or starts if paused, at 1x if it was faster. The graph keeps the seconds before the jump.
+- **A: replay or skip 2, 5 or 10 s.** Left column back, right column forward: 2 s beside ◁ ▷, 5 and 10 s above. A paused demo stays paused; a playing one plays on, at 1x if it was faster. The graph keeps the seconds before the jump.
 - **◁ TICK ▷: one tick back or forward,** paused on it, like frame by frame. Pressed while the demo plays, ▷ pauses it a few ticks on. A step back, and the first step after you paused yourself, take a moment: CS2 replays up to the tick. CS2's own pause stops between two ticks; these stop on one.
 - **A shot on the graph:** point at it to see its burst in the shot row (with INFO open); click it to replay it the same way.
 - **Mouse wheel over the graph:** zoom, down to 0.25 s across. The newest tick stays at the right; zoomed in, the numbered lines come closer, down to every 5 ticks. Not saved.

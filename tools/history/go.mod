@@ -4,7 +4,7 @@ go 1.27.0
 
 require (
 	github.com/golang/snappy v1.0.0
-	github.com/markus-wa/demoinfocs-golang/v6 v6.0.0-rc.1
+	github.com/markus-wa/demoinfocs-golang/v6 v6.0.0-rc.1.0.20261112142142-3818448a5324
 	google.golang.org/protobuf v1.36.12
 )
 

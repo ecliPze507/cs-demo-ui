@@ -4,7 +4,7 @@ Reads many demos and counts how often players shoot over the accuracy line, how 
 duel. Each shot is judged by the game's own record of it, by the HUD panel's rules
 ([measurement-spec.md](measurement-spec.md), 11 and 12): a shot the report calls `moving` is MOVING on the panel.
 
-- [`tools/shotreport`](../tools/shotreport) (Go; demoinfocs-golang `v6.0.0-rc.1` pinned in `go.sum`, as
+- [`tools/shotreport`](../tools/shotreport) (Go; demoinfocs-golang `v6.0.0-rc.1.0.20261112142142-3818448a5324` pinned in `go.sum`, as
   `tools/reference`): reads one demo, writes its tables. Alone: `shotreport -out DIR [-jobs N] a.dem b.dem`.
 - [`tools/shot_report.py`](../tools/shot_report.py) (Python, standard library only): runs it over every demo a manifest
   lists, then writes the combined tables, the summaries and `report.html`, a page of charts built from

@@ -57,6 +57,8 @@ numbered finding in `docs/validation.md` with its numbers.
   SetDemoTimeScale(1) + SetPaused(false).
 - `spec_player` takes numbers only. A backward `demo_gototick` logs a keyframe tick first, then the target.
 - Demos older than build 14089 don't load on current CS2.
+- A CS2 update that needs a HUD compat fix can break the demo parser too: also run `hud-history.exe` on a demo
+  recorded on the new build (1.41.9.7's `fixed8` fields, finding 62).
 
 ## Where things are
 
