@@ -868,8 +868,13 @@ TEST_CASE("restore and follow: a hit's aim punch time from the kick table, looke
     HudHistoryFile file;
     std::string error;
     REQUIRE_MESSAGE(file.Open(path.c_str(), &error), error);
-    CHECK(HudFileHitPunchMs(file, 0, 1100, true) == 26);
-    CHECK(HudFileHitPunchMs(file, 0, 1200, true) == 115);
+    int kickBefore = -1;
+    CHECK(HudFileHitPunchMs(file, 0, 1100, true, &kickBefore) == 42);
+    CHECK(kickBefore == 2);
+    CHECK(HudFileHitPunchMs(file, 0, 1200, true, &kickBefore) == 131);
+    CHECK(kickBefore == 1);
+    CHECK(HudFileHitPunchMs(file, 0, 1300, true, &kickBefore) == 0);
+    CHECK(kickBefore == 0);
     CHECK(HudFileHitPunchMs(file, 0, 1300, true) == 0);
     CHECK(HudFileHitPunchMs(file, 0, 1400, true) == 0);
     CHECK(HudFileHitPunchMs(file, 0, 1100, false) == -1);
@@ -883,11 +888,13 @@ TEST_CASE("restore and follow: a hit's aim punch time from the kick table, looke
     HudSpeedHistory history;
     HudShotTracker tracker;
     REQUIRE(HudRestoreGraph(request, &history, &tracker).hasLast);
-    const int expected[][2] = {{1101, 26}, {1201, 115}, {1301, 0}, {1401, 0}, {1102, -1}};
+    // Tick, aim punch ms, ticks from the impact mark to the cut: the kick's tick + 1, else the tick before the cut.
+    const int expected[][3] = {{1101, 42, 1}, {1201, 131, 0}, {1301, 0, 1}, {1401, 0, 1}, {1102, -1, 1}};
     for (const auto& pair : expected) {
         CAPTURE(pair[0]);
         REQUIRE(history.At(pair[0]) != nullptr);
         CHECK(history.At(pair[0])->hitPunchMs == pair[1]);
+        CHECK(history.At(pair[0])->hitImpactBack == pair[2]);
     }
     HudFileFollower follower;
     REQUIRE(follower.Follow(file, -1, steamId, 1050));
@@ -898,6 +905,7 @@ TEST_CASE("restore and follow: a hit's aim punch time from the kick table, looke
         CAPTURE(pair[0]);
         REQUIRE(follower.History().At(pair[0]) != nullptr);
         CHECK(follower.History().At(pair[0])->hitPunchMs == pair[1]);
+        CHECK(follower.History().At(pair[0])->hitImpactBack == pair[2]);
     }
     file.Close();
 

@@ -5,6 +5,7 @@ namespace {
 struct KeysEntry {
     int tick = 0;
     uint64_t buttons = 0;
+    uint32_t predictionOffsetX256 = 0;
     bool isUsed = false;
 };
 
@@ -32,7 +33,8 @@ void ClearHistory(SlotKeys& keys) {
 
 }  // namespace
 
-void HudKeysOnCommand(int playerSlot, int commandNumber, int executedTick, uint64_t buttons, bool isFull) {
+void HudKeysOnCommand(int playerSlot, int commandNumber, int executedTick, uint64_t buttons, bool isFull,
+                      uint32_t predictionOffsetX256) {
     if (playerSlot < 0 || playerSlot >= kHudKeysMaxSlots) {
         return;
     }
@@ -58,13 +60,14 @@ void HudKeysOnCommand(int playerSlot, int commandNumber, int executedTick, uint6
         KeysEntry& entry = keys.history[HistoryIndex(executedTick)];
         entry.tick = executedTick;
         entry.buttons = buttons;
+        entry.predictionOffsetX256 = predictionOffsetX256;
         entry.isUsed = true;
     }
 }
 
-bool HudKeysAt(int playerSlot, int serverTick, uint64_t* buttons) {
+static const KeysEntry* EntryAt(int playerSlot, int serverTick) {
     if (playerSlot < 0 || playerSlot >= kHudKeysMaxSlots || !slots[playerSlot].isValid) {
-        return false;
+        return nullptr;
     }
 
     const KeysEntry* best = nullptr;
@@ -74,11 +77,26 @@ bool HudKeysAt(int playerSlot, int serverTick, uint64_t* buttons) {
             best = &entry;
         }
     }
-    if (best == nullptr) {
+    return best;
+}
+
+bool HudKeysAt(int playerSlot, int serverTick, uint64_t* buttons) {
+    const KeysEntry* entry = EntryAt(playerSlot, serverTick);
+    if (entry == nullptr) {
         return false;
     }
 
-    *buttons = best->buttons;
+    *buttons = entry->buttons;
+    return true;
+}
+
+bool HudLatencyAt(int playerSlot, int serverTick, float* ticks) {
+    const KeysEntry* entry = EntryAt(playerSlot, serverTick);
+    if (entry == nullptr || entry->predictionOffsetX256 == 0) {
+        return false;
+    }
+
+    *ticks = (float)entry->predictionOffsetX256 / 256.f;
     return true;
 }
 

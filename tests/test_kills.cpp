@@ -273,9 +273,23 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
     limited.menuTop = -800.f;
     CHECK(HudPanelLayoutFor(limited).menu.y0 == doctest::Approx(-500.f));
     for (int i = 1; i < kHudMenuRows; i++) {
+        if (i == kHudMenuStepsRow) {
+            continue;
+        }
         const HudRect& row = open.menuRows[i];
         CHECK(HudControlAt(open, (row.x0 + row.x1) * 0.5f, (row.y0 + row.y1) * 0.5f) == kHudMenu[i]);
     }
+    const HudRect& steps = open.menuRows[kHudMenuStepsRow];
+    float stepsY = (steps.y0 + steps.y1) * 0.5f;
+    CHECK(HudControlAt(open, (open.menuPreviousStep.x0 + open.menuPreviousStep.x1) * 0.5f, stepsY) ==
+          HudControl::PreviousBadShot);
+    CHECK(HudControlAt(open, (open.menuNextStep.x0 + open.menuNextStep.x1) * 0.5f, stepsY) == HudControl::NextBadShot);
+    CHECK(HudControlAt(open, (open.menuStepCounter.x0 + open.menuStepCounter.x1) * 0.5f, stepsY) ==
+          HudControl::MenuArea);
+    CHECK(HudControlAt(open, steps.x0 + 2.f, stepsY) == HudControl::MenuArea);
+    CHECK(open.menuPreviousStep.x1 == open.menuStepCounter.x0);
+    CHECK(open.menuStepCounter.x1 == open.menuNextStep.x0);
+    CHECK(open.menuNextStep.x1 < open.menu.x1);
     const HudRect& first = open.menuRows[0];
     float firstY = (first.y0 + first.y1) * 0.5f;
     CHECK(HudControlAt(open, (open.menuStepKills.x0 + open.menuStepKills.x1) * 0.5f, firstY) ==
@@ -288,14 +302,13 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
 
 float FromRight(const HudButtonsPanelGeometry& g, float x) { return g.width - x; }
 
-TEST_CASE(
-    "buttons panel: the buttons at its right; without the replay buttons it's narrower; kills widen the counter") {
+TEST_CASE("buttons panel: the buttons at its right; without the replay buttons it's narrower") {
     HudButtonsPanelOptions options;
     HudButtonsPanelGeometry with = HudButtonsPanelLayoutFor(options);
     REQUIRE(with.width > 0.f);
     CHECK(with.killLine.IsEmpty());
     CHECK(with.killLineHeight == 0.f);
-    CHECK(FromRight(with, with.nextBadShot.x1) == doctest::Approx(6.f));
+    CHECK(FromRight(with, with.nextTick.x1) == doctest::Approx(6.f));
 
     options.showsReplayButtons = false;
     HudButtonsPanelGeometry without = HudButtonsPanelLayoutFor(options);
@@ -305,21 +318,15 @@ TEST_CASE(
     }
     CHECK(without.replayRowsHeight == 0.f);
     CHECK(without.width < with.width);
-    CHECK(FromRight(without, without.nextBadShot.x0) == doctest::Approx(FromRight(with, with.nextBadShot.x0)));
+    CHECK(FromRight(without, without.nextTick.x0) == doctest::Approx(FromRight(with, with.nextTick.x0)));
     float y = (with.replayBack[0].y0 + with.replayBack[0].y1) * 0.5f;
     CHECK(HudButtonsPanelControlAt(without, with.replayBack[0].x0 + 2.f, y) != HudControl::ReplayBack);
 
     options.showsReplayButtons = true;
-    options.isKillSteps = true;
-    HudButtonsPanelGeometry kills = HudButtonsPanelLayoutFor(options);
-    CHECK(kills.badShotCounter.x1 - kills.badShotCounter.x0 > with.badShotCounter.x1 - with.badShotCounter.x0);
-    CHECK(kills.nextBadShot.x0 == kills.badShotCounter.x1);
-    CHECK(kills.width > with.width);
-
     options.showsSteps = false;
     HudButtonsPanelGeometry replayOnly = HudButtonsPanelLayoutFor(options);
-    CHECK(replayOnly.previousBadShot.IsEmpty());
-    CHECK(replayOnly.nextBadShot.IsEmpty());
+    CHECK(replayOnly.previousTick.IsEmpty());
+    CHECK(replayOnly.nextTick.IsEmpty());
     CHECK(replayOnly.width > 0.f);
     options.showsReplayButtons = false;
     CHECK(HudButtonsPanelLayoutFor(options).width == 0.f);
@@ -327,7 +334,6 @@ TEST_CASE(
 
 TEST_CASE("kill line: above the buttons, its two views at the right; the buttons stay put") {
     HudButtonsPanelOptions options;
-    options.isKillSteps = true;
     HudButtonsPanelGeometry without = HudButtonsPanelLayoutFor(options);
     options.hasKillLine = true;
     HudButtonsPanelGeometry g = HudButtonsPanelLayoutFor(options);
@@ -347,9 +353,9 @@ TEST_CASE("kill line: above the buttons, its two views at the right; the buttons
     CHECK(HudButtonsPanelControlAt(g, (g.victimView.x0 + g.victimView.x1) * 0.5f, y) == HudControl::VictimView);
     CHECK(HudButtonsPanelControlAt(g, (g.killerView.x0 + g.killerView.x1) * 0.5f, y) == HudControl::KillerView);
     CHECK(g.rowHeight == without.rowHeight);
-    CHECK(g.nextBadShot.y0 == without.nextBadShot.y0);
-    CHECK(FromRight(g, g.nextBadShot.x0) == doctest::Approx(FromRight(without, without.nextBadShot.x0)));
-    CHECK(FromRight(g, g.previousBadShot.x0) == doctest::Approx(FromRight(without, without.previousBadShot.x0)));
+    CHECK(g.nextTick.y0 == without.nextTick.y0);
+    CHECK(FromRight(g, g.nextTick.x0) == doctest::Approx(FromRight(without, without.nextTick.x0)));
+    CHECK(FromRight(g, g.previousTick.x0) == doctest::Approx(FromRight(without, without.previousTick.x0)));
     options.showsSteps = false;
     CHECK(HudButtonsPanelLayoutFor(options).killLine.IsEmpty());
     CHECK(std::string(HudControlName(HudControl::VictimView)) == "victim_view");

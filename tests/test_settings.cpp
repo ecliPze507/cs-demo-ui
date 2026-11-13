@@ -63,6 +63,8 @@ TEST_CASE("settings: kHudToggles is in HudToggle order") {
         {HudToggle::ShotVerdict, "hud_shot_verdict"},
         {HudToggle::PunchStrip, "hud_punch_strip"},
         {HudToggle::ShotInfo, "hud_shot_info"},
+        {HudToggle::AllTicks, "hud_all_ticks"},
+        {HudToggle::Latency, "hud_latency"},
     };
     CHECK((int)(sizeof(names) / sizeof(names[0])) == kHudToggleCount);
     for (const auto& entry : names) {

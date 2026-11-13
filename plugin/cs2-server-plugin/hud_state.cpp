@@ -345,6 +345,10 @@ static bool UpdateSpectated(uint8_t* entitySystem, int tick) {
     if (!snapshot.hasButtons) {
         snapshot.buttons = 0;
     }
+    snapshot.latencyTicks = -1.f;
+    if (shownTick != -1 && !HudLatencyAt(playerSlot, shownTick, &snapshot.latencyTicks)) {
+        snapshot.latencyTicks = -1.f;
+    }
 
     return true;
 }
@@ -601,7 +605,22 @@ static bool FileOffset(int tick, int* offset) {
     return HistoryFileOffset(tick, offset, &lead);
 }
 
-static HudReviewFrame ReviewFrame() { return {snapshot, wasSeekThisFrame, historyFilePath, historyFile, FileOffset}; }
+static bool IsShownTickTheSnapshots();
+
+static bool ShownLead(int tick, int* lead) {
+    if (retention != NULL && HudShownLead(*retention, snapshot.timeScale, lead)) {
+        return true;
+    }
+    if (shownTick < 0 || !IsShownTickTheSnapshots()) {
+        return false;
+    }
+    *lead = shownTick - tick;
+    return true;
+}
+
+static HudReviewFrame ReviewFrame() {
+    return {snapshot, wasSeekThisFrame, historyFilePath, historyFile, FileOffset, ShownLead};
+}
 
 static HudPlayerClock playerClock;
 static HudFileFollower& fileFollower = *new HudFileFollower();
@@ -644,6 +663,7 @@ static const HudPanelFrame& PlayerClockFrame(int tick) {
     }
     if (!isFollowing) {
         fileFollower.Clear();
+        panelFrame.latencyTicks = snapshot.latencyTicks;
         return panelFrame;
     }
 
@@ -673,6 +693,12 @@ static const HudPanelFrame& PlayerClockFrame(int tick) {
     followFrame.velocityModifier =
         state.modifier >= 0.f ? (state.modifier < 1.f ? state.modifier : 1.f)
                               : hitDetector.ModifierAt(fileFollower.Tick(), fileFollower.Tick() + lead, tickInterval);
+
+    // The player's clock counts as the tick shown does.
+    if (!HudLatencyAt(snapshot.controllerIndex - 1, playerClock.Tick(), &snapshot.latencyTicks)) {
+        snapshot.latencyTicks = -1.f;
+    }
+    followFrame.latencyTicks = snapshot.latencyTicks;
 
     snapshot.panelTick = fileFollower.Tick();
     snapshot.panelSpeed = followFrame.speed;
@@ -837,9 +863,12 @@ static void PublishPanel(int tick) {
     int hitSlot = snapshot.controllerIndex - 1;
     if (snapshot.isHit && hitSlot >= 0 && hitSlot < maxPlayerSlots) {
         int hitStateTick = snapshot.velocityModifierTick >= 0 ? snapshot.velocityModifierTick : tick;
-        reading.hitPunchMs = HudHitPunchMsAt(gameTicks[(size_t)hitSlot], hitStateTick);
+        int kickBefore = 0;
+        reading.hitPunchMs = HudHitPunchMsAt(gameTicks[(size_t)hitSlot], hitStateTick, &kickBefore);
+        reading.hitImpactBack = HudHitImpactBack(kickBefore);
     }
     snapshot.hitPunchMs = reading.hitPunchMs;
+    snapshot.hitImpactBack = reading.hitImpactBack;
     snapshot.shownModifier = hitDetector.ModifierAt(tick, snapshot.keysTick, tickInterval);
     reading.velocityModifier = snapshot.shownModifier;
     HudShowReading(reading, &panelTick, &panelFrame);

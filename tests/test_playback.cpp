@@ -106,6 +106,100 @@ TEST_CASE("Seeks still clear the graph, paused or not") {
     CHECK(HistoryKeeps(PlayedUpTo(130510, whilePaused), 129551, true));
 }
 
+TEST_CASE("Tick steps: paused between two ticks, a step seeks 2 before its target and plays on to it") {
+    HudTickStepper stepper;
+    CHECK(stepper.Update(1000, true, false, 10.0).command == HudStepCommand::None);
+    CHECK_FALSE(stepper.IsOnTick(1000));
+
+    HudStepOrder order = stepper.Press(-1, 1000, true, true, 10.0);
+    CHECK(order.command == HudStepCommand::Seek);
+    CHECK(order.tick == 999 - kHudStepSeekBack);
+    CHECK_FALSE(order.pausesFirst);
+    CHECK(stepper.Update(1000, true, false, 10.01).command == HudStepCommand::None);
+    CHECK(stepper.Update(1000, false, true, 10.02).command == HudStepCommand::None);
+    CHECK(stepper.Update(400, false, true, 10.3).command == HudStepCommand::None);
+    CHECK(stepper.Update(400, true, false, 10.31).command == HudStepCommand::None);
+    CHECK(stepper.Update(997, true, true, 10.5).command == HudStepCommand::None);
+    order = stepper.Update(997, true, false, 10.51);
+    CHECK(order.command == HudStepCommand::PauseAt);
+    CHECK(order.tick == 999);
+    CHECK(order.resumesFirst);
+    CHECK(stepper.Update(997, true, false, 10.52).command == HudStepCommand::None);
+    CHECK(stepper.Update(998, false, false, 10.53).command == HudStepCommand::None);
+    CHECK(stepper.Update(999, true, false, 10.55).command == HudStepCommand::None);
+    CHECK(stepper.IsOnTick(999));
+
+    SUBCASE("on a tick itself, forward is CS2's own step, and stays on a tick") {
+        order = stepper.Press(1, 999, true, true, 11.0);
+        CHECK(order.command == HudStepCommand::StepOne);
+        CHECK(stepper.Update(999, true, false, 11.01).command == HudStepCommand::None);
+        CHECK_FALSE(stepper.IsOnTick(999));
+        stepper.Update(999, false, false, 11.02);
+        stepper.Update(1000, true, false, 11.04);
+        CHECK(stepper.IsOnTick(1000));
+        // The whole step inside one frame.
+        CHECK(stepper.Press(1, 1000, true, true, 12.0).command == HudStepCommand::StepOne);
+        stepper.Update(1001, true, false, 12.02);
+        CHECK(stepper.IsOnTick(1001));
+    }
+    SUBCASE("forward from between two ticks seeks too, to land on the next") {
+        stepper.Update(999, false, false, 11.0);
+        stepper.Update(1040, true, false, 12.0);
+        CHECK_FALSE(stepper.IsOnTick(1040));
+        order = stepper.Press(1, 1040, true, true, 12.1);
+        CHECK(order.command == HudStepCommand::Seek);
+        CHECK(order.tick == 1041 - kHudStepSeekBack);
+    }
+    SUBCASE("a seek or a resume by someone else leaves the tick") {
+        stepper.Update(999, true, true, 11.0);
+        CHECK_FALSE(stepper.IsOnTick(999));
+    }
+    SUBCASE("a step that never paused is forgotten") {
+        CHECK(stepper.Press(1, 999, true, true, 11.0).command == HudStepCommand::StepOne);
+        stepper.Update(999, true, false, 11.0 + kHudStepPauseDueSeconds + 0.1);
+        stepper.Update(999, true, false, 11.0 + kHudStepPauseDueSeconds + 0.2);
+        CHECK_FALSE(stepper.IsOnTick(999));
+    }
+}
+
+TEST_CASE("Tick steps: while playing, forward pauses a few ticks on, back pauses first") {
+    HudTickStepper stepper;
+    HudStepOrder order = stepper.Press(1, 2000, false, true, 5.0);
+    CHECK(order.command == HudStepCommand::PauseAt);
+    CHECK(order.tick == 2000 + kHudStepAheadWhilePlaying);
+    CHECK_FALSE(order.resumesFirst);
+    stepper.Update(2001, false, false, 5.01);
+    stepper.Update(2003, true, false, 5.05);
+    CHECK(stepper.IsOnTick(2003));
+
+    order = stepper.Press(-1, 3000, false, true, 6.0);
+    CHECK(order.command == HudStepCommand::Seek);
+    CHECK(order.pausesFirst);
+    CHECK(order.tick == 2999 - kHudStepSeekBack);
+    // A seek CS2 showed no skipped frame for counts once the tick is there.
+    CHECK(stepper.Update(2997, true, false, 6.1).command == HudStepCommand::None);
+    CHECK(stepper.Update(3001, true, false, 6.0 + kHudStepNoSkipSeconds + 0.1).command == HudStepCommand::None);
+    CHECK(stepper.Update(2997, true, false, 6.0 + kHudStepNoSkipSeconds + 0.2).command == HudStepCommand::PauseAt);
+}
+
+TEST_CASE("Tick steps: without the server's tick count, CS2's own step and a plain seek; nothing before tick 0") {
+    HudTickStepper stepper;
+    CHECK(stepper.Press(1, 500, true, false, 1.0).command == HudStepCommand::StepOne);
+    HudStepOrder order = stepper.Press(-1, 500, false, false, 2.0);
+    CHECK(order.command == HudStepCommand::Seek);
+    CHECK(order.tick == 499);
+    CHECK(order.pausesFirst);
+    CHECK(stepper.Update(499, true, false, 2.5).command == HudStepCommand::None);
+    CHECK(stepper.Press(-1, 0, true, false, 3.0).command == HudStepCommand::None);
+    CHECK(stepper.Press(-1, 2, true, true, 3.0).command == HudStepCommand::None);
+    CHECK(stepper.Press(1, -1, true, true, 3.0).command == HudStepCommand::None);
+
+    // A seek that never lands is given up.
+    CHECK(stepper.Press(-1, 1000, true, true, 10.0).command == HudStepCommand::Seek);
+    CHECK(stepper.Update(400, true, true, 10.0 + kHudStepGiveUpSeconds + 1.0).command == HudStepCommand::None);
+    CHECK(stepper.Update(997, true, false, 10.0 + kHudStepGiveUpSeconds + 2.0).command == HudStepCommand::None);
+}
+
 TEST_CASE("Resume speed: CS2's play button after a pause in slow motion gets the speed back") {
     HudResumeSpeed keeper;
     CHECK(keeper.Update(false, 0.1f, false) == 0.f);

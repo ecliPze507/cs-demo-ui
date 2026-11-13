@@ -50,11 +50,11 @@ $name = [IO.Path]::GetFileNameWithoutExtension($Demo)
 
 if (-not $Reference) { $Reference = Join-Path $OutDir "$name.reference.csv" }
 $base = [IO.Path]::ChangeExtension($Reference, $null).TrimEnd('.') -replace '\.reference$', ''
-$shots, $hurts, $rounds = "$base.shots.csv", "$base.hurts.csv", "$base.rounds.csv"
-if ($Reference, $shots, $hurts, $rounds | Where-Object { -not (Test-Path $_) }) {
+$shots, $hurts, $rounds, $userCommands = "$base.shots.csv", "$base.hurts.csv", "$base.rounds.csv", "$base.usercmds.csv"
+if ($Reference, $shots, $hurts, $rounds, $userCommands | Where-Object { -not (Test-Path $_) }) {
     $tool = Join-Path $Repo 'out\reference\reference.exe'
     if (-not (Test-Path $tool)) { throw "Build the reference tool first: tools\build.ps1 -Ci builds $tool" }
-    & $tool -demo $Demo -out $Reference -shots $shots -hurts $hurts -rounds $rounds
+    & $tool -demo $Demo -out $Reference -shots $shots -hurts $hurts -rounds $rounds -usercmds $userCommands
     if ($LASTEXITCODE) { throw "reference.exe failed for $Demo" }
 }
 
@@ -89,7 +89,7 @@ foreach ($segment in $Segments) {
     $logs += "$label.csv"
 }
 
-$compare = @($Reference) + $logs + @('--shots', $shots, '--rounds', $rounds, '--hurts', $hurts,
+$compare = @($Reference) + $logs + @('--shots', $shots, '--rounds', $rounds, '--hurts', $hurts, '--commands', $userCommands,
     '--json', (Join-Path $OutDir 'summary.json'))
 & python -I (Join-Path $PSScriptRoot 'compare_reference.py') @compare | Write-Utf8Tee (Join-Path $OutDir 'report.txt')
 exit $LASTEXITCODE

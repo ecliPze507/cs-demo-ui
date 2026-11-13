@@ -15,6 +15,7 @@
 #include "hud_history_store.h"
 #include "hud_kill_sheet.h"
 #include "hud_kills.h"
+#include "hud_playback.h"
 #include "hud_player_key.h"
 #include "hud_settings.h"
 #include "hud_shot_index.h"
@@ -151,6 +152,7 @@ static std::vector<int> badShotTicks;
 static int badShotTicksRow = -1;
 static int badShotTicksOffset = 0;
 static std::atomic<int> requestedBadShotStep{0};
+static std::atomic<int> requestedTickStep{0};
 static std::atomic<int> requestedReplayTick{-1};
 static int landedShotTick = -1;
 static HudLandingTracker landing;
@@ -305,6 +307,65 @@ static void LandOnShot(const HudSnapshot& snapshot, int shotTick, int tick) {
     Log("HUD: landing on the shot at tick %d: playing from tick %d%s, pausing at tick %d", shotTick, target.seekTick,
         isFast ? " at 1x" : "", target.pauseTick);
     FollowJumpedPlayer(snapshot);
+}
+
+static HudTickStepper tickStepper;
+static int tickStepLead = 0;
+static uint64_t tickStepSteamId = 0;
+
+static double NowSeconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+static void RunStepOrder(const HudStepOrder& order) {
+    char command[64];
+    switch (order.command) {
+        case HudStepCommand::StepOne:
+            QueueEngineCommand("demo_step_tick");
+            break;
+        case HudStepCommand::PauseAt:
+            if (order.resumesFirst) {
+                QueueEngineCommand("demo_resume");
+            }
+            // CS2 counts this tick as the server did.
+            snprintf(command, sizeof(command), "demo_pauseatservertick %d", order.tick + tickStepLead);
+            QueueEngineCommand(command);
+            break;
+        case HudStepCommand::Seek:
+            if (order.pausesFirst) {
+                QueueEngineCommand("demo_pause");
+            }
+            QueueSeek(order.tick, tickStepSteamId);
+            break;
+        default:
+            break;
+    }
+}
+
+static void StepTick(const HudReviewFrame& frame, int tick, int direction) {
+    const HudSnapshot& snapshot = frame.snapshot;
+    landing.Stop();
+    int lead = 0;
+    bool hasLead = frame.shownLead(tick, &lead);
+    tickStepLead = lead;
+    tickStepSteamId = snapshot.isValid ? snapshot.steamId : 0;
+    HudStepOrder order = tickStepper.Press(direction, tick, snapshot.isPaused, hasLead, NowSeconds());
+    RunStepOrder(order);
+    const char* how = order.command == HudStepCommand::StepOne   ? "CS2's own step, tick"
+                      : order.command == HudStepCommand::PauseAt ? "pausing on tick"
+                      : order.command == HudStepCommand::Seek    ? "seeking to tick"
+                                                                 : "nothing to do, tick";
+    int shown = order.command == HudStepCommand::PauseAt || order.command == HudStepCommand::Seek ? order.tick : tick;
+    Log("HUD: tick step %s from tick %d: %s %d%s", direction > 0 ? "forward" : "back", tick, how, shown,
+        hasLead ? "" : " (server tick unknown)");
+}
+
+static void UpdateTickStep(const HudSnapshot& snapshot, int tick) {
+    HudStepOrder order = tickStepper.Update(tick, snapshot.isPaused, snapshot.isSkipping, NowSeconds());
+    if (order.command != HudStepCommand::None) {
+        RunStepOrder(order);
+        Log("HUD: tick step: seek landed at tick %d, playing on to tick %d", tick, order.tick);
+    }
 }
 
 static void UpdateLanding(const HudReviewFrame& frame, int tick) {
@@ -521,11 +582,18 @@ void HudUpdateReview(const HudReviewFrame& frame, HudPanelFrame& panel) {
     if (replayTick >= 0) {
         LandOnShot(snapshot, replayTick, tick);
     }
+    int tickStep = requestedTickStep.exchange(0);
+    if (tickStep != 0) {
+        StepTick(frame, tick, tickStep);
+    }
+    UpdateTickStep(snapshot, tick);
     UpdateLanding(frame, tick);
     panel.landedShotTick = landedShotTick >= 0 && !landing.IsActive() && snapshot.isPaused ? landedShotTick : -1;
 }
 
 void HudRequestBadShotStep(int direction) { requestedBadShotStep = direction > 0 ? 1 : -1; }
+
+void HudRequestTickStep(int direction) { requestedTickStep = direction > 0 ? 1 : -1; }
 
 void HudRequestShotReplay(int demoTick) { requestedReplayTick = demoTick; }
 
@@ -536,6 +604,7 @@ void HudRequestKillSheet() { requestedKillSheet = true; }
 void HudReviewOnDemoStop() {
     landedShotTick = -1;
     landing.Stop();
+    tickStepper.Reset();
     badShotTicksRow = -1;
     landedKill = -1;
     isVictimView = false;

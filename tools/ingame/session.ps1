@@ -5,6 +5,7 @@
     $s = 'powershell -NoProfile -ExecutionPolicy Bypass -File tools\ingame\session.ps1'
     $s -Mode start   -RunDir ..\m4\<name> -Demo <demo> [-Sequence seq.json] [-Exec 'demo_gototick 127309']
                      [-Settings patch.json] [-Width 1600 -Height 900] [-Dll <server.dll>] [-History <.hudhist>]
+                     [-GameArgs '+cl_demo_predict 2']
     $s -Mode steps   -RunDir ..\m4\<name> -Steps moment1.steps     (screenshots go to <RunDir>\shots)
     $s -Mode finish  -RunDir ..\m4\<name>                          (close the game, keep logs and CSVs)
     $s -Mode restore -RunDir ..\m4\<name>                          (settings, Steam cfg, Steam, gameinfo check)
@@ -24,6 +25,7 @@ param(
     [int]$Height = 900,
     [string]$Dll = '',
     [string]$History = '',
+    [string]$GameArgs = '',
     [string]$Steps = '',
     [string]$GameRoot = ''
 )
@@ -70,6 +72,8 @@ if ($Mode -eq 'start') {
     $dllPath = Get-PluginDll $Dll
     if ($Dll) { $arguments += @('-Dll', $dllPath) }
     if ($History) { $arguments += @('-HistoryFile', (Resolve-Path $History).Path) }
+    # One string: Start-Process puts it on the command line as it is.
+    if ($GameArgs) { $arguments += @('-GameArgs', $GameArgs) }
     "run $($state.Runs + 1) dll $dllPath sha256 $((Get-FileHash $dllPath).Hash)" | Write-Utf8Tee (Join-Path $RunDir 'dll.txt') -Append
     & powershell @arguments
     exit $LASTEXITCODE

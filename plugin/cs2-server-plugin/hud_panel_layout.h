@@ -29,6 +29,8 @@ enum class HudControl : uint8_t {
     GraphResize,
     PreviousBadShot,
     NextBadShot,
+    PreviousTick,
+    NextTick,
     ShotMarker,
     KillerView,
     VictimView,
@@ -36,6 +38,7 @@ enum class HudControl : uint8_t {
     MenuArea,
     MenuStepKills,
     MenuStepBadShots,
+    MenuSteps,
     MenuKillSheet,
     MenuFirstToggle,
 };
@@ -75,6 +78,7 @@ struct HudPanelOptions {
 
 inline constexpr HudControl kHudMenu[] = {
     HudControl::MenuStepKills,
+    HudControl::MenuSteps,
     HudToggleControl(HudToggle::KillsOfPlayer),
     HudControl::MenuKillSheet,
     HudToggleControl(HudToggle::ReplayButtons),
@@ -85,16 +89,20 @@ inline constexpr HudControl kHudMenu[] = {
     HudToggleControl(HudToggle::HitMarks),
     HudToggleControl(HudToggle::KeyLanes),
     HudToggleControl(HudToggle::TimeAxis),
+    HudToggleControl(HudToggle::AllTicks),
     HudToggleControl(HudToggle::ShotInfo),
     HudToggleControl(HudToggle::ShotVerdict),
     HudToggleControl(HudToggle::ShotDetails),
     HudToggleControl(HudToggle::Punch),
     HudToggleControl(HudToggle::PunchStrip),
     HudToggleControl(HudToggle::KeysPanel),
+    HudToggleControl(HudToggle::Latency),
 };
 constexpr int kHudMenuRows = (int)(sizeof(kHudMenu) / sizeof(kHudMenu[0]));
-constexpr int kHudMenuFirstPart = 3;
+constexpr int kHudMenuFirstPart = 4;
+constexpr int kHudMenuStepsRow = 1;
 static_assert(kHudMenu[0] == HudControl::MenuStepKills);
+static_assert(kHudMenu[kHudMenuStepsRow] == HudControl::MenuSteps);
 static_assert(kHudMenu[kHudMenuFirstPart - 1] == HudControl::MenuKillSheet);
 
 struct HudPanelGeometry {
@@ -136,12 +144,14 @@ struct HudPanelGeometry {
     HudRect menuRows[kHudMenuRows];
     HudRect menuStepKills;
     HudRect menuStepBadShots;
+    HudRect menuPreviousStep;
+    HudRect menuStepCounter;
+    HudRect menuNextStep;
 };
 
 struct HudButtonsPanelOptions {
     bool showsReplayButtons = true;
     bool showsSteps = true;
-    bool isKillSteps = false;
     bool hasKillLine = false;
 };
 
@@ -154,9 +164,9 @@ struct HudButtonsPanelGeometry {
     float killLineHeight = 0.f;
     HudRect replayBack[kHudReplayRows];
     HudRect replayForward[kHudReplayRows];
-    HudRect previousBadShot;
-    HudRect badShotCounter;
-    HudRect nextBadShot;
+    HudRect previousTick;
+    HudRect tickLabel;
+    HudRect nextTick;
     HudRect killLine;
     HudRect killerView;
     HudRect victimView;
@@ -190,8 +200,9 @@ float HudGraphMaxZoom(int windowTicks, float tickInterval);
 float HudClampGraphZoom(float zoom, int windowTicks, float tickInterval);
 float HudWheelGraphZoom(float zoom, float notches, int windowTicks, float tickInterval);
 float HudEaseGraphZoom(float shown, float target, float seconds);
-constexpr float kHudGraphGridLeastUnits = 110.f;
-float HudGraphGridSeconds(float zoom);
+// Numbered lines sit on ticks dividing by this, far enough apart for a 6-digit tick number.
+constexpr float kHudGraphGridLeastUnits = 56.f;
+int HudGraphGridTicks(float zoom, float tickInterval);
 
 HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y);
 const char* HudControlName(HudControl control);

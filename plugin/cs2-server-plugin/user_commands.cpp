@@ -14,6 +14,9 @@
 #include "netmessages.pb.h"
 
 static std::map<int, uint64_t> buttonsByPlayerSlot;
+#ifdef HUD_MINIMAL
+static std::map<int, uint64_t> predictionOffsetByPlayerSlot;
+#endif
 
 // Minimal protobuf wire format reader for delta_data, which ParseFromString can't read (see wireTypeReset).
 struct ProtoReader {
@@ -165,6 +168,58 @@ static bool MergeUserCmdButtons(const uint8_t* data, size_t size, int level, uin
     return true;
 }
 
+#ifdef HUD_MINIMAL
+// cs-demo-ui: CSGOUserCmdPB.base (1) -> CBaseUserCmdPB.prediction_offset_ticks_x256 (17), how far ahead of the server
+// the client ran (hud_keys.h). As MergeUserCmdButtons walks to the buttons.
+constexpr uint32_t predictionOffsetPath[] = {1, 17};
+constexpr int predictionOffsetPathLength = 2;
+
+static bool MergeUserCmdPredictionOffset(const uint8_t* data, size_t size, int level, uint64_t* offset) {
+    ProtoReader reader = {data, data + size};
+    uint32_t target = predictionOffsetPath[level];
+
+    while (reader.current < reader.end) {
+        uint64_t tag;
+        if (!ReadVarint(reader, &tag)) {
+            return false;
+        }
+
+        uint32_t fieldNumber = (uint32_t)(tag >> 3);
+        uint32_t wireType = (uint32_t)(tag & 7);
+
+        if (wireType == wireTypeReset) {
+            if (fieldNumber == target) {
+                *offset = 0;
+            }
+            continue;
+        }
+
+        if (fieldNumber != target) {
+            if (!SkipField(reader, wireType)) {
+                return false;
+            }
+            continue;
+        }
+
+        if (level == predictionOffsetPathLength - 1) {
+            if (wireType != 0 || !ReadVarint(reader, offset)) {
+                return false;
+            }
+            continue;
+        }
+
+        const uint8_t* nested;
+        size_t nestedSize;
+        if (wireType != 2 || !ReadLengthDelimited(reader, &nested, &nestedSize) ||
+            !MergeUserCmdPredictionOffset(nested, nestedSize, level + 1, offset)) {
+            return false;
+        }
+    }
+
+    return true;
+}
+#endif
+
 static std::string ButtonsToString(uint64_t buttons) {
     std::string result;
     for (auto& button : buttonBits) {
@@ -186,6 +241,10 @@ static void HandleUserCommand(const CMsgServerUserCmd& command) {
     uint64_t buttons = 0;
     auto it = buttonsByPlayerSlot.find(playerSlot);
     bool hasBaseline = it != buttonsByPlayerSlot.end();
+#ifdef HUD_MINIMAL
+    // cs-demo-ui: the client's prediction offset rides the same delta chain as the buttons.
+    uint64_t predictionOffset = hasBaseline ? predictionOffsetByPlayerSlot[playerSlot] : 0;
+#endif
 
     if (command.has_data()) {
         CSGOUserCmdPB userCmd;
@@ -195,6 +254,9 @@ static void HandleUserCommand(const CMsgServerUserCmd& command) {
         }
 
         buttons = userCmd.base().buttons_pb().buttonstate1();
+#ifdef HUD_MINIMAL
+        predictionOffset = userCmd.base().prediction_offset_ticks_x256();
+#endif
     } else if (command.has_delta_data()) {
         // A delta means nothing without a snapshot to apply it to.
         if (!hasBaseline) {
@@ -209,6 +271,11 @@ static void HandleUserCommand(const CMsgServerUserCmd& command) {
             buttonsByPlayerSlot.erase(it);
             return;
         }
+#ifdef HUD_MINIMAL
+        if (!MergeUserCmdPredictionOffset((const uint8_t*)delta.data(), delta.size(), 0, &predictionOffset)) {
+            predictionOffset = 0;
+        }
+#endif
     } else {
         return;
     }
@@ -217,7 +284,9 @@ static void HandleUserCommand(const CMsgServerUserCmd& command) {
     buttonsByPlayerSlot[playerSlot] = buttons;
 #ifdef HUD_MINIMAL
     // cs-demo-ui: keep the keys by the tick they ran on, for the HUD to match the tick on screen (hud_keys.cpp).
-    HudKeysOnCommand(playerSlot, command.cmd_number(), command.server_tick_executed(), buttons, command.has_data());
+    predictionOffsetByPlayerSlot[playerSlot] = predictionOffset;
+    HudKeysOnCommand(playerSlot, command.cmd_number(), command.server_tick_executed(), buttons, command.has_data(),
+                     (uint32_t)predictionOffset);
 #endif
 
     if (changed) {

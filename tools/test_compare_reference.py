@@ -102,14 +102,25 @@ def write_limits(path, speeds=None):
     Path(path).write_text(json.dumps({"weapons": weapons}), encoding="utf-8")
 
 
+def write_commands(path, offsets):
+    with open(path, "w", newline="", encoding="utf-8") as handle:
+        w = csv.writer(handle)
+        w.writerow(["tick", "steamid", "server_tick_executed", "cmd_number", "client_tick", "buttons",
+                    "prediction_offset_x256"])
+        for tick, offset in offsets:
+            w.writerow([tick, STEAMID, tick, tick, tick, 0, offset])
+
+
 def write_game(path, offset=-2, key_lead=0, speed_error=None, spike_tick=None, weapon_error_tick=None,
                shot_ticks=SHOT_TICKS, verdict_errors=(), ground_error_ticks=(), threshold=THRESHOLD, hit_ticks=None,
-               shown_modifier=None, connected=None):
+               shown_modifier=None, connected=None, impact_back=None, latency=None):
     with open(path, "w", newline="", encoding="utf-8") as handle:
         w = csv.writer(handle)
         w.writerow(GAME_HEADER + (["is_hit"] if hit_ticks is not None else [])
                    + (["shown_modifier"] if shown_modifier is not None else [])
-                   + (["shot_hits_enemy"] if connected is not None else []))
+                   + (["shot_hits_enemy"] if connected is not None else [])
+                   + (["hit_impact_back"] if impact_back is not None else [])
+                   + (["latency_ticks", "keys_tick", "player_tick", "panel_tick"] if latency is not None else []))
         for demo_tick in range(1000, 1400):
             server_tick = demo_tick + offset
             speed = speed_at(server_tick)
@@ -131,13 +142,16 @@ def write_game(path, offset=-2, key_lead=0, speed_error=None, spike_tick=None, w
                         int(is_above(speed)), buttons_at(server_tick + key_lead), 1, int(on_ground), shots, verdict]
                        + ([int(server_tick in hit_ticks)] if hit_ticks is not None else [])
                        + ([f"{shown_modifier(server_tick):.4f}"] if shown_modifier is not None else [])
-                       + ([(int(server_tick in connected) if shots else "")] if connected is not None else []))
+                       + ([(int(server_tick in connected) if shots else "")] if connected is not None else [])
+                       + ([impact_back if server_tick in hit_ticks else ""] if impact_back is not None else [])
+                       + ([latency(server_tick), server_tick, server_tick, -1] if latency is not None else []))
 
 
-def run(reference, game, shots=None, limits=None, hurts=None):
+def run(reference, game, shots=None, limits=None, hurts=None, commands=None):
     output = io.StringIO()
     arguments = [str(reference), str(game)] + (["--shots", str(shots)] if shots else [])
     arguments += ["--hurts", str(hurts)] if hurts else []
+    arguments += ["--commands", str(commands)] if commands else []
     arguments += ["--limits", str(limits if limits else Path(reference).parent / "limits.json")]
     with redirect_stdout(output):
         code = compare_reference.main(arguments)
@@ -472,6 +486,40 @@ class HitTest(unittest.TestCase):
         code, output = run(self.reference, self.game, hurts=self.hurts)
         self.assertEqual(self.check(output, "hit cause"), "FAIL", output)
         self.assertEqual(self.check(output, "hits real"), "PASS", output)
+
+    def test_the_impact_mark_is_the_tick_after_the_damage(self):
+        write_game(self.game, hit_ticks=HIT_TICKS, impact_back=1)
+        code, output = run(self.reference, self.game, hurts=self.hurts)
+        self.assertEqual(code, 0, output)
+        self.assertIn("hit impact    PASS    100.00% of      2", output)
+        self.assertIn("(same tick only 100.00%)", next(line for line in output.splitlines() if "hit impact" in line))
+
+        write_hurts(self.hurts, [t - 1 for t in HIT_TICKS])
+        write_game(self.game, hit_ticks=HIT_TICKS, impact_back=0)
+        code, output = run(self.reference, self.game, hurts=self.hurts)
+        self.assertEqual(self.check(output, "hit impact"), "PASS", output)
+
+        write_hurts(self.hurts, [t - 4 for t in HIT_TICKS])
+        code, output = run(self.reference, self.game, hurts=self.hurts)
+        self.assertEqual(self.check(output, "hit impact"), "FAIL", output)
+        self.assertIn("no player_hurt on the tick before the mark", output)
+
+    def test_the_latency_is_the_commands_prediction_offset(self):
+        commands = self.folder / "usercmds.csv"
+        write_commands(commands, [(t, 1280 + (t % 7)) for t in range(900, 1500)])
+        write_game(self.game, hit_ticks=HIT_TICKS, latency=lambda t: f"{(1280 + (t % 7)) / 256:.4f}")
+        code, output = run(self.reference, self.game, hurts=self.hurts, commands=commands)
+        self.assertEqual(code, 0, output)
+        self.assertEqual(self.check(output, "latency"), "PASS", output)
+        self.assertIn("(same tick only 100.00%)", next(line for line in output.splitlines() if "latency" in line))
+
+        write_game(self.game, hit_ticks=HIT_TICKS, latency=lambda t: "5.5000")
+        code, output = run(self.reference, self.game, hurts=self.hurts, commands=commands)
+        self.assertEqual(self.check(output, "latency"), "FAIL", output)
+
+        write_game(self.game, hit_ticks=HIT_TICKS, latency=lambda t: "5.5000")
+        code, output = run(self.reference, self.game, hurts=self.hurts)
+        self.assertEqual(self.check(output, "latency"), "no", output)
 
     def test_logs_and_references_from_before_hits_have_no_data(self):
         write_game(self.game)

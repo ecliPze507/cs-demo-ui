@@ -19,11 +19,11 @@ from collections import Counter, defaultdict
 HISTORY_TICKS = 640  # kHudHistoryTicks (test_rules_in_sync.py)
 DUMP_COLUMNS = ["dump", "reason", "frame_tick", "steamid", "kind", "tick"]
 SAMPLE_FIELDS = ["speed", "fraction", "has_zone", "has_buttons", "on_ground", "buttons", "accuracy", "drawn", "hit",
-                 "hit_punch_ms"]
+                 "hit_punch_ms", "hit_impact_back"]
 FLOAT_FIELDS = {"speed", "fraction", "threshold"}
 SUMMARY_FIELDS = ["tick", "speed", "verdict", "threshold", "burst_shots", "accurate_before", "until_accurate",
                   "tick_read", "by_hit"]
-NEWER_FIELDS = {"hit", "by_hit", "hit_punch_ms"}
+NEWER_FIELDS = {"hit", "by_hit", "hit_punch_ms", "hit_impact_back"}
 REFERENCE_ROUNDING = 0.0015
 MAX_OFFSET = 8
 

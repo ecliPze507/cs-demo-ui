@@ -246,11 +246,13 @@ TEST_CASE("Graph zoom: eased over about a tenth of a second, the axis' lines clo
     CHECK(HudEaseGraphZoom(4.f, 1.f, 1.f) == 1.f);
     CHECK(HudEaseGraphZoom(std::numeric_limits<float>::quiet_NaN(), 2.f, 1.f / 60.f) == 2.f);
 
-    CHECK(HudGraphGridSeconds(1.f) == 1.f);
-    CHECK(HudGraphGridSeconds(2.f) == 0.5f);
-    CHECK(HudGraphGridSeconds(4.f) == 0.25f);
-    CHECK(HudGraphGridSeconds(7.9f) == 0.1f);
-    CHECK(HudGraphGridSeconds(16.f) == 0.05f);
+    CHECK(HudGraphGridTicks(1.f, 1.f / 64.f) == 50);
+    CHECK(HudGraphGridTicks(2.f, 1.f / 64.f) == 20);
+    CHECK(HudGraphGridTicks(4.f, 1.f / 64.f) == 10);
+    CHECK(HudGraphGridTicks(7.9f, 1.f / 64.f) == 5);
+    CHECK(HudGraphGridTicks(30.f, 1.f / 64.f) == 1);
+    CHECK(HudGraphGridTicks(1.f, 1.f / 128.f) == 50);
+    CHECK(HudGraphGridTicks(0.f, 0.f) == 50);
 }
 
 TEST_CASE("Item 1: the grip is on the panel's left edge, along the graph and lanes, wherever that edge is") {

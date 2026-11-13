@@ -264,6 +264,11 @@ static void Press(HudControl control) {
             Log("HUD: %s pressed", HudControlName(control));
             HudRequestBadShotStep(control == HudControl::NextBadShot ? 1 : -1);
             break;
+        case HudControl::PreviousTick:
+        case HudControl::NextTick:
+            Log("HUD: %s pressed", HudControlName(control));
+            HudRequestTickStep(control == HudControl::NextTick ? 1 : -1);
+            break;
         case HudControl::LanesToggle:
             Log("HUD: %s pressed, %s the key lanes", HudControlName(control),
                 HudIsOn(HudToggle::KeyLanes) ? "hiding" : "showing");

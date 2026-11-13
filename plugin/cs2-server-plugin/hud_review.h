@@ -13,6 +13,8 @@ struct HudReviewFrame {
     const std::wstring& historyFilePath;
     const HudHistoryFile& historyFile;
     bool (*fileOffset)(int tick, int* offset);
+    // How far the server's tick count is ahead of the demo's.
+    bool (*shownLead)(int tick, int* lead);
 };
 
 void HudStartFollow();
@@ -24,6 +26,8 @@ void HudReviewOnDemoStop();
 bool HudResumeAtMostRealTime(float timeScale);
 
 void HudRequestBadShotStep(int direction);
+// One tick forward or back, paused after it.
+void HudRequestTickStep(int direction);
 void HudRequestShotReplay(int demoTick);
 void HudRequestKillView(bool isVictim);
 void HudRequestKillSheet();

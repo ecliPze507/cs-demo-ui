@@ -51,9 +51,9 @@ class HudRetention {
 
 HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player,
                                 const HudShotLimit* previousLimit, const HudRecoveryInput* previousGun = nullptr,
-                                const HudShotGame* game = nullptr, int hitPunchMs = -1);
+                                const HudShotGame* game = nullptr, int hitPunchMs = -1, int hitImpactBack = 1);
 
-int HudFileHitPunchMs(const HudHistoryFile& file, int row, int fileTick, bool isHit);
+int HudFileHitPunchMs(const HudHistoryFile& file, int row, int fileTick, bool isHit, int* kickBefore = nullptr);
 
 // Rules V and P. A death clears the pawn's flags in its tick: a dying shooter's ground and stance are the tick
 // before's.

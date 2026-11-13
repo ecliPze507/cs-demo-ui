@@ -146,6 +146,7 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.Int("modifier_tick", s.velocityModifierTick);
     line.Number("shown_modifier", "%.4f", s.shownModifier);
     line.IntIf("hit_punch_ms", s.hitPunchMs >= 0, s.hitPunchMs);
+    line.IntIf("hit_impact_back", s.isHit, s.hitImpactBack);
 
     const HudJudgedShot& added = s.shotAdded;
     const bool hasPunch = s.hasShotAdded && added.hasPunch;
@@ -159,6 +160,7 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.NumberIf("shot_punch_gone_ms", hasPunchTimes, "%.2f", added.punchGoneTicks * kHudPunchTickMs);
     line.IntIf("shot_hits_enemy", s.hasShotAdded && added.hitsEnemy >= 0, added.hitsEnemy);
     // panel_tick -1, the other panel columns empty: the panel is live.
+    line.NumberIf("latency_ticks", s.latencyTicks >= 0.f, "%.4f", s.latencyTicks);
     line.Int("player_tick", s.playerTick);
     const bool isFollowing = s.panelTick >= 0;
     line.Int("panel_tick", s.panelTick);
@@ -312,6 +314,7 @@ HudCsvLine HudCsvGraphSampleLine(const HudCsvGraphDump& dump, const HudHistorySa
     line.Int("hit", sample.isHit);
     line.Text("by_hit", "");
     line.IntIf("hit_punch_ms", sample.hitPunchMs >= 0, sample.hitPunchMs);
+    line.IntIf("hit_impact_back", sample.isHit, sample.hitImpactBack);
     return line;
 }
 
@@ -320,7 +323,7 @@ HudCsvLine HudCsvGraphMarkerLine(const HudCsvGraphDump& dump, const HudShotMarke
     GraphEmpty(line, {"fraction", "has_zone", "has_buttons", "on_ground", "buttons", "accuracy", "drawn"});
     line.Text("verdict", HudShotVerdictName(marker.verdict));
     GraphEmpty(line, {"threshold", "burst_shots", "accurate_before", "until_accurate", "tick_read", "hit", "by_hit",
-                      "hit_punch_ms"});
+                      "hit_punch_ms", "hit_impact_back"});
     return line;
 }
 
@@ -336,5 +339,6 @@ HudCsvLine HudCsvGraphSummaryLine(const HudCsvGraphDump& dump, const HudShotSumm
     line.Text("hit", "");
     line.Int("by_hit", summary.isStopFromHit);
     line.Text("hit_punch_ms", "");
+    line.Text("hit_impact_back", "");
     return line;
 }

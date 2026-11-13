@@ -38,6 +38,24 @@ TEST_CASE("Keys are kept by the tick they ran on") {
     CHECK(latest == D);
 }
 
+TEST_CASE("Latency: the command's prediction offset in ticks, by the tick it ran on; unknown when 0") {
+    HudKeysReset();
+    float ticks = -1.f;
+    CHECK_FALSE(HudLatencyAt(3, 5000, &ticks));
+    HudKeysOnCommand(3, 100, 5000, W, true, 1313);
+    HudKeysOnCommand(3, 101, 5001, W, false, 1280);
+    HudKeysOnCommand(3, 102, 5003, W, false, 0);
+    REQUIRE(HudLatencyAt(3, 5000, &ticks));
+    CHECK(ticks == doctest::Approx(1313.0 / 256.0));
+    REQUIRE(HudLatencyAt(3, 5002, &ticks));
+    CHECK(ticks == 5.f);
+    CHECK_FALSE(HudLatencyAt(3, 5003, &ticks));
+    CHECK_FALSE(HudLatencyAt(4, 5000, &ticks));
+    CHECK_FALSE(HudLatencyAt(3, 4999, &ticks));
+    HudKeysOnCommand(3, 400, 9000, W, false, 1280);
+    CHECK_FALSE(HudLatencyAt(3, 9000, &ticks));
+}
+
 TEST_CASE("A tick without a command of its own shows the last one before it") {
     HudKeysReset();
     HudKeysOnCommand(1, 10, 2000, W, true);

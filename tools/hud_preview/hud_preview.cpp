@@ -4,7 +4,7 @@
 //               [--at TICK out.png]... [--frames FROM TO dir] [--fps 30] [--timescale 1] [--settle 1]
 //               [--hover] [--scale 1] [--pos 0.98,0.5] [--bench N] [--no-player out.png] [--no-input]
 //               [--keyboard on|off] [--lanes on|off] [--graph-seconds 2..10] [--zoom Z] [--controls] [--cursor X,Y]
-//               [--active replay_back|replay_forward_10|...|lanes_toggle|info_toggle|graph_resize|next_bad_shot]
+//               [--active replay_back|replay_forward_10|...|lanes_toggle|info_toggle|graph_resize|next_tick]
 //               [--keys-pos X,Y] [--keys-hover] [--bad-shots POS/COUNT|waiting] [--punch DEG,SHOT,CLEAN,GONE]
 //               [--steps kills|bad-shots] [--kill-line "LEFT|KILLER|VICTIM|RIGHT"] [--victim-view] [--menu]
 //               [--replay-buttons on|off] [--hit-marks on|off] [--punch-line on|off] [--shot-details on|off]
@@ -12,6 +12,7 @@
 //               [--time-axis on|off] [--shot-verdict on|off] [--punch-strip on|off] [--shot-info on|off]
 //               [--kills-of-player on|off] [--buttons-pos X,Y] [--buttons-hover] [--connected TICK,TICK...]
 //               [--kill-sheet ready|writing|written|appdata|there|failed|off] [--hit-punch MS]
+//               [--all-ticks on|off] [--latency on|off]
 //
 // --zoom: the graph zoomed Z times, as by the mouse wheel. --connected: these ticks' shots hurt an enemy, and
 // --hit-punch: every hit's aim punch time, for logs without shot_hits_enemy or hit_punch_ms.
@@ -80,6 +81,8 @@ struct Row {
     int shots = 0;
     bool isHit = false;
     int hitPunchMs = -1;
+    int hitImpactBack = 1;
+    float latencyTicks = -1.f;
     int hitsEnemy = -1;
     float velocityModifier = 1.f;
 };
@@ -160,6 +163,12 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
         }
         if (column.find("hit_punch_ms") != column.end() && !get("hit_punch_ms").empty()) {
             row.hitPunchMs = atoi(get("hit_punch_ms").c_str());
+        }
+        if (column.find("hit_impact_back") != column.end() && !get("hit_impact_back").empty()) {
+            row.hitImpactBack = atoi(get("hit_impact_back").c_str());
+        }
+        if (column.find("latency_ticks") != column.end() && !get("latency_ticks").empty()) {
+            row.latencyTicks = (float)atof(get("latency_ticks").c_str());
         }
         if (column.find("shot_hits_enemy") != column.end() && !get("shot_hits_enemy").empty()) {
             row.hitsEnemy = atoi(get("shot_hits_enemy").c_str());
@@ -256,8 +265,10 @@ struct Publisher {
         reading.isOnGround = row.isOnGround;
         reading.isHit = row.isHit;
         reading.hitPunchMs = hitPunchMs >= 0 ? hitPunchMs : row.hitPunchMs;
+        reading.hitImpactBack = row.hitImpactBack;
         reading.velocityModifier = row.velocityModifier;
         HudShowReading(reading, &panelTick, &frame);
+        frame.latencyTicks = row.latencyTicks;
         HudShotGame game = punch;
         game.hitsEnemy = row.hitsEnemy;
         if (!connected.empty()) {

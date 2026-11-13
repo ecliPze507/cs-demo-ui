@@ -20,9 +20,10 @@ void HudSpeedHistory::Clear() {
 }
 
 void HudSpeedHistory::Push(int tick, float speed, float fraction, bool hasZone, uint64_t buttons, bool hasButtons,
-                           int isOnGround, HudSpeedAccuracy accuracy, bool isHit, int hitPunchMs) {
+                           int isOnGround, HudSpeedAccuracy accuracy, bool isHit, int hitPunchMs, int hitImpactBack) {
     Store({tick, speed, fraction, hasZone, hasButtons, (int8_t)(isOnGround < 0 ? -1 : isOnGround > 0), buttons,
-           accuracy, true, isHit, (int16_t)(isHit && hitPunchMs >= 0 ? std::min(hitPunchMs, 32767) : -1)});
+           accuracy, true, isHit, (int16_t)(isHit && hitPunchMs >= 0 ? std::min(hitPunchMs, 32767) : -1),
+           (int8_t)(hitImpactBack == 0 ? 0 : 1)});
 }
 
 void HudSpeedHistory::PushUndrawn(int tick, uint64_t buttons, bool hasButtons) {

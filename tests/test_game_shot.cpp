@@ -664,11 +664,11 @@ static void NoteSteadyHitPunch(HudGameTicks* ticks, int from, int to, int32_t ba
 
 TEST_CASE("Hit punch time: how long a hit's aim punch moves the bullets, the ms over its mark on the graph") {
     const float ak[3] = {-0.537f, 0.f, 0.f};
-    CHECK(HudHitPunchMs(ak) == 26);
+    CHECK(HudHitPunchMs(ak) == 42);
     const float body[3] = {-3.5332916f, 0.f, 0.f};
-    CHECK(HudHitPunchMs(body) == 115);
+    CHECK(HudHitPunchMs(body) == 131);
     const float head[3] = {-36.f, 0.f, 27.f};
-    CHECK(HudHitPunchMs(head) == 376);
+    CHECK(HudHitPunchMs(head) == 391);
     const float none[3] = {};
     CHECK(HudHitPunchMs(none) == 0);
 
@@ -679,14 +679,21 @@ TEST_CASE("Hit punch time: how long a hit's aim punch moves the bullets, the ms 
     CHECK(HudHitPunchMsAt(ticks, 1000) == 0);
     ticks.Note(HitPunchState(998, 1990, ak[0]));
     NoteSteadyHitPunch(&ticks, 999, 1000, 1990);
-    CHECK(HudHitPunchMsAt(ticks, 1000) == 26);
+    CHECK(HudHitPunchMsAt(ticks, 1000) == 42);
     ticks.Note(HitPunchState(999, 1994, body[0]));
-    CHECK(HudHitPunchMsAt(ticks, 1000) == 26);
+    int kickBefore = -1;
+    CHECK(HudHitPunchMsAt(ticks, 1000, &kickBefore) == 42);
+    CHECK(kickBefore == 2);
+    CHECK(HudHitImpactBack(kickBefore) == 1);
     NoteSteadyHitPunch(&ticks, 990, 998, 1800);
-    CHECK(HudHitPunchMsAt(ticks, 1000) == 115);
+    CHECK(HudHitPunchMsAt(ticks, 1000, &kickBefore) == 131);
+    CHECK(kickBefore == 1);
+    CHECK(HudHitImpactBack(kickBefore) == 0);
     NoteSteadyHitPunch(&ticks, 990, 1000, 1800);
     ticks.Note(HitPunchState(1000, 1999, body[0]));
-    CHECK(HudHitPunchMsAt(ticks, 1000) == 0);
+    CHECK(HudHitPunchMsAt(ticks, 1000, &kickBefore) == 0);
+    CHECK(kickBefore == 0);
+    CHECK(HudHitImpactBack(kickBefore) == 1);
     NoteSteadyHitPunch(&ticks, 990, 1000, 1800);
     NoteSteadyHitPunch(&ticks, 997, 1000, 1997);
     CHECK(HudHitPunchMsAt(ticks, 1000) == 0);
@@ -700,7 +707,7 @@ TEST_CASE("Hit punch time: 0 when the ticks read cover the kick and show no chan
     HudGameTicks gaps;
     gaps.Note(HitPunchState(994, 3000, 0.f));
     gaps.Note(HitPunchState(1000, 3010, ak[0]));
-    CHECK(HudHitPunchMsAt(gaps, 1000) == 26);
+    CHECK(HudHitPunchMsAt(gaps, 1000) == 42);
     gaps.Note(HitPunchState(1000, 3000, 0.f));
     CHECK(HudHitPunchMsAt(gaps, 1000) == 0);
     HudGameTicks far;

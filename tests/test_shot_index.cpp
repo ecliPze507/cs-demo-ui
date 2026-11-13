@@ -309,18 +309,19 @@ TEST_CASE("shot markers: a click takes the nearest within reach, the newest on a
     CHECK(HudMarkerAt(markers, 0, 100.f, 50.f) == -1);
 }
 
-TEST_CASE("buttons panel: the bad-shot buttons sit after the replay buttons, apart from them and the edge") {
+TEST_CASE("buttons panel: the tick steps sit after the replay buttons, apart from them and the edge") {
     HudButtonsPanelGeometry g = HudButtonsPanelLayoutFor(HudButtonsPanelOptions());
-    CHECK(g.previousBadShot.x0 >= g.replayForward[0].x1 + 4.f);
-    CHECK(g.badShotCounter.x0 >= g.previousBadShot.x1);
-    CHECK(g.nextBadShot.x0 >= g.badShotCounter.x1);
-    CHECK(g.nextBadShot.x1 < g.width);
-    float middleY = (g.previousBadShot.y0 + g.previousBadShot.y1) * 0.5f;
-    CHECK(HudButtonsPanelControlAt(g, (g.previousBadShot.x0 + g.previousBadShot.x1) * 0.5f, middleY) ==
-          HudControl::PreviousBadShot);
-    CHECK(HudButtonsPanelControlAt(g, (g.nextBadShot.x0 + g.nextBadShot.x1) * 0.5f, middleY) ==
-          HudControl::NextBadShot);
-    CHECK(HudButtonsPanelControlAt(g, (g.badShotCounter.x0 + g.badShotCounter.x1) * 0.5f, middleY) == HudControl::None);
+    CHECK(g.previousTick.x0 >= g.replayForward[0].x1 + 4.f);
+    CHECK(g.tickLabel.x0 >= g.previousTick.x1);
+    CHECK(g.nextTick.x0 >= g.tickLabel.x1);
+    CHECK(g.nextTick.x1 < g.width);
+    float middleY = (g.previousTick.y0 + g.previousTick.y1) * 0.5f;
+    CHECK(HudButtonsPanelControlAt(g, (g.previousTick.x0 + g.previousTick.x1) * 0.5f, middleY) ==
+          HudControl::PreviousTick);
+    CHECK(HudButtonsPanelControlAt(g, (g.nextTick.x0 + g.nextTick.x1) * 0.5f, middleY) == HudControl::NextTick);
+    CHECK(HudButtonsPanelControlAt(g, (g.tickLabel.x0 + g.tickLabel.x1) * 0.5f, middleY) == HudControl::None);
+    CHECK(std::string(HudControlName(HudControl::PreviousTick)) == "previous_tick");
+    CHECK(std::string(HudControlName(HudControl::NextTick)) == "next_tick");
     CHECK(std::string(HudControlName(HudControl::PreviousBadShot)) == "previous_bad_shot");
     CHECK(std::string(HudControlName(HudControl::NextBadShot)) == "next_bad_shot");
     CHECK(std::string(HudControlName(HudControl::ShotMarker)) == "shot_marker");

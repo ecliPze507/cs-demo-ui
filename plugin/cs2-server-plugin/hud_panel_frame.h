@@ -20,6 +20,7 @@ struct HudPanelFrame {
     bool isScoped = false;
     int isOnGround = 1;
     float velocityModifier = 1.f;
+    float latencyTicks = -1.f;
     char weaponName[40] = {};
     bool hasInputData = false;
     uint64_t buttons = 0;
@@ -61,6 +62,7 @@ struct HudPanelReading {
     int isOnGround = -1;
     bool isHit = false;
     int hitPunchMs = -1;
+    int hitImpactBack = 1;
     float velocityModifier = 1.f;
 };
 

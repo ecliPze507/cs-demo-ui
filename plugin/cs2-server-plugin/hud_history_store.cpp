@@ -131,12 +131,18 @@ HudShotGame HudJudgeFileShot(const HudFileShot& shot, const HudFileRecord& recor
     return game;
 }
 
-int HudFileHitPunchMs(const HudHistoryFile& file, int row, int fileTick, bool isHit) {
+int HudFileHitPunchMs(const HudHistoryFile& file, int row, int fileTick, bool isHit, int* kickBefore) {
+    if (kickBefore != nullptr) {
+        *kickBefore = 0;
+    }
     if (!isHit || !file.HasKickTable()) {
         return -1;
     }
     for (int before : kHudHitPunchBefore) {
         if (const HudFileKick* kick = HudFindKick(file.Kicks(), row, fileTick - before, fileTick - before)) {
+            if (kickBefore != nullptr) {
+                *kickBefore = before;
+            }
             return HudHitPunchMs(kick->angle);
         }
     }
@@ -145,7 +151,7 @@ int HudFileHitPunchMs(const HudHistoryFile& file, int row, int fileTick, bool is
 
 HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player,
                                 const HudShotLimit* previousLimit, const HudRecoveryInput* previousGun,
-                                const HudShotGame* game, int hitPunchMs) {
+                                const HudShotGame* game, int hitPunchMs, int hitImpactBack) {
     HudTickRecord record;
     record.tick = demoTick;
     record.player = player;
@@ -167,6 +173,7 @@ HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_
     record.sample = {demoTick,   speed,   HudBarFraction(speed, maxSpeed),       showsThreshold, file.hasButtons,
                      isOnGround, buttons, HudSpeedAccuracyFor(speed, threshold), true,           file.isHit};
     record.sample.hitPunchMs = (int16_t)(file.isHit ? hitPunchMs : -1);
+    record.sample.hitImpactBack = (int8_t)(hitImpactBack == 0 ? 0 : 1);
 
     HudTrackerCall update;
     update.kind = HudTrackerCallKind::Update;
@@ -334,6 +341,7 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
         int tick = 0;
         const HudFileRecord* file = nullptr;
         int hitPunchMs = -1;
+        int hitImpactBack = 1;
         bool hasGame = false;
         HudShotGame game;
         HudTickRecord record;
@@ -355,7 +363,10 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
                 Picked fromFile;
                 fromFile.tick = tick;
                 fromFile.file = &file;
-                fromFile.hitPunchMs = HudFileHitPunchMs(*request.file, fileRow, tick + request.fileOffset, file.isHit);
+                int kickBefore = 0;
+                fromFile.hitPunchMs =
+                    HudFileHitPunchMs(*request.file, fileRow, tick + request.fileOffset, file.isHit, &kickBefore);
+                fromFile.hitImpactBack = HudHitImpactBack(kickBefore);
                 if (shot != nullptr) {
                     const HudFileRecord* before = tick > oldest ? &fileRecords[(size_t)(tick - 1 - oldest)] : nullptr;
                     fromFile.hasGame = true;
@@ -385,7 +396,7 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
                 i + 1 < picked.size() && picked[i + 1].tick == p.tick - 1 ? &picked[i + 1].record : nullptr;
             p.record = HudRecordFromFile(*p.file, p.tick, request.player, before != nullptr ? &before->limit : nullptr,
                                          before != nullptr ? &before->gun : nullptr, p.hasGame ? &p.game : nullptr,
-                                         p.hitPunchMs);
+                                         p.hitPunchMs, p.hitImpactBack);
         }
         HudReplayRecord(p.record, history, tracker);
     }
@@ -474,9 +485,11 @@ bool HudFileFollower::Follow(const HudHistoryFile& file, int fileOffset, uint64_
         if (shot != nullptr) {
             game = HudJudgeFileShot(*shot, state, &read_[(size_t)(t - from - 1)], interval);
         }
-        int hitPunchMs = HudFileHitPunchMs(file, row, t + fileOffset, state.isHit);
-        HudTickRecord record = HudRecordFromFile(state, t, player, &record_.limit, &record_.gun,
-                                                 shot != nullptr ? &game : nullptr, hitPunchMs);
+        int kickBefore = 0;
+        int hitPunchMs = HudFileHitPunchMs(file, row, t + fileOffset, state.isHit, &kickBefore);
+        HudTickRecord record =
+            HudRecordFromFile(state, t, player, &record_.limit, &record_.gun, shot != nullptr ? &game : nullptr,
+                              hitPunchMs, HudHitImpactBack(kickBefore));
         HudReplayRecord(record, &history_, &tracker_);
         record_ = record;
         state_ = state;

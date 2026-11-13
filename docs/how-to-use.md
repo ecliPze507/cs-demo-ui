@@ -25,7 +25,7 @@ Nothing goes into CS2 by hand: the launcher adds the plugin when a demo starts a
 
 CS2's demo controls at the bottom of the screen pause, change speed and pick the round and the player.
 
-- **Camera:** starts on you (the Steam account signed in) if you're in the demo, and comes back to you after you die (at the next round) or a seek. Switching to a living player with CS2's controls, or jumping to someone's shot (◁ ▷, a click on the graph), follows them instead. To follow someone from the start: `hud-launcher match.dem --player <SteamID64>` (17 digits), or `player = <SteamID64>` in `hud-launcher.ini` next to `hud-launcher.exe`. `player = off` leaves the camera to CS2.
+- **Camera:** starts on you (the Steam account signed in) if you're in the demo, and comes back to you after you die (at the next round) or a seek. Switching to a living player with CS2's controls, or jumping to someone's shot (the menu's ◁ ▷, a click on the graph), follows them instead. To follow someone from the start: `hud-launcher match.dem --player <SteamID64>` (17 digits), or `player = <SteamID64>` in `hud-launcher.ini` next to `hud-launcher.exe`. `player = off` leaves the camera to CS2.
 - **Graph history:** while CS2 starts, `hud-history.exe` reads the whole demo (15 to 20 s for a long pro demo), and the first seconds of watching line it up. From then on the graph keeps the seconds before any seek or switch of player.
 - **The player's own view:** with `hud-history.exe` there, the launcher turns on CS2's TrueView (`cl_demo_predict 2`): the followed player is drawn as they saw themselves, 1 to 3 ticks ahead of the server on LAN, up to 7 in matchmaking. Once the graph history is ready, the panel shows that tick too. For the server's view: `hud-launcher match.dem -- +cl_demo_predict 0`.
 - **Pause** keeps the graph. A pause in slow motion (0.1x, 0.25x, 0.5x) resumes at that speed, not at 1x; for 1x, pick 1x on the speed bar while the demo plays.
@@ -63,7 +63,8 @@ The line below: speed at the shot, "1st of 4" or "single shot", and how long ago
 ### The graph
 
 - **Shots:** a dot when accurate, a cross when moving or recovering, "=" at the limit, a chevron in the air. White, or green when the shot did damage to an enemy (once the graph history is ready).
-- **Hits:** a pink impact mark on the drop (damage slows a player in CS2). The "+26 ms" above it: how long that hit's aim punch moved the player's bullets; "+0 ms" for none (arms, legs, a helmeted head).
+- **Hits:** damage slows a player in CS2, and a body or bare-head hit kicks their aim. The pink impact mark is on the tick after the damage, from which the kick moves their bullets; the pink drop a tick later is the server cutting their speed. The "+42 ms" above the mark: how long that hit's aim punch moved the player's bullets; "+0 ms" for none (arms, legs, a helmeted head).
+- **Tick numbers** under the graph: the tick shown at the right edge, and a line with its number every 50 ticks (down to 5 zoomed in). They are the demo's ticks, as CS2's own bar shows them; with TrueView the panel is on the player's own tick, a few ahead.
 - **Key lanes:** W, A, S, D, walk and duck. A faint mark under the graph: a tick CS2 drew no frame for; its keys still show. "no key data in this demo": the demo hasn't sent the player's keys yet (after a seek, usually at once).
 
 ### Three moments
@@ -87,7 +88,7 @@ The line below: speed at the shot, "1st of 4" or "single shot", and how long ago
 Drag the panel to move it; an outline shows while the mouse is over it. Two parts move apart from it:
 
 - **Keys panel:** follows the main panel until you first drag it, then keeps its own place. To dock it again: `hud_keys_pos -1 -1` in the console, or remove the `"hud_keys_pos"` line from `csdm_settings.json` with CS2 closed.
-- **Button strip** on top (replay buttons, ◁ ▷, the kill line): drag it by its empty part or its counter, e.g. near CS2's demo controls. Drop it back on the main panel and it snaps there and follows it again.
+- **Button strip** on top (replay buttons, ◁ TICK ▷, the kill line): drag it by its empty part, e.g. near CS2's demo controls. Drop it back on the main panel and it snaps there and follows it again.
 
 Places are saved.
 
@@ -98,9 +99,9 @@ The controls show only while the mouse cursor does (e.g. with CS2's demo control
 ![The panel under the mouse, with its outline, and its controls marked A, B and C](images/how-to-use/panel-controls.png)
 
 - **A: replay or skip 2, 5 or 10 s.** Left column back, right column forward: 2 s beside ◁ ▷, 5 and 10 s above. The demo plays on, or starts if paused, at 1x if it was faster. The graph keeps the seconds before the jump.
-- **◁ 4/17 ▷: bad shots.** Steps through the bursts of the player on screen whose first shot was moving, in the air or recovering, in the whole demo (warmup left out): the 4th of 17 here. Each jump plays the 1.5 s before the shot at 1x and pauses 0.5 s after it, once its timing is known; while paused, the shot row stays on that shot. Greyed: the graph history isn't ready, or there's no bad shot that way.
+- **◁ TICK ▷: one tick back or forward,** paused on it, like frame by frame. Pressed while the demo plays, ▷ pauses it a few ticks on. A step back, and the first step after you paused yourself, take a moment: CS2 replays up to the tick. CS2's own pause stops between two ticks; these stop on one.
 - **A shot on the graph:** point at it to see its burst in the shot row (with INFO open); click it to replay it the same way.
-- **Mouse wheel over the graph:** zoom, down to 0.25 s across. The newest tick stays at the right; zoomed in, the time axis is in milliseconds. Not saved.
+- **Mouse wheel over the graph:** zoom, down to 0.25 s across. The newest tick stays at the right; zoomed in, the numbered lines come closer, down to every 5 ticks. Not saved.
 - **B: KEYS** folds the key lanes away and back. Saved.
 - **INFO** (under the graph's left end) shows or folds the shot row. Folded at first. Saved.
 - **C: the short bar on the left edge:** drag it left to stretch the graph and key lanes up to 10 s, back for less. Saved.
@@ -110,13 +111,14 @@ The controls show only while the mouse cursor does (e.g. with CS2's demo control
 
 ### The menu
 
-![The panel's menu open: what ◁ ▷ step through, Write kill sheet, then a check by each part of the panel that's on](images/how-to-use/panel-menu.png)
+![The panel's menu open: the steps through kills or bad shots, Write kill sheet, then a check by each part of the panel that's on](images/how-to-use/panel-menu.png)
 
 Click a row to switch it; a check means on. A click elsewhere, or putting the cursor away, closes the menu. Choices are saved. The panel closes up round a part turned off. The shot row's parts are greyed while the row is folded. With the weapon line off, what a CS2 update left unreadable ("hits off") still shows at the top.
 
 | Row | Does | Setting |
 |---|---|---|
-| STEP THROUGH: KILLS / BAD SHOTS | what ◁ ▷ step through ([Review every kill](#review-every-kill)) | `hud_steps` 1 / 0 (default) |
+| STEP THROUGH: KILLS / BAD SHOTS | what the row below steps through ([Review every kill](#review-every-kill)) | `hud_steps` 1 / 0 (default) |
+| ◁ 4/17 ▷ | with BAD SHOTS: steps through the bursts of the player on screen whose first shot was moving, in the air or recovering, in the whole demo (warmup left out): the 4th of 17 here. Each jump plays the 1.5 s before the shot at 1x and pauses 0.5 s after it, once its timing is known; while paused, the shot row stays on that shot. Greyed: the graph history isn't ready, or there's none that way | |
 | Only this player's kills | with KILLS, only the player on screen's; greyed with BAD SHOTS | `hud_kills_of_player` (off by default) |
 | Write kill sheet | writes the [kill sheet](#the-kill-sheet) | |
 | Replay buttons | | `hud_replay_buttons` |
@@ -124,15 +126,17 @@ Click a row to switch it; a check means on. A click elsewhere, or putting the cu
 | State and speed | ACCURATE… and the speed | `hud_speed_readout` |
 | Distance to limit | "62 under limit" | `hud_limit_distance` |
 | TAGGED while slowed | TAGGED and "slowed to 45%" | `hud_tagged` |
-| Hit marks on the graph | the marks and their "+26 ms" | `hud_hit_marks` |
+| Hit marks on the graph | the marks and their "+42 ms" | `hud_hit_marks` |
 | Key lanes | as KEYS | `hud_key_lanes` |
-| Time axis | under the graph | `hud_time_axis` |
+| Tick numbers | under the graph | `hud_time_axis` |
+| Show all ticks | a faint line at every tick of the graph; zoom in to tell them apart | `hud_all_ticks` (off by default) |
 | Shot info | the shot row, as INFO | `hud_shot_info` (off by default) |
 | Shot verdict line | "94 ms too early" | `hud_shot_verdict` |
 | Shot details line | speed, burst, how long ago | `hud_shot_details` |
 | Punch line | "punched … · clean in … ms" | `hud_punch` |
 | Punch strip | | `hud_punch_strip` |
 | Keys panel | | `hud_keyboard` |
+| Latency | top left of the screen, "latency 80 ms · 5.1 ticks": how far ahead of the server the player's client ran, from their own commands in the demo. It is what their view led the server by; the scoreboard's ping is lower | `hud_latency` (off by default) |
 
 ### Settings file and console
 
@@ -155,7 +159,7 @@ Not in the menu:
 
 ## Review every kill
 
-Pick **STEP THROUGH: KILLS** in the menu (≡). The steps then read **◁ KILL 14/177 ▷**: kill 14 of the match's 177, everyone's (warmup, deaths by falling or the bomb, and suicides left out).
+Pick **STEP THROUGH: KILLS** in the menu (≡). The row under it then reads **◁ 14/177 ▷**: kill 14 of the match's 177, everyone's (warmup, deaths by falling or the bomb, and suicides left out).
 
 - **▷** plays the next kill's fight at 1x with the camera on the killer, from 2 s before the killer's first shot (3 s before the kill for a grenade, knife or fire kill), and pauses 1 s after the kill. **◁** goes back one.
 - **The kill line** above the buttons: round and CS2's clock at the kill ("R14 1:37", or "bomb" once it's planted), killer ▸ victim, weapon, and what sets it apart (HS, wallbang, through smoke, no scope, blind, team kill).

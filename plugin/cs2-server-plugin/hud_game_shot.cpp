@@ -103,8 +103,11 @@ double HudHitPunchTicksUntil(const float angle[3], double degrees) {
 }
 
 int HudHitPunchMs(const float angle[3]) {
-    return (int)std::lround(HudHitPunchTicksUntil(angle, 0.0) * kHudPunchTickMs);
+    double ticks = HudHitPunchTicksUntil(angle, 0.0);
+    return ticks > 0.0 ? (int)std::lround((ticks + kHudHitPunchHeldTicks) * kHudPunchTickMs) : 0;
 }
+
+int HudHitImpactBack(int kickBefore) { return kickBefore == 1 ? 0 : 1; }
 
 double HudConeDegrees(float inaccuracy, float spread) {
     return std::atan((double)inaccuracy + (double)spread) * 180.0 / 3.14159265358979323846;
@@ -249,7 +252,10 @@ void HudGameTicks::Clear() {
     }
 }
 
-int HudHitPunchMsAt(const HudGameTicks& ticks, int hitTick) {
+int HudHitPunchMsAt(const HudGameTicks& ticks, int hitTick, int* kickBefore) {
+    if (kickBefore != nullptr) {
+        *kickBefore = 0;
+    }
     constexpr int kPlaces = (int)(sizeof(kHudHitPunchBefore) / sizeof(kHudHitPunchBefore[0]));
     const HudGameTick* kicks[kPlaces] = {};
     bool isCovered[kPlaces] = {};
@@ -273,6 +279,9 @@ int HudHitPunchMsAt(const HudGameTicks& ticks, int hitTick) {
     bool isAllCovered = true;
     for (int i = 0; i < kPlaces; i++) {
         if (kicks[i] != nullptr) {
+            if (kickBefore != nullptr) {
+                *kickBefore = kHudHitPunchBefore[i];
+            }
             return HudHitPunchMs(kicks[i]->punchAngle);
         }
         isAllCovered = isAllCovered && isCovered[i];

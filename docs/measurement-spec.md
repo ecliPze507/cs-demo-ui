@@ -43,7 +43,8 @@ What each panel value means, its source, check and tolerance. How the checks run
 | 15 | Slow-motion glide (speed between two ticks) | Independent |
 | 16 | Hit marks (impact burst and pink drop on the graph), TAGGED "slowed to N%" | Independent; the HUD doesn't read the events |
 | 17 | A shot that did damage (its mark green) | Independent code, same game events |
-| 18 | A hit's aim punch time ("+26 ms" over its mark) | Independent reading; the model shared (finding 41) |
+| 18 | A hit's aim punch time ("+42 ms" over its mark) | Independent reading; the model shared (finding 41) |
+| 19 | Latency ("latency 80 ms · 5.1 ticks", top left of the screen) | Independent reading, same demo field |
 
 ## Each value
 
@@ -100,7 +101,8 @@ What each panel value means, its source, check and tolerance. How the checks run
 ### 7 and 8. Bar and graph
 
 - **Means:** speed as a share of the weapon's max speed, limit marked (no limit: scaled to 250 u/s); the graph shows the last 128 ticks, with shots on the curve. The numbers are checked (4), the drawing isn't (G11).
-- **Zoom:** the mouse wheel over the graph shows fewer ticks across the same width (1.25 times a notch, down to 0.25 s), the newest at the right edge; the axis lines then mark 0.5 s down to 25 ms. It changes no value.
+- **Zoom:** the mouse wheel over the graph shows fewer ticks across the same width (1.25 times a notch, down to 0.25 s), the newest at the right edge. It changes no value.
+- **Tick numbers:** under the graph, the tick shown at the right edge, and a line with its number at each tick dividing by 50, down to 5 when zoomed in (`HudGraphGridTicks`). "Show all ticks" draws a faint line at every tick. The numbers are the demo's ticks, as `demo_gototick` takes them; while the panel follows the player's clock, the player's tick.
 
 ### 9. Keys
 
@@ -184,9 +186,10 @@ What each panel value means, its source, check and tolerance. How the checks run
 
 ### 16. Hit marks
 
-- **Means:** the spectated player was hit on this tick and the hit cut their speed ("tagging"): a pink drop into that tick on the graph, with a small impact burst. While the modifier is under 1, the readout's left says TAGGED and "slowed to N%": the modifier on the tick shown in whole percent, the share of the weapon's max speed the player can reach.
+- **Means:** a hit cut the spectated player's speed ("tagging"): a pink drop into the tick the cut shows on, and a small impact burst on the tick after the damage, the first whose bullets the hit's aim punch moves. The server cuts the speed a tick later, 2 after the damage (finding 59). While the modifier is under 1, the readout's left says TAGGED and "slowed to N%": the modifier on the tick shown in whole percent, the share of the weapon's max speed the player can reach.
 - **Source:** the pawn's `m_flVelocityModifier`, read when a network update ends ([`hud_hits.h`](../plugin/cs2-server-plugin/hud_hits.h)); the drop marks the hit, not the damage events (finding 37). A hit sets it to 0.2 to 0.9, the speed is capped at that fraction of max speed, and it recovers 0.00625 a tick.
 - **Hit** (`HudHitDetector`): each reading goes with its own state's tick (the pawn's simulation time), as TrueView hands over states ahead and back. A hit is a reading more than 0.001 under the recovery line through the newest reading, and under the reading of the state before it. Readings on the line move nothing; readings above it, states from before the newest hit, are skipped. A modifier holding still under the line isn't a new cut: the line moves to it.
+- **Impact mark** (`HudHitImpactBack`, finding 59): on the tick after the hit's kick (18), which CS2 writes on the damage tick; a hit without a kick (arms, legs, a helmeted head) has its damage 2 ticks before the cut, so the mark goes on the tick before the cut.
 - **TAGGED's value** (`HudHitDetector::ModifierAt`, finding 53): from the newest accepted reading at or before the tick shown, carried on at the recovery rate, never past a later reading; a hit can also hold it still for a few ticks. With a hit after that reading, or no reading before, the line is taken back from the newest reading. The readings run up to 6 ticks ahead of the tick shown. While the panel follows the player's clock: the history file's modifier on that tick (version 8).
 - **Checked:** "hits real" and "hits found" (each HUD hit is a reference drop and vice versa, within a tick); "hit cause" (each has a `player_hurt` 0 to 3 ticks before, `tools/reference -hurts`); "slowed" (`shown_modifier` within 0.0002 of the reference's, within a tick; finding 53). After a seek the hits come from the history file's hit flag (version 2, finding 37).
 
@@ -198,9 +201,16 @@ What each panel value means, its source, check and tolerance. How the checks run
 
 ### 18. Hit punch time
 
-- **Means:** how long a hit's aim punch moved the player's bullets, from its start until the model (Rule P, 12) reads 0, in whole ms over the hit's impact mark ("+26 ms"). "+0 ms": no punch (arms, legs, a helmeted head). Nothing: not known (after a seek with a history file before version 9, or ticks not read live). A hit adds no inaccuracy or spread (finding 56).
-- **Source:** the start is a tick on which `m_pAimPunchServices.m_unpredictableBaseTick` changed to a value other than 0, with `m_unpredictableBaseAngle` then; only the change counts, the value is on the pawn's own clock. Looked for 2 ticks before the hit mark, then 1 (`kHudHitPunchBefore`): live from the ticks kept at each network update (`HudHitPunchMsAt`), after a seek from the history file's kick table (version 9, `HudFileHitPunchMs`). Time: `HudHitPunchTicksUntil(angle, 0)`.
+- **Means:** how long a hit's aim punch moved the player's bullets, from the tick after the damage until the model (Rule P, 12) reads 0, in whole ms over the hit's impact mark ("+42 ms"). "+0 ms": no punch (arms, legs, a helmeted head). Nothing: not known (after a seek with a history file before version 9, or ticks not read live). A hit adds no inaccuracy or spread (finding 56).
+- **Source:** the kick is a tick on which `m_pAimPunchServices.m_unpredictableBaseTick` changed to a value other than 0, with `m_unpredictableBaseAngle` then; only the change counts, the value is on the pawn's own clock. Looked for 2 ticks before the speed cut, then 1 (`kHudHitPunchBefore`): live from the ticks kept at each network update (`HudHitPunchMsAt`), after a seek from the history file's kick table (version 9, `HudFileHitPunchMs`).
+- **Time:** CS2 writes the kick on the damage tick with its base 2 ticks on. Bullets get the whole kick from the tick after the damage, and it shrinks from the base (finding 59): `HudHitPunchTicksUntil(angle, 0)` plus that one tick (`kHudHitPunchHeldTicks`).
 - **Checked:** against the reference's own punch fields, by the same model (finding 41); the kick table against a frame-by-frame extractor ([history.md](history.md), kick table); `compare_graph.py` compares `hit_punch_ms` between the watched and the rebuilt graph; in game: finding 56.
+
+### 19. Latency
+
+- **Means:** how far ahead of the server the spectated player's client ran when it made the command the server ran on the tick shown, in ms and ticks. It is what the player's own view led the server by, and what TrueView replays by. The scoreboard's ping is lower: it leaves out the client's buffering. Off by default ("Latency" in the menu).
+- **Source:** `CBaseUserCmdPB.prediction_offset_ticks_x256` of that command, kept with its keys by `server_tick_executed` ([`hud_keys.h`](../plugin/cs2-server-plugin/hud_keys.h)). ms = ticks × the demo's tick length. Nothing shown when the demo doesn't carry it.
+- **Checked:** `latency_ticks` in the log against the reference's own reading of the field (finding 60).
 
 ## Gaps
 

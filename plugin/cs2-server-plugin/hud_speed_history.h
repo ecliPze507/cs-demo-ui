@@ -21,13 +21,15 @@ struct HudHistorySample {
     bool isDrawn;
     bool isHit;
     int16_t hitPunchMs = -1;
+    // The impact mark's tick is this many before a hit's (hud_game_shot.h, HudHitImpactBack).
+    int8_t hitImpactBack = 1;
 };
 
 class HudSpeedHistory {
    public:
     void Push(int tick, float speed, float fraction, bool hasZone, uint64_t buttons = 0, bool hasButtons = false,
               int isOnGround = 1, HudSpeedAccuracy accuracy = HudSpeedAccuracy::Moving, bool isHit = false,
-              int hitPunchMs = -1);
+              int hitPunchMs = -1, int hitImpactBack = 1);
     void PushUndrawn(int tick, uint64_t buttons, bool hasButtons);
     void Put(const HudHistorySample& sample) { Store(sample); }
     void Clear();

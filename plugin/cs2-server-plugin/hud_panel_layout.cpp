@@ -40,10 +40,10 @@ constexpr float kButtonHeight = 20.f;
 constexpr float kButtonsMargin = 6.f;
 constexpr float kReplayWidth = 40.f;
 constexpr float kReplayGap = 4.f;
-constexpr float kBadShotGroupGap = 10.f;
-constexpr float kBadShotButtonWidth = 22.f;
-constexpr float kBadShotCounterWidth = 36.f;
-constexpr float kKillCounterWidth = 70.f;
+constexpr float kStepGroupGap = 10.f;
+constexpr float kStepButtonWidth = 22.f;
+constexpr float kTickLabelWidth = 36.f;
+constexpr float kMenuStepCounterWidth = 70.f;
 constexpr float kKillLinePanelWidth = kBaseWidth;
 constexpr float kMenuToggleWidth = 22.f;
 constexpr float kMenuToggleGap = 6.f;
@@ -116,15 +116,15 @@ float HudEaseGraphZoom(float shown, float target, float seconds) {
     return std::fabs(eased - to) < 0.001f ? target : std::exp(eased);
 }
 
-float HudGraphGridSeconds(float zoom) {
-    constexpr float kSteps[] = {0.025f, 0.05f, 0.1f, 0.25f, 0.5f};
-    float unitsPerSecond = kUnitsPerSecond * (zoom > 1.f ? zoom : 1.f);
-    for (float step : kSteps) {
-        if (step * unitsPerSecond >= kHudGraphGridLeastUnits) {
+int HudGraphGridTicks(float zoom, float tickInterval) {
+    constexpr int kSteps[] = {1, 2, 5, 10, 20, 50, 100, 200, 500};
+    float unitsPerTick = HudTickIntervalOrDefault(tickInterval) * kUnitsPerSecond * (zoom > 1.f ? zoom : 1.f);
+    for (int step : kSteps) {
+        if ((float)step * unitsPerTick >= kHudGraphGridLeastUnits) {
             return step;
         }
     }
-    return 1.f;
+    return 1000;
 }
 
 HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options) {
@@ -204,6 +204,10 @@ HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options) {
         float right = first.x1 - kMenuPadding;
         g.menuStepBadShots = {right - kMenuStepBadShotsWidth, first.y0, right, first.y1};
         g.menuStepKills = {g.menuStepBadShots.x0 - kMenuStepKillsWidth, first.y0, g.menuStepBadShots.x0, first.y1};
+        const HudRect& steps = g.menuRows[kHudMenuStepsRow];
+        g.menuNextStep = {right - kStepButtonWidth, steps.y0, right, steps.y1};
+        g.menuStepCounter = {g.menuNextStep.x0 - kMenuStepCounterWidth, steps.y0, g.menuNextStep.x0, steps.y1};
+        g.menuPreviousStep = {g.menuStepCounter.x0 - kStepButtonWidth, steps.y0, g.menuStepCounter.x0, steps.y1};
     }
 
     g.lanesToggle = {g.plotLeft - 40.f, g.graphBottom - 13.f, g.plotLeft - 4.f, g.graphBottom + 1.f};
@@ -219,9 +223,8 @@ HudButtonsPanelGeometry HudButtonsPanelLayoutFor(const HudButtonsPanelOptions& o
     if (options.showsReplayButtons) {
         content += 2.f * kReplayWidth + kReplayGap;
     }
-    float counterWidth = options.isKillSteps ? kKillCounterWidth : kBadShotCounterWidth;
     if (options.showsSteps) {
-        content += (content > 0.f ? kBadShotGroupGap : 0.f) + 2.f * kBadShotButtonWidth + counterWidth;
+        content += (content > 0.f ? kStepGroupGap : 0.f) + 2.f * kStepButtonWidth + kTickLabelWidth;
     }
     if (content <= 0.f) {
         return g;
@@ -235,10 +238,10 @@ HudButtonsPanelGeometry HudButtonsPanelLayoutFor(const HudButtonsPanelOptions& o
     float bottom = kButtonTop + kButtonHeight;
     float x = g.width - kButtonsMargin;
     if (options.showsSteps) {
-        g.nextBadShot = {x - kBadShotButtonWidth, kButtonTop, x, bottom};
-        g.badShotCounter = {g.nextBadShot.x0 - counterWidth, kButtonTop, g.nextBadShot.x0, bottom};
-        g.previousBadShot = {g.badShotCounter.x0 - kBadShotButtonWidth, kButtonTop, g.badShotCounter.x0, bottom};
-        x = g.previousBadShot.x0 - kBadShotGroupGap;
+        g.nextTick = {x - kStepButtonWidth, kButtonTop, x, bottom};
+        g.tickLabel = {g.nextTick.x0 - kTickLabelWidth, kButtonTop, g.nextTick.x0, bottom};
+        g.previousTick = {g.tickLabel.x0 - kStepButtonWidth, kButtonTop, g.tickLabel.x0, bottom};
+        x = g.previousTick.x0 - kStepGroupGap;
     }
     if (options.showsReplayButtons) {
         for (int row = 0; row < kHudReplayRows; row++) {
@@ -278,11 +281,11 @@ HudControl HudButtonsPanelControlAt(const HudButtonsPanelGeometry& geometry, flo
             return HudReplayControl(row, false);
         }
     }
-    if (geometry.previousBadShot.Contains(x, y)) {
-        return HudControl::PreviousBadShot;
+    if (geometry.previousTick.Contains(x, y)) {
+        return HudControl::PreviousTick;
     }
-    if (geometry.nextBadShot.Contains(x, y)) {
-        return HudControl::NextBadShot;
+    if (geometry.nextTick.Contains(x, y)) {
+        return HudControl::NextTick;
     }
     return HudControl::None;
 }
@@ -307,8 +310,14 @@ HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y) {
         if (geometry.menuStepBadShots.Contains(x, y)) {
             return HudControl::MenuStepBadShots;
         }
+        if (geometry.menuPreviousStep.Contains(x, y)) {
+            return HudControl::PreviousBadShot;
+        }
+        if (geometry.menuNextStep.Contains(x, y)) {
+            return HudControl::NextBadShot;
+        }
         for (int i = 1; i < kHudMenuRows; i++) {
-            if (geometry.menuRows[i].Contains(x, y)) {
+            if (i != kHudMenuStepsRow && geometry.menuRows[i].Contains(x, y)) {
                 return kHudMenu[i];
             }
         }
@@ -385,6 +394,10 @@ const char* HudControlName(HudControl control) {
             return "previous_bad_shot";
         case HudControl::NextBadShot:
             return "next_bad_shot";
+        case HudControl::PreviousTick:
+            return "previous_tick";
+        case HudControl::NextTick:
+            return "next_tick";
         case HudControl::ShotMarker:
             return "shot_marker";
         case HudControl::KillerView:
@@ -399,6 +412,8 @@ const char* HudControlName(HudControl control) {
             return "menu_step_kills";
         case HudControl::MenuStepBadShots:
             return "menu_step_bad_shots";
+        case HudControl::MenuSteps:
+            return "menu_steps";
         case HudControl::MenuKillSheet:
             return "menu_kill_sheet";
         default:

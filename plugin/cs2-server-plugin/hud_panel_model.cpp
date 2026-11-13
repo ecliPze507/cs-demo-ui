@@ -235,5 +235,6 @@ void HudShowReading(const HudPanelReading& reading, int* shownTick, HudPanelFram
     frame->velocityModifier = reading.velocityModifier;
     frame->history.Push(reading.tick, reading.speed, HudBarFraction(reading.speed, reading.maxSpeed),
                         reading.showsThreshold, reading.buttons, reading.hasButtons, reading.isOnGround,
-                        HudSpeedAccuracyFor(reading.speed, reading.threshold), reading.isHit, reading.hitPunchMs);
+                        HudSpeedAccuracyFor(reading.speed, reading.threshold), reading.isHit, reading.hitPunchMs,
+                        reading.hitImpactBack);
 }

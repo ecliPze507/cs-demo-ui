@@ -24,6 +24,108 @@ int HudPauseTick::Update(int tick, bool isPaused, bool isSkipping) {
     return tick;
 }
 
+void HudTickStepper::ExpectPause(int tick, bool isPaused, double nowSeconds) {
+    isPauseDue_ = true;
+    hasResumed_ = !isPaused;
+    dueFromTick_ = tick;
+    dueStart_ = nowSeconds;
+    wholeTick_ = -1;
+}
+
+HudStepOrder HudTickStepper::StartSeek(int targetTick, bool pausesFirst, double nowSeconds) {
+    HudStepOrder order;
+    if (targetTick - kHudStepSeekBack < 0) {
+        return order;
+    }
+    isSeeking_ = true;
+    hasSkipped_ = false;
+    targetTick_ = targetTick;
+    seekStart_ = nowSeconds;
+    isPauseDue_ = false;
+    wholeTick_ = -1;
+    order.command = HudStepCommand::Seek;
+    order.pausesFirst = pausesFirst;
+    order.tick = targetTick - kHudStepSeekBack;
+    return order;
+}
+
+HudStepOrder HudTickStepper::Press(int direction, int tick, bool isPaused, bool canPauseAt, double nowSeconds) {
+    HudStepOrder order;
+    if (tick < 0 || direction == 0) {
+        return order;
+    }
+    isSeeking_ = false;
+    if (direction > 0) {
+        if (!isPaused && canPauseAt) {
+            order.command = HudStepCommand::PauseAt;
+            order.tick = tick + kHudStepAheadWhilePlaying;
+            ExpectPause(tick, false, nowSeconds);
+            return order;
+        }
+        if (!isPaused || !canPauseAt || IsOnTick(tick)) {
+            order.command = HudStepCommand::StepOne;
+            ExpectPause(tick, isPaused, nowSeconds);
+            return order;
+        }
+        return StartSeek(tick + 1, false, nowSeconds);
+    }
+    if (canPauseAt) {
+        return StartSeek(tick - 1, !isPaused, nowSeconds);
+    }
+    if (tick < 1) {
+        return order;
+    }
+    isPauseDue_ = false;
+    wholeTick_ = -1;
+    order.command = HudStepCommand::Seek;
+    order.pausesFirst = !isPaused;
+    order.tick = tick - 1;
+    return order;
+}
+
+HudStepOrder HudTickStepper::Update(int tick, bool isPaused, bool isSkipping, double nowSeconds) {
+    HudStepOrder order;
+    if (isSeeking_) {
+        double waited = nowSeconds - seekStart_;
+        if (waited > kHudStepGiveUpSeconds) {
+            isSeeking_ = false;
+        } else if (isSkipping) {
+            hasSkipped_ = true;
+        } else {
+            // CS2 skips to its last full packet first, far before the target.
+            bool isNearTarget = tick < targetTick_ && targetTick_ - tick <= kHudStepSeekBack + 1;
+            if (isNearTarget && (hasSkipped_ || waited >= kHudStepNoSkipSeconds)) {
+                isSeeking_ = false;
+                order.command = HudStepCommand::PauseAt;
+                order.resumesFirst = isPaused;
+                order.tick = targetTick_;
+                ExpectPause(tick, isPaused, nowSeconds);
+            }
+        }
+        return order;
+    }
+    if (isSkipping) {
+        wholeTick_ = -1;
+        isPauseDue_ = false;
+        return order;
+    }
+    if (isPauseDue_) {
+        if (!isPaused) {
+            hasResumed_ = true;
+        } else if (hasResumed_ || tick != dueFromTick_) {
+            wholeTick_ = tick;
+            isPauseDue_ = false;
+        } else if (nowSeconds - dueStart_ > kHudStepPauseDueSeconds) {
+            isPauseDue_ = false;
+        }
+        return order;
+    }
+    if (!isPaused || tick != wholeTick_) {
+        wholeTick_ = -1;
+    }
+    return order;
+}
+
 float HudResumeSpeed::Update(bool isPaused, float timeScale, bool isSkipping) {
     float keep = 0.f;
     bool isResumedAtNormalSpeed = hasFrame_ && wasPaused_ && !isPaused && !isSkipping && timeScale == 1.f;

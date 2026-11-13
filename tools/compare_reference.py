@@ -26,6 +26,10 @@ and server tick. Checks:
   hits real      every HUD hit (is_hit) is on a drop of the reference's m_flVelocityModifier, within a tick
   hits found     every such drop on a checked tick is a HUD hit, within a tick
   hit cause      every HUD hit has the player's player_hurt 0 to 3 ticks before it, within a tick (--hurts)
+  hit impact     the impact mark's tick (the hit's tick less hit_impact_back) is the tick after a player_hurt of the
+                 player's, within a tick, on >= 99% (--hurts; finding 59)
+  latency        the latency shown (latency_ticks) is the prediction offset of the command the reference has for the
+                 tick shown, within a tick, on >= 99% (--commands, tools/reference -usercmds; finding 60)
   hit stop       an accurate burst reads "tagged" exactly when the reference's accurate stretch before it starts on
                  a drop, on 100% of bursts whose shot timing agrees
   connected      a shot's white line (shot_hits_enemy) shows exactly when the shooter's gun took health from an enemy
@@ -120,6 +124,8 @@ CHECKS = {
     "hits real": 1.0,
     "hits found": 1.0,
     "hit cause": 1.0,
+    "hit impact": 0.99,
+    "latency": 0.99,
     "hit stop": 1.0,
     "connected": 0.99,
     "slowed": 0.99,
@@ -165,6 +171,8 @@ HIT_MIN_DROP = 0.001
 SLOWED_BELOW = 0.995
 SLOWED_TOLERANCE = 0.0002
 HIT_CAUSE_TICKS = 3  # finding 37
+COMMAND_HISTORY_TICKS = 64  # kHudKeysHistoryTicks
+LATENCY_TOLERANCE = 0.0001  # the log's 4 decimals
 
 
 FALLBACK_BURST_GAP_TICKS = 16
@@ -801,6 +809,25 @@ def load_hurts(path, wanted):
             if span is not None and span[0] <= tick <= span[1]:
                 hurts[r["steamid"]].append(tick)
     return {steamid: sorted(ticks) for steamid, ticks in hurts.items()}
+
+
+def load_commands(path, steamids):
+    """Each player's (server_tick_executed, prediction offset in ticks or None), by tick."""
+    commands = defaultdict(dict)
+    with open(path, newline="", encoding="utf-8") as handle:
+        for r in csv.DictReader(handle):
+            if r["steamid"] in steamids:
+                offset = r.get("prediction_offset_x256", "")
+                commands[r["steamid"]][int(r["server_tick_executed"])] = int(offset) / 256 if offset else None
+    return {steamid: sorted(by_tick.items()) for steamid, by_tick in commands.items()}
+
+
+def command_latency(commands, tick):
+    """As HudLatencyAt: of the newest command run on or before the tick, within 64 ticks; None when it has none."""
+    at = bisect.bisect_right(commands, (tick, float("inf"))) - 1
+    if at < 0 or tick - commands[at][0] >= COMMAND_HISTORY_TICKS:
+        return None
+    return commands[at][1] or None
 
 
 def load_attacks(path, wanted):
@@ -1787,7 +1814,8 @@ def compare_shots(shot_rows, eligible_ticks, reference, shots, tallies, mismatch
                      f"(speed {ref.speed:.1f}, threshold {threshold:.1f}, airborne {int(ref.airborne)})")
 
 
-def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None, rules=None, attacks=None):
+def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None, rules=None, attacks=None,
+            commands=None):
     tallies = {name: Tally() for name in CHECKS}
     unmeasured = {"ticks": 0, "shots": 0, "unknown": 0}
     scope = Tally()
@@ -1853,6 +1881,22 @@ def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None,
                     note(mismatches, "panel text", f"tick {r['tick']}: HUD {r['live_state']} '{r['distance_text']}', "
                                                    f"expected {word} '{line}' at {float(r['speed']):.2f}")
 
+        if commands is not None and r.get("latency_ticks", "") != "" and commands.get(steamid):
+            # The panel's tick, counted as the commands are: the player's own while it follows their clock.
+            is_following = r.get("panel_tick", "") not in ("", "-1")
+            shown_tick = int(r["player_tick"] if is_following else r["keys_tick"])
+            shown = float(r["latency_ticks"])
+
+            def same_latency(at):
+                value = command_latency(commands[steamid], at)
+                return value is not None and abs(shown - value) <= LATENCY_TOLERANCE
+
+            ok = any(same_latency(shown_tick + d) for d in range(-JITTER, JITTER + 1))
+            tallies["latency"].add(ok, same_latency(shown_tick))
+            if not ok:
+                note(mismatches, "latency", f"tick {r['tick']} (command tick {shown_tick}): HUD {shown:.4f} ticks, the "
+                                            f"reference {command_latency(commands[steamid], shown_tick)}")
+
         ref = reference.get(steamid, tick)
         if ref is None or not all(
             x is not None and x.alive for x in (reference.get(steamid, tick - d) for d in (0, 8, SPAWN_TELEPORT_TICKS))
@@ -1877,6 +1921,14 @@ def compare(rows, reference, offset, key_offset, limits, shots=None, hurts=None,
                     if not ok:
                         note(mismatches, "hit cause", f"tick {r['tick']} (server {tick}): HUD hit, no player_hurt "
                                                       f"0-{HIT_CAUSE_TICKS} ticks before")
+                    if r.get("hit_impact_back", "") != "":
+                        damage = tick - int(r["hit_impact_back"]) - 1
+                        ok = any(damage - JITTER <= t <= damage + JITTER for t in events)
+                        tallies["hit impact"].add(ok, damage in events)
+                        if not ok:
+                            note(mismatches, "hit impact", f"tick {r['tick']} (server {tick}): the impact mark is "
+                                                           f"{r['hit_impact_back']} before it, no player_hurt on the "
+                                                           f"tick before the mark")
             if reference_hit(reference, steamid, tick):
                 reference_drops.append((steamid, tick))
 
@@ -2056,6 +2108,7 @@ def main(argv=None):
                         help="measured max speeds (tools/measure_weapon_speeds.py --json)")
     parser.add_argument("--rounds", type=Path, help="the reference's round starts (tools/reference -rounds)")
     parser.add_argument("--hurts", type=Path, help="the reference's player_hurt events (tools/reference -hurts)")
+    parser.add_argument("--commands", type=Path, help="the reference's user commands (tools/reference -usercmds)")
     args = parser.parse_args(argv)
     limits = load_limits(args.limits)
     weapons = load_weapon_recovery()
@@ -2095,6 +2148,7 @@ def main(argv=None):
     rounds = load_rounds(args.rounds) if args.rounds else None
     hurts = load_hurts(args.hurts, wanted) if args.hurts else None
     attacks = load_attacks(args.hurts, wanted) if args.hurts else None
+    commands = load_commands(args.commands, set(wanted)) if args.commands else None
     totals = {name: Tally() for name in CHECKS}
     total_scope = Tally()
     total_unmeasured = defaultdict(int)
@@ -2112,7 +2166,7 @@ def main(argv=None):
         key_offset = find_key_offset(rows, reference, offset)
         lead = None if key_offset is None else key_offset - offset
         log_rules = rules if judges_by_record(rows) else None
-        result = compare(rows, reference, offset, key_offset, limits, shots, hurts, log_rules, attacks)
+        result = compare(rows, reference, offset, key_offset, limits, shots, hurts, log_rules, attacks, commands)
         frames_path = path.with_name(path.stem + ".frames.csv")
         if frames_path.exists():
             settled = {r["tick"] for r in rows if r["settled"]}

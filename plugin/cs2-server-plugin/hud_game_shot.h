@@ -51,6 +51,9 @@ double HudHitPunchOffset(const float angle[3], double ticksSinceBase);
 double HudHitPunchTicksUntil(const float angle[3], double degrees);
 // CS2 steps the punch at 128 Hz whatever the demo's tick rate.
 constexpr double kHudPunchTickMs = kHudPunchStepSeconds * kHudPunchStepsPerTick * 1000.0;
+// CS2 writes a hit's punch on the damage tick with its base 2 ticks on: bullets get the whole kick from the tick after
+// the damage, and it shrinks from the base (finding 59).
+constexpr double kHudHitPunchHeldTicks = 1.0;
 int HudHitPunchMs(const float angle[3]);
 // CS2's inaccuracy and spread are tangents.
 double HudConeDegrees(float inaccuracy, float spread);
@@ -170,8 +173,13 @@ class HudGameTicks {
 inline constexpr int kHudHitPunchBefore[] = {2, 1};
 constexpr int kHudHitPunchMaxReadGapTicks = 4;
 
-// CS2's punch base tick is on the pawn's own clock: only its change tells.
-int HudHitPunchMsAt(const HudGameTicks& ticks, int hitTick);
+// The impact mark goes on the tick after the damage: that many ticks before the speed cut. The kick's tick is the
+// damage tick; without a kick the damage is 2 ticks before the cut (finding 59).
+int HudHitImpactBack(int kickBefore);
+
+// CS2's punch base tick is on the pawn's own clock: only its change tells. kickBefore: how many ticks before the hit
+// the kick was, 0 without one.
+int HudHitPunchMsAt(const HudGameTicks& ticks, int hitTick, int* kickBefore = nullptr);
 
 void HudFactsFromTicks(const HudGameTicks& ticks, int shotTick, const HudWeaponSpeed* weapon, HudShotFacts* facts);
 // CS2 holds punch base ticks in half ticks up to 1.41.9.5, whole ticks from 1.41.9.6 (finding 52); a shot's recoil

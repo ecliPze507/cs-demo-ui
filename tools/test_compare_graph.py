@@ -12,8 +12,8 @@ import compare_graph  # noqa: E402
 
 HEADER = ["dump", "reason", "frame_tick", "steamid", "kind", "tick", "speed", "fraction", "has_zone", "has_buttons",
           "on_ground", "buttons", "accuracy", "drawn", "verdict", "threshold", "burst_shots", "accurate_before",
-          "until_accurate", "tick_read", "hit", "by_hit", "hit_punch_ms"]
-HEADER_BEFORE_HITS = [c for c in HEADER if c not in ("hit", "by_hit", "hit_punch_ms")]
+          "until_accurate", "tick_read", "hit", "by_hit", "hit_punch_ms", "hit_impact_back"]
+HEADER_BEFORE_HITS = [c for c in HEADER if c not in ("hit", "by_hit", "hit_punch_ms", "hit_impact_back")]
 
 
 def dump_rows(number, reason, frame, samples, markers=(), summary=None, steamid="7", hits=(), by_hit=0, punch=None):
@@ -21,7 +21,7 @@ def dump_rows(number, reason, frame, samples, markers=(), summary=None, steamid=
     base = {"dump": number, "reason": reason, "frame_tick": frame, "steamid": steamid}
     rows = [{**base, "kind": "sample", "tick": tick, "speed": speed, "fraction": f"{speed / 215:.9g}", "has_zone": 1,
              "has_buttons": 1, "on_ground": 1, "buttons": buttons, "accuracy": 0, "drawn": 1, "hit": int(tick in hits),
-             "hit_punch_ms": punch.get(tick, "")}
+             "hit_punch_ms": punch.get(tick, ""), "hit_impact_back": 1 if tick in hits else ""}
             for tick, speed, buttons in samples]
     rows += [{**base, "kind": "marker", "tick": tick, "speed": speed, "verdict": verdict}
              for tick, speed, verdict in markers]
@@ -87,7 +87,7 @@ class CompareGraphTest(unittest.TestCase):
         code, out = run(watched, rebuilt, "--restores")
         self.assertEqual(code, 1)
         self.assertIn("638 of 640 graph ticks bit for bit", out)
-        self.assertIn("differing fields: {'hit': 2}", out)
+        self.assertIn("differing fields: {'hit': 2, 'hit_impact_back': 2}", out)
         self.assertIn("last burst: {'by_hit': ('1', '0')}", out)
 
     def test_a_hit_punch_time_is_caught(self):
@@ -110,7 +110,7 @@ class CompareGraphTest(unittest.TestCase):
                                                            hits={1300}, by_hit=1))
         code, out = run(watched, rebuilt, "--restores")
         self.assertEqual(code, 0, out)
-        self.assertIn("not compared: by_hit, hit, hit_punch_ms", out)
+        self.assertIn("not compared: by_hit, hit, hit_impact_back, hit_punch_ms", out)
 
     def test_a_missing_column_is_an_error(self):
         path = write(self.directory, "w.csv", dump_rows(1, "tick", 1640, self.samples),

@@ -91,15 +91,14 @@ std::vector<std::string> HudLogWatch::Line(const std::string& line) {
     } else if (Has(line, kHudLogBadShotsIndexed) && !hasSaidIndexed_) {
         hasSaidIndexed_ = true;
         said.push_back(
-            "Bad shots indexed for the whole demo: with the cursor out, \xE2\x97\x81 \xE2\x96\xB7 at the "
-            "panel's top step through the bad shots of the player on screen.");
+            "Bad shots indexed for the whole demo: with the cursor out, \xE2\x97\x81 \xE2\x96\xB7 in the "
+            "panel's menu (\xE2\x89\xA1, top right) step through the bad shots of the player on screen.");
     } else if (Has(line, kHudLogKillsIndexed) && !hasSaidKills_) {
         hasSaidKills_ = true;
         long kills = strtol(After(line, kHudLogKillsIndexed).c_str(), nullptr, 10);
         said.push_back("Kills indexed: " + std::to_string(kills) +
-                       " in the match. To step through them instead of the bad shots, open the panel's menu "
-                       "(\xE2\x89\xA1, top right) and pick STEP THROUGH: KILLS. Write kill sheet in the same menu "
-                       "makes a spreadsheet of them next to the demo.");
+                       " in the match. To step through them instead of the bad shots, pick STEP THROUGH: KILLS "
+                       "in the same menu. Write kill sheet there makes a spreadsheet of them next to the demo.");
     } else if (Has(line, kHudLogKillSheetWritten)) {
         std::string rest = After(line, kHudLogKillSheetWritten);
         size_t open = rest.rfind(" (");

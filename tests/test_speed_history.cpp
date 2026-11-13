@@ -81,7 +81,7 @@ TEST_CASE("History keeps each tick's keys and ground state for the key lanes") {
 TEST_CASE("History keeps a hit's aim punch time for the ms over its mark, only on a hit") {
     HudSpeedHistory history;
     history.Push(10, 100.f, 0.4f, true, 0, false, 1, HudSpeedAccuracy::Moving, true, 25);
-    history.Push(11, 40.f, 0.2f, true, 0, false, 1, HudSpeedAccuracy::Moving, true, 0);
+    history.Push(11, 40.f, 0.2f, true, 0, false, 1, HudSpeedAccuracy::Moving, true, 0, 0);
     history.Push(12, 40.f, 0.2f, true, 0, false, 1, HudSpeedAccuracy::Moving, true);
     history.Push(13, 40.f, 0.2f, true, 0, false, 1, HudSpeedAccuracy::Moving, false, 25);
     history.PushUndrawn(14, 0, false);
@@ -90,6 +90,8 @@ TEST_CASE("History keeps a hit's aim punch time for the ms over its mark, only o
     CHECK(history.At(12)->hitPunchMs == -1);
     CHECK(history.At(13)->hitPunchMs == -1);
     CHECK(history.At(14)->hitPunchMs == -1);
+    CHECK(history.At(10)->hitImpactBack == 1);
+    CHECK(history.At(11)->hitImpactBack == 0);
 }
 
 TEST_CASE("History: ticks the game drew no frame on keep their keys (measurement spec G13)") {

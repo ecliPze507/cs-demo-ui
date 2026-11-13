@@ -406,6 +406,13 @@ func run(demoPath, outPath, commandsPath, shotsPath, roundsPath, hurtsPath strin
 			{"buttons", func(e events.UserCmd) string {
 				return strconv.FormatUint(e.Command.GetBase().GetButtonsPb().GetButtonstate1(), 10)
 			}},
+			// How far ahead of the server the client ran, in 1/256 ticks; empty when the command doesn't say.
+			{"prediction_offset_x256", func(e events.UserCmd) string {
+				if base := e.Command.GetBase(); base != nil && base.PredictionOffsetTicksX256 != nil {
+					return strconv.FormatUint(uint64(base.GetPredictionOffsetTicksX256()), 10)
+				}
+				return ""
+			}},
 		})
 		if createErr != nil {
 			return createErr

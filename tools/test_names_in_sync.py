@@ -9,7 +9,7 @@ SHARED = ROOT / "shared"
 LAUNCHER = ROOT / "launcher" / "src"
 
 REFERENCE_READERS = {"FireBullets", "Reference", "ReferenceRow", "load_fire_bullets", "load_shots", "load_hurts",
-                     "load_attacks", "load_rounds", "load_limits"}
+                     "load_attacks", "load_commands", "load_rounds", "load_limits"}
 OWN_VALUES = {"BUTTON_BITS", "tallies", "unmeasured", "result", "data", "weapon", "self.weapon", "a", "b", "burst",
               "speed", "verdicts", "nearby", "text"}
 

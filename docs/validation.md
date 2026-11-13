@@ -234,6 +234,9 @@ Test runs that aren't a finding's proof.
 | [56](#56-a-hits-aim-punch-time-over-each-hit) | Hit punch time "+N ms" | Added | |
 | [57](#57-cs2-crashes-after-loading-some-demos-faceits-among-them) | CS2 crash on some demos | Worked around | `tools/history/repair.go` |
 | [58](#58-cs2-14197-crashed-with-the-plugin) | CS2 1.41.9.7 crashed with the plugin | Fixed | CSDM `63257efa` |
+| [59](#59-a-hit-punches-from-the-tick-after-the-damage-and-slows-from-the-one-after-that) | A hit punches a tick after the damage, slows two after | Fixed | `hud_game_shot.h` |
+| [60](#60-the-players-latency-from-their-own-commands) | The player's latency | Added | `hud_keys.h` |
+| [61](#61-cs2-pauses-between-two-ticks-the-tick-steps-stop-on-one) | Tick steps stop on a tick | Added | `hud_playback.h` |
 
 ### 1. Keys ran 4 ticks ahead of the speed
 
@@ -829,3 +832,63 @@ Fixed, 12 Nov 2026.
   one behind. The HUD measures that offset, nothing assumes it.
 - The first MM_2 run had 1 of 68 shots judged by speed: its tick wasn't drawn while the unit tests were still
   building. The rerun has it.
+
+### 59. A hit punches from the tick after the damage, and slows from the one after that
+
+Fixed, 12 Nov 2026.
+
+- **Problem:** the impact mark sat in the middle of the speed cut, 1.5 ticks after the tick it belongs on, and "+N ms"
+  left out the first tick of the punch.
+- **Fact** (12 demos: 5 matchmaking, 4 FACEIT, 3 pro; `m4/changelog-v2/flinch-timing`), with D the damage tick on the
+  victim's own command clock (`m_nTickBase`; `m_flTimeOfLastInjury` agrees):
+  - CS2 writes the punch into the snapshot of D with its base tick at D + 2: 3,981 of 3,997 kicks.
+  - The speed cut lands on the base tick too, so it shows in the snapshot of D + 2: 3,370 of 3,400.
+  - The bullets, by the game's own `aim_punch` of each matchmaking shot less the shooter's own recoil (that recoil
+    model alone gives the game's value on 11,361 of 11,387 shots with no kick near): a shot on D carries no hit punch
+    (10 of 10), on D + 1 the whole kick, not yet shrinking (21 of 21), from D + 2 it shrinks from the base (40 of 41,
+    the other a 0.17° kick already under the cutoff).
+- **Fix:** the impact mark goes on the tick after the damage: the kick's tick + 1, and without a kick (arms, legs, a
+  helmeted head) the tick before the cut (`HudHitImpactBack`). Over the 12 demos that is the tick after a damage tick
+  on 4,663 of 4,672 speed cuts. "+N ms" counts from that tick: the model's time plus one tick (15.6 ms).
+- **Proof** (`m4/changelog-v2/val1`, 1x: FURIA vs NaVi Cache from 14200 and MM_2 from 86000, each with TrueView off
+  and on, Nuke from 80400 with it on): "hit impact", the mark's tick is the tick after the player's `player_hurt` on
+  19 of 19 hits, none a tick off; hits real, found and cause 19 of 19.
+- Two of the five runs fail other checks, as 1.10.1 does: Cache's scripted seek back counts 2 of 7 shots twice
+  ("shots real", as in `m4/change-requests/run3`), and MM_2 with TrueView forced fails speed on 10% of ticks
+  ([55](#55-the-panel-on-the-players-own-clock); the release's `server.dll` twice in `m4/changelog-v2/val-rel`).
+
+### 60. The player's latency, from their own commands
+
+Added, 12 Nov 2026.
+
+- **Fact:** every user command in a demo carries how far ahead of the server the player's client ran when it made it
+  (`CBaseUserCmdPB.prediction_offset_ticks_x256`), the number TrueView replays by. Read by a second parser over three
+  demos, per player: matchmaking 3.5 to 7.4 ticks (54 to 116 ms) where the scoreboard says 23 to 71; FACEIT 2.9 to
+  11.3 ticks against 15 to 47; a LAN match 1.9 ticks, 29 ms, against 0.
+- **Fix:** "Latency" in the menu (off by default) shows it top left, in ms and ticks, for the command the server ran
+  on the tick shown ([`hud_keys.h`](../plugin/cs2-server-plugin/hud_keys.h)).
+- **Proof** (`m4/changelog-v2/val1`, the runs of [59](#59-a-hit-punches-from-the-tick-after-the-damage-and-slows-from-the-one-after-that)):
+  "latency", the log's value is the reference's for the command of that tick on 9,011 of 9,011 ticks, none a tick
+  off, in the three TrueView runs with the panel on the player's clock. On LAN 1.8 to 2.1 ticks (30 ms), the
+  matchmaking player 4.7 to 7.5 (mostly 75 ms).
+
+### 61. CS2 pauses between two ticks; the tick steps stop on one
+
+Added, 13 Nov 2026.
+
+- **Fact** (FURIA vs NaVi Cache, `m4/changelog-v2/s1` to `s4`), by CS2's own tick readout:
+  - After a pause or a seek, `demo_step_tick` ("play one tick and pause") moves 2 ticks, then 1 each: 14700, 14702,
+    14703, 14704; after a seek to 14702, 14704. CS2 had stopped between two ticks, the next one already read.
+  - `demo_pauseatservertick N` stops on the tick itself, and N counts as the server did: 59648 paused demo tick 15210
+    (the demo's ticks are 44,438 behind there), and the steps after it were 15211, 15212, 15213.
+  - A `demo_resume` after that command drops the pause: the demo played on from 14723 to where the next click came.
+    Before it, the pause holds.
+  - A seek while paused stays paused.
+- **Fix:** ◁ TICK ▷ ([`HudTickStepper`](../plugin/cs2-server-plugin/hud_playback.h)). Paused on a tick: `demo_step_tick`.
+  Paused between two, or stepping back: a seek to 2 ticks before the target, then on to it with
+  `demo_pauseatservertick`. While playing, ▷ pauses 3 ticks on. The server's tick count is the lead the history file
+  lines up by; without it, CS2's own step and a plain seek.
+- **Proof** (`m4/changelog-v2/s5`, TrueView off): from CS2's own pause at 14721, ▷ four times, ◁ three times, ▷ twice
+  read 14722, 14723, 14724, 14725, 14724, 14723, 14722, 14723, 14724; ▷ while playing paused 3 on, ◁ while playing 1
+  back. CS2's readout and the panel's newest tick agree on all 14 screenshots. With TrueView on (`s6`): 12 steps, each
+  1 tick, the panel back on the player's clock after every seek.

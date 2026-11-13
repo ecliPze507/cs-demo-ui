@@ -19,8 +19,10 @@ enum class HudToggle : uint8_t {
     ShotVerdict,
     PunchStrip,
     ShotInfo,
+    AllTicks,
+    Latency,
 };
-constexpr int kHudToggleCount = (int)HudToggle::ShotInfo + 1;
+constexpr int kHudToggleCount = (int)HudToggle::Latency + 1;
 
 struct HudToggleSetting {
     const char* name;
@@ -58,8 +60,8 @@ inline constexpr HudToggleSetting kHudToggles[] = {
      "Distance to limit", "menu_limit_distance", "--limit-distance"},
     {"hud_tagged", true, "Shows TAGGED and \"slowed to 45%\" while a hit slows the player, 0 to hide them.",
      "TAGGED while slowed", "menu_tagged", "--tagged"},
-    {"hud_time_axis", true, "Shows the time axis (\"-2 s ... now\") under the HUD panel's graph, 0 to hide it.",
-     "Time axis", "menu_time_axis", "--time-axis"},
+    {"hud_time_axis", true, "Shows the tick numbers under the HUD panel's graph, 0 to hide them.", "Tick numbers",
+     "menu_time_axis", "--time-axis"},
     {"hud_shot_verdict", true,
      "Shows the shot row's verdict line (\"78 ms too early\") in the HUD panel, 0 to hide it.", "Shot verdict line",
      "menu_shot_verdict", "--shot-verdict"},
@@ -69,6 +71,12 @@ inline constexpr HudToggleSetting kHudToggles[] = {
      "Shows the shot row under the HUD panel's graph (verdict, details, punch), 0 to fold it away. INFO left of it "
      "flips it too.",
      "Shot info", "menu_shot_info", "--shot-info"},
+    {"hud_all_ticks", false, "Draws a line at every tick of the HUD panel's graph, 0 for the numbered ones only.",
+     "Show all ticks", "menu_all_ticks", "--all-ticks"},
+    {"hud_latency", false,
+     "Shows the player's latency at the top left of the screen: how far ahead of the server their client ran, from "
+     "their own commands. 0 to hide it.",
+     "Latency", "menu_latency", "--latency"},
 };
 static_assert(sizeof(kHudToggles) / sizeof(kHudToggles[0]) == kHudToggleCount, "one entry per HudToggle");
 
