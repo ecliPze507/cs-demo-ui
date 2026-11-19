@@ -19,9 +19,11 @@
 #include "edict.h"
 #include "game/server/iplayerinfo.h"
 #include "hud_fonts.h"
+#include "hud_game_shot.h"
 #include "hud_input_bits.h"
 #include "hud_panel.h"
 #include "hud_panel_frame.h"
+#include "hud_shots.h"
 #include "hud_weapon.h"
 #include "icliententity.h"
 #include "icliententitylist.h"
@@ -45,6 +47,7 @@ constexpr int kMaxPlayers = 64;
 constexpr int kLifeAlive = 0;
 constexpr int kEntityIndexMask = 0xFFF;
 constexpr int kFlagOnGround = 1;
+constexpr int kFlagDucking = 2;
 // hl2sdk's IClientNetworkable::IsDormant() returns garbage on the final build; this byte is the game's own flag.
 constexpr int kDormantOffset = 0xED;
 // CS:GO's IN_SPEED; the other movement bits equal CS2's.
@@ -59,10 +62,14 @@ constexpr int kFirstSkinKnife = 500;
 constexpr float kInEyeBaseDistance = 12.0f;
 constexpr float kInEyeLagSeconds = 0.12f;
 constexpr float kInEyeMaxDistance = 72.0f;
+// Eye heights: 46 crouched, 64 standing, 32 while planting the bomb (seen in game). The drawn height glides between
+// them while the networked one jumps, so the camera only has to be within this range above the feet.
+constexpr float kInEyeMinHeight = 20.0f;
+constexpr float kInEyeMaxHeight = 74.0f;
 
-// Right edge, above the spectator HUD's player list (CS2's default of 0.5 is on top of it).
+// Right edge, between the kill feed and the spectator HUD's player list (CS2's default of 0.5 is on top of the list).
 constexpr float kPanelFractionX = 0.98f;
-constexpr float kPanelFractionY = 0.28f;
+constexpr float kPanelFractionY = 0.39f;
 constexpr float kPanelOpacity = 160.f / 255.f;
 
 std::mutex logMutex;
@@ -93,6 +100,10 @@ struct Offsets {
     int activeWeapon = -1;
     int itemDefinitionIndex = -1;
     int weaponMode = -1;
+    int clip = -1;
+    int lastShotTime = -1;
+    int accuracyPenalty = -1;
+    int recoilIndex = -1;
 
     bool HasPlayer() const { return velocity >= 0 && lifeState >= 0 && origin >= 0 && viewOffsetZ >= 0; }
 };
@@ -143,6 +154,12 @@ void FindOffsets(void* clientDll) {
         } else if (strcmp(c->m_pNetworkName, "CWeaponCSBase") == 0) {
             offsets.itemDefinitionIndex = FindOffset(table, "m_iItemDefinitionIndex", 0, 0);
             offsets.weaponMode = FindOffset(table, "m_weaponMode", 0, 0);
+            offsets.clip = FindOffset(table, "m_iClip1", 0, 0);
+            offsets.lastShotTime = FindOffset(table, "m_fLastShotTime", 0, 0);
+            offsets.accuracyPenalty = FindOffset(table, "m_fAccuracyPenalty", 0, 0);
+            offsets.recoilIndex = FindOffset(table, "m_flRecoilIndex", 0, 0);
+            HudLog("weapon offsets: clip 0x%X lastShotTime 0x%X accuracyPenalty 0x%X recoilIndex 0x%X", offsets.clip,
+                   offsets.lastShotTime, offsets.accuracyPenalty, offsets.recoilIndex);
         }
     }
     HudLog(
@@ -226,14 +243,19 @@ void FindSpectated() {
         }
         float dx = Field<float>(player, offsets.origin) - camera[0];
         float dy = Field<float>(player, offsets.origin + 4) - camera[1];
-        float dz = Field<float>(player, offsets.origin + 8) + Field<float>(player, offsets.viewOffsetZ) - camera[2];
-        float distance = sqrtf(dx * dx + dy * dy + dz * dz);
+        float height = camera[2] - Field<float>(player, offsets.origin + 8);
+        float vz = Field<float>(player, offsets.velocity + 8);
+        // In the air the feet trail too.
+        float slack = kInEyeLagSeconds * fabsf(vz);
+        if (height < kInEyeMinHeight - slack || height > kInEyeMaxHeight + slack) {
+            continue;
+        }
+        float distance = sqrtf(dx * dx + dy * dy);
         if (distance < best) {
             float vx = Field<float>(player, offsets.velocity);
             float vy = Field<float>(player, offsets.velocity + 4);
-            float vz = Field<float>(player, offsets.velocity + 8);
             best = distance;
-            bestAllowed = kInEyeBaseDistance + kInEyeLagSeconds * sqrtf(vx * vx + vy * vy + vz * vz);
+            bestAllowed = kInEyeBaseDistance + kInEyeLagSeconds * sqrtf(vx * vx + vy * vy);
             if (bestAllowed > kInEyeMaxDistance) {
                 bestAllowed = kInEyeMaxDistance;
             }
@@ -251,40 +273,105 @@ float TickInterval() {
     return interval > 0.001f && interval < 0.1f ? interval : 0.f;
 }
 
+// Set by the test script's "hud_shot NAME" or after a shot in a test run; Draw saves the next frame.
+char pendingShot[64] = {};
+
 HudPanelFrame& panelFrame = *new HudPanelFrame();
 int shownTick = -1;
 int shownSlot = 0;
 FILE* csv = nullptr;
+FILE* shotsCsv = nullptr;
+
+// What the tick before held: a shot is judged by it (hud_shots.h, HudShotLimit).
+struct TickBefore {
+    int tick = -1;
+    HudShotLimit limit;
+    HudRecoveryInput recovery;
+    int modeIndex = 0;
+    int isOnGround = -1;
+    bool hasPenalty = false;
+    float penalty = 0.f;
+    bool hasRecoilIndex = false;
+    float recoilIndex = 0.f;
+};
+
+HudShotDetector& shotDetector = *new HudShotDetector();
+HudShotTracker& shotTracker = *new HudShotTracker();
+TickBefore tickBefore;
 
 void ClearPanel() {
     panelFrame.hasPlayer = false;
     panelFrame.history.Clear();
     panelFrame.shots.Clear();
+    shotTracker.Clear();
+    shotDetector.Reset();
+    tickBefore = TickBefore();
     shownTick = -1;
     shownSlot = 0;
 }
 
-const HudWeaponSpeed* ActiveWeapon(void* player, int* weaponMode, const char** className) {
-    *weaponMode = -1;
-    *className = nullptr;
+struct WeaponReading {
+    const HudWeaponSpeed* weapon = nullptr;
+    const char* className = nullptr;
+    uint32_t handle = 0;
+    int itemDefinitionIndex = -1;
+    int weaponMode = -1;
+    int clip = -1;
+    bool hasLastShotTime = false;
+    float lastShotTime = 0.f;
+    bool hasPenalty = false;
+    float penalty = 0.f;
+    bool hasRecoilIndex = false;
+    float recoilIndex = 0.f;
+};
+
+WeaponReading ReadWeapon(void* player) {
+    WeaponReading reading;
     if (offsets.activeWeapon < 0 || offsets.itemDefinitionIndex < 0) {
-        return nullptr;
+        return reading;
     }
-    void* weapon = EntityAt(Field<int>(player, offsets.activeWeapon) & kEntityIndexMask);
+    reading.handle = (uint32_t)Field<int>(player, offsets.activeWeapon);
+    void* weapon = EntityAt((int)(reading.handle & kEntityIndexMask));
     if (weapon == nullptr) {
-        return nullptr;
+        return reading;
     }
-    int index = Field<short>(weapon, offsets.itemDefinitionIndex);
+    reading.itemDefinitionIndex = Field<short>(weapon, offsets.itemDefinitionIndex);
     if (offsets.weaponMode >= 0) {
-        *weaponMode = Field<int>(weapon, offsets.weaponMode);
+        reading.weaponMode = Field<int>(weapon, offsets.weaponMode);
     }
-    const HudWeaponSpeed* found = index > 0 ? FindHudWeapon((uint16_t)index) : nullptr;
-    if (found != nullptr) {
-        *className = found->className;
-    } else if (index >= kFirstSkinKnife) {
-        *className = "weapon_knife";
+    if (offsets.clip >= 0) {
+        reading.clip = Field<int>(weapon, offsets.clip);
     }
-    return found;
+    if (offsets.lastShotTime >= 0) {
+        reading.hasLastShotTime = true;
+        reading.lastShotTime = Field<float>(weapon, offsets.lastShotTime);
+    }
+    if (offsets.accuracyPenalty >= 0) {
+        reading.hasPenalty = true;
+        reading.penalty = Field<float>(weapon, offsets.accuracyPenalty);
+    }
+    if (offsets.recoilIndex >= 0) {
+        reading.hasRecoilIndex = true;
+        reading.recoilIndex = Field<float>(weapon, offsets.recoilIndex);
+    }
+    reading.weapon = reading.itemDefinitionIndex > 0 ? FindHudWeapon((uint16_t)reading.itemDefinitionIndex) : nullptr;
+    if (reading.weapon != nullptr) {
+        reading.className = reading.weapon->className;
+    } else if (reading.itemDefinitionIndex >= kFirstSkinKnife) {
+        reading.className = "weapon_knife";
+    }
+    return reading;
+}
+
+void SpectatedName(char* out, size_t size) {
+    // player_info_t's size differs between SDK and game builds: room to spare.
+    union {
+        player_info_t info;
+        char room[1024];
+    } buffer;
+    memset(&buffer, 0, sizeof(buffer));
+    engine->GetPlayerInfo(spectatedSlot, &buffer.info);
+    snprintf(out, size, "%s", buffer.info.name);
 }
 
 // After the tick's network update, on the game's main thread.
@@ -310,10 +397,11 @@ void ReadTick() {
     float y = Field<float>(player, offsets.velocity + 4);
     int csgoButtons = offsets.oldButtons >= 0 ? Field<int>(player, offsets.oldButtons) : 0;
     int isScoped = offsets.isScoped >= 0 ? Field<unsigned char>(player, offsets.isScoped) : -1;
-    int weaponMode = -1;
-    const char* className = nullptr;
-    const HudWeaponSpeed* weapon = ActiveWeapon(player, &weaponMode, &className);
-    HudWeaponLimit limit = HudWeaponLimitOf(weapon, weaponMode, isScoped);
+    WeaponReading held = ReadWeapon(player);
+    int weaponMode = held.weaponMode;
+    const char* className = held.className;
+    HudWeaponLimit limit = HudWeaponLimitOf(held.weapon, weaponMode, isScoped);
+    int flags = offsets.flags >= 0 ? Field<int>(player, offsets.flags) : -1;
 
     HudPanelReading reading;
     reading.tick = tick;
@@ -325,7 +413,7 @@ void ReadTick() {
     reading.weaponClassName = className;
     reading.hasButtons = offsets.oldButtons >= 0;
     reading.buttons = ((uint64_t)csgoButtons & kSharedButtons) | (csgoButtons & kCsgoInSpeed ? kHudInSpeed : 0);
-    reading.isOnGround = offsets.flags >= 0 ? (Field<int>(player, offsets.flags) & kFlagOnGround) != 0 : -1;
+    reading.isOnGround = flags >= 0 ? (flags & kFlagOnGround) != 0 : -1;
     reading.velocityModifier = offsets.velocityModifier >= 0 ? Field<float>(player, offsets.velocityModifier) : 1.f;
 
     float interval = TickInterval();
@@ -333,19 +421,89 @@ void ReadTick() {
     panelFrame.tickInterval = HudTickIntervalOrDefault(interval);
     panelFrame.tickFraction = 1.f;
     HudShowReading(reading, &shownTick, &panelFrame);
+
+    // Shots, as hud_state.cpp counts and judges them without a game record: by the magazine and the last shot's
+    // time, with the tick before's limit, weapon and penalty.
+    HudShotLimit tickLimit = {limit.showsThreshold, limit.threshold, false};
+    HudRecoveryInput tickRecovery;
+    tickRecovery.itemDef = held.weapon != nullptr ? held.weapon->itemDefinitionIndex : (uint16_t)0;
+    tickRecovery.weaponMode = (int8_t)HudFireMode(weaponMode);
+    tickRecovery.isCrouched = (int8_t)(flags >= 0 ? (flags & kFlagDucking) != 0 : -1);
+    if (held.itemDefinitionIndex > 0) {
+        tickRecovery.heldItemDef = (uint16_t)held.itemDefinitionIndex;
+        tickRecovery.heldModeIndex = HudIsGameModeKnown(held.weapon, weaponMode, isScoped)
+                                         ? (int8_t)HudGameModeIndex(held.weapon, limit.modeIndex)
+                                         : (int8_t)-1;
+    }
+    bool isBeforeRecent =
+        tickBefore.tick >= 0 && tick > tickBefore.tick && tick - tickBefore.tick <= kHudMaxShotUpdateTicks;
+    HudShotLimit shotLimit = isBeforeRecent ? tickBefore.limit : tickLimit;
+    HudRecoveryInput shotRecovery = HudShotRecovery(isBeforeRecent ? &tickBefore.recovery : nullptr, tickRecovery);
+
+    int shots =
+        shotDetector.Update(tick, spectatedSlot, held.handle, held.clip, held.hasLastShotTime, held.lastShotTime);
+    HudShotGame game;
+    bool hasGame = shots > 0 && shotLimit.hasThreshold;
+    if (hasGame) {
+        HudShotFacts facts;
+        facts.weapon = shotRecovery.itemDef != 0 ? FindHudWeapon(shotRecovery.itemDef) : nullptr;
+        facts.modeIndex = isBeforeRecent ? tickBefore.modeIndex : limit.modeIndex;
+        facts.isOnGround = reading.isOnGround;
+        facts.wasOnGround = isBeforeRecent ? tickBefore.isOnGround : -1;
+        facts.isCrouched = tickRecovery.isCrouched;
+        facts.hasPenaltyBefore = isBeforeRecent && tickBefore.hasPenalty;
+        facts.penaltyBefore = tickBefore.penalty;
+        facts.hasRecoilIndexBefore = isBeforeRecent && tickBefore.hasRecoilIndex;
+        facts.recoilIndexBefore = tickBefore.recoilIndex;
+        game = HudJudgeShot(facts, panelFrame.tickInterval);
+    }
+    shotTracker.SetTickInterval(panelFrame.tickInterval);
+    shotTracker.Update(tick, reading.speed, limit.threshold, limit.showsThreshold, reading.isOnGround, shots, shotLimit,
+                       false, shotRecovery, hasGame ? &game : nullptr);
+    panelFrame.shots = shotTracker;
     HudPublishPanelFrame(panelFrame);
 
+    char name[64] = "";
+    if (csv != nullptr || (shotsCsv != nullptr && hasGame)) {
+        SpectatedName(name, sizeof(name));
+    }
+    if (shotsCsv != nullptr && hasGame) {
+        const HudJudgedShot& added = shotTracker.LastAdded();
+        const HudShotSummary& burst = shotTracker.Summary();
+        const HudWeaponSpeed* gun = shotRecovery.itemDef != 0 ? FindHudWeapon(shotRecovery.itemDef) : nullptr;
+        fprintf(shotsCsv, "%d,%s,%s,%d,%s,%.4f,%.2f,%d,%d,%s,%.6f\n", tick, name, gun != nullptr ? gun->className : "",
+                shots, HudShotVerdictName(added.verdict), reading.speed, burst.threshold, burst.burstShots,
+                reading.isOnGround, HudFreshCauseName(added.freshCause), tickBefore.penalty);
+        fflush(shotsCsv);
+    }
+
+    // Test runs: a screenshot a quarter second after a judged shot, at most one a second.
+    static int shotAtTick = -1;
+    static int lastAutoShot = -100000;
+    if (shotsCsv != nullptr && hasGame && shotAtTick < 0 &&
+        tick - lastAutoShot > (int)(1.f / panelFrame.tickInterval)) {
+        shotAtTick = tick + (int)(0.25f / panelFrame.tickInterval);
+    }
+    if (shotAtTick >= 0 && tick >= shotAtTick && pendingShot[0] == '\0') {
+        snprintf(pendingShot, sizeof(pendingShot), "after_%d", tick);
+        lastAutoShot = tick;
+        shotAtTick = -1;
+    }
+
+    tickBefore.tick = tick;
+    tickBefore.limit = tickLimit;
+    tickBefore.recovery = tickRecovery;
+    tickBefore.modeIndex = limit.modeIndex;
+    tickBefore.isOnGround = reading.isOnGround;
+    tickBefore.hasPenalty = held.hasPenalty;
+    tickBefore.penalty = held.penalty;
+    tickBefore.hasRecoilIndex = held.hasRecoilIndex;
+    tickBefore.recoilIndex = held.recoilIndex;
+
     if (csv != nullptr) {
-        // player_info_t's size differs between SDK and game builds: room to spare.
-        union {
-            player_info_t info;
-            char room[1024];
-        } buffer;
-        memset(&buffer, 0, sizeof(buffer));
-        engine->GetPlayerInfo(spectatedSlot, &buffer.info);
-        fprintf(csv, "%d,%s,%.4f,%d,%.1f,%.2f,%d,%d,%s,%d,%.4f,%.6f\n", tick, buffer.info.name, reading.speed,
-                csgoButtons, reading.maxSpeed, reading.threshold, reading.isOnGround, isScoped,
-                className ? className : "", weaponMode, reading.velocityModifier, interval);
+        fprintf(csv, "%d,%s,%.4f,%d,%.1f,%.2f,%d,%d,%s,%d,%.4f,%.6f\n", tick, name, reading.speed, csgoButtons,
+                reading.maxSpeed, reading.threshold, reading.isOnGround, isScoped, className ? className : "",
+                weaponMode, reading.velocityModifier, interval);
     }
 }
 
@@ -357,9 +515,6 @@ ResetFn originalReset = nullptr;
 EndSceneFn originalEndScene = nullptr;
 bool areHooksTried = false;
 bool isImguiReady = false;
-
-// Set by the test script's "hud_shot NAME"; Draw saves the next frame.
-char pendingShot[64] = {};
 
 // The back buffer as hud_shot_NAME.bmp next to csgo.exe. A window capture is black while the display sleeps; this
 // isn't.
@@ -637,6 +792,10 @@ void HudCsgoLoad() {
             "tick,name,speed,buttons,max_speed,threshold,on_ground,scoped,weapon,weapon_mode,velocity_modifier,"
             "tick_interval\n",
             csv);
+        if (fopen_s(&shotsCsv, "hud_csgo_shots.csv", "w") == 0 && shotsCsv != nullptr) {
+            fputs("tick,name,weapon,shots,verdict,speed,threshold,burst_shot,on_ground,cause,penalty_before\n",
+                  shotsCsv);
+        }
     }
 }
 
