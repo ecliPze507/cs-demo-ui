@@ -57,9 +57,10 @@
       <SDLCheck>true</SDLCheck>
       <PreprocessorDefinitions>WIN32;_DEBUG;CSGOSERVERPLUGIN_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>stdafx.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public/tier1;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public/tier0;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\json/include;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\easywsclient;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public/tier1;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public/tier0;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\json/include;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\easywsclient;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui;..\plugin\cs2-server-plugin;..\shared;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -74,11 +75,12 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;COMPILER_MSVC;COMPILER_MSVC32;NDEBUG;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;COMPILER_MSVC;COMPILER_MSVC32;NDEBUG;HUD_CSGO;IMGUI_USE_WCHAR32;_CRT_SECURE_NO_WARNINGS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>stdafx.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public/tier1;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public/tier0;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\json/include;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\easywsclient;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public/tier1;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public/tier0;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\json/include;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\easywsclient;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui;..\plugin\cs2-server-plugin;..\shared;$(ProjectDir);C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -95,13 +97,27 @@
     <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\easywsclient\easywsclient.cpp" />
     <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk\interfaces\interfaces.cpp" />
     <ClCompile Include="main.cpp" />
-    <ClCompile Include="hud_spike.cpp" />
+    <ClCompile Include="hud_csgo.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_layout.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_speed_history.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_shots.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_weapon.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_settings.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_fonts.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_recovery.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_game_shot.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_fire_bullets.cpp" />
     <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui\imgui.cpp" />
     <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui\imgui_draw.cpp" />
     <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui\imgui_tables.cpp" />
     <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui\imgui_widgets.cpp" />
     <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui\backends\imgui_impl_dx9.cpp" />
     <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui\backends\imgui_impl_win32.cpp" />
+    <ResourceCompile Include="..\plugin\cs2-server-plugin\hud_fonts.rc">
+      <AdditionalIncludeDirectories>..\fonts\saira-semi-condensed;..\plugin\cs2-server-plugin</AdditionalIncludeDirectories>
+    </ResourceCompile>
     <ClCompile Include="plugin.h" />
     <ClCompile Include="utils.cpp" />
   </ItemGroup>

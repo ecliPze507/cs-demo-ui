@@ -22,7 +22,7 @@
 #include "plugin.h"
 #include "cdll_int.h"
 #include "game_ui.h"
-#include "hud_spike.h"
+#include "hud_csgo.h"
 #include "game/server/iplayerinfo.h"
 #include "icliententity.h"
 #include "icliententitylist.h"
@@ -338,7 +338,7 @@ void NewFrameStageNotify(void* thisptr, ClientFrameStage_t stage)
     ExecuteInitialDemoPlayback();
     ExecutePendingCommand();
     PlaybackFrame();
-    SpikeFrameStage(clientDllObject, (int)stage);
+    HudCsgoFrameStage(clientDllObject, (int)stage);
 
 #ifdef _WIN32
     originalFrameStageNotify(stage);
@@ -420,7 +420,7 @@ bool CServerPlugin::Load(CreateInterfaceFn interfaceFactory, CreateInterfaceFn g
     }
 
     clientDllObject = cClient;
-    SpikeLoad();
+    HudCsgoLoad();
     auto vtable = *(void***)cClient;
     originalFrameStageNotify = (FrameStageNotifyFn)vtable[37];
 
