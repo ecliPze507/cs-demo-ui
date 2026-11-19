@@ -31,7 +31,8 @@ Manifest (relative paths resolve against its folder):
 ```
 
 - `out`: the output folder (default `shot-report`).
-- `groups`: what the charts compare (skill levels). Every player in a group's demos counts for it.
+- `groups`: what the charts compare (skill levels). Every player in a group's demos counts for it. `"speed_only":
+  true` on a group judges its CS2 shots by speed alone, the way CS:GO demos are judged (they hold no shot records).
 - `players` (optional): rows for named people across all demos they're in, highlighted in the player table. Steam IDs
   are in each demo's `players.csv`; a player in every demo of a set is usually its owner.
 

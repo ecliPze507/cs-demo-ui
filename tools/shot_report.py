@@ -296,7 +296,8 @@ def load_manifest(path):
             if not matches:
                 raise SystemExit(f"{g['label']}: no demo matches {pattern}")
             demos.extend(Path(m) for m in matches)
-        groups.append({"label": g["label"], "slug": slug(g["label"]), "demos": demos})
+        groups.append({"label": g["label"], "slug": slug(g["label"]), "demos": demos,
+                       "speed_only": bool(g.get("speed_only"))})
     if len({g["slug"] for g in groups}) != len(groups):
         raise SystemExit("two groups have the same name once reduced to a folder name")
     return {
@@ -347,7 +348,9 @@ def ensure_tables(groups, out, jobs, rebuild):
         if not todo:
             continue
         print(f"{g['label']}: reading {len(todo)} demo(s)", flush=True)
-        subprocess.run([str(GO_BINARY), "-out", str(folder), "-jobs", str(jobs)] + [str(d) for d in todo], check=True)
+        options = ["-speed-only"] if g["speed_only"] else []
+        subprocess.run([str(GO_BINARY), "-out", str(folder), "-jobs", str(jobs)] + options + [str(d) for d in todo],
+                       check=True)
 
 
 def read_csv(path):

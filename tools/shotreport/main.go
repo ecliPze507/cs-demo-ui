@@ -20,9 +20,10 @@ const formatVersion = 7
 func main() {
 	outDir := flag.String("out", "", "folder for the tables")
 	jobs := flag.Int("jobs", 2, "demos read at once (each takes a few hundred MB)")
+	flag.BoolVar(&speedOnly, "speed-only", false, "judge CS2 shots by speed alone, as CS:GO's are (no game records)")
 	flag.Parse()
 	if *outDir == "" || flag.NArg() == 0 {
-		fmt.Fprintln(os.Stderr, "usage: shotreport -out DIR [-jobs N] demo.dem...")
+		fmt.Fprintln(os.Stderr, "usage: shotreport -out DIR [-jobs N] [-speed-only] demo.dem...")
 		flag.PrintDefaults()
 		os.Exit(2)
 	}
@@ -80,7 +81,15 @@ func demoName(path string) string {
 }
 
 func process(path, outDir string) (string, error) {
-	data, err := collect(path)
+	csgo, err := isCSGODemo(path)
+	if err != nil {
+		return "", err
+	}
+	read := collect
+	if csgo {
+		read = collectCSGO
+	}
+	data, err := read(path)
 	if err != nil {
 		return "", err
 	}
@@ -540,7 +549,8 @@ func writeMeta(path string, r *result) error {
 	}
 	meta := map[string]any{
 		"format_version": formatVersion,
-		"weapon_data":    weaponDataSource,
+		"game":           d.game,
+		"weapon_data":    d.weaponData,
 		"demo":           d.path,
 		"map":            d.mapName,
 		"server":         d.server,

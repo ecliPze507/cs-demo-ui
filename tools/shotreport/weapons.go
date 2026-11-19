@@ -83,11 +83,15 @@ type weaponSpeed struct {
 }
 
 func findWeapon(itemDefinitionIndex int) *weaponSpeed {
-	i := sort.Search(len(weaponSpeeds), func(i int) bool {
-		return weaponSpeeds[i].itemDefinitionIndex >= itemDefinitionIndex
+	return findWeaponIn(weaponSpeeds, itemDefinitionIndex)
+}
+
+func findWeaponIn(table []weaponSpeed, itemDefinitionIndex int) *weaponSpeed {
+	i := sort.Search(len(table), func(i int) bool {
+		return table[i].itemDefinitionIndex >= itemDefinitionIndex
 	})
-	if i < len(weaponSpeeds) && weaponSpeeds[i].itemDefinitionIndex == itemDefinitionIndex {
-		return &weaponSpeeds[i]
+	if i < len(table) && table[i].itemDefinitionIndex == itemDefinitionIndex {
+		return &table[i]
 	}
 	return nil
 }
