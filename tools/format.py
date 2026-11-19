@@ -52,7 +52,7 @@ def sources():
         if "deps" in parts:
             continue
         # Upstream's files keep upstream's layout, so subtree pulls merge.
-        if parts[0] == "plugin" and not parts[-1].startswith("hud_"):
+        if parts[0] in ("plugin", "csgo-plugin") and not parts[-1].startswith("hud_"):
             continue
         yield path
 
