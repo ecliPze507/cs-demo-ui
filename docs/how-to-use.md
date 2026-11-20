@@ -1,6 +1,6 @@
 # How to use cs-demo-ui
 
-cs-demo-ui adds a panel to CS2 demo playback. For the player you're watching it shows whether they can shoot accurately, how far they are from their weapon's speed limit, and how each shot was timed against their stop.
+cs-demo-ui adds a panel to CS2 demo playback, and to CS:GO's ([CS:GO demos](#csgo-demos)). For the player you're watching it shows whether they can shoot accurately, how far they are from their weapon's speed limit, and how each shot was timed against their stop.
 
 ![CS2 playing a demo of FURIA vs NaVi. The cs-demo-ui panel is at the right edge of the screen.](images/how-to-use/demo-with-panel.jpg)
 
@@ -33,10 +33,16 @@ CS2's demo controls at the bottom of the screen pause, change speed and pick the
 
 ## CS:GO demos
 
-A CS:GO demo dragged onto `hud-launcher.exe` plays in CS:GO Legacy, also in `-insecure` mode. The launcher finds it through Steam, or `csgo = <folder>` in `hud-launcher.ini` names the folder holding `csgo.exe`.
+CS:GO demos (HLTV, FACEIT) play in CS:GO with the same panel. Install **Counter-Strike: Global Offensive** from your Steam library (the legacy CS:GO), then drag the demo onto `hud-launcher.exe` as above. The launcher sees which game a demo is for and starts CS:GO in `-insecure` mode. If Steam doesn't know where CS:GO is, add `csgo = <folder holding csgo.exe>` to `hud-launcher.ini`.
 
-- The panel shows the player you spectate. Left and right click switch players, as in CS:GO's own playback.
-- Not in CS:GO yet: the menu and mouse controls, graph history after a seek, the kill sheet and the summary.
+- **Camera:** a pro or FACEIT demo's camera follows the recorded caster, and the panel follows whoever the camera is on. Left-click once in the game to take the camera: CS:GO's "Caster Camera Control" turns off and the camera moves to the next player, then stays on that player, also after a seek. If the click gives a free view, click again, then press space for first person. Left and right click switch players.
+- **Switches:** no menu yet. The panel's parts are console variables with the names CS2's menu uses: `hud_shot_info 1` shows the [shot row](#the-shot-row), `hud_keyboard 0` hides the keys panel. Turn the console on in CS:GO's game settings. They reset at every start.
+- **Differences from CS2:**
+  - The accuracy limit is 34% of top speed, as in CS2, measured in CS:GO.
+  - A hit slows the player on the damage's own tick (CS2: two ticks later), so the impact mark sits there. No "+N ms" yet.
+  - FACEIT's 128-tick demos record every second tick, so timing comes in steps of 16 ms.
+  - About 1 shot in 10, from a gun picked up off the ground, has no recovery data in the demo: it can't show RECOVERING.
+- **Not yet:** mouse controls and replay buttons, graph history after a seek, the kill sheet and the summary.
 
 ## Read the panel
 
