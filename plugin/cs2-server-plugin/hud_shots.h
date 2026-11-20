@@ -49,7 +49,7 @@ HudShotVerdict HudShotVerdictFor(float speed, float threshold, int isOnGround);
 const char* HudShotVerdictName(HudShotVerdict verdict);
 inline const char* HudVerdictSourceName(bool isFromRecord) { return isFromRecord ? "fb" : "speed"; }
 
-// 0.5 s at 64 ticks.
+// 0.5 s at 64 ticks (HudScaledTicks).
 constexpr int kHudLateStopTicks = 32;
 constexpr int kHudShotMarkers = 192;
 constexpr int kHudStreakBursts = 12;

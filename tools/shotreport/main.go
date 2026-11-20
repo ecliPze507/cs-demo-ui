@@ -576,6 +576,7 @@ func writeMeta(path string, r *result) error {
 			"weapon_fire_only":           d.diag.weaponFireOnly,
 			"fire_bullets_only":          d.diag.fireBulletsOnly,
 			"fire_bullets_only_died":     d.diag.fireBulletsOnlyDied,
+			"shots_frozen_weapon":        d.diag.shotsFrozenWeapon,
 			"verdict_sources":            sources,
 			"verdicts":                   verdicts,
 			"recovering_causes":          causes,

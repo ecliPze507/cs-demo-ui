@@ -62,6 +62,7 @@ type collectDiagnostics struct {
 	weaponFireOnly         int
 	fireBulletsOnly        int
 	fireBulletsOnlyDied    int
+	shotsFrozenWeapon      int // CS:GO: fired with a gun the demo leaves without an owner
 }
 
 type pendingShot struct {

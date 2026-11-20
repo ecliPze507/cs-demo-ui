@@ -139,7 +139,7 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
                 summary_.ticksUntilAccurate = kHudTimingUnknown;
             } else if (isAccurate) {
                 summary_.ticksUntilAccurate = tick - summary_.tick;
-            } else if (tick - summary_.tick > kHudLateStopTicks) {
+            } else if (tick - summary_.tick > HudScaledTicks(kHudLateStopTicks, tickInterval_)) {
                 summary_.ticksUntilAccurate = kHudKeptMoving;
             }
         }

@@ -191,6 +191,30 @@ TEST_CASE("Tracker: a player who keeps moving gets 'no stop within 0.5 s'") {
     CHECK(tracker.Summary().ticksUntilAccurate == kHudKeptMoving);
 }
 
+TEST_CASE("Tracker: at 128 ticks, a CS:GO demo's rate, the windows keep their length in time") {
+    CHECK(HudScaledTicks(kHudLateStopTicks, kHudDefaultTickInterval) == kHudLateStopTicks);
+    CHECK(HudScaledTicks(kHudLateStopTicks, 0.f) == kHudLateStopTicks);
+    CHECK(HudScaledTicks(kHudLateStopTicks, 1.f / 128.f) == 2 * kHudLateStopTicks);
+
+    HudShotTracker moving;
+    moving.SetTickInterval(1.f / 128.f);
+    moving.Update(1, 250.f, 70.f, true, true, 1);
+    Run(moving, 2, 1 + 2 * kHudLateStopTicks, 250.f);
+    CHECK(moving.Summary().ticksUntilAccurate == kHudTimingPending);
+    Run(moving, 2 + 2 * kHudLateStopTicks, 2 + 2 * kHudLateStopTicks, 250.f);
+    CHECK(moving.Summary().ticksUntilAccurate == kHudKeptMoving);
+
+    HudShotTracker bursts;
+    bursts.SetTickInterval(1.f / 128.f);
+    Run(bursts, 1, 10, 0.f);
+    bursts.Update(11, 0.f, 70.f, true, true, 1);
+    bursts.Update(11 + 2 * kHudFallbackBurstGapTicks, 150.f, 70.f, true, true, 1);
+    CHECK(bursts.Summary().tick == 11);
+    CHECK(bursts.Summary().burstShots == 2);
+    bursts.Update(12 + 4 * kHudFallbackBurstGapTicks, 150.f, 70.f, true, true, 1);
+    CHECK(bursts.Summary().tick == 12 + 4 * kHudFallbackBurstGapTicks);
+}
+
 TEST_CASE("Tracker: a borderline shot has no timing, and borderline ticks aren't accurate") {
     HudShotTracker tracker;
     Run(tracker, 1, 10, 200.f);

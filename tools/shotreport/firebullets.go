@@ -7,7 +7,7 @@ const (
 	moveTermLimit         = 0.000001
 	freshPenaltyShare     = 0.1
 	freshPenaltySlack     = 0.0000001
-	freshEventWindowTicks = 256
+	freshEventWindowTicks = 256 // at 64 ticks: 4 s
 	punchDecayExponential = 8
 	punchDecayLinear      = 18
 	punchVelocityDecay    = 4.5
@@ -171,7 +171,7 @@ func latestEvent(states []tickState, from, item int) (freshCause, int) {
 	return cause, at
 }
 
-func freshPenalty(sh *shot, t *track) {
+func freshPenalty(sh *shot, t *track, tm timing) {
 	sh.freshTested, sh.recovered, sh.cause, sh.causeTicks = false, false, causeNone, 0
 	if sh.burstShot != 1 || sh.verdict != verdictAccurate || !sh.hasPenaltyUsed {
 		return
@@ -189,7 +189,7 @@ func freshPenalty(sh *shot, t *track) {
 	if sh.recovered {
 		return
 	}
-	from := sh.tick - freshEventWindowTicks
+	from := sh.tick - tm.freshEventWindow
 	if sameGun && previous.tick+1 > from {
 		from = previous.tick + 1
 	}

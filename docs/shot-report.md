@@ -81,7 +81,9 @@ The ticks are the server's, a few behind the demo's own count; the lead-in cover
 - **Verdict** (Rule V): `in_air`, `moving` or `accurate` from the record; `at_limit` only by the speed rule, for a shot
   without a record or a landing tick without Extra ([measurement-spec.md](measurement-spec.md), 5 and 11).
 - **Recovering** (Rule F): `recovering`, with the cause `landing`, `drew` or `scoped`
-  ([measurement-spec.md](measurement-spec.md), 11). It counts against accuracy like `moving`.
+  ([measurement-spec.md](measurement-spec.md), 11). It counts against accuracy like `moving`. CS:GO: GOTV demos leave
+  a gun picked up from the ground without an owner and its penalty frozen, so a shot with one has no penalty to judge
+  by (`shots_frozen_weapon` in `meta.json`, finding 63).
 - **Punched** (Rule P, [measurement-spec.md](measurement-spec.md), 12). It doesn't change the verdict.
 - **Speed:** the server's horizontal `m_vecVelocity` at the end of the shot's tick (the speed rule, the timing, the
   bands). A shooter who died on the shot's tick: the tick before's state (the dead pawn's flags are cleared).

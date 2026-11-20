@@ -109,6 +109,7 @@
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_recovery.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_game_shot.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_fire_bullets.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_hits.cpp" />
     <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui\imgui.cpp" />
     <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui\imgui_draw.cpp" />
     <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui\imgui_tables.cpp" />

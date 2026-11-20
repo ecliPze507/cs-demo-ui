@@ -90,6 +90,16 @@ func csgoFloat32(entity sendtables.Entity, name string) (float32, bool) {
 	return value.FloatVal, ok
 }
 
+// csgoOwnedBy tells if the weapon's owner field names the player. GOTV demos leave it empty on a gun picked up from
+// the ground, and that gun's clip, last shot time and penalty stop updating.
+func csgoOwnedBy(weapon *common.Equipment, player *common.Player) bool {
+	if weapon == nil || weapon.Entity == nil || player.Entity == nil {
+		return false
+	}
+	owner, ok := csgoInt(weapon.Entity, "m_hOwnerEntity")
+	return ok && owner&0x7FF == player.Entity.ID()
+}
+
 func csgoWeaponState(player *common.Player, weapon *common.Equipment) (w *weaponSpeed, maxSpeed float64, scoped bool,
 	k int) {
 	if weapon == nil || weapon.Entity == nil {
@@ -319,6 +329,9 @@ func (c *csgoCollector) completeShot(p csgoPendingShot) {
 	if ok {
 		sh.penaltyBefore, sh.hasPenaltyBefore = before.penalty, before.hasPenalty
 	}
+	if !csgoOwnedBy(fired, shooter) {
+		c.data.diag.shotsFrozenWeapon++
+	}
 	c.shots = append(c.shots, sh)
 }
 
@@ -393,6 +406,7 @@ func (c *csgoCollector) recordTick(tick int, players []*common.Player) {
 		if w != nil {
 			s.item, s.mode = w.itemDefinitionIndex, int8(k)
 			s.penalty, s.hasPenalty = csgoFloat32(active.Entity, "m_fAccuracyPenalty")
+			s.hasPenalty = s.hasPenalty && csgoOwnedBy(active, p)
 		}
 		t := c.data.tracks[a.index]
 		t.samples = append(t.samples, s)

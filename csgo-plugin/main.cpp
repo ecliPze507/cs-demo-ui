@@ -420,7 +420,7 @@ bool CServerPlugin::Load(CreateInterfaceFn interfaceFactory, CreateInterfaceFn g
     }
 
     clientDllObject = cClient;
-    HudCsgoLoad();
+    HudCsgoLoad(interfaceFactory);
     auto vtable = *(void***)cClient;
     originalFrameStageNotify = (FrameStageNotifyFn)vtable[37];
 

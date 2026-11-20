@@ -194,15 +194,16 @@ type timing struct {
 	// kHudFallbackBurstGapTicks
 	fallbackBurstGap int
 	// kHudLateStopTicks
-	lateStop  int
-	duelGap   int
-	hitWindow int
+	lateStop         int
+	duelGap          int
+	hitWindow        int
+	freshEventWindow int
 }
 
 func newTiming(tickRate float64) timing {
 	ticks := func(seconds float64) int { return int(math.Round(seconds * tickRate)) }
 	return timing{tickRate: tickRate, fallbackBurstGap: ticks(0.25), lateStop: ticks(0.5), duelGap: ticks(2),
-		hitWindow: 2}
+		hitWindow: 2, freshEventWindow: ticks(freshEventWindowTicks / 64.0)}
 }
 
 func (t timing) ms(ticks int) float64 {
@@ -384,7 +385,7 @@ func assignBursts(shots []*shot, tracks []*track, tm timing) {
 			sh.burst, sh.burstShot = previous.burst, previous.burstShot+1
 		}
 		last[sh.player] = sh
-		freshPenalty(sh, t)
+		freshPenalty(sh, t, tm)
 	}
 }
 

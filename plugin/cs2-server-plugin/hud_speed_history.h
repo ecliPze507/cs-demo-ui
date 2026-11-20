@@ -2,10 +2,16 @@
 
 #include <cstdint>
 
+#include "hud_ticks.h"
 #include "hud_weapon.h"
 
-// 10 s at 64 ticks.
+// 10 s at the highest tick rate.
+#ifndef HUD_CSGO
 constexpr int kHudHistoryTicks = 640;
+#else
+constexpr int kHudHistoryTicks = 1280;
+#endif
+static_assert(kHudHistoryTicks == 10 * kHudMaxTickRate);
 
 float HudBarFraction(float speed, float maxSpeed);
 

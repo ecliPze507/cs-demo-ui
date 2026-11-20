@@ -238,6 +238,7 @@ Test runs that aren't a finding's proof.
 | [60](#60-the-players-latency-from-their-own-commands) | The player's latency | Added | `hud_keys.h` |
 | [61](#61-cs2-pauses-between-two-ticks-the-tick-steps-stop-on-one) | Tick steps stop on a tick | Added | `hud_playback.h` |
 | [62](#62-demos-from-cs2-14197-had-no-history-file) | Demos from CS2 1.41.9.7 had no history file | Fixed | demoinfocs `3818448a5324` |
+| [63](#63-the-csgo-panel-against-the-demo) | The CS:GO panel against the demo | Fixed | `csgo-plugin/hud_csgo.cpp` |
 
 ### 1. Keys ran 4 ticks ahead of the speed
 
@@ -916,3 +917,40 @@ Fixed, 13 Nov 2026.
     clock. Redbull76's AK shot at 55850, 10.24 u/s, is a white dot, accurate by the game's record; his headshot at 55857
     and HStree's scoped SSG 08 headshot at 101885 are green dots.
 - **Open:** without the file, the panel drew 55850 as a cross on Jeff's screen. Not reproduced.
+
+### 63. The CS:GO panel against the demo
+
+Fixed, 20 Nov 2026 (branch `spike/csgo`).
+
+- **Problem** (`m4/csgo/run3/run13`, NaVi vs G2 Mirage, 128 ticks): speed within 0.01 u/s of the demo on 94.6% of
+  moving ticks; 57 of 410 shots never reached the panel; at 128 ticks the rules' windows were half as long.
+- **Causes:**
+  - The client rewrites `m_vecVelocity` after the update on about 5% of moving ticks. The value as it arrives is the
+    demo's.
+  - GOTV demos leave a gun picked up from the ground without an owner (`m_hOwnerEntity` empty), and its clip,
+    `m_fLastShotTime`, `m_fAccuracyPenalty` and `m_flRecoilIndex` stop updating: 347 of the demo's 3,277 shots. Only
+    `weapon_fire` shows them, and their penalty is stale.
+  - The late stop (0.5 s), the fresh penalty's window (4 s) and the burst gap were counted in ticks at 64.
+- **Fix** ([`hud_csgo.cpp`](../csgo-plugin/hud_csgo.cpp)): speed from a receive proxy on `m_vecVelocity[0]` and `[1]`;
+  shots from `weapon_fire`, judged a tick late; an ownerless gun's penalty unknown, in the panel and the shot report
+  (one Mirage verdict changes: s1mple's AWP at 380182, recovering to accurate); the windows scaled by the tick interval
+  (`HudScaledTicks`); the damage mark from a gun's `player_hurt` that took an enemy's health; CS:GO's slow-down recovers
+  at 0.5 a second.
+- **Proof** (`m4/csgo/run3/run15`, csgo-test, eight segments from tick 45300, 352,121 ticks read with the seeks; the
+  parser's dump `run13/probe.csv`, the shot report `m4/csgo/shotreport3`):
+  - Per tick: speed within 0.01 u/s on 201,899 of 201,899 moving ticks (the entity's own field: 191,804); movement
+    keys, walk key, ground, scope and slow-down on 352,121 of 352,121; max speed for the demo's weapon on 342,191 of
+    342,191; limit 0.34 × max speed on 184,508 of 184,508.
+  - Shots: all 413 report shots on followed ticks, none missing; verdict, speed, limit, weapon and damage mark equal on
+    413 of 413, 57 of them fired with an ownerless gun. One more panel shot, on the tick the camera reached the player.
+  - Timing of 102 bursts: stopped before equal on 59, too early on 14 of 14, kept moving on 11 of 12. Three differ as
+    `docs/shot-report.md` says they can: the HUD judges each tick by its own limit, the report by the shot's (two AWP
+    shots after scoping in, one shot before a switch to a grenade). Five stops longer than the panel had followed the
+    player are unknown; six bursts began before the camera reached the player, and the panel counts from its first
+    shot seen. Two at the limit have no timing; two are in warmup, which the report leaves out.
+  - Hits: 74 of 74 hits that slow marked on their own tick; 19 fire hurts unmarked (fire doesn't slow in CS:GO); two
+    marks where the demo's slow-down drops without a `player_hurt`.
+  - While following one player the panel missed 79 of 17,654 ticks (0.45%), mostly 4 to 8 at once, when a frame read
+    several; timing across a gap is unknown.
+- **Open:** the 0.34 limit is CS2's, not measured in CS:GO (its demos hold no per-shot inaccuracy). `spec_player`
+  doesn't hold a GOTV demo's camera, which follows the recorded director. One demo, one map.
