@@ -22,6 +22,7 @@ type demoData struct {
 	mapName    string
 	server     string
 	tickRate   float64
+	snapshot   int // ticks between a player's samples: 1, or 2 on CS:GO demos recorded at 64 snapshots a second
 	lastTick   int
 	truncated  bool
 	tracks     []*track

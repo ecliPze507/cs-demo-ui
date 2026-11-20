@@ -215,6 +215,25 @@ TEST_CASE("Tracker: at 128 ticks, a CS:GO demo's rate, the windows keep their le
     CHECK(bursts.Summary().tick == 12 + 4 * kHudFallbackBurstGapTicks);
 }
 
+TEST_CASE("Tracker: a stop first seen past 0.5 s is no stop, as on a CS:GO demo with every other tick") {
+    HudShotTracker tracker;
+    tracker.SetTickInterval(1.f / 128.f);
+    tracker.Update(0, 250.f, 70.f, true, true, 1);
+    for (int tick = 2; tick <= 2 * kHudLateStopTicks; tick += 2) {
+        tracker.Update(tick, 250.f, 70.f, true, true, 0);
+    }
+    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingPending);
+    tracker.Update(2 * kHudLateStopTicks + 2, 10.f, 70.f, true, true, 0);
+    CHECK(tracker.Summary().ticksUntilAccurate == kHudKeptMoving);
+
+    HudShotTracker inTime;
+    inTime.SetTickInterval(1.f / 128.f);
+    inTime.Update(0, 250.f, 70.f, true, true, 1);
+    inTime.Update(2, 250.f, 70.f, true, true, 0);
+    inTime.Update(4, 10.f, 70.f, true, true, 0);
+    CHECK(inTime.Summary().ticksUntilAccurate == 4);
+}
+
 TEST_CASE("Tracker: a borderline shot has no timing, and borderline ticks aren't accurate") {
     HudShotTracker tracker;
     Run(tracker, 1, 10, 200.f);

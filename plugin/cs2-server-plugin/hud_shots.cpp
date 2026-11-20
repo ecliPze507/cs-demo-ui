@@ -135,12 +135,13 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
 
         if (summary_.hasShot && summary_.verdict != HudShotVerdict::Accurate &&
             summary_.verdict != HudShotVerdict::Recovering && summary_.ticksUntilAccurate == kHudTimingPending) {
-            if (isGroundUnknown) {
+            // Past 0.5 s first: CS:GO demos with a snapshot every other tick can skip the tick at 0.5 s.
+            if (tick - summary_.tick > HudScaledTicks(kHudLateStopTicks, tickInterval_)) {
+                summary_.ticksUntilAccurate = kHudKeptMoving;
+            } else if (isGroundUnknown) {
                 summary_.ticksUntilAccurate = kHudTimingUnknown;
             } else if (isAccurate) {
                 summary_.ticksUntilAccurate = tick - summary_.tick;
-            } else if (tick - summary_.tick > HudScaledTicks(kHudLateStopTicks, tickInterval_)) {
-                summary_.ticksUntilAccurate = kHudKeptMoving;
             }
         }
         lastTick_ = tick;
@@ -505,8 +506,10 @@ bool HudStateHistory::IsTickByTick() const {
 
 void HudShotTracker::Clear() {
     float tickInterval = tickInterval_;
+    int snapshotTicks = recovery_.SnapshotTicks();
     *this = HudShotTracker();
     tickInterval_ = tickInterval;
+    recovery_.SetSnapshotTicks(snapshotTicks);
 }
 
 const HudShotMarker& HudShotTracker::Marker(int i) const { return markers_[(markerStart_ + i) % kHudShotMarkers]; }

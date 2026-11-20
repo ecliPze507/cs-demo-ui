@@ -8,7 +8,7 @@ spectated player each tick and draws the panel with ImGui on Direct3D 9. The pan
 Shown so far: weapon, limit, speed, state word, distance to the limit, bar, speed graph, key lanes, shot marks with
 their verdicts and the mark at a shot that did damage, the shot row, hit marks, and TAGGED with the slow-down. Not yet:
 the hit's "+N ms" (the aim punch model is unchecked for CS:GO), graph history after seeks, the menu and mouse, saved
-settings. Checked against the demo in `docs/validation.md`, finding 63.
+settings. Checked against the demo in `docs/validation.md`, findings 63 and 64.
 
 - **Switches:** the panel's switches are console variables under CS2's names (`hud_settings.h`), not saved. The shot
   row is folded away by default, as in CS2: `hud_shot_info 1` opens it.
@@ -24,10 +24,16 @@ settings. Checked against the demo in `docs/validation.md`, finding 63.
   no penalty to judge by (no RECOVERING from it). The shot report does the same.
 - **Damage mark:** a gun's `player_hurt` on an enemy, on the shot's tick, that took health (as CS2's history file).
 - **Missed ticks:** at 128 ticks a frame can read two; the panel marks the gap and leaves timing across it unknown.
+- **Snapshot every other tick:** GOTV can record every second tick (FACEIT's 128-tick demos). The panel takes the
+  commonest step between updates as the demo's, and only a longer one is a gap. Timing then comes in steps of two
+  ticks, and a stop between two snapshots shows at the later one.
+- **Keys:** older demos (protocol 13813 and before, of those tried) don't record `m_nOldButtons`; the panel notices
+  that the field never arrives and hides the key lanes.
 - **Camera:** a GOTV demo's camera follows the recorded caster. A left click in the game turns "Caster Camera
   Control" off and moves to the next player (sometimes a free view first: click again, then space for first person);
   the camera then stays on that player, across seeks, and on their body after they die. From the console:
-  `spec_autodirector 0` before `spec_player <number>` (numbers only; a name does nothing).
+  `spec_autodirector 0` before `spec_player <number>` (numbers only; a name does nothing). The panel finds the
+  player by the camera's position in their eyes; the one already followed may trail by up to 72 units.
 
 - **Build:** `powershell -NoProfile -ExecutionPolicy Bypass -File csgo-plugin\build.ps1` writes
   `out\csgo-plugin\csdm.dll` (32-bit). The project takes hl2sdk, json, easywsclient and ImGui from an upstream

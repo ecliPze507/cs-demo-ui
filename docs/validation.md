@@ -239,6 +239,7 @@ Test runs that aren't a finding's proof.
 | [61](#61-cs2-pauses-between-two-ticks-the-tick-steps-stop-on-one) | Tick steps stop on a tick | Added | `hud_playback.h` |
 | [62](#62-demos-from-cs2-14197-had-no-history-file) | Demos from CS2 1.41.9.7 had no history file | Fixed | demoinfocs `3818448a5324` |
 | [63](#63-the-csgo-panel-against-the-demo) | The CS:GO panel against the demo | Fixed | `csgo-plugin/hud_csgo.cpp` |
+| [64](#64-csgo-demos-with-a-snapshot-every-other-tick) | CS:GO demos with a snapshot every other tick | Fixed | `hud_csgo.cpp`, `hud_recovery.cpp`, `hud_shots.cpp` |
 
 ### 1. Keys ran 4 ticks ahead of the speed
 
@@ -954,3 +955,45 @@ Fixed, 20 Nov 2026 (branch `spike/csgo`).
     several; timing across a gap is unknown.
 - **Open:** the 0.34 limit is CS2's, not measured in CS:GO (its demos hold no per-shot inaccuracy). A GOTV
   demo's camera follows the recorded director unless `spec_autodirector 0` is set. One demo, one map.
+
+### 64. CS:GO demos with a snapshot every other tick
+
+Fixed, 20 Nov 2026 (branch `spike/csgo`).
+
+- **Demos:** five FACEIT GOTV demos from a shared folder (Vertigo, Dust2, Overpass, two Inferno; protocols 13800 to
+  13846). Checked before playing (`m4/csgo/demo_check`): header, every frame and net message, no file transfers,
+  menus, cvar queries or console commands but `cl_spec_mode 5`. All five load and play with the panel.
+- **Problem** (`m4/csgo/run3/run18` to `run22`, one run per demo): the 185 bursts timed had no timing at all, and
+  the four demos before 13846 showed no key held on any tick.
+- **Causes:**
+  - The demos hold every second tick of the 128-tick server (`tv_snapshotrate 64`). Each update looked like a missed
+    tick, and timing across a missed tick is unknown.
+  - With 2-tick steps the tick at 0.5 s can be skipped: the late-stop check came after the stop check, so a stop seen
+    at 0.52 s counted as a stop (Vertigo 155646, 66 ticks, `run23`). Rule F looked for the tick just before each
+    tick, missed it, and judged a landing between two snapshots as no landing (an AK at Vertigo 260623, accurate,
+    the report recovering).
+  - Demos before 13846 don't record `m_nOldButtons`; the field stays 0.
+  - As a player slows down, the camera still trails by the distance it had at speed, beyond what the lower speed
+    allows: the panel lost the player and started over 39 times while following in one Vertigo run (`run25`), which
+    also drops a shot judged a tick late (a Tec-9 at 300645) and the timing of three bursts. On landing
+    the networked feet stop at once while the drawn eyes are still coming down: 4 of the 5 losses left (`run29`).
+- **Fix:** the snapshot step is the commonest step between a player's updates (`hud_csgo.cpp`); only a longer one is
+  a gap. The late stop is checked first (`hud_shots.cpp`). Rule F looks back up to one snapshot step for the tick
+  before (`hud_recovery.cpp`; the shot report likewise, `snapshot_ticks` in `meta.json`). Keys are hidden when the
+  demo never sends `m_nOldButtons`. The player already followed keeps the camera within 72 units;
+  the height allowed counts the fastest vertical speed of the last 0.12 s.
+- **Proof** (`run32` Vertigo 13813 and `run33` Inferno 13846, four 2,500-tick segments each; `run34` the Mirage run of
+  finding 63; the parser's dumps `m4/csgo/shared/probe`, the shot report `m4/csgo/shared/report2`):
+  - Per tick: speed within 0.01 u/s on 56,795 of 56,795 and 53,585 of 53,585 moving ticks; keys hidden on 82,875 of
+    82,875 Vertigo ticks, equal on 76,081 of 76,081 Inferno ticks; ground, scope and slow-down on all; limit on
+    53,938 of 53,938 and 45,252 of 45,252.
+  - Shots: verdict, speed, limit, weapon and damage mark equal on 292 of 292 and 233 of 233. One report shot on the
+    last tick before a seek wasn't judged; one panel shot on the tick the camera reached the player.
+  - Timing: 70 of 70 Vertigo bursts equal (46 stopped before, 21 too early, 3 kept moving); Inferno 29 of 32 equal,
+    one borderline shot without timing, two unknown in both.
+  - Hits: 40 of 40 and 19 of 19 that slow marked on their own tick.
+  - Mirage: as finding 63 (407 of 407 shots equal, the same three timing differences).
+  - Lost the player while following: never on either demo (Mirage: once, as in `run31`). Snapshots missed while
+    following: 0.22% and 0.17%.
+- **Open:** a shot between two snapshots is judged by the snapshot after it; the one before can be on the other side
+  of the line (12 borderline shots on each demo). Timing comes in steps of 15.6 ms.

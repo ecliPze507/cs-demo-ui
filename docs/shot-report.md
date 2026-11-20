@@ -90,6 +90,8 @@ The ticks are the server's, a few behind the demo's own count; the lead-in cover
 - **Borderline** (speed rule only): the shooter was on the other side of the line on the tick before. CS2 fires
   between ticks (sub-tick), so speed can't tell the shot's own side; the record settles it, so the charts count a shot
   it judged by its verdict.
+- **Snapshot step:** a GOTV demo can hold every other tick (FACEIT's CS:GO demos; `snapshot_ticks` in `meta.json`).
+  The report takes "the tick before" as the snapshot before, and timing comes in steps of two ticks (finding 64).
 - **Mode:** the limit is the record's mode's, else the tick before's (snipers drop the scope on the tick they fire,
   finding 17); the inaccuracy rows are the record's mode's (0 for the Dual Berettas, whose record mode is the hand).
 - **Timing:** accurate shot: `ms_stopped_before`, how long the player had been under the line. Moving shot:

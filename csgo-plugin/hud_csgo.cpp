@@ -10,6 +10,7 @@
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <mutex>
 #include <utility>
 #include <vector>
@@ -52,6 +53,7 @@ constexpr int kPresentIndex = 17;
 constexpr int kEndSceneIndex = 42;
 
 constexpr int kMaxPlayers = 64;
+constexpr int kSnapshotStepsKept = 4;
 constexpr int kLifeAlive = 0;
 constexpr int kEntityIndexMask = 0xFFF;
 constexpr int kFlagOnGround = 1;
@@ -74,6 +76,9 @@ constexpr float kInEyeMaxDistance = 72.0f;
 // them while the networked one jumps, so the camera only has to be within this range above the feet.
 constexpr float kInEyeMinHeight = 20.0f;
 constexpr float kInEyeMaxHeight = 74.0f;
+// The player already followed keeps the camera within kInEyeMaxDistance and this much more height: as they slow down,
+// the drawn eyes still trail by the distance from the faster ticks before (lost 59 times in one FACEIT run).
+constexpr float kInEyeKeptHeight = 16.0f;
 
 // Right edge, between the kill feed and the spectator HUD's player list (CS2's default of 0.5 is on top of the list).
 constexpr float kPanelFractionX = 0.98f;
@@ -186,6 +191,27 @@ void HookVelocity(RecvTable* player) {
     HudLog("velocity hooked");
 }
 
+// Demos before network protocol 13846 or so don't carry m_nOldButtons: the client's field stays 0. Keys are shown
+// once the demo has sent the field for anyone; a full update sends every field.
+RecvVarProxyFn originalButtonsProxy = nullptr;
+bool hasDemoButtons = false;
+
+void ButtonsProxy(const CRecvProxyData* data, void* object, void* out) {
+    hasDemoButtons = true;
+    originalButtonsProxy(data, object, out);
+}
+
+void HookButtons(RecvTable* player) {
+    RecvProp* prop = FindProp(player, "m_nOldButtons", 0);
+    if (prop == nullptr || prop->GetProxyFn() == nullptr) {
+        HudLog("buttons not hooked: keys shown as read");
+        hasDemoButtons = true;
+        return;
+    }
+    originalButtonsProxy = prop->GetProxyFn();
+    prop->SetProxyFn(&ButtonsProxy);
+}
+
 // Offsets come from the client's receive tables: nothing is tied to a build.
 void FindOffsets(void* clientDll) {
     areOffsetsTried = true;
@@ -209,6 +235,7 @@ void FindOffsets(void* clientDll) {
             offsets.activeWeapon = FindOffset(table, "m_hActiveWeapon", 0, 0);
             offsets.team = FindOffset(table, "m_iTeamNum", 0, 0);
             HookVelocity(table);
+            HookButtons(table);
         } else if (strcmp(c->m_pNetworkName, "CWeaponCSBase") == 0) {
             offsets.itemDefinitionIndex = FindOffset(table, "m_iItemDefinitionIndex", 0, 0);
             offsets.weaponMode = FindOffset(table, "m_weaponMode", 0, 0);
@@ -287,15 +314,32 @@ bool CameraOrigin(float out[3]) {
 // camera sits in. 0 with the free or chase camera.
 int spectatedSlot = 0;
 
+// The fastest vertical speed of each player within the last kInEyeLagSeconds: on landing the networked feet stop at
+// once while the drawn eyes are still coming down.
+float recentVertical[kMaxPlayers + 1] = {};
+int recentVerticalTick[kMaxPlayers + 1] = {};
+
+float TickInterval();
+
+float RecentVertical(int slot, float vz, int tick) {
+    int window = (int)(kInEyeLagSeconds / HudTickIntervalOrDefault(TickInterval()) + 0.5f);
+    int age = tick - recentVerticalTick[slot];
+    if (fabsf(vz) >= recentVertical[slot] || age < 0 || age > window) {
+        recentVertical[slot] = fabsf(vz);
+        recentVerticalTick[slot] = tick;
+    }
+    return recentVertical[slot];
+}
+
 void FindSpectated() {
+    int kept = spectatedSlot;
     spectatedSlot = 0;
     float camera[3];
     if (!offsets.HasPlayer() || !CameraOrigin(camera)) {
         return;
     }
+    int tick = engine->GetDemoPlaybackTick();
     float best = 1e9f;
-    float bestAllowed = 0;
-    int nearest = 0;
     for (int i = 1; i <= kMaxPlayers; i++) {
         void* player = LivingPlayer(i);
         if (player == nullptr) {
@@ -304,26 +348,23 @@ void FindSpectated() {
         float dx = Field<float>(player, offsets.origin) - camera[0];
         float dy = Field<float>(player, offsets.origin + 4) - camera[1];
         float height = camera[2] - Field<float>(player, offsets.origin + 8);
-        float vz = Field<float>(player, offsets.velocity + 8);
+        float vz = RecentVertical(i, Field<float>(player, offsets.velocity + 8), tick);
         // In the air the feet trail too.
-        float slack = kInEyeLagSeconds * fabsf(vz);
+        float slack = kInEyeLagSeconds * vz + (i == kept ? kInEyeKeptHeight : 0.f);
         if (height < kInEyeMinHeight - slack || height > kInEyeMaxHeight + slack) {
             continue;
         }
-        float distance = sqrtf(dx * dx + dy * dy);
-        if (distance < best) {
-            float vx = Field<float>(player, offsets.velocity);
-            float vy = Field<float>(player, offsets.velocity + 4);
-            best = distance;
-            bestAllowed = kInEyeBaseDistance + kInEyeLagSeconds * sqrtf(vx * vx + vy * vy);
-            if (bestAllowed > kInEyeMaxDistance) {
-                bestAllowed = kInEyeMaxDistance;
-            }
-            nearest = i;
+        float vx = Field<float>(player, offsets.velocity);
+        float vy = Field<float>(player, offsets.velocity + 4);
+        float allowed = kInEyeBaseDistance + kInEyeLagSeconds * sqrtf(vx * vx + vy * vy);
+        if (i == kept || allowed > kInEyeMaxDistance) {
+            allowed = kInEyeMaxDistance;
         }
-    }
-    if (nearest != 0 && best < bestAllowed) {
-        spectatedSlot = nearest;
+        float distance = sqrtf(dx * dx + dy * dy);
+        if (distance < allowed && distance < best) {
+            best = distance;
+            spectatedSlot = i;
+        }
     }
 }
 
@@ -554,6 +595,35 @@ void SpectatedName(char* out, size_t size) {
     snprintf(out, size, "%s", buffer.info.name);
 }
 
+// GOTV records a snapshot every tick or every other tick (tv_snapshotrate 64 on a 128-tick server, as FACEIT's demos):
+// the commonest step between updates of one player, so a step that long is no gap.
+int stepCounts[kSnapshotStepsKept + 1] = {};
+int stepsCounted = 0;
+bool wasPlayingDemo = false;
+
+int SnapshotTicks() {
+    int best = 1;
+    for (int step = 2; step <= kSnapshotStepsKept; step++) {
+        if (stepCounts[step] > stepCounts[best]) {
+            best = step;
+        }
+    }
+    return best;
+}
+
+void CountStep(int step) {
+    if (step < 1 || step > kSnapshotStepsKept) {
+        return;
+    }
+    stepCounts[step]++;
+    if (++stepsCounted >= 512) {  // older demos weigh less
+        for (int& count : stepCounts) {
+            count /= 2;
+        }
+        stepsCounted = 0;
+    }
+}
+
 // Judges a tick's shots once its packet is read in full: by the magazine without game events, else by weapon_fire.
 void JudgeTick(const TickRecord& t, const TickRecord& before) {
     bool isBeforeRecent = before.tick >= 0 && t.tick > before.tick && t.tick - before.tick <= kHudMaxShotUpdateTicks;
@@ -584,6 +654,7 @@ void JudgeTick(const TickRecord& t, const TickRecord& before) {
         game.hitsEnemy = hasGameEvents ? HitsEnemy(t.tick) : -1;
     }
     shotTracker.SetTickInterval(panelFrame.tickInterval);
+    shotTracker.SetSnapshotTicks(SnapshotTicks());
     shotTracker.Update(t.tick, t.speed, t.limit.threshold, t.limit.showsThreshold, t.isOnGround, shots, shotLimit,
                        t.isHit, shotRecovery, hasGame ? &game : nullptr);
 
@@ -633,8 +704,15 @@ void JudgeTick(const TickRecord& t, const TickRecord& before) {
 // After the tick's network update, on the game's main thread.
 void ReadTick() {
     int tick = engine->GetDemoPlaybackTick();
+    bool isPlayingDemo = engine->IsPlayingDemo();
+    if (isPlayingDemo && !wasPlayingDemo) {  // a new demo
+        hasDemoButtons = originalButtonsProxy == nullptr;
+        std::fill(std::begin(stepCounts), std::end(stepCounts), 0);
+        stepsCounted = 0;
+    }
+    wasPlayingDemo = isPlayingDemo;
     void* player = spectatedSlot != 0 && offsets.HasPlayer() ? LivingPlayer(spectatedSlot) : nullptr;
-    if (!engine->IsPlayingDemo() || player == nullptr) {
+    if (!isPlayingDemo || player == nullptr) {
         if (panelFrame.hasPlayer || shownSlot != 0) {
             ClearPanel();
             HudPublishPanelFrame(panelFrame);
@@ -648,7 +726,10 @@ void ReadTick() {
     if (tick == shownTick) {
         return;
     }
-    bool isGap = shownTick >= 0 && tick > shownTick + 1;
+    if (shownTick >= 0) {
+        CountStep(tick - shownTick);
+    }
+    bool isGap = shownTick >= 0 && tick > shownTick + SnapshotTicks();
     PruneEvents(tick);
 
     float fieldX = Field<float>(player, offsets.velocity);
@@ -672,7 +753,7 @@ void ReadTick() {
     reading.threshold = limit.threshold;
     reading.isScoped = isScoped == 1;
     reading.weaponClassName = className;
-    reading.hasButtons = offsets.oldButtons >= 0;
+    reading.hasButtons = offsets.oldButtons >= 0 && hasDemoButtons;
     reading.buttons = ((uint64_t)csgoButtons & kSharedButtons) | (csgoButtons & kCsgoInSpeed ? kHudInSpeed : 0);
     reading.isOnGround = flags >= 0 ? (flags & kFlagOnGround) != 0 : -1;
     reading.velocityModifier = offsets.velocityModifier >= 0 ? Field<float>(player, offsets.velocityModifier) : 1.f;
@@ -726,10 +807,11 @@ void ReadTick() {
     if (csv != nullptr) {
         char name[64] = "";
         SpectatedName(name, sizeof(name));
-        fprintf(csv, "%d,%s,%.4f,%d,%.1f,%.2f,%d,%d,%s,%d,%.4f,%.6f,%d,%.4f,%d,%d\n", tick, name, reading.speed,
-                csgoButtons, reading.maxSpeed, reading.threshold, reading.isOnGround, isScoped,
+        fprintf(csv, "%d,%s,%.4f,%d,%.1f,%.2f,%d,%d,%s,%d,%.4f,%.6f,%d,%.4f,%d,%d,%d,%d,%d\n", tick, name,
+                reading.speed, csgoButtons, reading.maxSpeed, reading.threshold, reading.isOnGround, isScoped,
                 className ? className : "", weaponMode, reading.velocityModifier, interval, isHit,
-                sqrtf(fieldX * fieldX + fieldY * fieldY), isReceived, now.isWeaponLive);
+                sqrtf(fieldX * fieldX + fieldY * fieldY), isReceived, now.isWeaponLive, reading.hasButtons,
+                SnapshotTicks(), isGap);
     }
 }
 
@@ -1043,7 +1125,7 @@ void HudCsgoLoad(CreateInterfaceFn engineFactory) {
         csv != nullptr) {
         fputs(
             "tick,name,speed,buttons,max_speed,threshold,on_ground,scoped,weapon,weapon_mode,velocity_modifier,"
-            "tick_interval,is_hit,field_speed,is_received,weapon_live\n",
+            "tick_interval,is_hit,field_speed,is_received,weapon_live,has_buttons,snapshot_ticks,is_gap\n",
             csv);
         if (fopen_s(&shotsCsv, "hud_csgo_shots.csv", "w") == 0 && shotsCsv != nullptr) {
             fputs(

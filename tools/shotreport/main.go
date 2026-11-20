@@ -555,6 +555,7 @@ func writeMeta(path string, r *result) error {
 		"map":            d.mapName,
 		"server":         d.server,
 		"tick_rate":      d.tickRate,
+		"snapshot_ticks": d.snapshot,
 		"last_tick":      d.lastTick,
 		"truncated":      d.truncated,
 		"rounds":         d.rounds,

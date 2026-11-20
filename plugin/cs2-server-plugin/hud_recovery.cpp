@@ -95,12 +95,17 @@ HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, 
     bool mayHideModeChange = HudModeChangeLeavesPenalty(*weapon, game.modeIndex);
     bool isModeUnseen = false;
     bool isUnread = false;
-    for (int g = tick; g >= from; g--) {
+    for (int g = tick; g >= from;) {
         const HudTickState* state = stateOf(g);
-        const HudTickState* before = stateOf(g - 1);
+        int b = g - 1;
+        const HudTickState* before = stateOf(b);
+        while (before == nullptr && b > g - snapshotTicks_) {
+            before = stateOf(--b);
+        }
         isModeUnseen = isModeUnseen || (isUnread && state != nullptr);
         if (state == nullptr || before == nullptr) {
             isUnread = true;
+            g--;
         } else {
             bool isHeld = state->heldItemDef != 0 && before->heldItemDef != 0;
             bool isGun = state->heldItemDef == weapon->itemDefinitionIndex;
@@ -121,6 +126,7 @@ HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, 
                 return result;
             }
             isModeUnseen = isModeUnseen || (isHeld && isGun && !isModeKnown);
+            g = b;
         }
     }
     if (isModeUnseen && mayHideModeChange) {

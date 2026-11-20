@@ -304,15 +304,47 @@ func TestRuleFEventWindow(t *testing.T) {
 	}
 	states := []tickState{{tick: 98, onGround: false, item: 42}, {tick: 100, onGround: true, item: 7},
 		{tick: 140, onGround: true, item: 7}}
-	if cause, _ := latestEvent(states, 0, 7); cause != causeNone {
+	if cause, _ := latestEvent(states, 0, 7, 1); cause != causeNone {
 		t.Errorf("across a gap: %v", cause)
 	}
 	states[0].tick = 99
-	if cause, at := latestEvent(states, 0, 7); cause != causeDrew || at != 100 {
+	if cause, at := latestEvent(states, 0, 7, 1); cause != causeDrew || at != 100 {
 		t.Errorf("drew and landed on one tick: %v %d, want drew", cause, at)
 	}
-	if cause, _ := latestEvent(states, 101, 7); cause != causeNone {
+	if cause, _ := latestEvent(states, 101, 7, 1); cause != causeNone {
 		t.Errorf("an event before the window: %v", cause)
+	}
+	// A CS:GO demo with a sample every other tick: two ticks apart is no gap, three is.
+	states[0].tick = 98
+	if cause, at := latestEvent(states, 0, 7, 2); cause != causeDrew || at != 100 {
+		t.Errorf("every other tick: %v %d, want drew", cause, at)
+	}
+	states[0].tick = 97
+	if cause, _ := latestEvent(states, 0, 7, 2); cause != causeNone {
+		t.Errorf("every other tick, across a gap: %v", cause)
+	}
+}
+
+func TestSnapshotTicks(t *testing.T) {
+	every := func(step, n int) *track {
+		tr := &track{}
+		for i := 0; i < n; i++ {
+			tr.samples = append(tr.samples, sample{tick: 100 + i*step})
+		}
+		return tr
+	}
+	if got := snapshotTicks([]*track{every(1, 50)}); got != 1 {
+		t.Errorf("every tick: %d", got)
+	}
+	tr := every(2, 50)
+	tr.samples = append(tr.samples, sample{tick: tr.samples[len(tr.samples)-1].tick + 3})
+	tr.snapshot = snapshotTicks([]*track{tr})
+	if tr.snapshot != 2 || !tr.contiguous(1) || tr.contiguous(len(tr.samples)-1) {
+		t.Errorf("every other tick: step %d, 2 apart %v, 3 apart %v", tr.snapshot, tr.contiguous(1),
+			tr.contiguous(len(tr.samples)-1))
+	}
+	if one := every(2, 3); one.contiguous(1) {
+		t.Error("a 2-tick step on a demo of every tick is a gap")
 	}
 }
 

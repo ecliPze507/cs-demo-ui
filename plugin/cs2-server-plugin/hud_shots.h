@@ -224,6 +224,7 @@ class HudShotTracker {
     void AddShot(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead,
                  uint16_t itemDef = 0, int weaponMode = 0, const HudShotGame* game = nullptr);
     void SetTickInterval(float tickInterval) { tickInterval_ = tickInterval; }
+    void SetSnapshotTicks(int ticks) { recovery_.SetSnapshotTicks(ticks); }
     void MarkGap();
     void Clear();
     void Apply(const HudTrackerCall& call);

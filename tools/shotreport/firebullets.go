@@ -147,11 +147,12 @@ type tickState struct {
 	mode     int
 }
 
-func latestEvent(states []tickState, from, item int) (freshCause, int) {
+// step is the demo's ticks between samples: an event lies between two samples that far apart.
+func latestEvent(states []tickState, from, item, step int) (freshCause, int) {
 	cause, at := causeNone, 0
 	for i := 1; i < len(states); i++ {
 		g, before := states[i], states[i-1]
-		if g.tick < from || before.tick != g.tick-1 {
+		if g.tick < from || before.tick >= g.tick || before.tick < g.tick-step {
 			continue
 		}
 		c := causeNone
@@ -194,7 +195,7 @@ func freshPenalty(sh *shot, t *track, tm timing) {
 		from = previous.tick + 1
 	}
 	from = t.lifeFrom(sh.tick, from)
-	cause, at := latestEvent(shooterStates(t, sh, from-1), from, w.itemDefinitionIndex)
+	cause, at := latestEvent(shooterStates(t, sh, from-1), from, w.itemDefinitionIndex, t.step())
 	if cause == causeNone {
 		return
 	}
