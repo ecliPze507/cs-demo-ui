@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Builds the plugin, history reader, launcher and unit tests, and runs the tests.
+  Builds the plugin, CS:GO plugin, history reader, launcher and unit tests, and runs the tests.
 
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 [-Ci] [-Clean] [-NoTests] [-Version <x.y.z>]
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Upstream [-Clean]
@@ -32,7 +32,8 @@ $env:GOFLAGS = '-mod=readonly'
 $results = New-Object System.Collections.Generic.List[string]
 $started = Get-Date
 $binaries = if ($Upstream) { @('out\plugin-upstream-Release\server.dll') } else {
-    @('out\plugin-hud-Release\server.dll', 'out\launcher-Release\hud-history.exe', 'out\launcher-Release\hud-launcher.exe')
+    @('out\plugin-hud-Release\server.dll', 'out\launcher-Release\hud-csgo.dll', 'out\launcher-Release\hud-history.exe',
+      'out\launcher-Release\hud-launcher.exe')
 }
 $buildInfo = Join-Path $root 'out\build-info.json'
 
@@ -74,7 +75,8 @@ function Build([string]$Project, [string[]]$Properties = @()) {
     & $msbuild $Project "-t:$target" @configuration @Properties -m -v:minimal -nologo
 }
 
-$missing = @('tests\deps\doctest\doctest\doctest.h', 'plugin\cs2-server-plugin\deps\s2sdk\public') |
+$missing = @('tests\deps\doctest\doctest\doctest.h', 'plugin\cs2-server-plugin\deps\s2sdk\public',
+              'csgo-plugin\deps\hl2sdk\public') |
     Where-Object { -not (Test-Path $_) }
 if ($missing) {
     # Not --recursive: nested checkouts hit Windows' path length limit, and the build needs none.
@@ -96,6 +98,9 @@ if ($Ci) {
 }
 
 Step 'plugin' { Build 'plugin\cs2-server-plugin.sln' }
+Step 'CS:GO plugin' {
+    & $msbuild csgo-plugin\csgo-plugin.vcxproj "-t:$target" -p:Configuration=Release -p:Platform=Win32 -m -v:minimal -nologo
+}
 
 if ($Ci) {
     Step 'history: go vet, go test' {

@@ -14,6 +14,10 @@ type result struct {
 
 func analyze(data *demoData) *result {
 	tm := newTiming(data.tickRate)
+	data.snapshot = snapshotTicks(data.tracks)
+	for _, t := range data.tracks {
+		t.snapshot = data.snapshot
+	}
 	shots := data.shots
 	sort.SliceStable(shots, func(i, j int) bool { return shots[i].tick < shots[j].tick })
 	sort.SliceStable(data.deaths, func(i, j int) bool { return data.deaths[i].tick < data.deaths[j].tick })
@@ -67,11 +71,35 @@ func (s sample) accurateWith(threshold float64) bool {
 }
 
 type track struct {
-	steamID uint64
-	name    string
-	slot    int
-	samples []sample
-	lives   []int32
+	steamID  uint64
+	name     string
+	slot     int
+	samples  []sample
+	lives    []int32
+	snapshot int // the demo's ticks between samples; 0 means 1
+}
+
+// snapshotTicks is the commonest step between a player's samples: 1, or 2 where GOTV recorded every other tick.
+func snapshotTicks(tracks []*track) int {
+	var steps [9]int
+	for _, t := range tracks {
+		for i := 1; i < len(t.samples); i++ {
+			if d := t.samples[i].tick - t.samples[i-1].tick; d >= 1 && d < len(steps) {
+				steps[d]++
+			}
+		}
+	}
+	best := 1
+	for d := range steps {
+		if steps[d] > steps[best] {
+			best = d
+		}
+	}
+	return best
+}
+
+func (t *track) step() int {
+	return max(t.snapshot, 1)
 }
 
 // kHudMaxTickJump in the HUD.
@@ -118,7 +146,11 @@ func (t *track) at(tick int) int {
 }
 
 func (t *track) contiguous(i int) bool {
-	return i > 0 && i < len(t.samples) && t.samples[i].tick-t.samples[i-1].tick == 1
+	if i <= 0 || i >= len(t.samples) {
+		return false
+	}
+	d := t.samples[i].tick - t.samples[i-1].tick
+	return d >= 1 && d <= t.step()
 }
 
 type verdict int
@@ -194,15 +226,16 @@ type timing struct {
 	// kHudFallbackBurstGapTicks
 	fallbackBurstGap int
 	// kHudLateStopTicks
-	lateStop  int
-	duelGap   int
-	hitWindow int
+	lateStop         int
+	duelGap          int
+	hitWindow        int
+	freshEventWindow int
 }
 
 func newTiming(tickRate float64) timing {
 	ticks := func(seconds float64) int { return int(math.Round(seconds * tickRate)) }
 	return timing{tickRate: tickRate, fallbackBurstGap: ticks(0.25), lateStop: ticks(0.5), duelGap: ticks(2),
-		hitWindow: 2}
+		hitWindow: 2, freshEventWindow: ticks(freshEventWindowTicks / 64.0)}
 }
 
 func (t timing) ms(ticks int) float64 {
@@ -384,7 +417,7 @@ func assignBursts(shots []*shot, tracks []*track, tm timing) {
 			sh.burst, sh.burstShot = previous.burst, previous.burstShot+1
 		}
 		last[sh.player] = sh
-		freshPenalty(sh, t)
+		freshPenalty(sh, t, tm)
 	}
 }
 

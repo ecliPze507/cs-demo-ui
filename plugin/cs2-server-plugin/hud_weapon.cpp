@@ -2,7 +2,12 @@
 
 #include <cstring>
 
+// The CS:GO plugin (csgo-plugin) builds this file with CS:GO's table.
+#ifdef HUD_CSGO
+#include "hud_weapon_speeds_csgo.generated.h"
+#else
 #include "hud_weapon_speeds.generated.h"
+#endif
 
 const HudWeaponSpeed* FindHudWeaponByClassName(const char* className) {
     if (className == nullptr) {

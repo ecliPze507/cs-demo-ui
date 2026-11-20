@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "hud_game_shot.h"
+#include "hud_ticks.h"
 #include "hud_weapon_types.h"
 
 // The burst rule (spec 13), mirrored in tools/shotreport/recovery.go, by CS2's recovery (finding 39): the firing
@@ -14,10 +15,11 @@ float HudRecoveryTimeFor(const HudWeaponRecovery& recovery, bool isCrouched, int
 
 int HudRecoveryWindowTicks(const HudWeaponSpeed* weapon, float tickInterval);
 
+// At 64 ticks, as the other windows (HudScaledTicks).
 constexpr int kHudFallbackBurstGapTicks = 16;
 
-constexpr int kHudRecoveryStanceTicks = 512;
-static_assert(kHudRecoveryStanceTicks > kHudFreshEventWindowTicks + 1);
+constexpr int kHudRecoveryStanceTicks = 8 * kHudMaxTickRate;
+static_assert(kHudRecoveryStanceTicks > kHudFreshEventWindowTicks * kHudMaxTickRate / 64 + 1);
 
 enum class HudBurstStart : uint8_t {
     Unknown,
@@ -49,7 +51,15 @@ class HudRecoveryClock {
     void Note(int tick, const HudTickState& state);
     HudBurstStart Shot(int tick, const HudWeaponSpeed* weapon, int weaponMode, int shots, float tickInterval,
                        const HudShotGame* game = nullptr, HudFreshPenalty* fresh = nullptr);
-    void Clear() { *this = HudRecoveryClock(); }
+    void Clear() {
+        int snapshotTicks = snapshotTicks_;
+        *this = HudRecoveryClock();
+        snapshotTicks_ = snapshotTicks;
+    }
+    // Ticks between the demo's snapshots: 1, or 2 for CS:GO demos recorded every other tick. A state change between
+    // two kept states that far apart is seen; farther apart is a gap.
+    void SetSnapshotTicks(int ticks) { snapshotTicks_ = ticks < 1 ? 1 : ticks; }
+    int SnapshotTicks() const { return snapshotTicks_; }
 
    private:
     struct Kept {
@@ -65,7 +75,8 @@ class HudRecoveryClock {
     float recoilIndex_ = 0.f;
     bool hasLastAdded_ = false;
     double lastAdded_ = 0.0;
+    int snapshotTicks_ = 1;
     int StanceAt(int tick) const;
     const HudTickState* StateAt(int tick) const;
-    HudFreshPenalty Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game) const;
+    HudFreshPenalty Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game, float tickInterval) const;
 };

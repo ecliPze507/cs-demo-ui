@@ -29,6 +29,8 @@ LauncherConfig ParseLauncherConfig(const std::string& text) {
         }
         if (key == "game") {
             config.game = value;
+        } else if (key == "csgo") {
+            config.csgo = value;
         } else if (key == "player") {
             config.player = value;
         } else if (key == "recordings") {

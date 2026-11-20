@@ -242,24 +242,24 @@ func TestRuleFLanding(t *testing.T) {
 	base := w.baseInaccuracy(false, 0)
 	tr := freshTrack(90, 199, func(s *sample) { s.onGround = s.tick < 150 || s.tick >= 190 })
 	sh := freshShot(200, base+0.003, 100, base)
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictRecovering || sh.cause != causeLanding || sh.causeTicks != 10 || sh.recovered {
 		t.Errorf("landing: %v %v %d", sh.verdict, sh.cause, sh.causeTicks)
 	}
 	sh = freshShot(200, base+0.00078, 100, base)
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictAccurate || !sh.recovered || !sh.freshTested {
 		t.Errorf("recovered: %v %v", sh.verdict, sh.recovered)
 	}
 	tr = freshTrack(90, 199, func(s *sample) { s.onGround = s.tick < 150 })
 	sh = freshShot(200, base+0.05, 100, base)
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictRecovering || sh.cause != causeLanding || sh.causeTicks != 0 {
 		t.Errorf("landing on the shot's tick: %v %v %d", sh.verdict, sh.cause, sh.causeTicks)
 	}
 	tr = freshTrack(10, 199, func(s *sample) { s.onGround = s.tick < 40 || s.tick >= 90 })
 	sh = freshShot(200, base+0.003, 100, base)
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictAccurate || sh.recovered {
 		t.Errorf("landing before the shot before: %v %v, want accurate, not recovered", sh.verdict, sh.recovered)
 	}
@@ -270,7 +270,7 @@ func TestRuleFEventWindow(t *testing.T) {
 	base := w.baseInaccuracy(false, 0)
 	tr := freshTrack(0, 199, func(s *sample) { s.onGround = s.tick < 100 || s.tick >= 110 })
 	sh := freshShot(200, base+0.003, 50, base)
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictRecovering || sh.cause != causeLanding || sh.causeTicks != 90 {
 		t.Errorf("landing 90 ticks back: %v %v %d", sh.verdict, sh.cause, sh.causeTicks)
 	}
@@ -280,27 +280,71 @@ func TestRuleFEventWindow(t *testing.T) {
 	}{{300 - 256, verdictRecovering}, {300 - 257, verdictAccurate}} {
 		tr := freshTrack(0, 299, func(s *sample) { s.onGround = s.tick >= c.landing })
 		sh := freshShot(300, base+0.003, -1, 0)
-		freshPenalty(sh, tr)
+		freshPenalty(sh, tr, tm64)
 		if sh.verdict != c.want {
 			t.Errorf("landing %d ticks back, no shot before: %v, want %v", 300-c.landing, sh.verdict, c.want)
 		}
 		sh = freshShot(300, base+0.003, 20, base)
-		freshPenalty(sh, tr)
+		freshPenalty(sh, tr, tm64)
 		if sh.verdict != c.want {
 			t.Errorf("landing %d ticks back, shot before at 20: %v, want %v", 300-c.landing, sh.verdict, c.want)
 		}
 	}
+	// The same 4 s at 128 ticks, a CS:GO demo's rate.
+	for _, c := range []struct {
+		landing int
+		want    verdict
+	}{{600 - 512, verdictRecovering}, {600 - 513, verdictAccurate}} {
+		tr := freshTrack(0, 599, func(s *sample) { s.onGround = s.tick >= c.landing })
+		sh := freshShot(600, base+0.003, -1, 0)
+		freshPenalty(sh, tr, newTiming(128))
+		if sh.verdict != c.want {
+			t.Errorf("128 ticks: landing %d ticks back: %v, want %v", 600-c.landing, sh.verdict, c.want)
+		}
+	}
 	states := []tickState{{tick: 98, onGround: false, item: 42}, {tick: 100, onGround: true, item: 7},
 		{tick: 140, onGround: true, item: 7}}
-	if cause, _ := latestEvent(states, 0, 7); cause != causeNone {
+	if cause, _ := latestEvent(states, 0, 7, 1); cause != causeNone {
 		t.Errorf("across a gap: %v", cause)
 	}
 	states[0].tick = 99
-	if cause, at := latestEvent(states, 0, 7); cause != causeDrew || at != 100 {
+	if cause, at := latestEvent(states, 0, 7, 1); cause != causeDrew || at != 100 {
 		t.Errorf("drew and landed on one tick: %v %d, want drew", cause, at)
 	}
-	if cause, _ := latestEvent(states, 101, 7); cause != causeNone {
+	if cause, _ := latestEvent(states, 101, 7, 1); cause != causeNone {
 		t.Errorf("an event before the window: %v", cause)
+	}
+	// A CS:GO demo with a sample every other tick: two ticks apart is no gap, three is.
+	states[0].tick = 98
+	if cause, at := latestEvent(states, 0, 7, 2); cause != causeDrew || at != 100 {
+		t.Errorf("every other tick: %v %d, want drew", cause, at)
+	}
+	states[0].tick = 97
+	if cause, _ := latestEvent(states, 0, 7, 2); cause != causeNone {
+		t.Errorf("every other tick, across a gap: %v", cause)
+	}
+}
+
+func TestSnapshotTicks(t *testing.T) {
+	every := func(step, n int) *track {
+		tr := &track{}
+		for i := 0; i < n; i++ {
+			tr.samples = append(tr.samples, sample{tick: 100 + i*step})
+		}
+		return tr
+	}
+	if got := snapshotTicks([]*track{every(1, 50)}); got != 1 {
+		t.Errorf("every tick: %d", got)
+	}
+	tr := every(2, 50)
+	tr.samples = append(tr.samples, sample{tick: tr.samples[len(tr.samples)-1].tick + 3})
+	tr.snapshot = snapshotTicks([]*track{tr})
+	if tr.snapshot != 2 || !tr.contiguous(1) || tr.contiguous(len(tr.samples)-1) {
+		t.Errorf("every other tick: step %d, 2 apart %v, 3 apart %v", tr.snapshot, tr.contiguous(1),
+			tr.contiguous(len(tr.samples)-1))
+	}
+	if one := every(2, 3); one.contiguous(1) {
+		t.Error("a 2-tick step on a demo of every tick is a gap")
 	}
 }
 
@@ -313,12 +357,12 @@ func TestRuleFDrewAndScoped(t *testing.T) {
 		}
 	})
 	sh := freshShot(200, base+0.001, -1, 0)
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictRecovering || sh.cause != causeDrew || sh.causeTicks != 5 {
 		t.Errorf("drew: %v %v %d", sh.verdict, sh.cause, sh.causeTicks)
 	}
 	sh = freshShot(200, base+0.00077, -1, 0)
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictAccurate || !sh.recovered {
 		t.Errorf("drew, recovered: %v", sh.verdict)
 	}
@@ -328,7 +372,7 @@ func TestRuleFDrewAndScoped(t *testing.T) {
 		}
 	})
 	sh = freshShot(200, base+0.001, -1, 0)
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.cause != causeDrew {
 		t.Errorf("drew and landed on one tick: %v", sh.cause)
 	}
@@ -340,7 +384,7 @@ func TestRuleFDrewAndScoped(t *testing.T) {
 		s.onGround = s.tick < 196 || s.tick >= 198
 	})
 	sh = freshShot(200, base+0.001, -1, 0)
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.cause != causeLanding || sh.causeTicks != 2 {
 		t.Errorf("drew, then landed: %v %d", sh.cause, sh.causeTicks)
 	}
@@ -356,7 +400,7 @@ func TestRuleFDrewAndScoped(t *testing.T) {
 	}
 	sh = freshShot(200, 0.02, -1, 0)
 	sh.weapon, sh.modeIndex = awp, 1
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictRecovering || sh.cause != causeScoped || sh.causeTicks != 10 {
 		t.Errorf("scoped in: %v %v %d", sh.verdict, sh.cause, sh.causeTicks)
 	}
@@ -366,7 +410,7 @@ func TestRuleFDrewAndScoped(t *testing.T) {
 	}
 	sh = freshShot(200, 0.0808, -1, 0)
 	sh.weapon, sh.modeIndex = awp, 1
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictRecovering || sh.cause != causeScoped || sh.causeTicks != 0 {
 		t.Errorf("scoped in on the shot's tick: %v %v %d", sh.verdict, sh.cause, sh.causeTicks)
 	}
@@ -377,7 +421,7 @@ func TestRuleFDrewAndScoped(t *testing.T) {
 	tr.samples[200].mode = 0
 	sh = freshShot(200, 0.02, -1, 0)
 	sh.weapon, sh.modeIndex = awp, 1
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictAccurate || sh.recovered {
 		t.Errorf("scoped all along: %v %v, want accurate (no event), not recovered", sh.verdict, sh.cause)
 	}
@@ -392,13 +436,13 @@ func TestRuleFHeldAndLife(t *testing.T) {
 		}
 	})
 	sh := freshShot(200, base+0.001, -1, 0)
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictAccurate || sh.recovered {
 		t.Errorf("nothing held, then the AK: %v %v", sh.verdict, sh.cause)
 	}
 	tr.samples[194].onGround = false
 	sh = freshShot(200, base+0.001, -1, 0)
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.cause != causeLanding || sh.causeTicks != 5 {
 		t.Errorf("nothing held, landed: %v %d", sh.cause, sh.causeTicks)
 	}
@@ -408,19 +452,19 @@ func TestRuleFHeldAndLife(t *testing.T) {
 	})
 	tr.samples = append(tr.samples[:150], tr.samples[160:]...)
 	sh = freshShot(200, base+0.001, -1, 0)
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictAccurate || sh.recovered {
 		t.Errorf("landed in the life before: %v %v", sh.verdict, sh.cause)
 	}
 	tr.samples[150].onGround = false
 	sh = freshShot(200, base+0.001, -1, 0)
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.cause != causeLanding || sh.causeTicks != 39 {
 		t.Errorf("landed on the life's second tick: %v %d", sh.cause, sh.causeTicks)
 	}
 	tr = freshTrack(0, 109, func(s *sample) { s.onGround = s.tick != 100 })
 	sh = freshShot(150, base+0.001, -1, 0)
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictAccurate || sh.recovered {
 		t.Errorf("a shot after a gap: %v %v", sh.verdict, sh.cause)
 	}
@@ -431,7 +475,7 @@ func TestRuleFHeldAndLife(t *testing.T) {
 		tr = freshTrack(0, 199, func(s *sample) { s.onGround = s.tick != 100 })
 		tr.samples = append(tr.samples[:110], tr.samples[c.from:]...)
 		sh = freshShot(150, base+0.001, -1, 0)
-		freshPenalty(sh, tr)
+		freshPenalty(sh, tr, tm64)
 		if sh.cause != c.cause {
 			t.Errorf("samples again from %d: %v, want %v", c.from, sh.cause, c.cause)
 		}
@@ -446,25 +490,25 @@ func TestRuleFNotCauses(t *testing.T) {
 	})
 	sh := freshShot(200, w.baseInaccuracy(false, 0), 100, w.baseInaccuracy(false, 0))
 	sh.ducking = true
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictAccurate || !sh.recovered || !sh.freshTested {
 		t.Errorf("crouched since: %v recovered %v", sh.verdict, sh.recovered)
 	}
 	sh = freshShot(200, w.baseInaccuracy(false, 0)+0.002, 100, w.baseInaccuracy(false, 0))
 	sh.ducking = true
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictRecovering || sh.cause != causeLanding {
 		t.Errorf("crouched after a landing: %v %v", sh.verdict, sh.cause)
 	}
 	sh = freshShot(200, 0.2, 100, 0.0142)
 	sh.burstShot = 2
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.freshTested || sh.verdict != verdictAccurate {
 		t.Error("a spray shot is tested")
 	}
 	sh = freshShot(200, 0.2, 100, 0.0142)
 	sh.verdict = verdictMoving
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.freshTested || sh.verdict != verdictMoving {
 		t.Error("a moving shot is tested")
 	}
@@ -478,7 +522,7 @@ func TestRuleFPreviousShotOfAnotherGun(t *testing.T) {
 	prev := akShot(190)
 	prev.weapon, prev.penaltyUsed, prev.hasPenaltyUsed = findWeapon(1), 0.5, true
 	sh.previous = prev
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictRecovering || sh.cause != causeLanding {
 		t.Errorf("after a Deagle shot: %v %v", sh.verdict, sh.cause)
 	}
@@ -596,20 +640,20 @@ func TestRuleFReference(t *testing.T) {
 	}
 	sh := freshShot(300, awp.baseInaccuracy(false, 1)+0.0065, -1, 0)
 	sh.weapon, sh.modeIndex, sh.previous = awp, 1, prev
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictRecovering || sh.cause != causeScoped || sh.causeTicks != 30 {
 		t.Errorf("AWP scoped in 30 ticks before: %v %v %d", sh.verdict, sh.cause, sh.causeTicks)
 	}
 	sh = freshShot(300, awp.baseInaccuracy(false, 1)+0.005, -1, 0)
 	sh.weapon, sh.modeIndex, sh.previous = awp, 1, prev
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictAccurate || !sh.recovered {
 		t.Errorf("AWP 0.005 over its floor: %v, want accurate", sh.verdict)
 	}
 	prev.hasPenaltyUsed = false
 	sh = freshShot(300, awp.baseInaccuracy(false, 1)+0.005, -1, 0)
 	sh.weapon, sh.modeIndex, sh.previous = awp, 1, prev
-	freshPenalty(sh, tr)
+	freshPenalty(sh, tr, tm64)
 	if sh.verdict != verdictAccurate || !sh.recovered {
 		t.Errorf("no penalty used before: %v, want accurate against a tenth of 0.054", sh.verdict)
 	}
@@ -639,7 +683,7 @@ func TestRuleFShotBeforeInAnotherLife(t *testing.T) {
 	}{{"died between", died, verdictRecovering}, {"new pawn", newPawn, verdictRecovering},
 		{"same life", sameLife, verdictAccurate}} {
 		sh := freshShot(390, base+0.003, 50, 0.2)
-		freshPenalty(sh, c.tr)
+		freshPenalty(sh, c.tr, tm64)
 		if sh.verdict != c.want {
 			t.Errorf("%s: %v, want %v", c.name, sh.verdict, c.want)
 		}

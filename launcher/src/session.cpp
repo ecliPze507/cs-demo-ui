@@ -47,6 +47,8 @@ bool LeftoversIn(const GamePaths& paths, const std::string& gameinfo) {
     return HasSessionLine(gameinfo) || PathExists(paths.pluginFolder) || FileExists(paths.gameinfoTemp);
 }
 
+}  // namespace
+
 std::string MakeSessionId() {
     SYSTEMTIME time = {};
     GetLocalTime(&time);
@@ -56,7 +58,15 @@ std::string MakeSessionId() {
     return id;
 }
 
-}  // namespace
+std::vector<std::wstring> JournalPathsFor(const std::wstring& root, const SessionEnv& env) {
+    std::vector<std::wstring> paths;
+    for (const JournalFile& file : ReadJournals(env)) {
+        if (SamePath(Widen(file.journal.gameRoot), root)) {
+            paths.push_back(file.path);
+        }
+    }
+    return paths;
+}
 
 GamePaths MakeGamePaths(const std::wstring& root) {
     GamePaths paths;

@@ -11,7 +11,7 @@ cs-demo-ui adds a panel to CS2 demo playback. For the player you're watching it 
 You need Windows, CS2 installed through Steam, Steam running and signed in, and a CS2 demo (`.dem`) from anywhere: match history, FACEIT, HLTV.
 
 1. Download `cs-demo-ui-<version>-windows-x64.zip` from the [releases page](https://github.com/kauffinger/cs-demo-ui/releases).
-2. Unzip it anywhere, e.g. `C:\Tools\cs-demo-ui`. Keep `hud-launcher.exe`, `server.dll` and `hud-history.exe` in one folder.
+2. Unzip it anywhere, e.g. `C:\Tools\cs-demo-ui`. Keep `hud-launcher.exe`, `server.dll`, `hud-csgo.dll` and `hud-history.exe` in one folder.
 
 Nothing goes into CS2 by hand: the launcher adds the plugin when a demo starts and removes it when CS2 closes.
 
@@ -30,6 +30,13 @@ CS2's demo controls at the bottom of the screen pause, change speed and pick the
 - **The player's own view:** with `hud-history.exe` there, the launcher turns on CS2's TrueView (`cl_demo_predict 2`): the followed player is drawn as they saw themselves, 1 to 3 ticks ahead of the server on LAN, up to 7 in matchmaking. Once the graph history is ready, the panel shows that tick too. For the server's view: `hud-launcher match.dem -- +cl_demo_predict 0`.
 - **Pause** keeps the graph. A pause in slow motion (0.1x, 0.25x, 0.5x) resumes at that speed, not at 1x; for 1x, pick 1x on the speed bar while the demo plays.
 - **When CS2 closes,** the console sums up the followed player's first shots in the whole demo (warmup left out), names the most common habit behind the moving ones as one thing to practise (when at least 3 share it), and adds a row to `%LOCALAPPDATA%\cs-demo-ui\progress.csv` (watching the same demo again replaces it). Judge a player over several demos, as the console does: one demo's 40 or 50 first shots swing by about 14 points.
+
+## CS:GO demos
+
+A CS:GO demo dragged onto `hud-launcher.exe` plays in CS:GO Legacy, also in `-insecure` mode. The launcher finds it through Steam, or `csgo = <folder>` in `hud-launcher.ini` names the folder holding `csgo.exe`.
+
+- The panel shows the player you spectate. Left and right click switch players, as in CS:GO's own playback.
+- Not in CS:GO yet: the menu and mouse controls, graph history after a seek, the kill sheet and the summary.
 
 ## Read the panel
 

@@ -6,7 +6,12 @@
 // back: each reading goes by its own state's tick, against the recovery line.
 
 constexpr float kHudHitMinDrop = 0.001f;
+#ifndef HUD_CSGO
 constexpr float kHudModifierRecoveryPerSecond = 0.4f;
+#else
+// CS:GO's recovers faster: 1/256 a tick on a 128-tick demo.
+constexpr float kHudModifierRecoveryPerSecond = 0.5f;
+#endif
 
 // More than TrueView runs ahead.
 constexpr int kHudHitReadings = 16;

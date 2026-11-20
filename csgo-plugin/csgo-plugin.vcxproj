@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|Win32">
+      <Configuration>Debug</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|Win32">
+      <Configuration>Release</Configuration>
+      <Platform>Win32</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>17.0</VCProjectVersion>
+    <Keyword>Win32Proj</Keyword>
+    <ProjectGuid>{7365b1fd-70a9-4120-8042-741abe2b2d8c}</ProjectGuid>
+    <RootNamespace>csgoserverplugin</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>true</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'" Label="Configuration">
+    <ConfigurationType>DynamicLibrary</ConfigurationType>
+    <UseDebugLibraries>false</UseDebugLibraries>
+    <PlatformToolset>v145</PlatformToolset>
+    <WholeProgramOptimization>true</WholeProgramOptimization>
+    <CharacterSet>MultiByte</CharacterSet>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <ImportGroup Label="ExtensionSettings">
+  </ImportGroup>
+  <ImportGroup Label="Shared">
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
+  </ImportGroup>
+  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <LinkIncremental>false</LinkIncremental>
+    <TargetName>hud-csgo</TargetName>
+    <OutDir>$(MSBuildThisFileDirectory)..\out\csgo-plugin-$(Configuration)\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)..\out\obj\csgo-plugin-$(Configuration)\</IntDir>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <TargetName>csdm</TargetName>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;_DEBUG;CSGOSERVERPLUGIN_EXPORTS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile>stdafx.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>deps\hl2sdk/public/tier1;deps\hl2sdk/public/tier0;deps\hl2sdk/public;..\plugin\cs2-server-plugin\deps\json/include;..\plugin\cs2-server-plugin\deps\imgui;..\plugin\cs2-server-plugin;..\shared;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <EnableUAC>false</EnableUAC>
+      <AdditionalLibraryDirectories>deps\hl2sdk/lib/public;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
+    <ClCompile>
+      <WarningLevel>Level3</WarningLevel>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+      <AdditionalOptions>/Brepro %(AdditionalOptions)</AdditionalOptions>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <SDLCheck>true</SDLCheck>
+      <PreprocessorDefinitions>WIN32;COMPILER_MSVC;COMPILER_MSVC32;NDEBUG;HUD_CSGO;HUD_MINIMAL=1;IMGUI_USE_WCHAR32;_CRT_SECURE_NO_WARNINGS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <ConformanceMode>true</ConformanceMode>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <PrecompiledHeader>NotUsing</PrecompiledHeader>
+      <PrecompiledHeaderFile>stdafx.h</PrecompiledHeaderFile>
+      <AdditionalIncludeDirectories>deps\hl2sdk/public/tier1;deps\hl2sdk/public/tier0;deps\hl2sdk/public;..\plugin\cs2-server-plugin\deps\json/include;..\plugin\cs2-server-plugin\deps\imgui;..\plugin\cs2-server-plugin;..\shared;$(ProjectDir);deps\hl2sdk/common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ClCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+      <OptimizeReferences>true</OptimizeReferences>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <EnableUAC>true</EnableUAC>
+      <AdditionalLibraryDirectories>deps\hl2sdk/lib/public;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalDependencies>mathlib.lib;tier0.lib;tier1.lib;d3d9.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalOptions>/Brepro /PDBALTPATH:%25_PDB%25 %(AdditionalOptions)</AdditionalOptions>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="deps\hl2sdk\interfaces\interfaces.cpp" />
+    <ClCompile Include="main.cpp" />
+    <ClCompile Include="hud_csgo.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_layout.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_speed_history.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_shots.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_weapon.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_settings.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_fonts.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_recovery.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_game_shot.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_fire_bullets.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\hud_hits.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\deps\imgui\imgui.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\deps\imgui\imgui_draw.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\deps\imgui\imgui_tables.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\deps\imgui\imgui_widgets.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\deps\imgui\backends\imgui_impl_dx9.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\deps\imgui\backends\imgui_impl_win32.cpp" />
+    <ResourceCompile Include="..\plugin\cs2-server-plugin\hud_fonts.rc">
+      <AdditionalIncludeDirectories>..\fonts\saira-semi-condensed;..\plugin\cs2-server-plugin</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <ClCompile Include="plugin.h" />
+    <ClCompile Include="utils.cpp" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClInclude Include="cdll_int.h" />
+    <ClInclude Include="game_ui.h" />
+    <ClInclude Include="utils.h" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="..\.gitignore" />
+    <None Include="..\README.md" />
+    <None Include="Makefile" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+  <ImportGroup Label="ExtensionTargets">
+  </ImportGroup>
+</Project>

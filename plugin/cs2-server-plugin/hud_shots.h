@@ -49,7 +49,7 @@ HudShotVerdict HudShotVerdictFor(float speed, float threshold, int isOnGround);
 const char* HudShotVerdictName(HudShotVerdict verdict);
 inline const char* HudVerdictSourceName(bool isFromRecord) { return isFromRecord ? "fb" : "speed"; }
 
-// 0.5 s at 64 ticks.
+// 0.5 s at 64 ticks (HudScaledTicks).
 constexpr int kHudLateStopTicks = 32;
 constexpr int kHudShotMarkers = 192;
 constexpr int kHudStreakBursts = 12;
@@ -224,6 +224,7 @@ class HudShotTracker {
     void AddShot(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead,
                  uint16_t itemDef = 0, int weaponMode = 0, const HudShotGame* game = nullptr);
     void SetTickInterval(float tickInterval) { tickInterval_ = tickInterval; }
+    void SetSnapshotTicks(int ticks) { recovery_.SetSnapshotTicks(ticks); }
     void MarkGap();
     void Clear();
     void Apply(const HudTrackerCall& call);

@@ -5,6 +5,7 @@
 
 #include "command_line.h"
 #include "config.h"
+#include "demo_kind.h"
 #include "history_cache.h"
 #include "journal.h"
 #include "vdf.h"
@@ -158,6 +159,29 @@ TEST_CASE("the command line CS2 starts with") {
     CHECK(SetsConvar({L"-sw", L"+cl_demo_predict"}, kDemoPredict));
 }
 
+TEST_CASE("CS:GO command line") {
+    std::wstring commandLine = CsgoCommandLine(L"D:\\csgo legacy\\csgo.exe", L"C:\\my demos\\a.dem", {L"-sw", L"x y"});
+    CHECK(commandLine ==
+          L"\"D:\\csgo legacy\\csgo.exe\" -insecure -novid +playdemo \"C:\\my demos\\a.dem\" -sw \"x y\"");
+    CHECK(HasArgument(commandLine, kInsecure));
+}
+
+TEST_CASE("which game a demo is for") {
+    std::string source1(kDemoHeaderBytes, '\0');
+    source1.replace(0, 8, std::string("HL2DEMO\0", 8));
+    source1.replace(kDemoGameFolderOffset, 4, "csgo");
+    CHECK(DemoGameOf(source1) == DemoGame::Csgo);
+    CHECK(DemoGameOf(source1.substr(0, kDemoHeaderBytes - 1)) == DemoGame::Unknown);
+    source1.replace(kDemoGameFolderOffset, 5, "csgox");
+    CHECK(DemoGameOf(source1) == DemoGame::OtherSource1);
+    source1.replace(kDemoGameFolderOffset, 5, std::string("tf\0\0\0", 5));
+    CHECK(DemoGameOf(source1) == DemoGame::OtherSource1);
+    CHECK(DemoGameOf(std::string("PBDEMS2\0\x10\x20", 10)) == DemoGame::Cs2);
+    CHECK(DemoGameOf("PBDEMS2") == DemoGame::Unknown);
+    CHECK(DemoGameOf("") == DemoGame::Unknown);
+    CHECK(DemoGameOf(std::string(2000, 'x')) == DemoGame::Unknown);
+}
+
 TEST_CASE("demo paths must be basic Latin") {
     CHECK(IsBasicLatin(L"C:\\demos\\navi-vs-falcons m1.dem"));
     CHECK_FALSE(IsBasicLatin(L"C:\\Users\\Zo\u00eb\\a.dem"));
@@ -173,6 +197,8 @@ TEST_CASE("hud-launcher.ini") {
     CHECK(config.recordings.empty());
     CHECK(ParseLauncherConfig("game=C:\\a\ngame = C:\\b\n").game == "C:\\b");
     CHECK(ParseLauncherConfig("recordings = D:\\clips").recordings == "D:\\clips");
+    CHECK(ParseLauncherConfig("csgo = D:\\csgo legacy").csgo == "D:\\csgo legacy");
+    CHECK(ParseLauncherConfig("csgo = D:\\csgo legacy").game.empty());
 }
 
 TEST_CASE("history cache: one file per demo version, the newest few kept") {

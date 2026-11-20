@@ -7,7 +7,7 @@ const (
 	moveTermLimit         = 0.000001
 	freshPenaltyShare     = 0.1
 	freshPenaltySlack     = 0.0000001
-	freshEventWindowTicks = 256
+	freshEventWindowTicks = 256 // at 64 ticks: 4 s
 	punchDecayExponential = 8
 	punchDecayLinear      = 18
 	punchVelocityDecay    = 4.5
@@ -147,11 +147,12 @@ type tickState struct {
 	mode     int
 }
 
-func latestEvent(states []tickState, from, item int) (freshCause, int) {
+// step is the demo's ticks between samples: an event lies between two samples that far apart.
+func latestEvent(states []tickState, from, item, step int) (freshCause, int) {
 	cause, at := causeNone, 0
 	for i := 1; i < len(states); i++ {
 		g, before := states[i], states[i-1]
-		if g.tick < from || before.tick != g.tick-1 {
+		if g.tick < from || before.tick >= g.tick || before.tick < g.tick-step {
 			continue
 		}
 		c := causeNone
@@ -171,7 +172,7 @@ func latestEvent(states []tickState, from, item int) (freshCause, int) {
 	return cause, at
 }
 
-func freshPenalty(sh *shot, t *track) {
+func freshPenalty(sh *shot, t *track, tm timing) {
 	sh.freshTested, sh.recovered, sh.cause, sh.causeTicks = false, false, causeNone, 0
 	if sh.burstShot != 1 || sh.verdict != verdictAccurate || !sh.hasPenaltyUsed {
 		return
@@ -189,12 +190,12 @@ func freshPenalty(sh *shot, t *track) {
 	if sh.recovered {
 		return
 	}
-	from := sh.tick - freshEventWindowTicks
+	from := sh.tick - tm.freshEventWindow
 	if sameGun && previous.tick+1 > from {
 		from = previous.tick + 1
 	}
 	from = t.lifeFrom(sh.tick, from)
-	cause, at := latestEvent(shooterStates(t, sh, from-1), from, w.itemDefinitionIndex)
+	cause, at := latestEvent(shooterStates(t, sh, from-1), from, w.itemDefinitionIndex, t.step())
 	if cause == causeNone {
 		return
 	}

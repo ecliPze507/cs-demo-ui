@@ -31,7 +31,8 @@ Manifest (relative paths resolve against its folder):
 ```
 
 - `out`: the output folder (default `shot-report`).
-- `groups`: what the charts compare (skill levels). Every player in a group's demos counts for it.
+- `groups`: what the charts compare (skill levels). Every player in a group's demos counts for it. `"speed_only":
+  true` on a group judges its CS2 shots by speed alone, the way CS:GO demos are judged (they hold no shot records).
 - `players` (optional): rows for named people across all demos they're in, highlighted in the player table. Steam IDs
   are in each demo's `players.csv`; a player in every demo of a set is usually its owner.
 
@@ -80,13 +81,17 @@ The ticks are the server's, a few behind the demo's own count; the lead-in cover
 - **Verdict** (Rule V): `in_air`, `moving` or `accurate` from the record; `at_limit` only by the speed rule, for a shot
   without a record or a landing tick without Extra ([measurement-spec.md](measurement-spec.md), 5 and 11).
 - **Recovering** (Rule F): `recovering`, with the cause `landing`, `drew` or `scoped`
-  ([measurement-spec.md](measurement-spec.md), 11). It counts against accuracy like `moving`.
+  ([measurement-spec.md](measurement-spec.md), 11). It counts against accuracy like `moving`. CS:GO: GOTV demos leave
+  a gun picked up from the ground without an owner and its penalty frozen, so a shot with one has no penalty to judge
+  by (`shots_frozen_weapon` in `meta.json`, finding 63).
 - **Punched** (Rule P, [measurement-spec.md](measurement-spec.md), 12). It doesn't change the verdict.
 - **Speed:** the server's horizontal `m_vecVelocity` at the end of the shot's tick (the speed rule, the timing, the
   bands). A shooter who died on the shot's tick: the tick before's state (the dead pawn's flags are cleared).
 - **Borderline** (speed rule only): the shooter was on the other side of the line on the tick before. CS2 fires
   between ticks (sub-tick), so speed can't tell the shot's own side; the record settles it, so the charts count a shot
   it judged by its verdict.
+- **Snapshot step:** a GOTV demo can hold every other tick (FACEIT's CS:GO demos; `snapshot_ticks` in `meta.json`).
+  The report takes "the tick before" as the snapshot before, and timing comes in steps of two ticks (finding 64).
 - **Mode:** the limit is the record's mode's, else the tick before's (snipers drop the scope on the tick they fire,
   finding 17); the inaccuracy rows are the record's mode's (0 for the Dual Berettas, whose record mode is the hand).
 - **Timing:** accurate shot: `ms_stopped_before`, how long the player had been under the line. Moving shot:

@@ -14,3 +14,8 @@
 [submodule "tests/deps/doctest"]
 	path = tests/deps/doctest
 	url = https://github.com/doctest/doctest
+[submodule "csgo-plugin/deps/hl2sdk"]
+	path = csgo-plugin/deps/hl2sdk
+	url = https://github.com/alliedmodders/hl2sdk.git
+	branch = csgo
+	shallow = true

@@ -30,6 +30,11 @@ struct SessionEnv {
     SayFn say;
 };
 
+std::string MakeSessionId();
+
+// The session journals in env.journalFolder that name this game folder.
+std::vector<std::wstring> JournalPathsFor(const std::wstring& root, const SessionEnv& env);
+
 bool HasLeftovers(const GamePaths& paths);
 
 bool HasCsdmInstall(const GamePaths& paths);

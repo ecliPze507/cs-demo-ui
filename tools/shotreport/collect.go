@@ -17,9 +17,12 @@ import (
 
 type demoData struct {
 	path       string
+	game       string
+	weaponData string
 	mapName    string
 	server     string
 	tickRate   float64
+	snapshot   int // ticks between a player's samples: 1, or 2 on CS:GO demos recorded at 64 snapshots a second
 	lastTick   int
 	truncated  bool
 	tracks     []*track
@@ -32,6 +35,9 @@ type demoData struct {
 	diag       collectDiagnostics
 	shotSource string
 }
+
+// speedOnly leaves the game's shot records unread: CS2 shots are then judged as CS:GO's are.
+var speedOnly bool
 
 const (
 	shotSourceGame       = "fire_bullets"
@@ -57,6 +63,7 @@ type collectDiagnostics struct {
 	weaponFireOnly         int
 	fireBulletsOnly        int
 	fireBulletsOnlyDied    int
+	shotsFrozenWeapon      int // CS:GO: fired with a gun the demo leaves without an owner
 }
 
 type pendingShot struct {
@@ -282,10 +289,12 @@ func collect(path string) (data *demoData, err error) {
 	defer parser.Close()
 
 	data = &demoData{
-		path:      path,
-		roundEnds: map[int]int{},
-		warnings:  map[string]int{},
-		diag:      collectDiagnostics{walkPercent: map[int]int{}},
+		path:       path,
+		game:       gameCS2,
+		weaponData: weaponDataSource,
+		roundEnds:  map[int]int{},
+		warnings:   map[string]int{},
+		diag:       collectDiagnostics{walkPercent: map[int]int{}},
 	}
 	c := &collector{parser: parser, data: data, bySteamID: map[uint64]int{}, lastTick: -1,
 		lastHeld: map[int]heldGun{}, diedSince: map[int]bool{}, lastClip: map[uint64]int{}}
@@ -327,6 +336,9 @@ func collect(path string) (data *demoData, err error) {
 
 	// A record arrives ahead of its tick's entity update: the tick is the shot's, the entities the tick before's.
 	parser.RegisterNetMessageHandler(func(m *msg.CMsgTEFireBullets) {
+		if speedOnly {
+			return
+		}
 		data.diag.fireBullets++
 		state := parser.GameState()
 		if c.round == 0 || state.IsWarmupPeriod() {

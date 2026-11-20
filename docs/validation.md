@@ -238,6 +238,9 @@ Test runs that aren't a finding's proof.
 | [60](#60-the-players-latency-from-their-own-commands) | The player's latency | Added | `hud_keys.h` |
 | [61](#61-cs2-pauses-between-two-ticks-the-tick-steps-stop-on-one) | Tick steps stop on a tick | Added | `hud_playback.h` |
 | [62](#62-demos-from-cs2-14197-had-no-history-file) | Demos from CS2 1.41.9.7 had no history file | Fixed | demoinfocs `3818448a5324` |
+| [63](#63-the-csgo-panel-against-the-demo) | The CS:GO panel against the demo | Fixed | `csgo-plugin/hud_csgo.cpp` |
+| [64](#64-csgo-demos-with-a-snapshot-every-other-tick) | CS:GO demos with a snapshot every other tick | Fixed | `hud_csgo.cpp`, `hud_recovery.cpp`, `hud_shots.cpp` |
+| [65](#65-csgos-limit-is-034-of-max-speed-measured) | CS:GO's limit is 0.34 of max speed, measured | Checked | |
 
 ### 1. Keys ran 4 ticks ahead of the speed
 
@@ -916,3 +919,111 @@ Fixed, 13 Nov 2026.
     clock. Redbull76's AK shot at 55850, 10.24 u/s, is a white dot, accurate by the game's record; his headshot at 55857
     and HStree's scoped SSG 08 headshot at 101885 are green dots.
 - **Open:** without the file, the panel drew 55850 as a cross on Jeff's screen. Not reproduced.
+
+### 63. The CS:GO panel against the demo
+
+Fixed, 20 Nov 2026 (branch `spike/csgo`).
+
+- **Problem** (`m4/csgo/run3/run13`, NaVi vs G2 Mirage, 128 ticks): speed within 0.01 u/s of the demo on 94.6% of
+  moving ticks; 57 of 410 shots never reached the panel; at 128 ticks the rules' windows were half as long.
+- **Causes:**
+  - The client rewrites `m_vecVelocity` after the update on about 5% of moving ticks. The value as it arrives is the
+    demo's.
+  - GOTV demos leave a gun picked up from the ground without an owner (`m_hOwnerEntity` empty), and its clip,
+    `m_fLastShotTime`, `m_fAccuracyPenalty` and `m_flRecoilIndex` stop updating: 347 of the demo's 3,277 shots. Only
+    `weapon_fire` shows them, and their penalty is stale.
+  - The late stop (0.5 s), the fresh penalty's window (4 s) and the burst gap were counted in ticks at 64.
+- **Fix** ([`hud_csgo.cpp`](../csgo-plugin/hud_csgo.cpp)): speed from a receive proxy on `m_vecVelocity[0]` and `[1]`;
+  shots from `weapon_fire`, judged a tick late; an ownerless gun's penalty unknown, in the panel and the shot report
+  (one Mirage verdict changes: s1mple's AWP at 380182, recovering to accurate); the windows scaled by the tick interval
+  (`HudScaledTicks`); the damage mark from a gun's `player_hurt` that took an enemy's health; CS:GO's slow-down recovers
+  at 0.5 a second.
+- **Proof** (`m4/csgo/run3/run15`, csgo-test, eight segments from tick 45300, 352,121 ticks read with the seeks; the
+  parser's dump `run13/probe.csv`, the shot report `m4/csgo/shotreport3`):
+  - Per tick: speed within 0.01 u/s on 201,899 of 201,899 moving ticks (the entity's own field: 191,804); movement
+    keys, walk key, ground, scope and slow-down on 352,121 of 352,121; max speed for the demo's weapon on 342,191 of
+    342,191; limit 0.34 × max speed on 184,508 of 184,508.
+  - Shots: all 413 report shots on followed ticks, none missing; verdict, speed, limit, weapon and damage mark equal on
+    413 of 413, 57 of them fired with an ownerless gun. One more panel shot, on the tick the camera reached the player.
+  - Timing of 102 bursts: stopped before equal on 59, too early on 14 of 14, kept moving on 11 of 12. Three differ as
+    `docs/shot-report.md` says they can: the HUD judges each tick by its own limit, the report by the shot's (two AWP
+    shots after scoping in, one shot before a switch to a grenade). Five stops longer than the panel had followed the
+    player are unknown; six bursts began before the camera reached the player, and the panel counts from its first
+    shot seen. Two at the limit have no timing; two are in warmup, which the report leaves out.
+  - Hits: 74 of 74 hits that slow marked on their own tick; 19 fire hurts unmarked (fire doesn't slow in CS:GO); two
+    marks where the demo's slow-down drops without a `player_hurt`.
+  - While following one player the panel missed 79 of 17,654 ticks (0.45%), mostly 4 to 8 at once, when a frame read
+    several; timing across a gap is unknown.
+- **Open:** the 0.34 limit is CS2's, not measured in CS:GO (its demos hold no per-shot inaccuracy; measured in 65).
+  A GOTV demo's camera follows the recorded director unless `spec_autodirector 0` is set. One demo, one map.
+
+### 64. CS:GO demos with a snapshot every other tick
+
+Fixed, 20 Nov 2026 (branch `spike/csgo`).
+
+- **Demos:** five FACEIT GOTV demos from a shared folder (Vertigo, Dust2, Overpass, two Inferno; protocols 13800 to
+  13846). Checked before playing (`m4/csgo/demo_check`): header, every frame and net message, no file transfers,
+  menus, cvar queries or console commands but `cl_spec_mode 5`. All five load and play with the panel.
+- **Problem** (`m4/csgo/run3/run18` to `run22`, one run per demo): the 185 bursts timed had no timing at all, and
+  the four demos before 13846 showed no key held on any tick.
+- **Causes:**
+  - The demos hold every second tick of the 128-tick server (`tv_snapshotrate 64`). Each update looked like a missed
+    tick, and timing across a missed tick is unknown.
+  - With 2-tick steps the tick at 0.5 s can be skipped: the late-stop check came after the stop check, so a stop seen
+    at 0.52 s counted as a stop (Vertigo 155646, 66 ticks, `run23`). Rule F looked for the tick just before each
+    tick, missed it, and judged a landing between two snapshots as no landing (an AK at Vertigo 260623, accurate,
+    the report recovering).
+  - Demos before 13846 don't record `m_nOldButtons`; the field stays 0.
+  - As a player slows down, the camera still trails by the distance it had at speed, beyond what the lower speed
+    allows: the panel lost the player and started over 39 times while following in one Vertigo run (`run25`), which
+    also drops a shot judged a tick late (a Tec-9 at 300645) and the timing of three bursts. On landing
+    the networked feet stop at once while the drawn eyes are still coming down: 4 of the 5 losses left (`run29`).
+- **Fix:** the snapshot step is the commonest step between a player's updates (`hud_csgo.cpp`); only a longer one is
+  a gap. The late stop is checked first (`hud_shots.cpp`). Rule F looks back up to one snapshot step for the tick
+  before (`hud_recovery.cpp`; the shot report likewise, `snapshot_ticks` in `meta.json`). Keys are hidden when the
+  demo never sends `m_nOldButtons`. The player already followed keeps the camera within 72 units;
+  the height allowed counts the fastest vertical speed of the last 0.12 s.
+- **Proof** (`run32` Vertigo 13813 and `run33` Inferno 13846, four 2,500-tick segments each; `run34` the Mirage run of
+  finding 63; the parser's dumps `m4/csgo/shared/probe`, the shot report `m4/csgo/shared/report2`):
+  - Per tick: speed within 0.01 u/s on 56,795 of 56,795 and 53,585 of 53,585 moving ticks; keys hidden on 82,875 of
+    82,875 Vertigo ticks, equal on 76,081 of 76,081 Inferno ticks; ground, scope and slow-down on all; limit on
+    53,938 of 53,938 and 45,252 of 45,252.
+  - Shots: verdict, speed, limit, weapon and damage mark equal on 292 of 292 and 233 of 233. One report shot on the
+    last tick before a seek wasn't judged; one panel shot on the tick the camera reached the player.
+  - Timing: 70 of 70 Vertigo bursts equal (46 stopped before, 21 too early, 3 kept moving); Inferno 29 of 32 equal,
+    one borderline shot without timing, two unknown in both.
+  - Hits: 40 of 40 and 19 of 19 that slow marked on their own tick.
+  - Mirage: as finding 63 (407 of 407 shots equal, the same three timing differences).
+  - Lost the player while following: never on either demo (Mirage: once, as in `run31`). Snapshots missed while
+    following: 0.22% and 0.17%.
+- **Open:** a shot between two snapshots is judged by the snapshot after it; the one before can be on the other side
+  of the line (12 borderline shots on each demo). Timing comes in steps of 15.6 ms.
+
+### 65. CS:GO's limit is 0.34 of max speed, measured
+
+Checked, 20 Nov 2026 (branch `spike/csgo`).
+
+- **Question:** CS:GO demos hold no per-shot inaccuracy, so the panel's limit, 0.34 x the gun's max speed in its
+  mode, was CS2's rule taken on trust.
+- **Method** (`m4/csgo/limit`, runs `m4/csgo/run3/run35` to `run39`): a local Dust2 server on csgo-test, the player
+  walking at set speeds with `cl_forwardspeed` (held to 0.001 u/s), the game's own inaccuracy from
+  `cl_weapon_debug_print_accuracy` (every frame, no shots; nothing for snipers) and, for the snipers, from
+  `weapon_accuracy_logging` (each shot, development-only, made settable by the plugin's test script).
+- **Result:** every gun's inaccuracy stays at its standing value up to 0.34 x max speed and rises past it:
+
+  | Gun | Max speed | Last speed at the standing value | First above it |
+  |---|---|---|---|
+  | AK-47 | 215 | 73.100 (0.3400) | 73.121 (0.3401) |
+  | Glock-18 | 240 | 81.600 (0.3400) | 82.800 (0.3450) |
+  | Negev | 150 | 50.985 (0.3399) | 51.015 (0.3401) |
+  | P90 | 230 | 78.177 (0.3399) | 78.223 (0.3401) |
+  | AWP | 200 | 67.98 (0.3399) | 68.02 (0.3401) |
+  | AWP scoped | 100 | 33.99 (0.3399) | 34.01 (0.3401) |
+  | SSG 08 scoped | 230 | 78.18 (0.3399) | 78.22 (0.3401) |
+
+  A scoped gun's limit is 34% of its scoped max speed (the AWP: 34 u/s, not 68). Exactly at the limit is still
+  accurate.
+- **Shape:** past the limit the AK-47 adds 0.1751 x ((v / 215 - 0.34) / 0.61)^0.25, within 0.00012 of the game at 12
+  speeds from 0.3401 to 0.95. A fourth root: 0.03% over the limit (73.121 u/s) adds 11% of full running inaccuracy,
+  1.5% over (0.345) adds 30%. Standing is 0.0064, at 0.3401 0.026.
+- **Open:** crouched walking (CS:GO's crouch speed is also 0.34 x max speed) and guns not listed.

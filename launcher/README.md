@@ -1,8 +1,8 @@
 # hud-launcher
 
-Plays a CS2 demo with the cs-demo-ui HUD: installs the plugin for one session and removes everything it added when CS2 closes. `hud-launcher --help` lists the options and exit codes.
+Plays a CS2 or CS:GO demo with the cs-demo-ui HUD: installs the plugin for one session and removes everything it added when the game closes. `hud-launcher --help` lists the options and exit codes.
 
-- `hud-launcher.ini` next to the launcher sets `game`, `player` and `recordings` ([`core/config.h`](core/config.h)); the command line wins.
+- `hud-launcher.ini` next to the launcher sets `game`, `csgo`, `player` and `recordings` ([`core/config.h`](core/config.h)); the command line wins.
 - `--player` reaches the plugin as `HUD_FOLLOW_PLAYER`. `auto` is the account in `HKCU\Software\Valve\Steam\ActiveProcess\ActiveUser`; `none` works as `off`; any case.
 - `--settings` is refused while CS2 runs, as CS2 rewrites the file then.
 - `--sheet` writes the same history file watching uses. Exit code 1 when a sheet couldn't be written.
@@ -26,6 +26,19 @@ Ctrl+C or closing the window removes the line at once; the plugin folder waits f
 
 The window's messages: [`core/status.h`](core/status.h), [`core/summary.h`](core/summary.h). It follows `csdm.log` by file ID, so the last session's log is never read.
 
+## CS:GO demos
+
+A demo whose header says `HL2DEMO` with game folder `csgo` ([`core/demo_kind.h`](core/demo_kind.h)) plays in CS:GO Legacy with `hud-csgo.dll` ([csgo-plugin](../csgo-plugin/README.md)) instead:
+
+1. **Finds CS:GO** from `--game`, `csgo` in `hud-launcher.ini`, or Steam (app 4465480, `csgo legacy`).
+2. **Refuses to start** for the same reasons as for CS2, and when `csgo\addons\csdm.vdf` (CS Demo Manager's plugin) is there.
+3. **Sweeps leftovers** from journals in `%LOCALAPPDATA%\cs-demo-ui\sessions-csgo`, a folder of its own so a CS2 start never touches a CS:GO folder.
+4. **Installs** the journal, then `csgo\addons\cs_demo_ui.dll` (read back and checked), then `csgo\addons\cs_demo_ui.vdf`, which makes CS:GO load it. The plugin deletes the vdf on load.
+5. **Starts `csgo.exe` suspended** with `-insecure -novid +playdemo "<demo>"` and checks `-insecure` as for CS2. The plugin plays the demo once the main menu is up.
+6. **Restores:** the vdf, then the DLL (retried for 60 s), then `csgo\addons` if that's left empty.
+
+No history, playable copy, kill sheet, summary or `--player`: the panel shows the player being spectated. `--restore` sweeps CS:GO folders too. It leaves `hud_csgo.log` next to `csgo.exe`.
+
 ## What it leaves
 
 - `game\bin\win64\csdm.log` and `game\csgo\cfg\csdm_settings.json`. Neither loads anything.
@@ -42,6 +55,6 @@ The window's messages: [`core/status.h`](core/status.h), [`core/summary.h`](core
 
 ## Tests
 
-- **Unit tests** (`tests/`): install and clean-up against a fake CS2 folder in `%TEMP%`.
+- **Unit tests** (`tests/`): install and clean-up against fake CS2 and CS:GO folders in `%TEMP%`.
 - **[`tools/launcher_safety.ps1`](../tools/launcher_safety.ps1)**: safety tests S1–S3 on a separate copy of CS2.
 - **S4** (plugin loaded without `-insecure`): by hand, on a throwaway offline account only.

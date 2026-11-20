@@ -26,7 +26,7 @@ float HudRecoveryTimeFor(const HudWeaponRecovery& recovery, bool isCrouched, int
 
 int HudRecoveryWindowTicks(const HudWeaponSpeed* weapon, float tickInterval) {
     if (weapon == nullptr) {
-        return kHudFallbackBurstGapTicks;
+        return HudScaledTicks(kHudFallbackBurstGapTicks, tickInterval);
     }
     const HudWeaponRecovery& r = weapon->recovery;
     float longest = std::max(std::max(r.stand, r.standFinal), std::max(r.crouch, r.crouchFinal));
@@ -66,7 +66,8 @@ HudShotVerdict HudFreshVerdict(HudShotVerdict verdict, HudBurstStart start, cons
 
 // Rule F. A mode change goes unseen on ticks with the mode unread or not read at all (finding 51). A gun that unscopes
 // as it fires, fired scoped, has scoped in since its shot before or its draw.
-HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game) const {
+HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game,
+                                        float tickInterval) const {
     HudFreshPenalty result;
     if (weapon == nullptr || !game.hasPenalty || !game.hasBase) {
         return result;
@@ -79,7 +80,7 @@ HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, 
         return result;
     }
 
-    int from = tick - kHudFreshEventWindowTicks;
+    int from = tick - HudScaledTicks(kHudFreshEventWindowTicks, tickInterval);
     if (isSameGun && lastShotTick_ + 1 > from) {
         from = lastShotTick_ + 1;
     }
@@ -94,12 +95,17 @@ HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, 
     bool mayHideModeChange = HudModeChangeLeavesPenalty(*weapon, game.modeIndex);
     bool isModeUnseen = false;
     bool isUnread = false;
-    for (int g = tick; g >= from; g--) {
+    for (int g = tick; g >= from;) {
         const HudTickState* state = stateOf(g);
-        const HudTickState* before = stateOf(g - 1);
+        int b = g - 1;
+        const HudTickState* before = stateOf(b);
+        while (before == nullptr && b > g - snapshotTicks_) {
+            before = stateOf(--b);
+        }
         isModeUnseen = isModeUnseen || (isUnread && state != nullptr);
         if (state == nullptr || before == nullptr) {
             isUnread = true;
+            g--;
         } else {
             bool isHeld = state->heldItemDef != 0 && before->heldItemDef != 0;
             bool isGun = state->heldItemDef == weapon->itemDefinitionIndex;
@@ -120,6 +126,7 @@ HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, 
                 return result;
             }
             isModeUnseen = isModeUnseen || (isHeld && isGun && !isModeKnown);
+            g = b;
         }
     }
     if (isModeUnseen && mayHideModeChange) {
@@ -146,7 +153,7 @@ HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeaponSpeed* weapon, int
         return HudBurstStart::Continues;
     }
     if (game != nullptr && fresh != nullptr) {
-        *fresh = Fresh(tick, weapon, *game);
+        *fresh = Fresh(tick, weapon, *game, tickInterval);
     }
 
     double interval = HudTickIntervalOrDefault(tickInterval);
@@ -158,7 +165,9 @@ HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeaponSpeed* weapon, int
     } else if (weapon != weapon_) {
         start = HudBurstStart::Starts;
     } else if (weapon == nullptr) {
-        start = tick - lastShotTick_ > kHudFallbackBurstGapTicks ? HudBurstStart::Starts : HudBurstStart::Continues;
+        start = tick - lastShotTick_ > HudScaledTicks(kHudFallbackBurstGapTicks, tickInterval)
+                    ? HudBurstStart::Starts
+                    : HudBurstStart::Continues;
     } else {
         // CS2 decays the index from a tick after the cycle.
         float cycle = weapon_->cycle[HudFireMode(weaponMode_)];

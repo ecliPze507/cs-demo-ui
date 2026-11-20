@@ -755,6 +755,27 @@ TEST_CASE("Rule F: a landing since, with the penalty still over the line, makes 
     past.Shot(102 + kHudFreshEventWindowTicks, &kFrozenGlock, 0, 1, kTick, &shot, &fresh);
     CHECK(fresh.isTested);
     CHECK_FALSE(fresh.isFresh);
+    // At 128 ticks, a CS:GO demo's rate, the window is twice the ticks: still 4 s.
+    HudRecoveryClock fast;
+    Note(fast, 0, 100, Held(0, 4, 0));
+    Note(fast, 101, 450, Held(1, 4, 0));
+    fast.Shot(401, &kFrozenGlock, 0, 1, 1.f / 128.f, &shot, &fresh);
+    CHECK(fresh.isFresh);
+    CHECK(fresh.ticks == 300);
+    // A CS:GO demo with a snapshot every other tick: the landing lies between two snapshots.
+    for (int snapshotTicks : {1, 2}) {
+        HudRecoveryClock everyOther;
+        everyOther.SetSnapshotTicks(snapshotTicks);
+        for (int tick = 0; tick <= 450; tick += 2) {
+            everyOther.Note(tick, Held(tick >= 102 ? 1 : 0, 4, 0));
+        }
+        everyOther.Shot(400, &kFrozenGlock, 0, 1, 1.f / 128.f, &shot, &fresh);
+        CHECK(fresh.isFresh == (snapshotTicks == 2));
+        if (snapshotTicks == 2) {
+            CHECK(fresh.cause == HudFreshCause::Landed);
+            CHECK(fresh.ticks == 298);
+        }
+    }
 
     HudRecoveryClock small;
     Note(small, 60, 100, Held(0, 4, 0));
