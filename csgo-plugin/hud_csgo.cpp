@@ -41,7 +41,9 @@ extern IVEngineClient14* engine;
 extern IClientEntityList* clientEntityList;
 extern IPlayerInfoManager* playerInfoManager;
 
-namespace {
+// Named, not anonymous: LTCG orders this file's globals by name, and an anonymous namespace's names carry a hash of
+// the build folder.
+namespace hud_csgo {
 
 // Vtable slots of the final CS:GO build. hl2sdk's headers are a slot or more off for IBaseClientDLL.
 constexpr int kGetAllClassesIndex = 8;
@@ -1132,7 +1134,9 @@ void MakeToggleVars(std::index_sequence<indices...>) {
      ...);
 }
 
-}  // namespace
+}  // namespace hud_csgo
+
+using namespace hud_csgo;
 
 void HudCsgoLoad(CreateInterfaceFn engineFactory) {
     DeleteFileA("hud_csgo.log");
