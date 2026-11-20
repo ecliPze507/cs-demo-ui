@@ -1046,19 +1046,21 @@ void HookDirect3D() {
 
 // Test runs: hud_csgo_script.txt next to csgo.exe holds one console command a line. The first runs after 300 drawn
 // frames, the rest 30 apart; a "demo_gototick N" line waits for tick N first. Not sent to the console: "hud_wait N"
-// waits for tick N, "hud_shot NAME" saves a screenshot.
+// waits for tick N, "hud_shot NAME" saves a screenshot, "hud_sleep MS" waits, "hud_now CMD" sends CMD with no
+// wait after it, "hud_unhide NAME" makes a development-only variable settable.
 void RunScript() {
     static FILE* script = nullptr;
     static bool isOpened = false;
     static long drawn = 0;
     static long next = 300;
     static int waitTick = -1;
+    static ULONGLONG sleepUntil = 0;
     if (!isOpened) {
         isOpened = true;
         fopen_s(&script, "hud_csgo_script.txt", "r");
     }
     drawn++;
-    if (script == nullptr || drawn < next) {
+    if (script == nullptr || drawn < next || GetTickCount64() < sleepUntil) {
         return;
     }
     if (waitTick >= 0) {
@@ -1079,6 +1081,26 @@ void RunScript() {
     }
     line[strcspn(line, "\r\n")] = '\0';
     next = drawn + 30;
+    int sleepMs = 0;
+    if (sscanf_s(line, "hud_sleep %d", &sleepMs) == 1) {
+        next = drawn + 1;
+        sleepUntil = GetTickCount64() + sleepMs;
+        return;
+    }
+    if (strncmp(line, "hud_now ", 8) == 0) {  // sent at once, without the 30 frames before the next line
+        engine->ExecuteClientCmd(line + 8);
+        HudLog("sent %s", line + 8);
+        next = drawn + 1;
+        return;
+    }
+    if (strncmp(line, "hud_unhide ", 11) == 0) {  // a development-only console variable, for checks on a local server
+        ConCommandBase* command = g_pCVar != nullptr ? g_pCVar->FindCommandBase(line + 11) : nullptr;
+        if (command != nullptr) {
+            command->RemoveFlags(FCVAR_DEVELOPMENTONLY | FCVAR_HIDDEN);
+        }
+        HudLog("unhide %s: %s", line + 11, command != nullptr ? "done" : "not found");
+        return;
+    }
     if (strncmp(line, "hud_shot ", 9) == 0) {
         strncpy_s(pendingShot, line + 9, _TRUNCATE);
         return;

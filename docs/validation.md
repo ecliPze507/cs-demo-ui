@@ -240,6 +240,7 @@ Test runs that aren't a finding's proof.
 | [62](#62-demos-from-cs2-14197-had-no-history-file) | Demos from CS2 1.41.9.7 had no history file | Fixed | demoinfocs `3818448a5324` |
 | [63](#63-the-csgo-panel-against-the-demo) | The CS:GO panel against the demo | Fixed | `csgo-plugin/hud_csgo.cpp` |
 | [64](#64-csgo-demos-with-a-snapshot-every-other-tick) | CS:GO demos with a snapshot every other tick | Fixed | `hud_csgo.cpp`, `hud_recovery.cpp`, `hud_shots.cpp` |
+| [65](#65-csgos-limit-is-034-of-max-speed-measured) | CS:GO's limit is 0.34 of max speed, measured | Checked | |
 
 ### 1. Keys ran 4 ticks ahead of the speed
 
@@ -953,8 +954,8 @@ Fixed, 20 Nov 2026 (branch `spike/csgo`).
     marks where the demo's slow-down drops without a `player_hurt`.
   - While following one player the panel missed 79 of 17,654 ticks (0.45%), mostly 4 to 8 at once, when a frame read
     several; timing across a gap is unknown.
-- **Open:** the 0.34 limit is CS2's, not measured in CS:GO (its demos hold no per-shot inaccuracy). A GOTV
-  demo's camera follows the recorded director unless `spec_autodirector 0` is set. One demo, one map.
+- **Open:** the 0.34 limit is CS2's, not measured in CS:GO (its demos hold no per-shot inaccuracy; measured in 65).
+  A GOTV demo's camera follows the recorded director unless `spec_autodirector 0` is set. One demo, one map.
 
 ### 64. CS:GO demos with a snapshot every other tick
 
@@ -997,3 +998,32 @@ Fixed, 20 Nov 2026 (branch `spike/csgo`).
     following: 0.22% and 0.17%.
 - **Open:** a shot between two snapshots is judged by the snapshot after it; the one before can be on the other side
   of the line (12 borderline shots on each demo). Timing comes in steps of 15.6 ms.
+
+### 65. CS:GO's limit is 0.34 of max speed, measured
+
+Checked, 20 Nov 2026 (branch `spike/csgo`).
+
+- **Question:** CS:GO demos hold no per-shot inaccuracy, so the panel's limit, 0.34 x the gun's max speed in its
+  mode, was CS2's rule taken on trust.
+- **Method** (`m4/csgo/limit`, runs `m4/csgo/run3/run35` to `run39`): a local Dust2 server on csgo-test, the player
+  walking at set speeds with `cl_forwardspeed` (held to 0.001 u/s), the game's own inaccuracy from
+  `cl_weapon_debug_print_accuracy` (every frame, no shots; nothing for snipers) and, for the snipers, from
+  `weapon_accuracy_logging` (each shot, development-only, made settable by the plugin's test script).
+- **Result:** every gun's inaccuracy stays at its standing value up to 0.34 x max speed and rises past it:
+
+  | Gun | Max speed | Last speed at the standing value | First above it |
+  |---|---|---|---|
+  | AK-47 | 215 | 73.100 (0.3400) | 73.121 (0.3401) |
+  | Glock-18 | 240 | 81.600 (0.3400) | 82.800 (0.3450) |
+  | Negev | 150 | 50.985 (0.3399) | 51.015 (0.3401) |
+  | P90 | 230 | 78.177 (0.3399) | 78.223 (0.3401) |
+  | AWP | 200 | 67.98 (0.3399) | 68.02 (0.3401) |
+  | AWP scoped | 100 | 33.99 (0.3399) | 34.01 (0.3401) |
+  | SSG 08 scoped | 230 | 78.18 (0.3399) | 78.22 (0.3401) |
+
+  A scoped gun's limit is 34% of its scoped max speed (the AWP: 34 u/s, not 68). Exactly at the limit is still
+  accurate.
+- **Shape:** past the limit the AK-47 adds 0.1751 x ((v / 215 - 0.34) / 0.61)^0.25, within 0.00012 of the game at 12
+  speeds from 0.3401 to 0.95. A fourth root: 0.03% over the limit (73.121 u/s) adds 11% of full running inaccuracy,
+  1.5% over (0.345) adds 30%. Standing is 0.0064, at 0.3401 0.026.
+- **Open:** crouched walking (CS:GO's crouch speed is also 0.34 x max speed) and guns not listed.
