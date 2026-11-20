@@ -952,5 +952,5 @@ Fixed, 20 Nov 2026 (branch `spike/csgo`).
     marks where the demo's slow-down drops without a `player_hurt`.
   - While following one player the panel missed 79 of 17,654 ticks (0.45%), mostly 4 to 8 at once, when a frame read
     several; timing across a gap is unknown.
-- **Open:** the 0.34 limit is CS2's, not measured in CS:GO (its demos hold no per-shot inaccuracy). `spec_player`
-  doesn't hold a GOTV demo's camera, which follows the recorded director. One demo, one map.
+- **Open:** the 0.34 limit is CS2's, not measured in CS:GO (its demos hold no per-shot inaccuracy). A GOTV
+  demo's camera follows the recorded director unless `spec_autodirector 0` is set. One demo, one map.

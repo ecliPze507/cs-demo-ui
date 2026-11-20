@@ -24,7 +24,9 @@ settings. Checked against the demo in `docs/validation.md`, finding 63.
   no penalty to judge by (no RECOVERING from it). The shot report does the same.
 - **Damage mark:** a gun's `player_hurt` on an enemy, on the shot's tick, that took health (as CS2's history file).
 - **Missed ticks:** at 128 ticks a frame can read two; the panel marks the gap and leaves timing across it unknown.
-- **Camera:** a GOTV demo's camera follows the recorded director; `spec_player` doesn't hold it.
+- **Camera:** a GOTV demo's camera follows the recorded director, which takes it back from `spec_player` or
+  `spec_next` at its next cut, a few seconds on. `spec_autodirector 0` stops it: then `spec_player <number>` held
+  s1mple for 15 s. `spec_player` takes numbers only; a name does nothing.
 
 - **Build:** `powershell -NoProfile -ExecutionPolicy Bypass -File csgo-plugin\build.ps1` writes
   `out\csgo-plugin\csdm.dll` (32-bit). The project takes hl2sdk, json, easywsclient and ImGui from an upstream
