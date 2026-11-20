@@ -5,7 +5,9 @@
 #include <cstdlib>
 #include <string>
 #include <tier1.h>
+#ifndef HUD_MINIMAL
 #include <easywsclient.hpp>
+#endif
 #include <nlohmann/json.hpp>
 #ifdef _WIN32
 #include <windows.h>
@@ -27,7 +29,9 @@
 #include "icliententity.h"
 #include "icliententitylist.h"
 
+#ifndef HUD_MINIMAL
 using easywsclient::WebSocket;
+#endif
 using nlohmann::json;
 using std::string;
 using std::thread;
@@ -59,8 +63,10 @@ IPlayerInfoManager* playerInfoManager = NULL;
 IClientEntityList* clientEntityList = NULL;
 FrameStageNotifyFn originalFrameStageNotify = NULL;
 void* clientDllObject = NULL;
+#ifndef HUD_MINIMAL
 thread* wsConnectionThread = NULL;
 WebSocket::pointer ws;
+#endif
 string demoPath;
 string vdfFilePath;
 bool isPlayingDemo = false;
@@ -94,6 +100,7 @@ void ExecutePendingCommand()
     }
 }
 
+#ifndef HUD_MINIMAL
 void SendMsg(json msg) {
     ws->send(msg.dump());
 }
@@ -104,6 +111,8 @@ void SendStatusOk() {
     msg["payload"] = "ok";
     SendMsg(msg);
 }
+
+#endif
 
 void LoadSequencesFile(string demoPath) {
     sequences = {};
@@ -136,6 +145,7 @@ void LoadSequencesFile(string demoPath) {
     }
 }
 
+#ifndef HUD_MINIMAL
 void HandleWebSocketMessage(const string& message)
 {
     json msg = json::parse(message.c_str());
@@ -195,6 +205,8 @@ void HandleWebSocketMessage(const string& message)
         SendMsg(msg);
     }
 }
+
+#endif
 
 void ExecuteInitialDemoPlayback() {
     // The popup "CSGO Legacy version" shown since the CS2 release prevents the demo playback to start when the game
@@ -263,6 +275,7 @@ void PlaybackFrame() {
     currentTick = newTick;
 }
 
+#ifndef HUD_MINIMAL
 // Must be kept in sync with DEFAULT_WEB_SOCKET_SERVER_PORT in src/server/port.ts.
 const int DEFAULT_WEB_SOCKET_SERVER_PORT = 4574;
 
@@ -321,6 +334,8 @@ void ConnectToWebsocketServerLoop() {
     }
 }
 
+#endif
+
 CServerPlugin::CServerPlugin()
 {
 }
@@ -377,7 +392,12 @@ bool CServerPlugin::Load(CreateInterfaceFn interfaceFactory, CreateInterfaceFn g
     }
 
     const char* gameDirectory = engine->GetGameDirectory();
+#ifdef HUD_MINIMAL
+    // The cs-demo-ui launcher's own name: CS Demo Manager's csdm.vdf stays its own.
+    vdfFilePath = string(gameDirectory) + "/addons/cs_demo_ui.vdf";
+#else
     vdfFilePath = string(gameDirectory) + "/addons/csdm.vdf";
+#endif
     if (FileExists(vdfFilePath))
     {
         remove(vdfFilePath.c_str());
@@ -475,7 +495,9 @@ bool CServerPlugin::Load(CreateInterfaceFn interfaceFactory, CreateInterfaceFn g
         }
     }
 
+#ifndef HUD_MINIMAL
     wsConnectionThread = new thread(ConnectToWebsocketServerLoop);
+#endif
 
     return true;
 }
@@ -492,6 +514,7 @@ void CServerPlugin::Unload()
         FreeLib(client);
     }
 
+#ifndef HUD_MINIMAL
     if (ws != NULL) {
         ws->close();
     }
@@ -500,6 +523,7 @@ void CServerPlugin::Unload()
         wsConnectionThread->join();
         wsConnectionThread = NULL;
     }
+#endif
 }
 
 const char *CServerPlugin::GetPluginDescription()
@@ -525,12 +549,14 @@ CON_COMMAND(csdm_info, "Show info"){
     Log("Sequences count: %d", sequences.size());
     Log("UI state: %d", gameUi->m_CSGOGameUIState);
 
+#ifndef HUD_MINIMAL
     if (ws != NULL) {
         Log("WebSocket connected");
     }
     else {
         Log("WebSocket not connected");
     }
+#endif
 
     LogPlayers();
 }

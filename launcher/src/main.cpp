@@ -5,6 +5,8 @@
 
 #include "command_line.h"
 #include "config.h"
+#include "csgo_session.h"
+#include "demo_kind.h"
 #include "history_cache.h"
 #include "hud_contract.h"
 #include "hud_history_file.h"
@@ -34,23 +36,25 @@ void Say(const std::string& text) {
 }
 
 void PrintUsage() {
-    Say("cs-demo-ui launcher: plays a CS2 demo with the HUD, then removes every trace of the plugin.\n"
+    Say("cs-demo-ui launcher: plays a CS2 or CS:GO demo with the HUD, then removes every trace of the plugin.\n"
         "\n"
-        "  hud-launcher <demo.dem> [--game <CS2 folder>] [--player auto|off|<SteamID64>] [-- <CS2 launch options>]\n"
+        "  hud-launcher <demo.dem> [--game <folder>] [--player auto|off|<SteamID64>] [-- <launch options>]\n"
         "  hud-launcher --restore [--game <CS2 folder>]\n"
         "  hud-launcher --settings [--game <CS2 folder>]\n"
         "  hud-launcher --sheet <demo.dem> [<more.dem> ...]\n"
         "\n"
-        "  <demo.dem>       The demo to play. You can also drag it onto hud-launcher.exe.\n"
-        "  --game <folder>  The CS2 folder, the one holding game\\bin\\win64\\cs2.exe. Default: \"game\" in\n"
-        "                   hud-launcher.ini next to the launcher, else the one Steam installed.\n"
+        "  <demo.dem>       The demo to play. You can also drag it onto hud-launcher.exe. A CS:GO demo plays in\n"
+        "                   CS:GO Legacy.\n"
+        "  --game <folder>  The game folder: CS2's holds game\\bin\\win64\\cs2.exe, CS:GO's csgo.exe. Default: "
+        "\"game\"\n"
+        "                   or \"csgo\" in hud-launcher.ini next to the launcher, else the one Steam installed.\n"
         "  --player <who>   The player the camera follows: auto (the Steam account signed in, the default), off,\n"
         "                   or a SteamID64. Default: \"player\" in hud-launcher.ini, else auto.\n"
         "  --restore        Only remove what an earlier session left behind, then exit.\n"
         "  --settings       Open the panel's settings file (csdm_settings.json) in Notepad. CS2 must be closed.\n"
         "  --sheet          Write each demo's kill sheet (<demo>.kills.xlsx, next to it) without starting CS2.\n"
-        "  --version        Print the SHA-256 of the server.dll and hud-history.exe this launcher accepts.\n"
-        "  -- ...           More CS2 launch options, e.g. -- -sw -width 1280 -height 720. With hud-history.exe\n"
+        "  --version        Print the SHA-256 of the plugins and hud-history.exe this launcher accepts.\n"
+        "  -- ...           More launch options, e.g. -- -sw -width 1280 -height 720. With hud-history.exe\n"
         "                   the launcher adds +cl_demo_predict 2 (TrueView, the player's own view);\n"
         "                   -- +cl_demo_predict 0 turns it off.\n"
         "\n"
@@ -134,10 +138,21 @@ bool FindSteamFolder(std::wstring* steam) {
     return true;
 }
 
-bool FindSteamCs2(std::wstring* root, std::string* error) {
+struct SteamGame {
+    const char* name;
+    const char* appId;
+    const wchar_t* installDir;
+    const wchar_t* exe;  // in the game folder
+};
+
+constexpr SteamGame kSteamCs2 = {"CS2", "730", L"Counter-Strike Global Offensive", L"game\\bin\\win64\\cs2.exe"};
+constexpr SteamGame kSteamCsgo = {"CS:GO", "4465480", L"csgo legacy", L"csgo.exe"};
+
+bool FindSteamGame(const SteamGame& game, std::wstring* root, std::string* error) {
     std::wstring steam;
     if (!FindSteamFolder(&steam)) {
-        *error = "Steam isn't installed (no Steam folder in the registry). Use --game <CS2 folder>.";
+        *error = std::string("Steam isn't installed (no Steam folder in the registry). Use --game <") + game.name +
+                 " folder>.";
         return false;
     }
     std::vector<std::wstring> libraries;
@@ -145,15 +160,15 @@ bool FindSteamCs2(std::wstring* root, std::string* error) {
     VdfNode folders;
     if (ReadFileBytes(steam + L"\\steamapps\\libraryfolders.vdf", &text, &ignored) &&
         ParseVdf(text, &folders, &ignored)) {
-        for (const std::string& library : FindSteamLibraries(folders, "730")) {
+        for (const std::string& library : FindSteamLibraries(folders, game.appId)) {
             libraries.push_back(Widen(library));
         }
     }
     libraries.push_back(steam);  // Steam's own folder is always a library
     for (const std::wstring& library : libraries) {
-        std::wstring installDir = L"Counter-Strike Global Offensive";
+        std::wstring installDir = game.installDir;
         VdfNode manifest;
-        if (ReadFileBytes(library + L"\\steamapps\\appmanifest_730.acf", &text, &ignored) &&
+        if (ReadFileBytes(library + L"\\steamapps\\appmanifest_" + Widen(game.appId) + L".acf", &text, &ignored) &&
             ParseVdf(text, &manifest, &ignored)) {
             const VdfNode* state = FindVdfChild(manifest, "AppState");
             const VdfNode* folder = state != nullptr ? FindVdfChild(*state, "installdir") : nullptr;
@@ -162,12 +177,12 @@ bool FindSteamCs2(std::wstring* root, std::string* error) {
             }
         }
         std::wstring candidate = FullPath(library + L"\\steamapps\\common\\" + installDir);
-        if (FileExists(MakeGamePaths(candidate).exe)) {
+        if (FileExists(candidate + L"\\" + game.exe)) {
             *root = candidate;
             return true;
         }
     }
-    *error = "CS2 isn't installed in any Steam library. Use --game <CS2 folder>.";
+    *error = std::string(game.name) + " isn't installed in any Steam library. Use --game <" + game.name + " folder>.";
     return false;
 }
 
@@ -190,7 +205,7 @@ bool FindGameRoot(const Options& options, const LauncherConfig& config, std::wst
         *root = ConfigPath(config.game);
         *source = "hud-launcher.ini";
     } else {
-        if (!FindSteamCs2(root, error)) {
+        if (!FindSteamGame(kSteamCs2, root, error)) {
             return false;
         }
         *source = "Steam";
@@ -202,17 +217,43 @@ bool FindGameRoot(const Options& options, const LauncherConfig& config, std::wst
     return true;
 }
 
+bool FindCsgoRoot(const Options& options, const LauncherConfig& config, std::wstring* root, std::string* source,
+                  std::string* error) {
+    if (!options.game.empty()) {
+        *root = FullPath(options.game);
+        *source = "--game";
+    } else if (!config.csgo.empty()) {
+        *root = ConfigPath(config.csgo);
+        *source = "hud-launcher.ini";
+    } else {
+        if (!FindSteamGame(kSteamCsgo, root, error)) {
+            return false;
+        }
+        *source = "Steam";
+    }
+    if (!FileExists(MakeCsgoPaths(*root).exe)) {
+        *error = "no csgo.exe in " + Narrow(*root);
+        return false;
+    }
+    return true;
+}
+
 std::vector<ProcessInfo> RunningCs2() { return FindProcesses({L"cs2.exe"}); }
 
-std::vector<ProcessInfo> RunningCs2From(const GamePaths& paths) {
+std::vector<ProcessInfo> RunningCsgo() { return FindProcesses({L"csgo.exe"}); }
+
+// The processes started from exe, and those whose path can't be read.
+std::vector<ProcessInfo> RunningFrom(const std::wstring& exe) {
     std::vector<ProcessInfo> found;
-    for (const ProcessInfo& process : RunningCs2()) {
-        if (process.imagePath.empty() || SamePath(process.imagePath, paths.exe)) {
+    for (const ProcessInfo& process : FindProcesses({exe.substr(exe.find_last_of(L'\\') + 1)})) {
+        if (process.imagePath.empty() || SamePath(process.imagePath, exe)) {
             found.push_back(process);
         }
     }
     return found;
 }
+
+std::vector<ProcessInfo> RunningCs2From(const GamePaths& paths) { return RunningFrom(paths.exe); }
 
 bool IsStopRequested() { return WaitForSingleObject(g_stopRequested, 0) == WAIT_OBJECT_0; }
 
@@ -229,8 +270,8 @@ bool Confirm(const std::string& question) {
     return read > 0 && (answer[0] == L'y' || answer[0] == L'Y');
 }
 
-void SayClean(const GamePaths& paths) {
-    Say("Clean: no cs-demo-ui files or lines are left in " + Narrow(paths.root) + ".");
+void SayClean(const std::wstring& root) {
+    Say("Clean: no cs-demo-ui files or lines are left in " + Narrow(root) + ".");
 }
 
 int Restore(const GamePaths& paths, const SessionEnv& env, int lockWaitSeconds) {
@@ -246,7 +287,7 @@ int Restore(const GamePaths& paths, const SessionEnv& env, int lockWaitSeconds) 
         }
     }
     if (result.clean) {
-        SayClean(paths);
+        SayClean(paths.root);
         return 0;
     }
     Say("Not fully cleaned up: " + result.problem);
@@ -265,7 +306,7 @@ bool SweepLeftovers(const GamePaths& current, const SessionEnv& env) {
     return ok;
 }
 
-bool CheckCanStart(const GamePaths& paths, const std::wstring& demo, std::string* reason) {
+bool CheckCanStartAny(const std::wstring& demo, std::string* reason) {
     if (!FileExists(demo)) {
         *reason = "demo not found: " + Narrow(demo);
         return false;
@@ -275,7 +316,7 @@ bool CheckCanStart(const GamePaths& paths, const std::wstring& demo, std::string
         return false;
     }
     if (!IsBasicLatin(demo)) {
-        *reason = "CS2 can't play demos from a path with non-ASCII characters: " + Narrow(demo) +
+        *reason = "the game can't play demos from a path with non-ASCII characters: " + Narrow(demo) +
                   ". Move or rename it, e.g. to C:\\demos\\match.dem.";
         return false;
     }
@@ -292,9 +333,15 @@ bool CheckCanStart(const GamePaths& paths, const std::wstring& demo, std::string
     }
     std::vector<ProcessInfo> antiCheat = FindProcesses({L"faceitservice.exe", L"faceit.exe", L"eseaclient.exe"});
     if (!antiCheat.empty()) {
-        *reason = Narrow(antiCheat[0].name) +
-                  " is running. Close FACEIT or ESEA first: their anti-cheat blocks "
-                  "CS2 plugins.";
+        *reason =
+            Narrow(antiCheat[0].name) + " is running. Close FACEIT or ESEA first: their anti-cheat blocks plugins.";
+        return false;
+    }
+    return true;
+}
+
+bool CheckCanStart(const GamePaths& paths, const std::wstring& demo, std::string* reason) {
+    if (!CheckCanStartAny(demo, reason)) {
         return false;
     }
     if (HasCsdmInstall(paths)) {
@@ -596,7 +643,7 @@ constexpr ULONGLONG kRelaunchGraceMs = 3000;
 
 // Not a std::function: there a lambda's RTTI name carries this anonymous namespace's hash of the build folder.
 template <typename Poll>
-WatchEnd WatchGame(const GamePaths& paths, HANDLE child, DWORD childPid, const Poll& poll) {
+WatchEnd WatchGame(const std::wstring& exe, const char* game, HANDLE child, DWORD childPid, const Poll& poll) {
     std::vector<DWORD> checked = {childPid};
     ULONGLONG quietSince = 0;
     while (true) {
@@ -613,7 +660,7 @@ WatchEnd WatchGame(const GamePaths& paths, HANDLE child, DWORD childPid, const P
             CloseHandle(child);
             child = nullptr;
         }
-        std::vector<ProcessInfo> running = RunningCs2From(paths);
+        std::vector<ProcessInfo> running = RunningFrom(exe);
         for (const ProcessInfo& process : running) {
             if (std::find(checked.begin(), checked.end(), process.pid) != checked.end()) {
                 continue;
@@ -621,7 +668,8 @@ WatchEnd WatchGame(const GamePaths& paths, HANDLE child, DWORD childPid, const P
             std::wstring commandLine;
             std::string error;
             if (!GetProcessCommandLineById(process.pid, &commandLine, &error) || !HasArgument(commandLine, kInsecure)) {
-                Say("CS2 (process " + std::to_string(process.pid) + ") runs without -insecure; ending it.");
+                Say(std::string(game) + " (process " + std::to_string(process.pid) +
+                    ") runs without -insecure; ending it.");
                 for (const ProcessInfo& other : running) {
                     EndProcess(other.pid);
                 }
@@ -791,6 +839,153 @@ int WriteSheetsOnly(const std::vector<std::wstring>& demos, const std::wstring& 
     return failed == 0 ? 0 : 1;
 }
 
+std::string ReadFileStart(const std::wstring& path, size_t bytes) {
+    std::string start(bytes, '\0');
+    HANDLE file = OpenShared(path);
+    DWORD read = 0;
+    if (file == INVALID_HANDLE_VALUE || !ReadFile(file, start.data(), (DWORD)bytes, &read, nullptr)) {
+        read = 0;
+    }
+    if (file != INVALID_HANDLE_VALUE) {
+        CloseHandle(file);
+    }
+    start.resize(read);
+    return start;
+}
+
+int RestoreCsgo(const CsgoPaths& paths, const SessionEnv& env, int lockWaitSeconds) {
+    CleanupResult result = CleanUpCsgoFolder(paths, env, lockWaitSeconds);
+    if (result.dllLocked) {
+        std::vector<ProcessInfo> hung = RunningFrom(paths.exe);
+        if (!hung.empty() && Confirm("CS:GO (process " + std::to_string(hung[0].pid) +
+                                     ") is still running and holds the plugin. End it?")) {
+            for (const ProcessInfo& process : hung) {
+                EndProcess(process.pid);
+            }
+            result = CleanUpCsgoFolder(paths, env, kLockWaitSeconds);
+        }
+    }
+    if (result.clean) {
+        SayClean(paths.root);
+        return 0;
+    }
+    Say("Not fully cleaned up: " + result.problem);
+    Say("Close CS:GO, then run: hud-launcher --restore");
+    return 2;
+}
+
+bool SweepCsgoLeftovers(const std::vector<std::wstring>& roots, const SessionEnv& env) {
+    bool ok = true;
+    for (const std::wstring& root : roots) {
+        Say("Cleaning up after an earlier CS:GO session in " + Narrow(root) + ".");
+        CleanupResult result = CleanUpCsgoFolder(MakeCsgoPaths(root), env, kLockWaitSeconds);
+        Say(result.clean ? "Clean." : "Not clean: " + result.problem);
+        ok = ok && result.clean;
+    }
+    return ok;
+}
+
+bool LaunchCsgo(const CsgoPaths& paths, const std::wstring& demo, const std::vector<std::wstring>& extra,
+                PROCESS_INFORMATION* process, std::string* error) {
+    std::wstring commandLine = CsgoCommandLine(paths.exe, demo, extra);
+    Say("Starting: " + Narrow(commandLine));
+    DWORD code = 0;
+    // The plugin writes hud_csgo.log to the working folder.
+    if (!StartProcess(paths.exe, commandLine, CREATE_SUSPENDED, paths.root, process, &code)) {
+        *error = "can't start CS:GO: " + ErrorText(code);
+        return false;
+    }
+    std::wstring actual;
+    if (!GetProcessCommandLine(process->hProcess, &actual, error) || !HasArgument(actual, kInsecure)) {
+        EndProcess(process->hProcess);
+        CloseHandle(process->hThread);
+        CloseHandle(process->hProcess);
+        if (error->empty()) {
+            *error = "CS:GO's command line doesn't hold -insecure";
+        }
+        return false;
+    }
+    ResumeThread(process->hThread);
+    CloseHandle(process->hThread);
+    return true;
+}
+
+int RunCsgo(const Options& options, const LauncherConfig& config, const SessionEnv& env, const std::wstring& demo) {
+    std::wstring root;
+    std::string source, error;
+    if (!FindCsgoRoot(options, config, &root, &source, &error)) {
+        Say("Error: " + error);
+        return 1;
+    }
+    CsgoPaths paths = MakeCsgoPaths(root);
+    Say("CS:GO: " + Narrow(paths.root) + " (from " + source + ")");
+    std::vector<ProcessInfo> running = RunningCsgo();
+    if (!running.empty()) {
+        Say("Error: CS:GO is already running (process " + std::to_string(running[0].pid) + "). Close it first.");
+        return 1;
+    }
+    if (!SweepCsgoLeftovers(CsgoFoldersToSweep(paths, env), env)) {
+        Say("Fix the problem above, then run: hud-launcher --restore");
+        return 2;
+    }
+    std::string reason;
+    if (!CheckCanStartAny(demo, &reason)) {
+        Say("Not starting: " + reason);
+        return 1;
+    }
+    if (HasCsdmCsgoInstall(paths)) {
+        Say("Not starting: CS Demo Manager's plugin is installed in this CS:GO folder (" + Narrow(paths.addons) +
+            "\\csdm.vdf). Close CS:GO from CS Demo Manager so it removes it, then try again.");
+        return 1;
+    }
+    std::wstring pluginSource = ExecutableFolder() + L"\\hud-csgo.dll";
+    if (!FileExists(pluginSource)) {
+        Say("Error: hud-csgo.dll isn't next to hud-launcher.exe (" + Narrow(pluginSource) + ").");
+        return 1;
+    }
+    Say("In CS:GO the panel shows the player you spectate. No graph history, kill sheet or summary yet.");
+    if (IsStopRequested()) {
+        Say("Stopped before CS:GO started.");
+        return 1;
+    }
+
+    std::string sessionId;
+    if (!InstallCsgoSession(paths, pluginSource, HUD_CSGO_PLUGIN_SHA256, env, &sessionId, &error)) {
+        Say("Error: " + error);
+        return std::max(RestoreCsgo(paths, env, kLockWaitSeconds), 1);
+    }
+    Say("Installed the plugin for this session (" + sessionId + ").");
+    if (IsStopRequested()) {
+        Say("Stopped before CS:GO started.");
+        return std::max(RestoreCsgo(paths, env, kLockWaitSeconds), 1);
+    }
+    PROCESS_INFORMATION process = {};
+    if (!LaunchCsgo(paths, demo, options.extra, &process, &error)) {
+        Say("Error: " + error);
+        return std::max(RestoreCsgo(paths, env, kLockWaitSeconds), 1);
+    }
+    Say("CS:GO is running (process " + std::to_string(process.dwProcessId) +
+        "). Keep this window open: it removes the plugin when CS:GO closes.");
+
+    WatchEnd end = WatchGame(paths.exe, "CS:GO", process.hProcess, process.dwProcessId, [] {});
+    if (end == WatchEnd::Stopped) {
+        Say("Stopping. CS:GO keeps running.");
+        CleanupResult result = CleanUpCsgoFolder(paths, env, 0);
+        if (!result.clean) {
+            Say("The plugin stays until CS:GO closes. It's removed the next time hud-launcher starts, or run: "
+                "hud-launcher --restore");
+        }
+        return result.clean ? 0 : 2;
+    }
+    Say(end == WatchEnd::Exited ? "CS:GO closed. Cleaning up." : "Cleaning up.");
+    int code = RestoreCsgo(paths, env, kLockWaitAfterCs2Seconds);
+    if (code == 0) {
+        Say("");
+        Say("Start CS:GO from Steam as usual to play: the -insecure of this session is over.");
+    }
+    return code;
+}
+
 int Run(int argc, wchar_t** argv) {
     Options options = ParseOptions(argc, argv);
     if (!options.error.empty()) {
@@ -806,6 +1001,7 @@ int Run(int argc, wchar_t** argv) {
     if (options.version) {
         Say("cs-demo-ui " HUD_VERSION);
         Say(std::string("hud-launcher accepts server.dll with SHA-256 ") + HUD_PLUGIN_SHA256);
+        Say(std::string("hud-launcher accepts hud-csgo.dll with SHA-256 ") + HUD_CSGO_PLUGIN_SHA256);
         Say(std::string("hud-launcher runs hud-history.exe with SHA-256 ") + HUD_HISTORY_SHA256);
         return 0;
     }
@@ -833,12 +1029,44 @@ int Run(int argc, wchar_t** argv) {
         env.recordingsFolder = VideosFolder() + L"\\cs-demo-ui";
     }
     env.say = Say;
+    SessionEnv csgoEnv = env;
+    csgoEnv.journalFolder = dataFolder + L"\\sessions-csgo";
+
+    int csgoRestore = 0;
+    if (options.restore) {
+        std::wstring csgoRoot;
+        std::string ignoredSource, ignoredError;
+        Options noGame = options;
+        noGame.game.clear();
+        std::vector<std::wstring> roots;
+        if (FindCsgoRoot(noGame, config, &csgoRoot, &ignoredSource, &ignoredError)) {
+            roots = CsgoFoldersToSweep(MakeCsgoPaths(csgoRoot), csgoEnv);
+        } else {
+            roots = JournaledGameRoots(csgoEnv);
+        }
+        if (!SweepCsgoLeftovers(roots, csgoEnv)) {
+            Say("Close CS:GO, then run: hud-launcher --restore");
+            csgoRestore = 2;
+        }
+    } else if (!options.settings) {
+        std::wstring demo = FullPath(options.demo);
+        DemoGame game = DemoGameOf(ReadFileStart(demo, kDemoHeaderBytes));
+        if (game == DemoGame::Csgo) {
+            SetConsoleTitleW(L"cs-demo-ui: keep this window open while CS:GO runs");
+            return RunCsgo(options, config, csgoEnv, demo);
+        }
+        if (game != DemoGame::Cs2 && FileExists(demo)) {
+            Say("Not starting: " + Narrow(demo) + " isn't a CS2 or CS:GO demo" +
+                (game == DemoGame::OtherSource1 ? " (it's from another Source game)." : "."));
+            return 1;
+        }
+    }
 
     std::wstring root;
     std::string source, error;
     if (!FindGameRoot(options, config, &root, &source, &error)) {
         Say("Error: " + error);
-        return 1;
+        return std::max(csgoRestore, 1);
     }
     GamePaths paths = MakeGamePaths(root);
     Say("CS2: " + Narrow(paths.root) + " (from " + source + ")");
@@ -864,8 +1092,8 @@ int Run(int argc, wchar_t** argv) {
         return 2;
     }
     if (options.restore) {
-        SayClean(paths);
-        return 0;
+        SayClean(paths.root);
+        return csgoRestore;
     }
 
     std::wstring demo = FullPath(options.demo);
@@ -933,7 +1161,7 @@ int Run(int argc, wchar_t** argv) {
     Say("CS2 is running (process " + std::to_string(process.dwProcessId) +
         "). Keep this window open: it removes the plugin when CS2 closes.");
 
-    WatchEnd end = WatchGame(paths, process.hProcess, process.dwProcessId, [&] {
+    WatchEnd end = WatchGame(paths.exe, "CS2", process.hProcess, process.dwProcessId, [&] {
         int seconds = CheckHistory(&history);
         if (seconds >= 0) {
             Say("Graph history ready after " + std::to_string(seconds) + " s: a seek now shows the seconds before it.");

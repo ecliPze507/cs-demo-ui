@@ -66,7 +66,7 @@ jobs:
       - name: Check both builds match
         run: |
           $mismatch = $false
-          foreach ($file in 'plugin-hud-Release\server.dll', 'history\hud-history.exe', 'launcher-Release\hud-launcher.exe') {
+          foreach ($file in 'plugin-hud-Release\server.dll', 'csgo-plugin-Release\hud-csgo.dll', 'history\hud-history.exe', 'launcher-Release\hud-launcher.exe') {
             $first = (Get-FileHash "a\out\$file").Hash
             $second = (Get-FileHash "second\build\copy\out\$file").Hash
             "$file`n  $first`n  $second"
@@ -91,6 +91,7 @@ jobs:
           subject-path: |
             dist/*.zip
             a/out/plugin-hud-Release/server.dll
+            a/out/csgo-plugin-Release/hud-csgo.dll
             a/out/launcher-Release/hud-launcher.exe
             a/out/launcher-Release/hud-history.exe
 
@@ -102,6 +103,7 @@ jobs:
           subject-path: |
             dist/cs-demo-ui-${{ steps.version.outputs.version }}-windows-x64.zip
             a/out/plugin-hud-Release/server.dll
+            a/out/csgo-plugin-Release/hud-csgo.dll
             a/out/launcher-Release/hud-launcher.exe
             a/out/launcher-Release/hud-history.exe
 

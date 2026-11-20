@@ -68,6 +68,7 @@ jobs:
             out/launcher-Release/hud-launcher.exe
             out/launcher-Release/hud-launcher.pdb
             out/launcher-Release/server.dll
+            out/launcher-Release/hud-csgo.dll
             out/launcher-Release/hud-history.exe
           if-no-files-found: error
           retention-days: 14

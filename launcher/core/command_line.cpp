@@ -135,6 +135,16 @@ std::wstring Cs2CommandLine(const std::wstring& exe, const std::wstring& demo, c
     return commandLine;
 }
 
+std::wstring CsgoCommandLine(const std::wstring& exe, const std::wstring& demo,
+                             const std::vector<std::wstring>& extra) {
+    std::wstring commandLine =
+        QuoteArgument(exe, true) + L" " + kInsecure + L" -novid +playdemo " + QuoteArgument(demo, true);
+    for (const std::wstring& argument : extra) {
+        commandLine += L" " + QuoteArgument(argument);
+    }
+    return commandLine;
+}
+
 bool IsBasicLatin(const std::wstring& text) {
     for (wchar_t c : text) {
         if (c > 0x7f) {

@@ -45,8 +45,9 @@
   <PropertyGroup Label="UserMacros" />
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
     <LinkIncremental>false</LinkIncremental>
-    <TargetName>csdm</TargetName>
-    <OutDir>..\..\static\</OutDir>
+    <TargetName>hud-csgo</TargetName>
+    <OutDir>$(MSBuildThisFileDirectory)..\out\csgo-plugin-$(Configuration)\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)..\out\obj\csgo-plugin-$(Configuration)\</IntDir>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
     <TargetName>csdm</TargetName>
@@ -60,13 +61,13 @@
       <LanguageStandard>stdcpp17</LanguageStandard>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>stdafx.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public/tier1;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public/tier0;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\json/include;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\easywsclient;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui;..\plugin\cs2-server-plugin;..\shared;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>deps\hl2sdk/public/tier1;deps\hl2sdk/public/tier0;deps\hl2sdk/public;..\plugin\cs2-server-plugin\deps\json/include;..\plugin\cs2-server-plugin\deps\imgui;..\plugin\cs2-server-plugin;..\shared;$(ProjectDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableUAC>false</EnableUAC>
-      <AdditionalLibraryDirectories>C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/lib/public;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>deps\hl2sdk/lib/public;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|Win32'">
@@ -74,13 +75,16 @@
       <WarningLevel>Level3</WarningLevel>
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
+      <AdditionalOptions>/Brepro %(AdditionalOptions)</AdditionalOptions>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>WIN32;COMPILER_MSVC;COMPILER_MSVC32;NDEBUG;HUD_CSGO;IMGUI_USE_WCHAR32;_CRT_SECURE_NO_WARNINGS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>WIN32;COMPILER_MSVC;COMPILER_MSVC32;NDEBUG;HUD_CSGO;HUD_MINIMAL=1;IMGUI_USE_WCHAR32;_CRT_SECURE_NO_WARNINGS;_WINDOWS;_USRDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp17</LanguageStandard>
       <PrecompiledHeader>NotUsing</PrecompiledHeader>
       <PrecompiledHeaderFile>stdafx.h</PrecompiledHeaderFile>
-      <AdditionalIncludeDirectories>C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public/tier1;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public/tier0;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/public;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\json/include;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\easywsclient;C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui;..\plugin\cs2-server-plugin;..\shared;$(ProjectDir);C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>deps\hl2sdk/public/tier1;deps\hl2sdk/public/tier0;deps\hl2sdk/public;..\plugin\cs2-server-plugin\deps\json/include;..\plugin\cs2-server-plugin\deps\imgui;..\plugin\cs2-server-plugin;..\shared;$(ProjectDir);deps\hl2sdk/common;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
     </ClCompile>
     <Link>
       <SubSystem>Windows</SubSystem>
@@ -88,14 +92,13 @@
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
       <EnableUAC>true</EnableUAC>
-      <AdditionalLibraryDirectories>C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk/lib/public;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>deps\hl2sdk/lib/public;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
       <AdditionalDependencies>mathlib.lib;tier0.lib;tier1.lib;d3d9.lib;%(AdditionalDependencies)</AdditionalDependencies>
-      <IgnoreSpecificDefaultLibraries>LIBCMT</IgnoreSpecificDefaultLibraries>
+      <AdditionalOptions>/Brepro /PDBALTPATH:%25_PDB%25 %(AdditionalOptions)</AdditionalOptions>
     </Link>
   </ItemDefinitionGroup>
   <ItemGroup>
-    <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\easywsclient\easywsclient.cpp" />
-    <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\csgo-server-plugin\csgo-server-plugin\deps\hl2sdk\interfaces\interfaces.cpp" />
+    <ClCompile Include="deps\hl2sdk\interfaces\interfaces.cpp" />
     <ClCompile Include="main.cpp" />
     <ClCompile Include="hud_csgo.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel.cpp" />
@@ -110,12 +113,12 @@
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_game_shot.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_fire_bullets.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_hits.cpp" />
-    <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui\imgui.cpp" />
-    <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui\imgui_draw.cpp" />
-    <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui\imgui_tables.cpp" />
-    <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui\imgui_widgets.cpp" />
-    <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui\backends\imgui_impl_dx9.cpp" />
-    <ClCompile Include="C:\Users\windo\Documents\CS\upstream\cs-demo-manager\cs2-server-plugin\cs2-server-plugin\deps\imgui\backends\imgui_impl_win32.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\deps\imgui\imgui.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\deps\imgui\imgui_draw.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\deps\imgui\imgui_tables.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\deps\imgui\imgui_widgets.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\deps\imgui\backends\imgui_impl_dx9.cpp" />
+    <ClCompile Include="..\plugin\cs2-server-plugin\deps\imgui\backends\imgui_impl_win32.cpp" />
     <ResourceCompile Include="..\plugin\cs2-server-plugin\hud_fonts.rc">
       <AdditionalIncludeDirectories>..\fonts\saira-semi-condensed;..\plugin\cs2-server-plugin</AdditionalIncludeDirectories>
     </ResourceCompile>

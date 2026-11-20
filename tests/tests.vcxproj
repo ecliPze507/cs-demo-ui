@@ -70,6 +70,7 @@
     <ClCompile Include="test_speed_history.cpp" />
     <ClCompile Include="test_panel_layout.cpp" />
     <ClCompile Include="test_gameinfo_session.cpp" />
+    <ClCompile Include="test_csgo_session.cpp" />
     <ClCompile Include="test_launcher_core.cpp" />
     <ClCompile Include="test_session.cpp" />
     <ClCompile Include="test_hud_keys.cpp" />
@@ -117,6 +118,7 @@
     <ClCompile Include="..\shared\gameinfo_session.cpp" />
     <ClCompile Include="..\launcher\core\command_line.cpp" />
     <ClCompile Include="..\launcher\core\config.cpp" />
+    <ClCompile Include="..\launcher\core\demo_kind.cpp" />
     <ClCompile Include="..\launcher\core\history_cache.cpp" />
     <ClCompile Include="..\launcher\core\journal.cpp" />
     <ClCompile Include="..\launcher\core\vdf.cpp" />
@@ -127,6 +129,7 @@
     <ClCompile Include="..\shared\kill_sheet.cpp" />
     <ClCompile Include="..\shared\xlsx.cpp" />
     <ClCompile Include="..\shared\win_files.cpp" />
+    <ClCompile Include="..\launcher\src\csgo_session.cpp" />
     <ClCompile Include="..\launcher\src\session.cpp" />
     <ClCompile Include="..\launcher\src\win.cpp" />
   </ItemGroup>

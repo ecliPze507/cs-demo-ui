@@ -2,8 +2,8 @@
 .SYNOPSIS
   Packages a release from out\launcher-Release, built by tools\build.ps1 -Version <version>:
 
-    dist\cs-demo-ui-<version>-windows-x64.zip   hud-launcher.exe, server.dll, hud-history.exe, README.txt,
-                                                THIRD-PARTY-NOTICES.md, LICENSE
+    dist\cs-demo-ui-<version>-windows-x64.zip   hud-launcher.exe, server.dll, hud-csgo.dll, hud-history.exe,
+                                                README.txt, THIRD-PARTY-NOTICES.md, LICENSE
     dist\cs-demo-ui-<version>-symbols.zip       the PDBs
     dist\cs-demo-ui-<version>.cdx.json          CycloneDX SBOM
     dist\SHA256SUMS.txt
@@ -33,14 +33,17 @@ Add-Type -AssemblyName System.IO.Compression
 $build = Join-Path $root 'out\launcher-Release'
 $exe = Join-Path $build 'hud-launcher.exe'
 $dll = Join-Path $build 'server.dll'
+$csgoDll = Join-Path $build 'hud-csgo.dll'
+$csgoPdb = Join-Path $root 'out\csgo-plugin-Release\hud-csgo.pdb'
 $history = Join-Path $build 'hud-history.exe'
 $buildInfo = Join-Path $root 'out\build-info.json'
-foreach ($file in $exe, $dll, $history, (Join-Path $build 'hud-launcher.pdb'), (Join-Path $root 'out\plugin-hud-Release\server.pdb'), $buildInfo) {
+foreach ($file in $exe, $dll, $csgoDll, $history, (Join-Path $build 'hud-launcher.pdb'), (Join-Path $root 'out\plugin-hud-Release\server.pdb'), $csgoPdb, $buildInfo) {
     if (-not (Test-Path $file)) { throw "$file is missing: build with tools\build.ps1 -Version $Version first" }
 }
 
 Assert-LauncherHashes $exe $Version | Out-Null
 $dllHash = (Get-FileHash $dll -Algorithm SHA256).Hash.ToLower()
+$csgoHash = (Get-FileHash $csgoDll -Algorithm SHA256).Hash.ToLower()
 $exeHash = (Get-FileHash $exe -Algorithm SHA256).Hash.ToLower()
 $historyHash = (Get-FileHash $history -Algorithm SHA256).Hash.ToLower()
 
@@ -86,6 +89,7 @@ $name = "cs-demo-ui-$Version"
 New-Zip (Join-Path $Out "$name-windows-x64.zip") "$name-windows-x64" @{
     'hud-launcher.exe'       = $exe
     'server.dll'             = $dll
+    'hud-csgo.dll'           = $csgoDll
     'hud-history.exe'        = $history
     'README.txt'             = (Join-Path $stage 'README.txt')
     'THIRD-PARTY-NOTICES.md' = (Join-Path $root 'THIRD-PARTY-NOTICES.md')
@@ -94,6 +98,7 @@ New-Zip (Join-Path $Out "$name-windows-x64.zip") "$name-windows-x64" @{
 New-Zip (Join-Path $Out "$name-symbols.zip") "$name-symbols" @{
     'hud-launcher.pdb' = (Join-Path $build 'hud-launcher.pdb')
     'server.pdb'       = (Join-Path $root 'out\plugin-hud-Release\server.pdb')
+    'hud-csgo.pdb'     = $csgoPdb
 }
 & python -I (Join-Path $root 'tools\third_party.py') sbom --version $Version --output (Join-Path $Out "$name.cdx.json")
 if ($LASTEXITCODE) { throw 'SBOM generation failed' }
@@ -111,11 +116,12 @@ $weapons = [regex]::Match((Get-Content (Join-Path $root 'plugin\cs2-server-plugi
 if (-not $weapons) { throw 'hud_weapon_speeds.generated.h has no kHudWeaponDataSource' }
 
 $notes = @(
-    "Unzip **$name-windows-x64.zip**, start Steam, and drag a ``.dem`` file onto ``hud-launcher.exe``. Keep its window open while you watch; it removes the plugin when CS2 closes. ``README.txt`` inside has the details."
+    "Unzip **$name-windows-x64.zip**, start Steam, and drag a ``.dem`` file onto ``hud-launcher.exe``. Keep its window open while you watch; it removes the plugin when the game closes. CS:GO demos play in CS:GO Legacy. ``README.txt`` inside has the details."
     ''
     '### Files'
     ''
     "- ``server.dll``: ``$dllHash``"
+    "- ``hud-csgo.dll``: ``$csgoHash``"
     "- ``hud-launcher.exe``: ``$exeHash``"
     "- ``hud-history.exe``: ``$historyHash``"
     '- Every file on this page: `SHA256SUMS.txt`'

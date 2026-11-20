@@ -52,7 +52,7 @@ function Assert-LauncherHashes([string]$Launcher, [string]$Version) {
     $reported = (& $Launcher --version) -join "`n"
     if ($LASTEXITCODE) { throw "$Launcher --version exited with $LASTEXITCODE" }
     if ($reported -notmatch "(?m)^cs-demo-ui $([regex]::Escape($Version))$") { throw "hud-launcher.exe reports '$reported', not version $Version" }
-    foreach ($file in 'server.dll', 'hud-history.exe') {
+    foreach ($file in 'server.dll', 'hud-csgo.dll', 'hud-history.exe') {
         $hash = (Get-FileHash (Join-Path (Split-Path -Parent $Launcher) $file) -Algorithm SHA256).Hash.ToLower()
         if ($reported -notmatch "$([regex]::Escape($file)) with SHA-256 $hash") { throw "hud-launcher.exe doesn't accept the $file next to it" }
     }
