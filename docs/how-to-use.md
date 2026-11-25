@@ -36,13 +36,15 @@ CS2's demo controls at the bottom of the screen pause, change speed and pick the
 CS:GO demos (HLTV, FACEIT) play in CS:GO with the same panel. Install **Counter-Strike: Global Offensive** from your Steam library (the legacy CS:GO), then drag the demo onto `hud-launcher.exe` as above. The launcher sees which game a demo is for and starts CS:GO in `-insecure` mode. If Steam doesn't know where CS:GO is, add `csgo = <folder holding csgo.exe>` to `hud-launcher.ini`.
 
 - **Camera:** a pro or FACEIT demo's camera follows the recorded caster, and the panel follows whoever the camera is on. Left-click once in the game to take the camera: CS:GO's "Caster Camera Control" turns off and the camera moves to the next player, then stays on that player, also after a seek. If the click gives a free view, click again, then press space for first person. Left and right click switch players.
+- **Moving the panel:** open the demo player (Shift+F2) or the console, then drag the panel with the left button. It goes back to the right edge at every start.
+- **Settings:** CS:GO uses your own config from Steam: your binds, and the console if it's on.
 - **Switches:** no menu yet. The panel's parts are console variables with the names CS2's menu uses: `hud_shot_info 1` shows the [shot row](#the-shot-row), `hud_keyboard 0` hides the keys panel. Turn the console on in CS:GO's game settings. They reset at every start.
 - **Differences from CS2:**
   - The accuracy limit is 34% of top speed, as in CS2, measured in CS:GO.
   - A hit slows the player on the damage's own tick (CS2: two ticks later), so the impact mark sits there. No "+N ms" yet.
   - FACEIT's 128-tick demos record every second tick, so timing comes in steps of 16 ms.
   - About 1 shot in 10, from a gun picked up off the ground, has no recovery data in the demo: it can't show RECOVERING.
-- **Not yet:** mouse controls and replay buttons, graph history after a seek, the kill sheet and the summary.
+- **Not yet:** replay buttons, graph history after a seek, the kill sheet and the summary.
 
 ## Read the panel
 

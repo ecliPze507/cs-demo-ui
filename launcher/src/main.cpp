@@ -889,6 +889,10 @@ bool LaunchCsgo(const CsgoPaths& paths, const std::wstring& demo, const std::vec
                 PROCESS_INFORMATION* process, std::string* error) {
     std::wstring commandLine = CsgoCommandLine(paths.exe, demo, extra);
     Say("Starting: " + Narrow(commandLine));
+    // Started outside Steam, csgo.exe runs as app 730 and reads CS2's config folder, without the player's binds and
+    // console setting. Steam starts it as CS:GO Legacy's app.
+    SetOrRemoveEnv(L"SteamAppId", Widen(kSteamCsgo.appId));
+    SetOrRemoveEnv(L"SteamGameId", Widen(kSteamCsgo.appId));
     DWORD code = 0;
     // The plugin writes hud_csgo.log to the working folder.
     if (!StartProcess(paths.exe, commandLine, CREATE_SUSPENDED, paths.root, process, &code)) {
