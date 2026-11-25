@@ -825,6 +825,84 @@ ResetFn originalReset = nullptr;
 EndSceneFn originalEndScene = nullptr;
 bool areHooksTried = false;
 bool isImguiReady = false;
+HWND gameWindow = nullptr;
+
+// Dragging the panel while CS:GO frees the mouse (demo player, console). The mouse is only read, never taken: every
+// click still reaches the game.
+struct PanelDrag {
+    float fractionX = kPanelFractionX;
+    float fractionY = kPanelFractionY;
+    ImVec2 position;
+    ImVec2 size;
+    int framesOffCentre = 0;
+    bool wasButtonDown = false;
+    bool isDragging = false;
+    ImVec2 grab;
+};
+PanelDrag drag;
+
+// While the camera has the mouse, CS:GO puts the cursor back at the window's centre every frame, so between frames it
+// gets only a few pixels away. Further away for a few frames in a row, the mouse is free.
+constexpr float kFreeMouseDistance = 48.f;
+constexpr int kFreeMouseFrames = 3;
+
+bool CursorInWindow(ImVec2 displaySize, ImVec2* out) {
+    RECT client = {};
+    POINT point = {};
+    if (gameWindow == nullptr || GetForegroundWindow() != gameWindow || !GetCursorPos(&point) ||
+        !ScreenToClient(gameWindow, &point) || !GetClientRect(gameWindow, &client) || client.right <= 0 ||
+        client.bottom <= 0) {
+        return false;
+    }
+    float dx = (float)point.x - (float)client.right * 0.5f;
+    float dy = (float)point.y - (float)client.bottom * 0.5f;
+    drag.framesOffCentre = dx * dx + dy * dy > kFreeMouseDistance * kFreeMouseDistance ? drag.framesOffCentre + 1 : 0;
+    out->x = (float)point.x * displaySize.x / (float)client.right;
+    out->y = (float)point.y * displaySize.y / (float)client.bottom;
+    return true;
+}
+
+// CS:GO hides Windows' cursor outside its own menus: an arrow shows where the mouse is over the panel.
+void DrawCursor(ImVec2 at) {
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    float s = ImGui::GetFontSize();
+    ImVec2 points[] = {at, ImVec2(at.x, at.y + s * 1.1f), ImVec2(at.x + s * 0.3f, at.y + s * 0.8f),
+                       ImVec2(at.x + s * 0.75f, at.y + s * 0.75f)};
+    draw->AddConvexPolyFilled(points, 4, IM_COL32(255, 255, 255, 255));
+    draw->AddPolyline(points, 4, IM_COL32(0, 0, 0, 255), ImDrawFlags_Closed, 1.f);
+}
+
+// Returns whether the cursor is over the panel or moving it.
+bool UpdateDrag(ImVec2 displaySize) {
+    ImVec2 cursor;
+    bool hasCursor = CursorInWindow(displaySize, &cursor);
+    bool isFree = hasCursor && drag.framesOffCentre >= kFreeMouseFrames;
+    bool isButtonDown = hasCursor && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0;
+    bool isOver = isFree && drag.size.x > 0.f && cursor.x >= drag.position.x &&
+                  cursor.x <= drag.position.x + drag.size.x && cursor.y >= drag.position.y &&
+                  cursor.y <= drag.position.y + drag.size.y;
+    if (isButtonDown && !drag.wasButtonDown && isOver) {
+        drag.isDragging = true;
+        drag.grab = ImVec2(cursor.x - drag.position.x, cursor.y - drag.position.y);
+    }
+    if (!isButtonDown && drag.isDragging) {
+        drag.isDragging = false;
+        HudLog("panel moved to %.3f %.3f", drag.fractionX, drag.fractionY);
+    }
+    drag.wasButtonDown = isButtonDown;
+    if (drag.isDragging && displaySize.x > 0.f && displaySize.y > 0.f) {
+        // fractionX/Y are the panel's right middle point, as on CS2.
+        float x = (std::clamp)(cursor.x - drag.grab.x, 0.f, (std::max)(displaySize.x - drag.size.x, 0.f));
+        float y = (std::clamp)(cursor.y - drag.grab.y, 0.f, (std::max)(displaySize.y - drag.size.y, 0.f));
+        drag.fractionX = (x + drag.size.x) / displaySize.x;
+        drag.fractionY = (y + drag.size.y * 0.5f) / displaySize.y;
+    }
+    CURSORINFO shown = {sizeof(shown)};
+    if ((isOver || drag.isDragging) && GetCursorInfo(&shown) && (shown.flags & CURSOR_SHOWING) == 0) {
+        DrawCursor(cursor);
+    }
+    return isOver || drag.isDragging;
+}
 
 // The back buffer as hud_shot_NAME.bmp next to csgo.exe. A window capture is black while the display sleeps; this
 // isn't.
@@ -884,6 +962,9 @@ void Draw(IDirect3DDevice9* device) {
         }
         ImGui::CreateContext();
         ImGui::GetIO().IniFilename = nullptr;
+        // CS:GO owns the cursor.
+        ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NoMouseCursorChange;
+        gameWindow = parameters.hFocusWindow;
         // The default font first: the panel's faces are added after it (hud_fonts.h).
         ImGui::GetIO().Fonts->AddFontDefault();
         HudLoadFonts("");
@@ -896,8 +977,12 @@ void Draw(IDirect3DDevice9* device) {
     ImGui_ImplDX9_NewFrame();
     ImGui_ImplWin32_NewFrame();
     ImGui::NewFrame();
-    HudPanelStyle style = {kPanelFractionX, kPanelFractionY, false, kPanelOpacity, 1.f};
-    DrawHudPanel(style, ImGui::GetIO().DisplaySize);
+    ImVec2 displaySize = ImGui::GetIO().DisplaySize;
+    bool isHighlighted = UpdateDrag(displaySize);
+    HudPanelStyle style = {drag.fractionX, drag.fractionY, isHighlighted, kPanelOpacity, 1.f};
+    HudPanelLayout drawn = DrawHudPanel(style, displaySize);
+    drag.position = drawn.position;
+    drag.size = drawn.size;
     ImGui::EndFrame();
     ImGui::Render();
 
