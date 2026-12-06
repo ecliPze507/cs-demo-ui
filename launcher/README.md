@@ -46,7 +46,7 @@ No history, playable copy, kill sheet, summary or `--player`: the panel shows th
 - `%LOCALAPPDATA%\cs-demo-ui\progress.csv`: a row per demo and player. A rerun replaces its row. New counts go on as the last column, blank in older rows. A file it can't read is left alone.
 - `<demo>.kills.xlsx` next to the demo (in `%LOCALAPPDATA%\cs-demo-ui\sheets` if that folder can't be written), only when the panel's menu or `--sheet` asks, never over an existing one. The launcher names the place in `HUD_KILL_SHEET`. [Columns](../docs/how-to-use.md#review-every-kill); code: [`hud_kill_sheet.h`](../plugin/cs2-server-plugin/hud_kill_sheet.h).
 - `startmovie` recordings, moved out of the plugin folder to `Videos\cs-demo-ui` or `recordings` in `hud-launcher.ini`.
-- Per-tick logs (`hud-*.csv`) next to `cs2.exe`, only when turned on ([README.md](../README.md#tools)).
+- Per-tick logs (`hud-*.csv`) next to `cs2.exe`, only when turned on ([development.md](../docs/development.md#tools)).
 
 ## Design choices
 
