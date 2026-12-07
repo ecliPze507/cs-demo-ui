@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+@font-face {
+  font-family: "Saira Semi Condensed";
+  src: url("/fonts/SairaSemiCondensed-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Saira Semi Condensed";
+  src: url("/fonts/SairaSemiCondensed-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
+/* Only the panel's look: no default palette, rounding or shadows. Green, amber and red mean what they mean on the
+   panel (hud_panel_model.h), so they are for verdicts only. */
+@theme {
+  --color-*: initial;
+  --radius-*: initial;
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --blur-*: initial;
+
+  --color-bg: #0f1012;
+  --color-text: #c3c7cd;
+  --color-dim: #858a92;
+  --color-faint: #5b6068;
+  --color-line: #26292e;
+  --color-ink: #f2f2f2;
+  --color-ok: #a3e35b;
+  --color-warn: #f2b33d;
+  --color-bad: #ef4b3f;
+  --color-marker: #ffc21a; /* the numbered circles in the guide's pictures */
+  --color-transparent: transparent;
+
+  --font-head: "Saira Semi Condensed", "Arial Narrow", sans-serif;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: ui-monospace, Consolas, monospace;
+}
+
+@layer base {
+  html { background: var(--color-bg); }
+  body { @apply bg-bg text-text font-body text-base/relaxed antialiased; }
+  h1, h2, h3, h4 { @apply font-head font-bold text-ink; }
+  b, strong { @apply font-semibold text-ink; }
+  code { @apply font-mono text-[0.9em] text-ink; }
+  a { @apply text-ink underline decoration-faint decoration-1 underline-offset-3 hover:decoration-ink; }
+  :focus-visible { @apply outline-2 outline-offset-3 outline-ink; }
+  img { @apply block max-w-full h-auto; }
+}
+
+@utility wrap {
+  @apply mx-auto max-w-[1080px] px-5 md:px-7;
+}
+
+@utility rule-list {
+  & > li { @apply border-t border-line py-3; }
+  & > li:last-child { @apply border-b; }
+}
+
+@utility counted {
+  counter-reset: n;
+  & > li { counter-increment: n; @apply relative pl-[2.4em]; }
+  & > li::before { content: counter(n); @apply absolute left-0 font-head font-bold text-dim; }
+}
+
+@utility verdict-word {
+  @apply font-head font-bold tracking-[0.08em];
+}
+
+/* Rendered docs (docs/*.md). */
+@utility doc {
+  & h1 { @apply m-0 mb-6 text-[clamp(34px,5vw,52px)] leading-[1.05]; }
+  & h2 { @apply mt-16 mb-4 border-t border-line pt-8 text-[28px] leading-[1.15]; }
+  & h3 { @apply mt-10 mb-3 text-xl leading-tight; }
+  & h4 { @apply mt-8 mb-2 text-base; }
+  & p, & ul, & ol, & table, & pre, & blockquote { @apply my-4; }
+  & ul, & ol { @apply pl-6; }
+  & ul { @apply list-disc; }
+  & ol { @apply list-decimal; }
+  & li { @apply my-1.5; }
+  & li::marker { @apply text-faint; }
+  & img { @apply my-6 w-full border border-line; }
+  & em { @apply text-dim; }
+  & hr { @apply my-10 border-0 border-t border-line; }
+  & blockquote { @apply border-l-2 border-line pl-4 text-dim; }
+  & pre { @apply overflow-x-auto border-y border-line py-3 text-[13px] leading-normal; }
+  & pre code { @apply text-text; }
+  & table { @apply block w-full overflow-x-auto border-collapse text-sm; }
+  & th { @apply border-b border-line py-2 pr-4 text-left align-bottom font-semibold text-ink; }
+  & td { @apply border-b border-line py-2 pr-4 align-top; }
+  & :is(h1, h2, h3, h4)[id] { @apply scroll-mt-6; }
+}

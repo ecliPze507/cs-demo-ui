@@ -1,0 +1,176 @@
+---
+import Base from "../layouts/Base.astro";
+import { Image } from "astro:assets";
+import ShotTiming from "../components/ShotTiming";
+// The guide's pictures, so the site and docs/how-to-use.md show the same ones.
+import demoWithPanel from "../../../docs/images/how-to-use/demo-with-panel.jpg";
+import panelParts from "../../../docs/images/how-to-use/panel-parts.png";
+import panelMenu from "../../../docs/images/how-to-use/panel-menu.png";
+import panelMoving from "../../../docs/images/how-to-use/panel-moving.png";
+import panelTooEarly from "../../../docs/images/how-to-use/panel-too-early.png";
+import panelAccurate from "../../../docs/images/how-to-use/panel-accurate.png";
+
+const releases = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
+const section = "border-t border-line py-16 md:py-22";
+const h2 = "mb-6 text-[clamp(28px,3.6vw,40px)] leading-[1.1]";
+const split = "wrap grid items-center gap-10 md:grid-cols-2 md:gap-16";
+const framed = "w-full border border-line";
+
+const examples = [
+  { src: panelMoving, alt: "Panel showing MOVING at 152 u/s, 75 over the limit", caption: "Fired while still moving." },
+  {
+    src: panelTooEarly,
+    alt: "Panel showing the last shot as MOVING, 94 ms too early",
+    caption: "Fired 94 ms before getting slow enough.",
+  },
+  {
+    src: panelAccurate,
+    alt: "Panel showing the last shot as ACCURATE, stopped 31 ms before",
+    caption: "Fired 31 ms after stopping.",
+  },
+];
+---
+
+<Base
+  title="cs-demo-ui: see whether your shots were accurate"
+  description="A free panel for CS2 demos. It shows how fast the player is moving, whether they're slow enough to shoot accurately, and how each shot was timed against their counter-strafe."
+>
+  <section class="pt-12 pb-18 md:pt-20">
+    <div class="wrap">
+      <h1 class="m-0 max-w-[13em] text-[clamp(40px,6.4vw,76px)] leading-[1.02] tracking-[-0.01em]">
+        See whether your shots were&nbsp;accurate.
+      </h1>
+      <p class="mt-7 mb-9 max-w-[34em] text-[17px] leading-[1.55] md:text-[19px]">
+        A panel for CS2 demos. It shows how fast the player is moving, whether they're slow enough to shoot accurately,
+        and how each shot was timed against their counter-strafe.
+      </p>
+      <p class="mb-16 flex flex-wrap items-baseline gap-x-7 gap-y-3">
+        <a
+          href={releases}
+          class="border-b-2 border-ink pb-[3px] font-head text-[19px] font-bold tracking-[0.1em] text-ink uppercase no-underline hover:border-dim hover:text-dim"
+        >
+          Download for Windows
+        </a>
+        <span class="text-sm text-dim">Free and open source · CS2 and CS:GO demos</span>
+      </p>
+    </div>
+    <div class="mx-auto max-w-[1240px] px-5 md:px-7">
+      <Image
+        class={framed}
+        src={demoWithPanel}
+        widths={[800, 1200, 1600]}
+        sizes="(min-width: 1240px) 1184px, 100vw"
+        loading="eager"
+        fetchpriority="high"
+        alt="CS2 playing a demo, with the cs-demo-ui panel at the right edge of the screen"
+      />
+    </div>
+  </section>
+
+  <section id="timing" class={section}>
+    <div class="wrap">
+      <h2 class={h2}>Shot timing</h2>
+      <p class="mt-0 mb-10 max-w-[40em]">
+        KSCERATO with an AK-47, FURIA vs NaVi on Nuke: he swings right, back left, counter-strafes and hits the headshot.
+        The graph is his speed from the demo. Drag across it to fire at another moment.
+      </p>
+      <ShotTiming client:visible />
+    </div>
+  </section>
+
+  <section id="panel" class={section}>
+    <div class={split}>
+      <div>
+        <h2 class={h2}>The panel</h2>
+        <ol class="rule-list counted m-0 list-none p-0 [&>li]:before:text-marker">
+          <li>
+            <b>State and speed:</b> <span class="verdict-word text-ok">ACCURATE</span>,
+            <span class="verdict-word text-warn">MOVING</span> or <span class="verdict-word text-bad">IN AIR</span>, and the
+            speed in units per second.
+          </li>
+          <li><b>Distance to the limit:</b> how far over or under. The limit is 34% of the weapon's top speed.</li>
+          <li><b>Last shot:</b> how it was timed, e.g. "stopped 31 ms before" or "94 ms too early".</li>
+          <li><b>Graph:</b> the last 2 seconds of speed against the limit, with shots and keys.</li>
+          <li><b>Keys:</b> what's held now.</li>
+        </ol>
+      </div>
+      <Image class={framed} src={panelParts} widths={[520, 852]} sizes="(min-width: 768px) 488px, 100vw" alt="The panel with its five parts numbered" />
+    </div>
+
+    <div class="wrap">
+      <div class="mt-20 grid max-w-[386px] gap-9 md:max-w-none md:grid-cols-3 md:gap-7">
+        {
+          examples.map((e) => (
+            <figure class="m-0">
+              <Image class={framed} src={e.src} widths={[386]} sizes="386px" alt={e.alt} />
+              <figcaption class="mt-3 text-sm text-dim">{e.caption}</figcaption>
+            </figure>
+          ))
+        }
+      </div>
+    </div>
+  </section>
+
+  <section id="review" class={section}>
+    <div class={split}>
+      <div>
+        <h2 class={h2}>Reviewing a match</h2>
+        <ul class="rule-list m-0 list-none p-0">
+          <li>Step through every kill of the match, or every bad shot of one player.</li>
+          <li>Jump back or forward 2, 5 or 10 seconds, or one tick at a time.</li>
+          <li>Save every kill to a spreadsheet for Excel or Google Sheets.</li>
+          <li>When CS2 closes, see the player's first-shot accuracy and one habit to practise.</li>
+          <li>Drag the panel anywhere, stretch the graph up to 10 seconds, or turn parts off.</li>
+        </ul>
+      </div>
+      <Image
+        class={framed}
+        src={panelMenu}
+        widths={[520, 780]}
+        sizes="(min-width: 768px) 488px, 100vw"
+        alt="The panel's menu: step through kills or bad shots, write a kill sheet, and switches for each part"
+      />
+    </div>
+  </section>
+
+  <section id="start" class={section}>
+    <div class={`${split} md:items-start`}>
+      <div>
+        <h2 class={h2}>Get started</h2>
+        <ol class="rule-list counted m-0 list-none p-0">
+          <li>Download the zip from the <a href={releases}>releases page</a> and extract it.</li>
+          <li>Start Steam.</li>
+          <li>Drag a <code>.dem</code> file onto <code>hud-launcher.exe</code>.</li>
+        </ol>
+        <p class="mt-5 mb-0 max-w-[46em] text-sm text-dim">
+          CS2 demos from matchmaking, FACEIT, HLTV or anywhere else. CS:GO demos need the legacy CS:GO installed.
+          <a href="/guide/">Full guide</a>
+        </p>
+      </div>
+      <div>
+        <h3 class="mt-2.5 mb-4 text-xl leading-tight">Before you run it</h3>
+        <ul class="rule-list m-0 list-none p-0 text-[15px]">
+          <li>
+            VAC is off while you watch: CS2 loads the panel only in <code>-insecure</code> mode. To play again, start CS2
+            from Steam as usual.
+          </li>
+          <li>The panel is removed when CS2 closes.</li>
+          <li>
+            It never asks for admin rights, antivirus exclusions or your Steam login. Download it only from the releases
+            page.
+          </li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="accuracy" class={section}>
+    <div class="wrap">
+      <h2 class={h2}>How accurate is it?</h2>
+      <p class="m-0 max-w-[40em]">
+        The panel's numbers are checked tick by tick against a separate demo parser, on 15 demos from HLTV, matchmaking
+        and FACEIT. <a href="/validation/">How it's checked</a>
+      </p>
+    </div>
+  </section>
+</Base>
