@@ -241,18 +241,4 @@
       show(shown, true);
     }).observe(svg);
   }
-
-  // Draw the line once when it first comes into view.
-  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  if (!reduce && "IntersectionObserver" in window) {
-    svg.classList.add("pending");
-    const io = new IntersectionObserver((entries) => {
-      if (entries.some((en) => en.isIntersecting)) {
-        svg.classList.remove("pending");
-        svg.classList.add("drawn");
-        io.disconnect();
-      }
-    }, { threshold: 0.15 });
-    io.observe(svg);
-  }
 })();
