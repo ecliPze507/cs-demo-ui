@@ -36,6 +36,7 @@ Go code: `gofmt -w`.
 | `csgo-plugin/` | The panel in CS:GO: `hud-csgo.dll`. [csgo-plugin/README.md](../csgo-plugin/README.md). |
 | `launcher/` | `hud-launcher.exe`: installs the plugin for one `-insecure` session, then removes it. [launcher/README.md](../launcher/README.md). |
 | `shared/` | What the plugin and the launcher both use: the names and log lines they agree on (`hud_contract.h`), `gameinfo.gi` editing, the kill sheet's file, Windows file and text helpers. |
+| `site/` | The landing page: static HTML and CSS, no build step. Cloudflare Pages deploys it from `main`. Preview: `python -I -m http.server --directory site`. |
 
 ## Tools
 

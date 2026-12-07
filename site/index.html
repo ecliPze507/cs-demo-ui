@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>cs-demo-ui: see whether your shots were accurate</title>
+<meta name="description" content="A free panel for CS2 demos that shows how fast the player was moving, whether they were slow enough to shoot accurately, and how each shot was timed against their counter-strafe.">
+<meta property="og:title" content="cs-demo-ui">
+<meta property="og:description" content="See whether your shots were accurate. A free counter-strafe panel for CS2 demos.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <span class="name">CS-DEMO-UI</span>
+  <nav>
+    <a href="#panel">The panel</a>
+    <a href="#start">Get started</a>
+    <a href="https://github.com/kauffinger/cs-demo-ui">GitHub</a>
+  </nav>
+</header>
+
+<main>
+
+<section class="hero">
+  <h1>See whether your shots were&nbsp;accurate.</h1>
+  <p class="lede">A panel for CS2 demos. For the player you're watching, it shows how fast they're moving, whether
+    they're slow enough to shoot accurately, and how each shot was timed against their counter-strafe.</p>
+  <p class="cta">
+    <a class="download" href="https://github.com/kauffinger/cs-demo-ui/releases/latest">Download for Windows</a>
+    <span class="meta">Free and open source · CS2 and CS:GO demos</span>
+  </p>
+  <img class="shot" src="img/demo-with-panel.jpg" width="1600" height="900"
+       alt="CS2 playing a demo, with the cs-demo-ui panel at the right edge of the screen">
+</section>
+
+<section id="panel">
+  <h2>Read the panel</h2>
+  <dl class="states">
+    <div><dt class="ok">ACCURATE</dt><dd>Slow enough that moving doesn't hurt their aim.</dd></div>
+    <div><dt class="warn">MOVING</dt><dd>Too fast to shoot accurately.</dd></div>
+    <div><dt class="bad">IN AIR</dt><dd>Jumping or falling.</dd></div>
+  </dl>
+  <p>Below it: their speed, how far it is from the weapon's limit, and the last 2 seconds as a graph, with every
+    shot and the keys they held.</p>
+
+  <div class="panels">
+    <figure>
+      <img src="img/panel-moving.png" width="386" height="408" alt="Panel showing MOVING at 152 u/s, 75 over the limit">
+      <figcaption><b>Mid-strafe.</b> Fired while still moving.</figcaption>
+    </figure>
+    <figure>
+      <img src="img/panel-too-early.png" width="386" height="408" alt="Panel showing the last shot as MOVING, 94 ms too early">
+      <figcaption><b>Too early.</b> Got slow enough 94&nbsp;ms after the shot.</figcaption>
+    </figure>
+    <figure>
+      <img src="img/panel-accurate.png" width="386" height="408" alt="Panel showing the last shot as ACCURATE, stopped 31 ms before">
+      <figcaption><b>Clean counter-strafe.</b> Fired 31&nbsp;ms after stopping.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section>
+  <h2>More you can do</h2>
+  <ul class="features">
+    <li><b>Replay a moment</b> 2, 5 or 10 seconds, or step one tick at a time.</li>
+    <li><b>Step through</b> every kill of the match, or every bad shot of one player.</li>
+    <li><b>Write a kill sheet</b> for Excel or Google Sheets, with room for your notes.</li>
+    <li><b>Get a summary</b> of first-shot accuracy, and one habit to practise.</li>
+  </ul>
+</section>
+
+<section id="start">
+  <h2>Get started</h2>
+  <ol class="steps">
+    <li>Download the zip from the <a href="https://github.com/kauffinger/cs-demo-ui/releases/latest">releases page</a> and extract it.</li>
+    <li>Start Steam.</li>
+    <li>Drag a <code>.dem</code> file onto <code>hud-launcher.exe</code>.</li>
+  </ol>
+  <p class="note">CS2 starts the demo with the panel. It runs in CS2's <code>-insecure</code> mode, so VAC is off
+    while you watch; start CS2 from Steam as usual to play again. Nothing connects to the internet.
+    <a href="https://github.com/kauffinger/cs-demo-ui/blob/main/docs/how-to-use.md">Full guide</a></p>
+</section>
+
+<section>
+  <h2>Checked tick by tick</h2>
+  <p>The panel's numbers are checked against a separate demo parser on demos from HLTV, matchmaking and FACEIT.
+    <a href="https://github.com/kauffinger/cs-demo-ui/blob/main/docs/validation.md">How it's checked</a></p>
+</section>
+
+</main>
+
+<footer>
+  <p>MIT licence. Built on the CS2 plugin of <a href="https://github.com/akiver/cs-demo-manager">CS Demo Manager</a>
+    by AkiVer. Font: Saira Semi Condensed (<a href="fonts/OFL.txt">OFL</a>). Not made or endorsed by Valve.</p>
+</footer>
+
+</body>
+</html>

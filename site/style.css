@@ -1,0 +1,122 @@
+@font-face {
+  font-family: "Saira Semi Condensed";
+  src: url("fonts/SairaSemiCondensed-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Saira Semi Condensed";
+  src: url("fonts/SairaSemiCondensed-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: swap;
+}
+
+:root {
+  --bg: #111214;
+  --text: #c8ccd2;
+  --dim: #80858d;
+  --line: #2c2f34;
+  --white: #f2f3f5;
+  --ok: #9bd95b;
+  --warn: #f2a93b;
+  --bad: #e5533d;
+  --head: "Saira Semi Condensed", "Arial Narrow", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+
+a { color: var(--white); text-decoration-color: var(--dim); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--warn); }
+
+header, main, footer { max-width: 1040px; margin: 0 auto; padding: 0 24px; }
+
+header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  padding-top: 20px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+.name { font-family: var(--head); font-weight: 700; letter-spacing: 0.12em; color: var(--white); }
+nav { display: flex; gap: 24px; font-size: 14px; }
+nav a { text-decoration: none; color: var(--dim); }
+nav a:hover { color: var(--white); }
+
+section { padding: 56px 0; border-bottom: 1px solid var(--line); }
+section:last-child { border-bottom: 0; }
+
+h1, h2 { font-family: var(--head); font-weight: 700; color: var(--white); line-height: 1.15; margin: 0 0 16px; }
+h1 { font-size: clamp(34px, 6vw, 56px); max-width: 16em; }
+h2 { font-size: 15px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--dim); margin-bottom: 24px; }
+
+.lede { font-size: 18px; max-width: 40em; margin: 0 0 28px; }
+
+.cta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px 24px; margin: 0 0 40px; }
+.download {
+  font-family: var(--head);
+  font-weight: 700;
+  font-size: 18px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--warn);
+  text-decoration: none;
+  border-bottom: 2px solid var(--warn);
+  padding-bottom: 2px;
+}
+.download::after { content: " \2192"; }
+.download:hover { color: var(--white); border-color: var(--white); }
+.meta { color: var(--dim); font-size: 14px; }
+
+img { display: block; max-width: 100%; height: auto; }
+.shot { width: 100%; border: 1px solid var(--line); }
+
+.states { margin: 0 0 20px; }
+.states div { display: flex; gap: 24px; padding: 10px 0; border-top: 1px solid var(--line); }
+.states div:last-child { border-bottom: 1px solid var(--line); }
+.states dt { font-family: var(--head); font-weight: 700; letter-spacing: 0.1em; width: 7.5em; flex: none; }
+.states dd { margin: 0; }
+.ok { color: var(--ok); }
+.warn { color: var(--warn); }
+.bad { color: var(--bad); }
+
+.panels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 36px; }
+figure { margin: 0; }
+figcaption { margin-top: 10px; font-size: 14px; color: var(--dim); }
+figcaption b { color: var(--text); font-weight: 600; }
+
+.features, .steps { margin: 0; padding: 0; list-style: none; }
+.features li, .steps li { padding: 10px 0; border-top: 1px solid var(--line); }
+.features li:last-child, .steps li:last-child { border-bottom: 1px solid var(--line); }
+.features b { color: var(--white); font-weight: 600; }
+
+.steps { counter-reset: step; }
+.steps li { counter-increment: step; position: relative; padding-left: 2.2em; }
+.steps li::before {
+  content: counter(step);
+  position: absolute;
+  left: 0;
+  font-family: var(--head);
+  font-weight: 700;
+  color: var(--warn);
+}
+
+.note { color: var(--dim); font-size: 14px; max-width: 46em; margin-top: 20px; }
+code { font: 0.92em ui-monospace, Consolas, monospace; color: var(--white); }
+
+footer { padding-top: 24px; padding-bottom: 48px; font-size: 13px; color: var(--dim); }
+footer a { color: var(--dim); }
+
+@media (max-width: 720px) {
+  nav a:not(:last-child) { display: none; }
+  .panels { grid-template-columns: 1fr; max-width: 386px; }
+  .states div { flex-direction: column; gap: 2px; }
+}
