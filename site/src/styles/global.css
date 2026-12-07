@@ -93,3 +93,8 @@
   & td { @apply border-b border-line py-2 pr-4 align-top; }
   & :is(h1, h2, h3, h4)[id] { @apply scroll-mt-6; }
 }
+
+/* Numbers in the yellow of the numbered circles in the guide's pictures. */
+@utility counted-marker {
+  & > li::before { @apply text-marker; }
+}
