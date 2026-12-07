@@ -89,6 +89,7 @@
     <ClCompile Include="test_kills.cpp" />
     <ClCompile Include="test_csv.cpp" />
     <ClCompile Include="test_settings.cpp" />
+    <ClCompile Include="test_window.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_follow.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_fields.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_shot_index.cpp" />
@@ -119,6 +120,9 @@
     <ClCompile Include="..\launcher\core\command_line.cpp" />
     <ClCompile Include="..\launcher\core\config.cpp" />
     <ClCompile Include="..\launcher\core\demo_kind.cpp" />
+    <ClCompile Include="..\launcher\core\events.cpp" />
+    <ClCompile Include="..\launcher\core\recent.cpp" />
+    <ClCompile Include="..\launcher\core\window_model.cpp" />
     <ClCompile Include="..\launcher\core\history_cache.cpp" />
     <ClCompile Include="..\launcher\core\journal.cpp" />
     <ClCompile Include="..\launcher\core\vdf.cpp" />

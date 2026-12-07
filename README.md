@@ -19,9 +19,9 @@ Free and open source, for Windows. Plays CS2 demos, and old CS:GO demos too.
 1. Download `cs-demo-ui-<version>-windows-x64.zip` from the [releases page](https://github.com/kauffinger/cs-demo-ui/releases/latest).
 2. Right-click the zip, choose **Extract All**, and pick a folder, e.g. `C:\cs-demo-ui`. Keep the files together in that folder.
 3. Start Steam.
-4. Drag your `.dem` file onto `hud-launcher.exe`.
+4. Open `cs-demo-ui.exe` and drop your `.dem` file on its window, or click **Open demo…**. Dragging the demo onto `cs-demo-ui.exe` works too.
 
-A black window opens and CS2 starts the demo with the panel. **Leave the black window open while you watch:** when CS2 closes, it removes the panel again.
+CS2 starts the demo with the panel. The window shows what's happening; when CS2 closes, it removes the panel again and shows a summary. Closing the window early only minimizes it.
 
 The first time, Windows may say it "protected your PC", because the files aren't code-signed yet. Click **More info**, then **Run anyway**. To check that your download is the real one: [checking a download](docs/code-signing.md#checking-a-download).
 
@@ -55,29 +55,34 @@ Move the mouse cursor over the panel (e.g. with CS2's demo controls open) to see
 - **Replay a moment:** jump back or forward 2, 5 or 10 seconds, or step one tick at a time.
 - **Step through every kill** of the match, or every bad shot of the player you're watching, from the menu (≡, top right).
 - **Write a kill sheet:** every kill of the match in a spreadsheet for Excel or Google Sheets, with columns for your own notes.
-- **Get a summary:** when CS2 closes, the black window sums up the player's first shots and, if it sees a pattern, names one habit to practise.
+- **Get a summary:** when CS2 closes, the window sums up the player's first shots and, if it sees a pattern, names one habit to practise.
 - **Arrange it:** drag the panel anywhere, stretch the graph up to 10 seconds, turn off any part you don't need.
 
 How to use each of these: [the guide](docs/how-to-use.md).
 
 ## CS:GO demos
 
-Install **Counter-Strike: Global Offensive** (the legacy version) from your Steam library, then drag the CS:GO demo onto `hud-launcher.exe` as above. Some features are CS2 only for now: [CS:GO demos](docs/how-to-use.md#csgo-demos).
+Install **Counter-Strike: Global Offensive** (the legacy version) from your Steam library, then open the CS:GO demo in `cs-demo-ui.exe` as above. Some features are CS2 only for now: [CS:GO demos](docs/how-to-use.md#csgo-demos).
 
 ## If something goes wrong
 
-The black window says what's wrong. The most common:
+The window says what's wrong. For these it waits, and carries on once they're sorted:
 
 | It says | What to do |
 |---|---|
-| Steam isn't running | Start Steam, then drag the demo onto `hud-launcher.exe` again. |
+| Steam isn't running | Start Steam. |
 | CS2 is already running | Close CS2: the launcher has to start it. |
 | faceit.exe is running (or ESEA) | Close the FACEIT or ESEA client: its anti-cheat blocks the panel. |
+
+These need you to start again:
+
+| It says | What to do |
+|---|---|
 | non-ASCII characters | Move or rename the demo so its path has only plain English letters and digits, e.g. `C:\demos\match.dem`. |
 | don't run hud-launcher as administrator | Start it normally, not as administrator, and Steam too. |
 
-- **CS2 crashed, or you closed the black window early:** nothing to do. The launcher cleans up the next time you use it.
-- **No panel after a CS2 update:** a CS2 update can need a new version of cs-demo-ui. The black window says when CS2 is newer than the version this release was tested on. Check the [releases page](https://github.com/kauffinger/cs-demo-ui/releases).
+- **CS2 crashed:** nothing to do. The launcher cleans up the next time you use it.
+- **No panel after a CS2 update:** a CS2 update can need a new version of cs-demo-ui. The window says when CS2 is newer than the version this release was tested on. Check the [releases page](https://github.com/kauffinger/cs-demo-ui/releases).
 
 More answers: [If something goes wrong](docs/how-to-use.md#if-something-goes-wrong). Still stuck? [Open an issue](https://github.com/kauffinger/cs-demo-ui/issues).
 

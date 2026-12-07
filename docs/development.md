@@ -18,9 +18,10 @@ It fetches missing submodules, builds the plugin, the CS:GO plugin, the history 
 | `out/csgo-plugin-Release/hud-csgo.dll` | The CS:GO plugin ([csgo-plugin/README.md](../csgo-plugin/README.md)). |
 | `out/history/hud-history.exe` | History reader. Same bytes on any machine. Built without the demo parser's network code; the build fails if any is left ([`tools/history/build.ps1`](../tools/history/build.ps1)). |
 | `out/launcher-Release/hud-launcher.exe` | Launcher, with copies of the three files above. Accepts only those builds: rebuild it after any of them changes. |
+| `out/launcher-Release/cs-demo-ui.exe` | The launcher's window. Runs only the `hud-launcher.exe` it was built with. |
 | `out/plugin-upstream-Release/` | With `-Upstream`: upstream CSDM's behaviour, for comparison. |
 
-Build settings: [`hud.props`](../plugin/cs2-server-plugin/hud.props). Our C++ (plugin `hud_*` files, launcher, tests, `hud_preview`) builds at `/W4` with warnings as errors; upstream's files keep their own settings. The unit tests run under AddressSanitizer.
+Build settings: [`hud.props`](../plugin/cs2-server-plugin/hud.props). Our C++ (plugin `hud_*` files, launcher and its window, tests, `hud_preview`) builds at `/W4` with warnings as errors; upstream's files keep their own settings. The unit tests run under AddressSanitizer.
 
 **Formatting** (CI checks it): our files only, with the clang-format pinned in `tools/requirements-format.txt`. `--install` fetches it into `out/clang-format` the first time:
 
@@ -34,7 +35,7 @@ Go code: `gofmt -w`.
 |---|---|
 | `plugin/` | Fork of CS Demo Manager's CS2 server plugin (MIT, © AkiVer), with its history. Syncing: [UPSTREAM.md](../UPSTREAM.md). |
 | `csgo-plugin/` | The panel in CS:GO: `hud-csgo.dll`. [csgo-plugin/README.md](../csgo-plugin/README.md). |
-| `launcher/` | `hud-launcher.exe`: installs the plugin for one `-insecure` session, then removes it. [launcher/README.md](../launcher/README.md). |
+| `launcher/` | `hud-launcher.exe`: installs the plugin for one `-insecure` session, then removes it; `cs-demo-ui.exe` (`launcher/window/`), its window. [launcher/README.md](../launcher/README.md). |
 | `shared/` | What the plugin and the launcher both use: the names and log lines they agree on (`hud_contract.h`), `gameinfo.gi` editing, the kill sheet's file, Windows file and text helpers. |
 
 ## Tools
@@ -42,7 +43,8 @@ Go code: `gofmt -w`.
 | Tool | Does |
 |---|---|
 | [`testbench.ps1`](../tools/testbench.ps1) | Installs a local build into a *separate copy* of CS2, plays a demo with `-insecure`, collects the logs, removes everything. Refuses Steam's own install. `-HideField` fakes a field a CS2 update renamed (`HUD_DEV_HIDE_FIELD`, [`hud_fields.h`](../plugin/cs2-server-plugin/hud_fields.h)). |
-| [`launcher_safety.ps1`](../tools/launcher_safety.ps1) | Launcher safety tests S1–S3 on that copy. |
+| [`launcher_safety.ps1`](../tools/launcher_safety.ps1) | Launcher safety tests S1–S3 on that copy; `-Events` runs them as `cs-demo-ui.exe` drives the launcher. |
+| [`window_check.ps1`](../tools/window_check.ps1) | `cs-demo-ui.exe` end to end on that copy: every screen and control, a session, timed from input to the frame that shows the result. Screenshots and `report.md` in `out\window-check`. |
 | Per-tick logs | `HUD_CSV=1` env var or `hud_csv 1`. Writes next to `cs2.exe`: `hud-ticks.csv` (spectated player, incl. first-shot counts `round_accurate`…`demo_total`), `hud-players.csv`, `hud-shots.csv`, `hud-undrawn.csv`, and in slow motion `hud-frames.csv`. |
 | `hud_tests.exe --replay [--spikes] hud-ticks.csv` | Replays a logged run with the networked velocity hidden and scores the position fallback against it, without CS2. |
 | `hud_preview` | Draws the panel with the plugin's code offscreen and saves PNGs. Build `tools\hud_preview\hud_preview.vcxproj`; flags at the top of [`hud_preview.cpp`](../tools/hud_preview/hud_preview.cpp). |

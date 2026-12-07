@@ -59,6 +59,17 @@ function Assert-LauncherHashes([string]$Launcher, [string]$Version) {
     $reported
 }
 
+# cs-demo-ui.exe runs only the hud-launcher.exe next to it. It's a GUI exe: captured output makes PowerShell wait.
+function Assert-WindowHash([string]$Window, [string]$Version) {
+    $Window = (Resolve-Path $Window).Path
+    $reported = (& $Window --version | Out-String).Trim()
+    if ($LASTEXITCODE) { throw "$Window --version exited with $LASTEXITCODE" }
+    if ($reported -notmatch "(?m)^cs-demo-ui $([regex]::Escape($Version))\r?$") { throw "cs-demo-ui.exe reports '$reported', not version $Version" }
+    $hash = (Get-FileHash (Join-Path (Split-Path -Parent $Window) 'hud-launcher.exe') -Algorithm SHA256).Hash.ToLower()
+    if ($reported -notmatch "hud-launcher\.exe with SHA-256 $hash") { throw "cs-demo-ui.exe doesn't run the hud-launcher.exe next to it" }
+    $reported
+}
+
 # A value from tools\pins.txt ("name = value" lines).
 function Get-Pin([string]$Name) {
     foreach ($line in [IO.File]::ReadAllLines((Join-Path $PSScriptRoot 'pins.txt'))) {

@@ -30,6 +30,9 @@ class HudLogWatch {
     int unreadableProbes_ = 0;
 };
 
+// The event kind of a sentence from HudLogWatch::Feed: hud, warning or step.
+const char* LogSentenceKind(const std::string& sentence);
+
 std::string KillSheetSentence(KillSheetResult result, const std::string& path, int kills, const std::string& error);
 
 std::string Cs2PatchVersion(const std::string& steamInf);

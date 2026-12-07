@@ -236,4 +236,5 @@ def main():
             sys.exit(f"unknown step {line!r}")
 
 
-main()
+if __name__ == "__main__":
+    main()

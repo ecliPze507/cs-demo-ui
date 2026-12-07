@@ -11,29 +11,31 @@ cs-demo-ui adds a panel to CS2 demo playback, and to CS:GO's ([CS:GO demos](#csg
 You need Windows, CS2 installed through Steam, Steam running and signed in, and a CS2 demo (`.dem`) from anywhere: match history, FACEIT, HLTV.
 
 1. Download `cs-demo-ui-<version>-windows-x64.zip` from the [releases page](https://github.com/kauffinger/cs-demo-ui/releases).
-2. Unzip it anywhere, e.g. `C:\Tools\cs-demo-ui`. Keep `hud-launcher.exe`, `server.dll`, `hud-csgo.dll` and `hud-history.exe` in one folder.
+2. Unzip it anywhere, e.g. `C:\Tools\cs-demo-ui`. Keep `cs-demo-ui.exe`, `hud-launcher.exe`, `server.dll`, `hud-csgo.dll` and `hud-history.exe` in one folder.
 
 Nothing goes into CS2 by hand: the launcher adds the plugin when a demo starts and removes it when CS2 closes.
 
 ## Watch a demo
 
 1. Start Steam.
-2. Drag the `.dem` file onto `hud-launcher.exe`. A console window opens and CS2 starts the demo.
-3. Leave the console window open while you watch: it removes the plugin when CS2 closes.
+2. Open `cs-demo-ui.exe` and drop the `.dem` file on its window, or click **Open demo…** or one of the recent demos. Dragging the demo onto `cs-demo-ui.exe` works too.
+3. CS2 starts the demo. The window lists each step and, when CS2 closes, removes the plugin and sums up the session. Closing the window while CS2 runs only minimizes it.
+
+The window is a front for `hud-launcher.exe`, which does the work. **Details** shows its lines, and the console version still works: drag the demo onto `hud-launcher.exe`, or run it with the options below.
 
 > **VAC is off for that session.** CS2 loads plugins only in `-insecure` mode, so you can't join VAC-secured servers. To play again, close CS2 and start it from Steam.
 
 CS2's demo controls at the bottom of the screen pause, change speed and pick the round and the player.
 
-- **Camera:** starts on you (the Steam account signed in) if you're in the demo, and comes back to you after you die (at the next round) or a seek. Switching to a living player with CS2's controls, or jumping to someone's shot (the menu's ◁ ▷, a click on the graph), follows them instead. To follow someone from the start: `hud-launcher match.dem --player <SteamID64>` (17 digits), or `player = <SteamID64>` in `hud-launcher.ini` next to `hud-launcher.exe`. `player = off` leaves the camera to CS2.
+- **Camera:** starts on you (the Steam account signed in) if you're in the demo, and comes back to you after you die (at the next round) or a seek. Switching to a living player with CS2's controls, or jumping to someone's shot (the menu's ◁ ▷, a click on the graph), follows them instead. To follow someone from the start: pick **Camera follows: a player** in the window and enter their SteamID64 (17 digits). From the console: `hud-launcher match.dem --player <SteamID64>`, or `player = <SteamID64>` in `hud-launcher.ini` next to `hud-launcher.exe`. **nobody** (`player = off`) leaves the camera to CS2.
 - **Graph history:** while CS2 starts, `hud-history.exe` reads the whole demo (15 to 20 s for a long pro demo), and the first seconds of watching line it up. From then on the graph keeps the seconds before any seek or switch of player.
 - **The player's own view:** with `hud-history.exe` there, the launcher turns on CS2's TrueView (`cl_demo_predict 2`): the followed player is drawn as they saw themselves, 1 to 3 ticks ahead of the server on LAN, up to 7 in matchmaking. Once the graph history is ready, the panel shows that tick too. For the server's view: `hud-launcher match.dem -- +cl_demo_predict 0`.
 - **Pause** keeps the graph. A pause in slow motion (0.1x, 0.25x, 0.5x) resumes at that speed, not at 1x; for 1x, pick 1x on the speed bar while the demo plays.
-- **When CS2 closes,** the console sums up the followed player's first shots in the whole demo (warmup left out), names the most common habit behind the moving ones as one thing to practise (when at least 3 share it), and adds a row to `%LOCALAPPDATA%\cs-demo-ui\progress.csv` (watching the same demo again replaces it). Judge a player over several demos, as the console does: one demo's 40 or 50 first shots swing by about 14 points.
+- **When CS2 closes,** the window sums up the followed player's first shots in the whole demo (warmup left out), names the most common habit behind the moving ones as one thing to practise (when at least 3 share it), and adds a row to `%LOCALAPPDATA%\cs-demo-ui\progress.csv` (watching the same demo again replaces it). Judge a player over several demos, as the summary does: one demo's 40 or 50 first shots swing by about 14 points.
 
 ## CS:GO demos
 
-CS:GO demos (HLTV, FACEIT) play in CS:GO with the same panel. Install **Counter-Strike: Global Offensive** from your Steam library (the legacy CS:GO), then drag the demo onto `hud-launcher.exe` as above. The launcher sees which game a demo is for and starts CS:GO in `-insecure` mode. If Steam doesn't know where CS:GO is, add `csgo = <folder holding csgo.exe>` to `hud-launcher.ini`.
+CS:GO demos (HLTV, FACEIT) play in CS:GO with the same panel. Install **Counter-Strike: Global Offensive** from your Steam library (the legacy CS:GO), then open the demo in `cs-demo-ui.exe` as above. The launcher sees which game a demo is for and starts CS:GO in `-insecure` mode. If Steam doesn't know where CS:GO is, add `csgo = <folder holding csgo.exe>` to `hud-launcher.ini`.
 
 - **Camera:** a pro or FACEIT demo's camera follows the recorded caster, and the panel follows whoever the camera is on. Left-click once in the game to take the camera: CS:GO's "Caster Camera Control" turns off and the camera moves to the next player, then stays on that player, also after a seek. If the click gives a free view, click again, then press space for first person. Left and right click switch players.
 - **Moving the panel:** open the demo player (Shift+F2) or the console, then drag the panel with the left button. It goes back to the right edge at every start.
@@ -93,7 +95,7 @@ The line below: speed at the shot, "1st of 4" or "single shot", and how long ago
 
 - **AT LIMIT** (yellow): speed within 0.05 u/s of the limit, where the demo can't show which side the game's own speed was on: "may be inaccurate". Full-speed crouch-walking lands here ([finding 33](validation.md)). Shots are judged by the game's own record of each shot where the demo has one ([finding 42](validation.md)), so only a shot without one reads AT LIMIT.
 - **UNKNOWN** (grey): the panel can't read whether the player is on the ground, or whether a scoped gun is scoped (after a CS2 update). Shots aren't judged; the shot row says "ground state unknown" or "scope unknown".
-- **After a CS2 update** the panel names what it can't read instead of showing a wrong number: "hits off" or "off: shots, scope, hits" at the end of the top line, "limit ?" for a scoped gun, "can't read shots: CS2 update" in the shot row, "can't read players: CS2 update" when nothing can be read. The console says the same. Look for a newer cs-demo-ui.
+- **After a CS2 update** the panel names what it can't read instead of showing a wrong number: "hits off" or "off: shots, scope, hits" at the end of the top line, "limit ?" for a scoped gun, "can't read shots: CS2 update" in the shot row, "can't read players: CS2 update" when nothing can be read. The launcher's window says the same. Look for a newer cs-demo-ui.
 - **Knives, grenades and the Zeus** have no accuracy limit: speed only, the bar up to 250 u/s.
 - **Times** are whole demo ticks (15.6 ms each at 64 ticks). Every value is from the tick on screen: pausing freezes it, slow motion stretches it.
 - **At 2x or 4x** CS2 skips ticks. A shot on a skipped tick gets a verdict only if the ticks around it prove it, else "tick skipped, play slower"; its speed reads "~108 u/s" and its timing is left out. Judge shots at 1x or slower.
@@ -161,7 +163,7 @@ Settings live in `csdm_settings.json` in `game\csgo\cfg` in your CS2 folder, e.g
 C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\cfg\csdm_settings.json
 ```
 
-With CS2 closed, `hud-launcher --settings` opens it in Notepad. A switch reads `"hud_tagged": false,` in the file (`true`: on) and `hud_tagged 0` in the console (`1`: on); `hud_steps` takes 0 or 1 in both. Console commands work while you watch if CS2's developer console is enabled.
+With CS2 closed, **Panel settings file** in the window's ⋯ menu (or `hud-launcher --settings`) opens it in Notepad. A switch reads `"hud_tagged": false,` in the file (`true`: on) and `hud_tagged 0` in the console (`1`: on); `hud_steps` takes 0 or 1 in both. Console commands work while you watch if CS2's developer console is enabled.
 
 Not in the menu:
 
@@ -183,7 +185,7 @@ Pick **STEP THROUGH: KILLS** in the menu (≡). The row under it then reads **�
 
 ### The kill sheet
 
-**Write kill sheet** in the menu writes `match.kills.xlsx` next to `match.dem`, one row per kill numbered like the steps, for Excel or Google Sheets. The menu row then says **WRITTEN** (the launcher's window says where), **IN APPDATA** (the demo's folder couldn't be written, so it's in `%LOCALAPPDATA%\cs-demo-ui\sheets`) or **ALREADY THERE** (nothing writes over a sheet, so your notes stay; delete or rename it for a fresh one). Greyed: the demo isn't read yet, or has no kills.
+**Write kill sheet** in the menu writes `match.kills.xlsx` next to `match.dem`, one row per kill numbered like the steps, for Excel or Google Sheets. The menu row then says **WRITTEN** (Details in the launcher's window says where; **Kill sheet** there opens it), **IN APPDATA** (the demo's folder couldn't be written, so it's in `%LOCALAPPDATA%\cs-demo-ui\sheets`) or **ALREADY THERE** (nothing writes over a sheet, so your notes stay; delete or rename it for a fresh one). Greyed: the demo isn't read yet, or has no kills.
 
 Columns: #, Round, Clock, Killer, Victim, Weapon, How (HS, wallbang…), Distance (m), Killer's first shot (as the panel judges it; "no shot" for a grenade or knife) and its Timing, Killer's shots in the fight, Victim shot (first, back or no: whether the victim fired at anyone from 2 s before the killer's first shot) and Victim's first shot, Tick, **Your call** (accurate, inaccurate or unsure from a list; other words are fine) and **Notes**. The header row stays put and every column filters.
 
@@ -196,27 +198,35 @@ Columns: #, Round, Clock, Killer, Victim, Weapon, How (HS, wallbang…), Distanc
 
 ## If something goes wrong
 
-If the launcher refuses to start, its console says why:
+The window waits on these and carries on by itself once they're sorted (**Cancel** stops it). The console version refuses instead:
 
 | Message | What to do |
 |---|---|
-| `Steam isn't running. Start Steam first.` | Start Steam, then drag the demo onto the launcher again. |
+| `Steam isn't running. Start Steam first.` | Start Steam. |
 | `CS2 is already running` | Close CS2: the launcher has to start it. |
 | `faceit.exe is running` (or ESEA) | Close the FACEIT or ESEA client: their anti-cheat blocks CS2 plugins. |
+
+These refuse in both:
+
+| Message | What to do |
+|---|---|
 | `CS2 can't play demos from a path with non-ASCII characters` | Move or rename the demo, e.g. to `C:\demos\match.dem`. |
 | `don't run hud-launcher as administrator` | Start it normally. Steam mustn't run as administrator either. |
 | `CS Demo Manager's plugin is installed in this CS2 folder` | Close CS2 from CS Demo Manager so it removes its plugin, then try again. |
 | `server.dll isn't next to hud-launcher.exe` | Keep all files from the zip in one folder. |
+| `isn't the hud-launcher.exe of this release` | `cs-demo-ui.exe` runs only the `hud-launcher.exe` it was built with: keep the files of one release together. |
+| `another hud-launcher is running a session` | One demo at a time: close the game the other session started. |
 
 - **CS2 is elsewhere, or you want another copy:** add `game = D:\Games\Counter-Strike Global Offensive` to `hud-launcher.ini`, or run `hud-launcher match.dem --game "D:\Games\Counter-Strike Global Offensive"`.
 - **CS2 crashes right after loading a demo:** some recordings, FACEIT's among them, have a fault CS2 crashes on, with or without the HUD. The launcher plays a copy without it and says so. The copy goes in `%LOCALAPPDATA%\cs-demo-ui\playable` (next to the demo if that path has non-ASCII characters), needs as much free disk space as the demo, and is deleted when CS2 closes.
-- **CS2 crashed, or you closed the console early:** the launcher cleans up at its next start, or now with `hud-launcher --restore`.
-- **No panel:** check that `csdm_buttons_overlay` isn't `false` in `csdm_settings.json` ([settings](#settings-file-and-console)). After a CS2 update the plugin may need one too: the console says when CS2 is newer than the version the release was checked on, and while CS2 runs, what the HUD can't read.
+- **CS2 crashed, or the launcher was ended early:** it cleans up at its next start, or now with **Clean up the game folder** in the window's ⋯ menu (`hud-launcher --restore`).
+- **Something wasn't cleaned up:** the window says what and offers **Retry cleanup**. **Details** has the launcher's lines; **Copy log** puts them on the clipboard for a bug report.
+- **No panel:** check that `csdm_buttons_overlay` isn't `false` in `csdm_settings.json` ([settings](#settings-file-and-console)). After a CS2 update the plugin may need one too: the window says when CS2 is newer than the version the release was checked on, and while CS2 runs, what the HUD can't read.
 
 `hud-launcher --help` lists every option.
 
 ## Safety
 
 - cs-demo-ui never asks you to disable antivirus, add exclusions, run as administrator, open password-protected archives, or sign in to Steam. None of its files makes network connections.
-- The launcher only runs the `server.dll` and `hud-history.exe` it was built with; `hud-launcher --version` prints their SHA-256. `SHA256SUMS.txt` on the release page lists every download's checksum. More: [checking a download](code-signing.md#checking-a-download).
+- The launcher only runs the `server.dll` and `hud-history.exe` it was built with, and `cs-demo-ui.exe` only the `hud-launcher.exe` it was built with; **About** in the window's ⋯ menu (or `hud-launcher --version`) prints their SHA-256. `SHA256SUMS.txt` on the release page lists every download's checksum. More: [checking a download](code-signing.md#checking-a-download).
 - What the launcher changes in CS2 and leaves on your PC, and how it undoes it: [launcher/README.md](../launcher/README.md).

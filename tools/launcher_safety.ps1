@@ -10,6 +10,7 @@
   R1  a startmovie recording in the plugin folder is moved out before the folder goes.
 
   LOCALAPPDATA points at a scratch folder. A failed Steam cfg restore fails the run.
+  -Events runs the launcher as cs-demo-ui.exe does (--events --wait) and checks that every line has a kind.
 
 .EXAMPLE
   powershell -NoProfile -File tools\launcher_safety.ps1 -Demo ..\demos\match.dem
@@ -18,7 +19,8 @@ param(
     [Parameter(Mandatory)] [string]$Demo,
     [string]$GameRoot = '',
     [string]$Launcher = '',
-    [int]$TimeoutSeconds = 120
+    [int]$TimeoutSeconds = 120,
+    [switch]$Events
 )
 
 $ErrorActionPreference = 'Stop'
@@ -33,6 +35,7 @@ $log = $copy.Log
 $scratch = Join-Path ([IO.Path]::GetTempPath()) "cs-demo-ui-safety-$PID"
 $journals = Join-Path $scratch "LocalAppData\$JournalFolder"
 $gameArgs = @('--', '-sw', '-width', '1280', '-height', '720')
+$modeArgs = if ($Events) { @('--events', '--wait') } else { @() }
 $steamUpdate = [Text.Encoding]::ASCII.GetBytes("// simulated Steam update (S2)`r`n")
 
 Assert-NoCs2
@@ -76,6 +79,10 @@ function Wait-Launcher($run, [int]$seconds = $TimeoutSeconds) {
     }
     $text = Get-Content $run.Out -Raw
     Remove-Item $run.Out, $run.In -ErrorAction SilentlyContinue
+    if ($Events) {
+        $untagged = @(($text -split "`r?`n") | Where-Object { $_ -and $_ -notmatch '^[a-z-]+\t' })
+        if ($untagged.Count) { throw "Lines without a kind in --events mode:`n$($untagged -join "`n")" }
+    }
     [pscustomobject]@{ Code = $run.Process.ExitCode; Output = $text }
 }
 
@@ -110,7 +117,7 @@ function Add-Result([string]$test, [bool]$pass, [string]$detail) {
     "{0,-4} {1}  {2}" -f $test, $(if ($pass) { 'PASS' } else { 'FAIL' }), $detail
 }
 
-$launchArgs = @('--game', (Quote $copy.Root), (Quote $Demo)) + $gameArgs
+$launchArgs = $modeArgs + @('--game', (Quote $copy.Root), (Quote $Demo)) + $gameArgs
 $realLocalAppData = $env:LOCALAPPDATA
 New-Item -ItemType Directory -Force (Join-Path $scratch 'LocalAppData') | Out-Null
 $cfgStore = Join-Path $scratch 'steamcfg-backup'
@@ -146,7 +153,7 @@ try {
     Wait-Cs2Exit
     $left = Get-State
     [IO.File]::WriteAllBytes($gameinfo, $left.Bytes + $steamUpdate)
-    $result = Wait-Launcher (Start-Launcher @('--game', (Quote $copy.Root), 'not-there.dem'))
+    $result = Wait-Launcher (Start-Launcher ($modeArgs + @('--game', (Quote $copy.Root), 'not-there.dem')))
     $state = Get-State
     $swept = $result.Output -match $LogLines.Swept
     $pass = $left.Folder -and $left.Journals -eq 1 -and $swept -and -not $state.Line -and -not $state.Folder -and $state.Journals -eq 0

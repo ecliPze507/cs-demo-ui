@@ -2,6 +2,7 @@
 
 #include <cstdio>
 
+#include "events.h"
 #include "gameinfo_session.h"
 #include "hud_contract.h"
 #include "journal.h"
@@ -204,8 +205,13 @@ static bool SaveRecordings(const GamePaths& paths, const SessionEnv& env, std::s
         size_t slash = target.find_last_of(L'\\');
         names += (names.empty() ? "" : ", ") + Narrow(target.substr(slash + 1));
     }
-    env.say("Saved the startmovie recording" + std::string(recordings.size() == 1 ? "" : "s") + " to " +
-            Narrow(env.recordingsFolder) + ": " + names + ".");
+    std::string saved = "Saved the startmovie recording" + std::string(recordings.size() == 1 ? "" : "s") + " to " +
+                        Narrow(env.recordingsFolder) + ": " + names + ".";
+    if (env.sayAs) {
+        env.sayAs(kEventRecordings, saved);
+    } else {
+        env.say(saved);
+    }
     return true;
 }
 

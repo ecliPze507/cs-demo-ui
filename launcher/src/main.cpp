@@ -7,6 +7,7 @@
 #include "config.h"
 #include "csgo_session.h"
 #include "demo_kind.h"
+#include "events.h"
 #include "history_cache.h"
 #include "hud_contract.h"
 #include "hud_history_file.h"
@@ -26,14 +27,26 @@ namespace {
 
 HANDLE g_stopRequested = nullptr;
 HANDLE g_finished = nullptr;
+// --events: lines tagged with their kind for cs-demo-ui.exe, which answers questions on stdin.
+bool g_isEvents = false;
+HANDLE g_answered = nullptr;
+LONG g_answerIsYes = 0;
+LONG g_inputClosed = 0;
+HANDLE g_session = nullptr;
 
 constexpr int kLockWaitAfterCs2Seconds = 60;
 constexpr int kLockWaitSeconds = 10;
 
-void Say(const std::string& text) {
-    printf("%s\n", text.c_str());
+void SayAs(const char* kind, const std::string& text) {
+    if (g_isEvents) {
+        printf("%s", EventLines(kind, text).c_str());
+    } else {
+        printf("%s\n", text.c_str());
+    }
     fflush(stdout);
 }
+
+void Say(const std::string& text) { SayAs(kEventStep, text); }
 
 void PrintUsage() {
     Say("cs-demo-ui launcher: plays a CS2 or CS:GO demo with the HUD, then removes every trace of the plugin.\n"
@@ -54,6 +67,8 @@ void PrintUsage() {
         "  --settings       Open the panel's settings file (csdm_settings.json) in Notepad. CS2 must be closed.\n"
         "  --sheet          Write each demo's kill sheet (<demo>.kills.xlsx, next to it) without starting CS2.\n"
         "  --version        Print the SHA-256 of the plugins and hud-history.exe this launcher accepts.\n"
+        "  --events         For cs-demo-ui.exe: each line tagged with its kind; stdin takes stop, yes and no.\n"
+        "  --wait           Wait for Steam, for CS2 or CS:GO to close, or for FACEIT to close, instead of refusing.\n"
         "  -- ...           More launch options, e.g. -- -sw -width 1280 -height 720. With hud-history.exe\n"
         "                   the launcher adds +cl_demo_predict 2 (TrueView, the player's own view);\n"
         "                   -- +cl_demo_predict 0 turns it off.\n"
@@ -72,6 +87,8 @@ struct Options {
     bool version = false;
     bool settings = false;
     bool sheet = false;
+    bool events = false;
+    bool wait = false;
     std::vector<std::wstring> moreDemos;
     bool hasPlayer = false;
     std::string player;
@@ -99,6 +116,10 @@ Options ParseOptions(int argc, wchar_t** argv) {
             options.settings = true;
         } else if (argument == L"--sheet") {
             options.sheet = true;
+        } else if (argument == L"--events") {
+            options.events = true;
+        } else if (argument == L"--wait") {
+            options.wait = true;
         } else if (argument == L"--player") {
             if (i + 1 >= argc) {
                 options.error = "--player needs auto, off or a SteamID64";
@@ -258,6 +279,16 @@ std::vector<ProcessInfo> RunningCs2From(const GamePaths& paths) { return Running
 bool IsStopRequested() { return WaitForSingleObject(g_stopRequested, 0) == WAIT_OBJECT_0; }
 
 bool Confirm(const std::string& question) {
+    if (g_isEvents) {
+        if (InterlockedCompareExchange(&g_inputClosed, 0, 0) != 0 || IsStopRequested()) {
+            return false;
+        }
+        ResetEvent(g_answered);
+        SayAs(kEventQuestion, question);
+        HANDLE handles[2] = {g_answered, g_stopRequested};
+        return WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0 &&
+               InterlockedCompareExchange(&g_answerIsYes, 0, 0) == 1;
+    }
     HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
     if (GetFileType(input) != FILE_TYPE_CHAR || IsStopRequested()) {
         return false;
@@ -271,7 +302,7 @@ bool Confirm(const std::string& question) {
 }
 
 void SayClean(const std::wstring& root) {
-    Say("Clean: no cs-demo-ui files or lines are left in " + Narrow(root) + ".");
+    SayAs(kEventClean, "Clean: no cs-demo-ui files or lines are left in " + Narrow(root) + ".");
 }
 
 int Restore(const GamePaths& paths, const SessionEnv& env, int lockWaitSeconds) {
@@ -290,8 +321,8 @@ int Restore(const GamePaths& paths, const SessionEnv& env, int lockWaitSeconds) 
         SayClean(paths.root);
         return 0;
     }
-    Say("Not fully cleaned up: " + result.problem);
-    Say("Close CS2, then run: hud-launcher --restore");
+    SayAs(kEventNotClean, "Not fully cleaned up: " + result.problem);
+    SayAs(kEventNotClean, "Close CS2, then run: hud-launcher --restore");
     return 2;
 }
 
@@ -300,13 +331,19 @@ bool SweepLeftovers(const GamePaths& current, const SessionEnv& env) {
     for (const std::wstring& root : FoldersToSweep(current, env)) {
         Say("Cleaning up after an earlier session in " + Narrow(root) + ".");
         CleanupResult result = CleanUpGameFolder(MakeGamePaths(root), env, kLockWaitSeconds);
-        Say(result.clean ? "Clean." : "Not clean: " + result.problem);
+        if (result.clean) {
+            Say("Clean.");
+        } else {
+            SayAs(kEventNotClean, "Not clean: " + result.problem);
+        }
         ok = ok && result.clean;
     }
     return ok;
 }
 
-bool CheckCanStartAny(const std::wstring& demo, std::string* reason) {
+// canWait: the user can clear it with the launcher waiting (--wait).
+bool CheckCanStartAny(const std::wstring& demo, std::string* reason, bool* canWait) {
+    *canWait = false;
     if (!FileExists(demo)) {
         *reason = "demo not found: " + Narrow(demo);
         return false;
@@ -323,6 +360,7 @@ bool CheckCanStartAny(const std::wstring& demo, std::string* reason) {
     std::vector<ProcessInfo> steam = FindProcesses({L"steam.exe", L"steamchina.exe"});
     if (steam.empty()) {
         *reason = "Steam isn't running. Start Steam first.";
+        *canWait = true;
         return false;
     }
     for (const ProcessInfo& process : steam) {
@@ -335,13 +373,14 @@ bool CheckCanStartAny(const std::wstring& demo, std::string* reason) {
     if (!antiCheat.empty()) {
         *reason =
             Narrow(antiCheat[0].name) + " is running. Close FACEIT or ESEA first: their anti-cheat blocks plugins.";
+        *canWait = true;
         return false;
     }
     return true;
 }
 
-bool CheckCanStart(const GamePaths& paths, const std::wstring& demo, std::string* reason) {
-    if (!CheckCanStartAny(demo, reason)) {
+bool CheckCanStart(const GamePaths& paths, const std::wstring& demo, std::string* reason, bool* canWait) {
+    if (!CheckCanStartAny(demo, reason, canWait)) {
         return false;
     }
     if (HasCsdmInstall(paths)) {
@@ -420,7 +459,8 @@ HistoryJob StartHistory(const std::wstring& demo, const std::wstring& dataFolder
     std::wstring folder = ExecutableFolder();
     std::wstring tool = folder + L"\\hud-history.exe";
     if (!FileExists(tool)) {
-        Say("hud-history.exe isn't next to hud-launcher.exe: after a seek, the graph shows only what was watched.");
+        SayAs(kEventHistoryOff,
+              "hud-history.exe isn't next to hud-launcher.exe: after a seek, the graph shows only what was watched.");
         return {};
     }
     uint64_t size = 0;
@@ -428,7 +468,8 @@ HistoryJob StartHistory(const std::wstring& demo, const std::wstring& dataFolder
     std::string error;
     std::wstring cache = dataFolder + L"\\history";
     if (!FileSizeAndTime(demo, &size, &lastWrite) || !CreateFolderTree(cache, &error)) {
-        Say("No graph history this time: " + (error.empty() ? std::string("the demo can't be read") : error));
+        SayAs(kEventHistoryOff,
+              "No graph history this time: " + (error.empty() ? std::string("the demo can't be read") : error));
         return {};
     }
     std::wstring name = HistoryFileName(demo, size, lastWrite, HUD_HISTORY_SHA256);
@@ -448,7 +489,7 @@ HistoryJob StartHistory(const std::wstring& demo, const std::wstring& dataFolder
     HistoryJob job;
     job.file = cache + L"\\" + name;
     if (FileExists(job.file)) {
-        Say("Graph history: " + Narrow(name) + ", read in an earlier session.");
+        SayAs(kEventHistoryReady, "Graph history: " + Narrow(name) + ", read in an earlier session.");
         return job;
     }
     std::wstring commandLine =
@@ -456,7 +497,7 @@ HistoryJob StartHistory(const std::wstring& demo, const std::wstring& dataFolder
     PROCESS_INFORMATION process = {};
     if (!StartVerifiedProcess(tool, HUD_HISTORY_SHA256, commandLine, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,
                               folder, &process, &error)) {
-        Say("No graph history this time: " + error);
+        SayAs(kEventHistoryOff, "No graph history this time: " + error);
         return {};
     }
     CloseHandle(process.hThread);
@@ -476,8 +517,8 @@ int CheckHistory(HistoryJob* job) {
     if (code == 0 && FileExists(job->file)) {
         return (int)((GetTickCount64() - job->started + 500) / 1000);
     }
-    Say("hud-history.exe couldn't read the demo (exit code " + std::to_string(code) +
-        "): after a seek, the graph shows only what was watched.");
+    SayAs(kEventHistoryOff, "hud-history.exe couldn't read the demo (exit code " + std::to_string(code) +
+                                "): after a seek, the graph shows only what was watched.");
     return -1;
 }
 
@@ -520,14 +561,14 @@ void MakePlayableCopy(const std::wstring& demo, const std::wstring& dataFolder, 
     }
     std::string error;
     if (!CreateFolderTree(copies, &error)) {
-        Say("Can't check whether CS2 plays this demo as it is: " + error);
+        SayAs(kEventWarning, "Can't check whether CS2 plays this demo as it is: " + error);
         return;
     }
     std::wstring path = copies + L"\\" + (slash == std::wstring::npos ? demo : demo.substr(slash + 1));
     if (!IsBasicLatin(path)) {
         path = demo.substr(0, demo.size() - 4) + L".playable.dem";
         if (!NoteCopyBesideDemo(copies, path, &error)) {
-            Say("Can't check whether CS2 plays this demo as it is: " + error);
+            SayAs(kEventWarning, "Can't check whether CS2 plays this demo as it is: " + error);
             return;
         }
     }
@@ -535,7 +576,7 @@ void MakePlayableCopy(const std::wstring& demo, const std::wstring& dataFolder, 
                                QuoteArgument(path, true);
     PROCESS_INFORMATION process = {};
     if (!StartVerifiedProcess(tool, HUD_HISTORY_SHA256, commandLine, CREATE_NO_WINDOW, folder, &process, &error)) {
-        Say("Can't check whether CS2 plays this demo as it is: " + error);
+        SayAs(kEventWarning, "Can't check whether CS2 plays this demo as it is: " + error);
         return;
     }
     CloseHandle(process.hThread);
@@ -553,9 +594,10 @@ void MakePlayableCopy(const std::wstring& demo, const std::wstring& dataFolder, 
         return;
     }
     if (code != 0 || !FileExists(path)) {
-        Say("CS2 may crash right after loading this demo: the copy it can play couldn't be written (hud-history.exe "
-            "exit code " +
-            std::to_string(code) + ").");
+        SayAs(kEventWarning,
+              "CS2 may crash right after loading this demo: the copy it can play couldn't be written (hud-history.exe "
+              "exit code " +
+                  std::to_string(code) + ").");
         return;
     }
     copy->path = path;
@@ -564,9 +606,10 @@ void MakePlayableCopy(const std::wstring& demo, const std::wstring& dataFolder, 
             CopyFileW((demo + suffix).c_str(), (path + suffix).c_str(), FALSE);
         }
     }
-    Say("This demo crashes CS2 right after loading (a fault in some recordings, FACEIT's among them), so CS2 plays a "
-        "copy without the fault: " +
-        Narrow(path) + ". The copy goes when CS2 closes.");
+    SayAs(kEventWarning,
+          "This demo crashes CS2 right after loading (a fault in some recordings, FACEIT's among them), so CS2 plays a "
+          "copy without the fault: " +
+              Narrow(path) + ". The copy goes when CS2 closes.");
 }
 
 // Until the plugin starts csdm.log anew, it holds the last session's lines; a new file never has the old one's ID.
@@ -630,7 +673,7 @@ void PollLogTail(LogTail* tail) {
             }
             tail->offset += read;
             for (const std::string& sentence : tail->watch.Feed(std::string(buffer, read))) {
-                Say(sentence);
+                SayAs(LogSentenceKind(sentence), sentence);
             }
         }
     }
@@ -668,8 +711,8 @@ WatchEnd WatchGame(const std::wstring& exe, const char* game, HANDLE child, DWOR
             std::wstring commandLine;
             std::string error;
             if (!GetProcessCommandLineById(process.pid, &commandLine, &error) || !HasArgument(commandLine, kInsecure)) {
-                Say(std::string(game) + " (process " + std::to_string(process.pid) +
-                    ") runs without -insecure; ending it.");
+                SayAs(kEventWarning, std::string(game) + " (process " + std::to_string(process.pid) +
+                                         ") runs without -insecure; ending it.");
                 for (const ProcessInfo& other : running) {
                     EndProcess(other.pid);
                 }
@@ -690,6 +733,69 @@ WatchEnd WatchGame(const std::wstring& exe, const char* game, HANDLE child, DWOR
             quietSince = 0;
         }
     }
+}
+
+// --wait: polls check(&reason, &canWait) each second until it passes. False when it turns into a refusal or a stop,
+// after saying so.
+template <typename Check>
+bool WaitWhileBlocked(const Check& check, std::string reason, const char* game) {
+    SayAs(kEventWait, reason);
+    while (WaitForSingleObject(g_stopRequested, 1000) != WAIT_OBJECT_0) {
+        std::string now;
+        bool canWait = false;
+        if (check(&now, &canWait)) {
+            return true;
+        }
+        if (!canWait) {
+            SayAs(kEventRefused, "Not starting: " + now);
+            return false;
+        }
+        if (now != reason) {
+            reason = now;
+            SayAs(kEventWait, reason);
+        }
+    }
+    Say(std::string("Stopped before ") + game + " started.");
+    return false;
+}
+
+// One session at a time, from either exe. Released when the process ends, also when it's killed.
+bool TakeSessionLock() {
+    g_session = CreateMutexW(nullptr, FALSE, L"Local\\cs-demo-ui-session");
+    if (g_session == nullptr) {
+        return true;
+    }
+    DWORD wait = WaitForSingleObject(g_session, 0);
+    return wait == WAIT_OBJECT_0 || wait == WAIT_ABANDONED;
+}
+
+void OnCommand(const std::string& command) {
+    if (command == kCommandStop) {
+        SetEvent(g_stopRequested);
+    } else if (command == kCommandYes || command == kCommandNo) {
+        InterlockedExchange(&g_answerIsYes, command == kCommandYes ? 1 : 0);
+        SetEvent(g_answered);
+    }
+}
+
+// --events: commands from cs-demo-ui.exe. When it goes away, questions get "no" and the session carries on.
+DWORD WINAPI ReadCommands(void*) {
+    HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
+    std::string line;
+    char c = 0;
+    DWORD read = 0;
+    while (input != nullptr && input != INVALID_HANDLE_VALUE && ReadFile(input, &c, 1, &read, nullptr) && read == 1) {
+        if (c == '\n') {
+            OnCommand(line);
+            line.clear();
+        } else if (c != '\r') {
+            line += c;
+        }
+    }
+    InterlockedExchange(&g_answerIsYes, 0);
+    InterlockedExchange(&g_inputClosed, 1);
+    SetEvent(g_answered);
+    return 0;
 }
 
 constexpr const char* kCheckedCs2Version = "1.41.9.7";
@@ -777,7 +883,7 @@ void SaySummary(const std::wstring& historyFile, const FollowChoice& follow, con
     }
     Say("");
     for (const std::string& line : lines) {
-        Say(line);
+        SayAs(kEventSummary, line);
     }
 
     std::wstring progress = dataFolder + L"\\progress.csv";
@@ -794,7 +900,7 @@ void SaySummary(const std::wstring& historyFile, const FollowChoice& follow, con
     PooledProgress pooled = PoolProgress(text, steamId, demoName, kPooledDemos);
     std::string pooledLine = PooledLine(pooled, name);
     if (!pooledLine.empty()) {
-        Say("  " + pooledLine);
+        SayAs(kEventSummary, "  " + pooledLine);
     }
     text =
         ProgressCsvWith(text, ProgressCsvRow(Today(), demoName, file.MapName(), steamId, summary), steamId, demoName);
@@ -869,8 +975,8 @@ int RestoreCsgo(const CsgoPaths& paths, const SessionEnv& env, int lockWaitSecon
         SayClean(paths.root);
         return 0;
     }
-    Say("Not fully cleaned up: " + result.problem);
-    Say("Close CS:GO, then run: hud-launcher --restore");
+    SayAs(kEventNotClean, "Not fully cleaned up: " + result.problem);
+    SayAs(kEventNotClean, "Close CS:GO, then run: hud-launcher --restore");
     return 2;
 }
 
@@ -879,7 +985,11 @@ bool SweepCsgoLeftovers(const std::vector<std::wstring>& roots, const SessionEnv
     for (const std::wstring& root : roots) {
         Say("Cleaning up after an earlier CS:GO session in " + Narrow(root) + ".");
         CleanupResult result = CleanUpCsgoFolder(MakeCsgoPaths(root), env, kLockWaitSeconds);
-        Say(result.clean ? "Clean." : "Not clean: " + result.problem);
+        if (result.clean) {
+            Say("Clean.");
+        } else {
+            SayAs(kEventNotClean, "Not clean: " + result.problem);
+        }
         ok = ok && result.clean;
     }
     return ok;
@@ -918,33 +1028,55 @@ int RunCsgo(const Options& options, const LauncherConfig& config, const SessionE
     std::wstring root;
     std::string source, error;
     if (!FindCsgoRoot(options, config, &root, &source, &error)) {
-        Say("Error: " + error);
+        SayAs(kEventRefused, "Error: " + error);
         return 1;
     }
     CsgoPaths paths = MakeCsgoPaths(root);
     Say("CS:GO: " + Narrow(paths.root) + " (from " + source + ")");
     std::vector<ProcessInfo> running = RunningCsgo();
     if (!running.empty()) {
-        Say("Error: CS:GO is already running (process " + std::to_string(running[0].pid) + "). Close it first.");
-        return 1;
+        std::string busy = "CS:GO is already running (process " + std::to_string(running[0].pid) + "). Close it first.";
+        if (!options.wait) {
+            SayAs(kEventRefused, "Error: " + busy);
+            return 1;
+        }
+        auto isClosed = [](std::string* why, bool* canWait) {
+            std::vector<ProcessInfo> still = RunningCsgo();
+            *canWait = true;
+            if (!still.empty()) {
+                *why = "CS:GO is already running (process " + std::to_string(still[0].pid) + "). Close it first.";
+            }
+            return still.empty();
+        };
+        if (!WaitWhileBlocked(isClosed, busy, "CS:GO")) {
+            return 1;
+        }
     }
     if (!SweepCsgoLeftovers(CsgoFoldersToSweep(paths, env), env)) {
-        Say("Fix the problem above, then run: hud-launcher --restore");
+        SayAs(kEventNotClean, "Fix the problem above, then run: hud-launcher --restore");
         return 2;
     }
+    auto canStart = [&](std::string* why, bool* canWait) { return CheckCanStartAny(demo, why, canWait); };
     std::string reason;
-    if (!CheckCanStartAny(demo, &reason)) {
-        Say("Not starting: " + reason);
-        return 1;
+    bool canWait = false;
+    if (!canStart(&reason, &canWait)) {
+        if (!options.wait || !canWait) {
+            SayAs(kEventRefused, "Not starting: " + reason);
+            return 1;
+        }
+        if (!WaitWhileBlocked(canStart, reason, "CS:GO")) {
+            return 1;
+        }
     }
     if (HasCsdmCsgoInstall(paths)) {
-        Say("Not starting: CS Demo Manager's plugin is installed in this CS:GO folder (" + Narrow(paths.addons) +
-            "\\csdm.vdf). Close CS:GO from CS Demo Manager so it removes it, then try again.");
+        SayAs(kEventRefused, "Not starting: CS Demo Manager's plugin is installed in this CS:GO folder (" +
+                                 Narrow(paths.addons) +
+                                 "\\csdm.vdf). Close CS:GO from CS Demo Manager so it removes it, then try again.");
         return 1;
     }
     std::wstring pluginSource = ExecutableFolder() + L"\\hud-csgo.dll";
     if (!FileExists(pluginSource)) {
-        Say("Error: hud-csgo.dll isn't next to hud-launcher.exe (" + Narrow(pluginSource) + ").");
+        SayAs(kEventRefused, "Error: hud-csgo.dll isn't next to hud-launcher.exe (" + Narrow(pluginSource) + ").");
         return 1;
     }
     Say("In CS:GO the panel shows the player you spectate. No graph history, kill sheet or summary yet.");
@@ -955,21 +1087,21 @@ int RunCsgo(const Options& options, const LauncherConfig& config, const SessionE
 
     std::string sessionId;
     if (!InstallCsgoSession(paths, pluginSource, HUD_CSGO_PLUGIN_SHA256, env, &sessionId, &error)) {
-        Say("Error: " + error);
+        SayAs(kEventRefused, "Error: " + error);
         return std::max(RestoreCsgo(paths, env, kLockWaitSeconds), 1);
     }
-    Say("Installed the plugin for this session (" + sessionId + ").");
+    SayAs(kEventInstalled, "Installed the plugin for this session (" + sessionId + ").");
     if (IsStopRequested()) {
         Say("Stopped before CS:GO started.");
         return std::max(RestoreCsgo(paths, env, kLockWaitSeconds), 1);
     }
     PROCESS_INFORMATION process = {};
     if (!LaunchCsgo(paths, demo, options.extra, &process, &error)) {
-        Say("Error: " + error);
+        SayAs(kEventRefused, "Error: " + error);
         return std::max(RestoreCsgo(paths, env, kLockWaitSeconds), 1);
     }
-    Say("CS:GO is running (process " + std::to_string(process.dwProcessId) +
-        "). Keep this window open: it removes the plugin when CS:GO closes.");
+    SayAs(kEventRunning, "CS:GO is running (process " + std::to_string(process.dwProcessId) +
+                             "). Keep this window open: it removes the plugin when CS:GO closes.");
 
     WatchEnd end = WatchGame(paths.exe, "CS:GO", process.hProcess, process.dwProcessId, [] {});
     if (end == WatchEnd::Stopped) {
@@ -981,7 +1113,7 @@ int RunCsgo(const Options& options, const LauncherConfig& config, const SessionE
         }
         return result.clean ? 0 : 2;
     }
-    Say(end == WatchEnd::Exited ? "CS:GO closed. Cleaning up." : "Cleaning up.");
+    SayAs(kEventClosed, end == WatchEnd::Exited ? "CS:GO closed. Cleaning up." : "Cleaning up.");
     int code = RestoreCsgo(paths, env, kLockWaitAfterCs2Seconds);
     if (code == 0) {
         Say("");
@@ -992,8 +1124,16 @@ int RunCsgo(const Options& options, const LauncherConfig& config, const SessionE
 
 int Run(int argc, wchar_t** argv) {
     Options options = ParseOptions(argc, argv);
+    g_isEvents = options.events;
+    if (g_isEvents) {
+        g_answered = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+        HANDLE reader = CreateThread(nullptr, 0, ReadCommands, nullptr, 0, nullptr);
+        if (reader != nullptr) {
+            CloseHandle(reader);
+        }
+    }
     if (!options.error.empty()) {
-        Say("Error: " + options.error + "\n");
+        SayAs(kEventRefused, "Error: " + options.error + "\n");
         PrintUsage();
         return 1;
     }
@@ -1011,19 +1151,23 @@ int Run(int argc, wchar_t** argv) {
     }
     Say("cs-demo-ui " HUD_VERSION);
     if (IsCurrentProcessElevated()) {
-        Say("Error: don't run hud-launcher as administrator. Start it normally.");
+        SayAs(kEventRefused, "Error: don't run hud-launcher as administrator. Start it normally.");
         return 1;
     }
 
     std::wstring dataFolder = HudDataFolder();
     if (dataFolder.empty()) {
-        Say("Error: LOCALAPPDATA isn't set.");
+        SayAs(kEventRefused, "Error: LOCALAPPDATA isn't set.");
         return 1;
     }
     if (options.sheet) {
         std::vector<std::wstring> demos = {options.demo};
         demos.insert(demos.end(), options.moreDemos.begin(), options.moreDemos.end());
         return WriteSheetsOnly(demos, dataFolder);
+    }
+    if (!options.settings && !TakeSessionLock()) {
+        SayAs(kEventRefused, "Error: another hud-launcher is running a session. Close the game it started first.");
+        return 1;
     }
     LauncherConfig config = ReadLauncherConfig();
     SessionEnv env;
@@ -1033,6 +1177,7 @@ int Run(int argc, wchar_t** argv) {
         env.recordingsFolder = VideosFolder() + L"\\cs-demo-ui";
     }
     env.say = Say;
+    env.sayAs = SayAs;
     SessionEnv csgoEnv = env;
     csgoEnv.journalFolder = dataFolder + L"\\sessions-csgo";
 
@@ -1060,8 +1205,8 @@ int Run(int argc, wchar_t** argv) {
             return RunCsgo(options, config, csgoEnv, demo);
         }
         if (game != DemoGame::Cs2 && FileExists(demo)) {
-            Say("Not starting: " + Narrow(demo) + " isn't a CS2 or CS:GO demo" +
-                (game == DemoGame::OtherSource1 ? " (it's from another Source game)." : "."));
+            SayAs(kEventRefused, "Not starting: " + Narrow(demo) + " isn't a CS2 or CS:GO demo" +
+                                     (game == DemoGame::OtherSource1 ? " (it's from another Source game)." : "."));
             return 1;
         }
     }
@@ -1069,7 +1214,7 @@ int Run(int argc, wchar_t** argv) {
     std::wstring root;
     std::string source, error;
     if (!FindGameRoot(options, config, &root, &source, &error)) {
-        Say("Error: " + error);
+        SayAs(kEventRefused, "Error: " + error);
         return std::max(csgoRestore, 1);
     }
     GamePaths paths = MakeGamePaths(root);
@@ -1080,19 +1225,35 @@ int Run(int argc, wchar_t** argv) {
     std::string steamInf;
     std::string versionError;
     if (ReadFileBytes(paths.steamInf, &steamInf, &versionError)) {
-        std::string versionLine = Cs2VersionLine(Cs2PatchVersion(steamInf), kCheckedCs2Version);
+        std::string version = Cs2PatchVersion(steamInf);
+        std::string versionLine = Cs2VersionLine(version, kCheckedCs2Version);
         if (!versionLine.empty()) {
-            Say(versionLine);
+            // Only a newer CS2 is worth the window's attention.
+            SayAs(CompareVersions(version, kCheckedCs2Version) > 0 ? kEventWarning : kEventStep, versionLine);
         }
     }
 
     std::vector<ProcessInfo> running = RunningCs2();
     if (!running.empty()) {
-        Say("Error: CS2 is already running (process " + std::to_string(running[0].pid) + "). Close it first.");
-        return 1;
+        std::string busy = "CS2 is already running (process " + std::to_string(running[0].pid) + "). Close it first.";
+        if (!options.wait) {
+            SayAs(kEventRefused, "Error: " + busy);
+            return 1;
+        }
+        auto isClosed = [](std::string* why, bool* canWait) {
+            std::vector<ProcessInfo> still = RunningCs2();
+            *canWait = true;
+            if (!still.empty()) {
+                *why = "CS2 is already running (process " + std::to_string(still[0].pid) + "). Close it first.";
+            }
+            return still.empty();
+        };
+        if (!WaitWhileBlocked(isClosed, busy, "CS2")) {
+            return 1;
+        }
     }
     if (!SweepLeftovers(paths, env)) {
-        Say("Fix the problem above, then run: hud-launcher --restore");
+        SayAs(kEventNotClean, "Fix the problem above, then run: hud-launcher --restore");
         return 2;
     }
     if (options.restore) {
@@ -1101,14 +1262,21 @@ int Run(int argc, wchar_t** argv) {
     }
 
     std::wstring demo = FullPath(options.demo);
+    auto canStart = [&](std::string* why, bool* canWait) { return CheckCanStart(paths, demo, why, canWait); };
     std::string reason;
-    if (!CheckCanStart(paths, demo, &reason)) {
-        Say("Not starting: " + reason);
-        return 1;
+    bool canWait = false;
+    if (!canStart(&reason, &canWait)) {
+        if (!options.wait || !canWait) {
+            SayAs(kEventRefused, "Not starting: " + reason);
+            return 1;
+        }
+        if (!WaitWhileBlocked(canStart, reason, "CS2")) {
+            return 1;
+        }
     }
     std::wstring pluginSource = ExecutableFolder() + L"\\server.dll";
     if (!FileExists(pluginSource)) {
-        Say("Error: server.dll isn't next to hud-launcher.exe (" + Narrow(pluginSource) + ").");
+        SayAs(kEventRefused, "Error: server.dll isn't next to hud-launcher.exe (" + Narrow(pluginSource) + ").");
         return 1;
     }
 
@@ -1120,7 +1288,7 @@ int Run(int argc, wchar_t** argv) {
     FollowChoice follow = options.hasPlayer ? ChooseFollowPlayer(options.player, "--player", activeUser)
                                             : ChooseFollowPlayer(config.player, "hud-launcher.ini", activeUser);
     if (!follow.error.empty()) {
-        Say("Error: " + follow.error + ".");
+        SayAs(kEventRefused, "Error: " + follow.error + ".");
         return 1;
     }
     if (follow.steamId != 0) {
@@ -1137,10 +1305,10 @@ int Run(int argc, wchar_t** argv) {
 
     std::string sessionId;
     if (!InstallSession(paths, pluginSource, HUD_PLUGIN_SHA256, env, &sessionId, &error)) {
-        Say("Error: " + error);
+        SayAs(kEventRefused, "Error: " + error);
         return std::max(Restore(paths, env, kLockWaitSeconds), 1);
     }
-    Say("Installed the plugin for this session (" + sessionId + ").");
+    SayAs(kEventInstalled, "Installed the plugin for this session (" + sessionId + ").");
     if (IsStopRequested()) {
         Say("Stopped before CS2 started.");
         return std::max(Restore(paths, env, kLockWaitSeconds), 1);
@@ -1148,7 +1316,7 @@ int Run(int argc, wchar_t** argv) {
 
     HistoryJob history = StartHistory(demo, dataFolder);
     if (history.process != nullptr) {
-        Say("Reading the demo for the graph's history while CS2 starts (hud-history.exe).");
+        SayAs(kEventHistoryReading, "Reading the demo for the graph's history while CS2 starts (hud-history.exe).");
     }
     LogTail log;
     StartLogTail(&log, paths.log);
@@ -1158,17 +1326,18 @@ int Run(int argc, wchar_t** argv) {
     plugin.killSheet = history.file.empty() ? L"" : KillSheetPathFor(demo);
     PROCESS_INFORMATION process = {};
     if (!LaunchGame(paths, playable.path.empty() ? demo : playable.path, options.extra, plugin, &process, &error)) {
-        Say("Error: " + error);
+        SayAs(kEventRefused, "Error: " + error);
         StopHistory(&history);
         return std::max(Restore(paths, env, kLockWaitSeconds), 1);
     }
-    Say("CS2 is running (process " + std::to_string(process.dwProcessId) +
-        "). Keep this window open: it removes the plugin when CS2 closes.");
+    SayAs(kEventRunning, "CS2 is running (process " + std::to_string(process.dwProcessId) +
+                             "). Keep this window open: it removes the plugin when CS2 closes.");
 
     WatchEnd end = WatchGame(paths.exe, "CS2", process.hProcess, process.dwProcessId, [&] {
         int seconds = CheckHistory(&history);
         if (seconds >= 0) {
-            Say("Graph history ready after " + std::to_string(seconds) + " s: a seek now shows the seconds before it.");
+            SayAs(kEventHistoryReady, "Graph history ready after " + std::to_string(seconds) +
+                                          " s: a seek now shows the seconds before it.");
         }
         PollLogTail(&log);
     });
@@ -1184,7 +1353,7 @@ int Run(int argc, wchar_t** argv) {
         }
         return result.clean ? 0 : 2;
     }
-    Say(end == WatchEnd::Exited ? "CS2 closed. Cleaning up." : "Cleaning up.");
+    SayAs(kEventClosed, end == WatchEnd::Exited ? "CS2 closed. Cleaning up." : "Cleaning up.");
     int code = Restore(paths, env, kLockWaitAfterCs2Seconds);
     std::string cost = log.watch.CostLine();
     if (!cost.empty()) {
@@ -1229,6 +1398,8 @@ int wmain(int argc, wchar_t** argv) {
     SetConsoleCtrlHandler(OnConsoleEvent, TRUE);
     int code = Run(argc, argv);
     SetEvent(g_finished);
-    PauseIfOwnConsole();
+    if (!g_isEvents) {
+        PauseIfOwnConsole();
+    }
     return code;
 }

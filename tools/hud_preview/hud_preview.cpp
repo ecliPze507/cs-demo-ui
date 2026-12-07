@@ -24,6 +24,10 @@
 // punched (Rule P, hud_game_shot.h) by DEG degrees, fired SHOT ms after the hit, clean at CLEAN ms, gone at GONE ms.
 // --keys-pos: the keys panel's right middle point, --buttons-pos: the buttons row, as display fractions like --pos
 // (default: docked); --keys-hover, --buttons-hover: their hover outline. --crop takes every panel.
+//
+//   hud_preview --window-states <folder> [scale]
+//
+// draws cs-demo-ui.exe's window in each state, from sample event lines, as window-<state>.png.
 #include <d3d11.h>
 #include <wincodec.h>
 #include <windows.h>
@@ -50,6 +54,7 @@
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
 #include "ui/overlay_font.h"
+#include "window_ui.h"
 
 void Log(const char* message, ...) {
     va_list args;
@@ -439,6 +444,117 @@ std::wstring Wide(const std::string& text) {
     return wide;
 }
 
+void SetSampleRun(SessionView* session, int stage) {
+    const EventLine lines[] = {
+        {kEventStep, "cs-demo-ui 1.14.0"},
+        {kEventInstalled, "Installed the plugin for this session (20261207-101500-4242)."},
+        {kEventHistoryReading, "Reading the demo for the graph's history while CS2 starts (hud-history.exe)."},
+        {kEventRunning, "CS2 is running (process 4242). Keep this window open: it removes the plugin when CS2 closes."},
+        {kEventHud, "The HUD is running in CS2."},
+        {kEventHistoryReady, "Graph history ready after 14 s: a seek now shows the seconds before it."},
+        {kEventClosed, "CS2 closed. Cleaning up."},
+        {kEventRecordings, "Saved the startmovie recording to C:\\Users\\you\\Videos\\cs-demo-ui: clip."},
+        {kEventClean, "Clean: no cs-demo-ui files or lines are left in C:\\Steam\\Counter-Strike Global Offensive."},
+        {kEventSummary, "Your first shots in this demo (each burst's first, warmup left out):"},
+        {kEventSummary,
+         "  46 first shots: 31 accurate (67%), 11 too early (median 62 ms), 4 kept moving, 0 in the air"},
+        {kEventSummary, "  Last 5 demos: 68% of 212 first shots accurate."},
+    };
+    int count = stage < (int)(sizeof(lines) / sizeof(lines[0])) ? stage : (int)(sizeof(lines) / sizeof(lines[0]));
+    for (int i = 0; i < count; i++) {
+        session->Apply(lines[i]);
+    }
+}
+
+// Each of cs-demo-ui.exe's states with sample event lines, for the look without CS2.
+int RenderWindowStates(const std::string& folder, float scale) {
+    int width = (int)(kWindowWidth * scale + 0.5f);
+    int height = (int)(kWindowHeight * scale + 0.5f);
+    Renderer renderer;
+    if (!renderer.Create(width, height)) {
+        return 1;
+    }
+    ImGui::CreateContext();
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.LogFilename = nullptr;
+    SetUpWindowFonts();
+    SetUpWindowStyle(scale);
+    ImGui_ImplDX11_Init(renderer.device, renderer.context);
+    io.DisplaySize = ImVec2((float)width, (float)height);
+    CreateDirectoryA(folder.c_str(), nullptr);
+
+    WindowUi ui;
+    ui.version = "1.14.0";
+    ui.checks = {true, true, false};
+    ui.recent = {{"g2-vs-natus-vincere-m1-mirage.dem", "Mirage  \xC2\xB7  today"},
+                 {"natus-vincere-vs-falcons-m2-mirage.dem", "Mirage  \xC2\xB7  5 Dec"},
+                 {"natus-vincere-vs-falcons-m1-ancient.dem", "Ancient  \xC2\xB7  5 Dec"}};
+    SessionView session;
+    auto save = [&](const char* name) {
+        for (int i = 0; i < 4; i++) {
+            io.DeltaTime = 1.f / 60.f;
+            ImGui_ImplDX11_NewFrame();
+            ImGui::NewFrame();
+            DrawWindowUi(&ui);
+            ImGui::Render();
+            const float ground[4] = {14.f / 255.f, 16.f / 255.f, 19.f / 255.f, 1.f};
+            renderer.context->OMSetRenderTargets(1, &renderer.targetView, nullptr);
+            D3D11_VIEWPORT viewport = {0.f, 0.f, (float)width, (float)height, 0.f, 1.f};
+            renderer.context->RSSetViewports(1, &viewport);
+            renderer.context->ClearRenderTargetView(renderer.targetView, ground);
+            ImGui_ImplDX11_RenderDrawData(ImGui::GetDrawData());
+        }
+        std::string path = folder + "\\window-" + name + ".png";
+        bool ok = renderer.Save(Wide(path), 0, 0, width, height);
+        printf("%s %s\n", ok ? "saved" : "FAILED", path.c_str());
+    };
+
+    save("ready");
+
+    ui.phase = WindowPhase::Busy;
+    ui.session = &session;
+    ui.demoName = "g2-vs-natus-vincere-m1-mirage.dem";
+    ui.map = "Mirage";
+    session.Apply({kEventWait, "Steam isn't running. Start Steam first."});
+    save("waiting");
+
+    session = SessionView();
+    SetSampleRun(&session, 5);
+    save("watching");
+
+    ui.isDetailsOpen = true;
+    save("details");
+    ui.isDetailsOpen = false;
+
+    session = SessionView();
+    SetSampleRun(&session, 12);
+    session.Finish(0);
+    ui.phase = WindowPhase::Done;
+    ui.duration = "38 min";
+    ui.hasKillSheet = true;
+    save("done");
+
+    session = SessionView();
+    session.Apply({kEventRefused,
+                   "Not starting: faceit.exe is running. Close FACEIT or ESEA first: their anti-cheat "
+                   "blocks plugins."});
+    session.Finish(1);
+    ui.duration.clear();
+    ui.hasKillSheet = false;
+    save("refused");
+
+    session = SessionView();
+    SetSampleRun(&session, 7);
+    session.Apply({kEventQuestion, "CS2 (process 4242) is still running and holds the plugin. End it?"});
+    ui.phase = WindowPhase::Busy;
+    save("question");
+
+    ImGui_ImplDX11_Shutdown();
+    ImGui::DestroyContext();
+    return 0;
+}
+
 struct Shot {
     int tick;
     std::string path;
@@ -448,6 +564,10 @@ struct Shot {
 }  // namespace
 
 int main(int argc, char** argv) {
+    if (argc >= 3 && std::string(argv[1]) == "--window-states") {
+        CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+        return RenderWindowStates(argv[2], argc >= 4 ? (float)atof(argv[3]) : 1.f);
+    }
     std::string game;
     std::string csv;
     std::string backdropPath;
