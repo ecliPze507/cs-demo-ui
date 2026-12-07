@@ -36,6 +36,7 @@ Go code: `gofmt -w`.
 | `csgo-plugin/` | The panel in CS:GO: `hud-csgo.dll`. [csgo-plugin/README.md](../csgo-plugin/README.md). |
 | `launcher/` | `hud-launcher.exe`: installs the plugin for one `-insecure` session, then removes it. [launcher/README.md](../launcher/README.md). |
 | `shared/` | What the plugin and the launcher both use: the names and log lines they agree on (`hud_contract.h`), `gameinfo.gi` editing, the kill sheet's file, Windows file and text helpers. |
+| `site/` | The website: Astro, Tailwind and one React island (the shot-timing graph). The guide and validation pages render `docs/how-to-use.md` and `docs/validation.md`. `npm ci`, then `npm run dev`; `npm run build` writes `site/dist`, which Cloudflare Pages deploys from `main`. `.npmrc` installs only releases at least 3 days old. |
 
 ## Tools
 
