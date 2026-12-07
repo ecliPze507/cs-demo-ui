@@ -1,94 +1,100 @@
 # cs-demo-ui
 
-In-game HUD for CS2 demo playback. For the spectated player it shows:
+See whether your shots were accurate. cs-demo-ui adds a panel to CS2 demos that shows, for the player you're watching, how fast they're moving, whether they were slow enough to shoot accurately, and how well each shot was timed against their counter-strafe.
 
-- speed against the weapon's accuracy limit
-- whether each shot was fired at accurate speed, and how well it was timed
-- the keys they held
+![CS2 playing a demo, with the cs-demo-ui panel at the right edge of the screen](docs/images/how-to-use/demo-with-panel.jpg)
 
-![The panel with its five parts numbered](docs/images/how-to-use/panel-parts.png)
+Free and open source, for Windows. Plays CS2 demos, and old CS:GO demos too.
 
-**Download:** [releases](https://github.com/kauffinger/cs-demo-ui/releases) · **Guide with screenshots:** [docs/how-to-use.md](docs/how-to-use.md)
+**[Download the latest version](https://github.com/kauffinger/cs-demo-ui/releases/latest)** · **[Full guide with screenshots](docs/how-to-use.md)**
 
-## Use
+## What you need
 
-1. Keep `hud-launcher.exe`, `server.dll` and `hud-history.exe` in one folder.
-2. Start Steam.
-3. Drag a `.dem` file onto `hud-launcher.exe`. Leave its window open: it removes the plugin when CS2 closes.
+- A Windows PC with CS2 installed through Steam.
+- Steam running and signed in.
+- A demo: a `.dem` file from your CS2 match history, FACEIT, HLTV or anywhere else. If it came packed (`.zip`, `.rar`, `.gz`…), unpack it first.
 
-CS2 runs with `-insecure`, so VAC is off for that session. The [guide](docs/how-to-use.md) covers reading the panel, its controls and [settings](docs/how-to-use.md#adjust-the-panel), [reviewing every kill](docs/how-to-use.md#review-every-kill), recording and troubleshooting. What each value means and how it's checked: [docs/measurement-spec.md](docs/measurement-spec.md), [docs/validation.md](docs/validation.md).
+## Watch a demo
 
-## Build (Windows)
+1. Download `cs-demo-ui-<version>-windows-x64.zip` from the [releases page](https://github.com/kauffinger/cs-demo-ui/releases/latest).
+2. Right-click the zip, choose **Extract All**, and pick a folder, e.g. `C:\cs-demo-ui`. Keep the files together in that folder.
+3. Start Steam.
+4. Drag your `.dem` file onto `hud-launcher.exe`.
 
-Needs Visual Studio 2026 or Build Tools with the C++ desktop workload (toolset v145), Go 1.21+ (it fetches the Go toolchain pinned in [`tools/pins.txt`](tools/pins.txt)) and Python 3.
+A black window opens and CS2 starts the demo with the panel. **Leave the black window open while you watch:** when CS2 closes, it removes the panel again.
 
-```bash
-powershell -NoProfile -ExecutionPolicy Bypass -File tools/build.ps1
-```
+The first time, Windows may say it "protected your PC", because the files aren't code-signed yet. Click **More info**, then **Run anyway**. To check that your download is the real one: [checking a download](docs/code-signing.md#checking-a-download).
 
-It fetches missing submodules, builds the plugin, the history reader, the launcher and the unit tests in that order, and runs the tests. CI runs the same script. `-Ci` adds every check CI runs, `-Clean` rebuilds from nothing, `-Version <x.y.z>` sets the launcher's version, and `-Upstream` builds only the plugin as upstream CSDM builds it.
+**VAC is off while you watch.** CS2 only loads add-ons like this panel in its `-insecure` mode, so that's how the launcher starts it. In that mode you can't join matchmaking or other VAC-secured servers. To play again, close CS2 and start it from Steam as usual.
 
-| Output | Notes |
+The camera starts on you if you played in the demo. Use CS2's own demo controls to pause, change speed and switch players.
+
+## Read the panel
+
+The top line says what the player can do right now:
+
+- **ACCURATE** (green): slow enough that moving doesn't hurt their aim.
+- **MOVING** (amber, red near full speed): too fast to shoot accurately.
+- **IN AIR** (red): jumping or falling.
+
+Below it: their speed, how far it is from the weapon's limit, and a graph of the last 2 seconds with every shot marked (a dot for an accurate shot, a cross for a moving one) and the keys they held.
+
+Click **INFO** under the graph to see how the last shot was timed: "stopped 31 ms before" means they fired 31 ms after getting slow enough; "94 ms too early" means they fired 94 ms before.
+
+| Mid-strafe | Shot fired too early | Clean counter-strafe |
+|---|---|---|
+| ![Panel showing MOVING at 152 u/s, 75 over the limit](docs/images/how-to-use/panel-moving.png) | ![Panel showing the last shot as MOVING, 94 ms too early](docs/images/how-to-use/panel-too-early.png) | ![Panel showing the last shot as ACCURATE, stopped 31 ms before](docs/images/how-to-use/panel-accurate.png) |
+| Fired while still moving. | Got slow enough 94 ms after the shot. | Fired 31 ms after stopping. Moving again now; the bottom row keeps the shot's result. |
+
+The [guide](docs/how-to-use.md#read-the-panel) explains every part.
+
+## More you can do
+
+Move the mouse cursor over the panel (e.g. with CS2's demo controls open) to see its buttons.
+
+- **Replay a moment:** jump back or forward 2, 5 or 10 seconds, or step one tick at a time.
+- **Step through every kill** of the match, or every bad shot of the player you're watching, from the menu (≡, top right).
+- **Write a kill sheet:** every kill of the match in a spreadsheet for Excel or Google Sheets, with columns for your own notes.
+- **Get a summary:** when CS2 closes, the black window sums up the player's first shots and, if it sees a pattern, names one habit to practise.
+- **Arrange it:** drag the panel anywhere, stretch the graph up to 10 seconds, turn off any part you don't need.
+
+How to use each of these: [the guide](docs/how-to-use.md).
+
+## CS:GO demos
+
+Install **Counter-Strike: Global Offensive** (the legacy version) from your Steam library, then drag the CS:GO demo onto `hud-launcher.exe` as above. Some features are CS2 only for now: [CS:GO demos](docs/how-to-use.md#csgo-demos).
+
+## If something goes wrong
+
+The black window says what's wrong. The most common:
+
+| It says | What to do |
 |---|---|
-| `out/plugin-hud-Release/server.dll` | The plugin. |
-| `out/history/hud-history.exe` | History reader. Same bytes on any machine. Built without the demo parser's network code; the build fails if any is left ([`tools/history/build.ps1`](tools/history/build.ps1)). |
-| `out/launcher-Release/hud-launcher.exe` | Launcher, with copies of both files above. Accepts only those builds: rebuild it after either changes. |
-| `out/plugin-upstream-Release/` | With `-Upstream`: upstream CSDM's behaviour, for comparison. |
+| Steam isn't running | Start Steam, then drag the demo onto `hud-launcher.exe` again. |
+| CS2 is already running | Close CS2: the launcher has to start it. |
+| faceit.exe is running (or ESEA) | Close the FACEIT or ESEA client: its anti-cheat blocks the panel. |
+| non-ASCII characters | Move or rename the demo so its path has only plain English letters and digits, e.g. `C:\demos\match.dem`. |
+| don't run hud-launcher as administrator | Start it normally, not as administrator, and Steam too. |
 
-Build settings: [`hud.props`](plugin/cs2-server-plugin/hud.props). Our C++ (plugin `hud_*` files, launcher, tests, `hud_preview`) builds at `/W4` with warnings as errors; upstream's files keep their own settings. The unit tests run under AddressSanitizer.
+- **CS2 crashed, or you closed the black window early:** nothing to do. The launcher cleans up the next time you use it.
+- **No panel after a CS2 update:** a CS2 update can need a new version of cs-demo-ui. The black window says when CS2 is newer than the version this release was tested on. Check the [releases page](https://github.com/kauffinger/cs-demo-ui/releases).
 
-**Formatting** (CI checks it): our files only, with the clang-format pinned in `tools/requirements-format.txt`. `--install` fetches it into `out/clang-format` the first time:
+More answers: [If something goes wrong](docs/how-to-use.md#if-something-goes-wrong). Still stuck? [Open an issue](https://github.com/kauffinger/cs-demo-ui/issues).
 
-```bash
-python -I tools/format.py --install
-```
+## Is it safe?
 
-Go code: `gofmt -w`.
+- cs-demo-ui never asks you to turn off antivirus, add exclusions, run as administrator, open password-protected archives, or sign in to Steam. Something that does isn't this tool. Download it only from the [releases page](https://github.com/kauffinger/cs-demo-ui/releases).
+- None of its files connect to the internet.
+- The panel is in CS2 only while you watch: the launcher adds it when the demo starts and removes it when CS2 closes. [What it leaves on your PC](launcher/README.md#what-it-leaves).
 
-| Folder | Contents |
-|---|---|
-| `plugin/` | Fork of CS Demo Manager's CS2 server plugin (MIT, © AkiVer), with its history. Syncing: [UPSTREAM.md](UPSTREAM.md). |
-| `launcher/` | `hud-launcher.exe`: installs the plugin for one `-insecure` session, then removes it. [launcher/README.md](launcher/README.md). |
-| `shared/` | What the plugin and the launcher both use: the names and log lines they agree on (`hud_contract.h`), `gameinfo.gi` editing, the kill sheet's file, Windows file and text helpers. |
+## How accurate is it?
 
-## Tools
+The panel's numbers are checked tick by tick against a separate demo parser, on demos from HLTV, matchmaking and FACEIT. What each value means: [measurement spec](docs/measurement-spec.md). How it's checked, with the results: [validation](docs/validation.md).
 
-| Tool | Does |
-|---|---|
-| [`testbench.ps1`](tools/testbench.ps1) | Installs a local build into a *separate copy* of CS2, plays a demo with `-insecure`, collects the logs, removes everything. Refuses Steam's own install. `-HideField` fakes a field a CS2 update renamed (`HUD_DEV_HIDE_FIELD`, [`hud_fields.h`](plugin/cs2-server-plugin/hud_fields.h)). |
-| [`launcher_safety.ps1`](tools/launcher_safety.ps1) | Launcher safety tests S1–S3 on that copy. |
-| Per-tick logs | `HUD_CSV=1` env var or `hud_csv 1`. Writes next to `cs2.exe`: `hud-ticks.csv` (spectated player, incl. first-shot counts `round_accurate`…`demo_total`), `hud-players.csv`, `hud-shots.csv`, `hud-undrawn.csv`, and in slow motion `hud-frames.csv`. |
-| `hud_tests.exe --replay [--spikes] hud-ticks.csv` | Replays a logged run with the networked velocity hidden and scores the position fallback against it, without CS2. |
-| `hud_preview` | Draws the panel with the plugin's code offscreen and saves PNGs. Build `tools\hud_preview\hud_preview.vcxproj`; flags at the top of [`hud_preview.cpp`](tools/hud_preview/hud_preview.cpp). |
-| [`tools/history`](tools/history/main.go) | Builds `hud-history.exe`. `tools/compare_graph.py` checks a graph rebuilt after a seek ([docs/history.md](docs/history.md)). |
-| Validation | HUD log vs an independent parser (`tools/reference`, demoinfocs-golang) on [`validation/corpus.json`](validation/corpus.json): [docs/validation.md](docs/validation.md). |
-| Shot report | `python -I tools/shot_report.py manifest.json`: per shot and duel, over the line or not, how early, who won; tables and charts per demo group and player. `tools/watch_list.py` turns chosen duels into a playlist. [docs/shot-report.md](docs/shot-report.md). |
-| Weapon speeds | From CS2's weapon data. [`weapons.yml`](.github/workflows/weapons.yml) checks nightly and proposes changes on `weapons/update`. By hand (commit ≥ 3 days old): `python -I tools/gen_weapon_speeds.py --commit <GameTracking-CS2 sha>`. |
-| [`third_party.py`](tools/third_party.py) | Writes `THIRD-PARTY-NOTICES.md` (CI checks it's current) and each release's SBOM. `go-check` checks `hud-history.exe` links exactly the listed Go modules (licences in `tools/history/licences`). |
+## For developers
 
-Example preview:
+Building, tools and releases: [docs/development.md](docs/development.md).
 
-```bash
-hud_preview --game <CS2>\game --csv hud-ticks.csv --backdrop screenshot.png --crop --at 69672 panel.png
-```
+## Credits and licence
 
-## Release
-
-Only [`release.yml`](.github/workflows/release.yml) builds release files, never a local machine.
-
-```bash
-git tag v1.0.0
-git push origin v1.0.0
-```
-
-Or a draft from `main`, tagged on publishing: `gh workflow run release.yml -f version=1.0.0-rc.1`.
-
-The workflow builds everything twice and requires identical binaries, runs the tests, packages zip, symbols, SBOM and `SHA256SUMS.txt`, attests them (public repo only), and saves a **draft**. Review, then publish on GitHub. Verifying a download: [docs/code-signing.md](docs/code-signing.md).
-
-## Licence
-
-MIT ([LICENSE](LICENSE)). `plugin/` keeps CS Demo Manager's MIT licence ([plugin/LICENSE](plugin/LICENSE), © AkiVer). Font: Saira Semi Condensed, embedded, SIL Open Font License. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) covers everything in the release binaries, including Valve's SDK headers, which are not open source.
-
-## Safety
-
-The real tool never asks you to disable antivirus, add exclusions, run as admin, open password-protected archives, or log in to Steam.
+MIT ([LICENSE](LICENSE)). Built on the CS2 plugin of [CS Demo Manager](https://github.com/akiver/cs-demo-manager) by AkiVer (MIT, [plugin/LICENSE](plugin/LICENSE)). Font: Saira Semi Condensed, SIL Open Font License. Everything else inside the download: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md). cs-demo-ui isn't made or endorsed by Valve.
