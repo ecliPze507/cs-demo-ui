@@ -44,7 +44,7 @@ Click **INFO** under the graph to see how the last shot was timed: "stopped 31 m
 | Mid-strafe | Shot fired too early | Clean counter-strafe |
 |---|---|---|
 | ![Panel showing MOVING at 152 u/s, 75 over the limit](docs/images/how-to-use/panel-moving.png) | ![Panel showing the last shot as MOVING, 94 ms too early](docs/images/how-to-use/panel-too-early.png) | ![Panel showing the last shot as ACCURATE, stopped 31 ms before](docs/images/how-to-use/panel-accurate.png) |
-| Fired while still moving. | Got slow enough 94 ms after the shot. | Fired 31 ms after stopping. |
+| Fired while still moving. | Got slow enough 94 ms after the shot. | Fired 31 ms after stopping. Moving again now; the bottom row keeps the shot's result. |
 
 The [guide](docs/how-to-use.md#read-the-panel) explains every part.
 
