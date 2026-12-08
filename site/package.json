@@ -11,16 +11,20 @@
   "dependencies": {
     "@astrojs/markdown-remark": "7.3.10",
     "@astrojs/react": "7.1.9",
+    "@fontsource-variable/jetbrains-mono": "5.3.1",
+    "@fontsource/saira-stencil-one": "5.3.1",
     "@tailwindcss/vite": "4.3.5",
     "astro": "7.4.14",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tailwindcss": "4.3.5"
+    "tailwindcss": "4.3.5",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
+    "@types/three": "0.187.0",
     "typescript": "6.0.3",
     "wrangler": "4.171.0"
   }

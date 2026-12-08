@@ -1,0 +1,106 @@
+// Post-processing: bloom, then one pass for chromatic aberration, barrel, hue, grain, scanlines, vignette, whiteout.
+import * as THREE from "three";
+import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
+import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+
+const FinalShader = {
+  uniforms: {
+    tDiffuse: { value: null as THREE.Texture | null },
+    uTime: { value: 0 },
+    uRes: { value: new THREE.Vector2(1, 1) },
+    uCA: { value: 0.003 },
+    uBarrel: { value: 0.06 },
+    uHue: { value: 0 },
+    uSat: { value: 1 },
+    uDim: { value: 0 },
+    uGrain: { value: 0.06 },
+    uScan: { value: 0.12 },
+    uVig: { value: 0.9 },
+    uWhite: { value: 0 },
+    uWhiteColor: { value: new THREE.Color(1, 1, 1) },
+  },
+  vertexShader: /* glsl */ `
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+  `,
+  fragmentShader: /* glsl */ `
+    uniform sampler2D tDiffuse;
+    uniform float uTime, uCA, uBarrel, uHue, uSat, uDim, uGrain, uScan, uVig, uWhite;
+    uniform vec2 uRes;
+    uniform vec3 uWhiteColor;
+    varying vec2 vUv;
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    vec3 hueRotate(vec3 c, float a) {
+      const vec3 k = vec3(0.57735);
+      float ca = cos(a);
+      return c * ca + cross(k, c) * sin(a) + k * dot(k, c) * (1.0 - ca);
+    }
+    void main() {
+      vec2 c = vUv * 2.0 - 1.0;
+      float r2 = dot(c, c);
+      vec2 uv = (c * (1.0 + uBarrel * (r2 - 2.0) * 0.5)) * 0.5 + 0.5;
+      vec2 d = (uv - 0.5) * uCA * (0.4 + r2);
+      vec3 col;
+      col.r = texture2D(tDiffuse, uv + d).r;
+      col.g = texture2D(tDiffuse, uv).g;
+      col.b = texture2D(tDiffuse, uv - d).b;
+      if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) col = vec3(0.0);
+      if (uHue != 0.0) col = max(hueRotate(col, uHue), 0.0);
+      float l = dot(col, vec3(0.299, 0.587, 0.114));
+      col = mix(vec3(l), col, uSat);
+      col *= 1.0 - uDim;
+      float scan = 0.5 + 0.5 * sin(gl_FragCoord.y * 3.14159 * 0.6667);
+      col *= 1.0 - uScan * scan;
+      float g = hash(gl_FragCoord.xy * 0.731 + fract(uTime * 7.13) * 91.7) - 0.5;
+      col += g * uGrain;
+      float vig = smoothstep(1.55, 0.35, length(c * vec2(0.92, 1.0)));
+      col *= mix(1.0, vig, uVig);
+      col = mix(col, uWhiteColor, clamp(uWhite, 0.0, 1.0));
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+};
+
+export type FinalUniforms = typeof FinalShader.uniforms;
+
+export interface Post {
+  composer: EffectComposer;
+  bloom: UnrealBloomPass;
+  final: FinalUniforms;
+  setSize(w: number, h: number): void;
+  render(): void;
+  dispose(): void;
+}
+
+export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): Post {
+  const size = renderer.getSize(new THREE.Vector2());
+  const composer = new EffectComposer(renderer);
+  composer.addPass(new RenderPass(scene, camera));
+  const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 1.0, 0.6, 0.7);
+  composer.addPass(bloom);
+  composer.addPass(new OutputPass());
+  const finalPass = new ShaderPass(FinalShader);
+  composer.addPass(finalPass);
+  const final = finalPass.uniforms as unknown as FinalUniforms;
+  return {
+    composer,
+    bloom,
+    final,
+    setSize(w, h) {
+      composer.setPixelRatio(renderer.getPixelRatio());
+      composer.setSize(w, h);
+      final.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
+    },
+    render() {
+      composer.render();
+    },
+    dispose() {
+      composer.dispose();
+      bloom.dispose();
+      finalPass.dispose();
+    },
+  };
+}
