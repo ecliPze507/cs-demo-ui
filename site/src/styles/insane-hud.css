@@ -338,10 +338,6 @@ html:has(body.insane-body) {
   animation: band 0.45s cubic-bezier(0.2, 0.9, 0.2, 1) 0.12s both;
 }
 
-.round-end.bad {
-  --band: var(--cs-t);
-}
-
 .round-end-title {
   margin: 0;
   font: 700 clamp(44px, 8vw, 120px)/1 var(--cs-font);
@@ -364,16 +360,6 @@ html:has(body.insane-body) {
   100% { opacity: 1; clip-path: inset(0 0 0 0); }
 }
 
-.boom-band {
-  position: fixed;
-  z-index: 61;
-  pointer-events: none;
-  animation: band 0.45s cubic-bezier(0.2, 0.9, 0.2, 1) both, bandOut 0.5s 2.7s forwards;
-}
-
-@keyframes bandOut {
-  to { opacity: 0; }
-}
 
 /* HUD in the reveal */
 
@@ -703,7 +689,7 @@ button.hint:focus-visible .cs-key {
 
 .xhair {
   --gap: 5px;
-  --len: 9px;
+  --len: 10px;
   --xc: var(--ok);
   position: fixed;
   left: 0;
@@ -720,7 +706,8 @@ button.hint:focus-visible .cs-key {
 .xhair i {
   position: absolute;
   background: var(--xc);
-  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.65), 0 0 8px var(--xc);
+  /* A solid dark outline, as CS2's crosshair outline: it stays visible on green, white and bright scenes. */
+  box-shadow: 0 0 0 1px #000, 0 0 3px 1px rgb(0 0 0 / 0.75);
 }
 
 .xhair .t,
@@ -765,8 +752,13 @@ button.hint:focus-visible .cs-key {
   --len: 6px;
 }
 
-.xhair.hot i {
+.xhair.hot i,
+.xhair.ui i {
   background: #fff;
+}
+
+.xhair.ui span {
+  display: none;
 }
 
 /* Console */

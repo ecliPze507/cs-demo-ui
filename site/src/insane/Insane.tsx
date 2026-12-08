@@ -12,6 +12,7 @@ const SHOT = judge(0); // stopped 31 ms before
 const STOP_TICK = SHOT.from; // the first tick of the accurate stretch
 const PLAYBACK = 1.6; // the strafe plays 1.6x slower than real time
 const BOMB_SECONDS = 40;
+const BEEP_FROM = 10000; // ms left when the beeping starts
 const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
 
 interface Hole {
@@ -67,6 +68,8 @@ export default function Insane() {
   const [score, setScore] = useState({ hit: 0, shots: 0 });
   const [feed, setFeed] = useState<Feed[]>([]);
   const [bomb, setBomb] = useState(BOMB_SECONDS);
+  const [planted, setPlanted] = useState(true);
+  const [plants, setPlants] = useState(0);
   const [boom, setBoom] = useState(false);
   const [flash, setFlash] = useState(0);
   const [scroll, setScroll] = useState(0);
@@ -294,44 +297,42 @@ export default function Insane() {
     return () => window.clearInterval(timer);
   }, [stage]);
 
-  // The bomb. Beeps faster near the end; at zero, the round restarts.
+  // The bomb: silent until the last 10 s, then beeps faster. It goes off once; the console's `bomb` plants it again.
   useEffect(() => {
-    if (stage !== "reveal" || reduced.current) return;
+    if (stage !== "reveal" || reduced.current || !planted) return;
     let left = BOMB_SECONDS * 1000;
     let last = performance.now();
     let nextBeep = 0;
-    let exploded = false;
     let raf = 0;
+    let done = false;
     const loop = (now: number) => {
       const dt = now - last;
       last = now;
-      if (!document.hidden && window.scrollY < window.innerHeight * 0.5 && !exploded) {
+      if (!document.hidden && window.scrollY < window.innerHeight * 0.5) {
         left -= dt;
-        nextBeep -= dt;
-        if (nextBeep <= 0) {
-          audio.current?.beep();
-          nextBeep = left > 10000 ? 1000 : left > 5000 ? 500 : 220;
+        if (left <= BEEP_FROM) {
+          nextBeep -= dt;
+          if (nextBeep <= 0) {
+            audio.current?.beep();
+            nextBeep = left > 5000 ? 1000 : left > 2000 ? 500 : 220;
+          }
         }
         setBomb(Math.max(0, Math.ceil(left / 1000)));
         if (left <= 0) {
-          exploded = true;
+          done = true;
           audio.current?.slam();
           audio.current?.flashbang();
           scene.current?.fire();
           setBoom(true);
-          setFeed((f) => [...f, { id: ++ids.current, who: "BOMB", team: "t" as const, what: "EVERYONE", color: BAD, own: true }].slice(-5));
-          window.setTimeout(() => {
-            setBoom(false);
-            left = BOMB_SECONDS * 1000;
-            exploded = false;
-          }, 3200);
+          window.setTimeout(() => setBoom(false), 3200);
+          setPlanted(false);
         }
       }
-      raf = requestAnimationFrame(loop);
+      if (!done) raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [stage]);
+  }, [stage, planted, plants]);
 
   // Shooting in the reveal: a shot while the crosshair moves fast goes wide, like in the game.
   const shoot = (e: ReactPointerEvent<HTMLDivElement>) => {
@@ -384,6 +385,7 @@ export default function Insane() {
             "demo_gototick N    KSCERATO's speed at tick N (195213-195315)",
             "sv_cheats 1        you know what this does",
             "noclip             fly",
+            "bomb               plant it again",
             "rush_b             do it",
             "snd_mute / snd_unmute",
             "download           get it",
@@ -421,6 +423,11 @@ export default function Insane() {
         case "noclip":
           setNoclip((n) => !n);
           return [noclip ? "noclip OFF" : "noclip ON"];
+        case "bomb":
+          setBomb(BOMB_SECONDS);
+          setPlanted(true);
+          setPlants((n) => n + 1);
+          return ["The bomb has been planted."];
         case "god":
           return ["Godmode doesn't fix counter-strafing."];
         case "give":
@@ -466,6 +473,7 @@ export default function Insane() {
   const liveSpeed = speedAt(tick);
   const tone = liveSpeed < LIMIT ? "ok" : liveSpeed >= MAX_SPEED * 0.95 ? "bad" : "warn";
   const intro = stage !== "reveal";
+  const armed = planted && !reduced.current;
   const hudFade = Math.max(0, 1 - scroll * 1.8);
   const fade = (el: HTMLElement | null, value: number) => el?.style.setProperty("--fade", String(value));
 
@@ -566,8 +574,8 @@ export default function Insane() {
                 <b>{score.hit}</b>
                 <span>Accurate</span>
               </div>
-              <div className={`clock${bomb <= 10 ? " hot" : ""}${reduced.current ? "" : " planted"}`}>
-                {!reduced.current && <Bomb />}
+              <div className={`clock${armed && bomb <= 10 ? " hot" : ""}${armed ? " planted" : ""}`}>
+                {armed && <Bomb />}
                 <span>{reduced.current ? "1:55" : `0:${String(bomb).padStart(2, "0")}`}</span>
               </div>
               <div className="team t">
@@ -622,13 +630,6 @@ export default function Insane() {
         </div>
       ))}
 
-      {boom && (
-        <div className="round-end bad boom-band" aria-hidden="true">
-          <p className="round-end-title">Target bombed</p>
-          <p className="round-end-line">The round restarts</p>
-        </div>
-      )}
-
       <div className="corner corner-left" data-no-shoot ref={(el) => fade(el, intro ? 1 : hudFade)}>
         <button className="hint" onClick={() => setConsoleOpen(true)}>
           <span className="cs-key">`</span>Console
@@ -647,7 +648,7 @@ export default function Insane() {
 
       {chaos && <p className="chaos-banner" aria-hidden="true">RUSH B · RUSH B · RUSH B · RUSH B · RUSH B · RUSH B ·</p>}
 
-      <Crosshair speedRef={pointerSpeed} hot={hovered !== null} hidden={consoleOpen} />
+      <Crosshair speedRef={pointerSpeed} hot={hovered !== null} />
       {consoleOpen && <Console onCommand={runCommand} onClose={() => setConsoleOpen(false)} onKey={() => audio.current?.key()} />}
     </div>
   );

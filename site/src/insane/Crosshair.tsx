@@ -10,10 +10,12 @@ const PX_PER_UNIT = 4;
 interface Props {
   speedRef: RefObject<number>;
   hot: boolean;
-  hidden: boolean;
 }
 
-export default function Crosshair({ speedRef, hot, hidden }: Props) {
+// Over these the crosshair turns white, so it stays visible on the green buttons.
+const UI = "a, button, input, select, textarea, label, [role='button'], [tabindex]";
+
+export default function Crosshair({ speedRef, hot }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLSpanElement>(null);
 
@@ -40,8 +42,14 @@ export default function Crosshair({ speedRef, hot, hidden }: Props) {
         lastY = y;
         el.classList.add("on");
       }
+      const target = e.target instanceof Element ? e.target : null;
+      // The console has the system cursor; everywhere else the crosshair.
+      el.classList.toggle("gone", target?.closest(".console") != null);
+      el.classList.toggle("ui", target?.closest(UI) != null);
     };
-    const onLeave = () => {
+    // Only when the pointer leaves the window, not when it crosses between elements.
+    const onOut = (e: MouseEvent) => {
+      if (e.relatedTarget) return;
       shown = false;
       el.classList.remove("on");
     };
@@ -68,17 +76,19 @@ export default function Crosshair({ speedRef, hot, hidden }: Props) {
     };
     raf = requestAnimationFrame(loop);
     window.addEventListener("pointermove", onMove, { passive: true });
-    document.addEventListener("pointerleave", onLeave);
+    window.addEventListener("pointerdown", onMove, { passive: true });
+    window.addEventListener("mouseout", onOut);
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("pointermove", onMove);
-      document.removeEventListener("pointerleave", onLeave);
+      window.removeEventListener("pointerdown", onMove);
+      window.removeEventListener("mouseout", onOut);
       document.documentElement.classList.remove("insane-cursor");
     };
   }, [speedRef]);
 
   return (
-    <div ref={root} className={`xhair${hot ? " hot" : ""}${hidden ? " gone" : ""}`} aria-hidden="true">
+    <div ref={root} className={`xhair${hot ? " hot" : ""}`} aria-hidden="true">
       <i className="t" />
       <i className="r" />
       <i className="b" />

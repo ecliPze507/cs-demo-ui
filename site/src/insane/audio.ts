@@ -277,12 +277,13 @@ class Voices {
     setTimeoutFree(out, send, 4);
   }
 
+  // Near the threshold of hearing on purpose: you can make it out, it doesn't nag.
   beep(t: number): void {
-    const out = this.gain(2);
+    const out = this.gain(0.25);
     out.connect(this.master);
-    const lp = this.filter("lowpass", 4800);
+    const lp = this.filter("lowpass", 3600);
     lp.connect(out);
-    this.blip(t, lp, "square", 2600, 0.035, 0.09);
+    this.blip(t, lp, "square", 2600, 0.012, 0.09);
     this.blip(t, out, "sine", 2600, 0.06, 0.09);
     setTimeoutFree(out, lp, 0.5);
   }
