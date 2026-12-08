@@ -1,5 +1,7 @@
 #include "window_model.h"
 
+#include <cstring>
+
 #include "text.h"
 
 void SessionView::Apply(const EventLine& event) {
@@ -54,39 +56,51 @@ void SessionView::Finish(int code) {
     question.clear();
 }
 
+// A refusal's "Error: " or "Not starting: " is what its row's mark already says.
+static std::string RefusalText(std::string text) {
+    for (const char* prefix : {"Error: ", "Not starting: "}) {
+        if (text.rfind(prefix, 0) == 0) {
+            text = text.substr(strlen(prefix));
+        }
+    }
+    size_t word = text.find(' ');
+    bool isPlainWord = word != std::string::npos && word > 0;
+    for (size_t i = 0; isPlainWord && i < word; i++) {
+        isPlainWord = text[i] >= 'a' && text[i] <= 'z';
+    }
+    if (isPlainWord) {
+        text[0] = (char)(text[0] - 'a' + 'A');
+    }
+    return text;
+}
+
+// Steps show while they happen; once the HUD runs, one row stands for them.
 std::vector<WindowRow> ProgressRows(const SessionView& view, const std::string& game) {
     std::vector<WindowRow> rows;
     for (const std::string& refusal : view.refusals) {
-        rows.push_back({RowMark::Problem, refusal});
+        rows.push_back({RowMark::Problem, RefusalText(refusal)});
     }
     if (!view.wait.empty()) {
         rows.push_back({RowMark::Busy, view.wait});
     }
-    if (view.isInstalled) {
-        rows.push_back({RowMark::Done, "Plugin installed"});
-    } else if (view.wait.empty() && view.refusals.empty()) {
-        rows.push_back({RowMark::Busy, "Checking"});
-    }
-    if (view.isRunning) {
-        rows.push_back({RowMark::Done, game + " running"});
-    } else if (view.isInstalled && view.refusals.empty()) {
-        rows.push_back({RowMark::Busy, "Starting " + game});
-    }
     if (view.isHudRunning) {
-        rows.push_back({RowMark::Done, "HUD running"});
+        rows.push_back({RowMark::Done, "HUD running in " + game});
+    } else {
+        if (view.isInstalled) {
+            rows.push_back({RowMark::Done, "Plugin installed"});
+        } else if (view.wait.empty() && view.refusals.empty()) {
+            rows.push_back({RowMark::Busy, "Checking"});
+        }
+        if (view.isRunning) {
+            rows.push_back({RowMark::Done, game + " running"});
+        } else if (view.isInstalled && view.refusals.empty()) {
+            rows.push_back({RowMark::Busy, "Starting " + game});
+        }
     }
-    switch (view.history) {
-        case SessionView::History::Reading:
-            rows.push_back({RowMark::Busy, "Graph history: reading"});
-            break;
-        case SessionView::History::Ready:
-            rows.push_back({RowMark::Done, "Graph history: ready"});
-            break;
-        case SessionView::History::Off:
-            rows.push_back({RowMark::Warning, view.historyText});
-            break;
-        case SessionView::History::None:
-            break;
+    if (view.history == SessionView::History::Reading) {
+        rows.push_back({RowMark::Busy, "Graph history: reading"});
+    } else if (view.history == SessionView::History::Off) {
+        rows.push_back({RowMark::Warning, view.historyText});
     }
     for (const std::string& warning : view.warnings) {
         rows.push_back({RowMark::Warning, warning});
@@ -107,20 +121,19 @@ std::vector<WindowRow> OutcomeRows(const SessionView& view, const std::string& g
     }
     if (!view.refusals.empty()) {
         for (const std::string& refusal : view.refusals) {
-            rows.push_back({RowMark::Problem, refusal});
+            rows.push_back({RowMark::Problem, RefusalText(refusal)});
         }
         return rows;
     }
     if (view.exitCode == 0 && view.isClean) {
-        rows.push_back({RowMark::Done, isCleanup ? "Clean: nothing of cs-demo-ui is left in the game folder."
+        rows.push_back({RowMark::Done, isCleanup ? "Nothing of cs-demo-ui is left in it."
                                                  : "Clean. Start " + game + " from Steam as usual to play."});
     } else if (view.exitCode == 0) {
         rows.push_back({RowMark::Done, "Done."});
     } else if (!view.isRunning && !isCleanup) {
         rows.push_back({RowMark::Warning, "Stopped before " + game + " started."});
     } else {
-        rows.push_back({RowMark::Problem, "hud-launcher.exe ended with exit code " + std::to_string(view.exitCode) +
-                                              ". Details has its lines."});
+        rows.push_back({RowMark::Problem, "Stopped with an error: see Details."});
     }
     return rows;
 }

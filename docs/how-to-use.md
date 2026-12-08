@@ -204,7 +204,7 @@ The window waits on these and carries on by itself once they're sorted (**Cancel
 |---|---|
 | `Steam isn't running. Start Steam first.` | Start Steam. |
 | `CS2 is already running` | Close CS2: the launcher has to start it. |
-| `faceit.exe is running` (or ESEA) | Close the FACEIT or ESEA client: their anti-cheat blocks CS2 plugins. |
+| `FACEIT is running` (or ESEA) | Close the FACEIT or ESEA client: their anti-cheat blocks CS2 plugins. |
 
 These refuse in both:
 

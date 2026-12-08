@@ -389,10 +389,10 @@ class Check:
         checks = d.find("checks")
         self.step("starts on the ready screen", True, f"{d.tick - started} ms to the first frame",
                   self.shot("01-ready-empty"))
-        self.step("footer: Steam and CS2 state", checks is not None and checks["text"] == "Steam, CS2 closed",
-                  checks["text"] if checks else "none")
+        self.step("footer: quiet while Steam runs and CS2 is closed", checks is None,
+                  checks["text"] if checks else "nothing shown")
         self.park_mouse()
-        time.sleep(1)
+        time.sleep(2)  # the redraw after the mouse moved
         cpu0 = cpu_ms(handle)
         time.sleep(5)
         idle = cpu_ms(handle) - cpu0
@@ -413,7 +413,7 @@ class Check:
                   f"saved '{saved}'", self.shot("03-follow-player"))
         self.latencies.append(("typing (17 keys)", (d.tick - at) if d else -1))
 
-        # Open demo with Ctrl+O, while a fake faceit.exe blocks: the window waits.
+        # Open demo with Ctrl+O, while a stand-in faceit.exe blocks: the window waits.
         self.start_fake_anticheat()
         self.keep_in_front()
         self.ctrl_key(ord("O"))
@@ -433,7 +433,7 @@ class Check:
         time.sleep(0.3)
         at = now()
         post(user32.GetDlgItem(dialog, 1), BM_CLICK)
-        d = self.wait(lambda d: d.phase == "busy" and d.find("row-busy", "faceit.exe"), 15, since=at)
+        d = self.wait(lambda d: d.phase == "busy" and d.find("row-busy", "FACEIT is running"), 15, since=at)
         self.step("waits while FACEIT runs, with the fix", d is not None,
                   f"{d.tick - at} ms" if d else "no wait row", self.shot("05-waiting") if d else None)
         if d is None:
@@ -450,7 +450,7 @@ class Check:
 
         # Recent row while blocked, then the block goes: it carries on by itself.
         self.act("recent row starts it", "recent", os.path.basename(a.demo),
-                 lambda d: d.phase == "busy" and d.find("row-busy", "faceit.exe"))
+                 lambda d: d.phase == "busy" and d.find("row-busy", "FACEIT is running"))
         time.sleep(1.5)
         gone = now()
         self.stop_fake_anticheat()
@@ -467,7 +467,7 @@ class Check:
         launchers = processes("hud-launcher.exe")
         shown = [c for pid in launchers for _, c in visible_windows(pid)]
         self.step("no console window", launchers != [] and not shown, f"launcher windows: {shown}")
-        d = self.wait(lambda d: d.find("row-done", "HUD running"), 120)
+        d = self.wait(lambda d: d.find("row-done", "HUD running in CS2"), 120)
         self.keep_in_front()
         time.sleep(0.5)
         self.step("HUD running row", d is not None, "", self.shot("08-watching") if d else None)
@@ -493,7 +493,7 @@ class Check:
         time.sleep(0.3)
         copied = clipboard_text() or ""
         self.step("log on the clipboard", "CS2 is running" in copied, f"{len(copied.splitlines())} lines")
-        self.act("Hide details", "link", "Hide details", lambda d: d.find("row-done", "HUD running"))
+        self.act("Hide details", "link", "Hide details", lambda d: d.find("row-done", "HUD running in CS2"))
 
         # Closing the window mid-session only minimizes it.
         user32.PostMessageW(self.hwnd, WM_SYSCOMMAND, SC_CLOSE, 0)
@@ -501,8 +501,9 @@ class Check:
         iconic = bool(user32.IsIconic(self.hwnd))
         self.step("close mid-session minimizes", iconic and self.process.poll() is None)
         user32.ShowWindow(self.hwnd, SW_RESTORE)
-        d = self.wait(lambda d: d.find("row-done", "Graph history: ready"), 60)
-        self.step("graph history ready", d is not None)
+        d = self.wait(lambda d: d.find("row-done", "HUD running in CS2") and not d.find("row", "Graph history")
+                      and not d.find("row-warning"), 60)
+        self.step("graph history ready: its row goes", d is not None)
 
         # Close CS2: the window cleans up and sums up.
         cs2_window = drive.game_window(cs2)
@@ -533,7 +534,7 @@ class Check:
         # The ... menu: clean-up and About.
         self.act("menu opens", "menu", "", lambda d: d.find("item", "About"), shot="14-menu")
         self.act("Clean up the game folder", "item", "Clean up the game folder",
-                 lambda d: d.phase == "done" and d.find("row-done", "nothing of cs-demo-ui"), 30, shot="15-cleanup")
+                 lambda d: d.phase == "done" and d.find("row-done", "Nothing of cs-demo-ui"), 30, shot="15-cleanup")
         self.act("Watch another", "link", "Watch another", lambda d: d.phase == "ready")
         self.act("menu opens", "menu", "", lambda d: d.find("item", "About"))
         self.act("About shows the hashes", "item", "About", lambda d: d.find("text", "SHA-256"), shot="16-about")

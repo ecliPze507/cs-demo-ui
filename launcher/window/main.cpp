@@ -60,7 +60,7 @@ static HANDLE g_reader = nullptr;
 static std::vector<std::string> g_jobLines;
 
 static WindowUi g_ui;
-static constexpr char kElevatedNote[] = "cs-demo-ui runs as administrator: start it normally, or the launcher refuses.";
+static constexpr char kElevatedNote[] = "cs-demo-ui runs as administrator: start it normally, or demos won't start.";
 // Development: HUD_DEV_WINDOW_DUMP names a file that gets what each frame drew (tools/window_check.py).
 static std::wstring g_dumpPath;
 static std::vector<UiItem> g_drawn;
@@ -70,7 +70,6 @@ static SessionView g_session;
 static std::wstring g_demo;
 static std::vector<std::wstring> g_recent;
 static std::vector<std::wstring> g_recentShown;
-static ULONGLONG g_startedAt = 0;
 static std::wstring g_dataFolder;
 
 // --- Direct3D ---
@@ -400,12 +399,10 @@ static void StartSession(const std::wstring& demo) {
     g_ui.isDetailsOpen = false;
     g_ui.about.clear();
     g_ui.note.clear();
-    g_ui.duration.clear();
     g_ui.hasKillSheet = false;
     g_session = SessionView();
     g_ui.session = &g_session;
     g_ui.phase = WindowPhase::Busy;
-    g_startedAt = GetTickCount64();
     std::string error;
     std::wstring arguments = L"--events --wait --player " + QuoteArgument(PlayerArgument()) + L" " +
                              QuoteArgument(demo, true) + DevArguments();
@@ -425,7 +422,6 @@ static void StartCleanup() {
     g_ui.about.clear();
     g_ui.note.clear();
     g_ui.map.clear();
-    g_ui.duration.clear();
     g_ui.hasKillSheet = false;
     g_session = SessionView();
     g_ui.session = &g_session;
@@ -469,10 +465,6 @@ static void OnChildEnded() {
         case Job::Cleanup: {
             g_session.Finish((int)code);
             g_ui.phase = WindowPhase::Done;
-            ULONGLONG minutes = (GetTickCount64() - g_startedAt) / 60000;
-            if (job == Job::Session && g_session.isRunning && minutes > 0) {
-                g_ui.duration = std::to_string(minutes) + " min";
-            }
             g_ui.hasKillSheet = job == Job::Session && FileExists(KillSheetPathFor(g_demo));
             if (GetForegroundWindow() != g_window) {
                 FLASHWINFO flash = {sizeof(flash), g_window, FLASHW_TRAY | FLASHW_TIMERNOFG, 0, 0};
@@ -950,7 +942,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     ImGui_ImplWin32_Init(g_window);
     ImGui_ImplDX11_Init(g_device, g_context);
 
-    g_ui.version = HUD_VERSION;
     std::string recentText, error;
     if (ReadFileBytes(RecentPath(), &recentText, &error)) {
         g_recent = ParseRecent(recentText);

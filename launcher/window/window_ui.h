@@ -33,13 +33,11 @@ struct UiItem {
 };
 
 struct WindowUi {
-    std::string version;
     WindowPhase phase = WindowPhase::Ready;
     bool isCleanup = false;
     std::string demoName;
     std::string map;  // display name
     std::string game = "CS2";
-    std::string duration;
     const SessionView* session = nullptr;
     std::vector<RecentItem> recent;
     WindowChecks checks;

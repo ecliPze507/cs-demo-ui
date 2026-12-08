@@ -51,21 +51,27 @@ TEST_CASE("window: a session's rows follow its events") {
     view.Apply({kEventInstalled, "Installed the plugin for this session (x)."});
     view.Apply({kEventHistoryReading, "Reading the demo"});
     view.Apply({kEventRunning, "CS2 is running (process 1)."});
+    rows = ProgressRows(view, "CS2");
+    REQUIRE(rows.size() == 3);
+    CHECK(rows[0].text == "Plugin installed");
+    CHECK(rows[1].text == "CS2 running");
+    CHECK(rows[2].text == "Graph history: reading");
+    CHECK(rows[2].mark == RowMark::Busy);
+
+    // Once the HUD runs, one row stands for the steps; what's still going on or went wrong stays.
     view.Apply({kEventHud, "The HUD is running in CS2."});
     view.Apply({kEventWarning, "CS2 update: the HUD can't read hits."});
     rows = ProgressRows(view, "CS2");
-    REQUIRE(rows.size() == 5);
-    CHECK(rows[0].text == "Plugin installed");
-    CHECK(rows[1].text == "CS2 running");
-    CHECK(rows[2].text == "HUD running");
-    CHECK(rows[3].text == "Graph history: reading");
-    CHECK(rows[3].mark == RowMark::Busy);
-    CHECK(rows[4].mark == RowMark::Warning);
+    REQUIRE(rows.size() == 3);
+    CHECK(rows[0].text == "HUD running in CS2");
+    CHECK(rows[1].text == "Graph history: reading");
+    CHECK(rows[2].mark == RowMark::Warning);
 
     view.Apply({kEventHistoryReady, "Graph history ready after 14 s"});
     view.Apply({kEventClosed, "CS2 closed. Cleaning up."});
     rows = ProgressRows(view, "CS2");
-    CHECK(rows[3].text == "Graph history: ready");
+    REQUIRE(rows.size() == 3);
+    CHECK(rows[1].mark == RowMark::Warning);
     CHECK(rows.back().text == "Cleaning up");
 
     view.Apply({kEventClean, "Clean: no cs-demo-ui files or lines are left in C:\\cs2."});
@@ -91,7 +97,10 @@ TEST_CASE("window: refusals, stops and what's left behind") {
     std::vector<WindowRow> rows = OutcomeRows(refused, "CS2", false);
     REQUIRE(rows.size() == 1);
     CHECK(rows[0].mark == RowMark::Problem);
-    CHECK(rows[0].text == "Not starting: demo not found: C:\\x.dem");
+    CHECK(rows[0].text == "Demo not found: C:\\x.dem");
+    CHECK(
+        ProgressRows(Feed({{kEventRefused, "Error: hud-csgo.dll isn't next to hud-launcher.exe."}}), "CS:GO")[0].text ==
+        "hud-csgo.dll isn't next to hud-launcher.exe.");
 
     SessionView stopped = Feed({{kEventWait, "CS2 is already running (process 9). Close it first."},
                                 {kEventStep, "Stopped before CS2 started."}});
@@ -112,7 +121,11 @@ TEST_CASE("window: refusals, stops and what's left behind") {
 
     SessionView cleanup = Feed({{kEventClean, "Clean: no cs-demo-ui files or lines are left in C:\\cs2."}});
     cleanup.Finish(0);
-    CHECK(OutcomeRows(cleanup, "CS2", true)[0].text == "Clean: nothing of cs-demo-ui is left in the game folder.");
+    CHECK(OutcomeRows(cleanup, "CS2", true)[0].text == "Nothing of cs-demo-ui is left in it.");
+
+    SessionView failed = Feed({{kEventRunning, "CS2 is running"}});
+    failed.Finish(3);
+    CHECK(OutcomeRows(failed, "CS2", false)[0].text == "Stopped with an error: see Details.");
 }
 
 TEST_CASE("window: recent demos, newest first, once each") {

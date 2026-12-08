@@ -48,6 +48,13 @@ void SayAs(const char* kind, const std::string& text) {
 
 void Say(const std::string& text) { SayAs(kEventStep, text); }
 
+// How to finish a cleanup by hand. cs-demo-ui.exe offers Retry cleanup instead.
+void SayRestoreHint(const std::string& text) {
+    if (!g_isEvents) {
+        SayAs(kEventNotClean, text);
+    }
+}
+
 void PrintUsage() {
     Say("cs-demo-ui launcher: plays a CS2 or CS:GO demo with the HUD, then removes every trace of the plugin.\n"
         "\n"
@@ -322,7 +329,7 @@ int Restore(const GamePaths& paths, const SessionEnv& env, int lockWaitSeconds) 
         return 0;
     }
     SayAs(kEventNotClean, "Not fully cleaned up: " + result.problem);
-    SayAs(kEventNotClean, "Close CS2, then run: hud-launcher --restore");
+    SayRestoreHint("Close CS2, then run: hud-launcher --restore");
     return 2;
 }
 
@@ -371,8 +378,8 @@ bool CheckCanStartAny(const std::wstring& demo, std::string* reason, bool* canWa
     }
     std::vector<ProcessInfo> antiCheat = FindProcesses({L"faceitservice.exe", L"faceit.exe", L"eseaclient.exe"});
     if (!antiCheat.empty()) {
-        *reason =
-            Narrow(antiCheat[0].name) + " is running. Close FACEIT or ESEA first: their anti-cheat blocks plugins.";
+        *reason = std::string(_wcsnicmp(antiCheat[0].name.c_str(), L"esea", 4) == 0 ? "ESEA" : "FACEIT") +
+                  " is running. Close it first: its anti-cheat blocks plugins.";
         *canWait = true;
         return false;
     }
@@ -517,7 +524,7 @@ int CheckHistory(HistoryJob* job) {
     if (code == 0 && FileExists(job->file)) {
         return (int)((GetTickCount64() - job->started + 500) / 1000);
     }
-    SayAs(kEventHistoryOff, "hud-history.exe couldn't read the demo (exit code " + std::to_string(code) +
+    SayAs(kEventHistoryOff, "The demo couldn't be read for the graph's history (exit code " + std::to_string(code) +
                                 "): after a seek, the graph shows only what was watched.");
     return -1;
 }
@@ -976,7 +983,7 @@ int RestoreCsgo(const CsgoPaths& paths, const SessionEnv& env, int lockWaitSecon
         return 0;
     }
     SayAs(kEventNotClean, "Not fully cleaned up: " + result.problem);
-    SayAs(kEventNotClean, "Close CS:GO, then run: hud-launcher --restore");
+    SayRestoreHint("Close CS:GO, then run: hud-launcher --restore");
     return 2;
 }
 
@@ -1053,7 +1060,7 @@ int RunCsgo(const Options& options, const LauncherConfig& config, const SessionE
         }
     }
     if (!SweepCsgoLeftovers(CsgoFoldersToSweep(paths, env), env)) {
-        SayAs(kEventNotClean, "Fix the problem above, then run: hud-launcher --restore");
+        SayRestoreHint("Fix the problem above, then run: hud-launcher --restore");
         return 2;
     }
     auto canStart = [&](std::string* why, bool* canWait) { return CheckCanStartAny(demo, why, canWait); };
@@ -1100,8 +1107,8 @@ int RunCsgo(const Options& options, const LauncherConfig& config, const SessionE
         SayAs(kEventRefused, "Error: " + error);
         return std::max(RestoreCsgo(paths, env, kLockWaitSeconds), 1);
     }
-    SayAs(kEventRunning, "CS:GO is running (process " + std::to_string(process.dwProcessId) +
-                             "). Keep this window open: it removes the plugin when CS:GO closes.");
+    SayAs(kEventRunning, "CS:GO is running (process " + std::to_string(process.dwProcessId) + ")." +
+                             (g_isEvents ? "" : " Keep this window open: it removes the plugin when CS:GO closes."));
 
     WatchEnd end = WatchGame(paths.exe, "CS:GO", process.hProcess, process.dwProcessId, [] {});
     if (end == WatchEnd::Stopped) {
@@ -1253,7 +1260,7 @@ int Run(int argc, wchar_t** argv) {
         }
     }
     if (!SweepLeftovers(paths, env)) {
-        SayAs(kEventNotClean, "Fix the problem above, then run: hud-launcher --restore");
+        SayRestoreHint("Fix the problem above, then run: hud-launcher --restore");
         return 2;
     }
     if (options.restore) {
@@ -1316,7 +1323,7 @@ int Run(int argc, wchar_t** argv) {
 
     HistoryJob history = StartHistory(demo, dataFolder);
     if (history.process != nullptr) {
-        SayAs(kEventHistoryReading, "Reading the demo for the graph's history while CS2 starts (hud-history.exe).");
+        SayAs(kEventHistoryReading, "Reading the demo for the graph's history while CS2 starts.");
     }
     LogTail log;
     StartLogTail(&log, paths.log);
@@ -1330,8 +1337,8 @@ int Run(int argc, wchar_t** argv) {
         StopHistory(&history);
         return std::max(Restore(paths, env, kLockWaitSeconds), 1);
     }
-    SayAs(kEventRunning, "CS2 is running (process " + std::to_string(process.dwProcessId) +
-                             "). Keep this window open: it removes the plugin when CS2 closes.");
+    SayAs(kEventRunning, "CS2 is running (process " + std::to_string(process.dwProcessId) + ")." +
+                             (g_isEvents ? "" : " Keep this window open: it removes the plugin when CS2 closes."));
 
     WatchEnd end = WatchGame(paths.exe, "CS2", process.hProcess, process.dwProcessId, [&] {
         int seconds = CheckHistory(&history);

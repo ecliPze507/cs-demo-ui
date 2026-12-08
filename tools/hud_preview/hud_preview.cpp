@@ -448,7 +448,7 @@ void SetSampleRun(SessionView* session, int stage) {
     const EventLine lines[] = {
         {kEventStep, "cs-demo-ui 1.14.0"},
         {kEventInstalled, "Installed the plugin for this session (20261207-101500-4242)."},
-        {kEventHistoryReading, "Reading the demo for the graph's history while CS2 starts (hud-history.exe)."},
+        {kEventHistoryReading, "Reading the demo for the graph's history while CS2 starts."},
         {kEventRunning, "CS2 is running (process 4242). Keep this window open: it removes the plugin when CS2 closes."},
         {kEventHud, "The HUD is running in CS2."},
         {kEventHistoryReady, "Graph history ready after 14 s: a seek now shows the seconds before it."},
@@ -485,7 +485,6 @@ int RenderWindowStates(const std::string& folder, float scale) {
     CreateDirectoryA(folder.c_str(), nullptr);
 
     WindowUi ui;
-    ui.version = "1.14.0";
     ui.checks = {true, true, false};
     ui.recent = {{"g2-vs-natus-vincere-m1-mirage.dem", "Mirage  \xC2\xB7  today"},
                  {"natus-vincere-vs-falcons-m2-mirage.dem", "Mirage  \xC2\xB7  5 Dec"},
@@ -531,16 +530,14 @@ int RenderWindowStates(const std::string& folder, float scale) {
     SetSampleRun(&session, 12);
     session.Finish(0);
     ui.phase = WindowPhase::Done;
-    ui.duration = "38 min";
     ui.hasKillSheet = true;
     save("done");
 
     session = SessionView();
     session.Apply({kEventRefused,
-                   "Not starting: faceit.exe is running. Close FACEIT or ESEA first: their anti-cheat "
+                   "Not starting: FACEIT is running. Close it first: its anti-cheat "
                    "blocks plugins."});
     session.Finish(1);
-    ui.duration.clear();
     ui.hasKillSheet = false;
     save("refused");
 

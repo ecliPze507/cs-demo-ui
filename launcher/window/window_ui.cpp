@@ -19,6 +19,7 @@ static ImFont* g_bold = nullptr;
 static float g_scale = 1.f;
 static std::string g_segoe;
 static std::string g_yahei;
+static std::string g_symbol;
 static std::vector<UiItem>* g_drawn = nullptr;
 
 // The panel's ink and state colours (hud_panel_model.h), on CS2's dark ground.
@@ -93,7 +94,7 @@ static ImFont* LoadFace(int id) {
     ImFontConfig config;
     config.FontDataOwnedByAtlas = false;
     ImFont* font = ImGui::GetIO().Fonts->AddFontFromMemoryTTF(data, size, 0.f, &config);
-    for (std::string* fallback : {&g_segoe, &g_yahei}) {
+    for (std::string* fallback : {&g_segoe, &g_yahei, &g_symbol}) {
         if (font != nullptr && !fallback->empty()) {
             ImFontConfig merge;
             merge.MergeMode = true;
@@ -107,6 +108,7 @@ static ImFont* LoadFace(int id) {
 void SetUpWindowFonts() {
     ReadWindowsFont(L"segoeui.ttf", &g_segoe);
     ReadWindowsFont(L"msyh.ttc", &g_yahei);
+    ReadWindowsFont(L"seguisym.ttf", &g_symbol);
     g_semiBold = LoadFace(IDR_HUD_FONT_SEMIBOLD);
     g_bold = LoadFace(IDR_HUD_FONT_BOLD);
     if (g_semiBold == nullptr) {
@@ -291,15 +293,6 @@ static bool Header(const std::string& label, const char* link) {
     return Link(link, false, kSmall);
 }
 
-static std::string Upper(std::string text) {
-    for (char& c : text) {
-        if (c >= 'a' && c <= 'z') {
-            c = (char)(c - 'a' + 'A');
-        }
-    }
-    return text;
-}
-
 static void Triangle(ImVec2 at, float size, ImU32 color) {
     ImGui::GetWindowDrawList()->AddTriangleFilled(at, ImVec2(at.x + size, at.y),
                                                   ImVec2(at.x + size * 0.5f, at.y + size * 0.6f), color);
@@ -308,7 +301,7 @@ static void Triangle(ImVec2 at, float size, ImU32 color) {
 static void DrawMenu(UiResult* result, float right) {
     float dot = Px(2.f);
     float width = Px(22.f);
-    ImGui::SameLine(right - width);
+    ImGui::SetCursorPosX(right - width);
     ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::PushFont(g_bold, kLabel);
     float height = ImGui::GetTextLineHeight();
@@ -405,39 +398,29 @@ static float DrawFollow(WindowUi* ui, UiResult* result) {
     return right;
 }
 
+// Shown only when something stands in the way.
 static void DrawChecks(const WindowUi& ui, float right) {
-    if (!ui.checks.isKnown) {
+    if (!ui.checks.isKnown || (ui.checks.isSteamRunning && !ui.checks.isCs2Running)) {
         return;
     }
-    RowMark steam = ui.checks.isSteamRunning ? RowMark::Done : RowMark::Problem;
-    const char* steamText = ui.checks.isSteamRunning ? "Steam" : "Steam isn't running";
-    const char* gameText = ui.checks.isCs2Running ? "CS2 is open" : "CS2 closed";
-    float steamWidth = TextWidth(g_semiBold, kSmall, steamText);
-    float gameWidth = TextWidth(g_semiBold, kSmall, gameText);
+    RowMark mark = ui.checks.isSteamRunning ? RowMark::Warning : RowMark::Problem;
+    const char* text = ui.checks.isSteamRunning ? "CS2 is open" : "Steam isn't running";
     float markWidth = Px(18.f);
-    float total = markWidth + steamWidth + Px(14.f) + markWidth + gameWidth;
+    float total = markWidth + TextWidth(g_semiBold, kSmall, text);
     ImGui::SameLine(right - total);
     ImGui::PushFont(g_semiBold, kSmall);
     float lineHeight = ImGui::GetTextLineHeight();
-    ImGui::PopFont();
     ImVec2 at = ImGui::GetCursorScreenPos();
     at.y += ImGui::GetStyle().FramePadding.y;
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    ImGui::PushFont(g_semiBold, kSmall);
-    Mark(at, lineHeight, steam);
-    draw->AddText(ImVec2(at.x + markWidth, at.y), kSoft, steamText);
-    float x = at.x + markWidth + steamWidth + Px(14.f);
-    Mark(ImVec2(x, at.y), lineHeight, ui.checks.isCs2Running ? RowMark::Warning : RowMark::Done);
-    draw->AddText(ImVec2(x + markWidth, at.y), kSoft, gameText);
+    Mark(at, lineHeight, mark);
+    ImGui::GetWindowDrawList()->AddText(ImVec2(at.x + markWidth, at.y), kSoft, text);
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(total, lineHeight));
-    Drawn("checks", std::string(steamText) + ", " + gameText);
+    Drawn("checks", text);
 }
 
 static void DrawReady(WindowUi* ui, UiResult* result) {
-    float right = LineRight();
-    Header("CS-DEMO-UI " + Upper(ui->version), nullptr);
-    DrawMenu(result, right);
+    DrawMenu(result, LineRight());
     ImGui::Dummy(ImVec2(0.f, Px(6.f)));
 
     // The drop area: dashed lines above and below, all of it clickable.
@@ -547,21 +530,42 @@ static void DrawSummary(const SessionView& session) {
     }
 }
 
-static void DrawSessionTop(WindowUi* ui, const std::string& label) {
-    std::string header = label + (ui->map.empty() ? "" : "  \xC2\xB7  " + Upper(ui->map));
-    if (ui->phase == WindowPhase::Done && !ui->duration.empty()) {
-        header += "  \xC2\xB7  " + Upper(ui->duration);
-    }
-    if (Header(header, ui->isDetailsOpen ? "Hide details" : "Details")) {
-        ui->isDetailsOpen = !ui->isDetailsOpen;
-    }
-    ImGui::Dummy(ImVec2(0.f, Px(2.f)));
+static void DrawSessionTop(WindowUi* ui) {
+    float right = LineRight();
+    const char* details = ui->isDetailsOpen ? "Hide details" : "Details";
+    float wrap = right - TextWidth(g_semiBold, kSmall, details) - Px(24.f);
+    std::string title = ui->isCleanup ? "The game folder" : ui->demoName;
+    ImVec2 start = ImGui::GetCursorPos();
     PushText(g_semiBold, kTitle, kInk);
-    ImGui::PushTextWrapPos(0.f);
-    ImGui::TextUnformatted(ui->isCleanup ? "The game folder" : ui->demoName.c_str());
+    float titleHeight = ImGui::GetTextLineHeight();
+    float titleWidth = ImGui::CalcTextSize(title.c_str()).x;
+    ImGui::PushTextWrapPos(wrap);
+    ImGui::TextUnformatted(title.c_str());
     ImGui::PopTextWrapPos();
     PopText();
-    Drawn("title", ui->isCleanup ? "The game folder" : ui->demoName);
+    Drawn("title", title);
+    float below = ImGui::GetCursorPosY();
+    if (!ui->isCleanup && !ui->map.empty()) {
+        ImGui::PushFont(g_semiBold, kBody);
+        float mapX = start.x + titleWidth + Px(12.f);
+        if (mapX + ImGui::CalcTextSize(ui->map.c_str()).x < wrap) {
+            ImGui::SetCursorPos(ImVec2(mapX, start.y + (titleHeight - ImGui::GetTextLineHeight()) * 0.7f));
+            PushText(g_semiBold, kBody, kMuted);
+            ImGui::TextUnformatted(ui->map.c_str());
+            PopText();
+            Drawn("text", ui->map);
+        }
+        ImGui::PopFont();
+    }
+    ImGui::PushFont(g_semiBold, kSmall);
+    float smallHeight = ImGui::GetTextLineHeight();
+    ImGui::PopFont();
+    ImGui::SetCursorPos(
+        ImVec2(right - TextWidth(g_semiBold, kSmall, details), start.y + (titleHeight - smallHeight) * 0.5f));
+    if (Link(details, false, kSmall)) {
+        ui->isDetailsOpen = !ui->isDetailsOpen;
+    }
+    ImGui::SetCursorPosY(below);
     ImGui::Dummy(ImVec2(0.f, Px(6.f)));
 }
 
@@ -605,7 +609,7 @@ UiResult DrawWindowUi(WindowUi* ui) {
                      ImGuiWindowFlags_NoBringToFrontOnFocus);
 
     bool isReady = ui->phase == WindowPhase::Ready;
-    float footerHeight = Px(isReady ? 84.f : 44.f);
+    float footerHeight = Px(44.f);
     ImGui::BeginChild("body", ImVec2(0.f, -footerHeight), ImGuiChildFlags_None);
     const SessionView* session = ui->session;
     if (!ui->about.empty()) {
@@ -614,12 +618,7 @@ UiResult DrawWindowUi(WindowUi* ui) {
         DrawReady(ui, &result);
     } else {
         bool isDone = ui->phase == WindowPhase::Done;
-        std::string label = isDone               ? "DONE"
-                            : ui->isCleanup      ? "CLEANING UP"
-                            : session->isClosed  ? "CLEANING UP"
-                            : session->isRunning ? "WATCHING"
-                                                 : "STARTING";
-        DrawSessionTop(ui, label);
+        DrawSessionTop(ui);
         if (ui->isDetailsOpen) {
             ImGui::BeginChild("log", ImVec2(0.f, 0.f), ImGuiChildFlags_None);
             DrawDetails(*session);
@@ -648,15 +647,13 @@ UiResult DrawWindowUi(WindowUi* ui) {
     if (isReady || session == nullptr) {
         float right = DrawFollow(ui, &result);
         DrawChecks(*ui, right);
-        Words(g_semiBold, kSmall, kMuted,
-              "CS2 starts without VAC for this session. Start it from Steam afterwards to play matchmaking.");
     } else if (ui->phase == WindowPhase::Busy) {
         if (ui->isDetailsOpen) {
             if (Link("Copy log")) {
                 result.action = UiAction::CopyLog;
             }
         } else if (session->isRunning && !session->isClosed) {
-            Words(g_semiBold, kBody, kSoft, "Close " + ui->game + " to finish. This window removes the plugin then.");
+            Words(g_semiBold, kBody, kSoft, "Close " + ui->game + " to finish.");
         } else if (!session->isClosed && !ui->isCleanup) {
             if (Link("Cancel")) {
                 result.action = UiAction::Cancel;

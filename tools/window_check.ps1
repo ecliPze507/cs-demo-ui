@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  End-to-end check of cs-demo-ui.exe on a SEPARATE copy of CS2, with real mouse and keyboard input
+  End-to-end check of cs-demo-ui.exe on a SEPARATE copy of CS2, with posted mouse and keyboard input
   (tools\window_check.py): start, camera choice, Ctrl+O, waiting for FACEIT (a stand-in faceit.exe) and Cancel, the
   recent list, carrying on when the block goes, a session with Details and Copy log, a second demo while busy,
   minimize on close, the Done screen, drag and drop, the menu's clean-up and About. Each step is timed from the input
@@ -50,6 +50,10 @@ try {
     $code = $LASTEXITCODE
 } finally {
     # CS2 closes, the launcher cleans up and ends, then the window goes. A leftover gets the launcher's --restore.
+    # A launcher still waiting for the fake FACEIT is stopped first: once that goes, it would start CS2.
+    if (-not @(Get-TestCopyProcess $copy)) {
+        Get-Process cs-demo-ui, hud-launcher -ErrorAction SilentlyContinue | Stop-Process -Force
+    }
     Get-Process faceit -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$Out*" } | Stop-Process -Force
     try { Stop-Gracefully @(Get-TestCopyProcess $copy) | Out-Null } catch { Write-Host $_ }
     $null = Wait-Until -Seconds 60 { -not (Get-Process hud-launcher -ErrorAction SilentlyContinue) }
