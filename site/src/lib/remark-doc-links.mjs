@@ -2,7 +2,7 @@
 // repo goes to GitHub. Paths are relative to docs/.
 import path from "node:path";
 
-export const DOC_PAGES = { "how-to-use.md": "/guide/", "validation.md": "/validation/" };
+export const DOC_PAGES = { "how-to-use.md": "/guide/full/", "validation.md": "/validation/full/" };
 const REPO = "https://github.com/kauffinger/cs-demo-ui/blob/main/";
 
 function rewrite(url) {
