@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import type { CardDef } from "../contract";
 import { CARD_H, CARD_W, cardTexture, glow, paintCard, rarityColor } from "./textures";
+import { shapeGeometry, shapeMaterial } from "./trace3d";
 import { damp, smooth } from "./util";
 
 export interface Cards {
@@ -13,6 +14,20 @@ export interface Cards {
 
 const CW = 4;
 const CH = (CW * CARD_H) / CARD_W;
+/** The face's whites are painted just under the bloom threshold (0.7), so its text doesn't smear: hover can only
+ * brighten it a little. */
+const FACE_HOVER = 1.03;
+
+/** Samples the card a little sharper than plain trilinear: the cards are seen several times smaller than painted. */
+function sharpen(mat: THREE.MeshBasicMaterial) {
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <map_fragment>",
+      "#ifdef USE_MAP\n  diffuseColor *= texture2D( map, vMapUv, -0.5 );\n#endif",
+    );
+  };
+  mat.customProgramCacheKey = () => "card-sharp";
+}
 
 /** Slots around the throne, left to right: x, y, z. The middle stays clear for the tower. */
 const SLOTS: [number, number, number][] = [
@@ -28,11 +43,13 @@ export function createCards(defs: CardDef[]): Cards {
   const group = new THREE.Group();
   const geo = new THREE.PlaneGeometry(CW, CH);
   const glowGeo = new THREE.PlaneGeometry(CW * 2.1, CH * 1.6);
+  const frameGeo = shapeGeometry([[0, 0, CW / 2, CH / 2]], [], 0.1);
   const glowTex = glow();
   const meshes: THREE.Mesh[] = [];
   const state = defs.map((def, i) => {
     const tex = cardTexture(def, i);
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: true });
+    sharpen(mat);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.userData.id = def.id;
     const accent = new THREE.Color(rarityColor(def));
@@ -46,18 +63,10 @@ export function createCards(defs: CardDef[]): Cards {
     });
     const halo = new THREE.Mesh(glowGeo, glowMat);
     halo.position.z = -0.05;
-    // A thin bright frame that blooms.
-    const frameMat = new THREE.LineBasicMaterial({ color: accent.clone().multiplyScalar(1.6), transparent: true });
-    const fw = CW / 2 + 0.08;
-    const fh = CH / 2 + 0.08;
-    const frameGeo = new THREE.BufferGeometry().setFromPoints([
-      new THREE.Vector3(-fw, -fh, 0.01),
-      new THREE.Vector3(fw, -fh, 0.01),
-      new THREE.Vector3(fw, fh, 0.01),
-      new THREE.Vector3(-fw, fh, 0.01),
-      new THREE.Vector3(-fw, -fh, 0.01),
-    ]);
-    const frame = new THREE.Line(frameGeo, frameMat);
+    // A thin bright frame on the card's edge, about a pixel wide: it also covers the edge's stair-steps.
+    const frameMat = shapeMaterial({ color: accent.clone().multiplyScalar(1.6), outline: 0.012 });
+    const frame = new THREE.Mesh(frameGeo, frameMat);
+    frame.position.z = 0.01;
     const holder = new THREE.Group();
     holder.add(halo, mesh, frame);
     group.add(holder);
@@ -121,9 +130,9 @@ export function createCards(defs: CardDef[]): Cards {
         s.holder.visible = appear > 0.001;
         const pulse = 0.5 + 0.5 * Math.sin(t * 2 + s.i);
         s.glowMat.opacity = appear * (0.28 + 0.1 * pulse + s.hover * 0.45);
-        s.mat.color.setScalar(1 + s.hover * 0.3);
-        s.frameMat.opacity = appear * (0.6 + s.hover * 0.4);
-        s.frameMat.color.copy(s.accent).multiplyScalar(1.4 + s.hover * 1.6);
+        s.mat.color.setScalar(1 + (FACE_HOVER - 1) * s.hover);
+        s.frameMat.uniforms.opacity.value = appear * (0.6 + s.hover * 0.4);
+        s.frameMat.uniforms.diffuse.value.copy(s.accent).multiplyScalar(1.4 + s.hover * 1.6);
       }
     },
   };

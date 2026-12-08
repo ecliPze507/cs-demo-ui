@@ -18,6 +18,7 @@ export interface Paris extends Part {
 /** Where the tower stands; the skyline leaves a gap in front of it. */
 export const EIFFEL = { x: 115, z: -215, height: 100 };
 const REVEAL_CAMERA = { x: 0, z: 39 };
+const WOBBLE_W = Math.sqrt(60 - 9); // the baguette's spring, damped: sqrt(k - (c / 2)^2)
 
 /** True when something at (x, z), `half` wide each side, stays clear of the line from the camera to the tower. */
 export function clearOfEiffel(x: number, z: number, half: number): boolean {
@@ -76,8 +77,8 @@ function towerTexture(): THREE.CanvasTexture {
   ctx.lineTo(cx, px(0.35));
   ctx.closePath();
   ctx.fill();
-  // Lattice: crossed struts you can see through.
-  ctx.globalAlpha = 0.5;
+  // Lattice: crossed struts you can see through, faint so they don't beat into a checker at DPR 1.
+  ctx.globalAlpha = 0.22;
   ctx.lineWidth = 3;
   for (let d = -TH; d < TW + TH; d += 13) {
     ctx.beginPath();
@@ -149,9 +150,9 @@ uniform float uTime, uOn, uSparkle;
 varying float vSeed;
 void main() {
   float d = length(gl_PointCoord - 0.5);
-  float dot = smoothstep(0.5, 0.0, d);
+  float dot = pow(smoothstep(0.5, 0.0, d), 1.5); // a small core, no hard disc
   float shimmer = 0.75 + 0.25 * sin(uTime * (1.5 + vSeed * 2.0) + vSeed * 40.0);
-  vec3 col = vec3(1.0, 0.62, 0.22) * shimmer * 2.2;
+  vec3 col = vec3(1.0, 0.62, 0.22) * shimmer * 2.0;
   // The sparkle: each light strobes white at random.
   float flick = step(0.82, fract(sin(vSeed * 91.7 + floor(uTime * 14.0 + vSeed * 3.0) * 12.9898) * 43758.5453));
   col += vec3(2.6, 2.5, 2.3) * flick * uSparkle;
@@ -161,17 +162,30 @@ void main() {
 
 const BEACON_VERT = /* glsl */ `
 varying float vV;
+varying vec3 vView, vNormal, vAxis;
 void main() {
   vV = uv.y;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  vec4 mv = modelViewMatrix * vec4(position, 1.0);
+  vView = -mv.xyz;
+  vNormal = normalMatrix * normal;
+  vAxis = mat3(modelViewMatrix) * vec3(1.0, 0.0, 0.0);
+  gl_Position = projectionMatrix * mv;
 }
 `;
 
+// Full in the middle of the beam, fading to nothing at its edges, so the thin cone doesn't show stair steps.
 const BEACON_FRAG = /* glsl */ `
 uniform float uOn;
 varying float vV;
+varying vec3 vView, vNormal, vAxis;
 void main() {
-  gl_FragColor = vec4(vec3(1.0, 0.85, 0.55) * pow(vV, 2.2) * 0.32 * uOn, 1.0);
+  vec3 a = normalize(vAxis);
+  vec3 v = normalize(vView);
+  vec3 n = normalize(vNormal);
+  v -= dot(v, a) * a;
+  n -= dot(n, a) * a;
+  float across = abs(dot(normalize(n), v)) / max(length(v), 1e-3);
+  gl_FragColor = vec4(vec3(1.0, 0.85, 0.55) * pow(vV, 2.2) * 0.32 * across * uOn, 1.0);
 }
 `;
 
@@ -229,7 +243,15 @@ export function createParis(): Paris {
   const planeW = TW * k;
   const silhouette = new THREE.Mesh(
     new THREE.PlaneGeometry(planeW, planeH),
-    new THREE.MeshBasicMaterial({ map: towerTexture(), color: 0x07030c, transparent: true, depthWrite: false, fog: false }),
+    // A little sky shows through: it is far away, and a solid black cut-out stands out more than it should.
+    new THREE.MeshBasicMaterial({
+      map: towerTexture(),
+      color: 0x07030c,
+      opacity: 0.8,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    }),
   );
   silhouette.position.y = planeH / 2;
   silhouette.renderOrder = -5;
@@ -272,7 +294,8 @@ export function createParis(): Paris {
     side: THREE.DoubleSide,
     fog: false,
   });
-  const beamGeo = new THREE.ConeGeometry(4, 110, 20, 1, true);
+  // A small radius at the tip keeps the beam from breaking up below a pixel where it leaves the beacon.
+  const beamGeo = new THREE.CylinderGeometry(0.25, 4, 110, 20, 1, true);
   beamGeo.translate(0, -55, 0);
   beamGeo.rotateZ(Math.PI / 2); // tip at the beacon, opening outward along +x
   const beacon = new THREE.Group();
@@ -331,7 +354,7 @@ export function createParis(): Paris {
     hitBaguette(raycaster) {
       const hit = raycaster.intersectObject(baguette, false)[0];
       if (!hit) return null;
-      wobbleV += 1.6 * (Math.random() < 0.5 ? -1 : 1);
+      wobbleV += 1.46 * (Math.random() < 0.5 ? -1 : 1); // rocks up to 0.115 rad, short of the stop
       return hit;
     },
     setPixelRatio(pr: number) {
@@ -352,10 +375,19 @@ export function createParis(): Paris {
       }
       sparkleLeft = Math.max(0, sparkleLeft - f.realDt);
       lightMat.uniforms.uSparkle.value = f.reduced ? 0 : clamp(sparkleLeft, 0, 1) * clamp(6 - sparkleLeft, 0, 1);
-      // The baguette rocks back and settles: a damped spring.
-      const dt = Math.min(f.realDt, 0.05);
-      wobbleV += (-60 * wobble - 6 * wobbleV) * dt;
-      wobble = clamp(wobble + wobbleV * dt, -0.12, 0.12);
+      // The baguette rocks back and settles: a damped spring (w'' = -60 w - 6 w'), solved exactly over the step so
+      // it moves the same at any frame rate.
+      const dt = Math.min(f.realDt, 0.1);
+      if (wobble !== 0 || wobbleV !== 0) {
+        const decay = Math.exp(-3 * dt);
+        const cos = Math.cos(WOBBLE_W * dt);
+        const sin = Math.sin(WOBBLE_W * dt);
+        const b = (wobbleV + 3 * wobble) / WOBBLE_W;
+        const v = decay * (wobbleV * cos - ((3 * wobbleV + 60 * wobble) / WOBBLE_W) * sin);
+        wobble = clamp(decay * (wobble * cos + b * sin), -0.12, 0.12);
+        wobbleV = v;
+        if (Math.abs(wobble) < 1e-6 && Math.abs(wobbleV) < 1e-5) wobble = wobbleV = 0;
+      }
       pivot.quaternion.copy(rest).multiply(wobbleQ.setFromAxisAngle(wobbleAxis, wobble));
     },
   };

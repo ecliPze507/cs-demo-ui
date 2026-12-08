@@ -5,6 +5,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { CopyShader } from "three/examples/jsm/shaders/CopyShader.js";
 
 const FinalShader = {
   uniforms: {
@@ -20,6 +21,7 @@ const FinalShader = {
     uScan: { value: 0.12 },
     uVig: { value: 0.9 },
     uWhite: { value: 0 },
+    uPR: { value: 1 },
     uWhiteColor: { value: new THREE.Color(1, 1, 1) },
   },
   vertexShader: /* glsl */ `
@@ -28,11 +30,16 @@ const FinalShader = {
   `,
   fragmentShader: /* glsl */ `
     uniform sampler2D tDiffuse;
-    uniform float uTime, uCA, uBarrel, uHue, uSat, uDim, uGrain, uScan, uVig, uWhite;
+    uniform float uTime, uCA, uBarrel, uHue, uSat, uDim, uGrain, uScan, uVig, uWhite, uPR;
     uniform vec2 uRes;
     uniform vec3 uWhiteColor;
     varying vec2 vUv;
-    float hash(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    // Hash without sin(): sin() of large arguments repeats in patterns on some GPUs.
+    float hash(vec2 p) {
+      vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+      p3 += dot(p3, p3.yzx + 33.33);
+      return fract((p3.x + p3.y) * p3.z);
+    }
     vec3 hueRotate(vec3 c, float a) {
       const vec3 k = vec3(0.57735);
       float ca = cos(a);
@@ -42,27 +49,50 @@ const FinalShader = {
       vec2 c = vUv * 2.0 - 1.0;
       float r2 = dot(c, c);
       vec2 uv = (c * (1.0 + uBarrel * (r2 - 2.0) * 0.5)) * 0.5 + 0.5;
-      vec2 d = (uv - 0.5) * uCA * (0.4 + r2);
+      // Aberration grows with the fourth power of the radius: thin lines keep one colour except toward the corners.
+      vec2 d = (uv - 0.5) * uCA * r2 * r2 * 0.5;
       vec3 col;
       col.r = texture2D(tDiffuse, uv + d).r;
       col.g = texture2D(tDiffuse, uv).g;
       col.b = texture2D(tDiffuse, uv - d).b;
-      if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) col = vec3(0.0);
       if (uHue != 0.0) col = max(hueRotate(col, uHue), 0.0);
       float l = dot(col, vec3(0.299, 0.587, 0.114));
       col = mix(vec3(l), col, uSat);
       col *= 1.0 - uDim;
-      float scan = 0.5 + 0.5 * sin(gl_FragCoord.y * 3.14159 * 0.6667);
+      // Scanlines every 3 CSS pixels, whatever the pixel ratio.
+      float scan = 0.5 + 0.5 * sin(gl_FragCoord.y / uPR * 2.0944);
       col *= 1.0 - uScan * scan;
-      float g = hash(gl_FragCoord.xy * 0.731 + fract(uTime * 7.13) * 91.7) - 0.5;
-      col += g * uGrain;
+      // Grain: strongest in the mid-tones, light in black and in highlights.
+      float g = hash(gl_FragCoord.xy + floor(fract(uTime * 7.13) * 911.0) * vec2(17.0, 31.0)) - 0.5;
+      col += g * uGrain * (0.35 + 2.6 * l * (1.0 - l));
       float vig = smoothstep(1.55, 0.35, length(c * vec2(0.92, 1.0)));
       col *= mix(1.0, vig, uVig);
-      col = mix(col, uWhiteColor, clamp(uWhite, 0.0, 1.0));
+      col = mix(max(col, 0.0), uWhiteColor, clamp(uWhite, 0.0, 1.0));
       gl_FragColor = vec4(col, 1.0);
     }
   `,
 };
+
+/** Renders the scene into its own target instead of the composer's buffer. */
+class TargetRenderPass extends RenderPass {
+  constructor(
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    readonly target: THREE.WebGLRenderTarget,
+  ) {
+    super(scene, camera);
+  }
+
+  override render(
+    renderer: THREE.WebGLRenderer,
+    writeBuffer: THREE.WebGLRenderTarget,
+    _readBuffer: THREE.WebGLRenderTarget,
+    deltaTime: number,
+    maskActive: boolean,
+  ) {
+    super.render(renderer, writeBuffer, this.target, deltaTime, maskActive);
+  }
+}
 
 export type FinalUniforms = typeof FinalShader.uniforms;
 
@@ -70,6 +100,8 @@ export interface Post {
   composer: EffectComposer;
   bloom: UnrealBloomPass;
   final: FinalUniforms;
+  /** Tone-mapping exposure for the composed frame; the renderer's own setting stays as it is for direct renders. */
+  exposure: number;
   setSize(w: number, h: number): void;
   render(): void;
   dispose(): void;
@@ -77,30 +109,66 @@ export interface Post {
 
 export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): Post {
   const size = renderer.getSize(new THREE.Vector2());
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
+  const pr = renderer.getPixelRatio();
+  // The renderer runs without antialiasing. At a pixel ratio under 1.25 the scene renders into its own 4x
+  // multisampled target and a copy hands the resolved frame to the composer: text lives in textures, so MSAA smooths
+  // edges without softening it. At higher ratios the steps are too small to see and MSAA's memory isn't worth it.
+  // The samples go when adapt() lowers the ratio on a slow machine.
+  const msaa =
+    pr < 1.25 ? new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples: 4 }) : null;
+  const buffer = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, {
+    type: THREE.HalfFloatType,
+    depthBuffer: !msaa,
+  });
+  const composer = new EffectComposer(renderer, buffer);
+  let resolve: ShaderPass | null = null;
+  if (msaa) {
+    composer.addPass(new TargetRenderPass(scene, camera, msaa));
+    resolve = new ShaderPass(CopyShader, "none");
+    resolve.uniforms.tDiffuse.value = msaa.texture;
+    resolve.material.blending = THREE.NoBlending;
+    composer.addPass(resolve);
+  } else composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 1.0, 0.6, 0.7);
+  // A soft knee, so surfaces near the threshold fade into the bloom instead of switching on.
+  (bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth.value = 0.3;
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const finalPass = new ShaderPass(FinalShader);
   composer.addPass(finalPass);
   const final = finalPass.uniforms as unknown as FinalUniforms;
-  return {
+  const post: Post = {
     composer,
     bloom,
     final,
+    exposure: renderer.toneMappingExposure,
     setSize(w, h) {
       composer.setPixelRatio(renderer.getPixelRatio());
       composer.setSize(w, h);
+      if (msaa) {
+        const samples = renderer.getPixelRatio() === pr ? 4 : 0;
+        if (samples !== msaa.samples) {
+          msaa.dispose();
+          msaa.samples = samples;
+        }
+        msaa.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
+      }
       final.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
+      final.uPR.value = renderer.getPixelRatio();
     },
     render() {
+      const keep = renderer.toneMappingExposure;
+      renderer.toneMappingExposure = post.exposure;
       composer.render();
+      renderer.toneMappingExposure = keep;
     },
     dispose() {
       composer.dispose();
+      msaa?.dispose();
+      resolve?.dispose();
       bloom.dispose();
       finalPass.dispose();
     },
   };
+  return post;
 }

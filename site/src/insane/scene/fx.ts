@@ -2,7 +2,7 @@
 import * as THREE from "three";
 import type { Frame, Part } from "./shared";
 import { FOG_ADDITIVE, fogUniforms } from "./shared";
-import { GLSL_NOISE, rng, lerp } from "./util";
+import { GLSL_NOISE, clamp, lerp, rng, smooth } from "./util";
 import { glow, smokePuff } from "./textures";
 
 export interface Fx extends Part {
@@ -61,18 +61,18 @@ void main() {
     p.y += sin(t * 0.17 + s * 11.0) * 2.0 + t * 0.15;
     p.y = mod(p.y, uBox.y) + 1.0;
     vAlpha = (0.12 + 0.12 * aSeed.z) * (0.6 + 0.4 * sin(t * 1.3 + s * 20.0));
-    vColor = mix(vec3(1.0, 0.35, 0.08), vec3(0.9, 0.2, 0.7), step(0.7, aSeed.y));
+    vColor = mix(vec3(1.0, 0.35, 0.08), vec3(1.0, 0.55, 0.22), step(0.7, aSeed.y));
     size = 0.35 + aSeed.w * 0.5;
   } else {
     // Flames: blobs rising from the drum, hot at the root, dark red at the top.
     float life = fract(t * (0.75 + aSeed.y * 0.5) + s);
     float a = s * 6.2831 + t * 0.6;
     float rad = (0.15 + aSeed.z * 0.9) * (1.0 - life * 0.6);
-    p = vec3(cos(a) * rad, life * (9.0 + aSeed.w * 12.0), sin(a) * rad);
+    p = vec3(cos(a) * rad, life * (6.0 + aSeed.w * 7.0), sin(a) * rad);
     p.x += sin(t * 2.3 + s * 12.0 + life * 5.0) * 0.6 * life;
     p.z += cos(t * 1.9 + s * 7.0 + life * 4.0) * 0.4 * life;
-    vAlpha = smoothstep(0.0, 0.06, life) * (1.0 - life) * 0.2;
-    vColor = mix(vec3(1.6, 0.85, 0.3), vec3(1.4, 0.25, 0.02), smoothstep(0.05, 0.4, life));
+    vAlpha = smoothstep(0.0, 0.12, life) * (1.0 - life) * 0.13;
+    vColor = mix(vec3(1.5, 0.62, 0.16), vec3(1.4, 0.25, 0.02), smoothstep(0.05, 0.4, life));
     vColor = mix(vColor, vec3(0.35, 0.03, 0.0), smoothstep(0.55, 1.0, life));
     size = (2.2 + aSeed.w * 2.4) * (1.0 - life * 0.45);
   }
@@ -122,15 +122,21 @@ varying vec3 vN;
 varying vec3 vView;
 #include <fog_pars_fragment>
 ${GLSL_NOISE}
+// Noise that wraps around the cylinder: the last stretch blends into the start, so u = 1 meets u = 0.
+float seamless(vec2 p, float period, float u) {
+  return mix(fbm(p), fbm(p - vec2(period, 0.0)), smoothstep(0.7, 1.0, u));
+}
 void main() {
   float y = vUv.y;
   vec2 p = vec2(vUv.x * 6.0 + uSeed, y * 2.2 - uTime * uSpeed);
-  float n = fbm(p);
-  float n2 = fbm(p * 2.3 + vec2(3.0, -uTime * 1.3));
-  float f = n * 0.9 + n2 * 0.5 + (1.0 - y) * 0.95 - 1.0;
-  f = clamp(f * 2.4, 0.0, 1.0);
+  float n = seamless(p, 6.0, vUv.x);
+  float n2 = seamless(p * 2.3 + vec2(3.0, -uTime * 1.3), 13.8, vUv.x);
+  // Tongues: the noise outweighs the height falloff, so the column breaks into flames toward its top.
+  float f = n * 1.25 + n2 * 0.7 + (1.0 - y) * 0.9 - 1.25;
+  // Rooted in the drum: nothing at the very bottom of the cone.
+  f = clamp(f * 3.2, 0.0, 1.0) * smoothstep(0.0, 0.1, y);
   vec3 col = mix(vec3(0.45, 0.03, 0.0), vec3(1.0, 0.3, 0.02), smoothstep(0.0, 0.5, f));
-  col = mix(col, vec3(1.0, 0.72, 0.3), smoothstep(0.7, 1.0, f));
+  col = mix(col, vec3(1.0, 0.58, 0.16), smoothstep(0.7, 1.0, f));
   float rim = pow(abs(dot(normalize(vN), normalize(vView))), 1.6);
   gl_FragColor = vec4(col * f * rim * 0.4 * uOn, 1.0);
   ${FOG_ADDITIVE}
@@ -140,7 +146,6 @@ void main() {
 const SMOKE_VERT = /* glsl */ `
 attribute vec3 iPos;
 attribute vec4 iData;
-attribute vec3 iColor;
 uniform float uTime;
 varying vec2 vUv;
 varying float vAlpha;
@@ -158,7 +163,9 @@ void main() {
   mvPosition.xy += q;
   gl_Position = projectionMatrix * mvPosition;
   vAlpha = iData.z * smoothstep(1.0, 6.0, -mvPosition.z);
-  vColor = iColor;
+  // Warm where it drifts past a fire column, cool elsewhere.
+  float warm = max(0.0, 1.0 - min(abs(c.x - 30.0), abs(c.x + 30.0)) / 14.0);
+  vColor = mix(vec3(0.3, 0.3, 0.46), vec3(0.95, 0.45, 0.35), warm * 0.6);
   #include <fog_vertex>
 }
 `;
@@ -174,6 +181,49 @@ void main() {
   float a = texture2D(uMap, vUv).a * vAlpha;
   gl_FragColor = vec4(vColor * uLight, a);
   #include <fog_fragment>
+}
+`;
+
+// Tracers: each instance is a ribbon from its head (local z 0) back to its tail (local z -1), turned to face the
+// camera and at least 3.5 px wide; a thinner one is dimmed to match. instanceColor carries the alpha and the
+// distances of head and tail from the muzzle, to hide the part next to the gun.
+const TRACER_VERT = /* glsl */ `
+uniform float uPR;
+varying vec2 vQ;
+varying float vAlpha;
+varying float vDist;
+void main() {
+  mat4 mv = modelViewMatrix * instanceMatrix;
+  vec4 hc = projectionMatrix * (mv * vec4(0.0, 0.0, 0.0, 1.0));
+  vec4 tc = projectionMatrix * (mv * vec4(0.0, 0.0, -1.0, 1.0));
+  vec4 c = mix(hc, tc, position.y);
+  vec2 res = vec2(900.0 * uPR * projectionMatrix[1][1] / projectionMatrix[0][0], 900.0 * uPR);
+  vec2 dir = (hc.xy / hc.w - tc.xy / tc.w) * res;
+  float dl = length(dir);
+  dir = dl > 1e-4 ? dir / dl : vec2(1.0, 0.0);
+  float px = length(instanceMatrix[0].xyz) * projectionMatrix[1][1] / c.w * res.y * 0.5;
+  float w = max(px, 3.5);
+  c.xy += vec2(-dir.y, dir.x) * position.x * w / res * c.w;
+  gl_Position = c;
+  vQ = position.xy;
+  vAlpha = instanceColor.x * px / w;
+  vDist = mix(instanceColor.y, instanceColor.z, position.y);
+}
+`;
+
+const TRACER_FRAG = /* glsl */ `
+uniform vec3 uHot, uWarm;
+varying vec2 vQ;
+varying float vAlpha;
+varying float vDist;
+void main() {
+  // Clamped: with MSAA an edge pixel is shaded at its centre, outside the ribbon, where these would go negative.
+  float x = min(abs(vQ.x), 1.0);
+  float y = clamp(vQ.y, 0.0, 1.0);
+  // A smooth bump across, so the peak barely changes as a thin line crosses pixel rows (no beads in the bloom).
+  float across = (1.0 - x * x) * (1.0 - x * x);
+  float a = across * pow(1.0 - y, 1.3) * smoothstep(0.0, 0.05, y) * smoothstep(2.0, 10.0, vDist) * vAlpha;
+  gl_FragColor = vec4(mix(uWarm, uHot, across * (1.0 - 0.7 * y)) * a, 1.0);
 }
 `;
 
@@ -211,11 +261,16 @@ function points(count: number, box: THREE.Vector3, kind: number, r: () => number
 }
 
 interface Tracer {
-  pos: THREE.Vector3;
+  from: THREE.Vector3;
   dir: THREE.Vector3;
   speed: number;
   len: number;
   life: number;
+  /** Distance the head has travelled from `from`. */
+  dist: number;
+  /** Where the round stops: the head waits there while the tail catches up. */
+  stop: number;
+  sky: boolean;
 }
 
 export function createFx(reduced: boolean): Fx {
@@ -251,8 +306,8 @@ export function createFx(reduced: boolean): Fx {
     group.add(fl);
     sparks.push(fl);
     for (let layer = 0; layer < 1; layer++) {
-      const h = (big ? 17 : 22) * (layer ? 0.75 : 1);
-      const geo = new THREE.CylinderGeometry(0.35 * k, (layer ? 1.0 : 1.6) * k, h, 28, 1, true);
+      const h = (big ? 12 : 14) * (layer ? 0.75 : 1);
+      const geo = new THREE.CylinderGeometry(0.3 * k, (layer ? 0.8 : 0.95) * k, h, 28, 1, true);
       geo.translate(0, h / 2, 0);
       const mat = new THREE.ShaderMaterial({
         vertexShader: FIRE_VERT,
@@ -303,7 +358,6 @@ export function createFx(reduced: boolean): Fx {
   smokeGeo.setAttribute("uv", base.getAttribute("uv"));
   const iPos = new Float32Array(SMOKE * 3);
   const iData = new Float32Array(SMOKE * 4);
-  const iColor = new Float32Array(SMOKE * 3);
   const clusters: [number, number, number, number][] = [
     [-28, 2, -16, 7],
     [29, 2.5, -18, 7],
@@ -319,13 +373,9 @@ export function createFx(reduced: boolean): Fx {
     const z = cl[2] + (r() - 0.5) * cl[3] * 1.4;
     iPos.set([x, y, z], i * 3);
     iData.set([6 + r() * 9, r() * 6.28, 0.1 + r() * 0.14, r()], i * 4);
-    const warm = Math.max(0, 1 - Math.min(Math.abs(x - 30), Math.abs(x + 30)) / 14);
-    const c = new THREE.Color(0.3, 0.3, 0.46).lerp(new THREE.Color(0.95, 0.45, 0.35), warm * 0.6);
-    iColor.set([c.r, c.g, c.b], i * 3);
   }
   smokeGeo.setAttribute("iPos", new THREE.InstancedBufferAttribute(iPos, 3));
   smokeGeo.setAttribute("iData", new THREE.InstancedBufferAttribute(iData, 4));
-  smokeGeo.setAttribute("iColor", new THREE.InstancedBufferAttribute(iColor, 3));
   smokeGeo.instanceCount = SMOKE;
   const smokeMat = new THREE.ShaderMaterial({
     vertexShader: SMOKE_VERT,
@@ -342,29 +392,44 @@ export function createFx(reduced: boolean): Fx {
 
   // Tracers.
   const MAX_T = 48;
-  const tracerMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(3, 1.9, 0.8),
+  const tracerMat = new THREE.ShaderMaterial({
+    vertexShader: TRACER_VERT,
+    fragmentShader: TRACER_FRAG,
+    uniforms: {
+      uPR: { value: 1 },
+      uHot: { value: new THREE.Color(7, 5, 2.8) },
+      uWarm: { value: new THREE.Color(3, 1.2, 0.35) },
+    },
     blending: THREE.AdditiveBlending,
     transparent: true,
     depthWrite: false,
-    fog: false,
+    side: THREE.DoubleSide,
   });
-  const tracerGeo = new THREE.BoxGeometry(1, 1, 1);
-  tracerGeo.translate(0, 0, -0.5);
+  const tracerGeo = new THREE.PlaneGeometry(2, 1);
+  tracerGeo.translate(0, 0.5, 0);
   const tracerMesh = new THREE.InstancedMesh(tracerGeo, tracerMat, MAX_T);
+  const tracerData = new Float32Array(MAX_T * 3);
+  tracerMesh.instanceColor = new THREE.InstancedBufferAttribute(tracerData, 3);
   tracerMesh.frustumCulled = false;
   tracerMesh.count = 0;
   group.add(tracerMesh);
   const tracers: Tracer[] = [];
-  const spawnSky = (far: boolean) => {
+  // `late`: how much of this frame had passed when it started; update() then moves it by the rest only.
+  const spawnSky = (far: boolean, late: number) => {
     const side = r() < 0.5 ? -1 : 1;
     const pos = new THREE.Vector3(side * (60 + r() * 20), 14 + r() * 30, far ? -40 - r() * 60 : -10 - r() * 40);
-    const target = new THREE.Vector3(-side * (60 + r() * 20), pos.y + (r() - 0.6) * 18, pos.z + (r() - 0.5) * 30);
-    tracers.push({ pos, dir: target.sub(pos).normalize(), speed: 140 + r() * 80, len: 5 + r() * 6, life: 2 });
+    // Never level: a flat streak reads as another line of the trace. High ones dip, low ones climb.
+    const dy = (pos.y > 26 ? -1 : 1) * (16 + r() * 24);
+    const target = new THREE.Vector3(-side * (60 + r() * 20), pos.y + dy, pos.z + (r() - 0.5) * 30);
+    const speed = 140 + r() * 80;
+    const len = 5 + r() * 6;
+    const dir = target.sub(pos).normalize();
+    tracers.push({ from: pos, dir, speed, len, life: 2 + late * 0.5, dist: -late * speed, stop: Infinity, sky: true });
   };
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const sv = new THREE.Vector3();
+  const sw = new THREE.Vector3();
   const zAxis = new THREE.Vector3(0, 0, 1);
   let skyTimer = 0;
 
@@ -434,10 +499,15 @@ export function createFx(reduced: boolean): Fx {
     },
     setPixelRatio(pr: number) {
       for (const p of [embers, dust, bokeh, ...sparks]) (p.material as THREE.ShaderMaterial).uniforms.uPR.value = pr;
+      tracerMat.uniforms.uPR.value = pr;
     },
     shoot(from, to) {
+      // No tracers with reduced motion; the muzzle flash is off there too.
+      if (reduced) return;
       if (tracers.length >= MAX_T) tracers.shift();
-      tracers.push({ pos: from.clone(), dir: to.clone().sub(from).normalize(), speed: 260, len: 10, life: 0.6 });
+      const dir = to.clone().sub(from);
+      const stop = dir.length();
+      tracers.push({ from: from.clone(), dir: dir.normalize(), speed: 260, len: 10, life: 0.6, dist: 0, stop, sky: false });
     },
     update(f: Frame) {
       for (const p of [embers, dust, bokeh]) (p.material as THREE.ShaderMaterial).uniforms.uTime.value = f.time;
@@ -456,31 +526,40 @@ export function createFx(reduced: boolean): Fx {
       smokeMat.uniforms.uTime.value = f.time;
       smokeMat.uniforms.uLight.value = lerp(0.12, 0.6, f.reveal) + flash * 0.1;
 
-      // Tracers: a few far away in the intro, many in the reveal.
-      const rate = f.reveal > 0.5 ? (f.reduced ? 0.6 : 5) : f.tension * (f.reduced ? 0.3 : 2.5);
+      // Tracers: a few far away in the intro, many in the reveal, none with reduced motion.
+      const rate = f.reduced ? 0 : f.reveal > 0.5 ? 5 : f.tension * 2.5;
       skyTimer -= f.dt * rate;
       while (skyTimer < 0) {
+        const late = clamp(f.dt + skyTimer / rate, 0, f.dt);
         skyTimer += 0.5 + r();
-        if (tracers.length < MAX_T) spawnSky(f.reveal < 0.5);
+        if (tracers.length < MAX_T) spawnSky(f.reveal < 0.5, late);
       }
-      const speedK = f.reduced ? 0.25 : 1;
-      let n = 0;
       for (let i = tracers.length - 1; i >= 0; i--) {
         const t = tracers[i];
         t.life -= f.dt * (t.life > 1 ? 0.5 : 1);
-        t.pos.addScaledVector(t.dir, t.speed * f.dt * speedK);
-        if (t.life <= 0 || Math.abs(t.pos.x) > 95) {
-          tracers.splice(i, 1);
-          continue;
-        }
+        t.dist += t.speed * f.dt;
+        const headX = t.from.x + t.dir.x * Math.min(t.dist, t.stop);
+        if (t.life <= 0 || t.dist - t.len >= t.stop || Math.abs(headX) > 95) tracers.splice(i, 1);
       }
+      let n = 0;
       for (const t of tracers) {
+        const head = clamp(t.dist, 0, t.stop);
+        const tail = clamp(t.dist - t.len, 0, t.stop);
+        if (head - tail < 0.01) continue;
+        // Fade out at the end of life, and sky tracers in after spawning and out before they leave the sky.
+        let a = Math.min(1, t.life / 0.15);
+        if (t.sky) a *= smooth(head / 20) * smooth((95 - Math.abs(t.from.x + t.dir.x * head)) / 12);
         q.setFromUnitVectors(zAxis, t.dir);
-        m.compose(t.pos, q, sv.set(0.13, 0.13, t.len));
-        tracerMesh.setMatrixAt(n++, m);
+        m.compose(sv.copy(t.from).addScaledVector(t.dir, head), q, sw.set(0.13, 0.13, head - tail));
+        tracerMesh.setMatrixAt(n, m);
+        tracerData[n * 3] = a;
+        tracerData[n * 3 + 1] = t.sky ? 1e4 : head;
+        tracerData[n * 3 + 2] = t.sky ? 1e4 : tail;
+        n++;
       }
       tracerMesh.count = n;
       tracerMesh.instanceMatrix.needsUpdate = true;
+      if (tracerMesh.instanceColor) tracerMesh.instanceColor.needsUpdate = true;
 
       // Lightning and flashbangs only in the reveal, never with reduced motion.
       if (!f.reduced && f.reveal > 0.6) {

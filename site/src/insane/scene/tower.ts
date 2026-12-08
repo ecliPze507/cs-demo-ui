@@ -14,7 +14,9 @@ import {
   TILE_DATA,
   TILE_QUESTION,
   TILE_SHEET,
+  TILE_SHEET_PAD,
   TILE_STATIC,
+  TILE_H,
   bombPanel,
   glow,
   metalCrate,
@@ -54,11 +56,13 @@ attribute float aSeed;
 attribute float aOrder;
 attribute vec3 aBreak;
 uniform float uPower;
-varying vec3 vBreak;
+// One value per set, not interpolated: interpolation wobbles them from pixel to pixel, and mod() and the hashes
+// turned that into speckle (tiles mixed with their neighbours, glitches and shards breaking into dots).
+flat varying vec3 vBreak;
 varying vec2 vUv;
-varying float vTile;
-varying float vSeed;
-varying float vOn;
+flat varying float vTile;
+flat varying float vSeed;
+flat varying float vOn;
 #include <fog_pars_vertex>
 void main() {
   vUv = uv;
@@ -80,10 +84,10 @@ const SCREEN_FRAG = /* glsl */ `
 uniform sampler2D uAtlas;
 uniform float uTime, uStatic, uBright, uReveal, uBoot;
 varying vec2 vUv;
-varying float vTile;
-varying float vSeed;
-varying float vOn;
-varying vec3 vBreak;
+flat varying float vTile;
+flat varying float vSeed;
+flat varying float vOn;
+flat varying vec3 vBreak;
 #include <fog_pars_fragment>
 ${GLSL_NOISE}
 
@@ -91,36 +95,51 @@ ${GLSL_NOISE}
 vec3 broken(vec2 uv, vec2 c, float t, vec3 picture) {
   vec2 d = (uv - vBreak.yz) * vec2(1.28, 1.0);
   float len = length(d);
+  // One pixel, in the units of d. Lines thinner than that widen to it and dim instead of breaking up.
+  float px = max(fwidth(d.x), fwidth(d.y));
   float ang = atan(d.y, d.x) / 6.2831853;
-  float jag = vnoise(vec2(len * 9.0, ang * 13.0) + vSeed * 40.0);
+  // Noise on the direction rather than the angle, so it has no seam where atan() wraps.
+  float jag = vnoise(vec2(len * 9.0, 0.0) + d / max(len, 1e-4) * 2.07 + vSeed * 40.0);
   // Long cracks out to the frame, short ones near the hole, two jagged rings.
   float sector = ang * 9.0 + jag * 0.45 + vSeed * 3.0;
   float spokes = abs(fract(sector) - 0.5) * len;
-  float crack = (1.0 - smoothstep(0.0, 0.007 + 0.012 * len, spokes)) * (1.0 - smoothstep(0.6, 1.3, len + jag * 0.4));
+  float sw = 0.007 + 0.012 * len;
+  float swa = max(sw, px * 1.43);
+  float crack = (1.0 - smoothstep(0.0, swa, spokes)) * (sw / swa) * (1.0 - smoothstep(0.6, 1.3, len + jag * 0.4));
   float fine = abs(fract(ang * 23.0 + jag * 0.8 + vSeed * 5.0) - 0.5) * len;
-  crack = max(crack, (1.0 - smoothstep(0.0, 0.003, fine)) * smoothstep(0.32, 0.1, len) * 0.7);
+  float fwa = max(0.003, px * 3.66);
+  crack = max(crack, (1.0 - smoothstep(0.0, fwa, fine)) * (0.003 / fwa) * smoothstep(0.32, 0.1, len) * 0.7);
   float ringPos = len * 8.0 + jag * 0.7;
-  float rings = (1.0 - smoothstep(0.0, 0.03, abs(fract(ringPos) - 0.5) - 0.465)) * step(len, 0.2) * step(0.05, len);
-  // Each shard of glass between the cracks tilts a little and catches the light its own way.
-  float facet = hash12(vec2(floor(sector), floor(ringPos)) + vSeed * 13.0);
-  float crushed = smoothstep(0.065, 0.035, len) * step(0.5, hash12(floor(uv * vec2(90.0, 70.0)) + vSeed * 9.0));
-  float hole = smoothstep(0.036, 0.026, len);
-  float rim = smoothstep(0.026, 0.036, len) * smoothstep(0.05, 0.036, len);
-  vec3 col = vec3(0.01, 0.012, 0.014) + vec3(0.05, 0.06, 0.065) * facet * facet * step(len, 0.75);
+  float rwa = max(0.035, px * 8.0);
+  float rings = (1.0 - smoothstep(0.0, rwa, 0.5 - abs(fract(ringPos) - 0.5))) * (0.035 / rwa);
+  rings *= smoothstep(0.04, 0.06, len) * smoothstep(0.22, 0.18, len);
+  // Each shard of glass between the cracks tilts a little and catches the light its own way. mod() keeps the
+  // shard across the atan() wrap whole.
+  float facet = hash12(vec2(mod(floor(sector), 9.0), floor(ringPos)) + vSeed * 13.0);
+  float grit = mix(step(0.5, hash12(floor(uv * vec2(90.0, 70.0)) + vSeed * 9.0)), 0.5, smoothstep(0.006, 0.012, px));
+  float crushed = smoothstep(0.065, 0.035, len) * grit + smoothstep(0.2, 0.05, len) * 0.25;
+  float hw = max(0.005, px);
+  float hole = 1.0 - smoothstep(0.031 - hw, 0.031 + hw, len);
+  float rim = smoothstep(0.031 - hw, 0.031 + hw, len) * (1.0 - smoothstep(0.043 - hw, 0.043 + hw, len));
+  vec3 glass = vec3(0.05, 0.06, 0.065) * facet * facet * smoothstep(0.78, 0.72, len);
   // Some shards keep the picture for a moment, flickering as the tube dies.
   float alive = step(0.55, facet) * smoothstep(0.08, 0.2, len) * exp(-t * 1.4);
   float fl = 0.55 + 0.45 * step(0.35, hash12(vec2(floor(uTime * 22.0), facet * 61.0)));
-  col += picture * alive * fl * 0.85;
-  // The flash of the tube going, then the picture collapsing to a line.
-  col += vec3(1.1, 1.3, 1.15) * exp(-t * 30.0);
+  glass += picture * alive * fl * 0.85;
+  // A last green flicker along the cracks now and then.
+  float spark = step(0.94, hash12(vec2(floor(uTime * 18.0), vSeed * 77.0))) * exp(-t * 0.3);
+  glass += vec3(0.2, 0.9, 0.35) * spark * (crack + rings) * 0.8;
+  // Cracked glass catching the scene's light.
+  glass += vec3(0.62, 0.7, 0.72) * (crack + rings * 0.8 + crushed * 0.35 + rim * 0.6);
+  // The break runs out from the hole in about a quarter of a second; ahead of it the tube is dark, so the set doesn't
+  // light up as a flat card at the hit.
+  float spread = smoothstep(len - 0.12, len, t * 4.5);
+  vec3 col = vec3(0.01, 0.012, 0.014) + glass * spread;
+  // The flash of the tube going, brightest at the hole, then the picture collapsing to a line.
+  col += vec3(1.1, 1.3, 1.15) * exp(-t * 30.0) * (0.12 + 1.4 * exp(-len * 7.0));
   float squash = smoothstep(0.45, 0.06, t);
   float line = exp(-abs(c.y) * (40.0 + t * 400.0)) * (1.0 - smoothstep(0.0, 0.25, abs(c.x) - (0.5 - t) * 2.0));
   col += vec3(0.6, 1.4, 0.8) * line * squash;
-  // A last green flicker along the cracks now and then.
-  float spark = step(0.94, hash12(vec2(floor(uTime * 18.0), vSeed * 77.0))) * exp(-t * 0.3);
-  col += vec3(0.2, 0.9, 0.35) * spark * (crack + rings) * 0.8;
-  // Cracked glass catching the scene's light.
-  col += vec3(0.62, 0.7, 0.72) * (crack + rings * 0.3 + crushed * 0.35 + rim * 0.6);
   col = mix(col, vec3(0.0), hole);
   return col;
 }
@@ -129,14 +148,21 @@ void main() {
   vec2 c = vUv * 2.0 - 1.0;
   vec2 uv = c * (1.0 + 0.07 * dot(c, c)) * 0.5 + 0.5;
   float edge = smoothstep(0.0, 0.05, min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y)));
-  float tile = vTile;
-  float col = mod(tile, ${ATLAS_COLS}.0);
-  float row = floor(tile / ${ATLAS_COLS}.0);
+  float tile = floor(vTile + 0.5);
+  float row = floor((tile + 0.5) / ${ATLAS_COLS}.0);
+  float col = tile - row * ${ATLAS_COLS}.0;
   float ty = clamp(uv.y, 0.0, 1.0);
-  // The spreadsheet scrolls, for ever.
-  if (abs(tile - ${TILE_SHEET}.0) < 0.5) ty = fract(ty - uTime * 0.06);
+  // The spreadsheet scrolls, for ever, inside its tile's margin.
+  float ys = 1.0;
+  if (abs(tile - ${TILE_SHEET}.0) < 0.5) {
+    ys = ${(1 - (2 * TILE_SHEET_PAD) / TILE_H).toFixed(5)};
+    ty = ${(TILE_SHEET_PAD / TILE_H).toFixed(5)} + fract(ty - uTime * 0.06) * ys;
+  }
   vec2 auv = vec2((col + clamp(uv.x, 0.0, 1.0)) / ${ATLAS_COLS}.0, 1.0 - (row + 1.0 - ty) / ${ATLAS_ROWS}.0);
-  vec3 content = texture2D(uAtlas, auv).rgb;
+  // Mip level from the unwrapped coordinates (fract() would pick the smallest mip along the sheet's wrap), a little
+  // sharper than the default for the text.
+  vec2 guv = uv * vec2(1.0, ys) / vec2(${ATLAS_COLS}.0, ${ATLAS_ROWS}.0);
+  vec3 content = textureGrad(uAtlas, auv, dFdx(guv) * 0.8, dFdy(guv) * 0.8).rgb;
   content = content * vec3(0.9, 1.05, 0.92) * 1.6 + vec3(0.01, 0.03, 0.015);
   // Green static.
   float n = hash12(floor(uv * vec2(140.0, 100.0)) + floor(uTime * 24.0) * 17.0 + vSeed * 311.0);
@@ -147,13 +173,17 @@ void main() {
   // The beige set boots with the reveal: a white line that opens into the picture.
   if (abs(tile - ${TILE_COPE}.0) < 0.5) {
     float b = clamp((uBoot - 0.15) / 0.4, 0.0, 1.0);
-    float open = (1.0 - step(b * b * 1.05 + 0.015, abs(c.y))) * step(0.0, uBoot);
+    float ow = fwidth(c.y) * 0.5;
+    float oh = b * b * 1.05 + 0.015;
+    float open = (1.0 - smoothstep(oh - ow, oh + ow, abs(c.y))) * step(0.0, uBoot);
     lit = (lit * b + vec3(1.4, 1.45, 1.4) * (1.0 - b)) * open;
   }
   if (abs(tile - ${TILE_DATA}.0) < 0.5) lit *= 0.2 + 0.8 * step(0.3, fract(uTime * 1.6));
   // Rolling bar, scanlines, flicker.
   lit *= 1.0 + 0.35 * smoothstep(0.92, 1.0, fract(uv.y * 0.7 - uTime * 0.25 + vSeed));
-  lit *= 0.72 + 0.28 * sin(uv.y * 520.0);
+  // Scanlines fade out where they are finer than the pixels, so they don't beat into the picture.
+  float scanFine = 1.0 - smoothstep(0.2, 0.4, fwidth(uv.y) * 520.0 / 6.2831853);
+  lit *= 0.72 + 0.28 * sin(uv.y * 520.0) * scanFine;
   lit *= 0.9 + 0.1 * sin(uTime * 53.0 + vSeed * 40.0);
   vec3 off = vec3(0.012, 0.016, 0.018) + vec3(0.03, 0.03, 0.04) * smoothstep(0.2, 1.0, uv.y) * (1.0 - uv.x);
   vec3 outC = mix(off, lit * uBright, vOn) * edge;
@@ -193,9 +223,14 @@ void main() {
   vec3 green = vec3(0.5, 1.0, 0.22);
   float front = step(0.5, vN.z);
   vec2 e = min(vUv, 1.0 - vUv);
-  float cell = smoothstep(0.0, 0.14, min(e.x, e.y));
+  // The dark edge of each cell, never thinner than a pixel (and fainter when widened); where the cells are too small
+  // for it, its average, so the grid doesn't beat into a moire.
+  float fw = max(fwidth(vUv.x), fwidth(vUv.y));
+  float lw = max(0.14, fw);
+  float cell = 1.0 - (1.0 - smoothstep(0.0, lw, min(e.x, e.y))) * (0.14 / lw);
+  cell = mix(cell, 0.74, smoothstep(0.3, 0.45, fw));
   float sweep = smoothstep(0.9, 1.0, sin(vCol * 0.06 - uTime * 2.2) * 0.5 + 0.5);
-  vec3 face = green * (0.5 + sweep * 1.3) * (0.2 + 0.8 * cell);
+  vec3 face = green * (0.5 + sweep * 0.9) * (0.2 + 0.8 * cell);
   vec3 side = green * 0.12 + vec3(0.02);
   vec3 col = mix(side, face, front) * uGlow + vec3(0.01) * (1.0 - uGlow);
   gl_FragColor = vec4(col, 1.0);
@@ -325,11 +360,13 @@ export function createTower(): Tower {
     bodies.setColorAt(i, c.setHex(tones[Math.floor(r() * tones.length)]));
   });
   group.add(bodies);
-  // The beige set: its own case, a little larger than the instance inside it, so the green light doesn't drown it.
-  const copeBody = new THREE.Mesh(bodyGeo, new THREE.MeshLambertMaterial({ color: 0xb8ab88, emissive: 0x857a5c }));
+  // The beige set: its own case, lit a little from inside so the green light doesn't drown it, and only once the
+  // scene is up. Its instance among the others is hidden: a case just around it z-fought with the screen.
+  const copeMat = new THREE.MeshLambertMaterial({ color: 0xb8ab88, emissive: 0x857a5c, emissiveIntensity: 0 });
+  const copeBody = new THREE.Mesh(bodyGeo, copeMat);
   copeBody.matrixAutoUpdate = false;
-  const grow = new THREE.Matrix4().makeScale(1.015, 1.015, 1.015);
   group.add(copeBody);
+  bodies.setMatrixAt(cope, new THREE.Matrix4().makeScale(0, 0, 0));
 
   const atlas = monitorAtlas();
   const screenGeo = new THREE.PlaneGeometry(2.05, 1.6);
@@ -381,7 +418,15 @@ export function createTower(): Tower {
   beret.matrixAutoUpdate = false;
   group.add(beret);
   const beretOn = new THREE.Matrix4().compose(v.set(-0.55, 1.12, 0.05), q.setFromEuler(e.set(0.42, 0.3, 0.3)), s.set(1, 1, 1));
-  const fall = { on: false, last: 0, vel: new THREE.Vector3(), spin: new THREE.Vector3() };
+  const fall = {
+    on: false,
+    t0: 0,
+    land: 0,
+    from: new THREE.Vector3(),
+    turn: new THREE.Euler(),
+    vel: new THREE.Vector3(),
+    spin: new THREE.Vector3(),
+  };
 
   // The bomb, seated on the throne.
   const bomb = new THREE.Group();
@@ -422,7 +467,7 @@ export function createTower(): Tower {
   const antenna = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.4, 6), blackMat);
   antenna.position.set(1.45, 1.6, 0.8);
   bomb.add(antenna);
-  const ledMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(6, 0.3, 0.2) });
+  const ledMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.9, 0.04, 0.03) });
   const led = new THREE.Mesh(new THREE.SphereGeometry(0.11, 12, 8), ledMat);
   led.position.set(0.9, 1.0, 0.75);
   bomb.add(led);
@@ -456,7 +501,8 @@ export function createTower(): Tower {
     const cells: [number, number][] = [];
     for (let y = 0; y < mask.h; y++) for (let x = 0; x < mask.w; x++) if (mask.on(x, y)) cells.push([x, y]);
     const VS = 0.115;
-    const geo = new THREE.BoxGeometry(VS * 0.96, VS * 0.96, 0.7);
+    // Cells overlap a little: sub-pixel gaps between them shimmered. The shader draws the grid.
+    const geo = new THREE.BoxGeometry(VS * 1.02, VS * 1.02, 0.7);
     const cols = new Float32Array(cells.length);
     const mesh = new THREE.InstancedMesh(geo, wordMat, cells.length);
     const ox = (mask.w * VS) / 2;
@@ -484,7 +530,7 @@ export function createTower(): Tower {
 
   // Green glow from the screens onto the crates and the bomb.
   const screenLight = new THREE.PointLight(0x58ff7a, 0, 40, 1.3);
-  screenLight.position.set(0, top + 7, 6);
+  screenLight.position.set(0, CR, 12);
   group.add(screenLight);
 
   // Shot monitors rock back on their bottom edge and settle, leaning.
@@ -504,16 +550,18 @@ export function createTower(): Tower {
     group,
     led: ledWorld,
     hitTest(raycaster) {
-      const hit = raycaster.intersectObjects([screens, bodies], false)[0];
-      if (!hit || hit.instanceId === undefined) return null;
+      const hit = raycaster.intersectObjects([screens, bodies, copeBody], false)[0];
+      const index = hit?.object === copeBody ? cope : hit?.instanceId;
+      if (!hit || index === undefined) return null;
       const normal = new THREE.Vector3(0, 0, 1);
       if (hit.face) {
-        (hit.object as THREE.InstancedMesh).getMatrixAt(hit.instanceId, km);
-        normal.copy(hit.face.normal).applyMatrix3(nm.getNormalMatrix(km.premultiply(hit.object.matrixWorld))).normalize();
+        if (hit.object === copeBody) km.copy(copeBody.matrixWorld);
+        else (hit.object as THREE.InstancedMesh).getMatrixAt(index, km).premultiply(hit.object.matrixWorld);
+        normal.copy(hit.face.normal).applyMatrix3(nm.getNormalMatrix(km)).normalize();
       }
       const onScreen = hit.object === screens && hit.uv;
       return {
-        index: hit.instanceId,
+        index,
         point: hit.point.clone(),
         normal,
         uv: onScreen ? hit.uv!.clone() : new THREE.Vector2(0.5 + (Math.random() - 0.5) * 0.3, 0.5 + (Math.random() - 0.5) * 0.3),
@@ -529,11 +577,15 @@ export function createTower(): Tower {
       }
       if (i === cope && !fall.on) {
         fall.on = true;
-        fall.last = clock;
+        fall.t0 = clock;
         beret.matrix.decompose(beret.position, beret.quaternion, beret.scale);
         beret.matrixAutoUpdate = true;
+        fall.from.copy(beret.position);
+        fall.turn.copy(beret.rotation);
         fall.vel.set((Math.random() - 0.5) * 3, 4, 5);
         fall.spin.set(3 + Math.random() * 3, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4);
+        // When it reaches the ground, under a gravity of 20.
+        fall.land = (fall.vel.y + Math.sqrt(fall.vel.y * fall.vel.y + 40 * Math.max(0, fall.from.y - 0.25))) / 20;
       }
       const fresh = !asked && breakArr[i * 3] < 0;
       if (fresh) {
@@ -574,23 +626,19 @@ export function createTower(): Tower {
         data = null;
       }
       screens.getMatrixAt(cope, km);
-      copeBody.matrix.multiplyMatrices(km, grow);
+      copeBody.matrix.copy(km);
       if (!fall.on) {
         beret.matrix.multiplyMatrices(km, beretOn);
-      } else if (beret.position.y > 0.25) {
-        // Tumbling to the ground, where it stays.
-        const dt = Math.min(0.05, clock - fall.last);
-        fall.vel.y -= 20 * dt;
-        beret.position.addScaledVector(fall.vel, dt);
-        beret.rotation.x += fall.spin.x * dt;
-        beret.rotation.y += fall.spin.y * dt;
-        beret.rotation.z += fall.spin.z * dt;
-        if (beret.position.y <= 0.25) {
-          beret.position.y = 0.25;
-          beret.rotation.set(0, beret.rotation.y, 0);
-        }
+      } else {
+        // Tumbling to the ground, where it stays. Solved for the time since the shot, so any frame rate lands it the
+        // same way.
+        const t = Math.min(Math.max(0, clock - fall.t0), fall.land);
+        beret.position.copy(fall.from).addScaledVector(fall.vel, t);
+        beret.position.y -= 10 * t * t;
+        const tr = fall.turn;
+        if (t < fall.land) beret.rotation.set(tr.x + fall.spin.x * t, tr.y + fall.spin.y * t, tr.z + fall.spin.z * t);
+        else beret.rotation.set(0, tr.y + fall.spin.y * t, 0);
       }
-      fall.last = clock;
       if (f.reveal < 0.01) bootAt = -1;
       else if (bootAt < 0) bootAt = clock;
       for (let k = knocks.length - 1; k >= 0; k--) {
@@ -604,7 +652,7 @@ export function createTower(): Tower {
         km.copy(kn.base).multiply(kt).multiply(kr);
         kr.makeRotationY(kn.twist * Math.min(1, t * 3));
         km.multiply(kr);
-        bodies.setMatrixAt(kn.index, km);
+        if (kn.index !== cope) bodies.setMatrixAt(kn.index, km);
         screens.setMatrixAt(kn.index, km);
         bodies.instanceMatrix.needsUpdate = true;
         screens.instanceMatrix.needsUpdate = true;
@@ -617,14 +665,16 @@ export function createTower(): Tower {
       u.uReveal.value = f.reveal;
       u.uBoot.value = bootAt < 0 ? -1 : clock - bootAt;
       u.uBright.value = 0.55 + 0.45 * f.reveal;
+      copeMat.emissiveIntensity = f.reveal;
       wordUniforms.uTime.value = f.time;
       wordUniforms.uGlow.value = f.reveal * 0.85;
       (wordGlow.material as THREE.MeshBasicMaterial).opacity = f.reveal * 0.55;
-      screenLight.intensity = f.power * (6 + 14 * f.reveal);
+      screenLight.intensity = f.power * (6 + 30 * f.reveal);
       // The LED: a short blink each second, a gentle pulse for reduced motion.
       const phase = (f.realTime % 1.0) / 1.0;
       const on = f.reduced ? 0.5 + 0.5 * Math.sin(f.realTime * 2.4) : phase < 0.14 ? 1 : 0.04;
-      ledMat.color.setRGB(6 * on + 0.2, 0.3 * on, 0.2 * on);
+      // Red even when lit: a brighter core tone-maps to a white bead.
+      ledMat.color.setRGB(2.6 * on + 0.3, 0.04 * on, 0.03 * on);
       ledGlowMat.opacity = on;
       ledGlow.scale.setScalar(2.2 + on * (1.4 - f.reveal * 0.6));
       ledLight.intensity = on * 25;

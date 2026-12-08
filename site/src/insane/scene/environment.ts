@@ -1,7 +1,7 @@
 // The night desert courtyard: sky, sand, walls, distant buildings and the lights.
 import * as THREE from "three";
 import type { Frame, Part } from "./shared";
-import { FOG_ADDITIVE, fogUniforms } from "./shared";
+import { fogUniforms } from "./shared";
 import { rng, GLSL_NOISE, lerp } from "./util";
 import { sand, sandstone } from "./textures";
 import { clearOfEiffel } from "./paris";
@@ -101,9 +101,22 @@ void main() {
   float rim = pow(abs(dot(normalize(vN), normalize(vView))), 2.5);
   float along = pow(vV, 1.6);
   gl_FragColor = vec4(uColor * rim * along * uOn, 1.0);
-  ${FOG_ADDITIVE}
+  // Fades in the fog as if half as far: the beams stand behind the skyline but should read as they did in front.
+#if defined(USE_FOG) && defined(FOG_EXP2)
+  float fd = fogDensity * vFogDepth * 0.5;
+  gl_FragColor.rgb *= exp(-fd * fd);
+#endif
 }
 `;
+
+/** Metres of wall per sandstone tile: 8 courses of 0.62 m. */
+const STONE_TILE = 5;
+
+/** Repeats a geometry's texture `u` by `v` times, for meshes too big for one tile. */
+function scaleUv(geo: THREE.BufferGeometry, u: number, v: number) {
+  const uv = geo.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * u, uv.getY(i) * v);
+}
 
 export function createEnvironment(scene: THREE.Scene): Environment {
   const group = new THREE.Group();
@@ -141,6 +154,18 @@ export function createEnvironment(scene: THREE.Scene): Environment {
   // Courtyard walls and distant buildings, all sandstone boxes and domes.
   const stone = sandstone();
   const stoneMat = new THREE.MeshLambertMaterial({ map: stone, color: 0x8a7a6a });
+  // The boxes take their texture from their position, one tile per STONE_TILE metres, so courses stay level and
+  // the same size on every wall instead of stretching with each box's scale.
+  const wallMat = stoneMat.clone();
+  wallMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      "#include <uv_vertex>",
+      /* glsl */ `#include <uv_vertex>
+      vec3 wp = (instanceMatrix * vec4(position, 1.0)).xyz;
+      vec3 an = abs(normal);
+      vMapUv = (an.y > 0.5 ? wp.xz : an.x > 0.5 ? wp.zy : wp.xy) / ${STONE_TILE.toFixed(1)};`,
+    );
+  };
   const darkMat = new THREE.MeshLambertMaterial({ color: 0x0b0806 });
   const box = new THREE.BoxGeometry(1, 1, 1);
   const r = rng(21);
@@ -177,25 +202,29 @@ export function createEnvironment(scene: THREE.Scene): Environment {
     // A gap where the Eiffel Tower shows through.
     if (clearOfEiffel(x, z, w / 2)) blocks.push(m4(x, h / 2, z, w, h, d));
   }
-  const wallMesh = new THREE.InstancedMesh(box, stoneMat, blocks.length);
-  blocks.forEach((m, i) => wallMesh.setMatrixAt(i, m));
-  group.add(wallMesh);
-  const holeMesh = new THREE.InstancedMesh(box, darkMat, holes.length);
-  holes.forEach((m, i) => holeMesh.setMatrixAt(i, m));
-  group.add(holeMesh);
-  // Domes on the skyline.
+  // Domes on the skyline, each on a block of its own.
   const dome = new THREE.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
+  scaleUv(dome, 8, 2);
   const domes = new THREE.InstancedMesh(dome, stoneMat, 7);
   for (let i = 0; i < 7; i++) {
     const x = -110 + i * 36 + r() * 10;
     const rad = 5 + r() * 5;
     const y = 14 + r() * 10;
     const z = -110 - r() * 20;
-    domes.setMatrixAt(i, clearOfEiffel(x, z, rad) ? m4(x, y, z, rad, rad * 1.1, rad) : m4(x, y, z, 0, 0, 0));
+    const clear = clearOfEiffel(x, z, rad);
+    domes.setMatrixAt(i, clear ? m4(x, y, z, rad, rad * 1.1, rad) : m4(x, y, z, 0, 0, 0));
+    if (clear) blocks.push(m4(x, y / 2, z, rad * 2, y, rad * 2));
   }
   group.add(domes);
+  const wallMesh = new THREE.InstancedMesh(box, wallMat, blocks.length);
+  blocks.forEach((m, i) => wallMesh.setMatrixAt(i, m));
+  group.add(wallMesh);
+  const holeMesh = new THREE.InstancedMesh(box, darkMat, holes.length);
+  holes.forEach((m, i) => holeMesh.setMatrixAt(i, m));
+  group.add(holeMesh);
   // Two slim towers far away for the skyline.
   const towerGeo = new THREE.CylinderGeometry(1.4, 1.8, 46, 10);
+  scaleUv(towerGeo, 2, 9);
   const towers = new THREE.InstancedMesh(towerGeo, stoneMat, 2);
   // Left out where one would stand in front of the Eiffel Tower.
   const keep = (x: number, z: number) => (clearOfEiffel(x, z, 1.8) ? 1 : 0);
@@ -224,15 +253,15 @@ export function createEnvironment(scene: THREE.Scene): Environment {
   front.position.set(0, 16, 30);
   group.add(front);
 
-  // Searchlights sweeping the sky from behind the walls.
-  const beamGeo = new THREE.ConeGeometry(7, 140, 32, 1, true);
-  beamGeo.translate(0, -70, 0);
+  // Searchlights sweeping the sky from behind the skyline, so the buildings hide their bases.
+  const beamGeo = new THREE.ConeGeometry(14, 280, 32, 1, true);
+  beamGeo.translate(0, -140, 0);
   beamGeo.rotateX(Math.PI);
   const beams = [
-    { x: -40, z: -50, c: new THREE.Color(0.25, 0.9, 0.2), ph: 0 },
-    { x: -12, z: -56, c: new THREE.Color(0.9, 0.2, 0.7), ph: 1.7 },
-    { x: 12, z: -56, c: new THREE.Color(0.5, 0.55, 1.0), ph: 3.1 },
-    { x: 40, z: -50, c: new THREE.Color(0.25, 0.9, 0.2), ph: 4.4 },
+    { x: -80, z: -150, c: new THREE.Color(0.25, 0.9, 0.2), ph: 0 },
+    { x: -24, z: -150, c: new THREE.Color(0.9, 0.2, 0.7), ph: 1.7 },
+    { x: 24, z: -150, c: new THREE.Color(0.5, 0.55, 1.0), ph: 3.1 },
+    { x: 66, z: -150, c: new THREE.Color(0.25, 0.9, 0.2), ph: 4.4 },
   ].map((b) => {
     const mat = new THREE.ShaderMaterial({
       vertexShader: BEAM_VERT,
@@ -256,12 +285,15 @@ export function createEnvironment(scene: THREE.Scene): Environment {
     fireLights,
     flash,
     update(f: Frame) {
-      sky.uniforms.uTime.value = f.time;
+      // Real time, not the slowed sim time: the slow motion's sum drifts with frame rate, and nothing here moves
+      // while it runs (the beams, stars, clouds and fire light all wait for the reveal).
+      const t = f.realTime;
+      sky.uniforms.uTime.value = t;
       const sweep = f.reduced ? 0.1 : 0.35;
       for (const b of beams) {
         b.mat.uniforms.uOn.value = f.reveal;
-        b.mesh.rotation.z = Math.sin(f.time * sweep + b.ph) * 0.55;
-        b.mesh.rotation.x = -0.15 + Math.sin(f.time * sweep * 0.7 + b.ph * 2) * 0.2;
+        b.mesh.rotation.z = Math.sin(t * sweep + b.ph) * 0.55;
+        b.mesh.rotation.x = -0.15 + Math.sin(t * sweep * 0.7 + b.ph * 2) * 0.2;
       }
       sky.uniforms.uReveal.value = f.reveal;
       hemi.intensity = lerp(0.35, 0.7, f.reveal) + flash.value * 0.3;
@@ -269,7 +301,7 @@ export function createEnvironment(scene: THREE.Scene): Environment {
       magenta.intensity = lerp(0, 1.6, f.reveal);
       front.intensity = lerp(0, 22, f.reveal);
       fireLights.forEach((l, i) => {
-        const flick = f.reduced ? 1 : 0.8 + 0.2 * Math.sin(f.time * 17 + i * 3) * Math.sin(f.time * 7.3 + i);
+        const flick = f.reduced ? 1 : 0.8 + 0.2 * Math.sin(t * 17 + i * 3) * Math.sin(t * 7.3 + i);
         l.intensity = f.reveal * 90 * flick;
       });
     },
