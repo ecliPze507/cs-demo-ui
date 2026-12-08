@@ -30,12 +30,23 @@ interface Props {
   onSensitivity: (value: number) => void;
   /** Raw mouse counts, or the system's pointer movement; null before the mouse is first captured. */
   raw: boolean | null;
+  /** The Raw input setting. */
+  rawWanted: boolean;
+  onRaw: (on: boolean) => void;
 }
 
 const tone = (speed: number) => (accurateSpeed(speed) ? OK : speed >= MAX_SPEED * RED_FRACTION ? BAD : WARN);
 
-/** CS2's mouse sensitivity: the same number moves the view as far as in the game. */
-function Sensitivity({ value, raw, onChange }: { value: number; raw: boolean | null; onChange: (v: number) => void }) {
+/** CS2's mouse settings: sensitivity, on CS2's scale, and raw input. */
+interface MouseProps {
+  value: number;
+  raw: boolean | null;
+  rawWanted: boolean;
+  onChange: (v: number) => void;
+  onRaw: (on: boolean) => void;
+}
+
+function Mouse({ value, raw, rawWanted, onChange, onRaw }: MouseProps) {
   const [draft, setDraft] = useState(String(value));
   useEffect(() => setDraft(String(value)), [value]);
   const take = (text: string) => {
@@ -65,9 +76,15 @@ function Sensitivity({ value, raw, onChange }: { value: number; raw: boolean | n
         onChange={(e) => take(e.target.value)}
         onBlur={() => setDraft(String(value))}
       />
+      <label htmlFor="round-raw">Raw input</label>
+      <input id="round-raw" type="checkbox" checked={rawWanted} onChange={(e) => onRaw(e.target.checked)} />
+      <span />
       <p className="round-sens-note">
-        Same scale as CS2: use your in-game number.{" "}
-        {raw === false && "This browser gives the system's pointer movement, not raw input: pointer speed applies."}
+        {!rawWanted
+          ? "Raw input off: the system's pointer speed and acceleration apply."
+          : raw === false
+            ? "This browser gives no raw input: the system's pointer speed applies."
+            : "Raw input: same scale as CS2, use your in-game number."}
       </p>
     </div>
   );
@@ -85,6 +102,8 @@ export default function RoundHud({
   onResume,
   onSensitivity,
   raw,
+  rawWanted,
+  onRaw,
 }: Props) {
   const graph = useRef<HTMLCanvasElement>(null);
   const speedText = useRef<HTMLElement>(null);
@@ -215,7 +234,7 @@ export default function RoundHud({
           <p className="intro-hint">
             or press <span className="cs-key">Enter</span>
           </p>
-          <Sensitivity value={game.sensitivity} raw={raw} onChange={onSensitivity} />
+          <Mouse value={game.sensitivity} raw={raw} rawWanted={rawWanted} onChange={onSensitivity} onRaw={onRaw} />
         </section>
       )}
 
@@ -242,7 +261,7 @@ export default function RoundHud({
           <p className="intro-hint">
             or press <span className="cs-key">Enter</span>
           </p>
-          <Sensitivity value={game.sensitivity} raw={raw} onChange={onSensitivity} />
+          <Mouse value={game.sensitivity} raw={raw} rawWanted={rawWanted} onChange={onSensitivity} onRaw={onRaw} />
           <p className="round-note">
             CS2's ground movement at 64 tick. Each first shot judged by the panel's rule. <span className="cs-key">Esc</span>{" "}
             pauses.

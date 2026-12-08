@@ -34,7 +34,22 @@ const RECOIL: [number, number][] = [
 const ROUND = typeof location !== "undefined" && new URLSearchParams(location.search).get("mode") === "round";
 const ROUND_URL = "/?mode=round";
 const SENSITIVITY_KEY = "cope-sensitivity";
+const RAW_KEY = "cope-raw-input";
+// Chrome's raw input on macOS reports a small fraction of the movement, so there it starts off.
+const MAC = typeof navigator !== "undefined" && /^Mac/.test(navigator.platform);
 const SPIKE = 600; // pixels in one event, without raw input
+
+/** One stroke of the mouse in a round, as the browser reported it: for the console's `mouse`. */
+interface Stroke {
+  x: number;
+  y: number;
+  events: number;
+  /** Any value with a fraction. */
+  fractions: boolean;
+  raw: boolean;
+  last: number;
+}
+const STROKE_GAP = 400; // ms without movement that ends a stroke
 const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
 
 interface Hole {
@@ -139,6 +154,12 @@ export default function Insane() {
   // Raw mouse counts (unadjustedMovement), or the system's pointer movement with its speed and acceleration.
   const raw = useRef(false);
   const [rawShown, setRawShown] = useState<boolean | null>(null);
+  const [rawWanted, setRawWanted] = useState(() => {
+    const saved = typeof localStorage === "undefined" ? null : localStorage.getItem(RAW_KEY);
+    return saved === null ? !MAC : saved === "1";
+  });
+  const rawWantedRef = useRef(rawWanted);
+  const strokes = useRef<Stroke[]>([]);
   const [, setSensitivity] = useState(DEFAULT_SENSITIVITY);
   const game = useRef<RoundGame | null>(null);
   if (ROUND && !game.current) {
@@ -509,6 +530,13 @@ export default function Insane() {
       const el = document.body as HTMLElement & {
         requestPointerLock(options?: { unadjustedMovement?: boolean }): Promise<void> | void;
       };
+      if (!rawWantedRef.current) {
+        gotRaw(false);
+        const plain = el.requestPointerLock();
+        if (plain) plain.catch(fail);
+        else window.setTimeout(() => document.pointerLockElement || fail(), 1000);
+        return;
+      }
       // Raw mouse counts where the browser offers them, else what the system gives. A browser without the promise
       // only says so by not locking.
       const p = el.requestPointerLock({ unadjustedMovement: true });
@@ -528,6 +556,12 @@ export default function Insane() {
       fail();
     }
   }, [setAim]);
+
+  const changeRaw = useCallback((on: boolean) => {
+    rawWantedRef.current = on;
+    setRawWanted(on);
+    localStorage.setItem(RAW_KEY, on ? "1" : "0");
+  }, []);
 
   const changeSensitivity = useCallback((v: number) => {
     const g = game.current;
@@ -614,11 +648,30 @@ export default function Insane() {
     const release = () => {
       g.keys.w = g.keys.a = g.keys.s = g.keys.d = false;
     };
+    let lastMove = 0;
     const onLook = (e: MouseEvent) => {
       if (!g.aiming || g.paused || g.status === "ready") return;
-      // Without raw input, pointer lock now and then reports a jump of half the window in one event. Raw counts pass
-      // as they come: a fast flick can be thousands.
-      if (!raw.current && (Math.abs(e.movementX) > SPIKE || Math.abs(e.movementY) > SPIKE)) return;
+      if (e.movementX !== 0 || e.movementY !== 0) {
+        const now = performance.now();
+        const list = strokes.current;
+        let st = list[list.length - 1];
+        if (!st || now - st.last > STROKE_GAP || st.raw !== raw.current) {
+          st = { x: 0, y: 0, events: 0, fractions: false, raw: raw.current, last: now };
+          list.push(st);
+          if (list.length > 3) list.shift();
+        }
+        st.x += e.movementX;
+        st.y += e.movementY;
+        st.events++;
+        st.fractions ||= !Number.isInteger(e.movementX) || !Number.isInteger(e.movementY);
+        st.last = now;
+      }
+      // Without raw input, pointer lock now and then reports a jump of half the window in one event, out of nowhere.
+      // A real flick builds up over a few events, so a big one right after a small one is the jump. Raw counts pass.
+      const move = Math.max(Math.abs(e.movementX), Math.abs(e.movementY));
+      const jump = !raw.current && move > SPIKE && move > lastMove * 4;
+      lastMove = move;
+      if (jump) return;
       g.look(e.movementX, e.movementY);
       // Straight to the camera, so the next frame drawn shows it whichever loop runs first.
       const at = g.frame(0);
@@ -819,6 +872,7 @@ export default function Insane() {
             "csdm_ui            open the panel",
             "play               play a round",
             "sensitivity N      mouse, as in CS2 (round mode)",
+            "mouse              the last mouse strokes as the browser gave them (round mode)",
             "demo_gototick N    KSCERATO's speed at tick N (195213-195315)",
             "sv_cheats 1        you know what this does",
             "noclip             fly",
@@ -905,6 +959,23 @@ export default function Insane() {
         case "round":
           location.href = ROUND_URL;
           return ["Starting a round."];
+        case "mouse": {
+          if (!ROUND) return ["Only in a round: play"];
+          const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(3));
+          const list = strokes.current;
+          return [
+            `${navigator.platform}, pixel ratio ${window.devicePixelRatio}, Raw input setting ${rawWantedRef.current ? "on" : "off"}`,
+            ...(list.length
+              ? list.map(
+                  (s, i) =>
+                    `stroke ${i + 1}: x ${fmt(s.x)}, y ${fmt(s.y)} in ${s.events} events, ` +
+                    `${s.raw ? "raw" : "system pointer"}, ${s.fractions ? "with fractions" : "whole numbers only"}`,
+                )
+              : ["no strokes yet"]),
+            "To measure: in a round, move the mouse one inch to the right in one go, then open this and type mouse.",
+            "CS2 counts as many as your mouse's DPI for that inch.",
+          ];
+        }
         case "sensitivity":
         case "sens": {
           const g = game.current;
@@ -1061,6 +1132,8 @@ export default function Insane() {
             onResume={captureMouse}
             onSensitivity={changeSensitivity}
             raw={rawShown}
+            rawWanted={rawWanted}
+            onRaw={changeRaw}
             ammo={
               <p className="hint hint-shoot" data-no-shoot>
                 <span className="cs-key">R</span>Reload

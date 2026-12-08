@@ -1143,6 +1143,18 @@ button.hint:focus-visible .cs-key {
   accent-color: var(--cs-ok);
 }
 
+.round-sens input[type="checkbox"] {
+  justify-self: start;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--cs-ok);
+}
+
+.round-sens label {
+  justify-self: start;
+}
+
 .round-sens input[type="number"] {
   width: 100%;
   padding: 4px 0;
