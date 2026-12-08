@@ -10,13 +10,19 @@ const PX_PER_UNIT = 4;
 interface Props {
   speedRef: RefObject<number>;
   hot: boolean;
+  /** Round mode: the speed comes from the keys; the crosshair reads speedRef instead of writing it. */
+  keys?: boolean;
+  /** Round mode with the mouse captured: the crosshair stays in the middle of the screen. */
+  centered?: boolean;
 }
 
 // Over these the crosshair turns white, so it stays visible on the green buttons.
 const UI = "a, button, input, select, textarea, label, [role='button'], [tabindex]";
 
-export default function Crosshair({ speedRef, hot }: Props) {
+export default function Crosshair({ speedRef, hot, keys = false, centered = false }: Props) {
   const root = useRef<HTMLDivElement>(null);
+  const centeredRef = useRef(centered);
+  centeredRef.current = centered;
   const label = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
@@ -55,17 +61,26 @@ export default function Crosshair({ speedRef, hot }: Props) {
     };
 
     const loop = (now: number) => {
-      const dt = Math.max(1, now - lastT);
-      const px = Math.hypot(x - lastX, y - lastY);
-      const instant = Math.min(260, ((px / dt) * 1000) / PX_PER_UNIT);
-      // Rise fast, settle like a player decelerating.
-      speed += (instant - speed) * (instant > speed ? 0.5 : 0.12);
-      if (speed < 0.5) speed = 0;
-      speedRef.current = speed;
+      if (keys) speed = speedRef.current;
+      else {
+        const dt = Math.max(1, now - lastT);
+        const px = Math.hypot(x - lastX, y - lastY);
+        const instant = Math.min(260, ((px / dt) * 1000) / PX_PER_UNIT);
+        // Rise fast, settle like a player decelerating.
+        speed += (instant - speed) * (instant > speed ? 0.5 : 0.12);
+        if (speed < 0.5) speed = 0;
+        speedRef.current = speed;
+      }
       lastX = x;
       lastY = y;
       lastT = now;
 
+      if (centeredRef.current) {
+        x = window.innerWidth / 2;
+        y = window.innerHeight / 2;
+        el.classList.add("on");
+        el.classList.remove("gone", "ui");
+      }
       const gap = 5 + (speed / MAX_SPEED) * 26;
       const color = speed < LIMIT ? OK : speed >= MAX_SPEED * RED_FRACTION ? BAD : WARN;
       el.style.setProperty("transform", `translate3d(${x}px, ${y}px, 0)`);
@@ -85,7 +100,7 @@ export default function Crosshair({ speedRef, hot }: Props) {
       window.removeEventListener("mouseout", onOut);
       document.documentElement.classList.remove("insane-cursor");
     };
-  }, [speedRef]);
+  }, [speedRef, keys]);
 
   // Classes are toggled here, not through className: React would replace the whole list and drop "on".
   useEffect(() => {

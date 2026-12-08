@@ -99,7 +99,7 @@ varying vec3 vView;
 #include <fog_pars_fragment>
 void main() {
   float rim = pow(abs(dot(normalize(vN), normalize(vView))), 2.5);
-  float along = pow(vV, 1.6);
+  float along = pow(max(vV, 0.0), 1.6);
   gl_FragColor = vec4(uColor * rim * along * uOn, 1.0);
   // Fades in the fog as if half as far: the beams stand behind the skyline but should read as they did in front.
 #if defined(USE_FOG) && defined(FOG_EXP2)

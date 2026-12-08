@@ -222,7 +222,7 @@ void main() {
   float y = clamp(vQ.y, 0.0, 1.0);
   // A smooth bump across, so the peak barely changes as a thin line crosses pixel rows (no beads in the bloom).
   float across = (1.0 - x * x) * (1.0 - x * x);
-  float a = across * pow(1.0 - y, 1.3) * smoothstep(0.0, 0.05, y) * smoothstep(2.0, 10.0, vDist) * vAlpha;
+  float a = across * pow(max(1.0 - y, 0.0), 1.3) * smoothstep(0.0, 0.05, y) * smoothstep(2.0, 10.0, vDist) * vAlpha;
   gl_FragColor = vec4(mix(uWarm, uHot, across * (1.0 - 0.7 * y)) * a, 1.0);
 }
 `;
@@ -273,6 +273,14 @@ interface Tracer {
   sky: boolean;
 }
 
+/** The fire drums: x, z and radius. */
+export const FIRES: [number, number, number][] = [
+  [-30, -6, 1.1],
+  [30, -6, 1.1],
+  [-16, -30, 0.99],
+  [16, -30, 0.99],
+];
+
 export function createFx(reduced: boolean): Fx {
   const group = new THREE.Group();
   const r = rng(99);
@@ -289,12 +297,7 @@ export function createFx(reduced: boolean): Fx {
   const glowTex = glow();
   const groundGlowMats: THREE.MeshBasicMaterial[] = [];
   const drumMat = new THREE.MeshLambertMaterial({ color: 0x3a2418 });
-  const firePositions = [
-    new THREE.Vector3(-30, 0, -6),
-    new THREE.Vector3(30, 0, -6),
-    new THREE.Vector3(-16, 0, -30),
-    new THREE.Vector3(16, 0, -30),
-  ];
+  const firePositions = FIRES.map(([x, z]) => new THREE.Vector3(x, 0, z));
   firePositions.forEach((fp, idx) => {
     const big = idx < 2;
     const k = big ? 1 : 0.9;

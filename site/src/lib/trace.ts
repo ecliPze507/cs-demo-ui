@@ -37,7 +37,6 @@ export const KEYS: [string, number][] = [
 ];
 
 export const speedAt = (tick: number) => SPEED[tick - FIRST];
-const isAccurate = (tick: number) => speedAt(tick) < LIMIT - SLACK;
 
 export interface Judgement {
   accurate: boolean;
@@ -50,15 +49,29 @@ export interface Judgement {
 // The panel's rule (hud_shots.cpp): accurate on the ground under the limit; the timing is whole ticks since the
 // accurate stretch began, or until it begins, up to 0.5 s.
 export function judge(tick: number): Judgement {
-  if (isAccurate(tick)) {
-    let start = tick;
-    while (start - 1 >= FIRST && isAccurate(start - 1)) start--;
-    return { accurate: true, ticks: tick - start, from: start, to: tick };
+  const j = judgeSpeeds(SPEED, tick - FIRST)!;
+  return { ...j, from: j.from + FIRST, to: j.to + FIRST };
+}
+
+export const accurateSpeed = (speed: number) => speed < LIMIT - SLACK;
+
+/** The same rule over any run of speeds, one per tick, by index. While `final` is false more ticks may come, and a
+ *  shot that is still waiting for its stop gets null. */
+export function judgeSpeeds(speeds: ArrayLike<number>, i: number, final = true): Judgement | null {
+  const ok = (j: number) => accurateSpeed(speeds[j]);
+  if (ok(i)) {
+    let start = i;
+    while (start - 1 >= 0 && ok(start - 1)) start--;
+    return { accurate: true, ticks: i - start, from: start, to: i };
   }
-  for (let t = tick + 1; t <= LAST && t - tick <= LATE_STOP_TICKS; t++) {
-    if (isAccurate(t)) return { accurate: false, ticks: t - tick, from: tick, to: t };
+  for (let j = i + 1; j - i <= LATE_STOP_TICKS; j++) {
+    if (j >= speeds.length) {
+      if (final) break;
+      return null;
+    }
+    if (ok(j)) return { accurate: false, ticks: j - i, from: i, to: j };
   }
-  return { accurate: false, ticks: -1, from: tick, to: tick };
+  return { accurate: false, ticks: -1, from: i, to: i };
 }
 
 export const milliseconds = (ticks: number) => Math.round(ticks * TICK_MS);

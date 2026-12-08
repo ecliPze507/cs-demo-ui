@@ -35,15 +35,22 @@ export interface SceneOptions {
   onCard: (id: CardDef["id"]) => void;
   /** Called when the pointer enters or leaves a card (for hover sound and cursor). */
   onHover: (id: CardDef["id"] | null) => void;
+  /** Round mode (?mode=round): no cards, a first-person eye, cutouts that pop up and fire back. */
+  round?: boolean;
+  /** Round mode: a cutout fired at the player; `hit` if the round hit. */
+  onEnemyFire?: (hit: boolean) => void;
 }
 
 /** A monitor with a joke on it: the beige COPE set, the "?" set, the spreadsheet. */
 export type Screen = "cope" | "question" | "sheet";
 
-/** What a round hit: "break" for a fresh break, "hit" for a dead set (or the "?" answering), "baguette". */
+/** What a round hit: "break" for a fresh break, "hit" for a dead set (or the "?" answering), "baguette"; in round
+ *  mode also "enemy" (a cutout, which falls) and "cover". */
 export interface Shot {
-  kind: "break" | "hit" | "baguette";
+  kind: "break" | "hit" | "baguette" | "enemy" | "cover";
   screen: Screen | null;
+  /** A cutout hit in its CRT head. */
+  head?: boolean;
 }
 
 export interface SceneHandle {
@@ -65,6 +72,12 @@ export interface SceneHandle {
   setChaos(on: boolean): void;
   /** Console command: free camera that drifts with the pointer. */
   setNoclip(on: boolean): void;
+  /** Round mode: the player's eye, in u on the ground plane, yaw and pitch in radians (yaw 0 faces the throne). */
+  setView(x: number, z: number, yaw: number, pitch: number): void;
+  /** Round mode: cutouts pop up, freeze, or all go down. */
+  setRound(state: "live" | "paused" | "off"): void;
+  /** Round mode: ground plans of what the player walks into, in scene units. */
+  roundSolids(): { x0: number; x1: number; z0: number; z1: number }[];
   /** 0..1, how far the page has scrolled past the hero; the scene dims and sinks. */
   setScroll(progress: number): void;
   resize(width: number, height: number): void;

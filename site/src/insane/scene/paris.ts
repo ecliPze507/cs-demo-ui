@@ -185,7 +185,7 @@ void main() {
   v -= dot(v, a) * a;
   n -= dot(n, a) * a;
   float across = abs(dot(normalize(n), v)) / max(length(v), 1e-3);
-  gl_FragColor = vec4(vec3(1.0, 0.85, 0.55) * pow(vV, 2.2) * 0.32 * across * uOn, 1.0);
+  gl_FragColor = vec4(vec3(1.0, 0.85, 0.55) * pow(max(vV, 0.0), 2.2) * 0.32 * across * uOn, 1.0);
 }
 `;
 
