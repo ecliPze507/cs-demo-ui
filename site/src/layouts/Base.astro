@@ -1,6 +1,6 @@
 ---
 import "../styles/global.css";
-import { AUTHOR, AUTHOR_URL, CSDM, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
+import { AUTHOR, AUTHOR_GITHUB, AUTHOR_X, CSDM, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
 
 interface Props {
   title: string;
@@ -52,10 +52,9 @@ const releases = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
     <footer class="border-t border-line pt-10 pb-14">
       <div class="wrap">
         <p class="m-0 max-w-[52em] text-[13px] text-faint">
-          Made by <a href={AUTHOR_URL} class="text-dim">{AUTHOR}</a>. Seen in <a href={VIDEO} class="text-dim"
-            >{VIDEO_BY}'s video</a
-          >. Built on the CS2 plugin of <a href={CSDM} class="text-dim">CS Demo Manager</a> by AkiVer. MIT licence. Not
-          made or endorsed by Valve.
+          Made by {AUTHOR} (<a href={AUTHOR_GITHUB} class="text-dim">GitHub</a>, <a href={AUTHOR_X} class="text-dim">X</a>).
+          Seen in <a href={VIDEO} class="text-dim">{VIDEO_BY}'s video</a>. Built on the CS2 plugin
+          of <a href={CSDM} class="text-dim">CS Demo Manager</a> by AkiVer. MIT licence. Not made or endorsed by Valve.
         </p>
       </div>
     </footer>

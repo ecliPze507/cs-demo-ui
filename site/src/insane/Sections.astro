@@ -3,7 +3,7 @@
 // Panorama look (cs2.css). Ids match CARDS in contract.ts. No inline styles (CSP): the script sets custom properties.
 import { Image } from "astro:assets";
 import ShotTiming from "../components/ShotTiming";
-import { AUTHOR, AUTHOR_URL, CSDM, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
+import { AUTHOR, AUTHOR_GITHUB, AUTHOR_X, CSDM, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
 import "../styles/global.css";
 import "../styles/cs2.css";
 import "../styles/insane.css";
@@ -335,8 +335,9 @@ const examples = [
         <a href={github} class="cs-btn-ghost" data-sfx="hover">GitHub</a>
       </nav>
       <p class="ft-legal">
-        Made by <a href={AUTHOR_URL}>{AUTHOR}</a>. Seen in <a href={VIDEO}>{VIDEO_BY}'s video</a>. Built on the CS2
-        plugin of <a href={CSDM}>CS Demo Manager</a> by AkiVer. MIT licence. Not made or endorsed by Valve.
+        Made by {AUTHOR} (<a href={AUTHOR_GITHUB}>GitHub</a>, <a href={AUTHOR_X}>X</a>). Seen
+        in <a href={VIDEO}>{VIDEO_BY}'s video</a>. Built on the CS2 plugin of <a href={CSDM}>CS Demo Manager</a> by
+        AkiVer. MIT licence. Not made or endorsed by Valve.
       </p>
     </div>
   </footer>

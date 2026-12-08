@@ -1,6 +1,6 @@
 ---
 import Base from "../layouts/Base.astro";
-import { AUTHOR, AUTHOR_URL, CSDM, VIDEO, VIDEO_BY, WRONG_VERDICT } from "../lib/credits";
+import { AUTHOR, AUTHOR_GITHUB, AUTHOR_X, CSDM, VIDEO, VIDEO_BY, WRONG_VERDICT } from "../lib/credits";
 
 const releases = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
 const github = "https://github.com/kauffinger/cs-demo-ui";
@@ -85,8 +85,8 @@ const h2 = "mt-14 mb-4 border-t border-line pt-8 text-[24px] leading-[1.2]";
 
     <h2 class={h2}>Who made COPE?</h2>
     <p class="m-0">
-      <a href={AUTHOR_URL}>{AUTHOR}</a>. It's built on the CS2 plugin of <a href={CSDM}>CS Demo Manager</a> by AkiVer. Valve
-      didn't make it and doesn't endorse it.
+      {AUTHOR}, on <a href={AUTHOR_GITHUB}>GitHub</a> and <a href={AUTHOR_X}>X</a>. It's built on the CS2 plugin
+      of <a href={CSDM}>CS Demo Manager</a> by AkiVer. Valve didn't make it and doesn't endorse it.
     </p>
   </article>
 </Base>
