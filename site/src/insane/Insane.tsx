@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { BUTTONS, FIRST, KEYS, LIMIT, MAX_SPEED, TICK_MS, judge, speedAt, timingText } from "../lib/trace";
-import { BAD, CARDS, OK, WARN } from "./contract";
+import { BAD, CARDS, GOLD, OK, WARN } from "./contract";
 import type { AudioEngine, CardDef, SceneHandle, Stage } from "./contract";
 import Console from "./Console";
 import Crosshair from "./Crosshair";
@@ -56,7 +56,9 @@ const FEED: Omit<Feed, "id">[] = [
   { who: "PANEL", team: "ct", what: "ACCURATE · stopped 31 ms before", color: OK },
   { who: "PANEL", team: "t", what: "IN AIR", color: BAD },
   { who: "REVIEW", team: "ct", what: "NEXT BAD SHOT", color: "#f2f2f2" },
+  { who: "COPE", team: "ct", what: "EXCUSE DENIED", color: OK },
 ];
+const BAGUETTE_FEED: Omit<Feed, "id"> = { who: "YOU", team: "t", what: "BAGUETTE · 0 u/s", color: GOLD };
 
 const keysAt = (tick: number) => {
   const b = BUTTONS[tick - FIRST] ?? 0;
@@ -101,6 +103,11 @@ export default function Insane() {
   const strafeKeys = useRef<{ key: string; at: number } | null>(null);
   const konami = useRef<string[]>([]);
   const ids = useRef(0);
+  const baguetteAt = useRef(0);
+  const pushFeed = useCallback(
+    (entry: Omit<Feed, "id">) => setFeed((f) => [...f, { ...entry, id: ++ids.current }].slice(-5)),
+    [],
+  );
 
   const setStage = useCallback((next: Stage) => {
     stageRef.current = next;
@@ -308,12 +315,10 @@ export default function Insane() {
   useEffect(() => {
     if (stage !== "reveal") return;
     let i = 0;
-    const push = (entry: Omit<Feed, "id">) =>
-      setFeed((f) => [...f, { ...entry, id: ++ids.current }].slice(-5));
-    push(FEED[i++]);
-    const timer = window.setInterval(() => push(FEED[i++ % FEED.length]), 2600);
+    pushFeed(FEED[i++]);
+    const timer = window.setInterval(() => pushFeed(FEED[i++ % FEED.length]), 2600);
     return () => window.clearInterval(timer);
-  }, [stage]);
+  }, [stage, pushFeed]);
 
   // The bomb: silent until the last 10 s, then beeps faster. It goes off once; the console's `bomb` plants it again.
   useEffect(() => {
@@ -408,7 +413,11 @@ export default function Insane() {
     const y = aim.current.y + ry * k + Math.sin(angle) * r;
     audio.current?.gunshot();
     const result = scene.current?.shoot((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2) ?? null;
-    if (result) audio.current?.shatter(result === "break");
+    if (result === "break" || result === "hit") audio.current?.shatter(result === "break");
+    if (result === "baguette" && performance.now() - baguetteAt.current > 1500) {
+      baguetteAt.current = performance.now();
+      pushFeed(BAGUETTE_FEED);
+    }
     if (n === 0) setScore((s) => ({ hit: s.hit + (accurate ? 1 : 0), shots: s.shots + 1 }));
     // A monitor takes the round; anywhere else leaves a hole. The first round says how it was timed.
     if (result && n > 0) return;
@@ -423,7 +432,7 @@ export default function Insane() {
     };
     setHoles((h) => [...h, hole].slice(-40));
     window.setTimeout(() => setHoles((h) => h.filter((o) => o.id !== hole.id)), 4500);
-  }, [reload, stopSpray]);
+  }, [reload, stopSpray, pushFeed]);
 
   const shoot = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (stageRef.current !== "reveal" || e.button !== 0) return;
@@ -504,6 +513,9 @@ export default function Insane() {
             "rush_b             do it",
             "snd_mute / snd_unmute",
             "download           get it",
+            "cope               check an excuse",
+            "paris              make it sparkle",
+            "posture_check",
             "kill               start over",
             "clear, quit",
           ];
@@ -543,6 +555,21 @@ export default function Insane() {
           setPlanted(true);
           setPlants((n) => n + 1);
           return ["The bomb has been planted."];
+        case "cope":
+          return [`Checker Of Players' Excuses. Excuse: "he was running." KSCERATO: ${timingText(SHOT)}. Denied.`];
+        case "posture_check":
+        case "posture":
+          return ["Posture check. Sit up straight."];
+        case "data":
+          return ["Data is sexy."];
+        case "baguette":
+          return ["0 u/s. Always accurate. Shoot it."];
+        case "paris":
+        case "eiffel":
+          scene.current?.sparkle();
+          return ["Bonsoir, Paris."];
+        case "gg":
+          return ["Long live critical thinking."];
         case "god":
           return ["Godmode doesn't fix counter-strafing."];
         case "give":

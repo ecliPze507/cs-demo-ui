@@ -46,8 +46,11 @@ export interface SceneHandle {
   /** Muzzle flash, camera kick and tracer. */
   fire(): void;
   /** One round of a spray at a screen point (normalized device coordinates): a small flash and kick, a tracer,
-   *  and a monitor that breaks. "break" for a fresh break, "hit" for a dead set, null for a miss. */
-  shoot(x: number, y: number): "break" | "hit" | null;
+   *  and a monitor that breaks. "break" for a fresh break, "hit" for a dead set, "baguette" for the baguette, null
+   *  for a miss. */
+  shoot(x: number, y: number): "break" | "hit" | "baguette" | null;
+  /** The Eiffel Tower's lights sparkle for a few seconds. */
+  sparkle(): void;
   /** Easter egg: everything spins and the colours go wrong. */
   setChaos(on: boolean): void;
   /** Console command: free camera that drifts with the pointer. */
