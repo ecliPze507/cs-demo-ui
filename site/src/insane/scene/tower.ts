@@ -12,13 +12,28 @@ export interface Tower extends Part {
   led: THREE.Vector3;
   /** Repaint text textures after the fonts load. */
   refresh(): void;
+  /** The monitor a ray hits first, if any. */
+  hitTest(raycaster: THREE.Raycaster): MonitorHit | null;
+  /** Breaks the screen at `uv` (a fresh break) or knocks a dead set again. Returns true for a fresh break. */
+  breakMonitor(hit: MonitorHit, time: number): boolean;
+}
+
+export interface MonitorHit {
+  index: number;
+  point: THREE.Vector3;
+  /** World normal of the face that was hit. */
+  normal: THREE.Vector3;
+  /** Where on the screen, 0..1; the screen's centre for a hit on the case. */
+  uv: THREE.Vector2;
 }
 
 const SCREEN_VERT = /* glsl */ `
 attribute float aTile;
 attribute float aSeed;
 attribute float aOrder;
+attribute vec3 aBreak;
 uniform float uPower;
+varying vec3 vBreak;
 varying vec2 vUv;
 varying float vTile;
 varying float vSeed;
@@ -28,6 +43,7 @@ void main() {
   vUv = uv;
   vTile = aTile;
   vSeed = aSeed;
+  vBreak = aBreak;
   vOn = smoothstep(aOrder, aOrder + 0.03, uPower);
   vec4 p = vec4(position, 1.0);
   #ifdef USE_INSTANCING
@@ -46,8 +62,48 @@ varying vec2 vUv;
 varying float vTile;
 varying float vSeed;
 varying float vOn;
+varying vec3 vBreak;
 #include <fog_pars_fragment>
 ${GLSL_NOISE}
+
+// A shot screen: a white flash, the picture collapsing to a line, then dead glass with cracks around the hole.
+vec3 broken(vec2 uv, vec2 c, float t, vec3 picture) {
+  vec2 d = (uv - vBreak.yz) * vec2(1.28, 1.0);
+  float len = length(d);
+  float ang = atan(d.y, d.x) / 6.2831853;
+  float jag = vnoise(vec2(len * 9.0, ang * 13.0) + vSeed * 40.0);
+  // Long cracks out to the frame, short ones near the hole, two jagged rings.
+  float sector = ang * 9.0 + jag * 0.45 + vSeed * 3.0;
+  float spokes = abs(fract(sector) - 0.5) * len;
+  float crack = (1.0 - smoothstep(0.0, 0.007 + 0.012 * len, spokes)) * (1.0 - smoothstep(0.6, 1.3, len + jag * 0.4));
+  float fine = abs(fract(ang * 23.0 + jag * 0.8 + vSeed * 5.0) - 0.5) * len;
+  crack = max(crack, (1.0 - smoothstep(0.0, 0.003, fine)) * smoothstep(0.32, 0.1, len) * 0.7);
+  float ringPos = len * 8.0 + jag * 0.7;
+  float rings = (1.0 - smoothstep(0.0, 0.03, abs(fract(ringPos) - 0.5) - 0.465)) * step(len, 0.2) * step(0.05, len);
+  // Each shard of glass between the cracks tilts a little and catches the light its own way.
+  float facet = hash12(vec2(floor(sector), floor(ringPos)) + vSeed * 13.0);
+  float crushed = smoothstep(0.065, 0.035, len) * step(0.5, hash12(floor(uv * vec2(90.0, 70.0)) + vSeed * 9.0));
+  float hole = smoothstep(0.036, 0.026, len);
+  float rim = smoothstep(0.026, 0.036, len) * smoothstep(0.05, 0.036, len);
+  vec3 col = vec3(0.01, 0.012, 0.014) + vec3(0.05, 0.06, 0.065) * facet * facet * step(len, 0.75);
+  // Some shards keep the picture for a moment, flickering as the tube dies.
+  float alive = step(0.55, facet) * smoothstep(0.08, 0.2, len) * exp(-t * 1.4);
+  float fl = 0.55 + 0.45 * step(0.35, hash12(vec2(floor(uTime * 22.0), facet * 61.0)));
+  col += picture * alive * fl * 0.85;
+  // The flash of the tube going, then the picture collapsing to a line.
+  col += vec3(1.1, 1.3, 1.15) * exp(-t * 30.0);
+  float squash = smoothstep(0.45, 0.06, t);
+  float line = exp(-abs(c.y) * (40.0 + t * 400.0)) * (1.0 - smoothstep(0.0, 0.25, abs(c.x) - (0.5 - t) * 2.0));
+  col += vec3(0.6, 1.4, 0.8) * line * squash;
+  // A last green flicker along the cracks now and then.
+  float spark = step(0.94, hash12(vec2(floor(uTime * 18.0), vSeed * 77.0))) * exp(-t * 0.3);
+  col += vec3(0.2, 0.9, 0.35) * spark * (crack + rings) * 0.8;
+  // Cracked glass catching the scene's light.
+  col += vec3(0.62, 0.7, 0.72) * (crack + rings * 0.3 + crushed * 0.35 + rim * 0.6);
+  col = mix(col, vec3(0.0), hole);
+  return col;
+}
+
 void main() {
   vec2 c = vUv * 2.0 - 1.0;
   vec2 uv = c * (1.0 + 0.07 * dot(c, c)) * 0.5 + 0.5;
@@ -70,6 +126,7 @@ void main() {
   lit *= 0.9 + 0.1 * sin(uTime * 53.0 + vSeed * 40.0);
   vec3 off = vec3(0.012, 0.016, 0.018) + vec3(0.03, 0.03, 0.04) * smoothstep(0.2, 1.0, uv.y) * (1.0 - uv.x);
   vec3 outC = mix(off, lit * uBright, vOn) * edge;
+  if (vBreak.x >= 0.0) outC = broken(uv, c, max(0.0, uTime - vBreak.x), lit * uBright) * edge;
   gl_FragColor = vec4(outC, 1.0);
   #include <fog_fragment>
 }
@@ -239,6 +296,10 @@ export function createTower(): Tower {
   screenGeo.setAttribute("aTile", new THREE.InstancedBufferAttribute(tileArr, 1));
   screenGeo.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seedArr, 1));
   screenGeo.setAttribute("aOrder", new THREE.InstancedBufferAttribute(orderArr, 1));
+  const breakArr = new Float32Array(mons.length * 3).fill(-1);
+  const breakAttr = new THREE.InstancedBufferAttribute(breakArr, 3);
+  breakAttr.setUsage(THREE.DynamicDrawUsage);
+  screenGeo.setAttribute("aBreak", breakAttr);
   const screenMat = new THREE.ShaderMaterial({
     vertexShader: SCREEN_VERT,
     fragmentShader: SCREEN_FRAG,
@@ -361,15 +422,78 @@ export function createTower(): Tower {
   screenLight.position.set(0, top + 7, 6);
   group.add(screenLight);
 
+  // Shot monitors rock back on their bottom edge and settle, leaning.
+  type Knock = { index: number; base: THREE.Matrix4; t0: number; lean: number; twist: number };
+  const knocks: Knock[] = [];
+  const bases = new Map<number, THREE.Matrix4>();
+  const leanOf = new Map<number, number>();
+  const km = new THREE.Matrix4();
+  const kr = new THREE.Matrix4();
+  const kt = new THREE.Matrix4();
+  const nm = new THREE.Matrix3();
+  let clock = 0;
+
   return {
     group,
     led: ledWorld,
+    hitTest(raycaster) {
+      const hit = raycaster.intersectObjects([screens, bodies], false)[0];
+      if (!hit || hit.instanceId === undefined) return null;
+      const normal = new THREE.Vector3(0, 0, 1);
+      if (hit.face) {
+        (hit.object as THREE.InstancedMesh).getMatrixAt(hit.instanceId, km);
+        normal.copy(hit.face.normal).applyMatrix3(nm.getNormalMatrix(km.premultiply(hit.object.matrixWorld))).normalize();
+      }
+      const onScreen = hit.object === screens && hit.uv;
+      return {
+        index: hit.instanceId,
+        point: hit.point.clone(),
+        normal,
+        uv: onScreen ? hit.uv!.clone() : new THREE.Vector2(0.5 + (Math.random() - 0.5) * 0.3, 0.5 + (Math.random() - 0.5) * 0.3),
+      };
+    },
+    breakMonitor(hit, time) {
+      const i = hit.index;
+      const fresh = breakArr[i * 3] < 0;
+      if (fresh) {
+        breakArr[i * 3] = time;
+        breakArr[i * 3 + 1] = hit.uv.x;
+        breakArr[i * 3 + 2] = hit.uv.y;
+        breakAttr.needsUpdate = true;
+      }
+      if (!bases.has(i)) bases.set(i, mons[i].m.clone());
+      // Each hit leans it further back, up to a point.
+      const lean = Math.min(0.55, (leanOf.get(i) ?? 0) + (fresh ? 0.22 : 0.09) + Math.random() * 0.06);
+      leanOf.set(i, lean);
+      for (let k = knocks.length - 1; k >= 0; k--) if (knocks[k].index === i) knocks.splice(k, 1);
+      knocks.push({ index: i, base: bases.get(i)!, t0: clock, lean, twist: (Math.random() - 0.5) * 0.25 });
+      return fresh;
+    },
+
     refresh() {
       paintMonitorAtlas(atlas.image as HTMLCanvasElement);
       atlas.needsUpdate = true;
       buildWord();
     },
     update(f: Frame) {
+      clock = f.realTime;
+      for (let k = knocks.length - 1; k >= 0; k--) {
+        const kn = knocks[k];
+        const t = Math.min(1, (clock - kn.t0) / 0.6);
+        // A kick past the final lean, then a damped wobble back to it.
+        const a = kn.lean * (1 - Math.exp(-t * 9) * Math.cos(t * 16));
+        kt.makeTranslation(0, -1.0, 0);
+        kr.makeRotationX(-a).multiply(kt);
+        kt.makeTranslation(0, 1.0, -a * 0.6);
+        km.copy(kn.base).multiply(kt).multiply(kr);
+        kr.makeRotationY(kn.twist * Math.min(1, t * 3));
+        km.multiply(kr);
+        bodies.setMatrixAt(kn.index, km);
+        screens.setMatrixAt(kn.index, km);
+        bodies.instanceMatrix.needsUpdate = true;
+        screens.instanceMatrix.needsUpdate = true;
+        if (t >= 1) knocks.splice(k, 1);
+      }
       const u = screenMat.uniforms;
       u.uTime.value = f.time;
       u.uPower.value = f.power;

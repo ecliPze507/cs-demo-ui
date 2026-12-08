@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { CardDef, SceneHandle, SceneOptions, Stage } from "./contract";
 import { LIMIT, MAX_SPEED, SPEED } from "../lib/trace";
 import { createCards } from "./scene/cards";
+import { createDebris } from "./scene/debris";
 import { createEnvironment } from "./scene/environment";
 import { createFx } from "./scene/fx";
 import { createPost } from "./scene/post";
@@ -71,6 +72,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   root.add(tower.group);
   const fx = createFx(reduced);
   root.add(fx.group);
+  const debris = createDebris(reduced);
+  root.add(debris.group);
   const trace = createTrace3D();
   root.add(trace.group, trace.cross);
   const cards = createCards(opts.cards);
@@ -238,6 +241,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   const tmp = new THREE.Vector3();
   const tmp2 = new THREE.Vector3();
   const muzzleWorld = new THREE.Vector3();
+  const shotNdc = new THREE.Vector2();
 
   function whiteout(): number {
     if (reduced) return 0;
@@ -399,6 +403,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     env.flash.value = fx.flash;
     tower.update(frame);
     fx.update(frame);
+    debris.update(frame);
     cards.update({ time: simTime, dt, appear: e.appear, chaos: e.chaos, reduced, hovered, camera });
 
     // Hover.
@@ -501,6 +506,23 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       // Aim past the crosshair, into the throne.
       const target = tmp2.clone().sub(muzzleWorld).multiplyScalar(2.2).add(muzzleWorld);
       fx.shoot(muzzleWorld, target);
+    },
+    shoot(x: number, y: number) {
+      if (!reduced) {
+        e.flash = Math.max(e.flash, 0.25);
+        e.kick = Math.min(0.7, e.kick + 0.1);
+        flashSprite.material.rotation = Math.random() * Math.PI * 2;
+      }
+      camera.updateMatrixWorld();
+      flashSprite.getWorldPosition(muzzleWorld);
+      raycaster.setFromCamera(shotNdc.set(x, y), camera);
+      const hit = tower.hitTest(raycaster);
+      const target = hit ? hit.point : tmp.copy(raycaster.ray.direction).multiplyScalar(90).add(raycaster.ray.origin);
+      fx.shoot(muzzleWorld, target);
+      if (!hit) return null;
+      const fresh = tower.breakMonitor(hit, simTime);
+      debris.burst(hit.point, hit.normal, fresh ? 1 : 0.3);
+      return fresh ? "break" : "hit";
     },
     setChaos(on: boolean) {
       chaosOn = on;

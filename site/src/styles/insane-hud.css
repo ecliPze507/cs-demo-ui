@@ -613,6 +613,22 @@ button.hint:focus-visible .cs-key {
   bottom: 20px;
 }
 
+.hint .ammo {
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 1px solid rgb(255 255 255 / 0.25);
+  font-variant-numeric: tabular-nums;
+  color: rgb(232 232 232 / 0.6);
+}
+
+.hint .ammo b {
+  font-size: 18px;
+  font-weight: 700;
+  color: #fff;
+}
+
+.hint .ammo.low b { color: var(--cs-bad, #eb4b4b); }
+
 /* Bullet holes */
 
 .hole {
