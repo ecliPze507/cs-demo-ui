@@ -24,6 +24,20 @@ const FLOOR = 0.05;
 const STEP = 1 / 60;
 // Below this impact speed a bit stops bouncing and lies on the ground.
 const REST_SPEED = 1.5;
+// The glass is lit by what it reflects: the purple light in front of the stack, the moon behind it, and the burst.
+const FRONT_LIGHT = new THREE.Vector3(0, 16, 30);
+const MOON_DIR = new THREE.Vector3(40, 50, -60).normalize();
+const FRONT_COLOR = new THREE.Color(0xb04aff);
+const MOON_COLOR = new THREE.Color(0x9a8cff);
+const BURST_COLOR = new THREE.Color(1, 0.6, 0.28);
+const GLASS_BODY = new THREE.Color(0.07, 0.12, 0.12);
+// Recent bursts that still warm the glass around them.
+const GLOWS = 4;
+// Crumbs: crust outside, pale crumb inside.
+const CRUST = new THREE.Color(0.85, 0.38, 0.08);
+const CRUMB = new THREE.Color(0.9, 0.64, 0.3);
+const CRUMB_KEY = new THREE.Vector3(0.2, 0.8, 0.55).normalize();
+
 // With reduced motion nothing flies: the pieces appear where they break off and fade in over this long.
 const STILL_FADE_IN = 0.12;
 
@@ -36,6 +50,8 @@ interface Bit {
   life: number;
   max: number;
   rest: boolean;
+  /** Where it was thrown from: a spark's streak never reaches back past it. */
+  from: THREE.Vector3;
 }
 
 interface Puff {
@@ -55,6 +71,7 @@ function pool(n: number): Bit[] {
     life: 0,
     max: 1,
     rest: false,
+    from: new THREE.Vector3(),
   }));
 }
 
@@ -217,6 +234,13 @@ export function createDebris(reduced: boolean): Debris {
   const bitangent = new THREE.Vector3();
   const glass = new THREE.Color();
   const hot = new THREE.Color();
+  const nrm = new THREE.Vector3();
+  const view = new THREE.Vector3();
+  const toLight = new THREE.Vector3();
+  const half = new THREE.Vector3();
+  const glows = Array.from({ length: GLOWS }, () => ({ pos: new THREE.Vector3(), age: Infinity }));
+  let glowNext = 0;
+  const crumbRand = rng(61);
 
   const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -268,8 +292,14 @@ export function createDebris(reduced: boolean): Debris {
     }
   }
 
-  // Glints as it tumbles: brightness from its spin phase.
-  const glint = (b: Bit) => 0.35 + 0.65 * Math.abs(Math.sin(b.rot.x * 1.7 + b.rot.y));
+  // How squarely a two-sided facet with normal `nrm` mirrors light from `l` toward the camera (`view`).
+  const shine = (c: THREE.Color, k: number) => {
+    glass.r += c.r * k;
+    glass.g += c.g * k;
+    glass.b += c.b * k;
+  };
+  const mirror = (l: THREE.Vector3, sharp: number) =>
+    Math.pow(Math.abs(nrm.dot(half.addVectors(l, view).normalize())), sharp);
 
   return {
     group,
@@ -297,6 +327,7 @@ export function createDebris(reduced: boolean): Debris {
         const b = sparks[sparkNext];
         sparkNext = (sparkNext + 1) % SPARKS;
         b.pos.copy(point).addScaledVector(normal, 0.08);
+        b.from.copy(b.pos);
         throwDir(dir, normal, 1.6);
         b.vel.copy(dir).multiplyScalar(rand(8, 30) * (reduced ? 0.4 : 1));
         b.vel.y += rand(0, 8);
@@ -310,6 +341,10 @@ export function createDebris(reduced: boolean): Debris {
         }
       }
       light.position.copy(point).addScaledVector(normal, 1.2);
+      const glow = glows[glowNext];
+      glowNext = (glowNext + 1) % GLOWS;
+      glow.pos.copy(light.position);
+      glow.age = 0;
       lightLife = power >= 1 ? 0.3 : 0.12;
       const puffCount = power >= 1 ? 2 : 1;
       for (let i = 0; i < puffCount; i++) {
@@ -332,6 +367,8 @@ export function createDebris(reduced: boolean): Debris {
         crumbNext = (crumbNext + 1) % CRUMBS;
         b.pos.copy(point).addScaledVector(normal, 0.05);
         throwDir(dir, normal, 1.3);
+        // From along the cut, not one point.
+        b.pos.addScaledVector(tangent, (crumbRand() - 0.5) * 0.7).addScaledVector(bitangent, (crumbRand() - 0.5) * 0.3);
         b.vel.copy(dir).multiplyScalar(rand(3, 10) * (reduced ? 0.4 : 1));
         b.vel.y += rand(2, 8);
         b.spin.set(rand(-10, 10), rand(-10, 10), rand(-10, 10));
@@ -347,15 +384,31 @@ export function createDebris(reduced: boolean): Debris {
       const steps = Math.max(1, Math.ceil(dt / STEP - 1e-6));
       for (let i = 0; i < steps; i++) simulate(dt / steps);
 
+      for (const g of glows) g.age += dt;
+      const cam = f.camera.position;
+
       let n = 0;
       for (const b of shards) {
         if (b.life <= 0) continue;
         q.setFromEuler(b.rot);
         m.compose(b.pos, q, s.setScalar(b.size));
         shardMesh.setMatrixAt(n, m);
-        const t = b.life / b.max;
-        const g = glint(b) * t * (reduced ? 0.6 : 1.1) * fadeIn(b, STILL_FADE_IN);
-        glass.setRGB(0.55 * g, 0.9 * g, 0.75 * g);
+        // Clear glass: a faint body, brighter at grazing angles, and glints of the lights it mirrors as it turns.
+        nrm.copy(z).applyQuaternion(q);
+        view.copy(cam).sub(b.pos).normalize();
+        const rim = Math.pow(1 - Math.abs(nrm.dot(view)), 4);
+        glass.copy(GLASS_BODY).multiplyScalar(0.6 + 2.5 * rim);
+        toLight.copy(FRONT_LIGHT).sub(b.pos).normalize();
+        shine(FRONT_COLOR, 1.6 * f.reveal * mirror(toLight, 14));
+        shine(MOON_COLOR, 0.9 * mirror(MOON_DIR, 14));
+        for (const g of glows) {
+          if (g.age > 2) continue;
+          const warm = Math.exp(-g.age * 1.8);
+          toLight.copy(g.pos).sub(b.pos);
+          const near = 1 / (1 + toLight.lengthSq() * 0.3);
+          shine(BURST_COLOR, warm * (0.25 * near + 0.9 * mirror(toLight.normalize(), 10)));
+        }
+        glass.multiplyScalar((b.life / b.max) * (reduced ? 0.55 : 1) * fadeIn(b, STILL_FADE_IN));
         shardMesh.setColorAt(n, glass);
         n++;
       }
@@ -369,11 +422,11 @@ export function createDebris(reduced: boolean): Debris {
         if (b.life <= 0) continue;
         // Solid, so it shrinks away at the end instead of fading.
         q.setFromEuler(b.rot);
-        m.compose(b.pos, q, s.setScalar(b.size * smooth(b.life / 0.35) * fadeIn(b, STILL_FADE_IN)));
+        m.compose(b.pos, q, s.setScalar(0.65 * b.size * smooth(b.life / 0.35) * fadeIn(b, STILL_FADE_IN)));
         crumbMesh.setMatrixAt(n, m);
-        // Crust brown, lighter where a facet turns to the light.
-        const g = 0.55 + 0.45 * glint(b);
-        glass.setRGB(0.62 * g, 0.34 * g, 0.12 * g);
+        // Golden crust, some pale from inside, lit by how a facet faces the light.
+        nrm.copy(z).applyQuaternion(q);
+        glass.copy(n % 4 === 0 ? CRUMB : CRUST).multiplyScalar(0.5 + 0.5 * Math.abs(nrm.dot(CRUMB_KEY)));
         crumbMesh.setColorAt(n, glass);
         n++;
       }
@@ -386,13 +439,19 @@ export function createDebris(reduced: boolean): Debris {
       for (const b of sparks) {
         if (b.life <= 0) continue;
         const speed = b.vel.length();
-        q.setFromUnitVectors(z, dir.copy(b.vel).divideScalar(speed || 1));
-        m.compose(b.pos, q, s.set(b.size, b.size, Math.max(b.size, Math.min(1.2, speed * 0.035))));
+        dir.copy(b.vel).divideScalar(speed || 1);
+        q.setFromUnitVectors(z, dir);
+        // The streak trails its head and stops short of the hole: a starburst, not a pile at the centre.
+        const len = Math.max(b.size, Math.min(1.2, speed * 0.035, 0.5 * b.pos.distanceTo(b.from)));
+        view.copy(b.pos).addScaledVector(dir, -len / 2);
+        m.compose(view, q, s.set(b.size, b.size, len));
         sparkMesh.setMatrixAt(n, m);
         const t = b.life / b.max;
-        // White-hot, cooling to orange, then dimming out as an ember.
+        // Orange, white-hot only in its first instant, then dimming out as an ember. Single sparks stay orange-yellow,
+        // so only where many cross at the hole does it reach white.
+        const flash = Math.exp(-(b.max - b.life) / 0.06);
         const fade = smooth(t / 0.35) * fadeIn(b, 0.05);
-        hot.setRGB((2.4 * t + 0.8) * fade, (1.5 * t + 0.3) * t * fade, 0.5 * t * t * fade);
+        hot.setRGB((1.2 + 0.8 * flash) * fade, (0.4 + 0.6 * flash) * fade, (0.07 + 0.35 * flash) * fade);
         sparkMesh.setColorAt(n, hot);
         n++;
       }

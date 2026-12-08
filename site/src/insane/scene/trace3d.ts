@@ -463,6 +463,8 @@ export function createTrace3D(): Trace3D {
   const limitLabelMat = new THREE.MeshBasicMaterial({ alphaMap: limitTex, transparent: true, depthWrite: false, color: new THREE.Color(OK) });
   const limitLabel = new THREE.Mesh(new THREE.PlaneGeometry(4, 0.75), limitLabelMat);
   const LABEL_X = -TRACE_W / 2 + 2.0;
+  // In the sky: the text left of the crown, clear of the cards and inside a phone's view.
+  const LABEL_SKY_X = -6.2;
   limitLabel.position.set(LABEL_X, limitY + 0.55, 0.05);
   group.add(limitLabel);
 
@@ -539,8 +541,8 @@ export function createTrace3D(): Trace3D {
       // In the reveal the plane is seen from below, across the throne: only a trace of it stays.
       planeMat.uniforms.uAlpha.value = o.alpha * (1 - 0.6 * o.layout);
       limitLabelMat.opacity = o.alpha;
-      // In the sky the card on the left covers the trace's end: the label moves clear of it.
-      limitLabel.position.x = LABEL_X + o.layout * 1.6;
+      // In the sky the cards cover the trace's ends and a phone shows only its middle: the label moves in.
+      limitLabel.position.x = LABEL_X + o.layout * (LABEL_SKY_X - LABEL_X);
       shotMat.uniforms.opacity.value = Math.min(1, o.shot * 3) * o.alpha;
       shotLine.scale.y = Math.max(0.001, o.shot);
       api.pointAt(api.head, tmp);

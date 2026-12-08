@@ -61,7 +61,7 @@ void main() {
     p.y += sin(t * 0.17 + s * 11.0) * 2.0 + t * 0.15;
     p.y = mod(p.y, uBox.y) + 1.0;
     vAlpha = (0.12 + 0.12 * aSeed.z) * (0.6 + 0.4 * sin(t * 1.3 + s * 20.0));
-    vColor = mix(vec3(1.0, 0.35, 0.08), vec3(0.9, 0.2, 0.7), step(0.7, aSeed.y));
+    vColor = mix(vec3(1.0, 0.35, 0.08), vec3(1.0, 0.55, 0.22), step(0.7, aSeed.y));
     size = 0.35 + aSeed.w * 0.5;
   } else {
     // Flames: blobs rising from the drum, hot at the root, dark red at the top.
@@ -183,7 +183,7 @@ void main() {
 `;
 
 // Tracers: each instance is a ribbon from its head (local z 0) back to its tail (local z -1), turned to face the
-// camera and at least 2 px wide; a thinner one is dimmed to match. instanceColor carries the alpha and the
+// camera and at least 3.5 px wide; a thinner one is dimmed to match. instanceColor carries the alpha and the
 // distances of head and tail from the muzzle, to hide the part next to the gun.
 const TRACER_VERT = /* glsl */ `
 uniform float uPR;
@@ -200,7 +200,7 @@ void main() {
   float dl = length(dir);
   dir = dl > 1e-4 ? dir / dl : vec2(1.0, 0.0);
   float px = length(instanceMatrix[0].xyz) * projectionMatrix[1][1] / c.w * res.y * 0.5;
-  float w = max(px, 2.0);
+  float w = max(px, 3.5);
   c.xy += vec2(-dir.y, dir.x) * position.x * w / res * c.w;
   gl_Position = c;
   vQ = position.xy;
@@ -215,9 +215,13 @@ varying vec2 vQ;
 varying float vAlpha;
 varying float vDist;
 void main() {
-  float across = 1.0 - abs(vQ.x);
-  float a = across * pow(1.0 - vQ.y, 1.3) * smoothstep(0.0, 0.05, vQ.y) * smoothstep(2.0, 10.0, vDist) * vAlpha;
-  gl_FragColor = vec4(mix(uWarm, uHot, across * across * (1.0 - 0.7 * vQ.y)) * a, 1.0);
+  // Clamped: with MSAA an edge pixel is shaded at its centre, outside the ribbon, where these would go negative.
+  float x = min(abs(vQ.x), 1.0);
+  float y = clamp(vQ.y, 0.0, 1.0);
+  // A smooth bump across, so the peak barely changes as a thin line crosses pixel rows (no beads in the bloom).
+  float across = (1.0 - x * x) * (1.0 - x * x);
+  float a = across * pow(1.0 - y, 1.3) * smoothstep(0.0, 0.05, y) * smoothstep(2.0, 10.0, vDist) * vAlpha;
+  gl_FragColor = vec4(mix(uWarm, uHot, across * (1.0 - 0.7 * y)) * a, 1.0);
 }
 `;
 
@@ -417,7 +421,9 @@ export function createFx(reduced: boolean): Fx {
   const spawnSky = (far: boolean, late: number) => {
     const side = r() < 0.5 ? -1 : 1;
     const pos = new THREE.Vector3(side * (60 + r() * 20), 14 + r() * 30, far ? -40 - r() * 60 : -10 - r() * 40);
-    const target = new THREE.Vector3(-side * (60 + r() * 20), pos.y + (r() - 0.6) * 18, pos.z + (r() - 0.5) * 30);
+    // Never level: a flat streak reads as another line of the trace. High ones dip, low ones climb.
+    const dy = (pos.y > 26 ? -1 : 1) * (16 + r() * 24);
+    const target = new THREE.Vector3(-side * (60 + r() * 20), pos.y + dy, pos.z + (r() - 0.5) * 30);
     const speed = 140 + r() * 80;
     const len = 5 + r() * 6;
     const dir = target.sub(pos).normalize();
