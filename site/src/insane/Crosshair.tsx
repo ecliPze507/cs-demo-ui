@@ -87,8 +87,13 @@ export default function Crosshair({ speedRef, hot }: Props) {
     };
   }, [speedRef]);
 
+  // Classes are toggled here, not through className: React would replace the whole list and drop "on".
+  useEffect(() => {
+    root.current?.classList.toggle("hot", hot);
+  }, [hot]);
+
   return (
-    <div ref={root} className={`xhair${hot ? " hot" : ""}`} aria-hidden="true">
+    <div ref={root} className="xhair" aria-hidden="true">
       <i className="t" />
       <i className="r" />
       <i className="b" />
