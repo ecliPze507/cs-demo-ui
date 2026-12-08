@@ -227,6 +227,8 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
     setChaos: none,
     setNoclip: none,
     setScroll: none,
+    setStrafe: none,
+    setRoundLive: none,
     resize: (w, h) => ctx.handle.resize(w, h),
     dispose: none,
   };

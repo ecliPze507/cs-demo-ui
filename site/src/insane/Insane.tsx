@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { BUTTONS, FIRST, KEYS, LIMIT, MAX_SPEED, TICK_MS, judge, speedAt, timingText } from "../lib/trace";
+import { BUTTONS, FIRST, KEYS, LIMIT, MAX_SPEED, TICK_MS, accurateSpeed, judge, speedAt, timingText } from "../lib/trace";
 import { BAD, CARDS, GOLD, OK, WARN } from "./contract";
 import type { AudioEngine, CardDef, SceneHandle, Stage } from "./contract";
 import Console from "./Console";
 import Crosshair from "./Crosshair";
 import { MEANING, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
+import { HIT_DAMAGE, RoundGame } from "./round/game";
+import type { FirstShot } from "./round/game";
+import RoundHud from "./round/RoundHud";
 
 const RELEASES = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
 const SHOT_TICK = 195303; // KSCERATO's shot, FURIA vs NaVi, Nuke, round 22 (trace.ts)
@@ -27,6 +30,8 @@ const RECOIL: [number, number][] = [
   [18, -133], [4, -135], [-10, -134], [-21, -132], [-27, -134], [-17, -136], [-3, -137], [11, -136], [24, -134],
   [31, -135], [26, -137],
 ];
+// ?mode=round: play a round instead of the homepage's hero.
+const ROUND = typeof location !== "undefined" && new URLSearchParams(location.search).get("mode") === "round";
 const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
 
 interface Hole {
@@ -77,7 +82,7 @@ function prefersReducedMotion() {
 export default function Insane() {
   const reduced = useRef(prefersReducedMotion());
   const startRevealed = useRef(
-    reduced.current || location.hash.length > 1 || sessionStorage.getItem("csdu-intro") === "seen",
+    ROUND || reduced.current || location.hash.length > 1 || sessionStorage.getItem("csdu-intro") === "seen",
   );
   const [stage, setStageState] = useState<Stage>(startRevealed.current ? "reveal" : "dark");
   const stageRef = useRef<Stage>(stage);
@@ -115,6 +120,38 @@ export default function Insane() {
     (entry: Omit<Feed, "id">) => setFeed((f) => [...f, { ...entry, id: ++ids.current }].slice(-5)),
     [],
   );
+
+  // Round mode: the rules live in RoundGame; React re-renders when it says something changed.
+  const [roundVersion, setRoundVersion] = useState(0);
+  const [hurt, setHurt] = useState(0);
+  const game = useRef<RoundGame | null>(null);
+  if (ROUND && !game.current) {
+    game.current = new RoundGame({
+      judged: (shot: FirstShot) => {
+        const j = shot.judgement!;
+        pushFeed(
+          j.accurate
+            ? { who: "PANEL", team: "ct", what: `ACCURATE · ${timingText(j)}`, color: OK }
+            : { who: "PANEL", team: "t", what: `MOVING · ${Math.round(shot.speed)} u/s · ${timingText(j)}`, color: WARN },
+        );
+      },
+      changed: () => setRoundVersion((v) => v + 1),
+      ended: (ending) => {
+        scene.current?.setRoundLive(false);
+        if (ending === "exploded") {
+          audio.current?.slam();
+          audio.current?.flashbang();
+          scene.current?.fire();
+          setBoom(true);
+          window.setTimeout(() => setBoom(false), 3200);
+        } else if (ending === "defused") {
+          audio.current?.radio();
+          pushFeed({ who: "YOU", team: "ct", what: "DEFUSED THE BOMB", color: OK, own: true });
+        }
+      },
+      beep: () => audio.current?.beep(),
+    });
+  }
 
   const setStage = useCallback((next: Stage) => {
     stageRef.current = next;
@@ -157,6 +194,16 @@ export default function Insane() {
         handle = createScene(canvas, {
           reducedMotion: reduced.current,
           cards: CARDS,
+          round: ROUND,
+          onEnemyFire: (hit) => {
+            const g = game.current;
+            if (!g || g.status !== "live") return;
+            audio.current?.gunshot();
+            if (!hit) return;
+            g.enemyFire(true);
+            setHurt((n) => n + 1);
+            pushFeed({ who: "CUTOUT", team: "t", what: `HIT YOU · -${HIT_DAMAGE}`, color: BAD });
+          },
           onCard: (id) => {
             audio.current?.click();
             document.getElementById(id)?.scrollIntoView({ behavior: reduced.current ? "auto" : "smooth" });
@@ -320,7 +367,7 @@ export default function Insane() {
 
   // The kill feed.
   useEffect(() => {
-    if (stage !== "reveal") return;
+    if (stage !== "reveal" || ROUND) return;
     let i = 0;
     pushFeed(FEED[i++]);
     const timer = window.setInterval(() => pushFeed(FEED[i++ % FEED.length]), 2600);
@@ -353,7 +400,7 @@ export default function Insane() {
 
   // The bomb: silent until the last 10 s, then beeps faster. It goes off once; the console's `bomb` plants it again.
   useEffect(() => {
-    if (stage !== "reveal" || reduced.current || !planted) return;
+    if (stage !== "reveal" || reduced.current || !planted || ROUND) return;
     let left = BOMB_SECONDS * 1000;
     let last = performance.now();
     let nextBeep = 0;
@@ -412,6 +459,67 @@ export default function Insane() {
     }, RELOAD_MS);
   }, []);
 
+  const startRound = useCallback(() => {
+    const g = game.current;
+    if (!g) return;
+    void unlock();
+    audio.current?.radio();
+    setFeed([]);
+    setHurt(0);
+    ammoRef.current = MAG;
+    setAmmo(MAG);
+    g.start();
+    scene.current?.setRoundLive(true);
+  }, [unlock]);
+
+  // Round mode: the player's movement, 64 ticks a second, drives the eye, the crosshair and the footsteps.
+  useEffect(() => {
+    const g = game.current;
+    if (!g) return;
+    let raf = 0;
+    let last: number | null = null;
+    const loop = (now: number) => {
+      raf = requestAnimationFrame(loop);
+      const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
+      last = now;
+      const x = g.frame(dt);
+      pointerSpeed.current = g.speed;
+      scene.current?.setStrafe(x);
+      scene.current?.setSpeed(g.speed);
+      audio.current?.steps(g.speed);
+    };
+    raf = requestAnimationFrame(loop);
+    const typing = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      return consoleOpenRef.current || (t !== null && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
+    };
+    const onDown = (e: KeyboardEvent) => {
+      if (typing(e)) return;
+      if (e.code === "KeyA") g.keys.a = true;
+      if (e.code === "KeyD") g.keys.d = true;
+      const onButton = (e.target as HTMLElement | null)?.closest("button, a") != null;
+      if (e.key === "Enter" && !onButton && g.status !== "live") startRound();
+    };
+    const onUp = (e: KeyboardEvent) => {
+      if (e.code === "KeyA") g.keys.a = false;
+      if (e.code === "KeyD") g.keys.d = false;
+    };
+    const release = () => {
+      g.keys.a = false;
+      g.keys.d = false;
+    };
+    window.addEventListener("keydown", onDown);
+    window.addEventListener("keyup", onUp);
+    window.addEventListener("blur", release);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", onDown);
+      window.removeEventListener("keyup", onUp);
+      window.removeEventListener("blur", release);
+      audio.current?.steps(0);
+    };
+  }, [startRound]);
+
   const stopSpray = useCallback(() => {
     if (!spray.current) return;
     window.clearInterval(spray.current.timer);
@@ -433,8 +541,9 @@ export default function Insane() {
     const n = sp.round++;
     ammoRef.current -= 1;
     setAmmo(ammoRef.current);
-    const speed = pointerSpeed.current;
-    const accurate = speed < LIMIT;
+    // Round mode judges the speed from the keys by the panel's rule; the homepage, the mouse's.
+    const speed = ROUND ? (game.current?.speed ?? 0) : pointerSpeed.current;
+    const accurate = ROUND ? accurateSpeed(speed) : speed < LIMIT;
     const k = window.innerHeight / 900;
     const [rx, ry] = RECOIL[Math.min(n, RECOIL.length - 1)];
     const spread = (accurate ? 0 : 14 + (speed / MAX_SPEED) * 90) + (n > 0 ? 4 + n * 0.6 : 0);
@@ -447,7 +556,14 @@ export default function Insane() {
     if (result?.screen === "question") {
       audio.current?.click();
       pushFeed(ANSWER_FEED);
-    } else if (result && result.kind !== "baguette") audio.current?.shatter(result.kind === "break");
+    } else if (result?.kind === "enemy") audio.current?.shatter(result.head === true);
+    else if (result && result.kind !== "baguette" && result.kind !== "cover") audio.current?.shatter(result.kind === "break");
+    if (ROUND && game.current) {
+      if (result?.kind === "enemy")
+        pushFeed({ who: "YOU", team: "ct", what: result.head ? "CUTOUT · HEADSHOT" : "CUTOUT", color: "#f2f2f2", own: true });
+      if (n === 0) game.current.firstShot(result?.kind === "enemy", result?.head === true);
+      else if (result?.kind === "enemy") game.current.sprayKill(result.head === true);
+    }
     if (result?.screen === "sheet") pushFeed(SHEET_FEED);
     if (result?.kind === "baguette" && performance.now() - baguetteAt.current > 1500) {
       baguetteAt.current = performance.now();
@@ -456,7 +572,7 @@ export default function Insane() {
     if (n === 0) {
       setScore((s) => ({ hit: s.hit + (accurate ? 1 : 0), shots: s.shots + 1 }));
       streak.current = accurate ? streak.current + 1 : 0;
-      if (streak.current === STREAK) {
+      if (streak.current === STREAK && !ROUND) {
         streak.current = 0;
         scene.current?.dataIsSexy();
         pushFeed(STREAK_FEED);
@@ -632,6 +748,11 @@ export default function Insane() {
           window.open(RELEASES, "_blank", "noopener");
           return ["Opening the latest release."];
         case "kill":
+          if (ROUND) {
+            setConsoleOpen(false);
+            startRound();
+            return ["You died. New round."];
+          }
           sessionStorage.removeItem("csdu-intro");
           setConsoleOpen(false);
           window.scrollTo(0, 0);
@@ -654,7 +775,7 @@ export default function Insane() {
           return [`Unknown command: ${name}`];
       }
     },
-    [noclip, setStage, unlock, postureCheck],
+    [noclip, setStage, unlock, postureCheck, startRound],
   );
 
   const liveSpeed = speedAt(tick);
@@ -663,6 +784,17 @@ export default function Insane() {
   const armed = planted && !reduced.current;
   const hudFade = Math.max(0, 1 - scroll * 1.8);
   const fade = (el: HTMLElement | null, value: number) => el?.style.setProperty("--fade", String(value));
+  const feedList = (
+    <ol className="hud-feed" aria-hidden="true">
+      {feed.map((f) => (
+        <li key={f.id} className={f.own ? "own" : ""}>
+          <b className={f.team}>{f.who}</b>
+          <Rifle />
+          <em ref={(el) => el?.style.setProperty("color", f.color)}>{f.what}</em>
+        </li>
+      ))}
+    </ol>
+  );
 
   return (
     <div className={`insane-root stage-${stage}${chaos ? " chaos" : ""}`}>
@@ -748,7 +880,25 @@ export default function Insane() {
           </section>
         )}
 
-        {!intro && (
+        {!intro && ROUND && game.current && (
+          <RoundHud
+            game={game.current}
+            version={roundVersion}
+            feed={feedList}
+            hurt={hurt}
+            onStart={startRound}
+            ammo={
+              <p className="hint hint-shoot" data-no-shoot>
+                <span className="cs-key">R</span>Reload
+                <span className={`ammo${ammo <= 5 ? " low" : ""}`}>
+                  {reloading ? "Reloading" : <><b>{ammo}</b> / {MAG}</>}
+                </span>
+              </p>
+            }
+          />
+        )}
+
+        {!intro && !ROUND && (
           <div className="hud" ref={(el) => fade(el, hudFade)}>
             <div className="hud-brand">
               <b>{NAME}</b>
@@ -771,15 +921,7 @@ export default function Insane() {
               </div>
             </div>
 
-            <ol className="hud-feed" aria-hidden="true">
-              {feed.map((f) => (
-                <li key={f.id} className={f.own ? "own" : ""}>
-                  <b className={f.team}>{f.who}</b>
-                  <Rifle />
-                  <em ref={(el) => el?.style.setProperty("color", f.color)}>{f.what}</em>
-                </li>
-              ))}
-            </ol>
+            {feedList}
 
             <div className="hud-center">
               <p className="cs-eyebrow">
@@ -855,7 +997,7 @@ export default function Insane() {
 
       {chaos && <p className="chaos-banner" aria-hidden="true">RUSH B · RUSH B · RUSH B · RUSH B · RUSH B · RUSH B ·</p>}
 
-      <Crosshair speedRef={pointerSpeed} hot={hovered !== null} />
+      <Crosshair speedRef={pointerSpeed} hot={hovered !== null} keys={ROUND} />
       {consoleOpen && <Console onCommand={runCommand} onClose={() => setConsoleOpen(false)} onKey={() => audio.current?.key()} />}
     </div>
   );

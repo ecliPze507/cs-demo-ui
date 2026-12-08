@@ -12,6 +12,7 @@ import { createEnvironment } from "./scene/environment";
 import { createFx } from "./scene/fx";
 import { createParis } from "./scene/paris";
 import { createPost } from "./scene/post";
+import { EYE, UNIT, createRound } from "./scene/round";
 import type { Frame } from "./scene/shared";
 import { createTower } from "./scene/tower";
 import { SHOT_INDEX, createTrace3D } from "./scene/trace3d";
@@ -54,6 +55,10 @@ const POSES: Record<Stage, Pose> = {
   fire: { pos: V(0, 9.5, 54), look: V(0, 12.5, 0), fov: 42, rate: 0.9 },
   reveal: { pos: V(0, 9, 39), look: V(0, 13.5, 0), fov: 50, rate: 1.1 },
 };
+
+// Round mode: at a player's eye height behind the cover, looking at the throne. The fov is CS2's 90 degrees across at
+// 16:9.
+const ROUND_POSE: Pose = { pos: V(EYE.x, EYE.y, EYE.z), look: V(0, 3.4, 0), fov: 58.7, rate: 0.8 };
 
 // Where the trace and crosshair sit in the intro, and in the reveal sky.
 const TRACE_INTRO = { pos: V(0, 7.6, 24), rotY: -0.16, scale: 1 };
@@ -104,6 +109,23 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   root.add(cards.group);
   const paris = createParis();
   root.add(paris.group);
+  // Round mode: a cutout's round flies past the eye, or into it.
+  const enemyFrom = new THREE.Vector3();
+  const round = opts.round
+    ? createRound((from, hit) => {
+        enemyFrom.copy(from);
+        const to = camera.position.clone();
+        to.x += (hit ? 0.25 : 1.2) * (Math.random() < 0.5 ? -1 : 1);
+        to.y += hit ? -0.3 : (Math.random() - 0.3) * 1.2;
+        fx.shoot(enemyFrom, to);
+        opts.onEnemyFire?.(hit);
+      })
+    : null;
+  if (round) {
+    root.add(round.group);
+    cards.group.visible = false;
+  }
+  let strafeX = 0;
 
   // Muzzle flash, carried by the camera at the bottom right where a gun would be.
   const flashMat = new THREE.SpriteMaterial({
@@ -235,7 +257,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   }
 
   function pick(): CardDef["id"] | null {
-    if (e.appear < 0.6 || scroll > 0.6) return null;
+    if (round || e.appear < 0.6 || scroll > 0.6) return null;
     raycaster.setFromCamera(ray, camera);
     const hit = raycaster.intersectObjects(cards.meshes, false)[0];
     return hit ? (hit.object.userData.id as CardDef["id"]) : null;
@@ -332,7 +354,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     const chaosDt = dampSum(e.chaos, chaosOn ? 1 : 0, 2.5, dt);
     e.chaos = damp(e.chaos, chaosOn ? 1 : 0, 2.5, dt);
     e.appear = stage === "reveal" ? Math.min(1, e.appear + dt / (reduced ? 0.6 : 1.8)) : damp(e.appear, 0, 6, dt);
-    e.speed = damp(e.speed, isIntro || stage === "dark" ? speedTarget : 0, 10, dt);
+    e.speed = damp(e.speed, isIntro || stage === "dark" || round ? speedTarget : 0, 10, dt);
 
     simTime += sdt;
 
@@ -379,7 +401,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     root.position.y = -scroll * 7;
 
     // Camera.
-    const pose = POSES[stage];
+    const pose = round && stage === "reveal" ? ROUND_POSE : POSES[stage];
     if (noclip) {
       nc.yaw -= par.x * 1.3 * dt;
       nc.pitch = damp(nc.pitch, par.y * 0.7, 3, dt);
@@ -422,7 +444,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     if (!noclip) {
       tmp.copy(camPos);
       tmp2.copy(camLook);
-      const motion = reduced ? 0.3 : 1;
+      // Round mode moves the eye only by the player's keys, and a little by footsteps.
+      const motion = (reduced ? 0.3 : 1) * (round ? 0.15 : 1);
       // Slow orbit in the reveal.
       const orbit = Math.sin(realTime * 0.07) * 0.2 * e.reveal * motion;
       tmp.sub(tmp2).applyAxisAngle(THREE.Object3D.DEFAULT_UP, orbit).add(tmp2);
@@ -434,10 +457,12 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       // Breathing.
       tmp.y += Math.sin(realTime * 0.55) * 0.18 * motion;
       tmp.x += Math.sin(realTime * 0.31) * 0.12 * motion;
+      tmp.x += strafeX;
+      tmp2.x += strafeX;
       let roll = Math.sin(realTime * 0.4) * 0.004 * motion;
       if (!reduced) {
         // Strafing: sway and bob with speed, like footsteps.
-        const k = e.speed / MAX_SPEED;
+        const k = (e.speed / MAX_SPEED) * (round ? 0.15 : 1);
         const ph = realTime * 7.2;
         tmp.x += Math.sin(ph) * 0.45 * k;
         tmp.y += Math.abs(Math.cos(ph)) * 0.28 * k;
@@ -491,6 +516,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     fx.update(frame);
     debris.update(frame);
     paris.update(frame);
+    round?.update(frame);
     cards.update({ time: simTime, dt, appear: e.appear, chaos: e.chaos, reduced, hovered, camera });
 
     // Hover.
@@ -579,6 +605,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     },
     setSpeed(speed: number) {
       speedTarget = speed;
+      if (round) return;
       lastSpeedAt = realTime;
       const from = Math.floor(matchedHead);
       for (let i = from; i < Math.min(SPEED.length, from + 24); i++) {
@@ -614,6 +641,17 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       camera.updateMatrixWorld();
       flashSprite.getWorldPosition(muzzleWorld);
       raycaster.setFromCamera(unwarp(shotNdc.set(x, y)), camera);
+      const rh = round?.hitTest(raycaster) ?? null;
+      if (rh) {
+        fx.shoot(muzzleWorld, rh.point);
+        if (rh.kind === "cover") {
+          debris.burst(rh.point, rh.normal, 0.15);
+          return { kind: "cover", screen: null };
+        }
+        round!.kill(rh.index);
+        debris.burst(rh.point, rh.normal, rh.head ? 1 : 0.35);
+        return { kind: "enemy", screen: null, head: rh.head };
+      }
       const hit = tower.hitTest(raycaster);
       const bread = paris.hitBaguette(raycaster);
       const origin = raycaster.ray.origin;
@@ -649,6 +687,13 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
         nc.pitch = eul.x;
         setHover(null);
       }
+    },
+    setStrafe(x: number) {
+      strafeX = x * UNIT;
+    },
+    setRoundLive(live: boolean) {
+      if (live) round?.start();
+      else round?.stop();
     },
     setScroll(progress: number) {
       scroll = clamp(progress, 0, 1);

@@ -10,12 +10,14 @@ const PX_PER_UNIT = 4;
 interface Props {
   speedRef: RefObject<number>;
   hot: boolean;
+  /** Round mode: the speed comes from the keys; the crosshair reads speedRef instead of writing it. */
+  keys?: boolean;
 }
 
 // Over these the crosshair turns white, so it stays visible on the green buttons.
 const UI = "a, button, input, select, textarea, label, [role='button'], [tabindex]";
 
-export default function Crosshair({ speedRef, hot }: Props) {
+export default function Crosshair({ speedRef, hot, keys = false }: Props) {
   const root = useRef<HTMLDivElement>(null);
   const label = useRef<HTMLSpanElement>(null);
 
@@ -55,13 +57,16 @@ export default function Crosshair({ speedRef, hot }: Props) {
     };
 
     const loop = (now: number) => {
-      const dt = Math.max(1, now - lastT);
-      const px = Math.hypot(x - lastX, y - lastY);
-      const instant = Math.min(260, ((px / dt) * 1000) / PX_PER_UNIT);
-      // Rise fast, settle like a player decelerating.
-      speed += (instant - speed) * (instant > speed ? 0.5 : 0.12);
-      if (speed < 0.5) speed = 0;
-      speedRef.current = speed;
+      if (keys) speed = speedRef.current;
+      else {
+        const dt = Math.max(1, now - lastT);
+        const px = Math.hypot(x - lastX, y - lastY);
+        const instant = Math.min(260, ((px / dt) * 1000) / PX_PER_UNIT);
+        // Rise fast, settle like a player decelerating.
+        speed += (instant - speed) * (instant > speed ? 0.5 : 0.12);
+        if (speed < 0.5) speed = 0;
+        speedRef.current = speed;
+      }
       lastX = x;
       lastY = y;
       lastT = now;
@@ -85,7 +90,7 @@ export default function Crosshair({ speedRef, hot }: Props) {
       window.removeEventListener("mouseout", onOut);
       document.documentElement.classList.remove("insane-cursor");
     };
-  }, [speedRef]);
+  }, [speedRef, keys]);
 
   // Classes are toggled here, not through className: React would replace the whole list and drop "on".
   useEffect(() => {

@@ -939,6 +939,232 @@ button.hint:focus-visible .cs-key {
   to { translate: -50% 0; }
 }
 
+/* Round mode (?mode=round): CS2's own HUD, health bottom left, the panel's speed graph bottom centre. */
+
+.round-hud::before {
+  height: 18%;
+}
+
+.round-defuse {
+  position: absolute;
+  top: 82px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 11px/1 var(--cs-font);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--cs-dim);
+  text-shadow: 0 1px 4px #000;
+}
+
+.round-defuse span {
+  margin-right: 6px;
+}
+
+.round-defuse i {
+  width: 22px;
+  height: 3px;
+  background: rgb(255 255 255 / 0.22);
+}
+
+.round-defuse i.on {
+  background: var(--cs-ok);
+}
+
+.round-panel {
+  position: absolute;
+  left: 50%;
+  bottom: 20px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cs-line-strong);
+}
+
+.round-panel canvas {
+  width: 240px;
+  height: 56px;
+}
+
+.round-panel p {
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--cs-font);
+  text-shadow: 0 1px 4px #000;
+}
+
+.round-panel b {
+  min-width: 2.2em;
+  font-size: 24px;
+  font-weight: 700;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+
+.round-panel small {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cs-dim);
+}
+
+.round-panel em {
+  margin-left: 8px;
+  font-style: normal;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+}
+
+.round-hp {
+  position: absolute;
+  left: 24px;
+  bottom: 64px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--cs-font);
+  color: #fff;
+  text-shadow: 0 1px 4px #000;
+}
+
+.round-hp svg {
+  width: 22px;
+  height: 22px;
+}
+
+.round-hp b {
+  font-size: 34px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.round-hp b.low {
+  color: var(--cs-bad);
+}
+
+.round-hurt {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse at center, transparent 55%, rgb(200 20 10 / 0.45));
+  animation: hurt 0.6s ease-out both;
+}
+
+@keyframes hurt {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+.round-brief,
+.round-over {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 0 20px;
+  text-align: center;
+  background: rgb(6 4 12 / 0.55);
+  animation: stepIn 0.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.round-rules {
+  margin: 14px 0 0;
+  max-width: 34em;
+  font: 600 clamp(14px, 1.3vw, 18px)/1.5 var(--cs-font);
+  letter-spacing: 0.04em;
+  color: rgb(232 232 232 / 0.9);
+  text-shadow: 0 1px 8px #000;
+}
+
+.round-rules + .round-rules {
+  margin-top: 6px;
+}
+
+.round-note,
+.round-touch {
+  margin: 22px 0 0;
+  font: 600 11px/1.4 var(--cs-font);
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cs-dim);
+}
+
+.round-touch {
+  display: none;
+  color: var(--cs-warn);
+}
+
+@media (pointer: coarse) {
+  .round-touch {
+    display: block;
+  }
+}
+
+/* The round-end band sits in the flow here, above the numbers. */
+.round-over .round-end {
+  position: relative;
+  top: auto;
+  transform: none;
+  align-self: stretch;
+}
+
+.round-end.bad {
+  --band: var(--cs-bad);
+}
+
+.round-stats {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 40px;
+  margin: 26px 0 0;
+  min-width: min(520px, 90vw);
+  font-family: var(--cs-font);
+  text-align: left;
+  text-shadow: 0 1px 4px #000;
+}
+
+.round-stats dt,
+.round-stats dd {
+  margin: 0;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--cs-line);
+}
+
+.round-stats dt {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--cs-dim);
+}
+
+.round-stats dd {
+  font-size: 16px;
+  font-weight: 700;
+  text-align: right;
+  color: #fff;
+}
+
+.round-stats dd small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cs-dim);
+}
+
 /* Small screens */
 
 @media (max-width: 720px) {
@@ -989,7 +1215,10 @@ button.hint:focus-visible .cs-key {
 
   .intro-step,
   .hud,
-  .round-end {
+  .round-end,
+  .round-brief,
+  .round-over,
+  .round-hurt {
     animation-duration: 0.01s;
   }
 }
