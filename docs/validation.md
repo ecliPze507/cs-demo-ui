@@ -1027,3 +1027,36 @@ Checked, 20 Nov 2026 (branch `spike/csgo`).
   speeds from 0.3401 to 0.95. A fourth root: 0.03% over the limit (73.121 u/s) adds 11% of full running inaccuracy,
   1.5% over (0.345) adds 30%. Standing is 0.0064, at 0.3401 0.026.
 - **Open:** crouched walking (CS:GO's crouch speed is also 0.34 x max speed) and guns not listed.
+
+### 66. ◁ ▷ visits only the bad shots in duels
+
+Checked, 8 Dec 2026 (branch `feat/duel-shots`).
+
+- **Question:** Jeff never used ◁ ▷ through the bad shots: most of them are spam, someone running through a smoke.
+  His rule: only a gun one counter-strafes for (a rifle or the Deagle), and only in a duel, the 2 s up to a kill or
+  death of the shooter.
+- **Method** (`m4/duel-shots`, `dump.ps1`, `count.py`): `hud_tests --index` on six history files, its new `in_duel`
+  column from the same function the panel uses (`HudDuelBadShotTicks`). Kills as in KILLS mode: in the match, by a
+  player, not one's own.
+- **Result:** bad shots ◁ ▷ visits, in the match:
+
+  | Demo | Before | After | Kept | Cut: other gun | Cut: no duel |
+  |---|---|---|---|---|---|
+  | FURIA vs NaVi, Cache | 265 | 64 | 24% | 126 | 75 |
+  | FURIA vs NaVi, Nuke | 445 | 92 | 21% | 294 | 59 |
+  | Jeff's FACEIT | 292 | 92 | 32% | 120 | 80 |
+  | FACEIT 5 | 185 | 55 | 30% | 58 | 72 |
+  | MM_2 | 243 | 68 | 28% | 120 | 55 |
+  | demo_28 | 199 | 53 | 27% | 105 | 41 |
+
+  About 5 to 9 a player instead of 20 to 45; 1 to 5 of each demo's are Deagle shots. Most of the other guns' are
+  pistols (44 to 277 a demo); AWP and Scout bad shots are 9 to 18 a demo, left out with them.
+- **Corpus** (`m4/duel-shots/corpus`, `run.ps1`, `check.py`): every CS2 demo, 21 (the 7 CS:GO ones have no steps),
+  through this branch's `hud-history.exe`, the rule written again in Python from the dumped bursts and kills. Python
+  and the HUD agree on all 4967 bad shots. 1292 are duel shots (26%, 19 to 37% a demo; 45 Deagle). Left out though
+  in a duel's 2 s: 85 AWP and Scout shots, 746 with other guns: 532 pistols (Glock 223, USP-S 131), 195 SMGs, 19 others.
+- **In game** (`m4/duel-shots/e2e`): this branch's launcher on the Cache demo, cs2-test. The HUD indexed 64, the
+  dump of the launcher's new history file 64. On molodoy (5 duel shots of 16 bad) ◁ ▷ read 2/5 at tick 34697, then ▷
+  landed on 118440, 118482 and 128207, the dump's 3rd to 5th; ▷ again: none; ◁: 118482. At 128207 the kill feed shows
+  b1t killing him 33 ticks later.
+- **Open:** whether the AWP and Scout belong in.

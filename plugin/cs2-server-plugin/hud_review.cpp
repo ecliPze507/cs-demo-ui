@@ -258,11 +258,8 @@ static void StartBadShotIndex(const std::wstring& path) {
             if (file.Open(path.c_str(), &job->error) && HudReviewFile(file, &review, &job->error)) {
                 job->badFileTicks.resize(review.bursts.size());
                 for (size_t player = 0; player < review.bursts.size(); player++) {
-                    for (const HudIndexedBurst& burst : review.bursts[player]) {
-                        if (HudIsBadShot(burst.verdict) && burst.isInMatch) {
-                            job->badFileTicks[player].push_back(burst.tick);
-                        }
-                    }
+                    job->badFileTicks[player] =
+                        HudDuelBadShotTicks(review.bursts[player], file.Kills(), (int)player, file.TickInterval());
                 }
                 if (review.hasKills) {
                     job->hasKills = true;

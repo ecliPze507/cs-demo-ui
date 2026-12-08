@@ -95,6 +95,42 @@ TEST_CASE("kill steps: the match's kills by a player, not warmup, the world or o
     CHECK(HudIsGunKill(noItem));
 }
 
+TEST_CASE("bad shot steps: rifle and Deagle shots in the 2 s up to the shooter's kill or death") {
+    CHECK(HudIsDuelGun(7));         // AK-47
+    CHECK(HudIsDuelGun(60));        // M4A1-S
+    CHECK(HudIsDuelGun(1));         // Desert Eagle
+    CHECK_FALSE(HudIsDuelGun(4));   // Glock-18
+    CHECK_FALSE(HudIsDuelGun(9));   // AWP
+    CHECK_FALSE(HudIsDuelGun(17));  // MAC-10
+    CHECK_FALSE(HudIsDuelGun(0));
+
+    auto burst = [](int tick, HudShotVerdict verdict, uint16_t itemDef = 7, bool isInMatch = true) {
+        HudIndexedBurst b;
+        b.tick = tick;
+        b.verdict = verdict;
+        b.itemDef = itemDef;
+        b.isInMatch = isInMatch;
+        return b;
+    };
+    std::vector<HudIndexedBurst> bursts = {
+        burst(500, HudShotVerdict::Moving),                // spam, no kill near
+        burst(871, HudShotVerdict::Moving),                // 129 ticks before the kill: out
+        burst(872, HudShotVerdict::Moving),                // 128 ticks before: in
+        burst(900, HudShotVerdict::Accurate),              // not a bad shot
+        burst(950, HudShotVerdict::Moving, 4),             // Glock
+        burst(960, HudShotVerdict::InAir, 1),              // Deagle
+        burst(980, HudShotVerdict::Recovering, 7, false),  // warmup
+        burst(1000, HudShotVerdict::Recovering),           // on the kill's tick
+        burst(1001, HudShotVerdict::Moving),               // after it
+        burst(1990, HudShotVerdict::Moving),               // before the shooter's death
+        burst(2990, HudShotVerdict::Moving),               // before a kill by someone else
+        burst(3990, HudShotVerdict::Moving),               // before a warmup kill
+    };
+    std::vector<HudFileKill> kills = {Kill(1000, 0, 1), Kill(2000, 2, 0), Kill(3000, 1, 2), Kill(4000, 0, 1, 0)};
+    CHECK(HudDuelBadShotTicks(bursts, kills, 0, kTick) == std::vector<int>{872, 960, 1000, 1990});
+    CHECK(HudDuelBadShotTicks(bursts, {}, 0, kTick).empty());
+}
+
 TEST_CASE("kill steps: ◁ ▷ by position, from the kill landed on, else from the tick on screen") {
     std::vector<int> ticks = {1000, 2000, 2000, 3000};
     CHECK(HudNextKill(ticks, 500, -1) == 0);
