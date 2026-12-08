@@ -260,7 +260,7 @@ export default function ShotTiming() {
         )}
       </svg>
 
-      <p className="mt-3 mb-0 flex flex-wrap items-baseline gap-x-6 gap-y-2 text-[13px] text-faint">
+      <p className="mt-3 mb-0 min-h-6">
         {tick !== 0 && (
           <button
             type="button"
@@ -270,7 +270,6 @@ export default function ShotTiming() {
             Back to his shot
           </button>
         )}
-        <span>Timing is counted in ticks of 15.6 ms. Below the graph: the keys he held.</span>
       </p>
     </div>
   );
