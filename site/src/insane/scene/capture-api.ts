@@ -16,8 +16,10 @@ export interface CaptureCtx {
   composer: { passes: object[]; renderTarget1: THREE.WebGLRenderTarget; renderTarget2: THREE.WebGLRenderTarget };
   step(dt: number): void;
   render(): void;
-  /** Sets the pointer for parallax and card hover, in normalized device coordinates. */
+  /** Sets the pointer for parallax and card hover, in screen normalized device coordinates. */
   pointer(x: number, y: number): void;
+  /** Screen to scene coordinates (the final pass's barrel), in place. */
+  unwarp(v: THREE.Vector2): THREE.Vector2;
   ready: Promise<void>;
   /** The objects each part draws. */
   layers: Record<string, THREE.Object3D[]>;
@@ -51,10 +53,18 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
   let current: Stage = "dark";
   const ray = new THREE.Raycaster();
   const v = new THREE.Vector3();
+  const w2 = new THREE.Vector2();
+  // Where on screen an object shows: its scene position, mapped back through the barrel by fixed-point iteration.
   const ndc = (o: THREE.Object3D) => {
     o.updateWorldMatrix(true, false);
     o.getWorldPosition(v).project(camera);
-    return { x: v.x, y: v.y };
+    const s = new THREE.Vector2(v.x, v.y);
+    for (let i = 0; i < 20; i++) {
+      ctx.unwarp(w2.copy(s));
+      s.x += v.x - w2.x;
+      s.y += v.y - w2.y;
+    }
+    return { x: s.x, y: s.y };
   };
   const event = () => reseed(1_000_000 + ++events);
 
@@ -95,7 +105,8 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
   };
 
   const api = {
-    ready: ctx.ready,
+    // A task later, so every texture's own repaint after the fonts load has run too.
+    ready: ctx.ready.then(() => new Promise<void>((r) => setTimeout(r, 50))),
     stage,
     /** Steps `seconds` of time at `dt`, playing the strafe's speeds as Insane.tsx does and stopping at its end. */
     step(seconds: number, dt = 1 / 60) {
@@ -179,13 +190,13 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
         drawingBuffer: renderer.getDrawingBufferSize(new THREE.Vector2()).toArray(),
       };
     },
-    /** A point on the throne that a round would hit, nearest the given point. */
+    /** A point on screen where a round would hit the throne, nearest the given point. */
     monitorNdc(x = 0, y = 0.15) {
       const cand: [number, number][] = [];
       for (let gy = -0.9; gy <= 0.9; gy += 0.03) for (let gx = -0.9; gx <= 0.9; gx += 0.03) cand.push([gx, gy]);
       cand.sort((a, b) => Math.hypot(a[0] - x, a[1] - y) - Math.hypot(b[0] - x, b[1] - y));
       for (const [gx, gy] of cand) {
-        ray.setFromCamera(new THREE.Vector2(gx, gy), camera);
+        ray.setFromCamera(ctx.unwarp(new THREE.Vector2(gx, gy)), camera);
         if (ctx.hitsTower(ray)) return { x: gx, y: gy };
       }
       return null;

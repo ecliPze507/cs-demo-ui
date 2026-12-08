@@ -27,6 +27,26 @@ interface Pose {
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 
+// A critically damped spring toward a fixed target, exact for any dt, so a move eases in and out at any frame rate.
+// The result goes in `sp`.
+const sp = { x: 0, v: 0 };
+function spring(x: number, v: number, target: number, w: number, dt: number) {
+  const o = x - target;
+  const k = Math.exp(-w * dt);
+  const t = (v + w * o) * dt;
+  sp.x = target + (o + t) * k;
+  sp.v = (v - w * t) * k;
+}
+// Spring stiffness per unit of a pose's rate: about as long to settle as damp() at that rate, without the jolt at
+// the start.
+const SPRING = 1.6;
+const smooth = (x: number) => x * x * (3 - 2 * x);
+/** The integral of damp(x, target, rate) over the next dt: what a clock running at that eased rate advances. */
+const dampSum = (x: number, target: number, rate: number, dt: number) =>
+  target * dt + ((x - target) * (1 - Math.exp(-rate * dt))) / rate;
+// The kick rises over a few frames instead of in one: its fast part decays at KICK_IN.
+const KICK_IN = 30;
+
 const POSES: Record<Stage, Pose> = {
   dark: { pos: V(0, 7.5, 82), look: V(0, 12.5, 0), fov: 40, rate: 1.2 },
   strafe: { pos: V(0, 9.5, 54), look: V(0, 12.5, 0), fov: 42, rate: 0.9 },
@@ -88,7 +108,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   // Muzzle flash, carried by the camera at the bottom right where a gun would be.
   const flashMat = new THREE.SpriteMaterial({
     map: muzzleFlash(),
-    color: new THREE.Color(4, 3.4, 2.4),
+    color: new THREE.Color(4, 3, 1.9),
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     depthTest: false,
@@ -146,7 +166,12 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   let crossSpin = 0;
   const camPos = POSES.dark.pos.clone();
   const camLook = POSES.dark.look.clone();
+  const camVel = new THREE.Vector3();
+  const lookVel = new THREE.Vector3();
   let fov = POSES.dark.fov;
+  let fovVel = 0;
+  let kickIn = 0;
+  let kickSeen = 0;
   const nc = { pos: new THREE.Vector3(), yaw: 0, pitch: 0 };
   const ncEuler = new THREE.Euler();
   const par = new THREE.Vector2();
@@ -174,10 +199,11 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     const w = rect.width || window.innerWidth;
     const h = rect.height || window.innerHeight;
     ray.set(((ev.clientX - rect.left) / w) * 2 - 1, -((ev.clientY - rect.top) / h) * 2 + 1);
+    par.copy(ray);
+    unwarp(ray);
   };
   const onMove = (ev: PointerEvent) => {
     toNdc(ev);
-    par.copy(ray);
     rayOk = eligible(ev.target);
     if (!rayOk) setHover(null);
   };
@@ -200,6 +226,12 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     document.documentElement.addEventListener("pointerleave", onLeave);
     window.addEventListener("blur", onLeave);
     document.addEventListener("visibilitychange", onVisibility);
+  }
+
+  /** Screen to scene coordinates (NDC): the final pass bends the picture, so a point on screen shows the scene
+   *  from elsewhere. The same formula as post.ts's barrel. */
+  function unwarp(v: THREE.Vector2) {
+    return v.multiplyScalar(1 + fu.uBarrel.value * (v.lengthSq() - 2) * 0.5);
   }
 
   function pick(): CardDef["id"] | null {
@@ -256,9 +288,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     if (reduced) return 0;
     const w = realTime - whiteAt;
     if (w < 0.09) return 0;
-    if (w < 0.2) return (w - 0.09) / 0.11;
+    if (w < 0.2) return smooth((w - 0.09) / 0.11);
     if (w < 0.45) return 1;
-    return Math.exp(-(w - 0.45) * 2.1);
+    // Falls off like the flash's light, but ends at zero instead of leaving a faint veil for seconds.
+    return Math.pow(1 - Math.min(1, (w - 0.45) / 1.4), 3);
   }
 
   function step(dt: number) {
@@ -285,17 +318,20 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     e.power = stage === "strafe" && !reduced ? Math.max(e.power, t.power) : damp(e.power, t.power, R(4), dt);
     e.staticAmt = damp(e.staticAmt, t.staticAmt, R(3), dt);
     e.tension = damp(e.tension, t.tension, R(2), dt);
-    e.timeScale = damp(e.timeScale, t.timeScale, stage === "stop" ? 14 : 4, dt);
+    // The scene clock runs at the eased time scale, summed exactly over the step so it lands alike at any frame rate.
+    const tsRate = stage === "stop" ? 14 : 4;
+    const sdt = dampSum(e.timeScale, t.timeScale, tsRate, dt);
+    e.timeScale = damp(e.timeScale, t.timeScale, tsRate, dt);
     e.traceAlpha = damp(e.traceAlpha, t.traceAlpha, R(3), dt);
     e.green = damp(e.green, t.green, R(9), dt);
     e.cross = damp(e.cross, t.cross, R(stage === "stop" ? 9 : 3), dt);
     e.shot = damp(e.shot, t.shot, R(10), dt);
     e.layout = damp(e.layout, t.layout, R(1.6), dt);
+    const chaosDt = dampSum(e.chaos, chaosOn ? 1 : 0, 2.5, dt);
     e.chaos = damp(e.chaos, chaosOn ? 1 : 0, 2.5, dt);
     e.appear = stage === "reveal" ? Math.min(1, e.appear + dt / (reduced ? 0.6 : 1.8)) : damp(e.appear, 0, 6, dt);
     e.speed = damp(e.speed, isIntro || stage === "dark" ? speedTarget : 0, 10, dt);
 
-    const sdt = dt * e.timeScale;
     simTime += sdt;
 
     // The trace's head.
@@ -309,7 +345,12 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
 
     // Fire: flash, kick, aberration.
     e.flash = damp(e.flash, 0, 11, dt);
+    // The kick shown is the difference of two decays, so it rises over ~70 ms and falls back slowly.
+    kickIn = Math.min(e.kick, kickIn + Math.max(0, e.kick - kickSeen));
     e.kick = damp(e.kick, 0, 5, dt);
+    kickIn = damp(kickIn, 0, KICK_IN, dt);
+    kickSeen = e.kick;
+    const kick = (e.kick - kickIn) * (KICK_IN / (KICK_IN - 5));
     e.ca = damp(e.ca, 0, 3, dt);
     const white = whiteout();
 
@@ -321,15 +362,16 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     trace.cross.position.lerpVectors(CROSS_INTRO.pos, CROSS_CROWN.pos, L);
     crossSpin += sdt * (0.25 + e.chaos * 3) * (reduced ? 0.3 : 1);
     trace.cross.rotation.z = L * Math.sin(simTime * 0.4) * 0.1;
-    trace.update({ green: e.green, alpha: e.traceAlpha, shot: e.shot, crossShow: e.cross * lerp(CROSS_INTRO.scale, CROSS_CROWN.scale, L), crossSpin });
+    trace.update({ green: e.green, alpha: e.traceAlpha, shot: e.shot, crossShow: e.cross * lerp(CROSS_INTRO.scale, CROSS_CROWN.scale, L), crossSpin, layout: L });
 
     // Fog.
     fog.color.copy(FOG_DARK).lerp(FOG_REVEAL, e.reveal);
-    const fogD = stage === "dark" ? 0.0125 : 0.0105;
+    // Thins as the monitors power up rather than in one frame at the strafe's start.
+    const fogD = e.power >= 1 ? 0.0105 : lerp(0.0125, 0.0105, e.power);
     fog.density = lerp(fogD, 0.0062, e.reveal);
 
     // Chaos: everything spins.
-    root.rotation.y += dt * e.chaos * 0.9 * (reduced ? 0.2 : 1);
+    root.rotation.y += chaosDt * 0.9 * (reduced ? 0.2 : 1);
     if (e.chaos < 0.01 && !chaosOn) root.rotation.y = damp(root.rotation.y, Math.round(root.rotation.y / (Math.PI * 2)) * Math.PI * 2, 2, dt);
     root.position.y = -scroll * 7;
 
@@ -347,10 +389,34 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       camera.quaternion.setFromEuler(ncEuler.set(nc.pitch, nc.yaw, Math.sin(realTime * 0.7) * 0.03, "YXZ"));
       camPos.copy(nc.pos);
       camLook.copy(nc.pos).add(tmp.multiplyScalar(20));
-    } else {
+      camVel.set(0, 0, 0);
+      lookVel.set(0, 0, 0);
+    } else if (reduced) {
       const rate = R(pose.rate);
       camPos.set(damp(camPos.x, pose.pos.x, rate, dt), damp(camPos.y, pose.pos.y, rate, dt), damp(camPos.z, pose.pos.z, rate, dt));
       camLook.set(damp(camLook.x, pose.look.x, rate, dt), damp(camLook.y, pose.look.y, rate, dt), damp(camLook.z, pose.look.z, rate, dt));
+    } else {
+      const w = pose.rate * SPRING;
+      spring(camPos.x, camVel.x, pose.pos.x, w, dt);
+      camPos.x = sp.x;
+      camVel.x = sp.v;
+      spring(camPos.y, camVel.y, pose.pos.y, w, dt);
+      camPos.y = sp.x;
+      camVel.y = sp.v;
+      spring(camPos.z, camVel.z, pose.pos.z, w, dt);
+      camPos.z = sp.x;
+      camVel.z = sp.v;
+      spring(camLook.x, lookVel.x, pose.look.x, w, dt);
+      camLook.x = sp.x;
+      lookVel.x = sp.v;
+      spring(camLook.y, lookVel.y, pose.look.y, w, dt);
+      camLook.y = sp.x;
+      lookVel.y = sp.v;
+      spring(camLook.z, lookVel.z, pose.look.z, w, dt);
+      camLook.z = sp.x;
+      lookVel.z = sp.v;
+    }
+    if (!noclip) {
       tmp.copy(camPos);
       tmp2.copy(camLook);
       const motion = reduced ? 0.3 : 1;
@@ -373,19 +439,27 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
         tmp.x += Math.sin(ph) * 0.45 * k;
         tmp.y += Math.abs(Math.cos(ph)) * 0.28 * k;
         roll += Math.sin(ph) * 0.014 * k;
-        // Shot: kick and shake.
-        tmp2.y += e.kick * 3.2;
-        tmp.z += e.kick * 1.4;
-        const sh = e.kick * 0.35;
-        tmp.x += (Math.random() - 0.5) * sh;
-        tmp.y += (Math.random() - 0.5) * sh;
+        // Shot: kick and shake. The shake follows time, not frames, so it looks the same at any frame rate; the two
+        // draws stay so the parts after the camera get the same random numbers.
+        tmp2.y += kick * 3.2;
+        tmp.z += kick * 1.4;
+        const sh = kick * 0.35;
+        Math.random();
+        Math.random();
+        tmp.x += (Math.sin(realTime * 41) * 0.3 + Math.sin(realTime * 27 + 1.3) * 0.2) * sh;
+        tmp.y += (Math.sin(realTime * 37 + 0.7) * 0.3 + Math.sin(realTime * 23 + 2.1) * 0.2) * sh;
         roll += Math.sin(realTime * 1.3) * 0.22 * e.chaos;
       }
       camera.position.copy(tmp);
       camera.lookAt(tmp2);
       camera.rotateZ(roll);
     }
-    fov = damp(fov, pose.fov - e.kick * 3, R(pose.rate * 1.5), dt);
+    if (reduced) fov = damp(fov, pose.fov, R(pose.rate * 1.5), dt);
+    else {
+      spring(fov, fovVel, pose.fov - kick * 3, pose.rate * 1.5 * SPRING, dt);
+      fov = sp.x;
+      fovVel = sp.v;
+    }
     if (Math.abs(camera.fov - fov) > 0.001) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -423,7 +497,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     // Post.
     const speedK = stage === "strafe" ? e.speed / MAX_SPEED : 0;
     fu.uTime.value = realTime;
-    fu.uCA.value = 0.0025 + 0.002 * e.reveal + speedK * 0.006 + e.ca * 0.045 + e.chaos * 0.012;
+    fu.uCA.value = 0.0015 + 0.001 * e.reveal + speedK * 0.006 + e.ca * 0.045 + e.chaos * 0.012;
     if (chaosOn) e.hue = (e.hue + dt * 1.6) % (Math.PI * 2);
     else e.hue = damp(e.hue, e.hue > Math.PI ? Math.PI * 2 : 0, 3, dt);
     fu.uHue.value = e.hue < 0.001 || e.hue > Math.PI * 2 - 0.001 ? 0 : e.hue;
@@ -432,13 +506,19 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     fu.uWhite.value = white;
     post.bloom.strength = lerp(0.6, 0.85, e.reveal) + e.flash * 1.2 + fx.flash * 0.15;
     post.bloom.radius = 0.4;
-    post.bloom.threshold = 0.7;
+    post.bloom.threshold = 1.0;
   }
 
   let slowSum = 0;
   let slowN = 0;
+  let warm = 0;
   function adapt(frameDt: number) {
-    // Drop the pixel ratio in steps while frames take longer than ~45 fps.
+    // Drop the pixel ratio in steps while frames take longer than ~45 fps. The first second is left out: shader
+    // compiles and texture uploads make it slow on any machine.
+    if (warm < 60) {
+      warm++;
+      return;
+    }
     slowSum += frameDt;
     slowN++;
     if (slowN < 90) return;
@@ -480,6 +560,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
         // The whiteout hides the cut: start a little back and push in.
         camPos.copy(POSES.reveal.pos).add(V(0, 3, 14));
         camLook.copy(POSES.reveal.look);
+        camVel.set(0, 0, 0);
+        lookVel.set(0, 0, 0);
       }
       if (next === "dark") {
         trace.head = 0;
@@ -525,7 +607,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       }
       camera.updateMatrixWorld();
       flashSprite.getWorldPosition(muzzleWorld);
-      raycaster.setFromCamera(shotNdc.set(x, y), camera);
+      raycaster.setFromCamera(unwarp(shotNdc.set(x, y)), camera);
       const hit = tower.hitTest(raycaster);
       const bread = paris.hitBaguette(raycaster);
       const origin = raycaster.ray.origin;
@@ -608,10 +690,11 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     step,
     render: () => post.render(),
     pointer(x, y) {
-      ray.set(x, y);
       par.set(x, y);
+      unwarp(ray.set(x, y));
       rayOk = true;
     },
+    unwarp: (v) => unwarp(v),
     ready,
     layers: {
       env: [env.group, ...scene.children.filter((o) => o !== root && o !== camera)],

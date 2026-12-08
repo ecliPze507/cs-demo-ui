@@ -3,7 +3,7 @@ import * as THREE from "three";
 import type { CardDef } from "../contract";
 import { BAD, OK, WARN } from "../contract";
 import { FIRST, LIMIT, MAX_SPEED, SPEED, judge, milliseconds, speedAt, timingText } from "../../lib/trace";
-import { FONT_HEAD, FONT_MONO, FONT_STENCIL, canvas2d, rng } from "./util";
+import { FONT_HEAD, FONT_MONO, FONT_STENCIL, canvas2d, fontsReady, rng } from "./util";
 
 type Ctx = CanvasRenderingContext2D;
 
@@ -11,6 +11,17 @@ function tex(c: HTMLCanvasElement, srgb = true): THREE.CanvasTexture {
   const t = new THREE.CanvasTexture(c);
   if (srgb) t.colorSpace = THREE.SRGBColorSpace;
   t.anisotropy = 4;
+  return t;
+}
+
+/** Paints now, and again once the web fonts have loaded: textures made at start-up would keep the fallback font. */
+function repaintWithFonts(c: HTMLCanvasElement, paint: () => void): THREE.CanvasTexture {
+  paint();
+  const t = tex(c);
+  void fontsReady().then(() => {
+    paint();
+    t.needsUpdate = true;
+  });
   return t;
 }
 
@@ -127,6 +138,8 @@ export const TILE_ANSWER = 10;
 export const TILE_SHEET = 11;
 export const TILE_DATA = 12;
 export const TILE_STATIC = ATLAS_COLS * ATLAS_ROWS - 1;
+/** Texels at the top and bottom of the spreadsheet tile that its scroll leaves out. */
+export const TILE_SHEET_PAD = 12;
 
 /** The CRT screens: each tile is one of the panel's real states. */
 export function paintMonitorAtlas(c: HTMLCanvasElement) {
@@ -305,24 +318,32 @@ export function paintMonitorAtlas(c: HTMLCanvasElement) {
       ctx.fillText(timingText(shot), x + 160, y + 192);
       ctx.textAlign = "left";
     },
-    // 11: a spreadsheet, counted by hand. Eight rows of 30 px, so it wraps when it scrolls.
+    // 11: a spreadsheet, counted by hand. Eight rows that repeat past the tile's margin: the scroll stays inside the
+    // margin, so neither its wrap nor the smaller mips reach the next tile.
     (x, y) => {
       const r = rng(31);
       ctx.fillStyle = "#969b96";
       ctx.fillRect(x, y, TILE_W, TILE_H);
       const cols = [0, 92, 210, 320];
-      ctx.font = `600 19px ${FONT_MONO}`;
-      for (let row = 0; row < 8; row++) {
-        const ry = y + row * 30;
+      const rowH = (TILE_H - 2 * TILE_SHEET_PAD) / 8;
+      const rows = Array.from({ length: 8 }, () => {
         const accurate = r() < 0.55;
-        const cells = [
-          String(1000 + Math.floor(r() * 9000)),
-          String(accurate ? Math.floor(r() * 70) : 80 + Math.floor(r() * 140)),
-          accurate ? "yes" : "no",
-        ];
+        return {
+          accurate,
+          cells: [
+            String(1000 + Math.floor(r() * 9000)),
+            String(accurate ? Math.floor(r() * 70) : 80 + Math.floor(r() * 140)),
+            accurate ? "yes" : "no",
+          ],
+        };
+      });
+      ctx.font = `700 19px ${FONT_MONO}`;
+      for (let row = -1; row <= 8; row++) {
+        const ry = y + TILE_SHEET_PAD + row * rowH;
+        const { accurate, cells } = rows[(row + 8) % 8];
         cells.forEach((text, k) => {
           ctx.fillStyle = k === 2 ? (accurate ? "#2f7a1e" : "#a3271e") : "#262826";
-          ctx.fillText(text, x + cols[k] + 10, ry + 22);
+          ctx.fillText(text, x + cols[k] + 10, ry + 20);
         });
         ctx.fillStyle = "#62675f";
         ctx.fillRect(x, ry, TILE_W, 2);
@@ -369,6 +390,10 @@ export function monitorAtlas(): THREE.CanvasTexture {
 export function woodCrate(): THREE.CanvasTexture {
   const s = 512;
   const [c, ctx] = canvas2d(s, s);
+  return repaintWithFonts(c, () => paintWoodCrate(ctx, s));
+}
+
+function paintWoodCrate(ctx: Ctx, s: number) {
   const r = rng(7);
   ctx.fillStyle = "#6b4a2b";
   ctx.fillRect(0, 0, s, s);
@@ -418,13 +443,16 @@ export function woodCrate(): THREE.CanvasTexture {
   ctx.fillStyle = "rgba(20,14,8,0.55)";
   ctx.textAlign = "center";
   ctx.fillText("FRAGILE", s / 2, s / 2 + 108);
-  return tex(c);
 }
 
 /** Painted metal crate with hazard stripes and rivets. */
 export function metalCrate(): THREE.CanvasTexture {
   const s = 512;
   const [c, ctx] = canvas2d(s, s);
+  return repaintWithFonts(c, () => paintMetalCrate(ctx, s));
+}
+
+function paintMetalCrate(ctx: Ctx, s: number) {
   const r = rng(11);
   ctx.fillStyle = "#3d4a4f";
   ctx.fillRect(0, 0, s, s);
@@ -478,7 +506,6 @@ export function metalCrate(): THREE.CanvasTexture {
   ctx.fillText("CARGO", s / 2, 190);
   ctx.font = `600 26px ${FONT_HEAD}`;
   ctx.fillText("THIS SIDE UP", s / 2, 250);
-  return tex(c);
 }
 
 /** Desert sand, tiled over the ground. */
@@ -488,19 +515,28 @@ export function sand(): THREE.CanvasTexture {
   const r = rng(3);
   ctx.fillStyle = "#8a6f4c";
   ctx.fillRect(0, 0, s, s);
+  // Everything wraps at the edges, so the tile repeats without seams.
   for (let i = 0; i < 9000; i++) {
     const v = r();
     ctx.fillStyle = v > 0.5 ? `rgba(255,230,190,${r() * 0.12})` : `rgba(40,25,10,${r() * 0.14})`;
-    ctx.fillRect(r() * s, r() * s, 1 + r() * 2, 1 + r() * 2);
+    const x = r() * s;
+    const y = r() * s;
+    const w = 1 + r() * 2;
+    const h = 1 + r() * 2;
+    ctx.fillRect(x, y, w, h);
+    if (x + w > s) ctx.fillRect(x - s, y, w, h);
+    if (y + h > s) ctx.fillRect(x, y - s, w, h);
+    if (x + w > s && y + h > s) ctx.fillRect(x - s, y - s, w, h);
   }
   for (let i = 0; i < 26; i++) {
     ctx.strokeStyle = `rgba(60,40,20,${0.05 + r() * 0.07})`;
     ctx.lineWidth = 3 + r() * 6;
-    ctx.beginPath();
     const y = r() * s;
-    ctx.moveTo(-10, y);
-    for (let x = 0; x <= s + 20; x += 32) ctx.lineTo(x, y + Math.sin(x * 0.02 + i) * 10);
-    ctx.stroke();
+    for (const oy of [-s, 0, s]) {
+      ctx.beginPath();
+      for (let x = -32; x <= s + 32; x += 16) ctx.lineTo(x, y + oy + Math.sin((x / s) * Math.PI * 4 + i) * 10);
+      ctx.stroke();
+    }
   }
   const t = tex(c);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
@@ -550,6 +586,14 @@ export function smokePuff(): THREE.CanvasTexture {
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, s, s);
   }
+  // Fade out before the edge: the outer lumps would otherwise be cut off by the square sprite.
+  const m = ctx.createRadialGradient(s / 2, s / 2, s * 0.3, s / 2, s / 2, s * 0.5);
+  m.addColorStop(0, "rgba(0,0,0,1)");
+  m.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.globalCompositeOperation = "destination-in";
+  ctx.fillStyle = m;
+  ctx.fillRect(0, 0, s, s);
+  ctx.globalCompositeOperation = "source-over";
   return tex(c);
 }
 
@@ -567,32 +611,40 @@ export function glow(): THREE.CanvasTexture {
   return tex(c);
 }
 
-/** Star-shaped muzzle flash. */
+/** Muzzle flash: a hot core and uneven prongs, soft at every edge so it holds up magnified. */
 export function muzzleFlash(): THREE.CanvasTexture {
   const s = 256;
   const [c, ctx] = canvas2d(s, s);
   const r = rng(17);
   ctx.translate(s / 2, s / 2);
   ctx.globalCompositeOperation = "lighter";
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2 + r() * 0.3;
-    const len = s * (0.22 + r() * 0.26);
+  // A soft ellipse along +x from `x0` to `x1`, `w` wide.
+  const blob = (x0: number, x1: number, w: number, inner: string, outer: string) => {
+    ctx.save();
+    ctx.translate((x0 + x1) / 2, 0);
+    ctx.scale((x1 - x0) / 2, w / 2);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    g.addColorStop(0, inner);
+    g.addColorStop(0.45, outer);
+    g.addColorStop(1, "rgba(255,110,30,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  };
+  const prongs = 7;
+  for (let i = 0; i < prongs; i++) {
+    const a = (i / prongs) * Math.PI * 2 + (r() - 0.5) * 0.5;
+    const len = s * (0.24 + r() * 0.22);
     ctx.save();
     ctx.rotate(a);
-    const g = ctx.createLinearGradient(0, 0, len, 0);
-    g.addColorStop(0, "rgba(255,240,200,0.9)");
-    g.addColorStop(1, "rgba(255,140,40,0)");
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.moveTo(0, -10);
-    ctx.lineTo(len, 0);
-    ctx.lineTo(0, 10);
-    ctx.fill();
+    blob(-s * 0.04, len, s * (0.035 + r() * 0.02), "rgba(255,225,170,0.6)", "rgba(255,160,70,0.25)");
+    blob(-s * 0.02, len * 0.5, s * 0.07, "rgba(255,240,205,0.45)", "rgba(255,180,90,0.16)");
     ctx.restore();
   }
   const g = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 0.3);
-  g.addColorStop(0, "rgba(255,255,240,1)");
-  g.addColorStop(0.4, "rgba(255,210,120,0.6)");
+  g.addColorStop(0, "rgba(255,250,235,1)");
+  g.addColorStop(0.12, "rgba(255,232,180,0.8)");
+  g.addColorStop(0.4, "rgba(255,175,80,0.3)");
   g.addColorStop(1, "rgba(255,120,30,0)");
   ctx.fillStyle = g;
   ctx.fillRect(-s / 2, -s / 2, s, s);
@@ -601,9 +653,11 @@ export function muzzleFlash(): THREE.CanvasTexture {
 
 /** The bomb's top panel: keypad, an LCD and screws. Original design. */
 export function bombPanel(): THREE.CanvasTexture {
-  const w = 512;
-  const h = 320;
-  const [c, ctx] = canvas2d(w, h);
+  const [c, ctx] = canvas2d(512, 320);
+  return repaintWithFonts(c, () => paintBombPanel(ctx, 512, 320));
+}
+
+function paintBombPanel(ctx: Ctx, w: number, h: number) {
   ctx.fillStyle = "#23261d";
   ctx.fillRect(0, 0, w, h);
   ctx.strokeStyle = "#0e100b";
@@ -656,25 +710,29 @@ export function bombPanel(): THREE.CanvasTexture {
     ctx.arc(x, y, 6, 0, Math.PI * 2);
     ctx.fill();
   }
-  return tex(c);
 }
 
-/** A small text label, e.g. the limit on the 3D trace. */
-export function label(text: string, color: string, w = 512, h = 96, size = 54): THREE.CanvasTexture {
+/** A small text label as an alpha mask (white on black), e.g. the limit on the 3D trace. Used as an alphaMap with
+ * the colour on the material, the text's edges keep their colour instead of filtering toward black. */
+export function label(text: string, w = 512, h = 96, size = 54): THREE.CanvasTexture {
   const [c, ctx] = canvas2d(w, h);
+  ctx.fillStyle = "#000";
+  ctx.fillRect(0, 0, w, h);
   ctx.font = `600 ${size}px ${FONT_HEAD}`;
   spaced(ctx, size * 0.08);
-  ctx.fillStyle = color;
+  ctx.fillStyle = "#fff";
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
   ctx.fillText(text, 8, h / 2);
-  return tex(c);
+  return tex(c, false);
 }
 
 export const CARD_W = 400;
 export const CARD_H = 520;
 /** Cards are painted at twice their layout size so the text stays sharp when a card lifts toward the camera. */
 const CARD_SCALE = 2;
+/** The cards' white: linear 0.67, under the bloom threshold, so the title and the item don't blur. */
+const CARD_WHITE = "#d6d6d6";
 
 /** CS2 rarity colour and an item-type label per card. */
 const RARITY: Record<CardDef["id"], { color: string; type: string }> = {
@@ -866,7 +924,7 @@ export function paintCard(c: HTMLCanvasElement, card: CardDef, index: number) {
   ctx.shadowColor = "rgba(0,0,0,0.45)";
   ctx.shadowBlur = 18;
   ctx.shadowOffsetY = 6;
-  glyph(ctx, card.glyph, w / 2, gy, "#f1f3f5");
+  glyph(ctx, card.glyph, w / 2, gy, CARD_WHITE);
   ctx.restore();
 
   // Name plate.
@@ -884,7 +942,7 @@ export function paintCard(c: HTMLCanvasElement, card: CardDef, index: number) {
     size -= 2;
     ctx.font = `700 ${size}px ${FONT_HEAD}`;
   }
-  ctx.fillStyle = "#ffffff";
+  ctx.fillStyle = CARD_WHITE;
   ctx.fillText(card.title.toUpperCase(), 22, artBottom + 56);
   spaced(ctx, 0);
   let sub = 22;
@@ -925,7 +983,10 @@ export function hexA(hex: string, a: number): string {
 export function cardTexture(card: CardDef, index: number): THREE.CanvasTexture {
   const [c] = canvas2d(CARD_W, CARD_H);
   paintCard(c, card, index);
-  return tex(c);
+  const t = tex(c);
+  // The cards turn away from the camera by up to 30 degrees.
+  t.anisotropy = 8;
+  return t;
 }
 
 /** Pixel mask of a word in the stencil font, for the voxel letters. */

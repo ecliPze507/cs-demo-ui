@@ -4,6 +4,7 @@
 import * as THREE from "three";
 import type { Frame, Part } from "./shared";
 import { smokePuff } from "./textures";
+import { rng, smooth } from "./util";
 
 export interface Debris extends Part {
   group: THREE.Group;
@@ -15,8 +16,14 @@ export interface Debris extends Part {
 
 const SHARDS = 360;
 const SPARKS = 420;
+const CRUMBS = 120;
 const PUFFS = 8;
 const GRAVITY = -34;
+const FLOOR = 0.05;
+// The physics steps at most this long, so it lands in the same place at any frame rate.
+const STEP = 1 / 60;
+// Below this impact speed a bit stops bouncing and lies on the ground.
+const REST_SPEED = 1.5;
 
 interface Bit {
   pos: THREE.Vector3;
@@ -26,13 +33,14 @@ interface Bit {
   size: number;
   life: number;
   max: number;
-  crumb: boolean;
+  rest: boolean;
 }
 
 interface Puff {
   sprite: THREE.Sprite;
   life: number;
   vel: THREE.Vector3;
+  spin: number;
 }
 
 function pool(n: number): Bit[] {
@@ -44,8 +52,77 @@ function pool(n: number): Bit[] {
     size: 1,
     life: 0,
     max: 1,
-    crumb: false,
+    rest: false,
   }));
+}
+
+// Nearest angles at which a flat piece lies on the ground.
+const flatX = (a: number) => (Math.round(a / Math.PI - 0.5) + 0.5) * Math.PI;
+const flatY = (a: number) => Math.round(a / Math.PI) * Math.PI;
+
+/** Takes `dv` off the speed along the ground, down to a stop: friction, so it ends rather than creeping. */
+function brake(v: THREE.Vector3, dv: number) {
+  const speed = Math.hypot(v.x, v.z);
+  const k = speed > dv ? (speed - dv) / speed : 0;
+  v.x *= k;
+  v.z *= k;
+}
+
+/** Eases an angle toward `target` and lands on it exactly. */
+const ease = (a: number, target: number, k: number) => (Math.abs(target - a) < 0.02 ? target : a + (target - a) * k);
+
+/** One step of a tumbling piece: gravity, drag, a few bounces, then it slides to a stop and lies flat. */
+function tumble(b: Bit, h: number, bounce: number, keep: number) {
+  b.life -= h;
+  if (!b.rest) {
+    b.vel.y += GRAVITY * h;
+    b.vel.multiplyScalar(Math.exp(-0.6 * h));
+    b.pos.addScaledVector(b.vel, h);
+    if (b.pos.y < FLOOR) {
+      b.pos.y = FLOOR;
+      if (-b.vel.y < REST_SPEED) {
+        b.rest = true;
+        b.vel.y = 0;
+      } else {
+        b.vel.y *= -bounce;
+        b.vel.x *= keep;
+        b.vel.z *= keep;
+        b.spin.multiplyScalar(0.5);
+      }
+    }
+  } else {
+    brake(b.vel, 12 * h);
+    b.pos.addScaledVector(b.vel, h);
+    const w = b.spin.length();
+    b.spin.multiplyScalar(w > 30 * h ? (w - 30 * h) / w : 0);
+    const settle = 1 - Math.exp(-14 * h);
+    b.rot.x = ease(b.rot.x, flatX(b.rot.x), settle);
+    b.rot.y = ease(b.rot.y, flatY(b.rot.y), settle);
+  }
+  b.rot.x += b.spin.x * h;
+  b.rot.y += b.spin.y * h;
+  b.rot.z += b.spin.z * h;
+}
+
+/** One step of a spark: it flies, bounces once or twice, then skids along the ground. */
+function fly(b: Bit, h: number) {
+  b.life -= h;
+  if (!b.rest) {
+    b.vel.y += GRAVITY * 0.8 * h;
+    b.pos.addScaledVector(b.vel, h);
+    if (b.pos.y < FLOOR) {
+      b.pos.y = FLOOR;
+      if (-b.vel.y < REST_SPEED) {
+        b.rest = true;
+        b.vel.y = 0;
+      } else {
+        b.vel.y *= -0.4;
+      }
+    }
+  } else {
+    brake(b.vel, 8 * h);
+    b.pos.addScaledVector(b.vel, h);
+  }
 }
 
 export function createDebris(reduced: boolean): Debris {
@@ -68,7 +145,23 @@ export function createDebris(reduced: boolean): Debris {
   shardMesh.frustumCulled = false;
   shardMesh.setColorAt(0, new THREE.Color(0, 0, 0));
   shardMesh.count = 0;
+  shardMesh.visible = false;
   group.add(shardMesh);
+
+  // Crumbs: the same pieces, but solid bread, not glowing glass. Marked transparent only to share the shards' shader.
+  const crumbMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    side: THREE.DoubleSide,
+    fog: true,
+  });
+  const crumbMesh = new THREE.InstancedMesh(tri, crumbMat, CRUMBS);
+  crumbMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  crumbMesh.frustumCulled = false;
+  crumbMesh.setColorAt(0, new THREE.Color(0, 0, 0));
+  crumbMesh.count = 0;
+  crumbMesh.visible = false;
+  group.add(crumbMesh);
 
   // Sparks: short bright streaks along their velocity.
   const sparkGeo = new THREE.BoxGeometry(1, 1, 1);
@@ -84,6 +177,7 @@ export function createDebris(reduced: boolean): Debris {
   sparkMesh.frustumCulled = false;
   sparkMesh.setColorAt(0, new THREE.Color(0, 0, 0));
   sparkMesh.count = 0;
+  sparkMesh.visible = false;
   group.add(sparkMesh);
 
   // One light for the flash of the dying tube: green-white, then the orange of the sparks.
@@ -91,6 +185,8 @@ export function createDebris(reduced: boolean): Debris {
   group.add(light);
   let lightLife = 0;
 
+  // Each puff turns its own way, so two from one break don't stack into one blob.
+  const puffRand = rng(29);
   const smokeTex = smokePuff();
   const puffs: Puff[] = Array.from({ length: PUFFS }, () => {
     const sprite = new THREE.Sprite(
@@ -98,12 +194,14 @@ export function createDebris(reduced: boolean): Debris {
     );
     sprite.visible = false;
     group.add(sprite);
-    return { sprite, life: 0, vel: new THREE.Vector3() };
+    return { sprite, life: 0, vel: new THREE.Vector3(), spin: 0 };
   });
 
   const shards = pool(SHARDS);
+  const crumbBits = pool(CRUMBS);
   const sparks = pool(SPARKS);
   let shardNext = 0;
+  let crumbNext = 0;
   let sparkNext = 0;
   let puffNext = 0;
 
@@ -134,6 +232,21 @@ export function createDebris(reduced: boolean): Debris {
       .normalize();
   }
 
+  function simulate(h: number) {
+    for (const b of shards) if (b.life > 0) tumble(b, h, 0.25, 0.5);
+    for (const b of crumbBits) if (b.life > 0) tumble(b, h, 0.2, 0.4);
+    for (const b of sparks) if (b.life > 0) fly(b, h);
+    for (const p of puffs) {
+      if (p.life <= 0) continue;
+      p.life -= h * 0.55;
+      p.sprite.position.addScaledVector(p.vel, h);
+      p.sprite.material.rotation += p.spin * h;
+    }
+  }
+
+  // Glints as it tumbles: brightness from its spin phase.
+  const glint = (b: Bit) => 0.35 + 0.65 * Math.abs(Math.sin(b.rot.x * 1.7 + b.rot.y));
+
   return {
     group,
     burst(point, normal, power) {
@@ -153,7 +266,7 @@ export function createDebris(reduced: boolean): Debris {
         b.rot.set(rand(0, 6), rand(0, 6), rand(0, 6));
         b.size = rand(0.08, 0.36);
         b.max = b.life = rand(1.2, 2.4);
-        b.crumb = false;
+        b.rest = false;
       }
       for (let i = 0; i < nSparks; i++) {
         const b = sparks[sparkNext];
@@ -164,6 +277,7 @@ export function createDebris(reduced: boolean): Debris {
         b.vel.y += rand(0, 8);
         b.size = rand(0.03, 0.07);
         b.max = b.life = rand(0.25, 0.9);
+        b.rest = false;
       }
       light.position.copy(point).addScaledVector(normal, 1.2);
       lightLife = power >= 1 ? 0.3 : 0.12;
@@ -175,14 +289,16 @@ export function createDebris(reduced: boolean): Debris {
         p.vel.copy(normal).multiplyScalar(rand(0.6, 1.6));
         p.vel.y += rand(1.2, 2.4);
         p.life = 1;
+        p.sprite.material.rotation = puffRand() * Math.PI * 2;
+        p.spin = (puffRand() - 0.5) * 0.8;
         p.sprite.visible = true;
       }
     },
     crumbs(point, normal) {
       const n = Math.round(46 * (reduced ? 0.35 : 1));
       for (let i = 0; i < n; i++) {
-        const b = shards[shardNext];
-        shardNext = (shardNext + 1) % SHARDS;
+        const b = crumbBits[crumbNext];
+        crumbNext = (crumbNext + 1) % CRUMBS;
         b.pos.copy(point).addScaledVector(normal, 0.05);
         throwDir(dir, normal, 1.3);
         b.vel.copy(dir).multiplyScalar(rand(3, 10) * (reduced ? 0.4 : 1));
@@ -191,65 +307,65 @@ export function createDebris(reduced: boolean): Debris {
         b.rot.set(rand(0, 6), rand(0, 6), rand(0, 6));
         b.size = rand(0.06, 0.2);
         b.max = b.life = rand(1.4, 2.6);
-        b.crumb = true;
+        b.rest = false;
       }
     },
     update(f: Frame) {
-      const dt = Math.min(f.realDt, 0.05);
+      const dt = Math.min(f.realDt, 0.1);
+      const steps = Math.max(1, Math.ceil(dt / STEP - 1e-6));
+      for (let i = 0; i < steps; i++) simulate(dt / steps);
+
       let n = 0;
       for (const b of shards) {
         if (b.life <= 0) continue;
-        b.life -= dt;
-        b.vel.y += GRAVITY * dt;
-        b.vel.multiplyScalar(1 - 0.6 * dt);
-        b.pos.addScaledVector(b.vel, dt);
-        // Shards land and slide on the ground or the crates, roughly.
-        if (b.pos.y < 0.05) {
-          b.pos.y = 0.05;
-          b.vel.y *= -0.25;
-          b.vel.x *= 0.5;
-          b.vel.z *= 0.5;
-          b.spin.multiplyScalar(0.5);
-        }
-        b.rot.x += b.spin.x * dt;
-        b.rot.y += b.spin.y * dt;
-        b.rot.z += b.spin.z * dt;
         q.setFromEuler(b.rot);
         m.compose(b.pos, q, s.setScalar(b.size));
         shardMesh.setMatrixAt(n, m);
-        // Glints as it tumbles: brightness from its spin phase.
         const t = b.life / b.max;
-        const glint = 0.35 + 0.65 * Math.abs(Math.sin(b.rot.x * 1.7 + b.rot.y));
-        if (b.crumb) glass.setRGB(0.75 * glint * t, 0.45 * glint * t, 0.16 * glint * t);
-        else glass.setRGB(0.55 * glint * t * 1.1, 0.9 * glint * t * 1.1, 0.75 * glint * t * 1.1);
+        const g = glint(b) * t * 1.1;
+        glass.setRGB(0.55 * g, 0.9 * g, 0.75 * g);
         shardMesh.setColorAt(n, glass);
         n++;
       }
       shardMesh.count = n;
+      shardMesh.visible = n > 0;
       shardMesh.instanceMatrix.needsUpdate = true;
       if (shardMesh.instanceColor) shardMesh.instanceColor.needsUpdate = true;
 
       n = 0;
+      for (const b of crumbBits) {
+        if (b.life <= 0) continue;
+        // Solid, so it shrinks away at the end instead of fading.
+        q.setFromEuler(b.rot);
+        m.compose(b.pos, q, s.setScalar(b.size * smooth(b.life / 0.35)));
+        crumbMesh.setMatrixAt(n, m);
+        // Crust brown, lighter where a facet turns to the light.
+        const g = 0.55 + 0.45 * glint(b);
+        glass.setRGB(0.62 * g, 0.34 * g, 0.12 * g);
+        crumbMesh.setColorAt(n, glass);
+        n++;
+      }
+      crumbMesh.count = n;
+      crumbMesh.visible = n > 0;
+      crumbMesh.instanceMatrix.needsUpdate = true;
+      if (crumbMesh.instanceColor) crumbMesh.instanceColor.needsUpdate = true;
+
+      n = 0;
       for (const b of sparks) {
         if (b.life <= 0) continue;
-        b.life -= dt;
-        b.vel.y += GRAVITY * 0.8 * dt;
-        b.pos.addScaledVector(b.vel, dt);
-        if (b.pos.y < 0.05) {
-          b.pos.y = 0.05;
-          b.vel.y *= -0.4;
-        }
         const speed = b.vel.length();
         q.setFromUnitVectors(z, dir.copy(b.vel).divideScalar(speed || 1));
-        m.compose(b.pos, q, s.set(b.size, b.size, Math.min(1.2, speed * 0.035)));
+        m.compose(b.pos, q, s.set(b.size, b.size, Math.max(b.size, Math.min(1.2, speed * 0.035))));
         sparkMesh.setMatrixAt(n, m);
         const t = b.life / b.max;
-        // White-hot, cooling to orange.
-        hot.setRGB(2.4 * t + 0.8, (1.7 * t + 0.3) * t, 0.9 * t * t);
+        // White-hot, cooling to orange, then dimming out as an ember.
+        const fade = smooth(t / 0.35);
+        hot.setRGB((2.4 * t + 0.8) * fade, (1.5 * t + 0.3) * t * fade, 0.5 * t * t * fade);
         sparkMesh.setColorAt(n, hot);
         n++;
       }
       sparkMesh.count = n;
+      sparkMesh.visible = n > 0;
       sparkMesh.instanceMatrix.needsUpdate = true;
       if (sparkMesh.instanceColor) sparkMesh.instanceColor.needsUpdate = true;
 
@@ -263,12 +379,10 @@ export function createDebris(reduced: boolean): Debris {
       }
 
       for (const p of puffs) {
-        if (p.life <= 0) continue;
-        p.life -= dt * 0.55;
-        p.sprite.position.addScaledVector(p.vel, dt);
+        if (!p.sprite.visible) continue;
         const t = Math.max(0, p.life);
         p.sprite.scale.setScalar(1.2 + (1 - t) * 4.5);
-        (p.sprite.material as THREE.SpriteMaterial).opacity = 0.5 * t * Math.min(1, (1 - t) * 8);
+        p.sprite.material.opacity = 0.5 * t * Math.min(1, (1 - t) * 8);
         if (p.life <= 0) p.sprite.visible = false;
       }
     },
