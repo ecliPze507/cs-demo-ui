@@ -5,6 +5,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
+import { CopyShader } from "three/examples/jsm/shaders/CopyShader.js";
 
 const FinalShader = {
   uniforms: {
@@ -48,8 +49,8 @@ const FinalShader = {
       vec2 c = vUv * 2.0 - 1.0;
       float r2 = dot(c, c);
       vec2 uv = (c * (1.0 + uBarrel * (r2 - 2.0) * 0.5)) * 0.5 + 0.5;
-      // Aberration grows with the square of the radius, so the middle of the frame stays clean.
-      vec2 d = (uv - 0.5) * uCA * r2;
+      // Aberration grows with the fourth power of the radius: thin lines keep one colour except toward the corners.
+      vec2 d = (uv - 0.5) * uCA * r2 * r2 * 0.5;
       vec3 col;
       col.r = texture2D(tDiffuse, uv + d).r;
       col.g = texture2D(tDiffuse, uv).g;
@@ -72,6 +73,27 @@ const FinalShader = {
   `,
 };
 
+/** Renders the scene into its own target instead of the composer's buffer. */
+class TargetRenderPass extends RenderPass {
+  constructor(
+    scene: THREE.Scene,
+    camera: THREE.Camera,
+    readonly target: THREE.WebGLRenderTarget,
+  ) {
+    super(scene, camera);
+  }
+
+  override render(
+    renderer: THREE.WebGLRenderer,
+    writeBuffer: THREE.WebGLRenderTarget,
+    _readBuffer: THREE.WebGLRenderTarget,
+    deltaTime: number,
+    maskActive: boolean,
+  ) {
+    super.render(renderer, writeBuffer, this.target, deltaTime, maskActive);
+  }
+}
+
 export type FinalUniforms = typeof FinalShader.uniforms;
 
 export interface Post {
@@ -87,8 +109,26 @@ export interface Post {
 
 export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): Post {
   const size = renderer.getSize(new THREE.Vector2());
-  const composer = new EffectComposer(renderer);
-  composer.addPass(new RenderPass(scene, camera));
+  const pr = renderer.getPixelRatio();
+  // The renderer runs without antialiasing. At a pixel ratio under 1.25 the scene renders into its own 4x
+  // multisampled target and a copy hands the resolved frame to the composer: text lives in textures, so MSAA smooths
+  // edges without softening it. At higher ratios the steps are too small to see and MSAA's memory isn't worth it.
+  // The samples go when adapt() lowers the ratio on a slow machine.
+  const msaa =
+    pr < 1.25 ? new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, { type: THREE.HalfFloatType, samples: 4 }) : null;
+  const buffer = new THREE.WebGLRenderTarget(size.x * pr, size.y * pr, {
+    type: THREE.HalfFloatType,
+    depthBuffer: !msaa,
+  });
+  const composer = new EffectComposer(renderer, buffer);
+  let resolve: ShaderPass | null = null;
+  if (msaa) {
+    composer.addPass(new TargetRenderPass(scene, camera, msaa));
+    resolve = new ShaderPass(CopyShader, "none");
+    resolve.uniforms.tDiffuse.value = msaa.texture;
+    resolve.material.blending = THREE.NoBlending;
+    composer.addPass(resolve);
+  } else composer.addPass(new RenderPass(scene, camera));
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 1.0, 0.6, 0.7);
   // A soft knee, so surfaces near the threshold fade into the bloom instead of switching on.
   (bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth.value = 0.3;
@@ -105,6 +145,14 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     setSize(w, h) {
       composer.setPixelRatio(renderer.getPixelRatio());
       composer.setSize(w, h);
+      if (msaa) {
+        const samples = renderer.getPixelRatio() === pr ? 4 : 0;
+        if (samples !== msaa.samples) {
+          msaa.dispose();
+          msaa.samples = samples;
+        }
+        msaa.setSize(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
+      }
       final.uRes.value.set(w * renderer.getPixelRatio(), h * renderer.getPixelRatio());
       final.uPR.value = renderer.getPixelRatio();
     },
@@ -116,6 +164,8 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
     },
     dispose() {
       composer.dispose();
+      msaa?.dispose();
+      resolve?.dispose();
       bloom.dispose();
       finalPass.dispose();
     },

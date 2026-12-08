@@ -640,10 +640,10 @@ export function muzzleFlash(): THREE.CanvasTexture {
     blob(-s * 0.03, len, s * (0.1 + r() * 0.05), "rgba(255,215,150,0.5)", "rgba(255,150,60,0.2)");
     ctx.restore();
   }
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 0.26);
-  g.addColorStop(0, "rgba(255,248,225,1)");
-  g.addColorStop(0.2, "rgba(255,225,160,0.75)");
-  g.addColorStop(0.5, "rgba(255,165,70,0.25)");
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 0.22);
+  g.addColorStop(0, "rgba(255,226,160,1)");
+  g.addColorStop(0.25, "rgba(255,195,110,0.65)");
+  g.addColorStop(0.6, "rgba(255,145,50,0.15)");
   g.addColorStop(1, "rgba(255,120,30,0)");
   ctx.fillStyle = g;
   ctx.fillRect(-s / 2, -s / 2, s, s);

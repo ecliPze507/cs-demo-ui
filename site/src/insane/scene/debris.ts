@@ -24,6 +24,8 @@ const FLOOR = 0.05;
 const STEP = 1 / 60;
 // Below this impact speed a bit stops bouncing and lies on the ground.
 const REST_SPEED = 1.5;
+// With reduced motion nothing flies: the pieces appear where they break off and fade in over this long.
+const STILL_FADE_IN = 0.12;
 
 interface Bit {
   pos: THREE.Vector3;
@@ -207,6 +209,7 @@ export function createDebris(reduced: boolean): Debris {
 
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
+  const twist = new THREE.Quaternion();
   const s = new THREE.Vector3();
   const z = new THREE.Vector3(0, 0, 1);
   const dir = new THREE.Vector3();
@@ -232,10 +235,31 @@ export function createDebris(reduced: boolean): Debris {
       .normalize();
   }
 
+  // Reduced motion: a piece stays where it broke off, turned to the face it came from, a short way out along its throw
+  // and spread from the hole so the cracks still show.
+  const stillRand = rng(53);
+  function place(b: Bit, point: THREE.Vector3, normal: THREE.Vector3, reach: number) {
+    b.pos.sub(point).multiplyScalar(1.5).add(point);
+    b.pos.addScaledVector(dir, reach * (0.2 + 0.8 * stillRand()));
+    b.vel.set(0, 0, 0);
+    b.spin.set(0, 0, 0);
+    q.setFromUnitVectors(z, normal).multiply(twist.setFromAxisAngle(z, stillRand() * Math.PI * 2));
+    b.rot.setFromQuaternion(q);
+    b.rot.x += (stillRand() - 0.5) * 0.9;
+    b.rot.y += (stillRand() - 0.5) * 0.9;
+  }
+  const fadeIn = (b: Bit, time: number) => (reduced ? smooth((b.max - b.life) / time) : 1);
+
   function simulate(h: number) {
-    for (const b of shards) if (b.life > 0) tumble(b, h, 0.25, 0.5);
-    for (const b of crumbBits) if (b.life > 0) tumble(b, h, 0.2, 0.4);
-    for (const b of sparks) if (b.life > 0) fly(b, h);
+    if (reduced) {
+      for (const b of shards) if (b.life > 0) b.life -= h;
+      for (const b of crumbBits) if (b.life > 0) b.life -= h;
+      for (const b of sparks) if (b.life > 0) b.life -= h;
+    } else {
+      for (const b of shards) if (b.life > 0) tumble(b, h, 0.25, 0.5);
+      for (const b of crumbBits) if (b.life > 0) tumble(b, h, 0.2, 0.4);
+      for (const b of sparks) if (b.life > 0) fly(b, h);
+    }
     for (const p of puffs) {
       if (p.life <= 0) continue;
       p.life -= h * 0.55;
@@ -267,6 +291,7 @@ export function createDebris(reduced: boolean): Debris {
         b.size = rand(0.08, 0.36);
         b.max = b.life = rand(1.2, 2.4);
         b.rest = false;
+        if (reduced) place(b, point, normal, 0.35);
       }
       for (let i = 0; i < nSparks; i++) {
         const b = sparks[sparkNext];
@@ -278,6 +303,11 @@ export function createDebris(reduced: boolean): Debris {
         b.size = rand(0.03, 0.07);
         b.max = b.life = rand(0.25, 0.9);
         b.rest = false;
+        if (reduced) {
+          // A brief glint around the hole, not a streak.
+          place(b, point, normal, 0.5);
+          b.max = b.life *= 0.5;
+        }
       }
       light.position.copy(point).addScaledVector(normal, 1.2);
       lightLife = power >= 1 ? 0.3 : 0.12;
@@ -288,6 +318,7 @@ export function createDebris(reduced: boolean): Debris {
         p.sprite.position.copy(point).addScaledVector(normal, 0.6);
         p.vel.copy(normal).multiplyScalar(rand(0.6, 1.6));
         p.vel.y += rand(1.2, 2.4);
+        if (reduced) p.vel.multiplyScalar(0.3);
         p.life = 1;
         p.sprite.material.rotation = puffRand() * Math.PI * 2;
         p.spin = (puffRand() - 0.5) * 0.8;
@@ -308,6 +339,7 @@ export function createDebris(reduced: boolean): Debris {
         b.size = rand(0.06, 0.2);
         b.max = b.life = rand(1.4, 2.6);
         b.rest = false;
+        if (reduced) place(b, point, normal, 0.25);
       }
     },
     update(f: Frame) {
@@ -322,7 +354,7 @@ export function createDebris(reduced: boolean): Debris {
         m.compose(b.pos, q, s.setScalar(b.size));
         shardMesh.setMatrixAt(n, m);
         const t = b.life / b.max;
-        const g = glint(b) * t * 1.1;
+        const g = glint(b) * t * (reduced ? 0.6 : 1.1) * fadeIn(b, STILL_FADE_IN);
         glass.setRGB(0.55 * g, 0.9 * g, 0.75 * g);
         shardMesh.setColorAt(n, glass);
         n++;
@@ -337,7 +369,7 @@ export function createDebris(reduced: boolean): Debris {
         if (b.life <= 0) continue;
         // Solid, so it shrinks away at the end instead of fading.
         q.setFromEuler(b.rot);
-        m.compose(b.pos, q, s.setScalar(b.size * smooth(b.life / 0.35)));
+        m.compose(b.pos, q, s.setScalar(b.size * smooth(b.life / 0.35) * fadeIn(b, STILL_FADE_IN)));
         crumbMesh.setMatrixAt(n, m);
         // Crust brown, lighter where a facet turns to the light.
         const g = 0.55 + 0.45 * glint(b);
@@ -359,7 +391,7 @@ export function createDebris(reduced: boolean): Debris {
         sparkMesh.setMatrixAt(n, m);
         const t = b.life / b.max;
         // White-hot, cooling to orange, then dimming out as an ember.
-        const fade = smooth(t / 0.35);
+        const fade = smooth(t / 0.35) * fadeIn(b, 0.05);
         hot.setRGB((2.4 * t + 0.8) * fade, (1.5 * t + 0.3) * t * fade, 0.5 * t * t * fade);
         sparkMesh.setColorAt(n, hot);
         n++;

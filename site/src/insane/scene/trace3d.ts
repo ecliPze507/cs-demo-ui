@@ -30,13 +30,22 @@ const FOG_ALPHA = /* glsl */ `
 #endif
 `;
 
+// With BILLBOARD the shape faces the camera square and upright, like a HUD element, turned by uRoll.
 const SHAPE_VERT = /* glsl */ `
 attribute vec4 aShape;
+uniform float uRoll;
 varying vec4 vShape;
 #include <fog_pars_vertex>
 void main() {
   vShape = aShape;
+#ifdef BILLBOARD
+  float c = cos(uRoll);
+  float s = sin(uRoll);
+  vec4 mvPosition = modelViewMatrix * vec4(0.0, 0.0, position.z, 1.0);
+  mvPosition.xy += mat2(c, s, -s, c) * position.xy * length(modelMatrix[0].xyz);
+#else
   vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+#endif
   gl_Position = projectionMatrix * mvPosition;
   #include <fog_vertex>
 }
@@ -142,7 +151,12 @@ export function shapeMaterial(o: {
   additive?: boolean;
   outline?: number;
   glow?: number;
+  billboard?: boolean;
 }): THREE.ShaderMaterial {
+  const defines: Record<string, string> = {};
+  if (o.outline !== undefined) defines.OUTLINE = "";
+  else if (o.glow !== undefined) defines.GLOW = "";
+  if (o.billboard) defines.BILLBOARD = "";
   return new THREE.ShaderMaterial({
     vertexShader: SHAPE_VERT,
     fragmentShader: SHAPE_FRAG,
@@ -151,8 +165,9 @@ export function shapeMaterial(o: {
       diffuse: { value: o.color },
       opacity: { value: o.opacity ?? 1 },
       uLine: { value: o.outline ?? o.glow ?? 0 },
+      uRoll: { value: 0 },
     },
-    defines: o.outline !== undefined ? { OUTLINE: "" } : o.glow !== undefined ? { GLOW: "" } : {},
+    defines,
     blending: o.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     transparent: true,
     depthWrite: false,
@@ -261,7 +276,9 @@ void main() {
   vec3 hot = mix(amber, red, smoothstep(uLimit + 40.0, uMax, vSpeed));
   vec3 col = mix(green, hot, over * (1.0 - uGreen));
   float head = exp(-(uHead - vIdx) * 0.35);
-  float a = (0.015 + 0.07 * vSide * vSide) * smoothstep(0.0, 1.5, vY);
+  // Soft at the start, behind the head and toward the baseline, so it never reads as a box.
+  float edge = smoothstep(0.0, 6.0, vIdx) * smoothstep(0.0, 8.0, uHead - vIdx) * smoothstep(0.0, 3.0, vY);
+  float a = (0.015 + 0.07 * vSide * vSide) * edge;
   gl_FragColor = vec4(col * a * (1.0 + head) * uAlpha, 1.0);
   ${FOG_ADDITIVE}
 }
@@ -451,8 +468,9 @@ export function createTrace3D(): Trace3D {
 
   // Shot marker at tick 0.
   const shotMat = shapeMaterial({ color: new THREE.Color(0.55, 1.3, 0.23), additive: true, opacity: 0, glow: 0.8 });
-  const shotLine = new THREE.Mesh(shapeGeometry([[0, 0, 0.06, (TRACE_H + 1) / 2]], [], 0.95), shotMat);
-  shotLine.position.set(tickX(SHOT_INDEX), (TRACE_H + 1) / 2 - 0.5, 0.06);
+  // It rises from the bottom at full brightness, so it glows like the trace while it draws in.
+  const shotLine = new THREE.Mesh(shapeGeometry([[0, (TRACE_H + 1) / 2, 0.06, (TRACE_H + 1) / 2]], [], 0.95), shotMat);
+  shotLine.position.set(tickX(SHOT_INDEX), -0.5, 0.06);
   group.add(shotLine);
 
   // The head: a bright dot riding the trace.
@@ -472,8 +490,9 @@ export function createTrace3D(): Trace3D {
     [GAP + LEN / 2, 0, LEN / 2, TH / 2],
     [-GAP - LEN / 2, 0, LEN / 2, TH / 2],
   ];
-  const crossMat = shapeMaterial({ color: new THREE.Color(0.5, 1.4, 0.22), additive: true });
-  const outlineMat = shapeMaterial({ color: new THREE.Color(0, 0, 0), opacity: 0.6 });
+  // Billboards: seen from below over the crown, a flat reticle would lean and shear.
+  const crossMat = shapeMaterial({ color: new THREE.Color(0.5, 1.4, 0.22), additive: true, billboard: true });
+  const outlineMat = shapeMaterial({ color: new THREE.Color(0, 0, 0), opacity: 0.6, billboard: true });
   const outline = new THREE.Mesh(shapeGeometry(bars.map(([x, y, hx, hy]) => [x, y, hx + 0.06, hy + 0.06] as Box), [], 0.12), outlineMat);
   outline.position.z = -0.01;
   cross.add(outline);
@@ -485,7 +504,7 @@ export function createTrace3D(): Trace3D {
   }
   const ring = new THREE.Mesh(
     shapeGeometry(ticks, [[3.63, 0.03]], 0.12),
-    shapeMaterial({ color: new THREE.Color(0.5, 1.8, 0.3), opacity: 0.5, additive: true }),
+    shapeMaterial({ color: new THREE.Color(0.5, 1.8, 0.3), opacity: 0.5, additive: true, billboard: true }),
   );
   cross.add(ring);
   cross.visible = false;
@@ -522,7 +541,8 @@ export function createTrace3D(): Trace3D {
       limitLabelMat.opacity = o.alpha;
       // In the sky the card on the left covers the trace's end: the label moves clear of it.
       limitLabel.position.x = LABEL_X + o.layout * 1.6;
-      shotMat.uniforms.opacity.value = o.shot * o.alpha;
+      shotMat.uniforms.opacity.value = Math.min(1, o.shot * 3) * o.alpha;
+      shotLine.scale.y = Math.max(0.001, o.shot);
       api.pointAt(api.head, tmp);
       headDot.position.copy(tmp);
       const s = SPEED[Math.min(N - 1, Math.round(api.head))];
@@ -534,7 +554,7 @@ export function createTrace3D(): Trace3D {
       cross.scale.setScalar(Math.max(0.001, pop * (1 + (1 - pop) * 0.6)));
       crossMat.uniforms.opacity.value = pop;
       outlineMat.uniforms.opacity.value = 0.6 * pop;
-      ring.rotation.z = o.crossSpin;
+      (ring.material as THREE.ShaderMaterial).uniforms.uRoll.value = o.crossSpin;
     },
   };
   return api;

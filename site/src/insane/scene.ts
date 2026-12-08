@@ -108,14 +108,14 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   // Muzzle flash, carried by the camera at the bottom right where a gun would be.
   const flashMat = new THREE.SpriteMaterial({
     map: muzzleFlash(),
-    color: new THREE.Color(4, 3, 1.9),
+    color: new THREE.Color(2.6, 1.45, 0.5),
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     depthTest: false,
     fog: false,
   });
   const flashSprite = new THREE.Sprite(flashMat);
-  flashSprite.position.set(0.62, -0.46, -1.5);
+  flashSprite.position.set(0.56, -0.42, -1.5);
   flashSprite.visible = false;
   camera.add(flashSprite);
   const flashLight = new THREE.PointLight(0xffd9a0, 0, 80, 1.1);
@@ -254,6 +254,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     fx.setPixelRatio(renderer.getPixelRatio() * (h / 900));
     paris.setPixelRatio(renderer.getPixelRatio() * (h / 900));
     camera.aspect = w / h;
+    // The gun sits at the bottom right of a 16:9 view; narrower views bring it in so it stays on screen.
+    flashSprite.position.x = 0.56 * Math.min(1, camera.aspect / (16 / 9));
     camera.updateProjectionMatrix();
   }
   size(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight);
@@ -360,8 +362,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     trace.group.rotation.y = lerp(TRACE_INTRO.rotY, TRACE_SKY.rotY, L);
     trace.group.scale.setScalar(lerp(TRACE_INTRO.scale, TRACE_SKY.scale, L));
     trace.cross.position.lerpVectors(CROSS_INTRO.pos, CROSS_CROWN.pos, L);
-    crossSpin += sdt * (0.25 + e.chaos * 3) * (reduced ? 0.3 : 1);
-    trace.cross.rotation.z = L * Math.sin(simTime * 0.4) * 0.1;
+    // The crosshair stays square and upright; only chaos spins its ticks, and they settle back on the quarter turn.
+    crossSpin += sdt * e.chaos * 3 * (reduced ? 0.3 : 1);
+    if (e.chaos < 0.01 && !chaosOn) crossSpin = damp(crossSpin, Math.round(crossSpin / (Math.PI / 2)) * (Math.PI / 2), 2, dt);
     trace.update({ green: e.green, alpha: e.traceAlpha, shot: e.shot, crossShow: e.cross * lerp(CROSS_INTRO.scale, CROSS_CROWN.scale, L), crossSpin, layout: L });
 
     // Fog.
@@ -469,7 +472,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     // Muzzle flash.
     flashSprite.visible = e.flash > 0.02;
     flashSprite.scale.setScalar(0.25 + e.flash * 1.1);
-    flashMat.opacity = Math.min(1, e.flash * 1.3);
+    flashMat.opacity = Math.min(0.5, e.flash * 1.5);
     flashLight.intensity = e.flash * 900;
 
     // Parts.
@@ -497,7 +500,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     // Post.
     const speedK = stage === "strafe" ? e.speed / MAX_SPEED : 0;
     fu.uTime.value = realTime;
-    fu.uCA.value = 0.0015 + 0.001 * e.reveal + speedK * 0.006 + e.ca * 0.006 + e.chaos * 0.012;
+    fu.uCA.value = 0.001 + 0.0005 * e.reveal + speedK * 0.006 + e.ca * 0.006 + e.chaos * 0.012;
     if (chaosOn) e.hue = (e.hue + dt * 1.6) % (Math.PI * 2);
     else e.hue = damp(e.hue, e.hue > Math.PI ? Math.PI * 2 : 0, 3, dt);
     fu.uHue.value = e.hue < 0.001 || e.hue > Math.PI * 2 - 0.001 ? 0 : e.hue;
