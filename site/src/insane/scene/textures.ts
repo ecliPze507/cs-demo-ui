@@ -597,8 +597,25 @@ export function label(text: string, color: string, w = 512, h = 96, size = 54): 
 }
 
 export const CARD_W = 400;
-export const CARD_H = 640;
+export const CARD_H = 520;
+/** Cards are painted at twice their layout size so the text stays sharp when a card lifts toward the camera. */
+const CARD_SCALE = 2;
 
+/** CS2 rarity colour and an item-type label per card. */
+const RARITY: Record<CardDef["id"], { color: string; type: string }> = {
+  download: { color: "#e4ae39", type: "TOOL" },
+  start: { color: "#5e98d9", type: "GUIDE" },
+  timing: { color: "#eb4b4b", type: "DRILL" },
+  panel: { color: "#d32ce6", type: "HUD" },
+  review: { color: "#8847ff", type: "REPLAY" },
+  after: { color: "#4b69ff", type: "STATS" },
+};
+
+export function rarityColor(card: CardDef): string {
+  return RARITY[card.id]?.color ?? card.color;
+}
+
+/** The card's "item": flat line art, about 200 px across around (cx, cy). */
 function glyph(ctx: Ctx, kind: CardDef["glyph"], cx: number, cy: number, color: string) {
   ctx.strokeStyle = color;
   ctx.fillStyle = color;
@@ -618,220 +635,211 @@ function glyph(ctx: Ctx, kind: CardDef["glyph"], cx: number, cy: number, color: 
     case "drop": {
       // A demo file with an arrow dropping onto it.
       ctx.beginPath();
-      ctx.moveTo(cx - 44, cy - 20);
-      ctx.lineTo(cx + 22, cy - 20);
-      ctx.lineTo(cx + 44, cy + 2);
-      ctx.lineTo(cx + 44, cy + 70);
-      ctx.lineTo(cx - 44, cy + 70);
+      ctx.moveTo(cx - 52, cy - 30);
+      ctx.lineTo(cx + 24, cy - 30);
+      ctx.lineTo(cx + 52, cy - 2);
+      ctx.lineTo(cx + 52, cy + 84);
+      ctx.lineTo(cx - 52, cy + 84);
       ctx.closePath();
       ctx.stroke();
-      ctx.font = `700 26px ${FONT_MONO}`;
+      ctx.beginPath();
+      ctx.moveTo(cx + 24, cy - 30);
+      ctx.lineTo(cx + 24, cy - 2);
+      ctx.lineTo(cx + 52, cy - 2);
+      ctx.stroke();
+      ctx.font = `700 28px ${FONT_MONO}`;
       ctx.textAlign = "center";
-      ctx.fillText(".dem", cx, cy + 38);
-      ctx.lineWidth = 5;
-      arrowDown(cx, cy - 92, cy - 34, 16);
+      ctx.textBaseline = "alphabetic";
+      ctx.fillText(".dem", cx, cy + 48);
+      arrowDown(cx, cy - 104, cy - 44, 18);
       break;
     }
     case "graph": {
+      // The real speed trace, as a white line over the dashed limit.
+      const x = cx - 100;
+      const y = cy - 66;
+      const gw = 200;
+      const gh = 132;
+      const n = SPEED.length;
+      const px = (i: number) => x + (i / (n - 1)) * gw;
+      const py = (s: number) => y + gh - (s / MAX_SPEED) * gh;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x, y + gh);
+      ctx.lineTo(x + gw, y + gh);
+      ctx.stroke();
       ctx.save();
+      ctx.globalAlpha = 0.55;
+      ctx.setLineDash([8, 7]);
       ctx.lineWidth = 2;
-      drawTrace(ctx, cx - 90, cy - 60, 180, 120, { line: 4 });
+      ctx.beginPath();
+      ctx.moveTo(x, py(LIMIT));
+      ctx.lineTo(x + gw, py(LIMIT));
+      ctx.stroke();
       ctx.restore();
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        if (i === 0) ctx.moveTo(px(i), py(SPEED[i]));
+        else ctx.lineTo(px(i), py(SPEED[i]));
+      }
+      ctx.stroke();
+      const si = -FIRST;
+      ctx.beginPath();
+      ctx.arc(px(si), py(SPEED[si]), 8, 0, Math.PI * 2);
+      ctx.fill();
       break;
     }
     case "panel": {
-      ctx.lineWidth = 4;
-      ctx.strokeRect(cx - 80, cy - 64, 160, 128);
-      check(ctx, cx - 64, cy - 50, 30, color, 6);
-      ctx.fillRect(cx - 24, cy - 42, 86, 12);
+      ctx.lineWidth = 5;
+      ctx.strokeRect(cx - 96, cy - 76, 192, 152);
+      check(ctx, cx - 76, cy - 60, 34, color, 7);
+      ctx.fillRect(cx - 28, cy - 50, 100, 14);
       ctx.globalAlpha = 0.5;
-      ctx.fillRect(cx - 64, cy + 2, 128, 8);
-      ctx.fillRect(cx - 64, cy + 22, 96, 8);
-      ctx.fillRect(cx - 64, cy + 42, 112, 8);
+      ctx.fillRect(cx - 76, cy + 2, 152, 10);
+      ctx.fillRect(cx - 76, cy + 26, 112, 10);
+      ctx.fillRect(cx - 76, cy + 50, 132, 10);
       ctx.globalAlpha = 1;
       break;
     }
     case "step": {
       // A tick ruler with one tick picked, and step arrows.
-      ctx.lineWidth = 3;
       for (let i = -6; i <= 6; i++) {
-        const x = cx + i * 13;
+        const x = cx + i * 15;
         ctx.globalAlpha = i === 2 ? 1 : 0.5;
-        ctx.lineWidth = i === 2 ? 6 : 3;
+        ctx.lineWidth = i === 2 ? 7 : 4;
         ctx.beginPath();
-        ctx.moveTo(x, cy - (i === 2 ? 40 : i % 3 === 0 ? 22 : 14));
-        ctx.lineTo(x, cy + 22);
+        ctx.moveTo(x, cy - (i === 2 ? 56 : i % 3 === 0 ? 30 : 18));
+        ctx.lineTo(x, cy + 24);
         ctx.stroke();
       }
       ctx.globalAlpha = 1;
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 6;
       ctx.beginPath();
-      ctx.moveTo(cx - 60, cy + 54);
-      ctx.lineTo(cx - 84, cy + 70);
-      ctx.lineTo(cx - 60, cy + 86);
-      ctx.moveTo(cx - 90, cy + 54);
-      ctx.lineTo(cx - 90, cy + 86);
-      ctx.moveTo(cx + 60, cy + 54);
-      ctx.lineTo(cx + 84, cy + 70);
-      ctx.lineTo(cx + 60, cy + 86);
-      ctx.moveTo(cx + 90, cy + 54);
-      ctx.lineTo(cx + 90, cy + 86);
+      ctx.moveTo(cx - 64, cy + 56);
+      ctx.lineTo(cx - 92, cy + 74);
+      ctx.lineTo(cx - 64, cy + 92);
+      ctx.moveTo(cx - 98, cy + 56);
+      ctx.lineTo(cx - 98, cy + 92);
+      ctx.moveTo(cx + 64, cy + 56);
+      ctx.lineTo(cx + 92, cy + 74);
+      ctx.lineTo(cx + 64, cy + 92);
+      ctx.moveTo(cx + 98, cy + 56);
+      ctx.lineTo(cx + 98, cy + 92);
       ctx.stroke();
       break;
     }
     case "check": {
-      ctx.lineWidth = 5;
+      ctx.lineWidth = 6;
       ctx.beginPath();
-      ctx.arc(cx, cy, 62, 0, Math.PI * 2);
+      ctx.arc(cx, cy, 76, 0, Math.PI * 2);
       ctx.stroke();
-      check(ctx, cx - 34, cy - 30, 68, color, 9);
+      check(ctx, cx - 42, cy - 36, 84, color, 11);
       break;
     }
     case "arrow": {
-      ctx.lineWidth = 8;
-      arrowDown(cx, cy - 74, cy + 30, 30);
+      ctx.lineWidth = 9;
+      arrowDown(cx, cy - 88, cy + 34, 36);
       ctx.beginPath();
-      ctx.moveTo(cx - 70, cy + 22);
-      ctx.lineTo(cx - 70, cy + 62);
-      ctx.lineTo(cx + 70, cy + 62);
-      ctx.lineTo(cx + 70, cy + 22);
+      ctx.moveTo(cx - 84, cy + 26);
+      ctx.lineTo(cx - 84, cy + 76);
+      ctx.lineTo(cx + 84, cy + 76);
+      ctx.lineTo(cx + 84, cy + 26);
       ctx.stroke();
       break;
     }
   }
 }
 
-/** A tarot-like card: index, glyph, title, line, thin ornate border in the accent colour. */
+/** A CS2 inventory item tile: dark tile, rarity light behind the item, name and sub-label, rarity bar. */
 export function paintCard(c: HTMLCanvasElement, card: CardDef, index: number) {
   const ctx = c.getContext("2d");
   if (!ctx) return;
   const w = CARD_W;
   const h = CARD_H;
-  c.width = w;
-  c.height = h;
-  const accent = card.color;
+  c.width = w * CARD_SCALE;
+  c.height = h * CARD_SCALE;
+  ctx.setTransform(CARD_SCALE, 0, 0, CARD_SCALE, 0, 0);
+  const rarity = rarityColor(card);
+  const type = RARITY[card.id]?.type ?? "ITEM";
+  const artBottom = 364;
+  const bar = 12;
+
   const bg = ctx.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, "#0d1110");
-  bg.addColorStop(0.5, "#070908");
-  bg.addColorStop(1, "#0c0f0e");
+  bg.addColorStop(0, "#2a2f36");
+  bg.addColorStop(1, "#14171b");
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, w, h);
-  const halo = ctx.createRadialGradient(w / 2, h * 0.4, 10, w / 2, h * 0.4, w * 0.6);
-  halo.addColorStop(0, hexA(accent, 0.22));
-  halo.addColorStop(1, hexA(accent, 0));
-  ctx.fillStyle = halo;
-  ctx.fillRect(0, 0, w, h);
-  // Fine scan texture.
-  ctx.fillStyle = "rgba(255,255,255,0.025)";
-  for (let y = 0; y < h; y += 4) ctx.fillRect(0, y, w, 1);
 
-  // Borders: outer, inner, corner diamonds, ruler ticks.
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 3;
-  ctx.strokeRect(12, 12, w - 24, h - 24);
-  ctx.globalAlpha = 0.6;
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(24, 24, w - 48, h - 48);
-  ctx.globalAlpha = 1;
-  const diamond = (x: number, y: number, r: number) => {
-    ctx.beginPath();
-    ctx.moveTo(x, y - r);
-    ctx.lineTo(x + r, y);
-    ctx.lineTo(x, y + r);
-    ctx.lineTo(x - r, y);
-    ctx.closePath();
-    ctx.fillStyle = "#070908";
-    ctx.fill();
-    ctx.stroke();
-  };
-  ctx.lineWidth = 2;
-  for (const [x, y] of [
-    [18, 18],
-    [w - 18, 18],
-    [18, h - 18],
-    [w - 18, h - 18],
-  ])
-    diamond(x, y, 11);
-  ctx.globalAlpha = 0.55;
-  ctx.lineWidth = 1.5;
-  for (let y = 60; y < h - 60; y += 16) {
-    const long = (y / 16) % 4 === 0;
-    ctx.beginPath();
-    ctx.moveTo(24, y);
-    ctx.lineTo(24 + (long ? 12 : 6), y);
-    ctx.moveTo(w - 24, y);
-    ctx.lineTo(w - 24 - (long ? 12 : 6), y);
-    ctx.stroke();
-  }
-  ctx.globalAlpha = 1;
+  // Rarity light behind the item, and a tint rising from the bottom of the art.
+  const gy = 196;
+  const light = ctx.createRadialGradient(w / 2, gy, 0, w / 2, gy, 210);
+  light.addColorStop(0, hexA(rarity, 0.62));
+  light.addColorStop(0.5, hexA(rarity, 0.24));
+  light.addColorStop(1, hexA(rarity, 0));
+  ctx.fillStyle = light;
+  ctx.fillRect(0, 0, w, artBottom);
+  const tint = ctx.createLinearGradient(0, artBottom - 110, 0, artBottom);
+  tint.addColorStop(0, hexA(rarity, 0));
+  tint.addColorStop(1, hexA(rarity, 0.3));
+  ctx.fillStyle = tint;
+  ctx.fillRect(0, artBottom - 110, w, 110);
 
-  // Index.
-  ctx.font = `600 22px ${FONT_MONO}`;
-  ctx.fillStyle = accent;
-  ctx.textAlign = "center";
-  const idx = `#${String(index + 1).padStart(2, "0")}`;
-  ctx.fillText(idx, w / 2, 66);
-  ctx.globalAlpha = 0.7;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(60, 58);
-  ctx.lineTo(w / 2 - 42, 58);
-  ctx.moveTo(w / 2 + 42, 58);
-  ctx.lineTo(w - 60, 58);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  diamond(60, 58, 5);
-  diamond(w - 60, 58, 5);
+  // The item.
+  ctx.save();
+  ctx.shadowColor = "rgba(0,0,0,0.45)";
+  ctx.shadowBlur = 18;
+  ctx.shadowOffsetY = 6;
+  glyph(ctx, card.glyph, w / 2, gy, "#f1f3f5");
+  ctx.restore();
 
-  // Glyph medallion.
-  const gy = 250;
-  ctx.lineWidth = 1.5;
-  ctx.globalAlpha = 0.5;
-  ctx.beginPath();
-  ctx.arc(w / 2, gy, 128, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  ctx.arc(w / 2, gy, 116, 0, Math.PI * 2);
-  ctx.stroke();
-  for (let i = 0; i < 24; i++) {
-    const a = (i / 24) * Math.PI * 2;
-    const r0 = 116;
-    const r1 = i % 6 === 0 ? 136 : 124;
-    ctx.beginPath();
-    ctx.moveTo(w / 2 + Math.cos(a) * r0, gy + Math.sin(a) * r0);
-    ctx.lineTo(w / 2 + Math.cos(a) * r1, gy + Math.sin(a) * r1);
-    ctx.stroke();
-  }
-  glyph(ctx, card.glyph, w / 2, gy, accent);
+  // Name plate.
+  ctx.fillStyle = "rgba(0,0,0,0.22)";
+  ctx.fillRect(0, artBottom, w, h - artBottom);
+  ctx.fillStyle = "rgba(255,255,255,0.08)";
+  ctx.fillRect(0, artBottom, w, 1);
 
-  // Title and line.
-  ctx.textAlign = "center";
-  ctx.fillStyle = accent;
-  let size = 60;
-  ctx.font = `${size}px ${FONT_STENCIL}`;
-  spaced(ctx, 3);
-  while (ctx.measureText(card.title).width > w - 80 && size > 30) {
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "left";
+  let size = 44;
+  ctx.font = `700 ${size}px ${FONT_HEAD}`;
+  spaced(ctx, 1);
+  while (ctx.measureText(card.title).width > w - 44 && size > 26) {
     size -= 2;
-    ctx.font = `${size}px ${FONT_STENCIL}`;
+    ctx.font = `700 ${size}px ${FONT_HEAD}`;
   }
-  ctx.fillText(card.title, w / 2, 470);
+  ctx.fillStyle = "#ffffff";
+  ctx.fillText(card.title.toUpperCase(), 22, artBottom + 56);
   spaced(ctx, 0);
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.moveTo(90, 500);
-  ctx.lineTo(w - 90, 500);
-  ctx.stroke();
-  diamond(w / 2, 500, 6);
-  ctx.font = `600 26px ${FONT_HEAD}`;
-  ctx.fillStyle = "#e9e9e9";
-  ctx.fillText(card.line, w / 2, 548);
-  ctx.font = `500 14px ${FONT_MONO}`;
-  ctx.fillStyle = hexA(accent, 0.7);
-  spaced(ctx, 4);
-  ctx.fillText("CS-DEMO-UI", w / 2, h - 44);
+  let sub = 22;
+  ctx.font = `600 ${sub}px ${FONT_HEAD}`;
+  while (ctx.measureText(card.line).width > w - 44 && sub > 14) {
+    sub -= 1;
+    ctx.font = `600 ${sub}px ${FONT_HEAD}`;
+  }
+  ctx.fillStyle = "#9aa1a9";
+  ctx.fillText(card.line, 22, artBottom + 94);
+
+  // Rarity bar.
+  ctx.fillStyle = rarity;
+  ctx.fillRect(0, h - bar, w, bar);
+
+  // Index and type.
+  ctx.font = `500 19px ${FONT_MONO}`;
+  ctx.fillStyle = "#8a9099";
+  ctx.textAlign = "left";
+  ctx.fillText(`#${String(index + 1).padStart(2, "0")}`, 18, 36);
+  ctx.font = `600 19px ${FONT_HEAD}`;
+  spaced(ctx, 2);
+  ctx.textAlign = "right";
+  ctx.fillText(type, w - 16, 36);
   spaced(ctx, 0);
+
+  // 1px light border, square corners.
+  ctx.strokeStyle = "rgba(255,255,255,0.15)";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(0.5, 0.5, w - 1, h - 1);
 }
 
 export function hexA(hex: string, a: number): string {

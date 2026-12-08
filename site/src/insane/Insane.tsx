@@ -25,18 +25,20 @@ interface Hole {
 interface Feed {
   id: number;
   who: string;
+  team: "ct" | "t";
   what: string;
   color: string;
+  own?: boolean;
 }
 
 const FEED: Omit<Feed, "id">[] = [
-  { who: "KSCERATO", what: `ACCURATE · ${timingText(SHOT)}`, color: OK },
-  { who: "YOU", what: "DROPPED A DEMO", color: "#f2f2f2" },
-  { who: "PANEL", what: "MOVING · 152 u/s", color: WARN },
-  { who: "PANEL", what: "94 ms TOO EARLY", color: WARN },
-  { who: "PANEL", what: "ACCURATE · stopped 31 ms before", color: OK },
-  { who: "PANEL", what: "IN AIR", color: BAD },
-  { who: "REVIEW", what: "NEXT BAD SHOT", color: "#f2f2f2" },
+  { who: "KSCERATO", team: "ct", what: `ACCURATE · ${timingText(SHOT)}`, color: OK, own: true },
+  { who: "YOU", team: "ct", what: "DROPPED A DEMO", color: "#f2f2f2" },
+  { who: "PANEL", team: "t", what: "MOVING · 152 u/s", color: WARN },
+  { who: "PANEL", team: "t", what: "94 ms TOO EARLY", color: WARN },
+  { who: "PANEL", team: "ct", what: "ACCURATE · stopped 31 ms before", color: OK },
+  { who: "PANEL", team: "t", what: "IN AIR", color: BAD },
+  { who: "REVIEW", team: "ct", what: "NEXT BAD SHOT", color: "#f2f2f2" },
 ];
 
 const keysAt = (tick: number) => {
@@ -244,6 +246,7 @@ export default function Insane() {
 
       const s = stageRef.current;
       const k = e.key.toLowerCase();
+      if (k === "m") toggleSoundRef.current();
       if (s === "dark" && (k === "a" || k === "d")) {
         const prev = strafeKeys.current;
         if (prev && prev.key !== k && performance.now() - prev.at < 600) strafe();
@@ -272,7 +275,7 @@ export default function Insane() {
   useEffect(() => {
     let last: Element | null = null;
     const onOver = (e: PointerEvent) => {
-      const el = (e.target as Element | null)?.closest("[data-sfx='hover'], .ornate");
+      const el = (e.target as Element | null)?.closest("[data-sfx='hover'], .cs-btn, .cs-btn-ghost");
       if (el && el !== last) audio.current?.hover();
       last = el ?? null;
     };
@@ -316,7 +319,7 @@ export default function Insane() {
           audio.current?.flashbang();
           scene.current?.fire();
           setBoom(true);
-          setFeed((f) => [...f, { id: ++ids.current, who: "BOMB", what: "EVERYONE", color: BAD }].slice(-5));
+          setFeed((f) => [...f, { id: ++ids.current, who: "BOMB", team: "t" as const, what: "EVERYONE", color: BAD, own: true }].slice(-5));
           window.setTimeout(() => {
             setBoom(false);
             left = BOMB_SECONDS * 1000;
@@ -355,6 +358,7 @@ export default function Insane() {
     window.setTimeout(() => setHoles((h) => h.filter((x) => x.id !== hole.id)), 4500);
   };
 
+  const toggleSoundRef = useRef(() => {});
   const toggleSound = () => {
     const a = audio.current;
     if (!a) return;
@@ -365,6 +369,7 @@ export default function Insane() {
     a.setMuted(!a.muted);
     setSound(a.muted ? "off" : "on");
   };
+  toggleSoundRef.current = toggleSound;
 
   const runCommand = useCallback(
     (cmd: string): string[] => {
@@ -462,6 +467,7 @@ export default function Insane() {
   const tone = liveSpeed < LIMIT ? "ok" : liveSpeed >= MAX_SPEED * 0.95 ? "bad" : "warn";
   const intro = stage !== "reveal";
   const hudFade = Math.max(0, 1 - scroll * 1.8);
+  const fade = (el: HTMLElement | null, value: number) => el?.style.setProperty("--fade", String(value));
 
   return (
     <div className={`insane-root stage-${stage}${chaos ? " chaos" : ""}`}>
@@ -488,34 +494,31 @@ export default function Insane() {
           <section className="intro" aria-live="polite">
             {stage === "dark" && (
               <div className="intro-step" key="dark">
-                <p className="eyebrow">
-                  <span>radio · enemy spotted</span>
-                </p>
+                <p className="cs-eyebrow">Radio · Enemy spotted</p>
                 <h1 className="intro-title">Do you hit your shots?</h1>
-                <button className="ornate" onClick={strafe} autoFocus>
-                  <span>Counter-strafe</span>
-                </button>
+                <div className="accept">
+                  <button className="cs-btn accept-btn" onClick={strafe} autoFocus>
+                    Counter-strafe
+                  </button>
+                  <i className="accept-timer" aria-hidden="true" />
+                </div>
                 <p className="intro-hint">
-                  or tap <kbd>A</kbd> then <kbd>D</kbd>
+                  or press <span className="cs-key">A</span> then <span className="cs-key">D</span>
                 </p>
               </div>
             )}
             {stage === "strafe" && (
               <div className="intro-step strafing" key="strafe">
-                <p className="eyebrow">
-                  <span>
-                    KSCERATO · Nuke · tick {SHOT_TICK + tick}
-                  </span>
-                </p>
+                <p className="cs-eyebrow">KSCERATO · Nuke · tick {SHOT_TICK + tick}</p>
                 <p className={`speedo tone-${tone}`}>
                   {liveSpeed.toFixed(1)}
                   <small>u/s</small>
                 </p>
                 <p className="keys">
                   {KEYS.map(([k]) => (
-                    <kbd key={k} className={keysAt(tick).includes(k) ? "down" : ""}>
+                    <span key={k} className={`cs-key${keysAt(tick).includes(k) ? " down" : ""}`}>
                       {k}
-                    </kbd>
+                    </span>
                   ))}
                 </p>
                 <p className="intro-hint">Accurate under {LIMIT} u/s</p>
@@ -523,24 +526,26 @@ export default function Insane() {
             )}
             {stage === "stop" && (
               <div className="intro-step" key="stop">
-                <p className="eyebrow">
-                  <span>
-                    {speedAt(STOP_TICK).toFixed(1)} u/s · under {LIMIT}
-                  </span>
+                <p className="cs-eyebrow">
+                  {speedAt(STOP_TICK).toFixed(1)} u/s · under {LIMIT}
                 </p>
-                <h1 className="intro-title tone-ok">Stopped.</h1>
-                <button className="ornate ornate-hot" onClick={fire} autoFocus>
-                  <span>Fire</span>
-                </button>
+                <h1 className="intro-title">
+                  <span className="tone-ok">Stopped</span>
+                </h1>
+                <div className="accept">
+                  <button className="cs-btn accept-btn" onClick={fire} autoFocus>
+                    Fire
+                  </button>
+                </div>
                 <p className="intro-hint">
-                  or press <kbd>Space</kbd>
+                  or press <span className="cs-key">Space</span>
                 </p>
               </div>
             )}
             {stage === "fire" && (
-              <div className="intro-step slam" key="fire">
-                <h1 className="slam-word">Accurate</h1>
-                <p className="slam-line">
+              <div className="round-end ok" key="fire">
+                <p className="round-end-title">Accurate</p>
+                <p className="round-end-line">
                   {timingText(SHOT)} · {speedAt(0).toFixed(1)} u/s
                 </p>
               </div>
@@ -549,24 +554,33 @@ export default function Insane() {
         )}
 
         {!intro && (
-          <div className="hud" ref={(el) => el?.style.setProperty("--fade", String(hudFade))}>
+          <div className="hud" ref={(el) => fade(el, hudFade)}>
             <div className="hud-brand">
               <b>CS-DEMO-UI</b>
-              <span>free · CS2 and CS:GO</span>
+              <span className="hud-money">$0</span>
+              <span className="hud-free">Free · CS2 and CS:GO</span>
             </div>
 
-            {!reduced.current && (
-              <div className={`hud-bomb${bomb <= 10 ? " hot" : ""}`}>
-                <i className="led" />
-                <span>0:{String(bomb).padStart(2, "0")}</span>
+            <div className="scorebar" data-no-shoot>
+              <div className="team ct">
+                <b>{score.hit}</b>
+                <span>Accurate</span>
               </div>
-            )}
+              <div className={`clock${bomb <= 10 ? " hot" : ""}${reduced.current ? "" : " planted"}`}>
+                {!reduced.current && <Bomb />}
+                <span>{reduced.current ? "1:55" : `0:${String(bomb).padStart(2, "0")}`}</span>
+              </div>
+              <div className="team t">
+                <b>{score.shots - score.hit}</b>
+                <span>Moving</span>
+              </div>
+            </div>
 
             <ol className="hud-feed" aria-hidden="true">
               {feed.map((f) => (
-                <li key={f.id}>
-                  <b>{f.who}</b>
-                  <span className="gun">⌖</span>
+                <li key={f.id} className={f.own ? "own" : ""}>
+                  <b className={f.team}>{f.who}</b>
+                  <Rifle />
                   <em ref={(el) => el?.style.setProperty("color", f.color)}>{f.what}</em>
                 </li>
               ))}
@@ -576,24 +590,19 @@ export default function Insane() {
               <h1 className="hud-title">See whether your shots were accurate.</h1>
               <p className="hud-sub">A panel for CS2 demos. It shows if the player was slow enough to shoot.</p>
               <p className="hud-cta">
-                <a className="ornate ornate-gold" href={RELEASES}>
-                  <span>Download for Windows</span>
+                <a className="cs-btn" href={RELEASES}>
+                  Download for Windows
                 </a>
-                <a className="hud-scroll" href="#download">
-                  scroll ↓
+                <a className="cs-btn-ghost" href="#download">
+                  Scroll <span aria-hidden="true">↓</span>
                 </a>
               </p>
             </div>
 
-            <div className="hud-score" data-no-shoot>
-              {score.shots === 0 ? (
-                <span>Click to shoot. Stop the mouse first.</span>
-              ) : (
-                <span>
-                  <b>{score.hit}</b> of <b>{score.shots}</b> shots accurate
-                </span>
-              )}
-            </div>
+            <p className="hint hint-shoot" data-no-shoot>
+              <span className="cs-key">Mouse 1</span>
+              {score.shots === 0 ? "Shoot. Stop the mouse first." : `${score.hit} of ${score.shots} shots accurate`}
+            </p>
           </div>
         )}
       </div>
@@ -614,23 +623,25 @@ export default function Insane() {
       ))}
 
       {boom && (
-        <p className="boom-text" aria-hidden="true">
-          Round over. Again.
-        </p>
+        <div className="round-end bad boom-band" aria-hidden="true">
+          <p className="round-end-title">Target bombed</p>
+          <p className="round-end-line">The round restarts</p>
+        </div>
       )}
 
-      <div className="corner corner-left" data-no-shoot ref={(el) => el?.style.setProperty("--fade", String(intro ? 1 : hudFade))}>
-        <button className="sound" onClick={toggleSound}>
-          {sound === "waiting" ? "sound · waiting for a click" : sound === "on" ? "sound on" : "sound off"}
+      <div className="corner corner-left" data-no-shoot ref={(el) => fade(el, intro ? 1 : hudFade)}>
+        <button className="hint" onClick={() => setConsoleOpen(true)}>
+          <span className="cs-key">`</span>Console
         </button>
-        <button className="console-hint" onClick={() => setConsoleOpen(true)}>
-          <kbd>`</kbd> console
+        <button className="hint" onClick={toggleSound}>
+          <span className="cs-key">M</span>
+          {sound === "waiting" ? "Sound: waiting for a click" : sound === "on" ? "Sound on" : "Sound off"}
         </button>
       </div>
 
       {intro && (
-        <button className="skip" onClick={skip}>
-          skip
+        <button className="hint skip" onClick={skip}>
+          <span className="cs-key">Esc</span>Skip
         </button>
       )}
 
@@ -639,5 +650,27 @@ export default function Insane() {
       <Crosshair speedRef={pointerSpeed} hot={hovered !== null} hidden={consoleOpen} />
       {consoleOpen && <Console onCommand={runCommand} onClose={() => setConsoleOpen(false)} onKey={() => audio.current?.key()} />}
     </div>
+  );
+}
+
+// A rifle, side on, for the kill feed.
+function Rifle() {
+  return (
+    <svg className="gun" viewBox="0 0 64 20" aria-hidden="true">
+      <path
+        d="M2 8h30l2-3h10l1 3h17v3H47l-1 2h-5l-2 6h-6l2-6h-4l-3 3h-5l1-3H9l-3 4H1l2-5z"
+        fill="currentColor"
+      />
+    </svg>
+  );
+}
+
+// The planted bomb, for the round clock.
+function Bomb() {
+  return (
+    <svg className="bomb" viewBox="0 0 20 20" aria-hidden="true">
+      <rect x="2" y="6" width="16" height="11" fill="none" stroke="currentColor" strokeWidth="2" />
+      <path d="M6 6V3h8v3M6 10h3M11 10h3M6 13h8" stroke="currentColor" strokeWidth="2" fill="none" />
+    </svg>
   );
 }

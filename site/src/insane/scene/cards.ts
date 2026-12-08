@@ -1,7 +1,7 @@
 // The floating cards of the reveal: one per section, bobbing around the throne; hover lifts one toward the camera.
 import * as THREE from "three";
 import type { CardDef } from "../contract";
-import { cardTexture, glow, paintCard } from "./textures";
+import { CARD_H, CARD_W, cardTexture, glow, paintCard, rarityColor } from "./textures";
 import { damp, smooth } from "./util";
 
 export interface Cards {
@@ -11,8 +11,8 @@ export interface Cards {
   refresh(): void;
 }
 
-const CW = 3.5;
-const CH = CW * 1.6;
+const CW = 4;
+const CH = (CW * CARD_H) / CARD_W;
 
 /** Slots around the throne, left to right: x, y, z. The middle stays clear for the tower. */
 const SLOTS: [number, number, number][] = [
@@ -35,7 +35,7 @@ export function createCards(defs: CardDef[]): Cards {
     const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: true });
     const mesh = new THREE.Mesh(geo, mat);
     mesh.userData.id = def.id;
-    const accent = new THREE.Color(def.color);
+    const accent = new THREE.Color(rarityColor(def));
     const glowMat = new THREE.MeshBasicMaterial({
       map: glowTex,
       color: accent.clone(),

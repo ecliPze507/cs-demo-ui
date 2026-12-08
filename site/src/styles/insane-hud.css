@@ -1,14 +1,9 @@
 /* The insane homepage's hero: intro, HUD, crosshair cursor and console (src/insane/Insane.tsx). */
 
 :root {
-  --gold-1: #fff3cf;
-  --gold-2: #e8c271;
-  --gold-3: #9b6c2c;
-  --gold-line: #c99a4a;
   --ok: #a3e35b;
   --warn: #f2b33d;
   --bad: #ef4b3f;
-  --stencil: "Saira Stencil One", "Saira Semi Condensed", Impact, sans-serif;
   --mono: "JetBrains Mono Variable", ui-monospace, Consolas, monospace;
 }
 
@@ -104,6 +99,11 @@ html.insane-live .static-hero {
 
 .insane-bars i:first-child { top: 0; }
 .insane-bars i:last-child { bottom: 0; }
+.stage-reveal .insane-bars i {
+  visibility: hidden;
+  transition: transform 1.4s cubic-bezier(0.7, 0, 0.2, 1), visibility 0s 1.4s;
+}
+
 .stage-reveal .insane-bars i:first-child { transform: translateY(-100%); }
 .stage-reveal .insane-bars i:last-child { transform: translateY(100%); }
 
@@ -132,29 +132,6 @@ html.insane-live .static-hero {
   background: radial-gradient(circle at 50% 70%, #fff 0%, #ffd27a 25%, #ff5a1f 55%, rgb(80 0 0 / 0.8));
   mix-blend-mode: screen;
   animation: whiteout 3.2s ease-out forwards;
-}
-
-.boom-text {
-  position: fixed;
-  inset: 0;
-  z-index: 61;
-  display: grid;
-  place-items: center;
-  margin: 0;
-  font-family: var(--stencil);
-  font-size: clamp(40px, 8vw, 120px);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #1a0500;
-  pointer-events: none;
-  animation: boomText 3.2s ease-out forwards;
-}
-
-@keyframes boomText {
-  0% { opacity: 0; transform: scale(1.6); }
-  15% { opacity: 1; transform: scale(1); }
-  80% { opacity: 1; }
-  100% { opacity: 0; }
 }
 
 /* The hero layer. No z-index on .insane-root: the cursor, console and grain stack over the sections too. */
@@ -195,9 +172,7 @@ html:has(body.insane-body) {
 .static-hero h1 {
   margin: 0;
   max-width: 14em;
-  font-family: var(--stencil);
-  font-weight: 400;
-  font-size: clamp(34px, 5vw, 64px);
+  font: 700 clamp(34px, 5vw, 64px)/1.05 var(--cs-font);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -226,220 +201,97 @@ html:has(body.insane-body) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  animation: stepIn 1.6s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: stepIn 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
 
 @keyframes stepIn {
-  0% { opacity: 0; filter: blur(14px); letter-spacing: 0.3em; }
-  100% { opacity: 1; filter: blur(0); }
+  0% { opacity: 0; transform: translateY(14px); }
+  100% { opacity: 1; transform: none; }
 }
 
-.eyebrow {
+/* Small grey label over a title, as on CS2's menus. */
+.cs-eyebrow {
   margin: 0 0 14px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  font: 600 12px/1 "Saira Semi Condensed", sans-serif;
-  letter-spacing: 0.45em;
+  padding: 6px 12px;
+  background: rgb(0 0 0 / 0.55);
+  font: 600 13px/1 var(--cs-font);
+  letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: var(--gold-2);
+  color: #c9ced4;
 }
-
-.eyebrow::before,
-.eyebrow::after {
-  content: "";
-  width: 64px;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, var(--gold-line));
-}
-
-.eyebrow::after {
-  background: linear-gradient(270deg, transparent, var(--gold-line));
-}
-
-.eyebrow span {
-  position: relative;
-  padding: 0 4px;
-}
-
-.eyebrow span::before,
-.eyebrow span::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  width: 5px;
-  height: 5px;
-  background: var(--gold-2);
-  transform: translateY(-50%) rotate(45deg);
-}
-
-.eyebrow span::before { left: -12px; }
-.eyebrow span::after { right: -8px; }
 
 .intro-title,
 .hud-title {
   margin: 0;
-  font-family: var(--stencil);
-  font-weight: 400;
+  font: 700 clamp(34px, 5vw, 72px)/1 var(--cs-font);
+  letter-spacing: 0.04em;
   text-transform: uppercase;
-  letter-spacing: 0.1em;
-  line-height: 1;
-  background: linear-gradient(180deg, var(--gold-1) 0%, var(--gold-2) 46%, var(--gold-3) 54%, #f4dc9c 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  filter: drop-shadow(0 0 18px rgb(255 190 90 / 0.35)) drop-shadow(0 2px 0 rgb(0 0 0 / 0.8));
-}
-
-.intro-title {
-  font-size: clamp(34px, 5.6vw, 82px);
-}
-
-.intro-title.tone-ok {
-  background: linear-gradient(180deg, #f3ffe0 0%, #a3e35b 50%, #4f8a1c 56%, #d9ffab 100%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  filter: drop-shadow(0 0 26px rgb(163 227 91 / 0.55)) drop-shadow(0 2px 0 rgb(0 0 0 / 0.8));
-  font-size: clamp(48px, 8vw, 120px);
-  letter-spacing: 0.22em;
-  animation: breathe 2.4s ease-in-out infinite;
-}
-
-@keyframes breathe {
-  50% { filter: drop-shadow(0 0 42px rgb(163 227 91 / 0.8)) drop-shadow(0 2px 0 rgb(0 0 0 / 0.8)); }
+  color: #fff;
+  text-shadow: 0 2px 0 rgb(0 0 0 / 0.6), 0 4px 24px rgb(0 0 0 / 0.7);
 }
 
 .intro-hint {
   margin: 16px 0 0;
-  font: 600 12px/1 "Saira Semi Condensed", sans-serif;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  color: rgb(233 228 216 / 0.45);
-}
-
-kbd {
-  display: inline-block;
-  min-width: 1.9em;
-  padding: 0.3em 0.45em;
-  margin: 0 0.2em;
-  border: 1px solid rgb(201 154 74 / 0.55);
-  background: rgb(0 0 0 / 0.45);
-  font: 700 0.95em/1 "Saira Semi Condensed", sans-serif;
-  letter-spacing: 0.05em;
-  color: var(--gold-1);
-  text-align: center;
-}
-
-/* Ornate button: a chamfered gold frame around a dark plate, with diamonds at the ends. */
-
-.ornate {
-  --edge: 22px;
-  position: relative;
-  display: inline-grid;
-  place-items: center;
-  margin-top: 34px;
-  min-width: 320px;
-  height: 62px;
-  padding: 0 56px;
-  border: 0;
-  color: var(--gold-1);
-  font: 700 15px/1 "Saira Semi Condensed", sans-serif;
-  letter-spacing: 0.32em;
-  text-transform: uppercase;
-  text-decoration: none;
-  background: linear-gradient(180deg, #ffe7a8, #b8863c 45%, #6a4519 55%, #e8c271);
-  clip-path: polygon(var(--edge) 0, calc(100% - var(--edge)) 0, 100% 50%, calc(100% - var(--edge)) 100%, var(--edge) 100%, 0 50%);
-  transition: transform 0.25s, filter 0.25s;
-  filter: drop-shadow(0 0 14px rgb(255 170 60 / 0.25));
-  isolation: isolate;
-}
-
-.ornate::before {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  z-index: -1;
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.07), transparent 40%),
-    radial-gradient(ellipse at 50% 120%, rgb(255 120 40 / 0.25), transparent 60%),
-    #120d0a;
-  clip-path: polygon(calc(var(--edge) - 1px) 0, calc(100% - var(--edge) + 1px) 0, 100% 50%, calc(100% - var(--edge) + 1px) 100%, calc(var(--edge) - 1px) 100%, 0 50%);
-}
-
-.ornate::after {
-  content: "";
-  position: absolute;
-  inset: 7px 28px;
-  z-index: -1;
-  border-top: 1px solid rgb(201 154 74 / 0.5);
-  border-bottom: 1px solid rgb(201 154 74 / 0.5);
-}
-
-.ornate span {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 8px;
+  font: 600 13px/1 var(--cs-font);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--cs-dim);
+  text-shadow: 0 1px 4px #000;
 }
 
-.ornate span::before,
-.ornate span::after {
-  content: "";
-  width: 22px;
-  height: 1px;
-  background: var(--gold-line);
-  box-shadow: 0 0 0 0 transparent;
+/* The accept box: CS2's match-ready button with its draining timer. */
+.accept {
+  display: flex;
+  flex-direction: column;
+  margin-top: 30px;
+  min-width: 340px;
+  background: var(--cs-glass);
+  border: 1px solid var(--cs-line);
+  padding: 10px;
 }
 
-.ornate:hover,
-.ornate:focus-visible {
-  transform: scale(1.04);
-  filter: drop-shadow(0 0 26px rgb(255 170 60 / 0.6)) brightness(1.15);
-  outline: none;
+.accept-btn {
+  width: 100%;
+  height: 60px;
+  font-size: 20px;
 }
 
-.ornate:active {
-  transform: scale(0.98);
+.accept-timer {
+  height: 3px;
+  margin-top: 8px;
+  background: var(--cs-go-hover);
+  transform-origin: left;
+  animation: drain 20s linear infinite;
 }
 
-.ornate-hot {
-  background: linear-gradient(180deg, #e6ffc4, #7cc13a 45%, #2f5a10 55%, #a3e35b);
-  filter: drop-shadow(0 0 22px rgb(163 227 91 / 0.45));
-  color: #efffd9;
-  animation: pulse 1s ease-in-out infinite;
-}
-
-.ornate-hot::before {
-  background:
-    linear-gradient(180deg, rgb(255 255 255 / 0.06), transparent 40%),
-    radial-gradient(ellipse at 50% 120%, rgb(163 227 91 / 0.3), transparent 60%),
-    #07110a;
-}
-
-@keyframes pulse {
-  50% { filter: drop-shadow(0 0 40px rgb(163 227 91 / 0.85)); }
+@keyframes drain {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
 }
 
 /* Strafe */
 
 .speedo {
   margin: 0;
-  font-family: var(--stencil);
-  font-size: clamp(72px, 13vw, 190px);
-  line-height: 0.95;
-  letter-spacing: 0.02em;
+  font: 700 clamp(72px, 12vw, 176px)/0.95 var(--cs-font);
+  letter-spacing: 0.01em;
   font-variant-numeric: tabular-nums;
+  text-shadow: 0 3px 0 rgb(0 0 0 / 0.5);
   transition: color 0.08s;
 }
 
 .speedo small {
   margin-left: 0.12em;
-  font: 700 0.16em/1 "Saira Semi Condensed", sans-serif;
-  letter-spacing: 0.2em;
+  font-size: 0.16em;
+  letter-spacing: 0.14em;
 }
 
-.tone-ok { color: var(--ok); text-shadow: 0 0 40px rgb(163 227 91 / 0.6); }
-.tone-warn { color: var(--warn); text-shadow: 0 0 40px rgb(242 179 61 / 0.55); }
-.tone-bad { color: var(--bad); text-shadow: 0 0 46px rgb(239 75 63 / 0.7); }
+.tone-ok { color: var(--cs-ok); }
+.tone-warn { color: var(--cs-warn); }
+.tone-bad { color: var(--cs-bad); }
 
 .strafing .speedo.tone-bad,
 .strafing .speedo.tone-warn {
@@ -453,62 +305,74 @@ kbd {
 }
 
 .keys {
-  margin: 10px 0 0;
+  display: flex;
+  gap: 6px;
+  margin: 12px 0 0;
 }
 
-.keys kbd {
-  font-size: 20px;
+.keys .cs-key {
+  min-width: 38px;
+  height: 38px;
+  font-size: 18px;
   transition: background 0.06s, color 0.06s;
 }
 
-.keys kbd.down {
-  background: var(--gold-2);
-  color: #120d0a;
-  box-shadow: 0 0 18px rgb(232 194 113 / 0.7);
+.keys .cs-key.down {
+  background: #fff;
+  color: #111;
 }
 
-/* Fire */
+/* Round-end banner: a band across the screen in the verdict colour, as CS2 announces the winner. */
 
-.slam {
-  animation: none;
+.round-end {
+  --band: var(--cs-ok);
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 22px 20px 26px;
+  text-align: center;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--band) 55%, #000) 22%, color-mix(in srgb, var(--band) 55%, #000) 78%, transparent);
+  border-block: 1px solid color-mix(in srgb, var(--band) 70%, transparent);
+  animation: band 0.45s cubic-bezier(0.2, 0.9, 0.2, 1) 0.12s both;
 }
 
-.slam-word {
+.round-end.bad {
+  --band: var(--cs-t);
+}
+
+.round-end-title {
   margin: 0;
-  font-family: var(--stencil);
-  font-weight: 400;
-  font-size: clamp(64px, 14vw, 230px);
-  line-height: 0.9;
-  letter-spacing: 0.06em;
+  font: 700 clamp(44px, 8vw, 120px)/1 var(--cs-font);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--ok);
-  text-shadow:
-    -6px 0 0 rgb(255 0 80 / 0.7),
-    6px 0 0 rgb(0 200 255 / 0.7),
-    0 0 60px rgb(163 227 91 / 0.9);
-  animation: slam 0.5s cubic-bezier(0.2, 1.6, 0.4, 1) 0.15s both, shake 0.4s 0.6s;
+  color: #fff;
+  text-shadow: 0 3px 0 rgb(0 0 0 / 0.35);
 }
 
-@keyframes slam {
-  0% { opacity: 0; transform: scale(3.2); filter: blur(10px); }
-  100% { opacity: 1; transform: scale(1); filter: blur(0); }
-}
-
-@keyframes shake {
-  0%, 100% { transform: translate(0, 0); }
-  20% { transform: translate(-10px, 6px); }
-  40% { transform: translate(8px, -8px); }
-  60% { transform: translate(-6px, -4px); }
-  80% { transform: translate(5px, 6px); }
-}
-
-.slam-line {
-  margin: 18px 0 0;
-  font: 700 clamp(16px, 2vw, 26px)/1 "Saira Semi Condensed", sans-serif;
-  letter-spacing: 0.3em;
+.round-end-line {
+  margin: 10px 0 0;
+  font: 600 clamp(15px, 1.6vw, 22px)/1 var(--cs-font);
+  letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: #efffd9;
-  animation: stepIn 1s 0.7s both;
+  color: rgb(255 255 255 / 0.85);
+}
+
+@keyframes band {
+  0% { opacity: 0; clip-path: inset(48% 0 48% 0); }
+  100% { opacity: 1; clip-path: inset(0 0 0 0); }
+}
+
+.boom-band {
+  position: fixed;
+  z-index: 61;
+  pointer-events: none;
+  animation: band 0.45s cubic-bezier(0.2, 0.9, 0.2, 1) both, bandOut 0.5s 2.7s forwards;
+}
+
+@keyframes bandOut {
+  to { opacity: 0; }
 }
 
 /* HUD in the reveal */
@@ -536,103 +400,153 @@ kbd {
 
 .hud-brand {
   position: absolute;
-  top: 22px;
-  left: 26px;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  top: 20px;
+  left: 24px;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: baseline;
+  gap: 4px 14px;
+  font-family: var(--cs-font);
+  text-shadow: 0 1px 4px #000;
 }
 
 .hud-brand b {
-  font-family: var(--stencil);
-  font-weight: 400;
-  font-size: 22px;
+  font-size: 18px;
+  font-weight: 700;
   letter-spacing: 0.14em;
   color: #fff;
-  text-shadow: 0 0 14px rgb(163 227 91 / 0.6);
 }
 
-.hud-brand span {
-  font: 600 11px/1 "Saira Semi Condensed", sans-serif;
-  letter-spacing: 0.3em;
+.hud-money {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--cs-money);
+}
+
+.hud-free {
+  grid-column: 1 / -1;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: var(--ok);
+  color: var(--cs-dim);
 }
 
-.hud-bomb {
+/* Score bar: accurate shots for CT, shots on the move for T, the round clock between. */
+.scorebar {
   position: absolute;
-  top: 18px;
+  top: 14px;
   left: 50%;
   transform: translateX(-50%);
   display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 8px 18px;
-  background: linear-gradient(90deg, transparent, rgb(0 0 0 / 0.65) 20%, rgb(0 0 0 / 0.65) 80%, transparent);
-  font-family: var(--stencil);
-  font-size: 30px;
-  letter-spacing: 0.08em;
-  color: #fff;
-  font-variant-numeric: tabular-nums;
+  align-items: stretch;
+  gap: 2px;
+  font-family: var(--cs-font);
 }
 
-.hud-bomb .led {
-  width: 11px;
-  height: 11px;
-  background: var(--bad);
-  box-shadow: 0 0 12px var(--bad), 0 0 30px var(--bad);
+.scorebar .team {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 74px;
+  padding: 4px 12px;
+  background: var(--cs-glass);
+  border-bottom: 3px solid;
+}
+
+.scorebar .team b {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+
+.scorebar .team span {
+  margin-top: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--cs-dim);
+}
+
+.scorebar .ct { border-color: var(--cs-ct); }
+.scorebar .t { border-color: var(--cs-t); }
+
+.clock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 96px;
+  padding: 0 14px;
+  background: var(--cs-glass-strong);
+  font-size: 26px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+
+.clock .bomb {
+  width: 20px;
+  height: 20px;
+  color: var(--cs-bad);
   animation: blink 1s steps(1) infinite;
 }
 
-.hud-bomb.hot {
-  color: var(--bad);
-  text-shadow: 0 0 20px rgb(239 75 63 / 0.8);
+.clock.planted span {
+  color: var(--cs-bad);
 }
 
-.hud-bomb.hot .led {
+.clock.hot .bomb {
   animation-duration: 0.25s;
 }
 
 @keyframes blink {
-  50% { opacity: 0.15; box-shadow: none; }
+  50% { opacity: 0.25; }
 }
 
+/* Kill feed, as in CS2: dark rows, team-coloured names, your own kills outlined in red. */
 .hud-feed {
   position: absolute;
-  top: 18px;
-  right: 22px;
+  top: 16px;
+  right: 18px;
   margin: 0;
   padding: 0;
   list-style: none;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 4px;
+  gap: 3px;
 }
 
 .hud-feed li {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 5px 12px;
-  background: rgb(10 10 12 / 0.72);
-  border: 1px solid rgb(239 75 63 / 0.75);
-  font: 700 13px/1 "Saira Semi Condensed", sans-serif;
-  letter-spacing: 0.06em;
-  animation: feedIn 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  height: 28px;
+  padding: 0 10px;
+  background: rgb(0 0 0 / 0.55);
+  border: 1px solid transparent;
+  font: 700 14px/1 var(--cs-font);
+  letter-spacing: 0.02em;
+  animation: feedIn 0.25s ease-out both;
 }
 
-.hud-feed li:not(:last-child) {
-  border-color: rgb(255 255 255 / 0.08);
+.hud-feed li.own {
+  border-color: #c4302b;
+  background: rgb(20 0 0 / 0.6);
 }
 
-.hud-feed b {
-  color: #6fb6ff;
-}
+.hud-feed .ct { color: var(--cs-ct-name); }
+.hud-feed .t { color: var(--cs-t-name); }
 
 .hud-feed .gun {
+  width: 38px;
+  height: 12px;
   color: #fff;
-  font-size: 16px;
 }
 
 .hud-feed em {
@@ -640,7 +554,7 @@ kbd {
 }
 
 @keyframes feedIn {
-  from { opacity: 0; transform: translateX(40px); }
+  from { opacity: 0; transform: translateX(24px); }
 }
 
 .hud-center {
@@ -657,66 +571,60 @@ kbd {
 }
 
 .hud-title {
-  max-width: 18em;
-  font-size: clamp(28px, 4vw, 58px);
-  letter-spacing: 0.06em;
+  max-width: 20em;
+  font-size: clamp(28px, 3.8vw, 56px);
   line-height: 1.05;
 }
 
 .hud-sub {
-  margin: 14px 0 0;
+  margin: 12px 0 0;
   max-width: 36em;
-  font: 600 clamp(14px, 1.3vw, 17px)/1.45 "Saira Semi Condensed", sans-serif;
-  letter-spacing: 0.06em;
-  color: rgb(233 228 216 / 0.8);
+  font: 600 clamp(14px, 1.3vw, 18px)/1.45 var(--cs-font);
+  letter-spacing: 0.04em;
+  color: rgb(232 232 232 / 0.85);
   text-shadow: 0 1px 8px #000;
 }
 
 .hud-cta {
-  margin: 0;
+  margin: 26px 0 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 8px 30px;
+  gap: 10px;
   pointer-events: auto;
 }
 
-.hud-cta .ornate {
-  margin-top: 26px;
-}
-
-.hud-scroll {
-  margin-top: 26px;
-  font: 600 12px/1 "Saira Semi Condensed", sans-serif;
-  letter-spacing: 0.4em;
+/* Key hints: a key cap and a label, CS2 style. */
+.hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  font: 600 12px/1 var(--cs-font);
+  letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgb(233 228 216 / 0.8);
-  text-decoration: none;
-  animation: bob 1.8s ease-in-out infinite;
+  color: rgb(232 232 232 / 0.7);
+  text-shadow: 0 1px 4px #000;
 }
 
-.hud-scroll:hover {
+button.hint:hover,
+button.hint:focus-visible {
   color: #fff;
+  outline: none;
 }
 
-@keyframes bob {
-  50% { transform: translateY(5px); }
+button.hint:focus-visible .cs-key {
+  box-shadow: 0 0 0 2px #fff;
 }
 
-.hud-score {
+.hint-shoot {
   position: absolute;
   right: 24px;
-  bottom: 22px;
-  font: 600 12px/1 "Saira Semi Condensed", sans-serif;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: rgb(233 228 216 / 0.6);
-}
-
-.hud-score b {
-  font-size: 16px;
-  color: var(--ok);
+  bottom: 20px;
 }
 
 /* Bullet holes */
@@ -745,13 +653,14 @@ kbd {
   left: 14px;
   top: -26px;
   white-space: nowrap;
-  font: 700 13px/1 "Saira Semi Condensed", sans-serif;
-  letter-spacing: 0.14em;
+  font: 700 13px/1 var(--cs-font);
+  letter-spacing: 0.12em;
+  text-shadow: 0 1px 3px #000;
   animation: popup 1.4s ease-out forwards;
 }
 
-.hole.hit span { color: var(--ok); text-shadow: 0 0 10px rgb(163 227 91 / 0.8); }
-.hole.miss span { color: var(--warn); text-shadow: 0 0 10px rgb(242 179 61 / 0.8); }
+.hole.hit span { color: var(--cs-ok); }
+.hole.miss span { color: var(--cs-warn); }
 
 @keyframes hole {
   0% { transform: scale(1.8); filter: brightness(6); }
@@ -771,10 +680,10 @@ kbd {
 
 .corner {
   position: fixed;
-  bottom: 18px;
+  bottom: 16px;
   z-index: 46;
   display: flex;
-  gap: 20px;
+  gap: 22px;
   opacity: var(--fade, 1);
 }
 
@@ -782,36 +691,13 @@ kbd {
   left: 22px;
 }
 
-.corner button,
-.skip {
-  padding: 4px 0;
-  border: 0;
-  background: none;
-  font: 600 11px/1 "Saira Semi Condensed", sans-serif;
-  letter-spacing: 0.32em;
-  text-transform: uppercase;
-  color: rgb(233 228 216 / 0.42);
-}
-
-.corner button:hover,
-.skip:hover,
-.corner button:focus-visible,
-.skip:focus-visible {
-  color: #fff;
-}
-
-.corner kbd {
-  font-size: 10px;
-  min-width: 1.6em;
-  padding: 0.2em 0.3em;
-}
-
 .skip {
   position: fixed;
   right: 24px;
-  bottom: 22px;
+  bottom: 16px;
   z-index: 46;
 }
+
 
 /* Crosshair cursor */
 
@@ -880,7 +766,7 @@ kbd {
 }
 
 .xhair.hot i {
-  background: var(--gold-1);
+  background: #fff;
 }
 
 /* Console */
@@ -992,8 +878,7 @@ kbd {
   z-index: 41;
   margin: 0;
   white-space: nowrap;
-  font-family: var(--stencil);
-  font-size: clamp(40px, 9vw, 140px);
+  font: 700 clamp(40px, 9vw, 140px)/1 var(--cs-font);
   color: rgb(239 75 63 / 0.35);
   pointer-events: none;
   animation: marquee 3s linear infinite;
@@ -1008,59 +893,54 @@ kbd {
 /* Small screens */
 
 @media (max-width: 720px) {
-  .ornate {
+  .accept {
     min-width: 0;
-    height: 54px;
-    padding: 0 40px;
-    font-size: 13px;
-    letter-spacing: 0.24em;
+    width: min(340px, 90vw);
   }
 
-  .ornate span::before,
-  .ornate span::after {
-    width: 10px;
-  }
-
-  .hud-feed {
+  .hud-feed,
+  .hint-shoot {
     display: none;
   }
 
-  .hud-bomb {
-    top: 22px;
-    left: auto;
-    right: 14px;
-    transform: none;
-    padding: 6px 12px;
-    font-size: 20px;
+  .scorebar {
+    top: auto;
+    bottom: calc(9vh + 300px);
   }
 
-  .hud-score {
-    display: none;
+  .scorebar .team {
+    min-width: 58px;
   }
 
-  .eyebrow::before,
-  .eyebrow::after {
-    width: 24px;
+  .clock {
+    min-width: 80px;
+    font-size: 22px;
   }
 
-  .eyebrow {
-    letter-spacing: 0.3em;
+  .hud-brand {
+    top: 16px;
+    left: 18px;
+  }
+
+  .corner {
+    gap: 14px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .insane-grain,
-  .hud-scroll,
-  .intro-title.tone-ok,
-  .ornate-hot,
+  .accept-timer,
+  .clock .bomb,
   .chaos .insane-canvas,
   .chaos .hud-title,
+  .chaos .intro-title,
   .chaos-banner {
     animation: none;
   }
 
   .intro-step,
-  .hud {
+  .hud,
+  .round-end {
     animation-duration: 0.01s;
   }
 }
