@@ -132,6 +132,15 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const bloom = new UnrealBloomPass(new THREE.Vector2(size.x, size.y), 1.0, 0.6, 0.7);
   // A soft knee, so surfaces near the threshold fade into the bloom instead of switching on.
   (bloom.highPassUniforms as Record<string, THREE.IUniform>).smoothWidth.value = 0.3;
+  // A NaN or infinite pixel would spread through the blur into blocks that tone mapping turns black, up to the whole
+  // screen (seen on macOS). The bloom takes only finite values; the pixel itself stays one pixel.
+  const highPass = bloom.materialHighPassFilter;
+  highPass.fragmentShader = highPass.fragmentShader.replace(
+    "vec4 texel = texture2D( tDiffuse, vUv );",
+    `vec4 texel = texture2D( tDiffuse, vUv );
+    texel = mix( vec4( 0.0 ), texel, lessThan( abs( texel ), vec4( 6e4 ) ) );`,
+  );
+  highPass.needsUpdate = true;
   composer.addPass(bloom);
   composer.addPass(new OutputPass());
   const finalPass = new ShaderPass(FinalShader);

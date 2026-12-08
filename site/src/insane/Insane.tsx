@@ -249,11 +249,11 @@ export default function Insane() {
     };
   }, []);
 
-  // The page stays put during the intro.
+  // The page stays put during the intro, and in round mode: a scroll would sink and dim the scene under the round.
   useEffect(() => {
-    const intro = stage !== "reveal";
-    document.documentElement.classList.toggle("insane-intro", intro);
-    if (intro) window.scrollTo(0, 0);
+    const still = stage !== "reveal" || ROUND;
+    document.documentElement.classList.toggle("insane-intro", still);
+    if (still) window.scrollTo(0, 0);
   }, [stage]);
 
   useEffect(() => {
