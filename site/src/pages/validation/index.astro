@@ -1,0 +1,19 @@
+---
+import Base from "../../layouts/Base.astro";
+
+const list = "rule-list m-0 list-none p-0";
+---
+
+<Base title="How it's checked · cs-demo-ui" description="The panel's numbers, compared tick by tick with a separate demo reader.">
+  <article class="wrap max-w-[800px] pt-12 pb-20 md:pt-16">
+    <h1 class="m-0 mb-6 text-[clamp(34px,5vw,52px)] leading-[1.05]">How it's checked</h1>
+    <p class="mt-0 mb-8">Every number on the panel is compared, tick by tick, with a separate demo reader.</p>
+    <ul class={list}>
+      <li>15 demos: 5 HLTV, 5 matchmaking, 5 FACEIT.</li>
+      <li>217,102 ticks. All pass.</li>
+      <li>Shots are judged by the game's own record of each shot, stored in the demo.</li>
+      <li>65 findings so far, each with its numbers.</li>
+    </ul>
+    <p class="mt-16 mb-0"><a href="/validation/full/">Full log</a></p>
+  </article>
+</Base>
