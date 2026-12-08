@@ -37,7 +37,7 @@ const POSES: Record<Stage, Pose> = {
 const TRACE_INTRO = { pos: V(0, 7.6, 24), rotY: -0.16, scale: 1 };
 const TRACE_SKY = { pos: V(0, 31, -62), rotY: 0, scale: 2.6 };
 const CROSS_INTRO = { pos: V(0, 13.2, 25), scale: 1 };
-const CROSS_CROWN = { pos: V(0, 27.4, -1.6), scale: 0.75 };
+const CROSS_CROWN = { pos: V(0, 28.6, -1.6), scale: 0.75 };
 
 /** Index where the speed last falls under the limit before the shot. */
 const STOP_INDEX = (() => {
@@ -529,14 +529,17 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
         fx.shoot(muzzleWorld, bread.point);
         const normal = bread.face ? bread.face.normal.clone().transformDirection(bread.object.matrixWorld) : tmp2.set(0, 1, 0);
         debris.crumbs(bread.point, normal);
-        return "baguette";
+        return { kind: "baguette", screen: null };
       }
       const target = hit ? hit.point : tmp.copy(raycaster.ray.direction).multiplyScalar(90).add(origin);
       fx.shoot(muzzleWorld, target);
       if (!hit) return null;
-      const fresh = tower.breakMonitor(hit, simTime);
+      const { fresh, screen } = tower.breakMonitor(hit, simTime);
       debris.burst(hit.point, hit.normal, fresh ? 1 : 0.3);
-      return fresh ? "break" : "hit";
+      return { kind: fresh ? "break" : "hit", screen };
+    },
+    dataIsSexy() {
+      tower.dataIsSexy();
     },
     setChaos(on: boolean) {
       chaosOn = on;

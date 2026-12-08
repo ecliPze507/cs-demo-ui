@@ -1,10 +1,28 @@
 // The throne: crates, a tower of CRT monitors, the planted bomb on its seat, and the voxel word at its foot.
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import type { Screen } from "../contract";
 import type { Frame, Part } from "./shared";
 import { fogUniforms } from "./shared";
 import { GLSL_NOISE, rng } from "./util";
-import { ATLAS_COLS, ATLAS_ROWS, TILE_COUNT, bombPanel, glow, metalCrate, monitorAtlas, paintMonitorAtlas, woodCrate, wordMask } from "./textures";
+import {
+  ATLAS_COLS,
+  ATLAS_ROWS,
+  PANEL_TILES,
+  TILE_ANSWER,
+  TILE_COPE,
+  TILE_DATA,
+  TILE_QUESTION,
+  TILE_SHEET,
+  TILE_STATIC,
+  bombPanel,
+  glow,
+  metalCrate,
+  monitorAtlas,
+  paintMonitorAtlas,
+  woodCrate,
+  wordMask,
+} from "./textures";
 
 export interface Tower extends Part {
   group: THREE.Group;
@@ -14,8 +32,11 @@ export interface Tower extends Part {
   refresh(): void;
   /** The monitor a ray hits first, if any. */
   hitTest(raycaster: THREE.Raycaster): MonitorHit | null;
-  /** Breaks the screen at `uv` (a fresh break) or knocks a dead set again. Returns true for a fresh break. */
-  breakMonitor(hit: MonitorHit, time: number): boolean;
+  /** Breaks the screen at `uv` (a fresh break) or knocks a dead set again. The "?" set answers instead of breaking,
+   *  the first time. `screen` names a set with a joke on it. */
+  breakMonitor(hit: MonitorHit, time: number): { fresh: boolean; screen: Screen | null };
+  /** "DATA IS SEXY" blinks on a working set for a few seconds. False if none is left. */
+  dataIsSexy(): boolean;
 }
 
 export interface MonitorHit {
@@ -57,7 +78,7 @@ void main() {
 
 const SCREEN_FRAG = /* glsl */ `
 uniform sampler2D uAtlas;
-uniform float uTime, uStatic, uBright, uReveal;
+uniform float uTime, uStatic, uBright, uReveal, uBoot;
 varying vec2 vUv;
 varying float vTile;
 varying float vSeed;
@@ -111,15 +132,25 @@ void main() {
   float tile = vTile;
   float col = mod(tile, ${ATLAS_COLS}.0);
   float row = floor(tile / ${ATLAS_COLS}.0);
-  vec2 auv = vec2((col + clamp(uv.x, 0.0, 1.0)) / ${ATLAS_COLS}.0, 1.0 - (row + 1.0 - clamp(uv.y, 0.0, 1.0)) / ${ATLAS_ROWS}.0);
+  float ty = clamp(uv.y, 0.0, 1.0);
+  // The spreadsheet scrolls, for ever.
+  if (abs(tile - ${TILE_SHEET}.0) < 0.5) ty = fract(ty - uTime * 0.06);
+  vec2 auv = vec2((col + clamp(uv.x, 0.0, 1.0)) / ${ATLAS_COLS}.0, 1.0 - (row + 1.0 - ty) / ${ATLAS_ROWS}.0);
   vec3 content = texture2D(uAtlas, auv).rgb;
   content = content * vec3(0.9, 1.05, 0.92) * 1.6 + vec3(0.01, 0.03, 0.015);
   // Green static.
   float n = hash12(floor(uv * vec2(140.0, 100.0)) + floor(uTime * 24.0) * 17.0 + vSeed * 311.0);
   vec3 stat = vec3(0.25, 1.0, 0.45) * (n * n) * 1.6;
   float glitch = step(0.975, hash12(vec2(vSeed * 91.0, floor(uTime * 2.5 + vSeed * 7.0))));
-  float s = max(uStatic, max(glitch, step(${TILE_COUNT}.0 - 0.5, tile)));
+  float s = max(uStatic, max(glitch, step(${TILE_STATIC}.0 - 0.5, tile)));
   vec3 lit = mix(content, stat, s);
+  // The beige set boots with the reveal: a white line that opens into the picture.
+  if (abs(tile - ${TILE_COPE}.0) < 0.5) {
+    float b = clamp((uBoot - 0.15) / 0.4, 0.0, 1.0);
+    float open = (1.0 - step(b * b * 1.05 + 0.015, abs(c.y))) * step(0.0, uBoot);
+    lit = (lit * b + vec3(1.4, 1.45, 1.4) * (1.0 - b)) * open;
+  }
+  if (abs(tile - ${TILE_DATA}.0) < 0.5) lit *= 0.2 + 0.8 * step(0.3, fract(uTime * 1.6));
   // Rolling bar, scanlines, flicker.
   lit *= 1.0 + 0.35 * smoothstep(0.92, 1.0, fract(uv.y * 0.7 - uTime * 0.25 + vSeed));
   lit *= 0.72 + 0.28 * sin(uv.y * 520.0);
@@ -231,15 +262,24 @@ export function createTower(): Tower {
   const MH = 2.05;
   const pickTile = () => {
     const x = r();
-    if (x < 0.12) return TILE_COUNT; // static
-    return Math.floor(r() * TILE_COUNT);
+    if (x < 0.12) return TILE_STATIC;
+    return Math.floor(r() * PANEL_TILES);
   };
   const mon = (x: number, y: number, z: number, ry: number, rz = 0, rx = 0, order = r()) =>
     mons.push({ m: mat(x, y, z, rx, ry, rz, 1), tile: pickTile(), order });
   const back = [6, 6, 5, 5, 4, 4, 3, 2, 1];
+  // The sets with a joke on them, near the top where they show; and where "DATA IS SEXY" may go, middle first.
+  let cope = 0;
+  let question = 0;
+  let sheet = 0;
+  const spots: { i: number; x: number }[] = [];
   back.forEach((count, lvl) => {
     for (let j = 0; j < count; j++) {
       const x = (j - (count - 1) / 2) * (MW + 0.12) + (r() - 0.5) * 0.25;
+      if (lvl === 8) cope = mons.length;
+      else if (lvl === 7 && j === 0) question = mons.length;
+      else if (lvl === 6 && j === 2) sheet = mons.length;
+      else if (lvl >= 4) spots.push({ i: mons.length, x });
       mon(x, top + lvl * MH + 1.0, -1.6 + (r() - 0.5) * 0.3, (r() - 0.5) * 0.18 - x * 0.02, (r() - 0.5) * 0.06);
     }
   });
@@ -268,6 +308,10 @@ export function createTower(): Tower {
     mon(x, tipped ? 1.2 : 1.0, z, a + Math.PI + (r() - 0.5), tipped ? (r() - 0.5) * 1.2 : 0, tipped ? -0.5 : 0, r() < 0.25 ? 2 : r());
     if (r() < 0.4) mon(x + (r() - 0.5) * 0.4, 1.0 + MH, z, a + Math.PI + (r() - 0.5) * 0.6, 0, 0);
   }
+  spots.sort((a, b) => Math.abs(a.x) - Math.abs(b.x));
+  mons[cope].tile = TILE_COPE;
+  mons[question].tile = TILE_QUESTION;
+  mons[sheet].tile = TILE_SHEET;
   const front = new THREE.BoxGeometry(MW, 2.0, 0.5);
   const tail = new THREE.BoxGeometry(1.8, 1.5, 1.5);
   tail.translate(0, -0.05, -0.95);
@@ -281,6 +325,11 @@ export function createTower(): Tower {
     bodies.setColorAt(i, c.setHex(tones[Math.floor(r() * tones.length)]));
   });
   group.add(bodies);
+  // The beige set: its own case, a little larger than the instance inside it, so the green light doesn't drown it.
+  const copeBody = new THREE.Mesh(bodyGeo, new THREE.MeshLambertMaterial({ color: 0xb8ab88, emissive: 0x857a5c }));
+  copeBody.matrixAutoUpdate = false;
+  const grow = new THREE.Matrix4().makeScale(1.015, 1.015, 1.015);
+  group.add(copeBody);
 
   const atlas = monitorAtlas();
   const screenGeo = new THREE.PlaneGeometry(2.05, 1.6);
@@ -293,7 +342,9 @@ export function createTower(): Tower {
     seedArr[i] = r();
     orderArr[i] = mo.order;
   });
-  screenGeo.setAttribute("aTile", new THREE.InstancedBufferAttribute(tileArr, 1));
+  const tileAttr = new THREE.InstancedBufferAttribute(tileArr, 1);
+  tileAttr.setUsage(THREE.DynamicDrawUsage);
+  screenGeo.setAttribute("aTile", tileAttr);
   screenGeo.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seedArr, 1));
   screenGeo.setAttribute("aOrder", new THREE.InstancedBufferAttribute(orderArr, 1));
   const breakArr = new Float32Array(mons.length * 3).fill(-1);
@@ -311,12 +362,26 @@ export function createTower(): Tower {
       uStatic: { value: 1 },
       uBright: { value: 1 },
       uReveal: { value: 0 },
+      uBoot: { value: -1 },
     },
     fog: true,
   });
   const screens = new THREE.InstancedMesh(screenGeo, screenMat, mons.length);
   mons.forEach((mo, i) => screens.setMatrixAt(i, mo.m));
   group.add(screens);
+
+  // A beret on the beige set. It falls off when the set is shot.
+  const beret = new THREE.Group();
+  const beretMat = new THREE.MeshBasicMaterial({ color: 0x1a1c26 });
+  const crown = new THREE.Mesh(new THREE.SphereGeometry(1.05, 24, 12), beretMat);
+  crown.scale.set(1, 0.34, 1);
+  const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.24, 8), beretMat);
+  stalk.position.y = 0.44;
+  beret.add(crown, stalk);
+  beret.matrixAutoUpdate = false;
+  group.add(beret);
+  const beretOn = new THREE.Matrix4().compose(v.set(-0.55, 1.12, 0.05), q.setFromEuler(e.set(0.42, 0.3, 0.3)), s.set(1, 1, 1));
+  const fall = { on: false, last: 0, vel: new THREE.Vector3(), spin: new THREE.Vector3() };
 
   // The bomb, seated on the throne.
   const bomb = new THREE.Group();
@@ -432,6 +497,8 @@ export function createTower(): Tower {
   const kt = new THREE.Matrix4();
   const nm = new THREE.Matrix3();
   let clock = 0;
+  let bootAt = -1;
+  let data: { index: number; tile: number; until: number } | null = null;
 
   return {
     group,
@@ -454,7 +521,21 @@ export function createTower(): Tower {
     },
     breakMonitor(hit, time) {
       const i = hit.index;
-      const fresh = breakArr[i * 3] < 0;
+      // The "?" answers the first time.
+      const asked = tileArr[i] === TILE_QUESTION;
+      if (asked) {
+        tileArr[i] = TILE_ANSWER;
+        tileAttr.needsUpdate = true;
+      }
+      if (i === cope && !fall.on) {
+        fall.on = true;
+        fall.last = clock;
+        beret.matrix.decompose(beret.position, beret.quaternion, beret.scale);
+        beret.matrixAutoUpdate = true;
+        fall.vel.set((Math.random() - 0.5) * 3, 4, 5);
+        fall.spin.set(3 + Math.random() * 3, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 4);
+      }
+      const fresh = !asked && breakArr[i * 3] < 0;
       if (fresh) {
         breakArr[i * 3] = time;
         breakArr[i * 3 + 1] = hit.uv.x;
@@ -467,7 +548,17 @@ export function createTower(): Tower {
       leanOf.set(i, lean);
       for (let k = knocks.length - 1; k >= 0; k--) if (knocks[k].index === i) knocks.splice(k, 1);
       knocks.push({ index: i, base: bases.get(i)!, t0: clock, lean, twist: (Math.random() - 0.5) * 0.25 });
-      return fresh;
+      const screen = asked ? "question" : i === sheet && fresh ? "sheet" : i === cope && fresh ? "cope" : null;
+      return { fresh, screen };
+    },
+    dataIsSexy() {
+      const spot = spots.find(({ i }) => breakArr[i * 3] < 0);
+      if (!spot) return false;
+      if (data) tileArr[data.index] = data.tile;
+      data = { index: spot.i, tile: tileArr[spot.i], until: clock + 5 };
+      tileArr[spot.i] = TILE_DATA;
+      tileAttr.needsUpdate = true;
+      return true;
     },
 
     refresh() {
@@ -477,6 +568,31 @@ export function createTower(): Tower {
     },
     update(f: Frame) {
       clock = f.realTime;
+      if (data && clock > data.until) {
+        tileArr[data.index] = data.tile;
+        tileAttr.needsUpdate = true;
+        data = null;
+      }
+      screens.getMatrixAt(cope, km);
+      copeBody.matrix.multiplyMatrices(km, grow);
+      if (!fall.on) {
+        beret.matrix.multiplyMatrices(km, beretOn);
+      } else if (beret.position.y > 0.25) {
+        // Tumbling to the ground, where it stays.
+        const dt = Math.min(0.05, clock - fall.last);
+        fall.vel.y -= 20 * dt;
+        beret.position.addScaledVector(fall.vel, dt);
+        beret.rotation.x += fall.spin.x * dt;
+        beret.rotation.y += fall.spin.y * dt;
+        beret.rotation.z += fall.spin.z * dt;
+        if (beret.position.y <= 0.25) {
+          beret.position.y = 0.25;
+          beret.rotation.set(0, beret.rotation.y, 0);
+        }
+      }
+      fall.last = clock;
+      if (f.reveal < 0.01) bootAt = -1;
+      else if (bootAt < 0) bootAt = clock;
       for (let k = knocks.length - 1; k >= 0; k--) {
         const kn = knocks[k];
         const t = Math.min(1, (clock - kn.t0) / 0.6);
@@ -499,6 +615,7 @@ export function createTower(): Tower {
       u.uPower.value = f.power;
       u.uStatic.value = f.staticAmt;
       u.uReveal.value = f.reveal;
+      u.uBoot.value = bootAt < 0 ? -1 : clock - bootAt;
       u.uBright.value = 0.55 + 0.45 * f.reveal;
       wordUniforms.uTime.value = f.time;
       wordUniforms.uGlow.value = f.reveal * 0.85;

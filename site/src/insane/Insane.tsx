@@ -17,6 +17,8 @@ const BEEP_FROM = 10000; // ms left when the beeping starts
 const ROUND_MS = 100; // 600 rounds a minute
 const MAG = 30;
 const RELOAD_MS = 2400;
+const POSTURE_MS = 3 * 60 * 1000; // on the page this long, once a visit
+const STREAK = 10; // accurate first shots in a row for "DATA IS SEXY"
 // Where each round of a spray goes, in px at 900 px tall, relative to the crosshair: up for the first ten,
 // then a sway left and right. Our own pattern, in the spirit of a rifle's.
 const RECOIL: [number, number][] = [
@@ -59,6 +61,9 @@ const FEED: Omit<Feed, "id">[] = [
   { who: "COPE", team: "ct", what: "EXCUSE DENIED", color: OK },
 ];
 const BAGUETTE_FEED: Omit<Feed, "id"> = { who: "YOU", team: "t", what: "BAGUETTE · 0 u/s", color: GOLD };
+const SHEET_FEED: Omit<Feed, "id"> = { who: "ME IF I HAVE TO FILL ANOTHER SHEET", team: "t", what: "SPREADSHEET", color: "#f2f2f2" };
+const ANSWER_FEED: Omit<Feed, "id"> = { who: "PANEL", team: "ct", what: `? = ${timingText(SHOT)}`, color: OK };
+const STREAK_FEED: Omit<Feed, "id"> = { who: "COPE", team: "ct", what: `${STREAK} ACCURATE IN A ROW`, color: OK };
 
 const keysAt = (tick: number) => {
   const b = BUTTONS[tick - FIRST] ?? 0;
@@ -104,6 +109,8 @@ export default function Insane() {
   const konami = useRef<string[]>([]);
   const ids = useRef(0);
   const baguetteAt = useRef(0);
+  const streak = useRef(0);
+  const [posture, setPosture] = useState(false);
   const pushFeed = useCallback(
     (entry: Omit<Feed, "id">) => setFeed((f) => [...f, { ...entry, id: ++ids.current }].slice(-5)),
     [],
@@ -320,6 +327,30 @@ export default function Insane() {
     return () => window.clearInterval(timer);
   }, [stage, pushFeed]);
 
+  // Posture check: a radio line after a few minutes on the page, once a visit. Hidden time doesn't count.
+  const postureCheck = useCallback(() => {
+    audio.current?.radio();
+    setPosture(true);
+  }, []);
+  useEffect(() => {
+    if (stage !== "reveal" || sessionStorage.getItem("cope-posture")) return;
+    let left = POSTURE_MS;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      left -= 1000;
+      if (left > 0) return;
+      window.clearInterval(timer);
+      sessionStorage.setItem("cope-posture", "done");
+      postureCheck();
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [stage, postureCheck]);
+  useEffect(() => {
+    if (!posture) return;
+    const timer = window.setTimeout(() => setPosture(false), 9000);
+    return () => window.clearTimeout(timer);
+  }, [posture]);
+
   // The bomb: silent until the last 10 s, then beeps faster. It goes off once; the console's `bomb` plants it again.
   useEffect(() => {
     if (stage !== "reveal" || reduced.current || !planted) return;
@@ -413,12 +444,24 @@ export default function Insane() {
     const y = aim.current.y + ry * k + Math.sin(angle) * r;
     audio.current?.gunshot();
     const result = scene.current?.shoot((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2) ?? null;
-    if (result === "break" || result === "hit") audio.current?.shatter(result === "break");
-    if (result === "baguette" && performance.now() - baguetteAt.current > 1500) {
+    if (result?.screen === "question") {
+      audio.current?.click();
+      pushFeed(ANSWER_FEED);
+    } else if (result && result.kind !== "baguette") audio.current?.shatter(result.kind === "break");
+    if (result?.screen === "sheet") pushFeed(SHEET_FEED);
+    if (result?.kind === "baguette" && performance.now() - baguetteAt.current > 1500) {
       baguetteAt.current = performance.now();
       pushFeed(BAGUETTE_FEED);
     }
-    if (n === 0) setScore((s) => ({ hit: s.hit + (accurate ? 1 : 0), shots: s.shots + 1 }));
+    if (n === 0) {
+      setScore((s) => ({ hit: s.hit + (accurate ? 1 : 0), shots: s.shots + 1 }));
+      streak.current = accurate ? streak.current + 1 : 0;
+      if (streak.current === STREAK) {
+        streak.current = 0;
+        scene.current?.dataIsSexy();
+        pushFeed(STREAK_FEED);
+      }
+    }
     // A monitor takes the round; anywhere else leaves a hole. The first round says how it was timed.
     if (result && n > 0) return;
     const hole: Hole = {
@@ -559,8 +602,10 @@ export default function Insane() {
           return [`Checker Of Players' Excuses. Excuse: "he was running." KSCERATO: ${timingText(SHOT)}. Denied.`];
         case "posture_check":
         case "posture":
+          postureCheck();
           return ["Posture check. Sit up straight."];
         case "data":
+          scene.current?.dataIsSexy();
           return ["Data is sexy."];
         case "baguette":
           return ["0 u/s. Always accurate. Shoot it."];
@@ -609,7 +654,7 @@ export default function Insane() {
           return [`Unknown command: ${name}`];
       }
     },
-    [noclip, setStage, unlock],
+    [noclip, setStage, unlock, postureCheck],
   );
 
   const liveSpeed = speedAt(tick);
@@ -790,6 +835,17 @@ export default function Insane() {
           {sound === "waiting" ? "Sound: waiting for a click" : sound === "on" ? "Sound on" : "Sound off"}
         </button>
       </div>
+
+      {posture && (
+        <div className="radio-line" data-no-shoot role="status">
+          <p>
+            <b>COPE</b> (RADIO): Posture check.
+          </p>
+          <button className="hint" onClick={() => setPosture(false)}>
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {intro && (
         <button className="hint skip" onClick={skip}>
