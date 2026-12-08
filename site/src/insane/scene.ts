@@ -471,7 +471,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
 
     // Muzzle flash.
     flashSprite.visible = e.flash > 0.02;
-    flashSprite.scale.setScalar(0.25 + e.flash * 1.1);
+    flashSprite.scale.setScalar(0.2 + e.flash * 0.75);
     flashMat.opacity = Math.min(0.5, e.flash * 1.5);
     flashLight.intensity = e.flash * 900;
 

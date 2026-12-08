@@ -131,9 +131,10 @@ void main() {
   vec2 p = vec2(vUv.x * 6.0 + uSeed, y * 2.2 - uTime * uSpeed);
   float n = seamless(p, 6.0, vUv.x);
   float n2 = seamless(p * 2.3 + vec2(3.0, -uTime * 1.3), 13.8, vUv.x);
-  float f = n * 0.9 + n2 * 0.5 + (1.0 - y) * 0.95 - 1.0;
+  // Tongues: the noise outweighs the height falloff, so the column breaks into flames toward its top.
+  float f = n * 1.25 + n2 * 0.7 + (1.0 - y) * 0.9 - 1.25;
   // Rooted in the drum: nothing at the very bottom of the cone.
-  f = clamp(f * 2.4, 0.0, 1.0) * smoothstep(0.0, 0.1, y);
+  f = clamp(f * 3.2, 0.0, 1.0) * smoothstep(0.0, 0.1, y);
   vec3 col = mix(vec3(0.45, 0.03, 0.0), vec3(1.0, 0.3, 0.02), smoothstep(0.0, 0.5, f));
   col = mix(col, vec3(1.0, 0.58, 0.16), smoothstep(0.7, 1.0, f));
   float rim = pow(abs(dot(normalize(vN), normalize(vView))), 1.6);
@@ -145,7 +146,6 @@ void main() {
 const SMOKE_VERT = /* glsl */ `
 attribute vec3 iPos;
 attribute vec4 iData;
-attribute vec3 iColor;
 uniform float uTime;
 varying vec2 vUv;
 varying float vAlpha;
@@ -163,7 +163,9 @@ void main() {
   mvPosition.xy += q;
   gl_Position = projectionMatrix * mvPosition;
   vAlpha = iData.z * smoothstep(1.0, 6.0, -mvPosition.z);
-  vColor = iColor;
+  // Warm where it drifts past a fire column, cool elsewhere.
+  float warm = max(0.0, 1.0 - min(abs(c.x - 30.0), abs(c.x + 30.0)) / 14.0);
+  vColor = mix(vec3(0.3, 0.3, 0.46), vec3(0.95, 0.45, 0.35), warm * 0.6);
   #include <fog_vertex>
 }
 `;
@@ -356,7 +358,6 @@ export function createFx(reduced: boolean): Fx {
   smokeGeo.setAttribute("uv", base.getAttribute("uv"));
   const iPos = new Float32Array(SMOKE * 3);
   const iData = new Float32Array(SMOKE * 4);
-  const iColor = new Float32Array(SMOKE * 3);
   const clusters: [number, number, number, number][] = [
     [-28, 2, -16, 7],
     [29, 2.5, -18, 7],
@@ -372,13 +373,9 @@ export function createFx(reduced: boolean): Fx {
     const z = cl[2] + (r() - 0.5) * cl[3] * 1.4;
     iPos.set([x, y, z], i * 3);
     iData.set([6 + r() * 9, r() * 6.28, 0.1 + r() * 0.14, r()], i * 4);
-    const warm = Math.max(0, 1 - Math.min(Math.abs(x - 30), Math.abs(x + 30)) / 14);
-    const c = new THREE.Color(0.3, 0.3, 0.46).lerp(new THREE.Color(0.95, 0.45, 0.35), warm * 0.6);
-    iColor.set([c.r, c.g, c.b], i * 3);
   }
   smokeGeo.setAttribute("iPos", new THREE.InstancedBufferAttribute(iPos, 3));
   smokeGeo.setAttribute("iData", new THREE.InstancedBufferAttribute(iData, 4));
-  smokeGeo.setAttribute("iColor", new THREE.InstancedBufferAttribute(iColor, 3));
   smokeGeo.instanceCount = SMOKE;
   const smokeMat = new THREE.ShaderMaterial({
     vertexShader: SMOKE_VERT,

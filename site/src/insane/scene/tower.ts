@@ -530,7 +530,7 @@ export function createTower(): Tower {
 
   // Green glow from the screens onto the crates and the bomb.
   const screenLight = new THREE.PointLight(0x58ff7a, 0, 40, 1.3);
-  screenLight.position.set(0, top + 7, 6);
+  screenLight.position.set(0, CR, 12);
   group.add(screenLight);
 
   // Shot monitors rock back on their bottom edge and settle, leaning.
@@ -669,7 +669,7 @@ export function createTower(): Tower {
       wordUniforms.uTime.value = f.time;
       wordUniforms.uGlow.value = f.reveal * 0.85;
       (wordGlow.material as THREE.MeshBasicMaterial).opacity = f.reveal * 0.55;
-      screenLight.intensity = f.power * (6 + 14 * f.reveal);
+      screenLight.intensity = f.power * (6 + 30 * f.reveal);
       // The LED: a short blink each second, a gentle pulse for reduced motion.
       const phase = (f.realTime % 1.0) / 1.0;
       const on = f.reduced ? 0.5 + 0.5 * Math.sin(f.realTime * 2.4) : phase < 0.14 ? 1 : 0.04;

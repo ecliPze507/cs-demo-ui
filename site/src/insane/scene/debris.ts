@@ -151,8 +151,11 @@ export function createDebris(reduced: boolean): Debris {
   const tri = new THREE.BufferGeometry();
   tri.setAttribute("position", new THREE.Float32BufferAttribute([-0.5, -0.4, 0, 0.55, -0.3, 0, -0.1, 0.6, 0], 3));
   tri.computeVertexNormals();
+  // Light falls off across each facet, so a shard reads as glass catching it, not a flat decal.
+  tri.setAttribute("color", new THREE.Float32BufferAttribute([0.45, 0.45, 0.45, 0.7, 0.7, 0.7, 1, 1, 1], 3));
   const shardMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
+    vertexColors: true,
     transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
@@ -170,6 +173,7 @@ export function createDebris(reduced: boolean): Debris {
   // Crumbs: the same pieces, but solid bread, not glowing glass. Marked transparent only to share the shards' shader.
   const crumbMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
+    vertexColors: true,
     transparent: true,
     side: THREE.DoubleSide,
     fog: true,
@@ -182,10 +186,20 @@ export function createDebris(reduced: boolean): Debris {
   crumbMesh.visible = false;
   group.add(crumbMesh);
 
-  // Sparks: short bright streaks along their velocity.
-  const sparkGeo = new THREE.BoxGeometry(1, 1, 1);
+  // Sparks: short bright streaks along their velocity, widest near the head and fading to a point at the tail.
+  const sparkGeo = new THREE.OctahedronGeometry(0.5);
+  const sp = sparkGeo.getAttribute("position");
+  const tail: number[] = [];
+  for (let i = 0; i < sp.count; i++) {
+    const zv = sp.getZ(i);
+    if (Math.abs(zv) < 1e-6) sp.setZ(i, 0.3);
+    const t = zv < -1e-6 ? 0 : zv > 1e-6 ? 1.2 : 1.5;
+    tail.push(t, t, t);
+  }
+  sparkGeo.setAttribute("color", new THREE.Float32BufferAttribute(tail, 3));
   const sparkMat = new THREE.MeshBasicMaterial({
     color: 0xffffff,
+    vertexColors: true,
     transparent: true,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
@@ -399,7 +413,7 @@ export function createDebris(reduced: boolean): Debris {
         const rim = Math.pow(1 - Math.abs(nrm.dot(view)), 4);
         glass.copy(GLASS_BODY).multiplyScalar(0.6 + 2.5 * rim);
         toLight.copy(FRONT_LIGHT).sub(b.pos).normalize();
-        shine(FRONT_COLOR, 1.6 * f.reveal * mirror(toLight, 14));
+        shine(FRONT_COLOR, 1.1 * f.reveal * mirror(toLight, 14));
         shine(MOON_COLOR, 0.9 * mirror(MOON_DIR, 14));
         for (const g of glows) {
           if (g.age > 2) continue;

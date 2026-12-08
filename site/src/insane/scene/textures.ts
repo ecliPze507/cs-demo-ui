@@ -574,14 +574,15 @@ export function smokePuff(): THREE.CanvasTexture {
   const s = 256;
   const [c, ctx] = canvas2d(s, s);
   const r = rng(13);
-  for (let i = 0; i < 26; i++) {
+  // Small lumps of uneven density spread wide, so the puff has billows rather than one smooth disc.
+  for (let i = 0; i < 44; i++) {
     const a = r() * Math.PI * 2;
-    const d = r() * s * 0.2;
+    const d = Math.sqrt(r()) * s * 0.24;
     const x = s / 2 + Math.cos(a) * d;
     const y = s / 2 + Math.sin(a) * d;
-    const rad = s * (0.14 + r() * 0.2);
+    const rad = s * (0.06 + r() * 0.12);
     const g = ctx.createRadialGradient(x, y, 0, x, y, rad);
-    g.addColorStop(0, "rgba(255,255,255,0.22)");
+    g.addColorStop(0, `rgba(255,255,255,${(0.12 + r() * 0.3).toFixed(3)})`);
     g.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, s, s);
@@ -631,17 +632,17 @@ export function muzzleFlash(): THREE.CanvasTexture {
     ctx.fillRect(-1, -1, 2, 2);
     ctx.restore();
   };
-  const tongues = 5;
+  // Thin tongues of uneven length, so it reads as a burst of gas, not a star.
+  const tongues = 8;
   for (let i = 0; i < tongues; i++) {
-    const a = (i / tongues) * Math.PI * 2 + (r() - 0.5) * 0.9;
-    const len = s * (0.16 + r() * 0.16);
+    const a = (i / tongues) * Math.PI * 2 + (r() - 0.5) * 0.7;
+    const len = s * (0.08 + r() * r() * 0.3);
     ctx.save();
     ctx.rotate(a);
-    blob(-s * 0.03, len, s * (0.07 + r() * 0.04), "rgba(255,220,155,0.7)", "rgba(255,150,60,0.22)");
-    blob(-s * 0.02, len * 0.55, s * 0.045, "rgba(255,235,185,0.55)", "rgba(255,190,100,0.2)");
+    blob(-s * 0.02, len, s * (0.025 + r() * 0.025), "rgba(255,220,155,0.6)", "rgba(255,150,60,0.16)");
     ctx.restore();
   }
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 0.18);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 0.14);
   g.addColorStop(0, "rgba(255,226,160,1)");
   g.addColorStop(0.25, "rgba(255,195,110,0.65)");
   g.addColorStop(0.6, "rgba(255,145,50,0.15)");
