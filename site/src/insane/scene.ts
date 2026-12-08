@@ -1,9 +1,11 @@
 // The insane homepage's 3D scene: a night desert courtyard with a throne of CRT monitors, a planted bomb, fire,
 // smoke and tracers, KSCERATO's real speed trace as a neon ribbon, one floating card per section, and for Jeff the
 // Eiffel Tower far behind and a baguette.
+import { CAPTURE } from "./scene/capture"; // first: it seeds Math.random in capture mode
 import * as THREE from "three";
 import type { CardDef, SceneHandle, SceneOptions, Stage } from "./contract";
 import { LIMIT, MAX_SPEED, SPEED } from "../lib/trace";
+import { installCapture } from "./scene/capture-api";
 import { createCards } from "./scene/cards";
 import { createDebris } from "./scene/debris";
 import { createEnvironment } from "./scene/environment";
@@ -192,11 +194,13 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   const onVisibility = () => {
     last = null;
   };
-  window.addEventListener("pointermove", onMove, { passive: true });
-  window.addEventListener("click", onClick);
-  document.documentElement.addEventListener("pointerleave", onLeave);
-  window.addEventListener("blur", onLeave);
-  document.addEventListener("visibilitychange", onVisibility);
+  if (!CAPTURE) {
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("click", onClick);
+    document.documentElement.addEventListener("pointerleave", onLeave);
+    window.addEventListener("blur", onLeave);
+    document.addEventListener("visibilitychange", onVisibility);
+  }
 
   function pick(): CardDef["id"] | null {
     if (e.appear < 0.6 || scroll > 0.6) return null;
@@ -222,7 +226,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   }
   size(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight);
 
-  fontsReady().then(() => {
+  const ready = fontsReady().then(() => {
     if (disposed) return;
     tower.refresh();
     cards.refresh();
@@ -460,9 +464,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     step(dt);
     post.render();
   }
-  raf = requestAnimationFrame(loop);
+  if (!CAPTURE) raf = requestAnimationFrame(loop);
 
-  return {
+  const handle: SceneHandle = {
     setStage(next: Stage) {
       if (next === stage) return;
       const prev = stage;
@@ -594,4 +598,31 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       renderer.dispose();
     },
   };
+  if (!CAPTURE) return handle;
+  return installCapture({
+    handle,
+    renderer,
+    scene,
+    camera,
+    composer: post.composer,
+    step,
+    render: () => post.render(),
+    pointer(x, y) {
+      ray.set(x, y);
+      par.set(x, y);
+      rayOk = true;
+    },
+    ready,
+    layers: {
+      env: [env.group, ...scene.children.filter((o) => o !== root && o !== camera)],
+      tower: [tower.group],
+      fx: [fx.group, flashSprite],
+      debris: [debris.group],
+      trace: [trace.group, trace.cross, cards.group],
+      paris: [paris.group],
+    },
+    cards: cards.meshes,
+    baguette: paris.baguette,
+    hitsTower: (r) => tower.hitTest(r) !== null,
+  });
 }
