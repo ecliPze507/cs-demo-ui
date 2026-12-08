@@ -1,0 +1,43 @@
+name: Wrong verdict
+description: The panel judged a shot wrong, or showed a wrong number.
+title: "Wrong verdict: "
+body:
+  - type: input
+    id: demo
+    attributes:
+      label: Demo
+      description: A link to the demo (HLTV, FACEIT, a file host), or how to get it.
+    validations:
+      required: true
+  - type: input
+    id: tick
+    attributes:
+      label: Tick
+      description: The tick on the panel, or the round and the time.
+    validations:
+      required: true
+  - type: input
+    id: player
+    attributes:
+      label: Player
+      description: Name or SteamID64.
+    validations:
+      required: true
+  - type: textarea
+    id: panel
+    attributes:
+      label: What the panel showed
+      description: A screenshot helps.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What it should show, and why
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: cs-demo-ui (About in the window's ⋯ menu) and CS2.

@@ -5,6 +5,7 @@ import { BAD, CARDS, OK, WARN } from "./contract";
 import type { AudioEngine, CardDef, SceneHandle, Stage } from "./contract";
 import Console from "./Console";
 import Crosshair from "./Crosshair";
+import { MEANING, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
 
 const RELEASES = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
 const SHOT_TICK = 195303; // KSCERATO's shot, FURIA vs NaVi, Nuke, round 22 (trace.ts)
@@ -678,7 +679,7 @@ export default function Insane() {
         {!intro && (
           <div className="hud" ref={(el) => fade(el, hudFade)}>
             <div className="hud-brand">
-              <b>CS-DEMO-UI</b>
+              <b>{NAME}</b>
               <span className="hud-money">$0</span>
               <span className="hud-free">Free · CS2 and CS:GO</span>
             </div>
@@ -709,8 +710,14 @@ export default function Insane() {
             </ol>
 
             <div className="hud-center">
+              <p className="cs-eyebrow">
+                {NAME} · {MEANING}
+              </p>
               <h1 className="hud-title">See whether your shots were accurate.</h1>
-              <p className="hud-sub">A panel for CS2 demos. It shows if the player was slow enough to shoot.</p>
+              <p className="hud-sub">
+                A panel for CS2 demos, as seen in <a href={VIDEO}>{VIDEO_BY}'s video</a>. It shows if the player was
+                slow enough to shoot.
+              </p>
               <p className="hud-cta">
                 <a className="cs-btn" href={RELEASES}>
                   Download for Windows

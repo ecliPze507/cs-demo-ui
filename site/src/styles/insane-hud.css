@@ -571,6 +571,11 @@ html:has(body.insane-body) {
   text-shadow: 0 1px 8px #000;
 }
 
+/* The centre lets shots through; its links still take a click. */
+.hud-sub a {
+  pointer-events: auto;
+}
+
 .hud-cta {
   margin: 26px 0 0;
   display: flex;

@@ -2,6 +2,7 @@
 import Base from "../layouts/Base.astro";
 import { Image } from "astro:assets";
 import ShotTiming from "../components/ShotTiming";
+import { MEANING, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
 // The guide's pictures, so the site and docs/how-to-use.md show the same ones.
 import demoWithPanel from "../../../docs/images/how-to-use/demo-with-panel.jpg";
 import panelMoving from "../../../docs/images/how-to-use/panel-moving.png";
@@ -26,16 +27,18 @@ const examples = [
 ---
 
 <Base
-  title="cs-demo-ui: see whether your shots were accurate (plain)"
+  title="COPE: see whether your shots were accurate (plain)"
   description="A free panel for CS2 demos: is the player slow enough to shoot accurately?"
 >
   <section class="pt-12 pb-18 md:pt-20">
     <div class="wrap">
+      <p class="m-0 mb-5 font-head text-sm font-bold tracking-[0.14em] text-dim uppercase">{NAME} · {MEANING}</p>
       <h1 class="m-0 max-w-[13em] text-[clamp(40px,6.4vw,76px)] leading-[1.02] tracking-[-0.01em]">
         See whether your shots were&nbsp;accurate.
       </h1>
       <p class="mt-7 mb-9 max-w-[34em] text-[17px] leading-[1.55] md:text-[19px]">
-        A panel for CS2 demos. It shows if the player was slow enough to shoot.
+        A panel for CS2 demos, as seen in <a href={VIDEO}>{VIDEO_BY}'s video</a>. It shows if the player was slow
+        enough to shoot.
       </p>
       <p class="mb-16 flex flex-wrap items-baseline gap-x-7 gap-y-3">
         <a
@@ -55,7 +58,7 @@ const examples = [
         sizes="(min-width: 1240px) 1184px, 100vw"
         loading="eager"
         fetchpriority="high"
-        alt="CS2 playing a demo, with the cs-demo-ui panel at the right edge of the screen"
+        alt="CS2 playing a demo, with the COPE panel at the right edge of the screen"
       />
     </div>
   </section>
@@ -78,7 +81,7 @@ const examples = [
         src={windowReady}
         widths={[560, 1120]}
         sizes="(min-width: 768px) 488px, 100vw"
-        alt="The cs-demo-ui window: drop a demo here, and the recent demos below"
+        alt="The COPE window: drop a demo here, and the recent demos below"
       />
     </div>
   </section>
@@ -150,7 +153,7 @@ const examples = [
   <section id="more" class={section}>
     <div class="wrap">
       <p class="m-0">
-        <a href="/guide/">Guide</a> · <a href="/validation/">How it's checked</a>
+        <a href="/guide/">Guide</a> · <a href="/faq/">FAQ</a> · <a href="/validation/">How it's checked</a>
       </p>
     </div>
   </section>

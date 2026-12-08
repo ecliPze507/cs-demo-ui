@@ -3,6 +3,7 @@
 // Panorama look (cs2.css). Ids match CARDS in contract.ts. No inline styles (CSP): the script sets custom properties.
 import { Image } from "astro:assets";
 import ShotTiming from "../components/ShotTiming";
+import { AUTHOR, AUTHOR_URL, CSDM, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
 import "../styles/global.css";
 import "../styles/cs2.css";
 import "../styles/insane.css";
@@ -83,8 +84,8 @@ const examples = [
             <li class="tile tile-hero">
               <a href={releases} class="tile-link" data-sfx="hover">
                 <span class="tile-key">1</span>
-                <span class="tile-name">cs-demo-ui</span>
-                <span class="tile-sub">Gear · Windows</span>
+                <span class="tile-name">{NAME}</span>
+                <span class="tile-sub">cs-demo-ui · Windows</span>
                 <svg class="tile-art" viewBox="0 0 240 120" aria-hidden="true">
                   <path class="art-lim" d="M8 78H232" />
                   <path
@@ -116,7 +117,7 @@ const examples = [
 
           <div class="buy-preview">
             <p class="buy-pick" aria-hidden="true">
-              <span class="buy-pick-name">cs-demo-ui</span>
+              <span class="buy-pick-name">{NAME}</span>
               <span class="buy-pick-sub">Selected</span>
             </p>
             <div class="buy-shot">
@@ -124,7 +125,7 @@ const examples = [
                 src={windowReady}
                 widths={[560, 1120]}
                 sizes="(min-width: 1024px) 400px, 100vw"
-                alt="The cs-demo-ui window: drop a demo here, and the recent demos below"
+                alt="The COPE window: drop a demo here, and the recent demos below"
               />
             </div>
             <dl class="buy-stats">
@@ -191,7 +192,7 @@ const examples = [
           <span class="crt-scan" aria-hidden="true"></span>
         </div>
         <div class="crt-foot" aria-hidden="true">
-          <span class="crt-led"></span><span>CS-DEMO-UI</span><span class="crt-ticks"></span>
+          <span class="crt-led"></span><span>{NAME}</span><span class="crt-ticks"></span>
         </div>
       </div>
     </div>
@@ -301,7 +302,7 @@ const examples = [
         </p>
       </div>
       <div class="pnl shot" data-reveal>
-        <div class="pnl-bar" aria-hidden="true"><span class="pnl-title">CS-DEMO-UI</span><span>DONE</span></div>
+        <div class="pnl-bar" aria-hidden="true"><span class="pnl-title">{NAME}</span><span>DONE</span></div>
         <Image
           src={windowDone}
           widths={[560, 1120]}
@@ -329,12 +330,13 @@ const examples = [
       <p class="ft-gg" aria-hidden="true">GG</p>
       <nav class="ft-nav" aria-label="More">
         <a href="/guide/" class="cs-btn-ghost" data-sfx="hover">Guide</a>
+        <a href="/faq/" class="cs-btn-ghost" data-sfx="hover">FAQ</a>
         <a href="/validation/" class="cs-btn-ghost" data-sfx="hover">How it's checked</a>
         <a href={github} class="cs-btn-ghost" data-sfx="hover">GitHub</a>
       </nav>
       <p class="ft-legal">
-        MIT licence. Built on the CS2 plugin of <a href="https://github.com/akiver/cs-demo-manager">CS Demo Manager</a> by
-        AkiVer. Not made or endorsed by Valve.
+        Made by <a href={AUTHOR_URL}>{AUTHOR}</a>. Seen in <a href={VIDEO}>{VIDEO_BY}'s video</a>. Built on the CS2
+        plugin of <a href={CSDM}>CS Demo Manager</a> by AkiVer. MIT licence. Not made or endorsed by Valve.
       </p>
     </div>
   </footer>
