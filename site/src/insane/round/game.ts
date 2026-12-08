@@ -1,15 +1,23 @@
 // Round mode's rules, apart from React and the scene: the player's movement tick by tick, the bomb, health, and the
 // panel's judgement of every first shot. Three accurate first-shot kills in a row defuse the bomb.
-import { AK_SPEED, TICK, moveTick } from "../../lib/movement";
+import { AK_SPEED, TICK, moveTick2 } from "../../lib/movement";
+import type { Vec2 } from "../../lib/movement";
 import { accurateSpeed, judgeSpeeds, milliseconds } from "../../lib/trace";
 import type { Judgement } from "../../lib/trace";
-import { STRAFE_LIMIT } from "../scene/round";
+import { BOUNDS, EYE, UNIT } from "../scene/round";
+import type { Rect } from "../scene/tower";
 
 export const BOMB_SECONDS = 40;
 export const STREAK_TO_DEFUSE = 3;
 export const HIT_DAMAGE = 27; // an AK-47 body shot into armour
 export const MAX_HP = 100;
 export const RECENT = 96; // 1.5 s
+const HULL = 16; // half the player's 32 u width
+/** CS's m_yaw and m_pitch: degrees per mouse count, times the sensitivity. */
+const DEG_PER_COUNT = 0.022;
+export const DEFAULT_SENSITIVITY = 1.25; // CS2's default
+const SPAWN: Vec2 = { x: EYE.x / UNIT, z: EYE.z / UNIT };
+const PITCH_LIMIT = (89 * Math.PI) / 180;
 
 export type Status = "ready" | "live" | "won" | "lost";
 export type Ending = "defused" | "dead" | "exploded";
@@ -60,11 +68,22 @@ export class RoundGame {
   shots: FirstShot[] = [];
   /** The last RECENT ticks' speeds, in and out of a round, for the HUD's graph. */
   readonly recent: number[] = [];
-  readonly keys = { a: false, d: false };
+  readonly keys = { w: false, a: false, s: false, d: false };
+  /** Radians: yaw 0 faces the throne, positive turns left; pitch positive looks up. */
+  yaw = 0;
+  pitch = 0;
+  sensitivity = DEFAULT_SENSITIVITY;
+  /** While the mouse isn't captured the round holds still, and the keys do nothing. */
+  paused = false;
+  aiming = false;
 
-  private v = 0;
-  private x = 0;
-  private prevX = 0;
+  private v: Vec2 = { x: 0, z: 0 };
+  private pos: Vec2 = { ...SPAWN };
+  private prev: Vec2 = { ...SPAWN };
+  private readonly view: Vec2 = { ...SPAWN };
+  private readonly wish: Vec2 = { x: 0, z: 0 };
+  /** What the player walks into, in u, grown by the hull. */
+  private solids: Rect[] = [];
   private acc = 0;
   private nextBeep = 0;
   private shownSeconds = BOMB_SECONDS;
@@ -72,7 +91,24 @@ export class RoundGame {
   constructor(private readonly on: GameEvents) {}
 
   get speed(): number {
-    return Math.abs(this.v);
+    return Math.hypot(this.v.x, this.v.z);
+  }
+
+  /** Ground plans in scene units. */
+  setSolids(rects: Rect[]) {
+    this.solids = rects.map((r) => ({
+      x0: r.x0 / UNIT - HULL,
+      x1: r.x1 / UNIT + HULL,
+      z0: r.z0 / UNIT - HULL,
+      z1: r.z1 / UNIT + HULL,
+    }));
+  }
+
+  /** Mouse counts. */
+  look(dx: number, dy: number) {
+    const k = ((DEG_PER_COUNT * this.sensitivity) / 180) * Math.PI;
+    this.yaw -= dx * k;
+    this.pitch = Math.max(-PITCH_LIMIT, Math.min(PITCH_LIMIT, this.pitch - dy * k));
   }
   /** First shots this round fired over the limit. */
   get moving(): number {
@@ -93,6 +129,12 @@ export class RoundGame {
     this.kills = 0;
     this.heads = 0;
     this.time = 0;
+    this.pos = { ...SPAWN };
+    this.prev = { ...SPAWN };
+    this.v = { x: 0, z: 0 };
+    this.yaw = 0;
+    this.pitch = 0;
+    this.paused = false;
     this.speeds = [this.speed];
     this.shots = [];
     this.nextBeep = 0;
@@ -100,8 +142,9 @@ export class RoundGame {
     this.on.changed();
   }
 
-  /** Advances real time; returns the position to draw, between the last two ticks. */
-  frame(dt: number): number {
+  /** Advances real time; returns the position to draw in u, between the last two ticks. */
+  frame(dt: number): Vec2 {
+    if (this.paused) return this.view;
     this.acc += dt;
     while (this.acc >= TICK) {
       this.acc -= TICK;
@@ -123,24 +166,50 @@ export class RoundGame {
       }
       if (this.bombLeft <= 0) this.end("exploded");
     }
-    return this.prevX + (this.x - this.prevX) * (this.acc / TICK);
+    const f = this.acc / TICK;
+    this.view.x = this.prev.x + (this.pos.x - this.prev.x) * f;
+    this.view.z = this.prev.z + (this.pos.z - this.prev.z) * f;
+    return this.view;
   }
 
   private tick() {
-    const wish = (this.keys.d ? 1 : 0) - (this.keys.a ? 1 : 0);
-    this.prevX = this.x;
-    this.v = moveTick(this.v, wish, AK_SPEED);
-    this.x += this.v * TICK;
-    if (Math.abs(this.x) > STRAFE_LIMIT) {
-      // A wall: the move stops there.
-      this.x = Math.sign(this.x) * STRAFE_LIMIT;
-      this.v = 0;
+    const k = this.keys;
+    const on = this.aiming;
+    const fwd = on ? (k.w ? 1 : 0) - (k.s ? 1 : 0) : 0;
+    const side = on ? (k.d ? 1 : 0) - (k.a ? 1 : 0) : 0;
+    // Forward is (-sin yaw, -cos yaw), right (cos yaw, -sin yaw).
+    const sin = Math.sin(this.yaw);
+    const cos = Math.cos(this.yaw);
+    let wx = -sin * fwd + cos * side;
+    let wz = -cos * fwd - sin * side;
+    const len = Math.hypot(wx, wz);
+    if (len > 0) {
+      wx /= len;
+      wz /= len;
     }
+    this.wish.x = wx;
+    this.wish.z = wz;
+    this.prev.x = this.pos.x;
+    this.prev.z = this.pos.z;
+    moveTick2(this.v, this.wish, AK_SPEED);
+    // One axis at a time, so a wall stops the move into it and the player slides along it.
+    const nx = this.pos.x + this.v.x * TICK;
+    if (this.blocked(nx, this.pos.z)) this.v.x = 0;
+    else this.pos.x = nx;
+    const nz = this.pos.z + this.v.z * TICK;
+    if (this.blocked(this.pos.x, nz)) this.v.z = 0;
+    else this.pos.z = nz;
     this.recent.push(this.speed);
     if (this.recent.length > RECENT) this.recent.shift();
     if (this.status !== "live") return;
     this.speeds.push(this.speed);
     for (const s of this.shots) if (!s.judgement) this.judge(s);
+  }
+
+  private blocked(x: number, z: number): boolean {
+    const b = BOUNDS;
+    if (x < b.x0 / UNIT + HULL || x > b.x1 / UNIT - HULL || z < b.z0 / UNIT + HULL || z > b.z1 / UNIT - HULL) return true;
+    return this.solids.some((r) => x > r.x0 && x < r.x1 && z > r.z0 && z < r.z1);
   }
 
   private judge(s: FirstShot) {

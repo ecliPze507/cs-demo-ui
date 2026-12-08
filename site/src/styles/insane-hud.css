@@ -1065,6 +1065,24 @@ button.hint:focus-visible .cs-key {
   to { opacity: 0; }
 }
 
+.round-verdict {
+  position: absolute;
+  left: 50%;
+  top: calc(50% + 46px);
+  transform: translateX(-50%);
+  margin: 0;
+  font: 700 13px/1 var(--cs-font);
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+  text-shadow: 0 1px 4px #000;
+  animation: verdict 1.4s ease-out both;
+}
+
+@keyframes verdict {
+  0%, 70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
 .round-brief,
 .round-over {
   position: absolute;
@@ -1218,7 +1236,8 @@ button.hint:focus-visible .cs-key {
   .round-end,
   .round-brief,
   .round-over,
-  .round-hurt {
+  .round-hurt,
+  .round-verdict {
     animation-duration: 0.01s;
   }
 }

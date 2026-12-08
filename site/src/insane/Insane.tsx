@@ -6,7 +6,7 @@ import type { AudioEngine, CardDef, SceneHandle, Stage } from "./contract";
 import Console from "./Console";
 import Crosshair from "./Crosshair";
 import { MEANING, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
-import { HIT_DAMAGE, RoundGame } from "./round/game";
+import { DEFAULT_SENSITIVITY, HIT_DAMAGE, RoundGame } from "./round/game";
 import type { FirstShot } from "./round/game";
 import RoundHud from "./round/RoundHud";
 
@@ -32,6 +32,9 @@ const RECOIL: [number, number][] = [
 ];
 // ?mode=round: play a round instead of the homepage's hero.
 const ROUND = typeof location !== "undefined" && new URLSearchParams(location.search).get("mode") === "round";
+const ROUND_URL = "/?mode=round";
+const SENSITIVITY_KEY = "cope-sensitivity";
+const SPIKE = 600; // mouse counts in one event
 const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
 
 interface Hole {
@@ -74,6 +77,10 @@ const keysAt = (tick: number) => {
   const b = BUTTONS[tick - FIRST] ?? 0;
   return KEYS.filter(([, bit]) => (b & bit) !== 0).map(([k]) => k);
 };
+
+function releaseMouse() {
+  if (document.pointerLockElement) document.exitPointerLock();
+}
 
 function prefersReducedMotion() {
   return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -124,6 +131,11 @@ export default function Insane() {
   // Round mode: the rules live in RoundGame; React re-renders when it says something changed.
   const [roundVersion, setRoundVersion] = useState(0);
   const [hurt, setHurt] = useState(0);
+  const [aiming, setAiming] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [verdict, setVerdict] = useState<{ id: number; text: string; ok: boolean } | null>(null);
+  // Without pointer lock (refused, or not offered) the mouse still turns the view, from its movement.
+  const lockFailed = useRef(false);
   const game = useRef<RoundGame | null>(null);
   if (ROUND && !game.current) {
     game.current = new RoundGame({
@@ -137,7 +149,10 @@ export default function Insane() {
       },
       changed: () => setRoundVersion((v) => v + 1),
       ended: (ending) => {
-        scene.current?.setRoundLive(false);
+        scene.current?.setRound("off");
+        releaseMouse();
+        if (game.current) game.current.aiming = false;
+        setAiming(false);
         if (ending === "exploded") {
           audio.current?.slam();
           audio.current?.flashbang();
@@ -151,6 +166,8 @@ export default function Insane() {
       },
       beep: () => audio.current?.beep(),
     });
+    const saved = Number(localStorage.getItem(SENSITIVITY_KEY));
+    game.current.sensitivity = saved > 0 ? saved : DEFAULT_SENSITIVITY;
   }
 
   const setStage = useCallback((next: Stage) => {
@@ -459,6 +476,41 @@ export default function Insane() {
     }, RELOAD_MS);
   }, []);
 
+  // Round mode aims with the mouse captured, as a game does; Esc lets it go and pauses the round.
+  const setAim = useCallback((on: boolean) => {
+    const g = game.current;
+    if (!g) return;
+    g.aiming = on;
+    setAiming(on);
+    const hold = !on && g.status === "live";
+    g.paused = hold;
+    setPaused(hold);
+    if (g.status === "live") scene.current?.setRound(hold ? "paused" : "live");
+  }, []);
+
+  const captureMouse = useCallback(() => {
+    if (lockFailed.current) {
+      setAim(true);
+      return;
+    }
+    const fail = () => {
+      lockFailed.current = true;
+      setAim(true);
+    };
+    try {
+      const el = document.body as HTMLElement & {
+        requestPointerLock(options?: { unadjustedMovement?: boolean }): Promise<void> | void;
+      };
+      // Raw mouse counts where the browser offers them, else what the system gives. A browser without the promise
+      // only says so by not locking.
+      const p = el.requestPointerLock({ unadjustedMovement: true });
+      if (p) p.catch(() => Promise.resolve(el.requestPointerLock()).catch(fail));
+      else window.setTimeout(() => document.pointerLockElement || fail(), 1000);
+    } catch {
+      fail();
+    }
+  }, [setAim]);
+
   const startRound = useCallback(() => {
     const g = game.current;
     if (!g) return;
@@ -466,11 +518,32 @@ export default function Insane() {
     audio.current?.radio();
     setFeed([]);
     setHurt(0);
+    setVerdict(null);
     ammoRef.current = MAG;
     setAmmo(MAG);
+    g.setSolids(scene.current?.roundSolids() ?? []);
     g.start();
-    scene.current?.setRoundLive(true);
-  }, [unlock]);
+    scene.current?.setRound("live");
+    captureMouse();
+  }, [unlock, captureMouse]);
+
+  useEffect(() => {
+    if (!ROUND) return;
+    const onLock = () => {
+      if (document.pointerLockElement) {
+        lockFailed.current = false;
+        setAim(true);
+      } else if (!lockFailed.current) setAim(false);
+    };
+    document.addEventListener("pointerlockchange", onLock);
+    return () => document.removeEventListener("pointerlockchange", onLock);
+  }, [setAim]);
+
+  // The console takes the keyboard: the mouse goes free and the round pauses.
+  useEffect(() => {
+    if (ROUND && consoleOpen) releaseMouse();
+    if (ROUND && consoleOpen && lockFailed.current) setAim(false);
+  }, [consoleOpen, setAim]);
 
   // Round mode: the player's movement, 64 ticks a second, drives the eye, the crosshair and the footsteps.
   useEffect(() => {
@@ -482,9 +555,10 @@ export default function Insane() {
       raf = requestAnimationFrame(loop);
       const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
       last = now;
-      const x = g.frame(dt);
+      const at = g.frame(dt);
       pointerSpeed.current = g.speed;
-      scene.current?.setStrafe(x);
+      // Before the first round the camera flies in to the spawn; from then on it is the player's eye.
+      if (g.status !== "ready") scene.current?.setView(at.x, at.z, g.yaw, g.pitch);
       scene.current?.setSpeed(g.speed);
       audio.current?.steps(g.speed);
     };
@@ -493,32 +567,50 @@ export default function Insane() {
       const t = e.target as HTMLElement | null;
       return consoleOpenRef.current || (t !== null && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
     };
+    // WASD by position on the keyboard, as CS binds them.
+    const KEYS_BY_CODE: Record<string, keyof RoundGame["keys"]> = { KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d" };
     const onDown = (e: KeyboardEvent) => {
       if (typing(e)) return;
-      if (e.code === "KeyA") g.keys.a = true;
-      if (e.code === "KeyD") g.keys.d = true;
+      const k = KEYS_BY_CODE[e.code];
+      if (k) g.keys[k] = true;
+      // Space and the arrows would scroll the page under the round.
+      if (g.aiming && /^(Space|Arrow|Page)/.test(e.code)) e.preventDefault();
       const onButton = (e.target as HTMLElement | null)?.closest("button, a") != null;
       if (e.key === "Enter" && !onButton && g.status !== "live") startRound();
+      if (e.key === "Enter" && !onButton && g.paused) captureMouse();
+      // Without pointer lock the browser doesn't take Esc: pause here.
+      if (e.key === "Escape" && lockFailed.current && g.aiming && g.status === "live") setAim(false);
     };
     const onUp = (e: KeyboardEvent) => {
-      if (e.code === "KeyA") g.keys.a = false;
-      if (e.code === "KeyD") g.keys.d = false;
+      const k = KEYS_BY_CODE[e.code];
+      if (k) g.keys[k] = false;
     };
     const release = () => {
-      g.keys.a = false;
-      g.keys.d = false;
+      g.keys.w = g.keys.a = g.keys.s = g.keys.d = false;
+    };
+    const onLook = (e: MouseEvent) => {
+      // Pointer lock now and then reports a jump of half the window in one event; no hand moves that far in a frame.
+      if (Math.abs(e.movementX) > SPIKE || Math.abs(e.movementY) > SPIKE) return;
+      if (g.aiming && !g.paused && g.status !== "ready") g.look(e.movementX, e.movementY);
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (g.aiming) e.preventDefault();
     };
     window.addEventListener("keydown", onDown);
     window.addEventListener("keyup", onUp);
     window.addEventListener("blur", release);
+    window.addEventListener("mousemove", onLook);
+    window.addEventListener("wheel", onWheel, { passive: false });
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
       window.removeEventListener("blur", release);
+      window.removeEventListener("mousemove", onLook);
+      window.removeEventListener("wheel", onWheel);
       audio.current?.steps(0);
     };
-  }, [startRound]);
+  }, [startRound, captureMouse, setAim]);
 
   const stopSpray = useCallback(() => {
     if (!spray.current) return;
@@ -549,8 +641,11 @@ export default function Insane() {
     const spread = (accurate ? 0 : 14 + (speed / MAX_SPEED) * 90) + (n > 0 ? 4 + n * 0.6 : 0);
     const angle = Math.random() * Math.PI * 2;
     const r = spread * Math.sqrt(Math.random()) * k;
-    const x = aim.current.x + rx * k + Math.cos(angle) * r;
-    const y = aim.current.y + ry * k + Math.sin(angle) * r;
+    // Round mode fires through the middle of the screen, where the crosshair is.
+    const ax = ROUND ? window.innerWidth / 2 : aim.current.x;
+    const ay = ROUND ? window.innerHeight / 2 : aim.current.y;
+    const x = ax + rx * k + Math.cos(angle) * r;
+    const y = ay + ry * k + Math.sin(angle) * r;
     audio.current?.gunshot();
     const result = scene.current?.shoot((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2) ?? null;
     if (result?.screen === "question") {
@@ -561,8 +656,10 @@ export default function Insane() {
     if (ROUND && game.current) {
       if (result?.kind === "enemy")
         pushFeed({ who: "YOU", team: "ct", what: result.head ? "CUTOUT · HEADSHOT" : "CUTOUT", color: "#f2f2f2", own: true });
-      if (n === 0) game.current.firstShot(result?.kind === "enemy", result?.head === true);
-      else if (result?.kind === "enemy") game.current.sprayKill(result.head === true);
+      if (n === 0) {
+        game.current.firstShot(result?.kind === "enemy", result?.head === true);
+        setVerdict({ id: ++ids.current, text: accurate ? "ACCURATE" : `MOVING · ${Math.round(speed)} u/s`, ok: accurate });
+      } else if (result?.kind === "enemy") game.current.sprayKill(result.head === true);
     }
     if (result?.screen === "sheet") pushFeed(SHEET_FEED);
     if (result?.kind === "baguette" && performance.now() - baguetteAt.current > 1500) {
@@ -578,8 +675,9 @@ export default function Insane() {
         pushFeed(STREAK_FEED);
       }
     }
-    // A monitor takes the round; anywhere else leaves a hole. The first round says how it was timed.
-    if (result && n > 0) return;
+    // A monitor takes the round; anywhere else leaves a hole. The first round says how it was timed. Round mode's view
+    // moves, so a hole on the screen would float: the verdict shows under the crosshair instead.
+    if (ROUND || (result && n > 0)) return;
     const hole: Hole = {
       id: ++ids.current,
       x,
@@ -593,17 +691,40 @@ export default function Insane() {
     window.setTimeout(() => setHoles((h) => h.filter((o) => o.id !== hole.id)), 4500);
   }, [reload, stopSpray, pushFeed]);
 
+  const startSpray = useCallback(() => {
+    sprayed.current = true;
+    stopSpray();
+    spray.current = { timer: window.setInterval(round, ROUND_MS), round: 0 };
+    round();
+  }, [round, stopSpray]);
+
+  // Round mode: the mouse button fires while aiming, wherever the captured pointer is.
+  useEffect(() => {
+    if (!ROUND) return;
+    const onDown = (e: MouseEvent) => {
+      const g = game.current;
+      if (!g || e.button !== 0 || !g.aiming || g.paused || g.status !== "live" || reloadingRef.current) return;
+      if (lockFailed.current && (e.target as HTMLElement | null)?.closest("a, button, input, [data-no-shoot]")) return;
+      startSpray();
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [startSpray]);
+
+  useEffect(() => {
+    if (!verdict) return;
+    const timer = window.setTimeout(() => setVerdict(null), 1400);
+    return () => window.clearTimeout(timer);
+  }, [verdict]);
+
   const shoot = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (stageRef.current !== "reveal" || e.button !== 0) return;
+    if (ROUND || stageRef.current !== "reveal" || e.button !== 0) return;
     if (hoveredRef.current) return; // the scene opens the card
     if ((e.target as HTMLElement).closest("a, button, input, [data-no-shoot]")) return;
     void unlock();
     if (reloadingRef.current) return;
     aim.current = { x: e.clientX, y: e.clientY };
-    sprayed.current = true;
-    stopSpray();
-    spray.current = { timer: window.setInterval(round, ROUND_MS), round: 0 };
-    round();
+    startSpray();
   };
 
   // Releasing the button, leaving the window or losing focus ends the spray. The click that follows a spray must
@@ -665,6 +786,8 @@ export default function Insane() {
         case "help":
           return [
             "csdm_ui            open the panel",
+            "play               play a round",
+            "sensitivity N      mouse, as in CS2 (round mode)",
             "demo_gototick N    KSCERATO's speed at tick N (195213-195315)",
             "sv_cheats 1        you know what this does",
             "noclip             fly",
@@ -747,6 +870,21 @@ export default function Insane() {
         case "download":
           window.open(RELEASES, "_blank", "noopener");
           return ["Opening the latest release."];
+        case "play":
+        case "round":
+          location.href = ROUND_URL;
+          return ["Starting a round."];
+        case "sensitivity":
+        case "sens": {
+          const g = game.current;
+          const v = Number(arg);
+          if (!g) return ["Only in a round: play"];
+          if (!arg) return [`sensitivity ${g.sensitivity}`];
+          if (!(v > 0 && v <= 20)) return ["Usage: sensitivity <0.1-20>"];
+          g.sensitivity = v;
+          localStorage.setItem(SENSITIVITY_KEY, String(v));
+          return [`sensitivity ${v}`];
+        }
         case "kill":
           if (ROUND) {
             setConsoleOpen(false);
@@ -886,7 +1024,10 @@ export default function Insane() {
             version={roundVersion}
             feed={feedList}
             hurt={hurt}
+            paused={paused}
+            verdict={verdict}
             onStart={startRound}
+            onResume={captureMouse}
             ammo={
               <p className="hint hint-shoot" data-no-shoot>
                 <span className="cs-key">R</span>Reload
@@ -935,6 +1076,9 @@ export default function Insane() {
               <p className="hud-cta">
                 <a className="cs-btn" href={RELEASES}>
                   Download for Windows
+                </a>
+                <a className="cs-btn-ghost" href={ROUND_URL}>
+                  Play a round
                 </a>
                 <a className="cs-btn-ghost" href="#download">
                   Scroll <span aria-hidden="true">↓</span>
@@ -997,7 +1141,7 @@ export default function Insane() {
 
       {chaos && <p className="chaos-banner" aria-hidden="true">RUSH B · RUSH B · RUSH B · RUSH B · RUSH B · RUSH B ·</p>}
 
-      <Crosshair speedRef={pointerSpeed} hot={hovered !== null} keys={ROUND} />
+      <Crosshair speedRef={pointerSpeed} hot={hovered !== null} keys={ROUND} centered={ROUND && aiming && !paused} />
       {consoleOpen && <Console onCommand={runCommand} onClose={() => setConsoleOpen(false)} onKey={() => audio.current?.key()} />}
     </div>
   );

@@ -35,7 +35,7 @@ export interface SceneOptions {
   onCard: (id: CardDef["id"]) => void;
   /** Called when the pointer enters or leaves a card (for hover sound and cursor). */
   onHover: (id: CardDef["id"] | null) => void;
-  /** Round mode (?mode=round): no cards, the eye behind cover, cutouts that pop up and fire back. */
+  /** Round mode (?mode=round): no cards, a first-person eye, cutouts that pop up and fire back. */
   round?: boolean;
   /** Round mode: a cutout fired at the player; `hit` if the round hit. */
   onEnemyFire?: (hit: boolean) => void;
@@ -72,10 +72,12 @@ export interface SceneHandle {
   setChaos(on: boolean): void;
   /** Console command: free camera that drifts with the pointer. */
   setNoclip(on: boolean): void;
-  /** Round mode: the player's position along the strafe axis, in u from the middle of the cover. */
-  setStrafe(x: number): void;
-  /** Round mode: cutouts start popping up, or all go down. */
-  setRoundLive(live: boolean): void;
+  /** Round mode: the player's eye, in u on the ground plane, yaw and pitch in radians (yaw 0 faces the throne). */
+  setView(x: number, z: number, yaw: number, pitch: number): void;
+  /** Round mode: cutouts pop up, freeze, or all go down. */
+  setRound(state: "live" | "paused" | "off"): void;
+  /** Round mode: ground plans of what the player walks into, in scene units. */
+  roundSolids(): { x0: number; x1: number; z0: number; z1: number }[];
   /** 0..1, how far the page has scrolled past the hero; the scene dims and sinks. */
   setScroll(progress: number): void;
   resize(width: number, height: number): void;

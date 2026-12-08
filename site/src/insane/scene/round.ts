@@ -1,17 +1,20 @@
-// Round mode (?mode=round): a crate stack to hide behind, and plywood cutouts with CRT heads that pop up behind it,
-// one at a time. A cutout fires once it has seen the player for its reaction time; the crates block its view.
+// Round mode (?mode=round): a crate stack at the spawn, and plywood cutouts with CRT heads that pop up around the
+// courtyard, one at a time. A cutout fires once it and the player have seen each other for its reaction time: it is
+// on the player's screen and no crate is between them. One behind the player's back holds its fire.
 import * as THREE from "three";
 import type { Frame, Part } from "./shared";
+import type { Rect } from "./tower";
 import { metalCrate, woodCrate } from "./textures";
 import { canvas2d } from "./util";
 
-/** Scene units per CS unit: a 2 m crate is 64 u, the eye 64 u up. */
+/** Scene units per CS unit: a crate is 64 u. */
 export const UNIT = 1 / 25;
-/** The player's eye, and how far either side of the cover they can strafe (u). */
-export const EYE = { x: 0, y: 2.8, z: 36 };
-export const STRAFE_LIMIT = 115;
+/** The spawn, behind the cover, at CS2's standing eye height of 64 u. */
+export const EYE = { x: 0, y: 64 * UNIT, z: 36 };
+/** Where the player can walk: inside the courtyard walls, and not far past the spawn. */
+export const BOUNDS: Rect = { x0: -50, x1: 50, z0: -43.5, z1: 44 };
 
-// All hidden from the middle; each shows after a peek of 10 to 60 u, more on the far side.
+// The first nine hide behind the spawn's cover and show after a short peek; the rest are round the throne.
 const SPOTS: [number, number][] = [
   [-1.2, 24],
   [1.2, 24],
@@ -20,9 +23,17 @@ const SPOTS: [number, number][] = [
   [1.8, 18],
   [-2.6, 12],
   [2.6, 12],
-  [-3, 8],
-  [3, 8],
+  [-4, 11],
+  [4, 11],
+  [-16, 12],
+  [16, 12],
+  [-26, 4],
+  [26, 4],
+  [-12, -9],
+  [12, -9],
+  [0, -12],
 ];
+const NEAREST = 8; // a cutout never pops up closer than this to the player
 const RISE = 0.18; // s to pop up or down
 const FALL = 0.4;
 const UP_FOR = 3.2; // s a cutout stays up if not shot
@@ -42,10 +53,12 @@ export interface RoundHit {
 
 export interface RoundPart extends Part {
   group: THREE.Group;
-  start(): void;
-  stop(): void;
+  /** "live" pops cutouts up, "paused" freezes everything, "off" sends them down. */
+  setState(state: "live" | "paused" | "off"): void;
   hitTest(raycaster: THREE.Raycaster): RoundHit | null;
   kill(index: number): void;
+  /** Ground plans of the cover, to walk into. */
+  footprints(): Rect[];
 }
 
 interface Cutout {
@@ -143,7 +156,8 @@ function screenTexture(dead: boolean): THREE.CanvasTexture {
   return t;
 }
 
-export function createRound(onFire: (from: THREE.Vector3, hit: boolean) => void): RoundPart {
+/** `blockers`: what else stops a round or a line of sight, the throne's crates. */
+export function createRound(blockers: THREE.Object3D[], onFire: (from: THREE.Vector3, hit: boolean) => void): RoundPart {
   const group = new THREE.Group();
 
   // Cover: a wooden crate with a metal one on top, in front of the eye, the metal one taller than the eye.
@@ -157,7 +171,7 @@ export function createRound(onFire: (from: THREE.Vector3, hit: boolean) => void)
   metal.rotation.y = 0.08;
   const cover = [wood, metal];
   group.add(wood, metal);
-  // A dim warm light behind the player's shoulder: the scene's lights are all far off or above.
+  // A dim warm light over the player's shoulder: the scene's lights are all far off or above.
   const lamp = new THREE.PointLight(0xffc890, 60, 40, 1.6);
   lamp.position.set(-2, 5, EYE.z + 2);
   group.add(lamp);
@@ -188,24 +202,33 @@ export function createRound(onFire: (from: THREE.Vector3, hit: boolean) => void)
   });
 
   let live = false;
+  let paused = false;
   let next = 1.2;
   let last = -1;
-  const boxes = cover.map(() => new THREE.Box3());
-  const ray = new THREE.Ray();
+  const solid = [...cover, ...blockers];
+  const sight = new THREE.Raycaster();
   const from = new THREE.Vector3();
   const to = new THREE.Vector3();
-  const hitPoint = new THREE.Vector3();
+  const spot = new THREE.Vector3();
+  const frustum = new THREE.Frustum();
+  const viewProj = new THREE.Matrix4();
   const rand = (a: number, b: number) => a + Math.random() * (b - a);
 
   function seesPlayer(c: Cutout, eye: THREE.Vector3): boolean {
     c.head.getWorldPosition(from);
+    if (!frustum.containsPoint(from)) return false;
     to.copy(eye).sub(from);
     const dist = to.length();
-    ray.set(from, to.normalize());
-    for (const b of boxes) {
-      if (ray.intersectBox(b, hitPoint) && hitPoint.distanceTo(from) < dist) return false;
-    }
-    return true;
+    sight.set(from, to.normalize());
+    sight.far = dist;
+    return sight.intersectObjects(solid, false).length === 0;
+  }
+
+  function pickSpot(eye: THREE.Vector3): number {
+    const free = cutouts
+      .map((c, i) => i)
+      .filter((i) => i !== last && cutouts[i].root.getWorldPosition(spot).setY(eye.y).distanceTo(eye) >= NEAREST);
+    return free.length ? free[Math.floor(Math.random() * free.length)] : -1;
   }
 
   function lower(c: Cutout) {
@@ -215,21 +238,29 @@ export function createRound(onFire: (from: THREE.Vector3, hit: boolean) => void)
 
   return {
     group,
-    start() {
-      live = true;
-      next = 1.2;
-      for (const c of cutouts) {
-        c.state = "down";
-        c.root.visible = false;
-        c.screen.material = liveScreen;
+    setState(state) {
+      paused = state === "paused";
+      if (paused) return;
+      const wasLive = live;
+      live = state === "live";
+      if (live && !wasLive) {
+        next = 1.2;
+        for (const c of cutouts) {
+          c.state = "down";
+          c.root.visible = false;
+          c.screen.material = liveScreen;
+        }
       }
+      if (!live) for (const c of cutouts) if (c.state === "rising" || c.state === "up") lower(c);
     },
-    stop() {
-      live = false;
-      for (const c of cutouts) if (c.state === "rising" || c.state === "up") lower(c);
+    footprints() {
+      return cover.map((m) => {
+        const b = new THREE.Box3().setFromObject(m);
+        return { x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z };
+      });
     },
     hitTest(raycaster) {
-      const targets: THREE.Object3D[] = [...cover];
+      const targets: THREE.Object3D[] = [...solid];
       for (const c of cutouts) {
         const standing = c.state === "up" || (c.state === "rising" && c.t > RISE * 0.6);
         if (standing) targets.push(c.body, c.head, c.screen);
@@ -251,9 +282,12 @@ export function createRound(onFire: (from: THREE.Vector3, hit: boolean) => void)
       next = rand(GAP[0], GAP[1]);
     },
     update(f: Frame) {
+      if (paused) return;
       const dt = f.dt;
-      for (let i = 0; i < cover.length; i++) boxes[i].setFromObject(cover[i]);
       const eye = f.camera.position;
+      viewProj.multiplyMatrices(f.camera.projectionMatrix, f.camera.matrixWorldInverse);
+      frustum.setFromProjectionMatrix(viewProj);
+      lamp.position.set(eye.x - 2, eye.y + 2.5, eye.z + 2);
       let active = false;
       for (const c of cutouts) {
         c.t += dt;
@@ -308,9 +342,8 @@ export function createRound(onFire: (from: THREE.Vector3, hit: boolean) => void)
       }
       if (live && !active) {
         next -= dt;
-        if (next <= 0) {
-          let i = Math.floor(Math.random() * cutouts.length);
-          if (i === last) i = (i + 1 + Math.floor(Math.random() * (cutouts.length - 1))) % cutouts.length;
+        const i = next <= 0 ? pickSpot(eye) : -1;
+        if (i >= 0) {
           last = i;
           const c = cutouts[i];
           c.state = "rising";

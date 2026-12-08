@@ -21,12 +21,17 @@ interface Props {
   feed: ReactNode;
   ammo: ReactNode;
   hurt: number;
+  /** The mouse was let go mid-round. */
+  paused: boolean;
+  /** The last first shot's verdict, shown under the crosshair. */
+  verdict: { id: number; text: string; ok: boolean } | null;
   onStart: () => void;
+  onResume: () => void;
 }
 
 const tone = (speed: number) => (accurateSpeed(speed) ? OK : speed >= MAX_SPEED * RED_FRACTION ? BAD : WARN);
 
-export default function RoundHud({ game, version, feed, ammo, hurt, onStart }: Props) {
+export default function RoundHud({ game, version, feed, ammo, hurt, paused, verdict, onStart, onResume }: Props) {
   const graph = useRef<HTMLCanvasElement>(null);
   const speedText = useRef<HTMLElement>(null);
   const word = useRef<HTMLElement>(null);
@@ -137,6 +142,28 @@ export default function RoundHud({ game, version, feed, ammo, hurt, onStart }: P
 
       {hurt > 0 && <div key={hurt} className="round-hurt" aria-hidden="true" />}
 
+      {verdict && (
+        <p key={verdict.id} className={`round-verdict ${verdict.ok ? "tone-ok" : "tone-warn"}`} aria-hidden="true">
+          {verdict.text}
+        </p>
+      )}
+
+      {paused && (
+        <section className="round-brief" data-no-shoot aria-labelledby="round-paused">
+          <h1 id="round-paused" className="intro-title">
+            Paused
+          </h1>
+          <div className="accept">
+            <button className="cs-btn accept-btn" onClick={onResume} autoFocus>
+              Resume
+            </button>
+          </div>
+          <p className="intro-hint">
+            or press <span className="cs-key">Enter</span>
+          </p>
+        </section>
+      )}
+
       {game.status === "ready" && (
         <section className="round-brief" data-no-shoot aria-labelledby="round-title">
           <p className="cs-eyebrow">Radio · The bomb has been planted</p>
@@ -148,8 +175,9 @@ export default function RoundHud({ game, version, feed, ammo, hurt, onStart }: P
             count.
           </p>
           <p className="round-rules">
-            Peek with <span className="cs-key">A</span> or <span className="cs-key">D</span>, stop, then shoot. The
-            crates take their fire.
+            Move with <span className="cs-key">W</span> <span className="cs-key">A</span>{" "}
+            <span className="cs-key">S</span> <span className="cs-key">D</span>, aim with the mouse. Peek, stop, then
+            shoot. Crates take their fire.
           </p>
           <div className="accept">
             <button className="cs-btn accept-btn" onClick={onStart} autoFocus>
@@ -159,8 +187,16 @@ export default function RoundHud({ game, version, feed, ammo, hurt, onStart }: P
           <p className="intro-hint">
             or press <span className="cs-key">Enter</span>
           </p>
-          <p className="round-note">CS2's ground movement at 64 tick. Each first shot judged by the panel's rule.</p>
-          <p className="round-touch">Needs a keyboard: A and D strafe.</p>
+          <p className="round-note">
+            CS2's ground movement at 64 tick. Each first shot judged by the panel's rule. <span className="cs-key">Esc</span>{" "}
+            pauses; <span className="cs-key">`</span> sensitivity N sets the mouse.
+          </p>
+          <p className="round-touch">Needs a keyboard and a mouse.</p>
+          <p className="hud-cta">
+            <a className="cs-btn-ghost" href="/">
+              Home
+            </a>
+          </p>
         </section>
       )}
 

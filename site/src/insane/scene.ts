@@ -12,7 +12,9 @@ import { createEnvironment } from "./scene/environment";
 import { createFx } from "./scene/fx";
 import { createParis } from "./scene/paris";
 import { createPost } from "./scene/post";
+import { FIRES } from "./scene/fx";
 import { EYE, UNIT, createRound } from "./scene/round";
+import type { Rect } from "./scene/tower";
 import type { Frame } from "./scene/shared";
 import { createTower } from "./scene/tower";
 import { SHOT_INDEX, createTrace3D } from "./scene/trace3d";
@@ -56,9 +58,9 @@ const POSES: Record<Stage, Pose> = {
   reveal: { pos: V(0, 9, 39), look: V(0, 13.5, 0), fov: 50, rate: 1.1 },
 };
 
-// Round mode: at a player's eye height behind the cover, looking at the throne. The fov is CS2's 90 degrees across at
-// 16:9.
-const ROUND_POSE: Pose = { pos: V(EYE.x, EYE.y, EYE.z), look: V(0, 3.4, 0), fov: 58.7, rate: 0.8 };
+// Round mode, before the first round: the camera flies to the spawn and looks level at the throne, where the
+// first-person view starts. The fov is CS2's 90 degrees across at 16:9.
+const ROUND_POSE: Pose = { pos: V(EYE.x, EYE.y, EYE.z), look: V(EYE.x, EYE.y, 0), fov: 58.7, rate: 0.8 };
 
 // Where the trace and crosshair sit in the intro, and in the reveal sky.
 const TRACE_INTRO = { pos: V(0, 7.6, 24), rotY: -0.16, scale: 1 };
@@ -112,7 +114,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   // Round mode: a cutout's round flies past the eye, or into it.
   const enemyFrom = new THREE.Vector3();
   const round = opts.round
-    ? createRound((from, hit) => {
+    ? createRound(tower.solids, (from, hit) => {
         enemyFrom.copy(from);
         const to = camera.position.clone();
         to.x += (hit ? 0.25 : 1.2) * (Math.random() < 0.5 ? -1 : 1);
@@ -125,7 +127,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     root.add(round.group);
     cards.group.visible = false;
   }
-  let strafeX = 0;
+  // Round mode's first-person view, from the game once a round has begun: u and radians.
+  const view = { on: false, x: 0, z: 0, yaw: 0, pitch: 0 };
 
   // Muzzle flash, carried by the camera at the bottom right where a gun would be.
   const flashMat = new THREE.SpriteMaterial({
@@ -402,7 +405,17 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
 
     // Camera.
     const pose = round && stage === "reveal" ? ROUND_POSE : POSES[stage];
-    if (noclip) {
+    const fps = round !== null && view.on && !noclip;
+    if (fps) {
+      // The player's eye. Footsteps bob it a little; a shot's kick pitches it up and back, like CS's view punch.
+      const bob = reduced ? 0 : Math.abs(Math.cos(realTime * 7.2)) * 0.04 * (e.speed / MAX_SPEED);
+      camera.position.set(view.x * UNIT, EYE.y + bob, view.z * UNIT);
+      camera.rotation.set(view.pitch + kick * 0.05, view.yaw, 0, "YXZ");
+      camPos.copy(camera.position);
+      camLook.copy(camera.getWorldDirection(tmp)).multiplyScalar(20).add(camPos);
+      camVel.set(0, 0, 0);
+      lookVel.set(0, 0, 0);
+    } else if (noclip) {
       nc.yaw -= par.x * 1.3 * dt;
       nc.pitch = damp(nc.pitch, par.y * 0.7, 3, dt);
       tmp.set(0, 0, -1).applyEuler(ncEuler.set(nc.pitch, nc.yaw, 0, "YXZ"));
@@ -441,7 +454,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       camLook.z = sp.x;
       lookVel.z = sp.v;
     }
-    if (!noclip) {
+    if (!noclip && !fps) {
       tmp.copy(camPos);
       tmp2.copy(camLook);
       // Round mode moves the eye only by the player's keys, and a little by footsteps.
@@ -457,8 +470,6 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       // Breathing.
       tmp.y += Math.sin(realTime * 0.55) * 0.18 * motion;
       tmp.x += Math.sin(realTime * 0.31) * 0.12 * motion;
-      tmp.x += strafeX;
-      tmp2.x += strafeX;
       let roll = Math.sin(realTime * 0.4) * 0.004 * motion;
       if (!reduced) {
         // Strafing: sway and bob with speed, like footsteps.
@@ -648,7 +659,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
           debris.burst(rh.point, rh.normal, 0.15);
           return { kind: "cover", screen: null };
         }
-        round!.kill(rh.index);
+        round?.kill(rh.index);
         debris.burst(rh.point, rh.normal, rh.head ? 1 : 0.35);
         return { kind: "enemy", screen: null, head: rh.head };
       }
@@ -688,12 +699,20 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
         setHover(null);
       }
     },
-    setStrafe(x: number) {
-      strafeX = x * UNIT;
+    setView(x: number, z: number, yaw: number, pitch: number) {
+      view.on = true;
+      view.x = x;
+      view.z = z;
+      view.yaw = yaw;
+      view.pitch = pitch;
     },
-    setRoundLive(live: boolean) {
-      if (live) round?.start();
-      else round?.stop();
+    setRound(state: "live" | "paused" | "off") {
+      round?.setState(state);
+    },
+    roundSolids(): Rect[] {
+      if (!round) return [];
+      const fires = FIRES.map(([x, z, r]) => ({ x0: x - r, x1: x + r, z0: z - r, z1: z + r }));
+      return [...round.footprints(), ...tower.footprints(), ...fires];
     },
     setScroll(progress: number) {
       scroll = clamp(progress, 0, 1);
