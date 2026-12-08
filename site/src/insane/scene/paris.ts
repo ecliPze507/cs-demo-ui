@@ -77,8 +77,8 @@ function towerTexture(): THREE.CanvasTexture {
   ctx.lineTo(cx, px(0.35));
   ctx.closePath();
   ctx.fill();
-  // Lattice: crossed struts you can see through.
-  ctx.globalAlpha = 0.5;
+  // Lattice: crossed struts you can see through, faint so they don't beat into a checker at DPR 1.
+  ctx.globalAlpha = 0.22;
   ctx.lineWidth = 3;
   for (let d = -TH; d < TW + TH; d += 13) {
     ctx.beginPath();
@@ -150,9 +150,9 @@ uniform float uTime, uOn, uSparkle;
 varying float vSeed;
 void main() {
   float d = length(gl_PointCoord - 0.5);
-  float dot = smoothstep(0.5, 0.0, d);
+  float dot = pow(smoothstep(0.5, 0.0, d), 1.5); // a small core, no hard disc
   float shimmer = 0.75 + 0.25 * sin(uTime * (1.5 + vSeed * 2.0) + vSeed * 40.0);
-  vec3 col = vec3(1.0, 0.62, 0.22) * shimmer * 2.2;
+  vec3 col = vec3(1.0, 0.62, 0.22) * shimmer * 2.0;
   // The sparkle: each light strobes white at random.
   float flick = step(0.82, fract(sin(vSeed * 91.7 + floor(uTime * 14.0 + vSeed * 3.0) * 12.9898) * 43758.5453));
   col += vec3(2.6, 2.5, 2.3) * flick * uSparkle;
@@ -243,7 +243,15 @@ export function createParis(): Paris {
   const planeW = TW * k;
   const silhouette = new THREE.Mesh(
     new THREE.PlaneGeometry(planeW, planeH),
-    new THREE.MeshBasicMaterial({ map: towerTexture(), color: 0x07030c, transparent: true, depthWrite: false, fog: false }),
+    // A little sky shows through: it is far away, and a solid black cut-out stands out more than it should.
+    new THREE.MeshBasicMaterial({
+      map: towerTexture(),
+      color: 0x07030c,
+      opacity: 0.8,
+      transparent: true,
+      depthWrite: false,
+      fog: false,
+    }),
   );
   silhouette.position.y = planeH / 2;
   silhouette.renderOrder = -5;

@@ -611,7 +611,7 @@ export function glow(): THREE.CanvasTexture {
   return tex(c);
 }
 
-/** Muzzle flash: a hot core and uneven prongs, soft at every edge so it holds up magnified. */
+/** Muzzle flash: a hot core with a few short, uneven flame tongues, soft at every edge. */
 export function muzzleFlash(): THREE.CanvasTexture {
   const s = 256;
   const [c, ctx] = canvas2d(s, s);
@@ -625,26 +625,25 @@ export function muzzleFlash(): THREE.CanvasTexture {
     ctx.scale((x1 - x0) / 2, w / 2);
     const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
     g.addColorStop(0, inner);
-    g.addColorStop(0.45, outer);
+    g.addColorStop(0.5, outer);
     g.addColorStop(1, "rgba(255,110,30,0)");
     ctx.fillStyle = g;
     ctx.fillRect(-1, -1, 2, 2);
     ctx.restore();
   };
-  const prongs = 7;
-  for (let i = 0; i < prongs; i++) {
-    const a = (i / prongs) * Math.PI * 2 + (r() - 0.5) * 0.5;
-    const len = s * (0.24 + r() * 0.22);
+  const tongues = 5;
+  for (let i = 0; i < tongues; i++) {
+    const a = (i / tongues) * Math.PI * 2 + (r() - 0.5) * 0.9;
+    const len = s * (0.16 + r() * 0.16);
     ctx.save();
     ctx.rotate(a);
-    blob(-s * 0.04, len, s * (0.035 + r() * 0.02), "rgba(255,225,170,0.6)", "rgba(255,160,70,0.25)");
-    blob(-s * 0.02, len * 0.5, s * 0.07, "rgba(255,240,205,0.45)", "rgba(255,180,90,0.16)");
+    blob(-s * 0.03, len, s * (0.1 + r() * 0.05), "rgba(255,215,150,0.5)", "rgba(255,150,60,0.2)");
     ctx.restore();
   }
-  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 0.3);
-  g.addColorStop(0, "rgba(255,250,235,1)");
-  g.addColorStop(0.12, "rgba(255,232,180,0.8)");
-  g.addColorStop(0.4, "rgba(255,175,80,0.3)");
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, s * 0.26);
+  g.addColorStop(0, "rgba(255,248,225,1)");
+  g.addColorStop(0.2, "rgba(255,225,160,0.75)");
+  g.addColorStop(0.5, "rgba(255,165,70,0.25)");
   g.addColorStop(1, "rgba(255,120,30,0)");
   ctx.fillStyle = g;
   ctx.fillRect(-s / 2, -s / 2, s, s);

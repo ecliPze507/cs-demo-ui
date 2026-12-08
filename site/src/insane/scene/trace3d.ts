@@ -43,7 +43,8 @@ void main() {
 `;
 
 // aShape: (x, y) in the shape's own frame; a box has its half size in (z, w), a ring its radius in z and minus its
-// half width in w. With OUTLINE, the box's edge is drawn as a line of half width uLine.
+// half width in w. With OUTLINE, the box's edge is drawn as a line of half width uLine. With GLOW, a box is a
+// vertical line like the trace: a core of half width z, a soft glow uLine to each side, and ends that fade out.
 const SHAPE_FRAG = /* glsl */ `
 uniform vec3 diffuse;
 uniform float opacity;
@@ -56,10 +57,13 @@ void main() {
   vec2 fw = max(fwidth(p), vec2(1e-6));
   float px = length(fw) * 0.7071;
   float a;
-#ifdef OUTLINE
+#if defined(OUTLINE)
   vec2 q = abs(p) - vShape.zw;
   float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
   a = cover(abs(sd), uLine, px);
+#elif defined(GLOW)
+  float k = max(0.0, 1.0 - max(abs(p.x) - vShape.z, 0.0) / uLine);
+  a = (cover(abs(p.x), vShape.z, fw.x) + 0.075 * k * k) * (1.0 - smoothstep(vShape.w - 1.0, vShape.w, abs(p.y)));
 #else
   if (vShape.w < 0.0) a = cover(abs(length(p) - vShape.z), -vShape.w, px);
   else a = cover(abs(p.x), vShape.z, fw.x) * cover(abs(p.y), vShape.w, fw.y);
@@ -132,7 +136,13 @@ export function shapeGeometry(boxes: Box[], rings: [r: number, hw: number][] = [
 }
 
 /** Anti-aliased flat shapes (see shapeGeometry), drawn in one colour. */
-export function shapeMaterial(o: { color: THREE.Color; opacity?: number; additive?: boolean; outline?: number }): THREE.ShaderMaterial {
+export function shapeMaterial(o: {
+  color: THREE.Color;
+  opacity?: number;
+  additive?: boolean;
+  outline?: number;
+  glow?: number;
+}): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     vertexShader: SHAPE_VERT,
     fragmentShader: SHAPE_FRAG,
@@ -140,9 +150,9 @@ export function shapeMaterial(o: { color: THREE.Color; opacity?: number; additiv
       ...fogUniforms(),
       diffuse: { value: o.color },
       opacity: { value: o.opacity ?? 1 },
-      uLine: { value: o.outline ?? 0 },
+      uLine: { value: o.outline ?? o.glow ?? 0 },
     },
-    defines: o.outline !== undefined ? { OUTLINE: "" } : {},
+    defines: o.outline !== undefined ? { OUTLINE: "" } : o.glow !== undefined ? { GLOW: "" } : {},
     blending: o.additive ? THREE.AdditiveBlending : THREE.NormalBlending,
     transparent: true,
     depthWrite: false,
@@ -367,12 +377,11 @@ export function createTrace3D(): Trace3D {
   fill.position.z = -0.02;
   fill.frustumCulled = false;
   group.add(fill);
-  // The line and its glow, and a second, thinner copy behind for depth.
+  // The line and its glow.
   ribbon(0.1, 0.8, 1, 0.02);
-  ribbon(0.04, 0, 0.5, -1.2);
 
   const glowTex = glow();
-  // The limit: a bright line and a faint gridded plane receding behind it.
+  // The limit: a bright line and a faint gridded plane receding behind it, fading out toward its edges.
   const limitY = speedY(LIMIT);
   const limitMat = shapeMaterial({ color: new THREE.Color(0.42, 1.15, 0.2), additive: true });
   const limitLine = new THREE.Mesh(shapeGeometry([[0, 0, TRACE_W / 2 + 1, 0.03]], [], 0.15), limitMat);
@@ -405,7 +414,10 @@ export function createTrace3D(): Trace3D {
         float g = max(line.x, line.y) * uLineA;
         // One colour and alpha that add up to the fill plus the lines.
         float a = uFillA + g;
-        gl_FragColor = vec4((uFill * uFillA + uLine * g) / a, a * uAlpha);
+        vec2 uv = vGrid / 14.0;
+        float edge = smoothstep(0.0, 0.12, min(uv.x, 1.0 - uv.x)) * smoothstep(0.0, 0.03, uv.y)
+          * (1.0 - smoothstep(0.25, 1.0, uv.y));
+        gl_FragColor = vec4((uFill * uFillA + uLine * g) / a, a * edge * uAlpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         ${FOG_ALPHA}
@@ -438,8 +450,8 @@ export function createTrace3D(): Trace3D {
   group.add(limitLabel);
 
   // Shot marker at tick 0.
-  const shotMat = shapeMaterial({ color: new THREE.Color(0.45, 1.2, 0.2), additive: true, opacity: 0 });
-  const shotLine = new THREE.Mesh(shapeGeometry([[0, 0, 0.06, (TRACE_H + 1) / 2]], [], 0.15), shotMat);
+  const shotMat = shapeMaterial({ color: new THREE.Color(0.55, 1.3, 0.23), additive: true, opacity: 0, glow: 0.8 });
+  const shotLine = new THREE.Mesh(shapeGeometry([[0, 0, 0.06, (TRACE_H + 1) / 2]], [], 0.95), shotMat);
   shotLine.position.set(tickX(SHOT_INDEX), (TRACE_H + 1) / 2 - 0.5, 0.06);
   group.add(shotLine);
 
@@ -505,7 +517,8 @@ export function createTrace3D(): Trace3D {
       shared.uAlpha.value = o.alpha;
       group.visible = o.alpha > 0.002;
       limitMat.uniforms.opacity.value = o.alpha;
-      planeMat.uniforms.uAlpha.value = o.alpha;
+      // In the reveal the plane is seen from below, across the throne: only a trace of it stays.
+      planeMat.uniforms.uAlpha.value = o.alpha * (1 - 0.6 * o.layout);
       limitLabelMat.opacity = o.alpha;
       // In the sky the card on the left covers the trace's end: the label moves clear of it.
       limitLabel.position.x = LABEL_X + o.layout * 1.6;

@@ -351,7 +351,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     kickIn = damp(kickIn, 0, KICK_IN, dt);
     kickSeen = e.kick;
     const kick = (e.kick - kickIn) * (KICK_IN / (KICK_IN - 5));
-    e.ca = damp(e.ca, 0, 3, dt);
+    e.ca = damp(e.ca, 0, 8, dt);
     const white = whiteout();
 
     // Layout of the trace and crosshair.
@@ -468,7 +468,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
 
     // Muzzle flash.
     flashSprite.visible = e.flash > 0.02;
-    flashSprite.scale.setScalar(0.6 + e.flash * 1.4);
+    flashSprite.scale.setScalar(0.25 + e.flash * 1.1);
     flashMat.opacity = Math.min(1, e.flash * 1.3);
     flashLight.intensity = e.flash * 900;
 
@@ -497,7 +497,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     // Post.
     const speedK = stage === "strafe" ? e.speed / MAX_SPEED : 0;
     fu.uTime.value = realTime;
-    fu.uCA.value = 0.0015 + 0.001 * e.reveal + speedK * 0.006 + e.ca * 0.045 + e.chaos * 0.012;
+    fu.uCA.value = 0.0015 + 0.001 * e.reveal + speedK * 0.006 + e.ca * 0.006 + e.chaos * 0.012;
     if (chaosOn) e.hue = (e.hue + dt * 1.6) % (Math.PI * 2);
     else e.hue = damp(e.hue, e.hue > Math.PI ? Math.PI * 2 : 0, 3, dt);
     fu.uHue.value = e.hue < 0.001 || e.hue > Math.PI * 2 - 0.001 ? 0 : e.hue;
@@ -506,7 +506,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     fu.uWhite.value = white;
     post.bloom.strength = lerp(0.6, 0.85, e.reveal) + e.flash * 1.2 + fx.flash * 0.15;
     post.bloom.radius = 0.4;
-    post.bloom.threshold = 1.0;
+    // The intro is a night scene lit mostly by the trace: a little more exposure keeps the throne readable.
+    post.exposure = lerp(1.3, 1.05, e.reveal);
+    // Lower in the dark intro so the trace's glow lights the throne; at 1.0 in the reveal so card text doesn't smear.
+    post.bloom.threshold = lerp(0.7, 1.0, e.reveal);
   }
 
   let slowSum = 0;

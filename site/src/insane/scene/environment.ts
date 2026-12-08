@@ -1,7 +1,7 @@
 // The night desert courtyard: sky, sand, walls, distant buildings and the lights.
 import * as THREE from "three";
 import type { Frame, Part } from "./shared";
-import { FOG_ADDITIVE, fogUniforms } from "./shared";
+import { fogUniforms } from "./shared";
 import { rng, GLSL_NOISE, lerp } from "./util";
 import { sand, sandstone } from "./textures";
 import { clearOfEiffel } from "./paris";
@@ -101,7 +101,11 @@ void main() {
   float rim = pow(abs(dot(normalize(vN), normalize(vView))), 2.5);
   float along = pow(vV, 1.6);
   gl_FragColor = vec4(uColor * rim * along * uOn, 1.0);
-  ${FOG_ADDITIVE}
+  // Fades in the fog as if half as far: the beams stand behind the skyline but should read as they did in front.
+#if defined(USE_FOG) && defined(FOG_EXP2)
+  float fd = fogDensity * vFogDepth * 0.5;
+  gl_FragColor.rgb *= exp(-fd * fd);
+#endif
 }
 `;
 
@@ -249,15 +253,15 @@ export function createEnvironment(scene: THREE.Scene): Environment {
   front.position.set(0, 16, 30);
   group.add(front);
 
-  // Searchlights sweeping the sky from behind the walls.
-  const beamGeo = new THREE.ConeGeometry(7, 140, 32, 1, true);
-  beamGeo.translate(0, -70, 0);
+  // Searchlights sweeping the sky from behind the skyline, so the buildings hide their bases.
+  const beamGeo = new THREE.ConeGeometry(14, 280, 32, 1, true);
+  beamGeo.translate(0, -140, 0);
   beamGeo.rotateX(Math.PI);
   const beams = [
-    { x: -40, z: -50, c: new THREE.Color(0.25, 0.9, 0.2), ph: 0 },
-    { x: -12, z: -56, c: new THREE.Color(0.9, 0.2, 0.7), ph: 1.7 },
-    { x: 12, z: -56, c: new THREE.Color(0.5, 0.55, 1.0), ph: 3.1 },
-    { x: 40, z: -50, c: new THREE.Color(0.25, 0.9, 0.2), ph: 4.4 },
+    { x: -80, z: -150, c: new THREE.Color(0.25, 0.9, 0.2), ph: 0 },
+    { x: -24, z: -150, c: new THREE.Color(0.9, 0.2, 0.7), ph: 1.7 },
+    { x: 24, z: -150, c: new THREE.Color(0.5, 0.55, 1.0), ph: 3.1 },
+    { x: 66, z: -150, c: new THREE.Color(0.25, 0.9, 0.2), ph: 4.4 },
   ].map((b) => {
     const mat = new THREE.ShaderMaterial({
       vertexShader: BEAM_VERT,

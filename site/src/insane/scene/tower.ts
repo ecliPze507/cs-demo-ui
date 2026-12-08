@@ -121,21 +121,25 @@ vec3 broken(vec2 uv, vec2 c, float t, vec3 picture) {
   float hw = max(0.005, px);
   float hole = 1.0 - smoothstep(0.031 - hw, 0.031 + hw, len);
   float rim = smoothstep(0.031 - hw, 0.031 + hw, len) * (1.0 - smoothstep(0.043 - hw, 0.043 + hw, len));
-  vec3 col = vec3(0.01, 0.012, 0.014) + vec3(0.05, 0.06, 0.065) * facet * facet * smoothstep(0.78, 0.72, len);
+  vec3 glass = vec3(0.05, 0.06, 0.065) * facet * facet * smoothstep(0.78, 0.72, len);
   // Some shards keep the picture for a moment, flickering as the tube dies.
   float alive = step(0.55, facet) * smoothstep(0.08, 0.2, len) * exp(-t * 1.4);
   float fl = 0.55 + 0.45 * step(0.35, hash12(vec2(floor(uTime * 22.0), facet * 61.0)));
-  col += picture * alive * fl * 0.85;
-  // The flash of the tube going, then the picture collapsing to a line.
-  col += vec3(1.1, 1.3, 1.15) * exp(-t * 30.0);
+  glass += picture * alive * fl * 0.85;
+  // A last green flicker along the cracks now and then.
+  float spark = step(0.94, hash12(vec2(floor(uTime * 18.0), vSeed * 77.0))) * exp(-t * 0.3);
+  glass += vec3(0.2, 0.9, 0.35) * spark * (crack + rings) * 0.8;
+  // Cracked glass catching the scene's light.
+  glass += vec3(0.62, 0.7, 0.72) * (crack + rings * 0.8 + crushed * 0.35 + rim * 0.6);
+  // The break runs out from the hole in about a quarter of a second; ahead of it the tube is dark, so the set doesn't
+  // light up as a flat card at the hit.
+  float spread = smoothstep(len - 0.12, len, t * 4.5);
+  vec3 col = vec3(0.01, 0.012, 0.014) + glass * spread;
+  // The flash of the tube going, brightest at the hole, then the picture collapsing to a line.
+  col += vec3(1.1, 1.3, 1.15) * exp(-t * 30.0) * (0.12 + 1.4 * exp(-len * 7.0));
   float squash = smoothstep(0.45, 0.06, t);
   float line = exp(-abs(c.y) * (40.0 + t * 400.0)) * (1.0 - smoothstep(0.0, 0.25, abs(c.x) - (0.5 - t) * 2.0));
   col += vec3(0.6, 1.4, 0.8) * line * squash;
-  // A last green flicker along the cracks now and then.
-  float spark = step(0.94, hash12(vec2(floor(uTime * 18.0), vSeed * 77.0))) * exp(-t * 0.3);
-  col += vec3(0.2, 0.9, 0.35) * spark * (crack + rings) * 0.8;
-  // Cracked glass catching the scene's light.
-  col += vec3(0.62, 0.7, 0.72) * (crack + rings * 0.8 + crushed * 0.35 + rim * 0.6);
   col = mix(col, vec3(0.0), hole);
   return col;
 }

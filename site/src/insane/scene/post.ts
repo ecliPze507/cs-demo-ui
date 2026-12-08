@@ -78,6 +78,8 @@ export interface Post {
   composer: EffectComposer;
   bloom: UnrealBloomPass;
   final: FinalUniforms;
+  /** Tone-mapping exposure for the composed frame; the renderer's own setting stays as it is for direct renders. */
+  exposure: number;
   setSize(w: number, h: number): void;
   render(): void;
   dispose(): void;
@@ -95,10 +97,11 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
   const finalPass = new ShaderPass(FinalShader);
   composer.addPass(finalPass);
   const final = finalPass.uniforms as unknown as FinalUniforms;
-  return {
+  const post: Post = {
     composer,
     bloom,
     final,
+    exposure: renderer.toneMappingExposure,
     setSize(w, h) {
       composer.setPixelRatio(renderer.getPixelRatio());
       composer.setSize(w, h);
@@ -106,7 +109,10 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       final.uPR.value = renderer.getPixelRatio();
     },
     render() {
+      const keep = renderer.toneMappingExposure;
+      renderer.toneMappingExposure = post.exposure;
       composer.render();
+      renderer.toneMappingExposure = keep;
     },
     dispose() {
       composer.dispose();
@@ -114,4 +120,5 @@ export function createPost(renderer: THREE.WebGLRenderer, scene: THREE.Scene, ca
       finalPass.dispose();
     },
   };
+  return post;
 }

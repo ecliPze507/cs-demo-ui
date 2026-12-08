@@ -68,11 +68,11 @@ void main() {
     float life = fract(t * (0.75 + aSeed.y * 0.5) + s);
     float a = s * 6.2831 + t * 0.6;
     float rad = (0.15 + aSeed.z * 0.9) * (1.0 - life * 0.6);
-    p = vec3(cos(a) * rad, life * (9.0 + aSeed.w * 12.0), sin(a) * rad);
+    p = vec3(cos(a) * rad, life * (6.0 + aSeed.w * 7.0), sin(a) * rad);
     p.x += sin(t * 2.3 + s * 12.0 + life * 5.0) * 0.6 * life;
     p.z += cos(t * 1.9 + s * 7.0 + life * 4.0) * 0.4 * life;
-    vAlpha = smoothstep(0.0, 0.06, life) * (1.0 - life) * 0.2;
-    vColor = mix(vec3(1.6, 0.85, 0.3), vec3(1.4, 0.25, 0.02), smoothstep(0.05, 0.4, life));
+    vAlpha = smoothstep(0.0, 0.12, life) * (1.0 - life) * 0.13;
+    vColor = mix(vec3(1.5, 0.62, 0.16), vec3(1.4, 0.25, 0.02), smoothstep(0.05, 0.4, life));
     vColor = mix(vColor, vec3(0.35, 0.03, 0.0), smoothstep(0.55, 1.0, life));
     size = (2.2 + aSeed.w * 2.4) * (1.0 - life * 0.45);
   }
@@ -132,9 +132,10 @@ void main() {
   float n = seamless(p, 6.0, vUv.x);
   float n2 = seamless(p * 2.3 + vec2(3.0, -uTime * 1.3), 13.8, vUv.x);
   float f = n * 0.9 + n2 * 0.5 + (1.0 - y) * 0.95 - 1.0;
-  f = clamp(f * 2.4, 0.0, 1.0);
+  // Rooted in the drum: nothing at the very bottom of the cone.
+  f = clamp(f * 2.4, 0.0, 1.0) * smoothstep(0.0, 0.1, y);
   vec3 col = mix(vec3(0.45, 0.03, 0.0), vec3(1.0, 0.3, 0.02), smoothstep(0.0, 0.5, f));
-  col = mix(col, vec3(1.0, 0.72, 0.3), smoothstep(0.7, 1.0, f));
+  col = mix(col, vec3(1.0, 0.58, 0.16), smoothstep(0.7, 1.0, f));
   float rim = pow(abs(dot(normalize(vN), normalize(vView))), 1.6);
   gl_FragColor = vec4(col * f * rim * 0.4 * uOn, 1.0);
   ${FOG_ADDITIVE}
@@ -299,8 +300,8 @@ export function createFx(reduced: boolean): Fx {
     group.add(fl);
     sparks.push(fl);
     for (let layer = 0; layer < 1; layer++) {
-      const h = (big ? 17 : 22) * (layer ? 0.75 : 1);
-      const geo = new THREE.CylinderGeometry(0.35 * k, (layer ? 1.0 : 1.6) * k, h, 28, 1, true);
+      const h = (big ? 12 : 14) * (layer ? 0.75 : 1);
+      const geo = new THREE.CylinderGeometry(0.3 * k, (layer ? 0.8 : 0.95) * k, h, 28, 1, true);
       geo.translate(0, h / 2, 0);
       const mat = new THREE.ShaderMaterial({
         vertexShader: FIRE_VERT,
@@ -413,14 +414,14 @@ export function createFx(reduced: boolean): Fx {
   group.add(tracerMesh);
   const tracers: Tracer[] = [];
   // `late`: how much of this frame had passed when it started; update() then moves it by the rest only.
-  const spawnSky = (far: boolean, late: number, speedK: number) => {
+  const spawnSky = (far: boolean, late: number) => {
     const side = r() < 0.5 ? -1 : 1;
     const pos = new THREE.Vector3(side * (60 + r() * 20), 14 + r() * 30, far ? -40 - r() * 60 : -10 - r() * 40);
     const target = new THREE.Vector3(-side * (60 + r() * 20), pos.y + (r() - 0.6) * 18, pos.z + (r() - 0.5) * 30);
     const speed = 140 + r() * 80;
     const len = 5 + r() * 6;
     const dir = target.sub(pos).normalize();
-    tracers.push({ from: pos, dir, speed, len, life: 2 + late * 0.5, dist: -late * speed * speedK, stop: Infinity, sky: true });
+    tracers.push({ from: pos, dir, speed, len, life: 2 + late * 0.5, dist: -late * speed, stop: Infinity, sky: true });
   };
   const m = new THREE.Matrix4();
   const q = new THREE.Quaternion();
@@ -498,6 +499,8 @@ export function createFx(reduced: boolean): Fx {
       tracerMat.uniforms.uPR.value = pr;
     },
     shoot(from, to) {
+      // No tracers with reduced motion; the muzzle flash is off there too.
+      if (reduced) return;
       if (tracers.length >= MAX_T) tracers.shift();
       const dir = to.clone().sub(from);
       const stop = dir.length();
@@ -520,19 +523,18 @@ export function createFx(reduced: boolean): Fx {
       smokeMat.uniforms.uTime.value = f.time;
       smokeMat.uniforms.uLight.value = lerp(0.12, 0.6, f.reveal) + flash * 0.1;
 
-      // Tracers: a few far away in the intro, many in the reveal.
-      const rate = f.reveal > 0.5 ? (f.reduced ? 0.6 : 5) : f.tension * (f.reduced ? 0.3 : 2.5);
-      const speedK = f.reduced ? 0.25 : 1;
+      // Tracers: a few far away in the intro, many in the reveal, none with reduced motion.
+      const rate = f.reduced ? 0 : f.reveal > 0.5 ? 5 : f.tension * 2.5;
       skyTimer -= f.dt * rate;
       while (skyTimer < 0) {
         const late = clamp(f.dt + skyTimer / rate, 0, f.dt);
         skyTimer += 0.5 + r();
-        if (tracers.length < MAX_T) spawnSky(f.reveal < 0.5, late, speedK);
+        if (tracers.length < MAX_T) spawnSky(f.reveal < 0.5, late);
       }
       for (let i = tracers.length - 1; i >= 0; i--) {
         const t = tracers[i];
         t.life -= f.dt * (t.life > 1 ? 0.5 : 1);
-        t.dist += t.speed * f.dt * speedK;
+        t.dist += t.speed * f.dt;
         const headX = t.from.x + t.dir.x * Math.min(t.dist, t.stop);
         if (t.life <= 0 || t.dist - t.len >= t.stop || Math.abs(headX) > 95) tracers.splice(i, 1);
       }
