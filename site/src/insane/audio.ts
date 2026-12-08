@@ -193,8 +193,9 @@ class Voices {
 
   // ---- one-shots
 
-  gunshot(t: number): void {
-    const out = this.gain(0.9);
+  /** `rapid` for a round of a spray: quieter, with a shorter tail, so the rounds don't pile up. */
+  gunshot(t: number, rapid = false): void {
+    const out = this.gain(rapid ? 0.45 : 0.9);
     out.connect(this.master);
     const send = this.gain(0.5);
     out.connect(send).connect(this.echo);
@@ -220,14 +221,60 @@ class Voices {
       const tl = this.filter("lowpass", 2600);
       const tg = this.gain(0);
       tg.gain.setValueAtTime(0, t);
-      tg.gain.linearRampToValueAtTime(0.18, t + 0.035);
-      tg.gain.exponentialRampToValueAtTime(0.0005, t + 1.5);
+      tg.gain.linearRampToValueAtTime(rapid ? 0.1 : 0.18, t + 0.035);
+      tg.gain.exponentialRampToValueAtTime(0.0005, t + (rapid ? 0.7 : 1.5));
       const p = this.pan(side);
       this.chain(tn, bp, tl, tg, p, out);
       this.play([tn], [bp, tl, tg, p], t, t + 1.55);
     }
-    this.duck(t, 0.35, 0.25, 1.2);
+    if (!rapid) this.duck(t, 0.35, 0.25, 1.2);
+    else this.duck(t, 0.6, 0.05, 0.5);
     setTimeoutFree(out, send, 3);
+  }
+
+  /** A CRT shot out: the glass bursts, the tube pops, fragments tinkle down, the electronics crackle. */
+  shatter(t: number, fresh: boolean): void {
+    const out = this.gain(fresh ? 0.75 : 0.45);
+    out.connect(this.master);
+    const send = this.gain(0.35);
+    out.connect(send).connect(this.echo);
+    if (fresh) {
+      // The crash of the face plate.
+      this.burst(t, out, [this.filter("highpass", 2800), this.filter("peaking", 5200, 1.2)], 0.55, 0.001, 0.32);
+      // The tube's vacuum letting go: a thud with a hollow whump.
+      this.thump(t, out, 420, 70, 0.09, 0.7, 0.22);
+      const w = this.noise();
+      const lp = this.filter("lowpass", 1400, 1.4);
+      lp.frequency.setValueAtTime(1400, t);
+      lp.frequency.exponentialRampToValueAtTime(180, t + 0.25);
+      const wg = this.gain(0);
+      this.env(wg.gain, t, 0.5, 0.004, 0.25);
+      this.chain(w, lp, wg, out);
+      this.play([w], [lp, wg], t, t + 0.3);
+    } else {
+      // A dead set: a hard tink off the case.
+      this.thump(t, out, 2400, 1700, 0.04, 0.35, 0.16);
+    }
+    // Fragments: short high pings scattered across the stereo field, falling off.
+    const bits = fresh ? 16 : 4;
+    for (let i = 0; i < bits; i++) {
+      const at = t + 0.02 + Math.pow(Math.random(), 1.6) * (fresh ? 0.9 : 0.3);
+      const o = this.osc("sine", rand(2600, 7400));
+      const g = this.gain(0);
+      const peak = rand(0.04, 0.12) * (1 - (at - t) * 0.7);
+      this.env(g.gain, at, Math.max(0.01, peak), 0.001, rand(0.03, 0.09));
+      const p = this.pan(rand(-0.8, 0.8));
+      this.chain(o, g, p, out);
+      this.play([o], [g, p], at, at + 0.12);
+    }
+    // Electrical crackle.
+    const clicks = fresh ? 10 : 4;
+    for (let i = 0; i < clicks; i++) {
+      const at = t + 0.03 + Math.random() * (fresh ? 0.6 : 0.25);
+      this.burst(at, out, [this.filter("bandpass", rand(1200, 3200), 2)], rand(0.15, 0.35), 0.0005, rand(0.004, 0.012));
+    }
+    if (fresh) this.duck(t, 0.6, 0.15, 0.8);
+    setTimeoutFree(out, send, 2);
   }
 
   slam(t: number): void {
@@ -277,12 +324,13 @@ class Voices {
     setTimeoutFree(out, send, 4);
   }
 
+  // Near the threshold of hearing on purpose: you can make it out, it doesn't nag.
   beep(t: number): void {
-    const out = this.gain(2);
+    const out = this.gain(0.25);
     out.connect(this.master);
-    const lp = this.filter("lowpass", 4800);
+    const lp = this.filter("lowpass", 3600);
     lp.connect(out);
-    this.blip(t, lp, "square", 2600, 0.035, 0.09);
+    this.blip(t, lp, "square", 2600, 0.012, 0.09);
     this.blip(t, out, "sine", 2600, 0.06, 0.09);
     setTimeoutFree(out, lp, 0.5);
   }
@@ -785,9 +833,18 @@ class Engine implements AudioEngine {
     return this.v ? this.v.ctx.currentTime + 0.005 : null;
   }
 
+  private lastShot = -1;
+
   gunshot(): void {
     const t = this.now();
-    if (t !== null) this.v?.gunshot(t);
+    if (t === null) return;
+    this.v?.gunshot(t, t - this.lastShot < 0.2);
+    this.lastShot = t;
+  }
+
+  shatter(fresh: boolean): void {
+    const t = this.now();
+    if (t !== null) this.v?.shatter(t, fresh);
   }
 
   slam(): void {

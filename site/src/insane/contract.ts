@@ -45,6 +45,9 @@ export interface SceneHandle {
   setSpeed(speed: number): void;
   /** Muzzle flash, camera kick and tracer. */
   fire(): void;
+  /** One round of a spray at a screen point (normalized device coordinates): a small flash and kick, a tracer,
+   *  and a monitor that breaks. "break" for a fresh break, "hit" for a dead set, null for a miss. */
+  shoot(x: number, y: number): "break" | "hit" | null;
   /** Easter egg: everything spins and the colours go wrong. */
   setChaos(on: boolean): void;
   /** Console command: free camera that drifts with the pointer. */
@@ -66,6 +69,8 @@ export interface AudioEngine {
   /** Footsteps that slow with speed (u/s); 0 stops them. */
   steps(speed: number): void;
   gunshot(): void;
+  /** A CRT shot out: glass bursting, the tube popping, a crackle. `fresh` false for a set already dead. */
+  shatter(fresh: boolean): void;
   /** Big impact for a title slam. */
   slam(): void;
   /** The planted-bomb beep. */

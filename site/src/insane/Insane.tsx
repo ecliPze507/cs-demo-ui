@@ -12,6 +12,18 @@ const SHOT = judge(0); // stopped 31 ms before
 const STOP_TICK = SHOT.from; // the first tick of the accurate stretch
 const PLAYBACK = 1.6; // the strafe plays 1.6x slower than real time
 const BOMB_SECONDS = 40;
+const BEEP_FROM = 10000; // ms left when the beeping starts
+const ROUND_MS = 100; // 600 rounds a minute
+const MAG = 30;
+const RELOAD_MS = 2400;
+// Where each round of a spray goes, in px at 900 px tall, relative to the crosshair: up for the first ten,
+// then a sway left and right. Our own pattern, in the spirit of a rifle's.
+const RECOIL: [number, number][] = [
+  [0, 0], [0, -9], [1, -21], [-1, -35], [2, -50], [3, -66], [1, -81], [-2, -95], [-6, -107], [-13, -116],
+  [-21, -121], [-29, -123], [-24, -127], [-12, -129], [3, -131], [17, -131], [30, -128], [38, -126], [31, -130],
+  [18, -133], [4, -135], [-10, -134], [-21, -132], [-27, -134], [-17, -136], [-3, -137], [11, -136], [24, -134],
+  [31, -135], [26, -137],
+];
 const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
 
 interface Hole {
@@ -20,6 +32,10 @@ interface Hole {
   y: number;
   accurate: boolean;
   speed: number;
+  /** The burst's first round: shows how it was timed. */
+  label: boolean;
+  /** It hit a monitor: no hole drawn, only the label. */
+  onTv: boolean;
 }
 
 interface Feed {
@@ -60,6 +76,8 @@ export default function Insane() {
   const [tick, setTick] = useState(FIRST);
   const [sound, setSound] = useState<"waiting" | "on" | "off">("waiting");
   const [consoleOpen, setConsoleOpen] = useState(false);
+  const consoleOpenRef = useRef(false);
+  consoleOpenRef.current = consoleOpen;
   const [chaos, setChaos] = useState(false);
   const [noclip, setNoclip] = useState(false);
   const [hovered, setHovered] = useState<CardDef["id"] | null>(null);
@@ -67,6 +85,8 @@ export default function Insane() {
   const [score, setScore] = useState({ hit: 0, shots: 0 });
   const [feed, setFeed] = useState<Feed[]>([]);
   const [bomb, setBomb] = useState(BOMB_SECONDS);
+  const [planted, setPlanted] = useState(true);
+  const [plants, setPlants] = useState(0);
   const [boom, setBoom] = useState(false);
   const [flash, setFlash] = useState(0);
   const [scroll, setScroll] = useState(0);
@@ -294,69 +314,164 @@ export default function Insane() {
     return () => window.clearInterval(timer);
   }, [stage]);
 
-  // The bomb. Beeps faster near the end; at zero, the round restarts.
+  // The bomb: silent until the last 10 s, then beeps faster. It goes off once; the console's `bomb` plants it again.
   useEffect(() => {
-    if (stage !== "reveal" || reduced.current) return;
+    if (stage !== "reveal" || reduced.current || !planted) return;
     let left = BOMB_SECONDS * 1000;
     let last = performance.now();
     let nextBeep = 0;
-    let exploded = false;
     let raf = 0;
+    let done = false;
     const loop = (now: number) => {
       const dt = now - last;
       last = now;
-      if (!document.hidden && window.scrollY < window.innerHeight * 0.5 && !exploded) {
+      if (!document.hidden && window.scrollY < window.innerHeight * 0.5) {
         left -= dt;
-        nextBeep -= dt;
-        if (nextBeep <= 0) {
-          audio.current?.beep();
-          nextBeep = left > 10000 ? 1000 : left > 5000 ? 500 : 220;
+        if (left <= BEEP_FROM) {
+          nextBeep -= dt;
+          if (nextBeep <= 0) {
+            audio.current?.beep();
+            nextBeep = left > 5000 ? 1000 : left > 2000 ? 500 : 220;
+          }
         }
         setBomb(Math.max(0, Math.ceil(left / 1000)));
         if (left <= 0) {
-          exploded = true;
+          done = true;
           audio.current?.slam();
           audio.current?.flashbang();
           scene.current?.fire();
           setBoom(true);
-          setFeed((f) => [...f, { id: ++ids.current, who: "BOMB", team: "t" as const, what: "EVERYONE", color: BAD, own: true }].slice(-5));
-          window.setTimeout(() => {
-            setBoom(false);
-            left = BOMB_SECONDS * 1000;
-            exploded = false;
-          }, 3200);
+          window.setTimeout(() => setBoom(false), 3200);
+          setPlanted(false);
         }
       }
-      raf = requestAnimationFrame(loop);
+      if (!done) raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [stage]);
+  }, [stage, planted, plants]);
 
-  // Shooting in the reveal: a shot while the crosshair moves fast goes wide, like in the game.
+  // Shooting in the reveal. Holding the button sprays: 600 rounds a minute, 30 to a magazine, each round kicked
+  // further along the recoil pattern, and wide while the mouse moves. Only a burst's first round is judged, as the
+  // panel judges first shots.
+  const spray = useRef<{ timer: number; round: number } | null>(null);
+  const sprayed = useRef(false);
+  const aim = useRef({ x: 0, y: 0 });
+  const [ammo, setAmmo] = useState(MAG);
+  const ammoRef = useRef(MAG);
+  const [reloading, setReloading] = useState(false);
+  const reloadingRef = useRef(false);
+
+  const reload = useCallback(() => {
+    if (reloadingRef.current || ammoRef.current === MAG) return;
+    reloadingRef.current = true;
+    setReloading(true);
+    audio.current?.click();
+    window.setTimeout(() => {
+      ammoRef.current = MAG;
+      setAmmo(MAG);
+      reloadingRef.current = false;
+      setReloading(false);
+    }, RELOAD_MS);
+  }, []);
+
+  const stopSpray = useCallback(() => {
+    if (!spray.current) return;
+    window.clearInterval(spray.current.timer);
+    spray.current = null;
+  }, []);
+
+  const round = useCallback(() => {
+    const sp = spray.current;
+    if (!sp) return;
+    if (reloadingRef.current || window.scrollY > window.innerHeight * 0.6 || stageRef.current !== "reveal") {
+      stopSpray();
+      return;
+    }
+    if (ammoRef.current <= 0) {
+      stopSpray();
+      reload();
+      return;
+    }
+    const n = sp.round++;
+    ammoRef.current -= 1;
+    setAmmo(ammoRef.current);
+    const speed = pointerSpeed.current;
+    const accurate = speed < LIMIT;
+    const k = window.innerHeight / 900;
+    const [rx, ry] = RECOIL[Math.min(n, RECOIL.length - 1)];
+    const spread = (accurate ? 0 : 14 + (speed / MAX_SPEED) * 90) + (n > 0 ? 4 + n * 0.6 : 0);
+    const angle = Math.random() * Math.PI * 2;
+    const r = spread * Math.sqrt(Math.random()) * k;
+    const x = aim.current.x + rx * k + Math.cos(angle) * r;
+    const y = aim.current.y + ry * k + Math.sin(angle) * r;
+    audio.current?.gunshot();
+    const result = scene.current?.shoot((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2) ?? null;
+    if (result) audio.current?.shatter(result === "break");
+    if (n === 0) setScore((s) => ({ hit: s.hit + (accurate ? 1 : 0), shots: s.shots + 1 }));
+    // A monitor takes the round; anywhere else leaves a hole. The first round says how it was timed.
+    if (result && n > 0) return;
+    const hole: Hole = {
+      id: ++ids.current,
+      x,
+      y,
+      accurate,
+      speed: Math.round(speed),
+      label: n === 0,
+      onTv: result !== null,
+    };
+    setHoles((h) => [...h, hole].slice(-40));
+    window.setTimeout(() => setHoles((h) => h.filter((o) => o.id !== hole.id)), 4500);
+  }, [reload, stopSpray]);
+
   const shoot = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (stageRef.current !== "reveal" || e.button !== 0) return;
     if (hoveredRef.current) return; // the scene opens the card
     if ((e.target as HTMLElement).closest("a, button, input, [data-no-shoot]")) return;
     void unlock();
-    const speed = pointerSpeed.current;
-    const accurate = speed < LIMIT;
-    const spread = accurate ? 0 : 14 + (speed / MAX_SPEED) * 90;
-    const angle = Math.random() * Math.PI * 2;
-    const r = spread * Math.sqrt(Math.random());
-    const hole: Hole = {
-      id: ++ids.current,
-      x: e.clientX + Math.cos(angle) * r,
-      y: e.clientY + Math.sin(angle) * r,
-      accurate,
-      speed: Math.round(speed),
-    };
-    audio.current?.gunshot();
-    scene.current?.fire();
-    setHoles((h) => [...h, hole].slice(-14));
-    setScore((s) => ({ hit: s.hit + (accurate ? 1 : 0), shots: s.shots + 1 }));
-    window.setTimeout(() => setHoles((h) => h.filter((x) => x.id !== hole.id)), 4500);
+    if (reloadingRef.current) return;
+    aim.current = { x: e.clientX, y: e.clientY };
+    sprayed.current = true;
+    stopSpray();
+    spray.current = { timer: window.setInterval(round, ROUND_MS), round: 0 };
+    round();
   };
+
+  // Releasing the button, leaving the window or losing focus ends the spray. The click that follows a spray must
+  // not open a card the pointer ended on.
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      aim.current = { x: e.clientX, y: e.clientY };
+    };
+    const onUp = () => {
+      stopSpray();
+      // The click, if one follows, comes before this timer runs.
+      window.setTimeout(() => (sprayed.current = false), 0);
+    };
+    const onClick = (e: MouseEvent) => {
+      if (!sprayed.current) return;
+      sprayed.current = false;
+      e.stopPropagation();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === "r" && stageRef.current === "reveal" && !consoleOpenRef.current) reload();
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onUp);
+    window.addEventListener("blur", onUp);
+    window.addEventListener("click", onClick, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      stopSpray();
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onUp);
+      window.removeEventListener("blur", onUp);
+      window.removeEventListener("click", onClick, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [reload, stopSpray]);
 
   const toggleSoundRef = useRef(() => {});
   const toggleSound = () => {
@@ -384,6 +499,7 @@ export default function Insane() {
             "demo_gototick N    KSCERATO's speed at tick N (195213-195315)",
             "sv_cheats 1        you know what this does",
             "noclip             fly",
+            "bomb               plant it again",
             "rush_b             do it",
             "snd_mute / snd_unmute",
             "download           get it",
@@ -421,6 +537,11 @@ export default function Insane() {
         case "noclip":
           setNoclip((n) => !n);
           return [noclip ? "noclip OFF" : "noclip ON"];
+        case "bomb":
+          setBomb(BOMB_SECONDS);
+          setPlanted(true);
+          setPlants((n) => n + 1);
+          return ["The bomb has been planted."];
         case "god":
           return ["Godmode doesn't fix counter-strafing."];
         case "give":
@@ -466,6 +587,7 @@ export default function Insane() {
   const liveSpeed = speedAt(tick);
   const tone = liveSpeed < LIMIT ? "ok" : liveSpeed >= MAX_SPEED * 0.95 ? "bad" : "warn";
   const intro = stage !== "reveal";
+  const armed = planted && !reduced.current;
   const hudFade = Math.max(0, 1 - scroll * 1.8);
   const fade = (el: HTMLElement | null, value: number) => el?.style.setProperty("--fade", String(value));
 
@@ -566,8 +688,8 @@ export default function Insane() {
                 <b>{score.hit}</b>
                 <span>Accurate</span>
               </div>
-              <div className={`clock${bomb <= 10 ? " hot" : ""}${reduced.current ? "" : " planted"}`}>
-                {!reduced.current && <Bomb />}
+              <div className={`clock${armed && bomb <= 10 ? " hot" : ""}${armed ? " planted" : ""}`}>
+                {armed && <Bomb />}
                 <span>{reduced.current ? "1:55" : `0:${String(bomb).padStart(2, "0")}`}</span>
               </div>
               <div className="team t">
@@ -601,7 +723,10 @@ export default function Insane() {
 
             <p className="hint hint-shoot" data-no-shoot>
               <span className="cs-key">Mouse 1</span>
-              {score.shots === 0 ? "Shoot. Stop the mouse first." : `${score.hit} of ${score.shots} shots accurate`}
+              {score.shots === 0 ? "Hold to spray. Stop the mouse first." : `${score.hit} of ${score.shots} first shots accurate`}
+              <span className={`ammo${ammo <= 5 ? " low" : ""}`}>
+                {reloading ? "Reloading" : <><b>{ammo}</b> / {MAG}</>}
+              </span>
             </p>
           </div>
         )}
@@ -610,24 +735,17 @@ export default function Insane() {
       {holes.map((h) => (
         <div
           key={h.id}
-          className={`hole ${h.accurate ? "hit" : "miss"}`}
+          className={`hole ${h.accurate ? "hit" : "miss"}${h.onTv ? " on-tv" : ""}`}
           ref={(el) => {
             el?.style.setProperty("left", `${h.x}px`);
             el?.style.setProperty("top", `${h.y}px`);
           }}
           aria-hidden="true"
         >
-          <i />
-          <span>{h.accurate ? "ACCURATE" : `MOVING · ${h.speed} u/s`}</span>
+          {!h.onTv && <i />}
+          {h.label && <span>{h.accurate ? "ACCURATE" : `MOVING · ${h.speed} u/s`}</span>}
         </div>
       ))}
-
-      {boom && (
-        <div className="round-end bad boom-band" aria-hidden="true">
-          <p className="round-end-title">Target bombed</p>
-          <p className="round-end-line">The round restarts</p>
-        </div>
-      )}
 
       <div className="corner corner-left" data-no-shoot ref={(el) => fade(el, intro ? 1 : hudFade)}>
         <button className="hint" onClick={() => setConsoleOpen(true)}>
@@ -647,7 +765,7 @@ export default function Insane() {
 
       {chaos && <p className="chaos-banner" aria-hidden="true">RUSH B · RUSH B · RUSH B · RUSH B · RUSH B · RUSH B ·</p>}
 
-      <Crosshair speedRef={pointerSpeed} hot={hovered !== null} hidden={consoleOpen} />
+      <Crosshair speedRef={pointerSpeed} hot={hovered !== null} />
       {consoleOpen && <Console onCommand={runCommand} onClose={() => setConsoleOpen(false)} onKey={() => audio.current?.key()} />}
     </div>
   );
