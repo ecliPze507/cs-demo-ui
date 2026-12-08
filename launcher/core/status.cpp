@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <sstream>
 
+#include "events.h"
 #include "hud_contract.h"
 #include "text.h"
 
@@ -160,6 +161,17 @@ void HudLogWatch::FollowLine(const std::string& line, std::vector<std::string>* 
         hasSaidFollowMissing_ = true;
         said->push_back("The followed player isn't in this demo: the camera is left as CS2 sets it.");
     }
+}
+
+const char* LogSentenceKind(const std::string& sentence) {
+    auto starts = [&](const char* start) { return sentence.compare(0, strlen(start), start) == 0; };
+    if (starts("The HUD is running in CS2.")) {
+        return kEventHud;
+    }
+    if (starts("The HUD is off") || starts("CS2 update:") || starts("The followed player isn't")) {
+        return kEventWarning;
+    }
+    return kEventStep;
 }
 
 std::string HudLogWatch::CostLine() const {

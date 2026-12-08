@@ -46,7 +46,7 @@
       <Optimization Condition="'$(Configuration)' == 'Release'">MaxSpeed</Optimization>
       <!-- IMGUI_USE_WCHAR32: as the plugin (cs2-server-plugin.vcxproj), so ImWchar and the font ranges match. -->
       <PreprocessorDefinitions>HUD_MINIMAL=1;NOMINMAX;_CRT_SECURE_NO_WARNINGS;IMGUI_USE_WCHAR32;%(PreprocessorDefinitions)</PreprocessorDefinitions>
-      <AdditionalIncludeDirectories>..\..\plugin\cs2-server-plugin;..\..\plugin\cs2-server-plugin\deps\imgui;..\..\plugin\cs2-server-plugin\deps\imgui\backends;..\..\shared;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>..\..\plugin\cs2-server-plugin;..\..\plugin\cs2-server-plugin\deps\imgui;..\..\plugin\cs2-server-plugin\deps\imgui\backends;..\..\shared;..\..\launcher\core;..\..\launcher\window;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <AdditionalOptions>/utf-8 /external:I "$(MSBuildThisFileDirectory)..\..\plugin\cs2-server-plugin\deps" %(AdditionalOptions)</AdditionalOptions>
     </ClCompile>
     <ResourceCompile>
@@ -72,6 +72,11 @@
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_weapon.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_velocity.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_fonts.cpp" />
+    <!-- cs-demo-ui.exe's window, for its states as PNG. -->
+    <ClCompile Include="..\..\launcher\window\window_ui.cpp" />
+    <ClCompile Include="..\..\launcher\core\window_model.cpp" />
+    <ClCompile Include="..\..\launcher\core\events.cpp" />
+    <ClCompile Include="..\..\shared\text.cpp" />
     <ResourceCompile Include="..\..\plugin\cs2-server-plugin\hud_fonts.rc" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\ui\overlay_font.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\imgui.cpp" />

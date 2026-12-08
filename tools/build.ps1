@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Builds the plugin, CS:GO plugin, history reader, launcher and unit tests, and runs the tests.
+  Builds the plugin, CS:GO plugin, history reader, launcher, its window and unit tests, and runs the tests.
 
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 [-Ci] [-Clean] [-NoTests] [-Version <x.y.z>]
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Upstream [-Clean]
@@ -33,7 +33,7 @@ $results = New-Object System.Collections.Generic.List[string]
 $started = Get-Date
 $binaries = if ($Upstream) { @('out\plugin-upstream-Release\server.dll') } else {
     @('out\plugin-hud-Release\server.dll', 'out\launcher-Release\hud-csgo.dll', 'out\launcher-Release\hud-history.exe',
-      'out\launcher-Release\hud-launcher.exe')
+      'out\launcher-Release\hud-launcher.exe', 'out\launcher-Release\cs-demo-ui.exe')
 }
 $buildInfo = Join-Path $root 'out\build-info.json'
 
@@ -114,6 +114,10 @@ if ($Ci) { Step 'history: Go modules = notices' { python -I tools\third_party.py
 Step 'launcher' {
     Build 'launcher\launcher.vcxproj' @(if ($Version) { "-p:HudVersion=$Version" })
     if (-not $LASTEXITCODE) { Assert-LauncherHashes out\launcher-Release\hud-launcher.exe $(if ($Version) { $Version } else { 'dev' }) }
+}
+Step 'window' {
+    Build 'launcher\window\window.vcxproj' @(if ($Version) { "-p:HudVersion=$Version" })
+    if (-not $LASTEXITCODE) { Assert-WindowHash out\launcher-Release\cs-demo-ui.exe $(if ($Version) { $Version } else { 'dev' }) }
 }
 
 Step 'build info' {

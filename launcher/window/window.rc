@@ -1,0 +1,26 @@
+// cs-demo-ui.exe's version resource. The fonts come from the plugin's hud_fonts.rc.
+#include <winver.h>
+
+#include "window_hash.generated.h"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION 0, 0, 0, 0
+PRODUCTVERSION 0, 0, 0, 0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "FileDescription", "cs-demo-ui"
+            VALUE "ProductName", "cs-demo-ui"
+            VALUE "ProductVersion", HUD_VERSION
+            VALUE "OriginalFilename", "cs-demo-ui.exe"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

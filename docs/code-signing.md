@@ -1,19 +1,19 @@
 # Code signing and release integrity
 
-Releases aren't code-signed yet, so Windows SmartScreen may warn the first time `hud-launcher.exe` runs. Every release can be checked against its checksums, and releases built while the repository is public also against GitHub build attestations.
+Releases aren't code-signed yet, so Windows SmartScreen may warn the first time `cs-demo-ui.exe` or `hud-launcher.exe` runs. Every release can be checked against its checksums, and releases built while the repository is public also against GitHub build attestations.
 
 ## How releases are built
 
 - Only GitHub Actions builds release files, from a version tag, in [`release.yml`](../.github/workflows/release.yml). Locally built binaries are never published.
 - Every input is pinned: Actions and submodules by commit, the Go toolchain by version (`GOTOOLCHAIN`, downloaded and checked against Go's checksum database), Go modules by `go.sum`. Each was at least 3 days old when adopted.
-- Every build runs twice, in two folders, and must produce byte-identical `server.dll`, `hud-launcher.exe` and `hud-history.exe`. Nothing in them depends on the machine or folder: the same tag with the same compilers gives the same bytes.
+- Every build runs twice, in two folders, and must produce byte-identical `server.dll`, `cs-demo-ui.exe`, `hud-launcher.exe` and `hud-history.exe`. Nothing in them depends on the machine or folder: the same tag with the same compilers gives the same bytes.
 - Each release lists what built it: commit, runner image, MSVC, Windows SDK and Go versions, and the three binaries' hashes.
 - Releases start as drafts. A person reviews and publishes each one.
 
 ## Checking a download
 
 - Checksums: `SHA256SUMS.txt` lists every file on the release page.
-- The launcher's check: `hud-launcher --version` prints the SHA-256 of the only `server.dll` it installs and the only `hud-history.exe` it runs. It refuses any other. Without `hud-history.exe`, the graph keeps only what was watched after a seek.
+- The launcher's check: `hud-launcher --version` prints the SHA-256 of the only `server.dll` it installs and the only `hud-history.exe` it runs. It refuses any other. `cs-demo-ui.exe` runs only the `hud-launcher.exe` it was built with; `cs-demo-ui.exe --version`, or About in its menu, prints that SHA-256. Without `hud-history.exe`, the graph keeps only what was watched after a seek.
 - Attestations, for releases built while the repository is public:
 
   ```bash
@@ -46,6 +46,6 @@ Once signing is in place, this page will carry SignPath's required statement and
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
-None of `hud-launcher.exe`, `server.dll` and `hud-history.exe` links a networking library; CI checks this on every build. `hud-history.exe` is Go, where networking would be Go's own `net` package, not a DLL: its build leaves out the demo parser's live-broadcast reader (the only code that used `net`) and fails if any `net` package remains.
+None of `cs-demo-ui.exe`, `hud-launcher.exe`, `server.dll` and `hud-history.exe` links a networking library; CI checks this on every build. `hud-history.exe` is Go, where networking would be Go's own `net` package, not a DLL: its build leaves out the demo parser's live-broadcast reader (the only code that used `net`) and fails if any `net` package remains.
 
 The files it writes on this computer: [launcher/README.md](../launcher/README.md), [What it does](../launcher/README.md#what-it-does) (a session's own, removed when it ends) and [What it leaves](../launcher/README.md#what-it-leaves).

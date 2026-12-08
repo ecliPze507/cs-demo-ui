@@ -6,6 +6,7 @@ Plays a CS2 or CS:GO demo with the cs-demo-ui HUD: installs the plugin for one s
 - `--player` reaches the plugin as `HUD_FOLLOW_PLAYER`. `auto` is the account in `HKCU\Software\Valve\Steam\ActiveProcess\ActiveUser`; `none` works as `off`; any case.
 - `--settings` is refused while CS2 runs, as CS2 rewrites the file then.
 - `--sheet` writes the same history file watching uses. Exit code 1 when a sheet couldn't be written.
+- One session at a time: a play or `--restore` takes the mutex `Local\cs-demo-ui-session` and refuses while another process holds it.
 
 ## What it does
 
@@ -26,6 +27,20 @@ Ctrl+C or closing the window removes the line at once; the plugin folder waits f
 
 The window's messages: [`core/status.h`](core/status.h), [`core/summary.h`](core/summary.h). It follows `csdm.log` by file ID, so the last session's log is never read.
 
+## The window: cs-demo-ui.exe
+
+[`window/`](window/) is what people open. It draws with Dear ImGui on Direct3D 11 like the panel, and runs this launcher as a child for each session:
+
+- `hud-launcher --events --wait --player <who> <demo>`, with no console window. `--events` prints every line as `<kind>\t<text>`, the text being the console's line ([`core/events.h`](core/events.h)); [`core/window_model.h`](core/window_model.h) turns them into the window's rows. Stdin takes `stop` (before the game starts), `yes` and `no` (the question about a CS2 that holds the plugin). If the window goes away, questions get `no` and the session carries on.
+- `--wait` waits, polling each second, where the console refuses: Steam not running, the game already running, FACEIT or ESEA running.
+- `--restore`, `--settings` and `--version` back the window's ⋯ menu.
+
+It starts only the `hud-launcher.exe` next to it whose SHA-256 it was built with, holding the file open against changes as the launcher does for `hud-history.exe`. Closing it while a session runs minimizes it. At logoff or shutdown it sends `stop`, so the launcher removes the `gameinfo.gi` line, and blocks the shutdown for up to 8 s while it does. A second start hands its demo to the first window. It keeps `recent.txt` (the last five demos) and `window.ini` (the camera choice) in `%LOCALAPPDATA%\cs-demo-ui`.
+
+`hud_preview --window-states <folder> [scale]` draws each of its states to PNG ([tools/hud_preview](../tools/hud_preview/hud_preview.cpp)).
+
+For development, `HUD_DEV_LAUNCHER_ARGS` is added to the launcher's arguments, e.g. `--game <test copy> -- -sw -width 1600 -height 900`, and `HUD_DEV_WINDOW_DUMP` names a file that gets what each frame drew, for [`tools/window_check.ps1`](../tools/window_check.ps1).
+
 ## CS:GO demos
 
 A demo whose header says `HL2DEMO` with game folder `csgo` ([`core/demo_kind.h`](core/demo_kind.h)) plays in CS:GO Legacy with `hud-csgo.dll` ([csgo-plugin](../csgo-plugin/README.md)) instead:
@@ -43,6 +58,8 @@ No history, playable copy, kill sheet, summary or `--player`: the panel shows th
 
 - `game\bin\win64\csdm.log` and `game\csgo\cfg\csdm_settings.json`. Neither loads anything.
 - `%LOCALAPPDATA%\cs-demo-ui\history`: the five newest history files (about 70 MB per hour of match); the next start removes older ones, and `.partial` files over an hour old.
+- `%LOCALAPPDATA%\cs-demo-ui
+ecent.txt` and `window.ini`: the window's recent demos and camera choice.
 - `%LOCALAPPDATA%\cs-demo-ui\progress.csv`: a row per demo and player. A rerun replaces its row. New counts go on as the last column, blank in older rows. A file it can't read is left alone.
 - `<demo>.kills.xlsx` next to the demo (in `%LOCALAPPDATA%\cs-demo-ui\sheets` if that folder can't be written), only when the panel's menu or `--sheet` asks, never over an existing one. The launcher names the place in `HUD_KILL_SHEET`. [Columns](../docs/how-to-use.md#review-every-kill); code: [`hud_kill_sheet.h`](../plugin/cs2-server-plugin/hud_kill_sheet.h).
 - `startmovie` recordings, moved out of the plugin folder to `Videos\cs-demo-ui` or `recordings` in `hud-launcher.ini`.

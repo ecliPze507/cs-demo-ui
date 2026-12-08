@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  cs-demo-ui.exe, the launcher's window. Build hud-launcher.exe first (launcher\launcher.vcxproj): this project embeds
+  its SHA-256 and runs no other.
+
+    msbuild launcher\window\window.vcxproj -p:Configuration=Release -p:Platform=x64
+
+  Output: out\launcher-<Configuration>\cs-demo-ui.exe, next to hud-launcher.exe.
+-->
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations">
+    <ProjectConfiguration Include="Debug|x64">
+      <Configuration>Debug</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+    <ProjectConfiguration Include="Release|x64">
+      <Configuration>Release</Configuration>
+      <Platform>x64</Platform>
+    </ProjectConfiguration>
+  </ItemGroup>
+  <PropertyGroup Label="Globals">
+    <VCProjectVersion>18.0</VCProjectVersion>
+    <ProjectGuid>{8F2C6A13-4D7B-4E95-B1A0-6C3D9E2F7B48}</ProjectGuid>
+    <RootNamespace>cs_demo_ui</RootNamespace>
+    <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration">
+    <ConfigurationType>Application</ConfigurationType>
+    <PlatformToolset>v145</PlatformToolset>
+    <CharacterSet>Unicode</CharacterSet>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Debug'">true</UseDebugLibraries>
+    <UseDebugLibraries Condition="'$(Configuration)' == 'Release'">false</UseDebugLibraries>
+    <WholeProgramOptimization Condition="'$(Configuration)' == 'Release'">false</WholeProgramOptimization>
+  </PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup>
+    <TargetName>cs-demo-ui</TargetName>
+    <OutDir>$(MSBuildThisFileDirectory)..\..\out\launcher-$(Configuration)\</OutDir>
+    <IntDir>$(MSBuildThisFileDirectory)..\..\out\obj\window-$(Configuration)\</IntDir>
+    <LauncherExe>$(MSBuildThisFileDirectory)..\..\out\launcher-$(Configuration)\hud-launcher.exe</LauncherExe>
+    <HudVersion Condition="'$(HudVersion)' == ''">dev</HudVersion>
+    <LinkIncremental Condition="'$(Configuration)' == 'Release'">false</LinkIncremental>
+  </PropertyGroup>
+  <ItemDefinitionGroup Condition="'$(Configuration)' == 'Release'">
+    <ClCompile>
+      <!-- NDEBUG: no asserts, so no __FILE__ (the build folder) in the exe; IM_ASSERT is assert. -->
+      <PreprocessorDefinitions>NDEBUG;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <Optimization>MaxSpeed</Optimization>
+      <FunctionLevelLinking>true</FunctionLevelLinking>
+      <IntrinsicFunctions>true</IntrinsicFunctions>
+    </ClCompile>
+    <Link>
+      <OptimizeReferences>true</OptimizeReferences>
+      <EnableCOMDATFolding>true</EnableCOMDATFolding>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemDefinitionGroup>
+    <ClCompile>
+      <WarningLevel>Level4</WarningLevel>
+      <TreatWarningAsError>true</TreatWarningAsError>
+      <ExternalWarningLevel>TurnOffAllWarnings</ExternalWarningLevel>
+      <LanguageStandard>stdcpp17</LanguageStandard>
+      <ConformanceMode>true</ConformanceMode>
+      <SDLCheck>true</SDLCheck>
+      <RuntimeLibrary Condition="'$(Configuration)' == 'Debug'">MultiThreadedDebug</RuntimeLibrary>
+      <RuntimeLibrary Condition="'$(Configuration)' == 'Release'">MultiThreaded</RuntimeLibrary>
+      <!-- IMGUI_USE_WCHAR32: as the plugin, so ImWchar and the font ranges match. -->
+      <PreprocessorDefinitions>NOMINMAX;IMGUI_USE_WCHAR32;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <AdditionalIncludeDirectories>.;..\core;..\src;..\..\shared;..\..\plugin\cs2-server-plugin;..\..\plugin\cs2-server-plugin\deps\imgui;..\..\plugin\cs2-server-plugin\deps\imgui\backends;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalOptions>/Brepro /utf-8 /external:I "$(MSBuildThisFileDirectory)..\..\plugin\cs2-server-plugin\deps" %(AdditionalOptions)</AdditionalOptions>
+      <MultiProcessorCompilation>true</MultiProcessorCompilation>
+    </ClCompile>
+    <ResourceCompile>
+      <AdditionalIncludeDirectories>..\..\plugin\cs2-server-plugin;..\..\fonts\saira-semi-condensed;$(IntDir);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+    </ResourceCompile>
+    <Link>
+      <SubSystem>Windows</SubSystem>
+      <GenerateDebugInformation>true</GenerateDebugInformation>
+      <UACExecutionLevel>AsInvoker</UACExecutionLevel>
+      <AdditionalDependencies>d3d11.lib;dxgi.lib;dwmapi.lib;ole32.lib;shell32.lib;user32.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- Reproducible: no timestamp, and the PDB named without the build folder. -->
+      <AdditionalOptions>/Brepro /PDBALTPATH:%25_PDB%25 %(AdditionalOptions)</AdditionalOptions>
+    </Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="main.cpp" />
+    <ClCompile Include="window_ui.cpp" />
+    <ClCompile Include="..\core\command_line.cpp" />
+    <ClCompile Include="..\core\config.cpp" />
+    <ClCompile Include="..\core\demo_kind.cpp" />
+    <ClCompile Include="..\core\events.cpp" />
+    <ClCompile Include="..\core\recent.cpp" />
+    <ClCompile Include="..\core\window_model.cpp" />
+    <ClCompile Include="..\src\win.cpp" />
+    <ClCompile Include="..\..\shared\kill_sheet.cpp" />
+    <ClCompile Include="..\..\shared\text.cpp" />
+    <ClCompile Include="..\..\shared\win_files.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\imgui.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\imgui_draw.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\imgui_tables.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\imgui_widgets.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\backends\imgui_impl_dx11.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\backends\imgui_impl_win32.cpp" />
+    <ResourceCompile Include="window.rc" />
+    <ResourceCompile Include="..\..\plugin\cs2-server-plugin\hud_fonts.rc" />
+  </ItemGroup>
+  <ItemGroup>
+    <ClCompile Update="..\..\plugin\cs2-server-plugin\deps\**\*.cpp">
+      <WarningLevel>Level3</WarningLevel>
+      <TreatWarningAsError>false</TreatWarningAsError>
+      <SDLCheck>false</SDLCheck>
+    </ClCompile>
+  </ItemGroup>
+
+  <!-- The window runs only the hud-launcher.exe it was built with. -->
+  <Target Name="EmbedLauncherHash" BeforeTargets="ClCompile;ResourceCompile">
+    <Error Condition="!Exists('$(LauncherExe)')" Text="$(LauncherExe) is missing. Build launcher\launcher.vcxproj first (same configuration)." />
+    <GetFileHash Files="$(LauncherExe)" Algorithm="SHA256" HashEncoding="hex">
+      <Output TaskParameter="Hash" PropertyName="LauncherSha256" />
+    </GetFileHash>
+    <MakeDir Directories="$(IntDir)" />
+    <WriteLinesToFile File="$(IntDir)window_hash.generated.h" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="// Generated by window.vcxproj from the launcher build. Don't edit.;#pragma once;#define HUD_LAUNCHER_SHA256 &quot;$(LauncherSha256.ToLowerInvariant())&quot;;#define HUD_VERSION &quot;$(HudVersion)&quot;" />
+  </Target>
+
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>
