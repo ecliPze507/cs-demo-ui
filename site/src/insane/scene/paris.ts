@@ -285,9 +285,9 @@ export function createParis(): Paris {
   }
   tower.add(beacon);
 
-  // The baguette, across the top of the throne's right arm, sticking out toward the camera.
-  const R = 0.6;
-  const LEN = 8.6;
+  // The baguette, left lying along the top of the throne's left arm.
+  const R = 0.34;
+  const LEN = 4.8;
   const geo = new THREE.CapsuleGeometry(R, LEN - 2 * R, 8, 20);
   const p = geo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
@@ -300,10 +300,10 @@ export function createParis(): Paris {
   const crust = crustTexture();
   const baguette = new THREE.Mesh(
     geo,
-    new THREE.MeshLambertMaterial({ map: crust, color: 0xffffff, emissive: 0x8a6a50, emissiveMap: crust }),
+    new THREE.MeshLambertMaterial({ map: crust, color: 0xffffff, emissive: 0x5a4230, emissiveMap: crust }),
   );
-  const centre = new THREE.Vector3(6.9, 11.3 + R, 1.4);
-  const along = new THREE.Vector3(1, 0.12, 0.8).normalize();
+  const centre = new THREE.Vector3(-6.5, 11.3 + R, 1.3);
+  const along = new THREE.Vector3(-1, 0.04, 0.42).normalize();
   const up = new THREE.Vector3(0, 0.25, 1).normalize(); // the cuts face up and toward the camera
   const face = up.addScaledVector(along, -up.dot(along)).normalize();
   const side = new THREE.Vector3().crossVectors(along, face);
@@ -331,7 +331,7 @@ export function createParis(): Paris {
     hitBaguette(raycaster) {
       const hit = raycaster.intersectObject(baguette, false)[0];
       if (!hit) return null;
-      wobbleV += 2.4 * (Math.random() < 0.5 ? -1 : 1);
+      wobbleV += 1.6 * (Math.random() < 0.5 ? -1 : 1);
       return hit;
     },
     setPixelRatio(pr: number) {
@@ -355,7 +355,7 @@ export function createParis(): Paris {
       // The baguette rocks back and settles: a damped spring.
       const dt = Math.min(f.realDt, 0.05);
       wobbleV += (-60 * wobble - 6 * wobbleV) * dt;
-      wobble = clamp(wobble + wobbleV * dt, -0.18, 0.18);
+      wobble = clamp(wobble + wobbleV * dt, -0.12, 0.12);
       pivot.quaternion.copy(rest).multiply(wobbleQ.setFromAxisAngle(wobbleAxis, wobble));
     },
   };
