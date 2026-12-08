@@ -1,5 +1,6 @@
 // The insane homepage's 3D scene: a night desert courtyard with a throne of CRT monitors, a planted bomb, fire,
-// smoke and tracers, KSCERATO's real speed trace as a neon ribbon, and one floating card per section.
+// smoke and tracers, KSCERATO's real speed trace as a neon ribbon, one floating card per section, and for Jeff the
+// Eiffel Tower far behind and a baguette.
 import * as THREE from "three";
 import type { CardDef, SceneHandle, SceneOptions, Stage } from "./contract";
 import { LIMIT, MAX_SPEED, SPEED } from "../lib/trace";
@@ -7,6 +8,7 @@ import { createCards } from "./scene/cards";
 import { createDebris } from "./scene/debris";
 import { createEnvironment } from "./scene/environment";
 import { createFx } from "./scene/fx";
+import { createParis } from "./scene/paris";
 import { createPost } from "./scene/post";
 import type { Frame } from "./scene/shared";
 import { createTower } from "./scene/tower";
@@ -35,7 +37,7 @@ const POSES: Record<Stage, Pose> = {
 const TRACE_INTRO = { pos: V(0, 7.6, 24), rotY: -0.16, scale: 1 };
 const TRACE_SKY = { pos: V(0, 31, -62), rotY: 0, scale: 2.6 };
 const CROSS_INTRO = { pos: V(0, 13.2, 25), scale: 1 };
-const CROSS_CROWN = { pos: V(0, 27.4, -1.6), scale: 0.75 };
+const CROSS_CROWN = { pos: V(0, 28.6, -1.6), scale: 0.75 };
 
 /** Index where the speed last falls under the limit before the shot. */
 const STOP_INDEX = (() => {
@@ -78,6 +80,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   root.add(trace.group, trace.cross);
   const cards = createCards(opts.cards);
   root.add(cards.group);
+  const paris = createParis();
+  root.add(paris.group);
 
   // Muzzle flash, carried by the camera at the bottom right where a gun would be.
   const flashMat = new THREE.SpriteMaterial({
@@ -212,6 +216,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     renderer.setSize(w, h, false);
     post.setSize(w, h);
     fx.setPixelRatio(renderer.getPixelRatio() * (h / 900));
+    paris.setPixelRatio(renderer.getPixelRatio() * (h / 900));
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
@@ -404,6 +409,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     tower.update(frame);
     fx.update(frame);
     debris.update(frame);
+    paris.update(frame);
     cards.update({ time: simTime, dt, appear: e.appear, chaos: e.chaos, reduced, hovered, camera });
 
     // Hover.
@@ -517,15 +523,29 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       flashSprite.getWorldPosition(muzzleWorld);
       raycaster.setFromCamera(shotNdc.set(x, y), camera);
       const hit = tower.hitTest(raycaster);
-      const target = hit ? hit.point : tmp.copy(raycaster.ray.direction).multiplyScalar(90).add(raycaster.ray.origin);
+      const bread = paris.hitBaguette(raycaster);
+      const origin = raycaster.ray.origin;
+      if (bread && (!hit || bread.distance < hit.point.distanceTo(origin))) {
+        fx.shoot(muzzleWorld, bread.point);
+        const normal = bread.face ? bread.face.normal.clone().transformDirection(bread.object.matrixWorld) : tmp2.set(0, 1, 0);
+        debris.crumbs(bread.point, normal);
+        return { kind: "baguette", screen: null };
+      }
+      const target = hit ? hit.point : tmp.copy(raycaster.ray.direction).multiplyScalar(90).add(origin);
       fx.shoot(muzzleWorld, target);
       if (!hit) return null;
-      const fresh = tower.breakMonitor(hit, simTime);
+      const { fresh, screen } = tower.breakMonitor(hit, simTime);
       debris.burst(hit.point, hit.normal, fresh ? 1 : 0.3);
-      return fresh ? "break" : "hit";
+      return { kind: fresh ? "break" : "hit", screen };
+    },
+    dataIsSexy() {
+      tower.dataIsSexy();
     },
     setChaos(on: boolean) {
       chaosOn = on;
+    },
+    sparkle() {
+      paris.sparkle();
     },
     setNoclip(on: boolean) {
       if (on === noclip) return;

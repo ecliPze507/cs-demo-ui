@@ -4,6 +4,7 @@ import type { Frame, Part } from "./shared";
 import { FOG_ADDITIVE, fogUniforms } from "./shared";
 import { rng, GLSL_NOISE, lerp } from "./util";
 import { sand, sandstone } from "./textures";
+import { clearOfEiffel } from "./paris";
 
 export interface Environment extends Part {
   group: THREE.Group;
@@ -171,7 +172,10 @@ export function createEnvironment(scene: THREE.Scene): Environment {
     const x = -150 + i * 12 + r() * 6;
     const h = 8 + r() * 18;
     const w = 6 + r() * 10;
-    blocks.push(m4(x, h / 2, -95 - r() * 40, w, h, 8 + r() * 6));
+    const z = -95 - r() * 40;
+    const d = 8 + r() * 6;
+    // A gap where the Eiffel Tower shows through.
+    if (clearOfEiffel(x, z, w / 2)) blocks.push(m4(x, h / 2, z, w, h, d));
   }
   const wallMesh = new THREE.InstancedMesh(box, stoneMat, blocks.length);
   blocks.forEach((m, i) => wallMesh.setMatrixAt(i, m));
@@ -185,14 +189,20 @@ export function createEnvironment(scene: THREE.Scene): Environment {
   for (let i = 0; i < 7; i++) {
     const x = -110 + i * 36 + r() * 10;
     const rad = 5 + r() * 5;
-    domes.setMatrixAt(i, m4(x, 14 + r() * 10, -110 - r() * 20, rad, rad * 1.1, rad));
+    const y = 14 + r() * 10;
+    const z = -110 - r() * 20;
+    domes.setMatrixAt(i, clearOfEiffel(x, z, rad) ? m4(x, y, z, rad, rad * 1.1, rad) : m4(x, y, z, 0, 0, 0));
   }
   group.add(domes);
   // Two slim towers far away for the skyline.
   const towerGeo = new THREE.CylinderGeometry(1.4, 1.8, 46, 10);
   const towers = new THREE.InstancedMesh(towerGeo, stoneMat, 2);
-  towers.setMatrixAt(0, m4(-70, 23, -120, 1, 1, 1));
-  towers.setMatrixAt(1, m4(84, 20, -130, 1, 0.9, 1));
+  // Left out where one would stand in front of the Eiffel Tower.
+  const keep = (x: number, z: number) => (clearOfEiffel(x, z, 1.8) ? 1 : 0);
+  const k0 = keep(-70, -120);
+  const k1 = keep(84, -130);
+  towers.setMatrixAt(0, m4(-70, 23, -120, k0, k0, k0));
+  towers.setMatrixAt(1, m4(84, 20, -130, k1, 0.9 * k1, k1));
   group.add(towers);
 
   // Lights.

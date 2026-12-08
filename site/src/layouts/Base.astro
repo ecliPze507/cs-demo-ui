@@ -1,5 +1,6 @@
 ---
 import "../styles/global.css";
+import { AUTHOR, AUTHOR_GITHUB, AUTHOR_X, CSDM, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
 
 interface Props {
   title: string;
@@ -32,10 +33,11 @@ const releases = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
     <header
       class="mx-auto flex max-w-[1240px] items-center justify-between gap-4 border-b border-line px-5 py-3.5 md:px-7 md:py-[18px]"
     >
-      <a href="/" class="font-head text-[17px] font-bold tracking-[0.14em] text-ink no-underline">CS-DEMO-UI</a>
+      <a href="/" class="font-head text-[17px] font-bold tracking-[0.14em] text-ink no-underline">{NAME}</a>
       <nav class="flex items-center gap-7 text-sm">
         <a href="/#timing" class="hidden text-dim no-underline hover:text-ink md:inline">Try it</a>
         <a href="/guide/" class="hidden text-dim no-underline hover:text-ink md:inline">Guide</a>
+        <a href="/faq/" class="hidden text-dim no-underline hover:text-ink md:inline">FAQ</a>
         <a href="https://github.com/kauffinger/cs-demo-ui" class="hidden text-dim no-underline hover:text-ink md:inline">
           GitHub
         </a>
@@ -50,9 +52,9 @@ const releases = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
     <footer class="border-t border-line pt-10 pb-14">
       <div class="wrap">
         <p class="m-0 max-w-[52em] text-[13px] text-faint">
-          MIT licence. Built on the CS2 plugin of <a href="https://github.com/akiver/cs-demo-manager" class="text-dim"
-            >CS Demo Manager</a
-          > by AkiVer. Not made or endorsed by Valve.
+          Made by {AUTHOR} (<a href={AUTHOR_GITHUB} class="text-dim">GitHub</a>, <a href={AUTHOR_X} class="text-dim">X</a>).
+          Seen in <a href={VIDEO} class="text-dim">{VIDEO_BY}'s video</a>. Built on the CS2 plugin
+          of <a href={CSDM} class="text-dim">CS Demo Manager</a> by AkiVer. MIT licence. Not made or endorsed by Valve.
         </p>
       </div>
     </footer>

@@ -546,12 +546,6 @@
   color: var(--cs-money);
 }
 
-@media (max-width: 639px) {
-  .tile-out:last-child {
-    display: none;
-  }
-}
-
 /* The selected item's details and the buy button. */
 .buy-preview {
   display: flex;

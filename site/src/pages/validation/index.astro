@@ -1,10 +1,16 @@
 ---
+import { getEntry } from "astro:content";
 import Base from "../../layouts/Base.astro";
+import { findings } from "../../lib/findings";
+import { WRONG_VERDICT } from "../../lib/credits";
 
 const list = "rule-list m-0 list-none p-0";
+const entry = await getEntry("docs", "validation");
+if (!entry?.body) throw new Error("docs/validation.md is missing");
+const rows = findings(entry.body);
 ---
 
-<Base title="How it's checked · cs-demo-ui" description="The panel's numbers, compared tick by tick with a separate demo reader.">
+<Base title="How it's checked · COPE" description="The panel's numbers, compared tick by tick with a separate demo reader.">
   <article class="wrap max-w-[800px] pt-12 pb-20 md:pt-16">
     <h1 class="m-0 mb-6 text-[clamp(34px,5vw,52px)] leading-[1.05]">How it's checked</h1>
     <p class="mt-0 mb-8">Every number on the panel is compared, tick by tick, with a separate demo reader.</p>
@@ -12,8 +18,45 @@ const list = "rule-list m-0 list-none p-0";
       <li>15 demos: 5 HLTV, 5 matchmaking, 5 FACEIT.</li>
       <li>217,102 ticks. All pass.</li>
       <li>Shots are judged by the game's own record of each shot, stored in the demo.</li>
-      <li>65 findings so far, each with its numbers.</li>
+      <li>{rows.length} findings so far, each with its numbers.</li>
     </ul>
-    <p class="mt-16 mb-0"><a href="/validation/full/">Full log</a></p>
+
+    <h2 class="mt-16 mb-4 border-t border-line pt-8 text-[28px] leading-[1.15]">Findings</h2>
+    <p class="mt-0 mb-6">
+      What we got wrong and fixed, what we learned about CS2, and what we added. Click one for its proof.
+    </p>
+    <table class="w-full border-collapse text-sm">
+      <thead>
+        <tr class="border-b border-line text-left text-ink">
+          <th class="py-2 pr-4 font-semibold">No.</th>
+          <th class="py-2 pr-4 font-semibold">Finding</th>
+          <th class="py-2 font-semibold">State</th>
+        </tr>
+      </thead>
+      <tbody>
+        {
+          rows.map((f) => (
+            <tr class="border-b border-line align-top">
+              <td class="py-2 pr-4 text-dim tabular-nums">
+                <a href={`/validation/full/#${f.anchor}`} class="text-dim">
+                  {f.number}
+                </a>
+              </td>
+              <td class="py-2 pr-4">
+                <a href={`/validation/full/#${f.anchor}`} class="no-underline hover:underline">
+                  {f.parts.map((part, i) => (i % 2 ? <code>{part}</code> : part))}
+                </a>
+              </td>
+              <td class="py-2 text-dim">{f.state}</td>
+            </tr>
+          ))
+        }
+      </tbody>
+    </table>
+
+    <p class="mt-10 mb-0">
+      The panel got a shot wrong? <a href={WRONG_VERDICT}>Report it</a> with the demo and the tick.
+    </p>
+    <p class="mt-6 mb-0"><a href="/validation/full/">Full log</a></p>
   </article>
 </Base>

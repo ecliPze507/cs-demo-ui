@@ -8,7 +8,7 @@ interface Props {
 }
 
 const GREETING = [
-  "cs-demo-ui developer console",
+  "COPE developer console",
   "Type help for the commands.",
 ];
 

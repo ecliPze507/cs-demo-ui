@@ -571,6 +571,11 @@ html:has(body.insane-body) {
   text-shadow: 0 1px 8px #000;
 }
 
+/* The centre lets shots through; its links still take a click. */
+.hud-sub a {
+  pointer-events: auto;
+}
+
 .hud-cta {
   margin: 26px 0 0;
   display: flex;
@@ -691,6 +696,42 @@ button.hint:focus-visible .cs-key {
 
 .corner-left {
   left: 22px;
+}
+
+/* A radio line, as CS2 prints one in chat. */
+.radio-line {
+  position: fixed;
+  left: 22px;
+  bottom: 52px;
+  z-index: 46;
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  animation: radio-in 0.2s ease-out;
+}
+
+.radio-line p {
+  margin: 0;
+  font: 600 15px/1.2 var(--cs-font);
+  color: #f2f2f2;
+  text-shadow: 0 1px 4px #000;
+}
+
+.radio-line b {
+  color: var(--cs-ct-name);
+}
+
+@keyframes radio-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .radio-line {
+    animation: none;
+  }
 }
 
 .skip {

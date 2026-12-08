@@ -1,4 +1,5 @@
-// What a bullet leaves when it hits a CRT: glass shards, sparks, a flash of the dying tube, a puff of smoke.
+// What a bullet leaves when it hits a CRT: glass shards, sparks, a flash of the dying tube, a puff of smoke. Or, from
+// the baguette, crumbs.
 // Pooled and simulated on the CPU; nothing is allocated per shot.
 import * as THREE from "three";
 import type { Frame, Part } from "./shared";
@@ -8,6 +9,8 @@ export interface Debris extends Part {
   group: THREE.Group;
   /** A burst at `point`, thrown along `normal`. `power` 1 for a fresh break, less for a hit on a dead set. */
   burst(point: THREE.Vector3, normal: THREE.Vector3, power: number): void;
+  /** Crumbs from the baguette: no glass, no sparks. */
+  crumbs(point: THREE.Vector3, normal: THREE.Vector3): void;
 }
 
 const SHARDS = 360;
@@ -23,6 +26,7 @@ interface Bit {
   size: number;
   life: number;
   max: number;
+  crumb: boolean;
 }
 
 interface Puff {
@@ -40,6 +44,7 @@ function pool(n: number): Bit[] {
     size: 1,
     life: 0,
     max: 1,
+    crumb: false,
   }));
 }
 
@@ -148,6 +153,7 @@ export function createDebris(reduced: boolean): Debris {
         b.rot.set(rand(0, 6), rand(0, 6), rand(0, 6));
         b.size = rand(0.08, 0.36);
         b.max = b.life = rand(1.2, 2.4);
+        b.crumb = false;
       }
       for (let i = 0; i < nSparks; i++) {
         const b = sparks[sparkNext];
@@ -170,6 +176,22 @@ export function createDebris(reduced: boolean): Debris {
         p.vel.y += rand(1.2, 2.4);
         p.life = 1;
         p.sprite.visible = true;
+      }
+    },
+    crumbs(point, normal) {
+      const n = Math.round(46 * (reduced ? 0.35 : 1));
+      for (let i = 0; i < n; i++) {
+        const b = shards[shardNext];
+        shardNext = (shardNext + 1) % SHARDS;
+        b.pos.copy(point).addScaledVector(normal, 0.05);
+        throwDir(dir, normal, 1.3);
+        b.vel.copy(dir).multiplyScalar(rand(3, 10) * (reduced ? 0.4 : 1));
+        b.vel.y += rand(2, 8);
+        b.spin.set(rand(-10, 10), rand(-10, 10), rand(-10, 10));
+        b.rot.set(rand(0, 6), rand(0, 6), rand(0, 6));
+        b.size = rand(0.06, 0.2);
+        b.max = b.life = rand(1.4, 2.6);
+        b.crumb = true;
       }
     },
     update(f: Frame) {
@@ -198,7 +220,8 @@ export function createDebris(reduced: boolean): Debris {
         // Glints as it tumbles: brightness from its spin phase.
         const t = b.life / b.max;
         const glint = 0.35 + 0.65 * Math.abs(Math.sin(b.rot.x * 1.7 + b.rot.y));
-        glass.setRGB(0.55 * glint * t * 1.1, 0.9 * glint * t * 1.1, 0.75 * glint * t * 1.1);
+        if (b.crumb) glass.setRGB(0.75 * glint * t, 0.45 * glint * t, 0.16 * glint * t);
+        else glass.setRGB(0.55 * glint * t * 1.1, 0.9 * glint * t * 1.1, 0.75 * glint * t * 1.1);
         shardMesh.setColorAt(n, glass);
         n++;
       }

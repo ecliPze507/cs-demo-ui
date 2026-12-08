@@ -118,8 +118,15 @@ function header(ctx: Ctx, x: number, y: number, ok: boolean, label: string, size
 export const TILE_W = 320;
 export const TILE_H = 240;
 export const ATLAS_COLS = 4;
-export const ATLAS_ROWS = 2;
-export const TILE_COUNT = ATLAS_COLS * ATLAS_ROWS;
+export const ATLAS_ROWS = 4;
+/** Tiles 0..7 are the panel's states; the rest are one-off screens. */
+export const PANEL_TILES = 8;
+export const TILE_COPE = 8;
+export const TILE_QUESTION = 9;
+export const TILE_ANSWER = 10;
+export const TILE_SHEET = 11;
+export const TILE_DATA = 12;
+export const TILE_STATIC = ATLAS_COLS * ATLAS_ROWS - 1;
 
 /** The CRT screens: each tile is one of the panel's real states. */
 export function paintMonitorAtlas(c: HTMLCanvasElement) {
@@ -262,6 +269,74 @@ export function paintMonitorAtlas(c: HTMLCanvasElement) {
       ctx.fillStyle = "#cfcfcf";
       ctx.textAlign = "center";
       ctx.fillText(`under ${Math.round(LIMIT)} u/s`, cx, y + 222);
+      ctx.textAlign = "left";
+    },
+    // 8: the name, on the beige set.
+    (x, y) => {
+      ctx.font = `92px ${FONT_STENCIL}`;
+      ctx.fillStyle = OK;
+      ctx.textAlign = "center";
+      ctx.fillText("COPE", x + 160, y + 140);
+      ctx.font = `600 15px ${FONT_HEAD}`;
+      spaced(ctx, 2);
+      ctx.fillStyle = "#d8d8d8";
+      ctx.fillText("CHECKER OF PLAYERS' EXCUSES", x + 160, y + 182);
+      spaced(ctx, 0);
+      ctx.textAlign = "left";
+    },
+    // 9: a question, before the answer.
+    (x, y) => {
+      ctx.font = `700 170px ${FONT_HEAD}`;
+      ctx.fillStyle = "#eaeaea";
+      ctx.textAlign = "center";
+      ctx.fillText("?", x + 160, y + 182);
+      ctx.textAlign = "left";
+    },
+    // 10: the answer: KSCERATO's stop.
+    (x, y) => {
+      ctx.textAlign = "center";
+      ctx.font = `700 110px ${FONT_HEAD}`;
+      ctx.fillStyle = OK;
+      ctx.fillText(`${milliseconds(shot.ticks)}`, x + 130, y + 140);
+      ctx.font = `700 40px ${FONT_HEAD}`;
+      ctx.fillText("MS", x + 250, y + 140);
+      ctx.font = `600 20px ${FONT_HEAD}`;
+      ctx.fillStyle = "#eaeaea";
+      ctx.fillText(timingText(shot), x + 160, y + 192);
+      ctx.textAlign = "left";
+    },
+    // 11: a spreadsheet, counted by hand. Eight rows of 30 px, so it wraps when it scrolls.
+    (x, y) => {
+      const r = rng(31);
+      ctx.fillStyle = "#969b96";
+      ctx.fillRect(x, y, TILE_W, TILE_H);
+      const cols = [0, 92, 210, 320];
+      ctx.font = `600 19px ${FONT_MONO}`;
+      for (let row = 0; row < 8; row++) {
+        const ry = y + row * 30;
+        const accurate = r() < 0.55;
+        const cells = [
+          String(1000 + Math.floor(r() * 9000)),
+          String(accurate ? Math.floor(r() * 70) : 80 + Math.floor(r() * 140)),
+          accurate ? "yes" : "no",
+        ];
+        cells.forEach((text, k) => {
+          ctx.fillStyle = k === 2 ? (accurate ? "#2f7a1e" : "#a3271e") : "#262826";
+          ctx.fillText(text, x + cols[k] + 10, ry + 22);
+        });
+        ctx.fillStyle = "#62675f";
+        ctx.fillRect(x, ry, TILE_W, 2);
+      }
+      ctx.fillStyle = "#62675f";
+      for (const cx of cols.slice(1, -1)) ctx.fillRect(x + cx, y, 2, TILE_H);
+    },
+    // 12: after ten accurate first shots in a row.
+    (x, y) => {
+      ctx.font = `76px ${FONT_STENCIL}`;
+      ctx.fillStyle = OK;
+      ctx.textAlign = "center";
+      ctx.fillText("DATA", x + 160, y + 106);
+      ctx.fillText("IS SEXY", x + 160, y + 186);
       ctx.textAlign = "left";
     },
   ];

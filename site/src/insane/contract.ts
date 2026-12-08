@@ -37,6 +37,15 @@ export interface SceneOptions {
   onHover: (id: CardDef["id"] | null) => void;
 }
 
+/** A monitor with a joke on it: the beige COPE set, the "?" set, the spreadsheet. */
+export type Screen = "cope" | "question" | "sheet";
+
+/** What a round hit: "break" for a fresh break, "hit" for a dead set (or the "?" answering), "baguette". */
+export interface Shot {
+  kind: "break" | "hit" | "baguette";
+  screen: Screen | null;
+}
+
 export interface SceneHandle {
   setStage(stage: Stage): void;
   /** Pointer in normalized device coordinates, -1..1, y up. */
@@ -46,8 +55,12 @@ export interface SceneHandle {
   /** Muzzle flash, camera kick and tracer. */
   fire(): void;
   /** One round of a spray at a screen point (normalized device coordinates): a small flash and kick, a tracer,
-   *  and a monitor that breaks. "break" for a fresh break, "hit" for a dead set, null for a miss. */
-  shoot(x: number, y: number): "break" | "hit" | null;
+   *  and a monitor that breaks. Null for a miss. */
+  shoot(x: number, y: number): Shot | null;
+  /** "DATA IS SEXY" blinks on a monitor. */
+  dataIsSexy(): void;
+  /** The Eiffel Tower's lights sparkle for a few seconds. */
+  sparkle(): void;
   /** Easter egg: everything spins and the colours go wrong. */
   setChaos(on: boolean): void;
   /** Console command: free camera that drifts with the pointer. */

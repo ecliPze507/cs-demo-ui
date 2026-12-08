@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { BUTTONS, FIRST, KEYS, LIMIT, MAX_SPEED, TICK_MS, judge, speedAt, timingText } from "../lib/trace";
-import { BAD, CARDS, OK, WARN } from "./contract";
+import { BAD, CARDS, GOLD, OK, WARN } from "./contract";
 import type { AudioEngine, CardDef, SceneHandle, Stage } from "./contract";
 import Console from "./Console";
 import Crosshair from "./Crosshair";
+import { MEANING, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
 
 const RELEASES = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
 const SHOT_TICK = 195303; // KSCERATO's shot, FURIA vs NaVi, Nuke, round 22 (trace.ts)
@@ -16,6 +17,8 @@ const BEEP_FROM = 10000; // ms left when the beeping starts
 const ROUND_MS = 100; // 600 rounds a minute
 const MAG = 30;
 const RELOAD_MS = 2400;
+const POSTURE_MS = 3 * 60 * 1000; // on the page this long, once a visit
+const STREAK = 10; // accurate first shots in a row for "DATA IS SEXY"
 // Where each round of a spray goes, in px at 900 px tall, relative to the crosshair: up for the first ten,
 // then a sway left and right. Our own pattern, in the spirit of a rifle's.
 const RECOIL: [number, number][] = [
@@ -55,7 +58,12 @@ const FEED: Omit<Feed, "id">[] = [
   { who: "PANEL", team: "ct", what: "ACCURATE · stopped 31 ms before", color: OK },
   { who: "PANEL", team: "t", what: "IN AIR", color: BAD },
   { who: "REVIEW", team: "ct", what: "NEXT BAD SHOT", color: "#f2f2f2" },
+  { who: "COPE", team: "ct", what: "EXCUSE DENIED", color: OK },
 ];
+const BAGUETTE_FEED: Omit<Feed, "id"> = { who: "YOU", team: "t", what: "BAGUETTE · 0 u/s", color: GOLD };
+const SHEET_FEED: Omit<Feed, "id"> = { who: "ME IF I HAVE TO FILL ANOTHER SHEET", team: "t", what: "SPREADSHEET", color: "#f2f2f2" };
+const ANSWER_FEED: Omit<Feed, "id"> = { who: "PANEL", team: "ct", what: `? = ${timingText(SHOT)}`, color: OK };
+const STREAK_FEED: Omit<Feed, "id"> = { who: "COPE", team: "ct", what: `${STREAK} ACCURATE IN A ROW`, color: OK };
 
 const keysAt = (tick: number) => {
   const b = BUTTONS[tick - FIRST] ?? 0;
@@ -100,6 +108,13 @@ export default function Insane() {
   const strafeKeys = useRef<{ key: string; at: number } | null>(null);
   const konami = useRef<string[]>([]);
   const ids = useRef(0);
+  const baguetteAt = useRef(0);
+  const streak = useRef(0);
+  const [posture, setPosture] = useState(false);
+  const pushFeed = useCallback(
+    (entry: Omit<Feed, "id">) => setFeed((f) => [...f, { ...entry, id: ++ids.current }].slice(-5)),
+    [],
+  );
 
   const setStage = useCallback((next: Stage) => {
     stageRef.current = next;
@@ -307,12 +322,34 @@ export default function Insane() {
   useEffect(() => {
     if (stage !== "reveal") return;
     let i = 0;
-    const push = (entry: Omit<Feed, "id">) =>
-      setFeed((f) => [...f, { ...entry, id: ++ids.current }].slice(-5));
-    push(FEED[i++]);
-    const timer = window.setInterval(() => push(FEED[i++ % FEED.length]), 2600);
+    pushFeed(FEED[i++]);
+    const timer = window.setInterval(() => pushFeed(FEED[i++ % FEED.length]), 2600);
     return () => window.clearInterval(timer);
-  }, [stage]);
+  }, [stage, pushFeed]);
+
+  // Posture check: a radio line after a few minutes on the page, once a visit. Hidden time doesn't count.
+  const postureCheck = useCallback(() => {
+    audio.current?.radio();
+    setPosture(true);
+  }, []);
+  useEffect(() => {
+    if (stage !== "reveal" || sessionStorage.getItem("cope-posture")) return;
+    let left = POSTURE_MS;
+    const timer = window.setInterval(() => {
+      if (document.hidden) return;
+      left -= 1000;
+      if (left > 0) return;
+      window.clearInterval(timer);
+      sessionStorage.setItem("cope-posture", "done");
+      postureCheck();
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [stage, postureCheck]);
+  useEffect(() => {
+    if (!posture) return;
+    const timer = window.setTimeout(() => setPosture(false), 9000);
+    return () => window.clearTimeout(timer);
+  }, [posture]);
 
   // The bomb: silent until the last 10 s, then beeps faster. It goes off once; the console's `bomb` plants it again.
   useEffect(() => {
@@ -407,8 +444,24 @@ export default function Insane() {
     const y = aim.current.y + ry * k + Math.sin(angle) * r;
     audio.current?.gunshot();
     const result = scene.current?.shoot((x / window.innerWidth) * 2 - 1, 1 - (y / window.innerHeight) * 2) ?? null;
-    if (result) audio.current?.shatter(result === "break");
-    if (n === 0) setScore((s) => ({ hit: s.hit + (accurate ? 1 : 0), shots: s.shots + 1 }));
+    if (result?.screen === "question") {
+      audio.current?.click();
+      pushFeed(ANSWER_FEED);
+    } else if (result && result.kind !== "baguette") audio.current?.shatter(result.kind === "break");
+    if (result?.screen === "sheet") pushFeed(SHEET_FEED);
+    if (result?.kind === "baguette" && performance.now() - baguetteAt.current > 1500) {
+      baguetteAt.current = performance.now();
+      pushFeed(BAGUETTE_FEED);
+    }
+    if (n === 0) {
+      setScore((s) => ({ hit: s.hit + (accurate ? 1 : 0), shots: s.shots + 1 }));
+      streak.current = accurate ? streak.current + 1 : 0;
+      if (streak.current === STREAK) {
+        streak.current = 0;
+        scene.current?.dataIsSexy();
+        pushFeed(STREAK_FEED);
+      }
+    }
     // A monitor takes the round; anywhere else leaves a hole. The first round says how it was timed.
     if (result && n > 0) return;
     const hole: Hole = {
@@ -422,7 +475,7 @@ export default function Insane() {
     };
     setHoles((h) => [...h, hole].slice(-40));
     window.setTimeout(() => setHoles((h) => h.filter((o) => o.id !== hole.id)), 4500);
-  }, [reload, stopSpray]);
+  }, [reload, stopSpray, pushFeed]);
 
   const shoot = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (stageRef.current !== "reveal" || e.button !== 0) return;
@@ -503,6 +556,9 @@ export default function Insane() {
             "rush_b             do it",
             "snd_mute / snd_unmute",
             "download           get it",
+            "cope               check an excuse",
+            "paris              make it sparkle",
+            "posture_check",
             "kill               start over",
             "clear, quit",
           ];
@@ -542,6 +598,23 @@ export default function Insane() {
           setPlanted(true);
           setPlants((n) => n + 1);
           return ["The bomb has been planted."];
+        case "cope":
+          return [`Checker Of Players' Excuses. Excuse: "he was running." KSCERATO: ${timingText(SHOT)}. Denied.`];
+        case "posture_check":
+        case "posture":
+          postureCheck();
+          return ["Posture check. Sit up straight."];
+        case "data":
+          scene.current?.dataIsSexy();
+          return ["Data is sexy."];
+        case "baguette":
+          return ["0 u/s. Always accurate. Shoot it."];
+        case "paris":
+        case "eiffel":
+          scene.current?.sparkle();
+          return ["Bonsoir, Paris."];
+        case "gg":
+          return ["Long live critical thinking."];
         case "god":
           return ["Godmode doesn't fix counter-strafing."];
         case "give":
@@ -581,7 +654,7 @@ export default function Insane() {
           return [`Unknown command: ${name}`];
       }
     },
-    [noclip, setStage, unlock],
+    [noclip, setStage, unlock, postureCheck],
   );
 
   const liveSpeed = speedAt(tick);
@@ -678,7 +751,7 @@ export default function Insane() {
         {!intro && (
           <div className="hud" ref={(el) => fade(el, hudFade)}>
             <div className="hud-brand">
-              <b>CS-DEMO-UI</b>
+              <b>{NAME}</b>
               <span className="hud-money">$0</span>
               <span className="hud-free">Free · CS2 and CS:GO</span>
             </div>
@@ -709,8 +782,14 @@ export default function Insane() {
             </ol>
 
             <div className="hud-center">
+              <p className="cs-eyebrow">
+                {NAME} · {MEANING}
+              </p>
               <h1 className="hud-title">See whether your shots were accurate.</h1>
-              <p className="hud-sub">A panel for CS2 demos. It shows if the player was slow enough to shoot.</p>
+              <p className="hud-sub">
+                A panel for CS2 demos, as seen in <a href={VIDEO}>{VIDEO_BY}'s video</a>. It shows if the player was
+                slow enough to shoot.
+              </p>
               <p className="hud-cta">
                 <a className="cs-btn" href={RELEASES}>
                   Download for Windows
@@ -756,6 +835,17 @@ export default function Insane() {
           {sound === "waiting" ? "Sound: waiting for a click" : sound === "on" ? "Sound on" : "Sound off"}
         </button>
       </div>
+
+      {posture && (
+        <div className="radio-line" data-no-shoot role="status">
+          <p>
+            <b>COPE</b> (RADIO): Posture check.
+          </p>
+          <button className="hint" onClick={() => setPosture(false)}>
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {intro && (
         <button className="hint skip" onClick={skip}>
