@@ -16,6 +16,8 @@ const HULL = 16; // half the player's 32 u width
 /** CS's m_yaw and m_pitch: degrees per mouse count, times the sensitivity. */
 const DEG_PER_COUNT = 0.022;
 export const DEFAULT_SENSITIVITY = 1.25; // CS2's default
+export const MIN_SENSITIVITY = 0.1;
+export const MAX_SENSITIVITY = 10;
 const SPAWN: Vec2 = { x: EYE.x / UNIT, z: EYE.z / UNIT };
 const PITCH_LIMIT = (89 * Math.PI) / 180;
 

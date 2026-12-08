@@ -1124,6 +1124,58 @@ button.hint:focus-visible .cs-key {
   color: var(--cs-warn);
 }
 
+/* CS2's settings row: label, thin slider, number. */
+.round-sens {
+  display: grid;
+  grid-template-columns: auto 220px 64px;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 22px 0 0;
+  font: 600 13px/1 var(--cs-font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgb(232 232 232 / 0.9);
+}
+
+.round-sens input[type="range"] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--cs-ok);
+}
+
+.round-sens input[type="number"] {
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  border-bottom: 1px solid var(--cs-line-strong);
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  text-align: right;
+  appearance: textfield;
+}
+
+.round-sens input[type="number"]::-webkit-inner-spin-button,
+.round-sens input[type="number"]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+.round-sens input[type="number"]:focus-visible {
+  outline: none;
+  border-bottom-color: var(--cs-ok);
+}
+
+.round-sens-note {
+  grid-column: 1 / -1;
+  max-width: 40em;
+  margin: 4px 0 0;
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.12em;
+  color: var(--cs-dim);
+}
+
 @media (pointer: coarse) {
   .round-touch {
     display: block;

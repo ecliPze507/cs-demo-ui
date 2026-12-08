@@ -6,7 +6,7 @@ import type { AudioEngine, CardDef, SceneHandle, Stage } from "./contract";
 import Console from "./Console";
 import Crosshair from "./Crosshair";
 import { MEANING, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
-import { DEFAULT_SENSITIVITY, HIT_DAMAGE, RoundGame } from "./round/game";
+import { DEFAULT_SENSITIVITY, HIT_DAMAGE, MAX_SENSITIVITY, MIN_SENSITIVITY, RoundGame } from "./round/game";
 import type { FirstShot } from "./round/game";
 import RoundHud from "./round/RoundHud";
 
@@ -34,7 +34,7 @@ const RECOIL: [number, number][] = [
 const ROUND = typeof location !== "undefined" && new URLSearchParams(location.search).get("mode") === "round";
 const ROUND_URL = "/?mode=round";
 const SENSITIVITY_KEY = "cope-sensitivity";
-const SPIKE = 600; // mouse counts in one event
+const SPIKE = 600; // pixels in one event, without raw input
 const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
 
 interface Hole {
@@ -136,6 +136,10 @@ export default function Insane() {
   const [verdict, setVerdict] = useState<{ id: number; text: string; ok: boolean } | null>(null);
   // Without pointer lock (refused, or not offered) the mouse still turns the view, from its movement.
   const lockFailed = useRef(false);
+  // Raw mouse counts (unadjustedMovement), or the system's pointer movement with its speed and acceleration.
+  const raw = useRef(false);
+  const [rawShown, setRawShown] = useState<boolean | null>(null);
+  const [, setSensitivity] = useState(DEFAULT_SENSITIVITY);
   const game = useRef<RoundGame | null>(null);
   if (ROUND && !game.current) {
     game.current = new RoundGame({
@@ -497,6 +501,10 @@ export default function Insane() {
       lockFailed.current = true;
       setAim(true);
     };
+    const gotRaw = (on: boolean) => {
+      raw.current = on;
+      setRawShown(on);
+    };
     try {
       const el = document.body as HTMLElement & {
         requestPointerLock(options?: { unadjustedMovement?: boolean }): Promise<void> | void;
@@ -504,12 +512,30 @@ export default function Insane() {
       // Raw mouse counts where the browser offers them, else what the system gives. A browser without the promise
       // only says so by not locking.
       const p = el.requestPointerLock({ unadjustedMovement: true });
-      if (p) p.catch(() => Promise.resolve(el.requestPointerLock()).catch(fail));
-      else window.setTimeout(() => document.pointerLockElement || fail(), 1000);
+      if (p)
+        p.then(
+          () => gotRaw(true),
+          () => {
+            gotRaw(false);
+            return Promise.resolve(el.requestPointerLock()).catch(fail);
+          },
+        );
+      else {
+        gotRaw(false);
+        window.setTimeout(() => document.pointerLockElement || fail(), 1000);
+      }
     } catch {
       fail();
     }
   }, [setAim]);
+
+  const changeSensitivity = useCallback((v: number) => {
+    const g = game.current;
+    if (!g) return;
+    g.sensitivity = v;
+    setSensitivity(v);
+    localStorage.setItem(SENSITIVITY_KEY, String(v));
+  }, []);
 
   const startRound = useCallback(() => {
     const g = game.current;
@@ -589,9 +615,14 @@ export default function Insane() {
       g.keys.w = g.keys.a = g.keys.s = g.keys.d = false;
     };
     const onLook = (e: MouseEvent) => {
-      // Pointer lock now and then reports a jump of half the window in one event; no hand moves that far in a frame.
-      if (Math.abs(e.movementX) > SPIKE || Math.abs(e.movementY) > SPIKE) return;
-      if (g.aiming && !g.paused && g.status !== "ready") g.look(e.movementX, e.movementY);
+      if (!g.aiming || g.paused || g.status === "ready") return;
+      // Without raw input, pointer lock now and then reports a jump of half the window in one event. Raw counts pass
+      // as they come: a fast flick can be thousands.
+      if (!raw.current && (Math.abs(e.movementX) > SPIKE || Math.abs(e.movementY) > SPIKE)) return;
+      g.look(e.movementX, e.movementY);
+      // Straight to the camera, so the next frame drawn shows it whichever loop runs first.
+      const at = g.frame(0);
+      scene.current?.setView(at.x, at.z, g.yaw, g.pitch);
     };
     const onWheel = (e: WheelEvent) => {
       if (g.aiming) e.preventDefault();
@@ -880,9 +911,9 @@ export default function Insane() {
           const v = Number(arg);
           if (!g) return ["Only in a round: play"];
           if (!arg) return [`sensitivity ${g.sensitivity}`];
-          if (!(v > 0 && v <= 20)) return ["Usage: sensitivity <0.1-20>"];
-          g.sensitivity = v;
-          localStorage.setItem(SENSITIVITY_KEY, String(v));
+          if (!(v >= MIN_SENSITIVITY && v <= MAX_SENSITIVITY))
+            return [`Usage: sensitivity <${MIN_SENSITIVITY}-${MAX_SENSITIVITY}>`];
+          changeSensitivity(v);
           return [`sensitivity ${v}`];
         }
         case "kill":
@@ -913,7 +944,7 @@ export default function Insane() {
           return [`Unknown command: ${name}`];
       }
     },
-    [noclip, setStage, unlock, postureCheck, startRound],
+    [noclip, setStage, unlock, postureCheck, startRound, changeSensitivity],
   );
 
   const liveSpeed = speedAt(tick);
@@ -1028,6 +1059,8 @@ export default function Insane() {
             verdict={verdict}
             onStart={startRound}
             onResume={captureMouse}
+            onSensitivity={changeSensitivity}
+            raw={rawShown}
             ammo={
               <p className="hint hint-shoot" data-no-shoot>
                 <span className="cs-key">R</span>Reload

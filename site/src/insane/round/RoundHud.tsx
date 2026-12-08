@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { LIMIT, MAX_SPEED, RED_FRACTION, accurateSpeed, judge, speedAt, timingText } from "../../lib/trace";
 import { NAME } from "../../lib/credits";
 import { BAD, OK, WARN } from "../contract";
-import { RECENT, STREAK_TO_DEFUSE } from "./game";
+import { MAX_SENSITIVITY, MIN_SENSITIVITY, RECENT, STREAK_TO_DEFUSE } from "./game";
 import type { RoundGame, Summary } from "./game";
 
 const RELEASES = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
@@ -27,11 +27,65 @@ interface Props {
   verdict: { id: number; text: string; ok: boolean } | null;
   onStart: () => void;
   onResume: () => void;
+  onSensitivity: (value: number) => void;
+  /** Raw mouse counts, or the system's pointer movement; null before the mouse is first captured. */
+  raw: boolean | null;
 }
 
 const tone = (speed: number) => (accurateSpeed(speed) ? OK : speed >= MAX_SPEED * RED_FRACTION ? BAD : WARN);
 
-export default function RoundHud({ game, version, feed, ammo, hurt, paused, verdict, onStart, onResume }: Props) {
+/** CS2's mouse sensitivity: the same number moves the view as far as in the game. */
+function Sensitivity({ value, raw, onChange }: { value: number; raw: boolean | null; onChange: (v: number) => void }) {
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => setDraft(String(value)), [value]);
+  const take = (text: string) => {
+    setDraft(text);
+    const v = Number(text);
+    if (text !== "" && v >= MIN_SENSITIVITY && v <= MAX_SENSITIVITY) onChange(v);
+  };
+  return (
+    <div className="round-sens">
+      <label htmlFor="round-sens-range">Sensitivity</label>
+      <input
+        id="round-sens-range"
+        type="range"
+        min={MIN_SENSITIVITY}
+        max={MAX_SENSITIVITY}
+        step={0.01}
+        value={value}
+        onChange={(e) => take(e.target.value)}
+      />
+      <input
+        type="number"
+        aria-label="Sensitivity"
+        min={MIN_SENSITIVITY}
+        max={MAX_SENSITIVITY}
+        step={0.01}
+        value={draft}
+        onChange={(e) => take(e.target.value)}
+        onBlur={() => setDraft(String(value))}
+      />
+      <p className="round-sens-note">
+        Same scale as CS2: use your in-game number.{" "}
+        {raw === false && "This browser gives the system's pointer movement, not raw input: pointer speed applies."}
+      </p>
+    </div>
+  );
+}
+
+export default function RoundHud({
+  game,
+  version,
+  feed,
+  ammo,
+  hurt,
+  paused,
+  verdict,
+  onStart,
+  onResume,
+  onSensitivity,
+  raw,
+}: Props) {
   const graph = useRef<HTMLCanvasElement>(null);
   const speedText = useRef<HTMLElement>(null);
   const word = useRef<HTMLElement>(null);
@@ -161,6 +215,7 @@ export default function RoundHud({ game, version, feed, ammo, hurt, paused, verd
           <p className="intro-hint">
             or press <span className="cs-key">Enter</span>
           </p>
+          <Sensitivity value={game.sensitivity} raw={raw} onChange={onSensitivity} />
         </section>
       )}
 
@@ -187,9 +242,10 @@ export default function RoundHud({ game, version, feed, ammo, hurt, paused, verd
           <p className="intro-hint">
             or press <span className="cs-key">Enter</span>
           </p>
+          <Sensitivity value={game.sensitivity} raw={raw} onChange={onSensitivity} />
           <p className="round-note">
             CS2's ground movement at 64 tick. Each first shot judged by the panel's rule. <span className="cs-key">Esc</span>{" "}
-            pauses; <span className="cs-key">`</span> sensitivity N sets the mouse.
+            pauses.
           </p>
           <p className="round-touch">Needs a keyboard and a mouse.</p>
           <p className="hud-cta">
