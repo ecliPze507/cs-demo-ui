@@ -1,0 +1,643 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { PointerEvent as ReactPointerEvent } from "react";
+import { BUTTONS, FIRST, KEYS, LIMIT, MAX_SPEED, TICK_MS, judge, speedAt, timingText } from "../lib/trace";
+import { BAD, CARDS, OK, WARN } from "./contract";
+import type { AudioEngine, CardDef, SceneHandle, Stage } from "./contract";
+import Console from "./Console";
+import Crosshair from "./Crosshair";
+
+const RELEASES = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
+const SHOT_TICK = 195303; // KSCERATO's shot, FURIA vs NaVi, Nuke, round 22 (trace.ts)
+const SHOT = judge(0); // stopped 31 ms before
+const STOP_TICK = SHOT.from; // the first tick of the accurate stretch
+const PLAYBACK = 1.6; // the strafe plays 1.6x slower than real time
+const BOMB_SECONDS = 40;
+const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
+
+interface Hole {
+  id: number;
+  x: number;
+  y: number;
+  accurate: boolean;
+  speed: number;
+}
+
+interface Feed {
+  id: number;
+  who: string;
+  what: string;
+  color: string;
+}
+
+const FEED: Omit<Feed, "id">[] = [
+  { who: "KSCERATO", what: `ACCURATE · ${timingText(SHOT)}`, color: OK },
+  { who: "YOU", what: "DROPPED A DEMO", color: "#f2f2f2" },
+  { who: "PANEL", what: "MOVING · 152 u/s", color: WARN },
+  { who: "PANEL", what: "94 ms TOO EARLY", color: WARN },
+  { who: "PANEL", what: "ACCURATE · stopped 31 ms before", color: OK },
+  { who: "PANEL", what: "IN AIR", color: BAD },
+  { who: "REVIEW", what: "NEXT BAD SHOT", color: "#f2f2f2" },
+];
+
+const keysAt = (tick: number) => {
+  const b = BUTTONS[tick - FIRST] ?? 0;
+  return KEYS.filter(([, bit]) => (b & bit) !== 0).map(([k]) => k);
+};
+
+function prefersReducedMotion() {
+  return typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+export default function Insane() {
+  const reduced = useRef(prefersReducedMotion());
+  const startRevealed = useRef(
+    reduced.current || location.hash.length > 1 || sessionStorage.getItem("csdu-intro") === "seen",
+  );
+  const [stage, setStageState] = useState<Stage>(startRevealed.current ? "reveal" : "dark");
+  const stageRef = useRef<Stage>(stage);
+  const [tick, setTick] = useState(FIRST);
+  const [sound, setSound] = useState<"waiting" | "on" | "off">("waiting");
+  const [consoleOpen, setConsoleOpen] = useState(false);
+  const [chaos, setChaos] = useState(false);
+  const [noclip, setNoclip] = useState(false);
+  const [hovered, setHovered] = useState<CardDef["id"] | null>(null);
+  const [holes, setHoles] = useState<Hole[]>([]);
+  const [score, setScore] = useState({ hit: 0, shots: 0 });
+  const [feed, setFeed] = useState<Feed[]>([]);
+  const [bomb, setBomb] = useState(BOMB_SECONDS);
+  const [boom, setBoom] = useState(false);
+  const [flash, setFlash] = useState(0);
+  const [scroll, setScroll] = useState(0);
+  const [webgl, setWebgl] = useState(true);
+
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const scene = useRef<SceneHandle | null>(null);
+  const audio = useRef<AudioEngine | null>(null);
+  const pointerSpeed = useRef(0); // in "u/s", from the crosshair
+  const hoveredRef = useRef<CardDef["id"] | null>(null);
+  const strafeKeys = useRef<{ key: string; at: number } | null>(null);
+  const konami = useRef<string[]>([]);
+  const ids = useRef(0);
+
+  const setStage = useCallback((next: Stage) => {
+    stageRef.current = next;
+    setStageState(next);
+    scene.current?.setStage(next);
+    audio.current?.ambient(next);
+    if (next === "reveal") sessionStorage.setItem("csdu-intro", "seen");
+  }, []);
+
+  // Sound: created at once, unlocked by the first gesture.
+  const unlock = useCallback(async () => {
+    const a = audio.current;
+    if (!a || a.unlocked) return;
+    await a.unlock();
+    a.ambient(stageRef.current);
+    setSound("on");
+  }, []);
+
+  useEffect(() => {
+    let alive = true;
+    import("./audio").then(({ createAudio }) => {
+      if (alive) audio.current = createAudio();
+    });
+    return () => {
+      alive = false;
+      audio.current?.dispose();
+    };
+  }, []);
+
+  // The 3D scene, loaded after the intro text has painted.
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    let alive = true;
+    let handle: SceneHandle | null = null;
+    const onResize = () => handle?.resize(window.innerWidth, window.innerHeight);
+    import("./scene")
+      .then(({ createScene }) => {
+        if (!alive) return;
+        handle = createScene(canvas, {
+          reducedMotion: reduced.current,
+          cards: CARDS,
+          onCard: (id) => {
+            audio.current?.click();
+            document.getElementById(id)?.scrollIntoView({ behavior: reduced.current ? "auto" : "smooth" });
+          },
+          onHover: (id) => {
+            if (id && id !== hoveredRef.current) audio.current?.hover();
+            hoveredRef.current = id;
+            setHovered(id);
+          },
+        });
+        scene.current = handle;
+        handle.setStage(stageRef.current);
+        onResize();
+        window.addEventListener("resize", onResize);
+      })
+      .catch(() => setWebgl(false));
+    return () => {
+      alive = false;
+      window.removeEventListener("resize", onResize);
+      handle?.dispose();
+      scene.current = null;
+    };
+  }, []);
+
+  // The page stays put during the intro.
+  useEffect(() => {
+    const intro = stage !== "reveal";
+    document.documentElement.classList.toggle("insane-intro", intro);
+    if (intro) window.scrollTo(0, 0);
+  }, [stage]);
+
+  useEffect(() => {
+    document.documentElement.classList.add("insane-live");
+    return () => document.documentElement.classList.remove("insane-live", "insane-intro");
+  }, []);
+
+  // Scroll: the scene sinks, the HUD fades.
+  useEffect(() => {
+    const onScroll = () => {
+      const p = Math.min(1, window.scrollY / window.innerHeight);
+      setScroll(p);
+      scene.current?.setScroll(p);
+    };
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => scene.current?.setChaos(chaos), [chaos]);
+  useEffect(() => scene.current?.setNoclip(noclip), [noclip]);
+
+  // Step 1 → 2: counter-strafe. KSCERATO's real trace plays until he is under the limit.
+  const strafe = useCallback(() => {
+    if (stageRef.current !== "dark") return;
+    void unlock();
+    audio.current?.radio();
+    audio.current?.click();
+    setStage("strafe");
+  }, [setStage, unlock]);
+
+  useEffect(() => {
+    if (stage !== "strafe") return;
+    let raf = 0;
+    const start = performance.now();
+    const step = (now: number) => {
+      const t = Math.min(STOP_TICK, FIRST + Math.max(0, Math.floor((now - start) / (TICK_MS * PLAYBACK))));
+      const speed = speedAt(t);
+      setTick(t);
+      scene.current?.setSpeed(speed);
+      audio.current?.steps(speed);
+      if (t >= STOP_TICK) {
+        audio.current?.steps(0);
+        setStage("stop");
+        return;
+      }
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [stage, setStage]);
+
+  // Step 3: fire.
+  const fire = useCallback(() => {
+    if (stageRef.current !== "stop") return;
+    void unlock();
+    setTick(0);
+    scene.current?.setSpeed(speedAt(0));
+    scene.current?.fire();
+    audio.current?.gunshot();
+    window.setTimeout(() => audio.current?.slam(), 120);
+    if (!reduced.current) setFlash((f) => f + 1);
+    setStage("fire");
+    window.setTimeout(() => setStage("reveal"), 2600);
+  }, [setStage, unlock]);
+
+  const skip = useCallback(() => {
+    void unlock();
+    audio.current?.click();
+    setStage("reveal");
+  }, [setStage, unlock]);
+
+  // Keyboard: A then D strafes, space fires, Esc skips, ` opens the console, and the code.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "`" || e.key === "~" || e.key === "^") {
+        e.preventDefault();
+        void unlock();
+        setConsoleOpen((o) => !o);
+        return;
+      }
+      if (consoleOpen) return;
+      const target = e.target as HTMLElement | null;
+      if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+
+      konami.current = [...konami.current, e.key].slice(-KONAMI.length);
+      if (konami.current.join() === KONAMI.join()) {
+        konami.current = [];
+        void unlock();
+        audio.current?.flashbang();
+        setChaos((c) => !c);
+      }
+
+      const s = stageRef.current;
+      const k = e.key.toLowerCase();
+      if (s === "dark" && (k === "a" || k === "d")) {
+        const prev = strafeKeys.current;
+        if (prev && prev.key !== k && performance.now() - prev.at < 600) strafe();
+        strafeKeys.current = { key: k, at: performance.now() };
+      }
+      if (s === "stop" && (e.key === " " || e.key === "Enter")) {
+        e.preventDefault();
+        fire();
+      }
+      if (s !== "reveal" && e.key === "Escape") skip();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [consoleOpen, fire, skip, strafe, unlock]);
+
+  // Pointer → scene parallax.
+  useEffect(() => {
+    const onMove = (e: PointerEvent) => {
+      scene.current?.setPointer((e.clientX / window.innerWidth) * 2 - 1, 1 - (e.clientY / window.innerHeight) * 2);
+    };
+    window.addEventListener("pointermove", onMove, { passive: true });
+    return () => window.removeEventListener("pointermove", onMove);
+  }, []);
+
+  // Hover ticks on the sections' links and buttons.
+  useEffect(() => {
+    let last: Element | null = null;
+    const onOver = (e: PointerEvent) => {
+      const el = (e.target as Element | null)?.closest("[data-sfx='hover'], .ornate");
+      if (el && el !== last) audio.current?.hover();
+      last = el ?? null;
+    };
+    document.addEventListener("pointerover", onOver, { passive: true });
+    return () => document.removeEventListener("pointerover", onOver);
+  }, []);
+
+  // The kill feed.
+  useEffect(() => {
+    if (stage !== "reveal") return;
+    let i = 0;
+    const push = (entry: Omit<Feed, "id">) =>
+      setFeed((f) => [...f, { ...entry, id: ++ids.current }].slice(-5));
+    push(FEED[i++]);
+    const timer = window.setInterval(() => push(FEED[i++ % FEED.length]), 2600);
+    return () => window.clearInterval(timer);
+  }, [stage]);
+
+  // The bomb. Beeps faster near the end; at zero, the round restarts.
+  useEffect(() => {
+    if (stage !== "reveal" || reduced.current) return;
+    let left = BOMB_SECONDS * 1000;
+    let last = performance.now();
+    let nextBeep = 0;
+    let exploded = false;
+    let raf = 0;
+    const loop = (now: number) => {
+      const dt = now - last;
+      last = now;
+      if (!document.hidden && window.scrollY < window.innerHeight * 0.5 && !exploded) {
+        left -= dt;
+        nextBeep -= dt;
+        if (nextBeep <= 0) {
+          audio.current?.beep();
+          nextBeep = left > 10000 ? 1000 : left > 5000 ? 500 : 220;
+        }
+        setBomb(Math.max(0, Math.ceil(left / 1000)));
+        if (left <= 0) {
+          exploded = true;
+          audio.current?.slam();
+          audio.current?.flashbang();
+          scene.current?.fire();
+          setBoom(true);
+          setFeed((f) => [...f, { id: ++ids.current, who: "BOMB", what: "EVERYONE", color: BAD }].slice(-5));
+          window.setTimeout(() => {
+            setBoom(false);
+            left = BOMB_SECONDS * 1000;
+            exploded = false;
+          }, 3200);
+        }
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => cancelAnimationFrame(raf);
+  }, [stage]);
+
+  // Shooting in the reveal: a shot while the crosshair moves fast goes wide, like in the game.
+  const shoot = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (stageRef.current !== "reveal" || e.button !== 0) return;
+    if (hoveredRef.current) return; // the scene opens the card
+    if ((e.target as HTMLElement).closest("a, button, input, [data-no-shoot]")) return;
+    void unlock();
+    const speed = pointerSpeed.current;
+    const accurate = speed < LIMIT;
+    const spread = accurate ? 0 : 14 + (speed / MAX_SPEED) * 90;
+    const angle = Math.random() * Math.PI * 2;
+    const r = spread * Math.sqrt(Math.random());
+    const hole: Hole = {
+      id: ++ids.current,
+      x: e.clientX + Math.cos(angle) * r,
+      y: e.clientY + Math.sin(angle) * r,
+      accurate,
+      speed: Math.round(speed),
+    };
+    audio.current?.gunshot();
+    scene.current?.fire();
+    setHoles((h) => [...h, hole].slice(-14));
+    setScore((s) => ({ hit: s.hit + (accurate ? 1 : 0), shots: s.shots + 1 }));
+    window.setTimeout(() => setHoles((h) => h.filter((x) => x.id !== hole.id)), 4500);
+  };
+
+  const toggleSound = () => {
+    const a = audio.current;
+    if (!a) return;
+    if (!a.unlocked) {
+      void unlock();
+      return;
+    }
+    a.setMuted(!a.muted);
+    setSound(a.muted ? "off" : "on");
+  };
+
+  const runCommand = useCallback(
+    (cmd: string): string[] => {
+      const [name, ...args] = cmd.trim().split(/\s+/);
+      const arg = args.join(" ");
+      switch (name.toLowerCase()) {
+        case "":
+          return [];
+        case "help":
+          return [
+            "csdm_ui            open the panel",
+            "demo_gototick N    KSCERATO's speed at tick N (195213-195315)",
+            "sv_cheats 1        you know what this does",
+            "noclip             fly",
+            "rush_b             do it",
+            "snd_mute / snd_unmute",
+            "download           get it",
+            "kill               start over",
+            "clear, quit",
+          ];
+        case "csdm_ui":
+          window.setTimeout(() => document.getElementById("panel")?.scrollIntoView({ behavior: "smooth" }), 250);
+          setConsoleOpen(false);
+          return ["Opening the panel."];
+        case "demo_gototick": {
+          const n = Number(arg);
+          const t = n - SHOT_TICK;
+          if (!Number.isInteger(n)) return ["Usage: demo_gototick <tick>"];
+          if (t < FIRST || t > FIRST + 102) return [`Tick ${n} is outside this clip (195213-195315).`];
+          const speed = speedAt(t);
+          const keys = keysAt(t).join("") || "-";
+          return [
+            `Tick ${n}: ${speed.toFixed(1)} u/s, keys ${keys}, ${speed < LIMIT ? "ACCURATE" : "MOVING"} (limit ${LIMIT} u/s)`,
+          ];
+        }
+        case "sv_cheats":
+          if (arg === "1") {
+            setChaos(true);
+            audio.current?.flashbang();
+            return ["sv_cheats changed to 1. Accuracy is still measured honestly."];
+          }
+          setChaos(false);
+          return ["sv_cheats changed to 0."];
+        case "rush_b":
+        case "rush":
+          setChaos((c) => !c);
+          audio.current?.slam();
+          return ["Cyka. Everyone B."];
+        case "noclip":
+          setNoclip((n) => !n);
+          return [noclip ? "noclip OFF" : "noclip ON"];
+        case "god":
+          return ["Godmode doesn't fix counter-strafing."];
+        case "give":
+          return [`Unknown item '${arg}'. You already have everything: it's free.`];
+        case "snd_mute":
+          audio.current?.setMuted(true);
+          setSound("off");
+          return ["Sound off."];
+        case "snd_unmute":
+          void unlock();
+          audio.current?.setMuted(false);
+          setSound("on");
+          return ["Sound on."];
+        case "download":
+          window.open(RELEASES, "_blank", "noopener");
+          return ["Opening the latest release."];
+        case "kill":
+          sessionStorage.removeItem("csdu-intro");
+          setConsoleOpen(false);
+          window.scrollTo(0, 0);
+          setScore({ hit: 0, shots: 0 });
+          setTick(FIRST);
+          setStage("dark");
+          return ["You died."];
+        case "quit":
+        case "disconnect":
+          return ["Nice try."];
+        case "connect":
+          return ["This is a website."];
+        case "echo":
+          return [arg];
+        case "bot_kick":
+          return ["Kicked 9 bots. The panel stays."];
+        case "clear":
+          return ["\u0000clear"];
+        default:
+          return [`Unknown command: ${name}`];
+      }
+    },
+    [noclip, setStage, unlock],
+  );
+
+  const liveSpeed = speedAt(tick);
+  const tone = liveSpeed < LIMIT ? "ok" : liveSpeed >= MAX_SPEED * 0.95 ? "bad" : "warn";
+  const intro = stage !== "reveal";
+  const hudFade = Math.max(0, 1 - scroll * 1.8);
+
+  return (
+    <div className={`insane-root stage-${stage}${chaos ? " chaos" : ""}`}>
+      <canvas ref={canvasRef} className="insane-canvas" aria-hidden="true" />
+      {!webgl && <div className="insane-fallback" />}
+      <div className="insane-grain" aria-hidden="true" />
+      <div className="insane-scan" aria-hidden="true" />
+
+      <div className="insane-bars" aria-hidden="true">
+        <i />
+        <i />
+      </div>
+
+      {flash > 0 && <div key={flash} className="insane-flash" aria-hidden="true" />}
+      {boom && <div className="insane-boom" aria-hidden="true" />}
+
+      {/* The hero layer: catches shots in the reveal. */}
+      <div
+        className={`insane-hero${hovered ? " is-card" : ""}`}
+        onPointerDown={shoot}
+        aria-hidden={intro ? undefined : "true"}
+      >
+        {intro && (
+          <section className="intro" aria-live="polite">
+            {stage === "dark" && (
+              <div className="intro-step" key="dark">
+                <p className="eyebrow">
+                  <span>radio · enemy spotted</span>
+                </p>
+                <h1 className="intro-title">Do you hit your shots?</h1>
+                <button className="ornate" onClick={strafe} autoFocus>
+                  <span>Counter-strafe</span>
+                </button>
+                <p className="intro-hint">
+                  or tap <kbd>A</kbd> then <kbd>D</kbd>
+                </p>
+              </div>
+            )}
+            {stage === "strafe" && (
+              <div className="intro-step strafing" key="strafe">
+                <p className="eyebrow">
+                  <span>
+                    KSCERATO · Nuke · tick {SHOT_TICK + tick}
+                  </span>
+                </p>
+                <p className={`speedo tone-${tone}`}>
+                  {liveSpeed.toFixed(1)}
+                  <small>u/s</small>
+                </p>
+                <p className="keys">
+                  {KEYS.map(([k]) => (
+                    <kbd key={k} className={keysAt(tick).includes(k) ? "down" : ""}>
+                      {k}
+                    </kbd>
+                  ))}
+                </p>
+                <p className="intro-hint">Accurate under {LIMIT} u/s</p>
+              </div>
+            )}
+            {stage === "stop" && (
+              <div className="intro-step" key="stop">
+                <p className="eyebrow">
+                  <span>
+                    {speedAt(STOP_TICK).toFixed(1)} u/s · under {LIMIT}
+                  </span>
+                </p>
+                <h1 className="intro-title tone-ok">Stopped.</h1>
+                <button className="ornate ornate-hot" onClick={fire} autoFocus>
+                  <span>Fire</span>
+                </button>
+                <p className="intro-hint">
+                  or press <kbd>Space</kbd>
+                </p>
+              </div>
+            )}
+            {stage === "fire" && (
+              <div className="intro-step slam" key="fire">
+                <h1 className="slam-word">Accurate</h1>
+                <p className="slam-line">
+                  {timingText(SHOT)} · {speedAt(0).toFixed(1)} u/s
+                </p>
+              </div>
+            )}
+          </section>
+        )}
+
+        {!intro && (
+          <div className="hud" ref={(el) => el?.style.setProperty("--fade", String(hudFade))}>
+            <div className="hud-brand">
+              <b>CS-DEMO-UI</b>
+              <span>free · CS2 and CS:GO</span>
+            </div>
+
+            {!reduced.current && (
+              <div className={`hud-bomb${bomb <= 10 ? " hot" : ""}`}>
+                <i className="led" />
+                <span>0:{String(bomb).padStart(2, "0")}</span>
+              </div>
+            )}
+
+            <ol className="hud-feed" aria-hidden="true">
+              {feed.map((f) => (
+                <li key={f.id}>
+                  <b>{f.who}</b>
+                  <span className="gun">⌖</span>
+                  <em ref={(el) => el?.style.setProperty("color", f.color)}>{f.what}</em>
+                </li>
+              ))}
+            </ol>
+
+            <div className="hud-center">
+              <h1 className="hud-title">See whether your shots were accurate.</h1>
+              <p className="hud-sub">A panel for CS2 demos. It shows if the player was slow enough to shoot.</p>
+              <p className="hud-cta">
+                <a className="ornate ornate-gold" href={RELEASES}>
+                  <span>Download for Windows</span>
+                </a>
+                <a className="hud-scroll" href="#download">
+                  scroll ↓
+                </a>
+              </p>
+            </div>
+
+            <div className="hud-score" data-no-shoot>
+              {score.shots === 0 ? (
+                <span>Click to shoot. Stop the mouse first.</span>
+              ) : (
+                <span>
+                  <b>{score.hit}</b> of <b>{score.shots}</b> shots accurate
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {holes.map((h) => (
+        <div
+          key={h.id}
+          className={`hole ${h.accurate ? "hit" : "miss"}`}
+          ref={(el) => {
+            el?.style.setProperty("left", `${h.x}px`);
+            el?.style.setProperty("top", `${h.y}px`);
+          }}
+          aria-hidden="true"
+        >
+          <i />
+          <span>{h.accurate ? "ACCURATE" : `MOVING · ${h.speed} u/s`}</span>
+        </div>
+      ))}
+
+      {boom && (
+        <p className="boom-text" aria-hidden="true">
+          Round over. Again.
+        </p>
+      )}
+
+      <div className="corner corner-left" data-no-shoot ref={(el) => el?.style.setProperty("--fade", String(intro ? 1 : hudFade))}>
+        <button className="sound" onClick={toggleSound}>
+          {sound === "waiting" ? "sound · waiting for a click" : sound === "on" ? "sound on" : "sound off"}
+        </button>
+        <button className="console-hint" onClick={() => setConsoleOpen(true)}>
+          <kbd>`</kbd> console
+        </button>
+      </div>
+
+      {intro && (
+        <button className="skip" onClick={skip}>
+          skip
+        </button>
+      )}
+
+      {chaos && <p className="chaos-banner" aria-hidden="true">RUSH B · RUSH B · RUSH B · RUSH B · RUSH B · RUSH B ·</p>}
+
+      <Crosshair speedRef={pointerSpeed} hot={hovered !== null} hidden={consoleOpen} />
+      {consoleOpen && <Console onCommand={runCommand} onClose={() => setConsoleOpen(false)} onKey={() => audio.current?.key()} />}
+    </div>
+  );
+}

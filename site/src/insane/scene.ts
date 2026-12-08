@@ -1,0 +1,555 @@
+// The insane homepage's 3D scene: a night desert courtyard with a throne of CRT monitors, a planted bomb, fire,
+// smoke and tracers, KSCERATO's real speed trace as a neon ribbon, and one floating card per section.
+import * as THREE from "three";
+import type { CardDef, SceneHandle, SceneOptions, Stage } from "./contract";
+import { LIMIT, MAX_SPEED, SPEED } from "../lib/trace";
+import { createCards } from "./scene/cards";
+import { createEnvironment } from "./scene/environment";
+import { createFx } from "./scene/fx";
+import { createPost } from "./scene/post";
+import type { Frame } from "./scene/shared";
+import { createTower } from "./scene/tower";
+import { SHOT_INDEX, createTrace3D } from "./scene/trace3d";
+import { clamp, damp, fontsReady, lerp } from "./scene/util";
+import { muzzleFlash } from "./scene/textures";
+
+interface Pose {
+  pos: THREE.Vector3;
+  look: THREE.Vector3;
+  fov: number;
+  rate: number;
+}
+
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+
+const POSES: Record<Stage, Pose> = {
+  dark: { pos: V(0, 7.5, 82), look: V(0, 12.5, 0), fov: 40, rate: 1.2 },
+  strafe: { pos: V(0, 9.5, 54), look: V(0, 12.5, 0), fov: 42, rate: 0.9 },
+  stop: { pos: V(0, 9.5, 54), look: V(0, 12.5, 0), fov: 42, rate: 0.9 },
+  fire: { pos: V(0, 9.5, 54), look: V(0, 12.5, 0), fov: 42, rate: 0.9 },
+  reveal: { pos: V(0, 9, 39), look: V(0, 13.5, 0), fov: 50, rate: 1.1 },
+};
+
+// Where the trace and crosshair sit in the intro, and in the reveal sky.
+const TRACE_INTRO = { pos: V(0, 7.6, 24), rotY: -0.16, scale: 1 };
+const TRACE_SKY = { pos: V(0, 31, -62), rotY: 0, scale: 2.6 };
+const CROSS_INTRO = { pos: V(0, 13.2, 25), scale: 1 };
+const CROSS_CROWN = { pos: V(0, 27.4, -1.6), scale: 0.75 };
+
+/** Index where the speed last falls under the limit before the shot. */
+const STOP_INDEX = (() => {
+  let i = SHOT_INDEX;
+  while (i > 0 && SPEED[i - 1] < LIMIT) i--;
+  return i;
+})();
+
+const FOG_DARK = new THREE.Color(0x06141c);
+const FOG_REVEAL = new THREE.Color(0x1d0b2c);
+
+export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): SceneHandle {
+  const reduced = opts.reducedMotion;
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+  // Pixel ratio: capped, and lowered further if frames run slow.
+  const prMax = Math.min(window.devicePixelRatio || 1, reduced ? 1 : 1.5);
+  let pr = prMax;
+  renderer.setPixelRatio(pr);
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(FOG_DARK.clone(), 0.012);
+  const fog = scene.fog as THREE.FogExp2;
+  const camera = new THREE.PerspectiveCamera(40, 16 / 9, 0.1, 1500);
+  scene.add(camera);
+
+  const root = new THREE.Group();
+  scene.add(root);
+  const env = createEnvironment(scene);
+  root.add(env.group);
+  const tower = createTower();
+  root.add(tower.group);
+  const fx = createFx(reduced);
+  root.add(fx.group);
+  const trace = createTrace3D();
+  root.add(trace.group, trace.cross);
+  const cards = createCards(opts.cards);
+  root.add(cards.group);
+
+  // Muzzle flash, carried by the camera at the bottom right where a gun would be.
+  const flashMat = new THREE.SpriteMaterial({
+    map: muzzleFlash(),
+    color: new THREE.Color(4, 3.4, 2.4),
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: false,
+    fog: false,
+  });
+  const flashSprite = new THREE.Sprite(flashMat);
+  flashSprite.position.set(0.62, -0.46, -1.5);
+  flashSprite.visible = false;
+  camera.add(flashSprite);
+  const flashLight = new THREE.PointLight(0xffd9a0, 0, 80, 1.1);
+  flashLight.position.set(0.6, -0.4, -2);
+  camera.add(flashLight);
+
+  const post = createPost(renderer, scene, camera);
+  const fu = post.final;
+  fu.uGrain.value = reduced ? 0.035 : 0.075;
+  fu.uScan.value = 0.1;
+  fu.uVig.value = 0.85;
+  fu.uBarrel.value = 0.08;
+
+  // State.
+  let stage: Stage = "dark";
+  let stageAt = 0;
+  let realTime = 0;
+  let simTime = 0;
+  let last: number | null = null;
+  let raf = 0;
+  let disposed = false;
+  let scroll = 0;
+  let chaosOn = false;
+  let noclip = false;
+  const e = {
+    reveal: 0,
+    power: 0,
+    staticAmt: 1,
+    tension: 0,
+    timeScale: 1,
+    traceAlpha: 0,
+    green: 0,
+    cross: 0,
+    shot: 0,
+    layout: 0,
+    chaos: 0,
+    speed: 0,
+    kick: 0,
+    flash: 0,
+    ca: 0,
+    hue: 0,
+    appear: 0,
+  };
+  let speedTarget = 0;
+  let matchedHead = 0;
+  let lastSpeedAt = -10;
+  let whiteAt = -10; // only the intro's shot whites out the screen
+  let crossSpin = 0;
+  const camPos = POSES.dark.pos.clone();
+  const camLook = POSES.dark.look.clone();
+  let fov = POSES.dark.fov;
+  const nc = { pos: new THREE.Vector3(), yaw: 0, pitch: 0 };
+  const ncEuler = new THREE.Euler();
+  const par = new THREE.Vector2();
+  const parE = new THREE.Vector2();
+  const ray = new THREE.Vector2(9, 9);
+  let rayOk = false;
+  let hovered: CardDef["id"] | null = null;
+  const raycaster = new THREE.Raycaster();
+
+  const setHover = (id: CardDef["id"] | null) => {
+    if (id === hovered) return;
+    hovered = id;
+    opts.onHover(id);
+  };
+
+  // Pointer: the canvas sits behind the page's overlay, so listen on window.
+  const eligible = (target: EventTarget | null) => {
+    if (!(target instanceof Element)) return false;
+    if (!target.closest(".insane-hero, canvas")) return false;
+    if (target.closest("a, button, input, [data-no-shoot]")) return false;
+    return window.scrollY < window.innerHeight * 0.6;
+  };
+  const toNdc = (ev: PointerEvent | MouseEvent) => {
+    const rect = canvas.getBoundingClientRect();
+    const w = rect.width || window.innerWidth;
+    const h = rect.height || window.innerHeight;
+    ray.set(((ev.clientX - rect.left) / w) * 2 - 1, -((ev.clientY - rect.top) / h) * 2 + 1);
+  };
+  const onMove = (ev: PointerEvent) => {
+    toNdc(ev);
+    par.copy(ray);
+    rayOk = eligible(ev.target);
+    if (!rayOk) setHover(null);
+  };
+  const onClick = (ev: MouseEvent) => {
+    toNdc(ev);
+    if (!eligible(ev.target)) return;
+    const id = pick();
+    if (id) opts.onCard(id);
+  };
+  const onLeave = () => {
+    rayOk = false;
+    setHover(null);
+  };
+  const onVisibility = () => {
+    last = null;
+  };
+  window.addEventListener("pointermove", onMove, { passive: true });
+  window.addEventListener("click", onClick);
+  document.documentElement.addEventListener("pointerleave", onLeave);
+  window.addEventListener("blur", onLeave);
+  document.addEventListener("visibilitychange", onVisibility);
+
+  function pick(): CardDef["id"] | null {
+    if (e.appear < 0.6 || scroll > 0.6) return null;
+    raycaster.setFromCamera(ray, camera);
+    const hit = raycaster.intersectObjects(cards.meshes, false)[0];
+    return hit ? (hit.object.userData.id as CardDef["id"]) : null;
+  }
+
+  let cssW = 1;
+  let cssH = 1;
+  function size(w: number, h: number) {
+    w = Math.max(1, Math.floor(w));
+    h = Math.max(1, Math.floor(h));
+    cssW = w;
+    cssH = h;
+    renderer.setPixelRatio(pr);
+    renderer.setSize(w, h, false);
+    post.setSize(w, h);
+    fx.setPixelRatio(renderer.getPixelRatio() * (h / 900));
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  size(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight);
+
+  fontsReady().then(() => {
+    if (disposed) return;
+    tower.refresh();
+    cards.refresh();
+    trace.refresh();
+  });
+
+  const frame: Frame = {
+    time: 0,
+    dt: 0,
+    realTime: 0,
+    realDt: 0,
+    reveal: 0,
+    power: 0,
+    staticAmt: 1,
+    tension: 0,
+    chaos: 0,
+    reduced,
+    camera,
+  };
+
+  const tmp = new THREE.Vector3();
+  const tmp2 = new THREE.Vector3();
+  const muzzleWorld = new THREE.Vector3();
+
+  function whiteout(): number {
+    if (reduced) return 0;
+    const w = realTime - whiteAt;
+    if (w < 0.09) return 0;
+    if (w < 0.2) return (w - 0.09) / 0.11;
+    if (w < 0.45) return 1;
+    return Math.exp(-(w - 0.45) * 2.1);
+  }
+
+  function step(dt: number) {
+    realTime += dt;
+    const st = realTime - stageAt;
+    // Reduced motion jumps between states instead of easing.
+    const R = (rate: number) => (reduced ? 60 : rate);
+
+    // Stage targets.
+    const isIntro = stage === "strafe" || stage === "stop" || stage === "fire";
+    const t = {
+      reveal: stage === "reveal" ? 1 : 0,
+      power: stage === "dark" ? 0 : stage === "strafe" ? clamp(st / 1.5, 0, 1) : 1,
+      staticAmt: stage === "reveal" ? 0 : 1,
+      tension: isIntro ? 1 : 0,
+      timeScale: stage === "stop" ? 0.025 : 1,
+      traceAlpha: stage === "dark" ? 0 : stage === "reveal" ? 0.85 : 1,
+      green: stage === "stop" || stage === "fire" ? 1 : 0,
+      cross: stage === "stop" || stage === "fire" || stage === "reveal" ? 1 : 0,
+      shot: stage === "fire" || stage === "reveal" ? 1 : 0,
+      layout: stage === "reveal" ? 1 : 0,
+    };
+    e.reveal = damp(e.reveal, t.reveal, R(stage === "reveal" ? 2.2 : 3), dt);
+    e.power = stage === "strafe" && !reduced ? Math.max(e.power, t.power) : damp(e.power, t.power, R(4), dt);
+    e.staticAmt = damp(e.staticAmt, t.staticAmt, R(3), dt);
+    e.tension = damp(e.tension, t.tension, R(2), dt);
+    e.timeScale = damp(e.timeScale, t.timeScale, stage === "stop" ? 14 : 4, dt);
+    e.traceAlpha = damp(e.traceAlpha, t.traceAlpha, R(3), dt);
+    e.green = damp(e.green, t.green, R(9), dt);
+    e.cross = damp(e.cross, t.cross, R(stage === "stop" ? 9 : 3), dt);
+    e.shot = damp(e.shot, t.shot, R(10), dt);
+    e.layout = damp(e.layout, t.layout, R(1.6), dt);
+    e.chaos = damp(e.chaos, chaosOn ? 1 : 0, 2.5, dt);
+    e.appear = stage === "reveal" ? Math.min(1, e.appear + dt / (reduced ? 0.6 : 1.8)) : damp(e.appear, 0, 6, dt);
+    e.speed = damp(e.speed, isIntro || stage === "dark" ? speedTarget : 0, 10, dt);
+
+    const sdt = dt * e.timeScale;
+    simTime += sdt;
+
+    // The trace's head.
+    let headTarget = 0;
+    if (stage === "strafe") {
+      const timed = clamp(st / 1.6, 0, 1) * (STOP_INDEX - 1);
+      headTarget = realTime - lastSpeedAt < 0.35 ? matchedHead : Math.max(matchedHead, timed);
+    } else if (stage === "stop") headTarget = Math.max(matchedHead, STOP_INDEX + 1);
+    else if (stage === "fire" || stage === "reveal") headTarget = SPEED.length - 1;
+    trace.head = headTarget < trace.head && stage === "dark" ? 0 : damp(trace.head, headTarget, R(stage === "fire" ? 6 : 16), dt);
+
+    // Fire: flash, kick, aberration.
+    e.flash = damp(e.flash, 0, 11, dt);
+    e.kick = damp(e.kick, 0, 5, dt);
+    e.ca = damp(e.ca, 0, 3, dt);
+    const white = whiteout();
+
+    // Layout of the trace and crosshair.
+    const L = e.layout;
+    trace.group.position.lerpVectors(TRACE_INTRO.pos, TRACE_SKY.pos, L);
+    trace.group.rotation.y = lerp(TRACE_INTRO.rotY, TRACE_SKY.rotY, L);
+    trace.group.scale.setScalar(lerp(TRACE_INTRO.scale, TRACE_SKY.scale, L));
+    trace.cross.position.lerpVectors(CROSS_INTRO.pos, CROSS_CROWN.pos, L);
+    crossSpin += sdt * (0.25 + e.chaos * 3) * (reduced ? 0.3 : 1);
+    trace.cross.rotation.z = L * Math.sin(simTime * 0.4) * 0.1;
+    trace.update({ green: e.green, alpha: e.traceAlpha, shot: e.shot, crossShow: e.cross * lerp(CROSS_INTRO.scale, CROSS_CROWN.scale, L), crossSpin });
+
+    // Fog.
+    fog.color.copy(FOG_DARK).lerp(FOG_REVEAL, e.reveal);
+    const fogD = stage === "dark" ? 0.0125 : 0.0105;
+    fog.density = lerp(fogD, 0.0062, e.reveal);
+
+    // Chaos: everything spins.
+    root.rotation.y += dt * e.chaos * 0.9 * (reduced ? 0.2 : 1);
+    if (e.chaos < 0.01 && !chaosOn) root.rotation.y = damp(root.rotation.y, Math.round(root.rotation.y / (Math.PI * 2)) * Math.PI * 2, 2, dt);
+    root.position.y = -scroll * 7;
+
+    // Camera.
+    const pose = POSES[stage];
+    if (noclip) {
+      nc.yaw -= par.x * 1.3 * dt;
+      nc.pitch = damp(nc.pitch, par.y * 0.7, 3, dt);
+      tmp.set(0, 0, -1).applyEuler(ncEuler.set(nc.pitch, nc.yaw, 0, "YXZ"));
+      nc.pos.addScaledVector(tmp, (reduced ? 3 : 8) * dt);
+      nc.pos.x = clamp(nc.pos.x, -48, 48);
+      nc.pos.z = clamp(nc.pos.z, -42, 90);
+      nc.pos.y = clamp(nc.pos.y, 1.5, 60);
+      camera.position.copy(nc.pos);
+      camera.quaternion.setFromEuler(ncEuler.set(nc.pitch, nc.yaw, Math.sin(realTime * 0.7) * 0.03, "YXZ"));
+      camPos.copy(nc.pos);
+      camLook.copy(nc.pos).add(tmp.multiplyScalar(20));
+    } else {
+      const rate = R(pose.rate);
+      camPos.set(damp(camPos.x, pose.pos.x, rate, dt), damp(camPos.y, pose.pos.y, rate, dt), damp(camPos.z, pose.pos.z, rate, dt));
+      camLook.set(damp(camLook.x, pose.look.x, rate, dt), damp(camLook.y, pose.look.y, rate, dt), damp(camLook.z, pose.look.z, rate, dt));
+      tmp.copy(camPos);
+      tmp2.copy(camLook);
+      const motion = reduced ? 0.3 : 1;
+      // Slow orbit in the reveal.
+      const orbit = Math.sin(realTime * 0.07) * 0.2 * e.reveal * motion;
+      tmp.sub(tmp2).applyAxisAngle(THREE.Object3D.DEFAULT_UP, orbit).add(tmp2);
+      // Parallax.
+      parE.set(damp(parE.x, par.x, 2.5, dt), damp(parE.y, par.y, 2.5, dt));
+      const pk = lerp(0.6, 2.6, e.reveal) * motion;
+      tmp.x += parE.x * pk;
+      tmp.y += parE.y * pk * 0.5;
+      // Breathing.
+      tmp.y += Math.sin(realTime * 0.55) * 0.18 * motion;
+      tmp.x += Math.sin(realTime * 0.31) * 0.12 * motion;
+      let roll = Math.sin(realTime * 0.4) * 0.004 * motion;
+      if (!reduced) {
+        // Strafing: sway and bob with speed, like footsteps.
+        const k = e.speed / MAX_SPEED;
+        const ph = realTime * 7.2;
+        tmp.x += Math.sin(ph) * 0.45 * k;
+        tmp.y += Math.abs(Math.cos(ph)) * 0.28 * k;
+        roll += Math.sin(ph) * 0.014 * k;
+        // Shot: kick and shake.
+        tmp2.y += e.kick * 3.2;
+        tmp.z += e.kick * 1.4;
+        const sh = e.kick * 0.35;
+        tmp.x += (Math.random() - 0.5) * sh;
+        tmp.y += (Math.random() - 0.5) * sh;
+        roll += Math.sin(realTime * 1.3) * 0.22 * e.chaos;
+      }
+      camera.position.copy(tmp);
+      camera.lookAt(tmp2);
+      camera.rotateZ(roll);
+    }
+    fov = damp(fov, pose.fov - e.kick * 3, R(pose.rate * 1.5), dt);
+    if (Math.abs(camera.fov - fov) > 0.001) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    camera.updateMatrixWorld();
+
+    // Muzzle flash.
+    flashSprite.visible = e.flash > 0.02;
+    flashSprite.scale.setScalar(0.6 + e.flash * 1.4);
+    flashMat.opacity = Math.min(1, e.flash * 1.3);
+    flashLight.intensity = e.flash * 900;
+
+    // Parts.
+    frame.time = simTime;
+    frame.dt = sdt;
+    frame.realTime = realTime;
+    frame.realDt = dt;
+    frame.reveal = e.reveal;
+    frame.power = e.power;
+    frame.staticAmt = e.staticAmt;
+    frame.tension = e.tension;
+    frame.chaos = e.chaos;
+    env.update(frame);
+    env.flash.value = fx.flash;
+    tower.update(frame);
+    fx.update(frame);
+    cards.update({ time: simTime, dt, appear: e.appear, chaos: e.chaos, reduced, hovered, camera });
+
+    // Hover.
+    const can = rayOk && window.scrollY < window.innerHeight * 0.6 && !noclip;
+    setHover(can ? pick() : null);
+
+    // Post.
+    const speedK = stage === "strafe" ? e.speed / MAX_SPEED : 0;
+    fu.uTime.value = realTime;
+    fu.uCA.value = 0.0025 + 0.002 * e.reveal + speedK * 0.006 + e.ca * 0.045 + e.chaos * 0.012;
+    if (chaosOn) e.hue = (e.hue + dt * 1.6) % (Math.PI * 2);
+    else e.hue = damp(e.hue, e.hue > Math.PI ? Math.PI * 2 : 0, 3, dt);
+    fu.uHue.value = e.hue < 0.001 || e.hue > Math.PI * 2 - 0.001 ? 0 : e.hue;
+    fu.uSat.value = 1 - scroll * 0.75 + e.reveal * 0.1;
+    fu.uDim.value = scroll * 0.85;
+    fu.uWhite.value = white;
+    post.bloom.strength = lerp(0.6, 0.85, e.reveal) + e.flash * 1.2 + fx.flash * 0.15;
+    post.bloom.radius = 0.4;
+    post.bloom.threshold = 0.7;
+  }
+
+  let slowSum = 0;
+  let slowN = 0;
+  function adapt(frameDt: number) {
+    // Drop the pixel ratio in steps while frames take longer than ~45 fps.
+    slowSum += frameDt;
+    slowN++;
+    if (slowN < 90) return;
+    const avg = slowSum / slowN;
+    slowSum = 0;
+    slowN = 0;
+    if (avg > 1 / 45 && pr > 0.75) {
+      pr = Math.max(0.75, pr * 0.85);
+      size(cssW, cssH);
+    }
+  }
+
+  function loop(now: number) {
+    raf = requestAnimationFrame(loop);
+    if (document.hidden || scroll >= 1) {
+      last = null;
+      return;
+    }
+    const raw = last === null ? 1 / 60 : (now - last) / 1000;
+    const dt = clamp(raw, 0, 0.1);
+    if (last !== null && raw < 0.5) adapt(raw);
+    last = now;
+    step(dt);
+    post.render();
+  }
+  raf = requestAnimationFrame(loop);
+
+  return {
+    setStage(next: Stage) {
+      if (next === stage) return;
+      const prev = stage;
+      stage = next;
+      stageAt = realTime;
+      if (next === "strafe") {
+        matchedHead = 0;
+        if (prev === "dark") trace.head = 0;
+      }
+      if (next === "reveal" && whiteout() > 0.4) {
+        // The whiteout hides the cut: start a little back and push in.
+        camPos.copy(POSES.reveal.pos).add(V(0, 3, 14));
+        camLook.copy(POSES.reveal.look);
+      }
+      if (next === "dark") {
+        trace.head = 0;
+        e.appear = 0;
+      }
+    },
+    setPointer(x: number, y: number) {
+      par.set(clamp(x, -1, 1), clamp(y, -1, 1));
+    },
+    setSpeed(speed: number) {
+      speedTarget = speed;
+      lastSpeedAt = realTime;
+      const from = Math.floor(matchedHead);
+      for (let i = from; i < Math.min(SPEED.length, from + 24); i++) {
+        if (Math.abs(SPEED[i] - speed) < 0.6) {
+          matchedHead = i;
+          break;
+        }
+      }
+    },
+    fire() {
+      const intro = stage !== "reveal";
+      if (intro) whiteAt = realTime;
+      e.timeScale = 1;
+      if (!reduced) {
+        e.flash = intro ? 1 : 0.6;
+        e.kick = intro ? 1 : 0.35;
+        e.ca = intro ? 1 : 0.5;
+        flashSprite.material.rotation = Math.random() * Math.PI * 2;
+      }
+      camera.updateMatrixWorld();
+      flashSprite.getWorldPosition(muzzleWorld);
+      trace.cross.getWorldPosition(tmp2);
+      // Aim past the crosshair, into the throne.
+      const target = tmp2.clone().sub(muzzleWorld).multiplyScalar(2.2).add(muzzleWorld);
+      fx.shoot(muzzleWorld, target);
+    },
+    setChaos(on: boolean) {
+      chaosOn = on;
+    },
+    setNoclip(on: boolean) {
+      if (on === noclip) return;
+      noclip = on;
+      if (on) {
+        nc.pos.copy(camera.position);
+        const eul = new THREE.Euler().setFromQuaternion(camera.quaternion, "YXZ");
+        nc.yaw = eul.y;
+        nc.pitch = eul.x;
+        setHover(null);
+      }
+    },
+    setScroll(progress: number) {
+      scroll = clamp(progress, 0, 1);
+    },
+    resize(width: number, height: number) {
+      size(width, height);
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      cancelAnimationFrame(raf);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("click", onClick);
+      document.documentElement.removeEventListener("pointerleave", onLeave);
+      window.removeEventListener("blur", onLeave);
+      document.removeEventListener("visibilitychange", onVisibility);
+      const textures = new Set<THREE.Texture>();
+      const materials = new Set<THREE.Material>();
+      scene.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (m.geometry) m.geometry.dispose();
+        const mat = m.material as THREE.Material | THREE.Material[] | undefined;
+        if (mat) for (const x of Array.isArray(mat) ? mat : [mat]) materials.add(x);
+        if (o instanceof THREE.InstancedMesh) o.dispose();
+      });
+      for (const mat of materials) {
+        for (const v of Object.values(mat)) if (v instanceof THREE.Texture) textures.add(v);
+        if (mat instanceof THREE.ShaderMaterial) {
+          for (const u of Object.values(mat.uniforms)) if (u.value instanceof THREE.Texture) textures.add(u.value);
+        }
+        mat.dispose();
+      }
+      for (const t of textures) t.dispose();
+      post.dispose();
+      renderer.dispose();
+    },
+  };
+}

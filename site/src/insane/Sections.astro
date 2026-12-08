@@ -1,0 +1,395 @@
+---
+// The insane homepage below the hero: buy menu, try it, the panel, review, after, footer.
+// Ids match CARDS in contract.ts. No inline styles (CSP): the script sets custom properties.
+import { Image } from "astro:assets";
+import ShotTiming from "../components/ShotTiming";
+import "@fontsource/saira-stencil-one/latin.css";
+import "../styles/global.css";
+import "../styles/insane.css";
+// The guide's pictures, so the site and docs/how-to-use.md show the same ones.
+import panelMoving from "../../../docs/images/how-to-use/panel-moving.png";
+import panelTooEarly from "../../../docs/images/how-to-use/panel-too-early.png";
+import panelAccurate from "../../../docs/images/how-to-use/panel-accurate.png";
+import panelMenu from "../../../docs/images/how-to-use/panel-menu.png";
+// cs-demo-ui.exe, drawn by hud_preview --window-states.
+import windowReady from "../assets/launcher/ready.png";
+import windowDone from "../assets/launcher/done.png";
+
+const releases = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
+const github = "https://github.com/kauffinger/cs-demo-ui";
+
+const jokes = [
+  { key: "2", name: "Aimbot", tag: "LOCKED" },
+  { key: "3", name: "Excuses", tag: "SOLD OUT" },
+  { key: "4", name: "Better ping", tag: "SOLD OUT" },
+  { key: "5", name: "New mouse", tag: "WON'T HELP" },
+  { key: "6", name: "Luck", tag: "SOLD OUT" },
+];
+
+const examples = [
+  { src: panelMoving, alt: "Panel showing MOVING at 152 u/s", caption: "Still moving.", tone: "warn", tag: "MOVING" },
+  {
+    src: panelTooEarly,
+    alt: "Panel showing the last shot 94 ms too early",
+    caption: "94 ms too early.",
+    tone: "warn",
+    tag: "TOO EARLY",
+  },
+  {
+    src: panelAccurate,
+    alt: "Panel showing the last shot ACCURATE, stopped 31 ms before",
+    caption: "Stopped in time.",
+    tone: "ok",
+    tag: "ACCURATE",
+  },
+];
+---
+
+<div class="ins">
+  <span class="ins-grain" aria-hidden="true"></span>
+
+  <!-- 01 DOWNLOAD + START -->
+  <section id="download" class="ins-sec" aria-labelledby="download-title">
+    <div class="ins-wrap">
+      <header class="sh" data-n="01" data-reveal>
+        <p class="sh-radio"><span class="sh-ch">01 · DOWNLOAD</span><span class="sh-say">// RADIO: GO, GO, GO</span></p>
+        <h2 id="download-title" class="sh-title" data-text="BUY MENU">BUY MENU</h2>
+        <p class="sh-sub">Free · CS2 and CS:GO</p>
+      </header>
+
+      <div class="orn" data-reveal>
+        <div class="gf">
+          <div class="gf-in buy">
+            <div class="buy-bar">
+              <span class="buy-bar-title">BUY MENU</span>
+              <span class="buy-bar-cash">CASH <b>$0</b></span>
+              <span class="buy-bar-hint">PRESS 1</span>
+            </div>
+
+            <div class="buy-body">
+              <ul class="buy-tabs" aria-hidden="true">
+                <li>PISTOLS</li>
+                <li>SMGS</li>
+                <li>RIFLES</li>
+                <li>HEAVY</li>
+                <li>GRENADES</li>
+                <li class="is-on">TOOLS</li>
+              </ul>
+
+              <ul class="buy-grid">
+                <li class="slot slot-hero">
+                  <a href={releases} class="slot-link" data-sfx="hover">
+                    <span class="slot-key">1</span>
+                    <svg class="slot-art" viewBox="0 0 240 120" aria-hidden="true">
+                      <path class="art-lim" d="M8 78H232" />
+                      <path
+                        class="art-trace"
+                        d="M8 22C40 20 58 24 74 46S96 98 112 98 128 92 140 94 156 100 168 98 190 96 200 70 222 26 232 22"
+                      />
+                      <g class="art-xhair">
+                        <path d="M150 74V86M150 110V122M132 98H144M156 98H168" />
+                        <circle cx="150" cy="98" r="2.5" />
+                      </g>
+                    </svg>
+                    <span class="slot-name">cs-demo-ui</span>
+                    <span class="slot-price">$0</span>
+                    <span class="slot-cta">Download for Windows</span>
+                  </a>
+                </li>
+                {
+                  jokes.map((j) => (
+                    <li class="slot slot-out">
+                      <span class="slot-key">{j.key}</span>
+                      <span class="slot-name">{j.name}</span>
+                      <span class="slot-tag">{j.tag}</span>
+                    </li>
+                  ))
+                }
+              </ul>
+
+              <div class="buy-preview">
+                <div class="buy-shot">
+                  <Image
+                    src={windowReady}
+                    widths={[560, 1120]}
+                    sizes="(min-width: 1024px) 400px, 100vw"
+                    alt="The cs-demo-ui window: drop a demo here, and the recent demos below"
+                  />
+                </div>
+                <dl class="buy-stats">
+                  <div><dt>PRICE</dt><dd>$0</dd></div>
+                  <div><dt>FOR</dt><dd>Windows</dd></div>
+                  <div><dt>DEMOS</dt><dd>CS2 and CS:GO</dd></div>
+                  <div><dt>LICENCE</dt><dd>MIT</dd></div>
+                </dl>
+                <a href={releases} class="btn-gold" data-sfx="hover">
+                  <span>Download for Windows</span>
+                </a>
+              </div>
+            </div>
+
+            <div id="start" class="start">
+              <p class="start-head">
+                <span class="start-title">START</span>
+                <span class="start-say">// RADIO: FOLLOW ME</span>
+              </p>
+              <ol class="start-steps">
+                <li class="step">
+                  <span class="step-n">1</span>
+                  <span class="step-t"><a href={releases}>Download</a> and unzip.</span>
+                  <span class="step-p">$0</span>
+                </li>
+                <li class="step">
+                  <span class="step-n">2</span>
+                  <span class="step-t">Open <code>cs-demo-ui.exe</code>.</span>
+                  <span class="step-p">$0</span>
+                </li>
+                <li class="step">
+                  <span class="step-n">3</span>
+                  <span class="step-t">Drop a demo on it.</span>
+                  <span class="step-p">$0</span>
+                </li>
+              </ol>
+              <p class="start-note">
+                CS2 opens with the panel. VAC is off until you close it. If Windows warns: More info, Run anyway.
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="hazard" aria-hidden="true"></div>
+
+  <!-- 02 TRY IT -->
+  <section id="timing" class="ins-sec" aria-labelledby="timing-title">
+    <div class="ins-wrap">
+      <header class="sh" data-n="02" data-reveal>
+        <p class="sh-radio"><span class="sh-ch">02 · TRY IT</span><span class="sh-say">// RADIO: COVER ME</span></p>
+        <h2 id="timing-title" class="sh-title" data-text="TRY IT">TRY IT</h2>
+        <p class="sh-sub">KSCERATO's counter-strafe from a pro match. Drag to fire earlier or later.</p>
+      </header>
+
+      <div class="crt" data-reveal>
+        <div class="crt-bezel">
+          <div class="crt-top" aria-hidden="true">
+            <span class="crt-rec"><i></i>REC</span>
+            <span>DEMO PLAYBACK</span>
+            <span class="crt-ch">CH 02</span>
+          </div>
+          <div class="crt-screen">
+            <div class="crt-content">
+              <ShotTiming client:visible />
+            </div>
+            <span class="crt-scan" aria-hidden="true"></span>
+            <span class="crt-glass" aria-hidden="true"></span>
+          </div>
+          <div class="crt-foot" aria-hidden="true">
+            <span class="crt-led"></span><span>CS-DEMO-UI</span><span class="crt-grille"></span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="hazard hazard-thin" aria-hidden="true"></div>
+
+  <!-- 03 THE PANEL -->
+  <section id="panel" class="ins-sec" aria-labelledby="panel-title">
+    <div class="ins-wrap">
+      <header class="sh" data-n="03" data-reveal>
+        <p class="sh-radio"><span class="sh-ch">03 · THE PANEL</span><span class="sh-say">// RADIO: ENEMY SPOTTED</span></p>
+        <h2 id="panel-title" class="sh-title" data-text="THE PANEL">THE PANEL</h2>
+        <p class="sh-sub">
+          <span class="verdict-word text-ok">ACCURATE</span>, <span class="verdict-word text-warn">MOVING</span> or{" "}
+          <span class="verdict-word text-bad">IN AIR</span>, and how each shot was timed.
+        </p>
+      </header>
+
+      <ul class="insp-row">
+        {
+          examples.map((e, i) => (
+            <li class="insp" data-reveal>
+              <figure class={`insp-card t-${e.tone}`} data-tilt>
+                <div class="insp-top" aria-hidden="true">
+                  <span>INSPECT</span>
+                  <span>No. 0{i + 1}</span>
+                </div>
+                <div class="insp-img">
+                  <Image src={e.src} widths={[386]} sizes="386px" alt={e.alt} />
+                  <span class="insp-foil" aria-hidden="true" />
+                  <span class="insp-glare" aria-hidden="true" />
+                </div>
+                <figcaption class="insp-cap">
+                  <span class="insp-tag">{e.tag}</span>
+                  <span class="insp-text">{e.caption}</span>
+                </figcaption>
+              </figure>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <div class="hazard" aria-hidden="true"></div>
+
+  <!-- 04 REVIEW -->
+  <section id="review" class="ins-sec" aria-labelledby="review-title">
+    <div class="ins-wrap split">
+      <div>
+        <header class="sh" data-n="04" data-reveal>
+          <p class="sh-radio"><span class="sh-ch">04 · REVIEW</span><span class="sh-say">// RADIO: REPORT IN</span></p>
+          <h2 id="review-title" class="sh-title" data-text="REVIEW">REVIEW</h2>
+        </header>
+        <ul class="kf" data-reveal>
+          <li>
+            <svg class="kf-ico" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="6.5" /><path d="M12 1.5V7M12 17V22.5M1.5 12H7M17 12H22.5" />
+            </svg>
+            <span>Jump to every kill or bad shot.</span>
+          </li>
+          <li>
+            <svg class="kf-ico" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M10 5 3 12l7 7M21 5l-7 7 7 7" />
+            </svg>
+            <span>Step back, forward, or one tick.</span>
+          </li>
+          <li>
+            <svg class="kf-ico" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 3.5H21V20.5H3ZM3 9H21M3 14.5H21M9.5 3.5V20.5" />
+            </svg>
+            <span>Export kills to a spreadsheet.</span>
+          </li>
+        </ul>
+      </div>
+      <div class="orn hud-shot" data-reveal>
+        <div class="gf">
+          <div class="gf-in">
+            <Image
+              src={panelMenu}
+              widths={[520, 780]}
+              sizes="(min-width: 1024px) 500px, 100vw"
+              alt="The panel's menu: step through kills or bad shots, write a kill sheet, and switches for each part"
+            />
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="hazard hazard-thin" aria-hidden="true"></div>
+
+  <!-- 05 AFTER -->
+  <section id="after" class="ins-sec" aria-labelledby="after-title">
+    <div class="ins-wrap split">
+      <div>
+        <header class="sh" data-n="05" data-reveal>
+          <p class="sh-radio"><span class="sh-ch">05 · AFTER</span><span class="sh-say">// RADIO: SECTOR CLEAR</span></p>
+          <h2 id="after-title" class="sh-title" data-text="AFTER">AFTER</h2>
+          <p class="sh-sub">Close CS2. The panel is removed and you see your first-shot accuracy.</p>
+        </header>
+        <p class="score" data-reveal>
+          <span class="score-big"><span data-count="31">31</span><span class="score-of">/46</span></span>
+          <span class="score-label">first shots accurate in this demo</span>
+        </p>
+      </div>
+      <div class="mvp" data-reveal>
+        <div class="orn">
+          <div class="gf">
+            <div class="gf-in">
+              <Image
+                src={windowDone}
+                widths={[560, 1120]}
+                sizes="(min-width: 1024px) 500px, 100vw"
+                alt="The window after CS2 closed: clean, and 31 of 46 first shots accurate"
+              />
+            </div>
+          </div>
+        </div>
+        <p class="stamp" aria-hidden="true"><span class="stamp-stars">★ ★ ★</span><span class="stamp-word">MVP</span><span class="stamp-sub">CLEAN</span></p>
+      </div>
+    </div>
+  </section>
+
+  <footer class="ft">
+    <div class="hazard" aria-hidden="true"></div>
+    <div class="ins-wrap">
+      <p class="ft-gg" aria-hidden="true" data-text="GG">GG</p>
+      <nav class="ft-nav" aria-label="More">
+        <a href="/guide/" class="btn-line" data-sfx="hover">Guide</a>
+        <a href="/validation/" class="btn-line" data-sfx="hover">How it's checked</a>
+        <a href={github} class="btn-line" data-sfx="hover">GitHub</a>
+      </nav>
+      <p class="ft-legal">
+        MIT licence. Built on the CS2 plugin of <a href="https://github.com/akiver/cs-demo-manager">CS Demo Manager</a> by
+        AkiVer. Not made or endorsed by Valve.
+      </p>
+    </div>
+  </footer>
+</div>
+
+<script>
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const root = document.documentElement;
+  root.classList.add("ins-js");
+
+  // Counters run up to their value when they come into view; the markup holds the final value.
+  const counters = Array.from(document.querySelectorAll<HTMLElement>("[data-count]"));
+  const countUp = (el: HTMLElement) => {
+    const target = Number(el.dataset.count);
+    const start = performance.now();
+    const frame = (now: number) => {
+      const t = Math.min(1, (now - start) / 1400);
+      el.textContent = String(Math.round(target * (1 - Math.pow(1 - t, 4))));
+      if (t < 1) requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  };
+
+  const revealed = (el: Element) => {
+    el.classList.add("is-in");
+    if (!reduce) el.querySelectorAll<HTMLElement>("[data-count]").forEach(countUp);
+  };
+
+  const reveals = document.querySelectorAll("[data-reveal]");
+  if (reduce || !("IntersectionObserver" in window)) {
+    reveals.forEach((el) => el.classList.add("is-in"));
+  } else {
+    counters.forEach((el) => (el.textContent = "0"));
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          if (!e.isIntersecting) continue;
+          revealed(e.target);
+          io.unobserve(e.target);
+        }
+      },
+      { threshold: 0.15, rootMargin: "0px 0px -8% 0px" },
+    );
+    reveals.forEach((el) => io.observe(el));
+  }
+
+  // Inspect cards: tilt toward the pointer, foil and glare follow it.
+  if (!reduce) {
+    document.querySelectorAll<HTMLElement>("[data-tilt]").forEach((card) => {
+      let raf = 0;
+      const set = (px: number, py: number, on: boolean) => {
+        cancelAnimationFrame(raf);
+        raf = requestAnimationFrame(() => {
+          card.style.setProperty("--mx", `${(px * 100).toFixed(1)}%`);
+          card.style.setProperty("--my", `${(py * 100).toFixed(1)}%`);
+          card.style.setProperty("--rx", `${((0.5 - py) * 16).toFixed(2)}deg`);
+          card.style.setProperty("--ry", `${((px - 0.5) * 20).toFixed(2)}deg`);
+          card.style.setProperty("--foil", on ? "1" : "0");
+        });
+      };
+      card.addEventListener("pointermove", (e) => {
+        const r = card.getBoundingClientRect();
+        set((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height, true);
+      });
+      card.addEventListener("pointerleave", () => set(0.5, 0.5, false));
+    });
+  }
+</script>
