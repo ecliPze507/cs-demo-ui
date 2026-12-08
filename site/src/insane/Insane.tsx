@@ -38,18 +38,6 @@ const RAW_KEY = "cope-raw-input";
 // Chrome's raw input on macOS reports a small fraction of the movement, so there it starts off.
 const MAC = typeof navigator !== "undefined" && /^Mac/.test(navigator.platform);
 const SPIKE = 600; // pixels in one event, without raw input
-
-/** One stroke of the mouse in a round, as the browser reported it: for the console's `mouse`. */
-interface Stroke {
-  x: number;
-  y: number;
-  events: number;
-  /** Any value with a fraction. */
-  fractions: boolean;
-  raw: boolean;
-  last: number;
-}
-const STROKE_GAP = 400; // ms without movement that ends a stroke
 const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
 
 interface Hole {
@@ -159,7 +147,6 @@ export default function Insane() {
     return saved === null ? !MAC : saved === "1";
   });
   const rawWantedRef = useRef(rawWanted);
-  const strokes = useRef<Stroke[]>([]);
   const [, setSensitivity] = useState(DEFAULT_SENSITIVITY);
   const game = useRef<RoundGame | null>(null);
   if (ROUND && !game.current) {
@@ -651,21 +638,6 @@ export default function Insane() {
     let lastMove = 0;
     const onLook = (e: MouseEvent) => {
       if (!g.aiming || g.paused || g.status === "ready") return;
-      if (e.movementX !== 0 || e.movementY !== 0) {
-        const now = performance.now();
-        const list = strokes.current;
-        let st = list[list.length - 1];
-        if (!st || now - st.last > STROKE_GAP || st.raw !== raw.current) {
-          st = { x: 0, y: 0, events: 0, fractions: false, raw: raw.current, last: now };
-          list.push(st);
-          if (list.length > 3) list.shift();
-        }
-        st.x += e.movementX;
-        st.y += e.movementY;
-        st.events++;
-        st.fractions ||= !Number.isInteger(e.movementX) || !Number.isInteger(e.movementY);
-        st.last = now;
-      }
       // Without raw input, pointer lock now and then reports a jump of half the window in one event, out of nowhere.
       // A real flick builds up over a few events, so a big one right after a small one is the jump. Raw counts pass.
       const move = Math.max(Math.abs(e.movementX), Math.abs(e.movementY));
@@ -872,7 +844,6 @@ export default function Insane() {
             "csdm_ui            open the panel",
             "play               play a round",
             "sensitivity N      mouse, as in CS2 (round mode)",
-            "mouse              the last mouse strokes as the browser gave them (round mode)",
             "demo_gototick N    KSCERATO's speed at tick N (195213-195315)",
             "sv_cheats 1        you know what this does",
             "noclip             fly",
@@ -959,23 +930,6 @@ export default function Insane() {
         case "round":
           location.href = ROUND_URL;
           return ["Starting a round."];
-        case "mouse": {
-          if (!ROUND) return ["Only in a round: play"];
-          const fmt = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(3));
-          const list = strokes.current;
-          return [
-            `${navigator.platform}, pixel ratio ${window.devicePixelRatio}, Raw input setting ${rawWantedRef.current ? "on" : "off"}`,
-            ...(list.length
-              ? list.map(
-                  (s, i) =>
-                    `stroke ${i + 1}: x ${fmt(s.x)}, y ${fmt(s.y)} in ${s.events} events, ` +
-                    `${s.raw ? "raw" : "system pointer"}, ${s.fractions ? "with fractions" : "whole numbers only"}`,
-                )
-              : ["no strokes yet"]),
-            "To measure: in a round, move the mouse one inch to the right in one go, then open this and type mouse.",
-            "CS2 counts as many as your mouse's DPI for that inch.",
-          ];
-        }
         case "sensitivity":
         case "sens": {
           const g = game.current;
