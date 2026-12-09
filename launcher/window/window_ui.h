@@ -6,8 +6,8 @@
 #include "config.h"
 #include "window_model.h"
 
-inline constexpr float kWindowWidth = 560.f;
-inline constexpr float kWindowHeight = 480.f;
+inline constexpr float kWindowWidthDips = 560.f;
+inline constexpr float kWindowHeightDips = 480.f;
 
 enum class WindowPhase { Ready, Busy, Done };
 
@@ -32,7 +32,7 @@ struct WindowUi {
     WindowPhase phase = WindowPhase::Ready;
     bool isCleanup = false;
     std::string demoName;
-    std::string map;
+    std::string mapName;
     std::string game = "CS2";
     const SessionView* session = nullptr;
     std::vector<RecentItem> recent;

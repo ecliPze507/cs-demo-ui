@@ -468,8 +468,8 @@ void SetSampleRun(SessionView* session, int stage) {
 
 // Each of cs-demo-ui.exe's states with sample event lines, for the look without CS2.
 int RenderWindowStates(const std::string& folder, float scale) {
-    int width = (int)(kWindowWidth * scale + 0.5f);
-    int height = (int)(kWindowHeight * scale + 0.5f);
+    int width = (int)(kWindowWidthDips * scale + 0.5f);
+    int height = (int)(kWindowHeightDips * scale + 0.5f);
     Renderer renderer;
     if (!renderer.Create(width, height)) {
         return 1;
@@ -514,7 +514,7 @@ int RenderWindowStates(const std::string& folder, float scale) {
     ui.phase = WindowPhase::Busy;
     ui.session = &session;
     ui.demoName = "g2-vs-natus-vincere-m1-mirage.dem";
-    ui.map = "Mirage";
+    ui.mapName = "Mirage";
     session.Apply({kEventWait, "Steam isn't running. Start Steam first."});
     save("waiting");
 

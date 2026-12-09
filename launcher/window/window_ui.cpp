@@ -535,15 +535,15 @@ static void DrawSessionTop(WindowUi* ui) {
     PopText();
     Drawn("title", title);
     float below = ImGui::GetCursorPosY();
-    if (!ui->isCleanup && !ui->map.empty()) {
+    if (!ui->isCleanup && !ui->mapName.empty()) {
         ImGui::PushFont(g_semiBold, kBody);
         float mapX = start.x + titleWidth + Px(12.f);
-        if (mapX + ImGui::CalcTextSize(ui->map.c_str()).x < wrap) {
+        if (mapX + ImGui::CalcTextSize(ui->mapName.c_str()).x < wrap) {
             ImGui::SetCursorPos(ImVec2(mapX, start.y + (titleHeight - ImGui::GetTextLineHeight()) * 0.7f));
             PushText(g_semiBold, kBody, kMuted);
-            ImGui::TextUnformatted(ui->map.c_str());
+            ImGui::TextUnformatted(ui->mapName.c_str());
             PopText();
-            Drawn("text", ui->map);
+            Drawn("text", ui->mapName);
         }
         ImGui::PopFont();
     }

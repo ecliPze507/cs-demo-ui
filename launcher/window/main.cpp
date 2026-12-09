@@ -369,7 +369,7 @@ static void StartSession(const std::wstring& demo) {
     Remember(demo);
     std::string start = ReadStart(demo, kDemoMapBytes > kDemoHeaderBytes ? kDemoMapBytes : kDemoHeaderBytes);
     g_ui.game = DemoGameOf(start) == DemoGame::Csgo ? "CS:GO" : "CS2";
-    g_ui.map = MapDisplayName(DemoMapName(start));
+    g_ui.mapName = MapDisplayName(DemoMapName(start));
     g_ui.demoName = FileName(demo);
     g_ui.isCleanup = false;
     g_ui.isDetailsOpen = false;
@@ -397,7 +397,7 @@ static void StartCleanup() {
     g_ui.isDetailsOpen = false;
     g_ui.about.clear();
     g_ui.note.clear();
-    g_ui.map.clear();
+    g_ui.mapName.clear();
     g_ui.hasKillSheet = false;
     g_session = SessionView();
     g_ui.session = &g_session;
@@ -650,7 +650,7 @@ static void OnDemoGiven(const std::wstring& path) {
 static float WindowScale() { return (float)GetDpiForWindow(g_window) / 96.f; }
 
 static void FitWindow(float scale) {
-    RECT rect = {0, 0, (LONG)(kWindowWidth * scale), (LONG)(kWindowHeight * scale)};
+    RECT rect = {0, 0, (LONG)(kWindowWidthDips * scale), (LONG)(kWindowHeightDips * scale)};
     DWORD style = (DWORD)GetWindowLongW(g_window, GWL_STYLE);
     AdjustWindowRectExForDpi(&rect, style, FALSE, 0, GetDpiForWindow(g_window));
     SetWindowPos(g_window, nullptr, 0, 0, rect.right - rect.left, rect.bottom - rect.top,
