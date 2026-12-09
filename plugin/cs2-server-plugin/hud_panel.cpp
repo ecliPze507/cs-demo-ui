@@ -8,6 +8,7 @@
 #include <mutex>
 
 #include "hud_contract.h"
+#include "hud_draw.h"
 #include "hud_fonts.h"
 #include "hud_input_bits.h"
 #include "hud_settings.h"
@@ -142,30 +143,30 @@ static void DrawIcon(ImDrawList* drawList, HudIcon icon, ImVec2 c, float r, ImU3
         case HudIcon::Check: {
             ImVec2 points[3] = {ImVec2(c.x - r, c.y), ImVec2(c.x - r * 0.3f, c.y + r * 0.7f),
                                 ImVec2(c.x + r, c.y - r * 0.7f)};
-            drawList->AddPolyline(points, 3, color, 0, thickness);
+            drawList->AddPolyline(points, 3, color, thickness, 0);
             break;
         }
         case HudIcon::Cross:
-            drawList->AddLine(ImVec2(c.x - r * 0.7f, c.y - r * 0.7f), ImVec2(c.x + r * 0.7f, c.y + r * 0.7f), color,
-                              thickness);
-            drawList->AddLine(ImVec2(c.x + r * 0.7f, c.y - r * 0.7f), ImVec2(c.x - r * 0.7f, c.y + r * 0.7f), color,
-                              thickness);
+            HudLine(drawList, ImVec2(c.x - r * 0.7f, c.y - r * 0.7f), ImVec2(c.x + r * 0.7f, c.y + r * 0.7f), color,
+                    thickness);
+            HudLine(drawList, ImVec2(c.x + r * 0.7f, c.y - r * 0.7f), ImVec2(c.x - r * 0.7f, c.y + r * 0.7f), color,
+                    thickness);
             break;
         case HudIcon::Up: {
             ImVec2 points[3] = {ImVec2(c.x - r * 0.8f, c.y + r * 0.2f), ImVec2(c.x, c.y - r * 0.7f),
                                 ImVec2(c.x + r * 0.8f, c.y + r * 0.2f)};
-            drawList->AddPolyline(points, 3, color, 0, thickness);
-            drawList->AddLine(ImVec2(c.x, c.y - r * 0.6f), ImVec2(c.x, c.y + r * 0.8f), color, thickness);
+            drawList->AddPolyline(points, 3, color, thickness, 0);
+            HudLine(drawList, ImVec2(c.x, c.y - r * 0.6f), ImVec2(c.x, c.y + r * 0.8f), color, thickness);
             break;
         }
         case HudIcon::Dash:
-            drawList->AddLine(ImVec2(c.x - r * 0.7f, c.y), ImVec2(c.x + r * 0.7f, c.y), color, thickness);
+            HudLine(drawList, ImVec2(c.x - r * 0.7f, c.y), ImVec2(c.x + r * 0.7f, c.y), color, thickness);
             break;
         case HudIcon::Equal:
-            drawList->AddLine(ImVec2(c.x - r * 0.7f, c.y - r * 0.35f), ImVec2(c.x + r * 0.7f, c.y - r * 0.35f), color,
-                              thickness);
-            drawList->AddLine(ImVec2(c.x - r * 0.7f, c.y + r * 0.35f), ImVec2(c.x + r * 0.7f, c.y + r * 0.35f), color,
-                              thickness);
+            HudLine(drawList, ImVec2(c.x - r * 0.7f, c.y - r * 0.35f), ImVec2(c.x + r * 0.7f, c.y - r * 0.35f), color,
+                    thickness);
+            HudLine(drawList, ImVec2(c.x - r * 0.7f, c.y + r * 0.35f), ImVec2(c.x + r * 0.7f, c.y + r * 0.35f), color,
+                    thickness);
             break;
     }
 }
@@ -195,8 +196,8 @@ static void DrawHitMark(ImDrawList* drawList, ImVec2 c, float s) {
             float inner = 2.6f * s;
             float outer = (i % 2 == 0 ? 6.2f : 4.6f) * s;
             ImVec2 direction = ImVec2(std::cos(angle), std::sin(angle));
-            drawList->AddLine(ImVec2(c.x + direction.x * inner, c.y + direction.y * inner),
-                              ImVec2(c.x + direction.x * outer, c.y + direction.y * outer), ink, thickness);
+            HudLine(drawList, ImVec2(c.x + direction.x * inner, c.y + direction.y * inner),
+                    ImVec2(c.x + direction.x * outer, c.y + direction.y * outer), ink, thickness);
         }
         drawList->AddCircleFilled(c, (pass == 0 ? 2.4f : 1.5f) * s, ink);
     }
@@ -338,19 +339,19 @@ static bool LimitLabelSpan(const HudPanelFrame& frame, const Geometry& g, float*
 static void DrawBar(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g) {
     float s = g.s;
     float x0 = g.X(g.p.barLeft), x1 = g.X(g.p.right), y = g.Y(g.p.barTop);
-    drawList->AddRectFilled(ImVec2(x0, y), ImVec2(x1, y + 5.f * s), Col(kInk, kGhost));
+    HudFillRect(drawList, ImVec2(x0, y), ImVec2(x1, y + 5.f * s), Col(kInk, kGhost));
     float maxSpeed = frame.showsThreshold ? frame.maxSpeed : kKnifeMaxSpeed;
     float fraction = frame.hasPlayer ? HudBarFraction(frame.speed, maxSpeed) : 0.f;
     if (fraction > 0.f) {
         HudRgba color = frame.showsThreshold ? LiveColor(frame) : kHudNeutralColor;
-        drawList->AddRectFilled(ImVec2(x0, y), ImVec2(x0 + (x1 - x0) * fraction, y + 5.f * s), Col(color));
+        HudFillRect(drawList, ImVec2(x0, y), ImVec2(x0 + (x1 - x0) * fraction, y + 5.f * s), Col(color));
     }
     float limitX = 0.f;
     char limit[16];
     if (!LimitLabelAt(frame, g, &limitX, limit, sizeof(limit))) {
         return;
     }
-    drawList->AddRectFilled(ImVec2(limitX - 1.f * s, y - 4.f * s), ImVec2(limitX + 1.f * s, y + 9.f * s), Col(kInk));
+    HudFillRect(drawList, ImVec2(limitX - 1.f * s, y - 4.f * s), ImVec2(limitX + 1.f * s, y + 9.f * s), Col(kInk));
     TextStyle label = {HudSemiBoldFont(), kLimitLabel.size * s, kLimitLabel.tracking * s, kLimitLabel.hasShadow};
     DrawLabel(drawList, label, limitX, y + 19.f * s, Col(kInk, kMuted), limit, Align::Center, s);
 }
@@ -425,7 +426,7 @@ static void DrawTickAxis(ImDrawList* drawList, const Geometry& g, const PlotScal
             continue;
         }
         float alpha = !isNumbered ? 0.07f : showsAllTicks ? 0.22f : 0.10f;
-        drawList->AddRectFilled(ImVec2(x - 0.5f * s, top), ImVec2(x + 0.5f * s, plotBottom), Col(kInk, alpha));
+        HudFillRect(drawList, ImVec2(x - 0.5f * s, top), ImVec2(x + 0.5f * s, plotBottom), Col(kInk, alpha));
         if (!isNumbered || !p.hasAxis) {
             continue;
         }
@@ -459,8 +460,8 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     if (frame.showsThreshold && frame.hasPlayer) {
         float y = yFor(frame.threshold);
         for (float x = x0; x < x1; x += 6.f * s) {
-            drawList->AddRectFilled(ImVec2(x, y), ImVec2(x + 3.f * s < x1 ? x + 3.f * s : x1, y + 1.f * s),
-                                    Col(kInk, 0.38f));
+            HudFillRect(drawList, ImVec2(x, y), ImVec2(x + 3.f * s < x1 ? x + 3.f * s : x1, y + 1.f * s),
+                        Col(kInk, 0.38f));
         }
     }
 
@@ -468,8 +469,8 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     bool hasKeys = frame.hasPlayer && frame.hasInputData;
     for (int i = 0; p.hasLanes && i < kHudLaneKeys; i++) {
         float y = lanesTop + i * laneHeight;
-        drawList->AddRectFilled(ImVec2(x0, y + laneHeight * 0.5f - 0.5f * s),
-                                ImVec2(x1, y + laneHeight * 0.5f + 0.5f * s), Col(kInk, kGhost));
+        HudFillRect(drawList, ImVec2(x0, y + laneHeight * 0.5f - 0.5f * s),
+                    ImVec2(x1, y + laneHeight * 0.5f + 0.5f * s), Col(kInk, kGhost));
         const HudKey& key = kHudKeys[i];
         bool isHeld = hasKeys && (frame.buttons & key.bit) != 0;
         TextStyle style = {HudBoldFont(), (key.label[1] != '\0' ? 9.f : 10.5f) * s, 0.6f * s, !isHeld};
@@ -477,8 +478,8 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         float baseline = y + laneHeight - 1.4f * s;
         if (isHeld) {
             float width = TextWidth(style.font, style.size, key.label, style.tracking);
-            drawList->AddRectFilled(ImVec2(labelRight - width - 3.f * s, y + 0.5f * s),
-                                    ImVec2(labelRight + 4.f * s, y + laneHeight - 0.5f * s), Col(kInk));
+            HudFillRect(drawList, ImVec2(labelRight - width - 3.f * s, y + 0.5f * s),
+                        ImVec2(labelRight + 4.f * s, y + laneHeight - 0.5f * s), Col(kInk));
         }
         DrawLabel(drawList, style, labelRight, baseline, isHeld ? Col(kKeyText) : Col(kInk, kFaint), key.label,
                   Align::Right, s);
@@ -502,8 +503,8 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         const HudHistorySample* sample = frame.history.At(newest - age);
         if (sample != nullptr && !sample->isDrawn) {
             float x = x1 + shift - age * step;
-            drawList->AddRectFilled(ImVec2(x - 0.5f * s, bottom + 1.f * s), ImVec2(x + 0.5f * s, bottom + 3.5f * s),
-                                    Col(kInk, kFaint));
+            HudFillRect(drawList, ImVec2(x - 0.5f * s, bottom + 1.f * s), ImVec2(x + 0.5f * s, bottom + 3.5f * s),
+                        Col(kInk, kFaint));
         }
     }
 
@@ -536,8 +537,8 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
                     if (to - from < 2.f * s) {
                         to = from + 2.f * s;
                     }
-                    drawList->AddRectFilled(ImVec2(from, y + 1.5f * s),
-                                            ImVec2(to < x1 ? to : x1, y + laneHeight - 1.5f * s), Col(kInk, 0.82f));
+                    HudFillRect(drawList, ImVec2(from, y + 1.5f * s),
+                                ImVec2(to < x1 ? to : x1, y + laneHeight - 1.5f * s), Col(kInk, 0.82f));
                     runStart = -1;
                 }
             }
@@ -605,7 +606,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         ImVec2 point = ImVec2(x1 + shift - age * step, yFor(sample->speed));
         if (pointCount > 0 && color != runColor) {
             if (pointCount > 1) {
-                drawList->AddPolyline(points, pointCount, runColor, 0, 1.8f * s);
+                drawList->AddPolyline(points, pointCount, runColor, 1.8f * s, 0);
             }
             points[0] = points[pointCount - 1];
             pointCount = 1;
@@ -614,7 +615,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         points[pointCount++] = point;
     }
     if (pointCount > 1) {
-        drawList->AddPolyline(points, pointCount, runColor, 0, 1.8f * s);
+        drawList->AddPolyline(points, pointCount, runColor, 1.8f * s, 0);
     }
 
     for (int age = shown - 1; age >= 0 && showsHits; age--) {
@@ -666,13 +667,14 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
             }
             ImVec2 center = ImVec2(x1 + shift - age * step, yFor(marker.speed));
             if (pass == 0) {
-                drawList->AddRectFilled(ImVec2(center.x - 0.5f * s, center.y), ImVec2(center.x + 0.5f * s, plotBottom),
-                                        Col(kInk, 0.16f));
+                HudFillRect(drawList, ImVec2(center.x - 0.5f * s, center.y), ImVec2(center.x + 0.5f * s, plotBottom),
+                            Col(kInk, 0.16f));
             } else {
                 DrawShotMark(drawList, marker.verdict, marker.hitsEnemy == 1, center, s);
                 if (marker.tick == hoveredTick) {
-                    drawList->AddCircle(center, 7.5f * s, Col(kBlack, 0.85f), 20, 2.6f * s);
-                    drawList->AddCircle(center, 7.5f * s, Col(kInk), 20, 1.3f * s);
+                    drawList->AddCircle(center, 7.5f * s - 0.5f, Col(kBlack, 0.85f), 20, 2.6f * s,
+                                        ImDrawFlags_StrokeCenter);
+                    drawList->AddCircle(center, 7.5f * s - 0.5f, Col(kInk), 20, 1.3f * s, ImDrawFlags_StrokeCenter);
                 }
             }
         }
@@ -697,12 +699,12 @@ static void DrawPunchStrip(ImDrawList* drawList, const Geometry& g, const HudSho
         return x0 + f * (x1 - x0);
     };
     float clean = at(shot.punchCleanTicks);
-    drawList->AddRectFilled(ImVec2(x0, y0), ImVec2(x1, y1), Col(kInk, 0.12f * alpha));
-    drawList->AddRectFilled(ImVec2(x0, y0), ImVec2(clean, y1), Col(kHudHitColor, alpha));
-    drawList->AddRectFilled(ImVec2(clean, y0), ImVec2(x1, y1), Col(kHudHitColor, 0.3f * alpha));
+    HudFillRect(drawList, ImVec2(x0, y0), ImVec2(x1, y1), Col(kInk, 0.12f * alpha));
+    HudFillRect(drawList, ImVec2(x0, y0), ImVec2(clean, y1), Col(kHudHitColor, alpha));
+    HudFillRect(drawList, ImVec2(clean, y0), ImVec2(x1, y1), Col(kHudHitColor, 0.3f * alpha));
     float x = at(shot.punchShotTicks);
-    drawList->AddRectFilled(ImVec2(x - 2.f * s, y0 - 4.f * s), ImVec2(x + 2.f * s, y1), Col(kBlack, 0.85f * alpha));
-    drawList->AddRectFilled(ImVec2(x - 1.f * s, y0 - 3.f * s), ImVec2(x + 1.f * s, y1), Col(kInk, alpha));
+    HudFillRect(drawList, ImVec2(x - 2.f * s, y0 - 4.f * s), ImVec2(x + 2.f * s, y1), Col(kBlack, 0.85f * alpha));
+    HudFillRect(drawList, ImVec2(x - 1.f * s, y0 - 3.f * s), ImVec2(x + 1.f * s, y1), Col(kInk, alpha));
 }
 
 static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g,
@@ -810,9 +812,9 @@ static void DrawMouse(ImDrawList* drawList, ImVec2 center, bool isLeft, ImU32 in
         drawList->PathLineTo(ImVec2(center.x, buttonBottom));
     }
     drawList->PathFillConvex(ink);
-    drawList->AddRect(ImVec2(left, top), ImVec2(right, bottom), ink, r, 0, 1.2f * s);
-    drawList->AddLine(ImVec2(center.x, top), ImVec2(center.x, buttonBottom), ink, 1.f * s);
-    drawList->AddLine(ImVec2(left, buttonBottom), ImVec2(right, buttonBottom), ink, 1.f * s);
+    HudStrokeRect(drawList, ImVec2(left, top), ImVec2(right, bottom), ink, r, 1.2f * s);
+    HudLine(drawList, ImVec2(center.x, top), ImVec2(center.x, buttonBottom), ink, 1.f * s);
+    HudLine(drawList, ImVec2(left, buttonBottom), ImVec2(right, buttonBottom), ink, 1.f * s);
 }
 
 constexpr HudRgba kCapFace = {27, 29, 33, 255};
@@ -826,23 +828,23 @@ static HudRgba Lighter(HudRgba color, float amount) {
 
 static void DrawKeyCap(ImDrawList* drawList, ImVec2 a, ImVec2 b, float r, bool isHeld, float alpha, float s) {
     float inset = 0.6f * s;
-    drawList->AddRectFilled(ImVec2(a.x, a.y + 1.5f * s), ImVec2(b.x, b.y + 1.5f * s), Col(kBlack, 0.5f * alpha), r);
+    HudFillRect(drawList, ImVec2(a.x, a.y + 1.5f * s), ImVec2(b.x, b.y + 1.5f * s), Col(kBlack, 0.5f * alpha), r);
     if (isHeld) {
         HudRgba green = kHudGreen;
-        drawList->AddRect(ImVec2(a.x - 1.5f * s, a.y - 1.5f * s), ImVec2(b.x + 1.5f * s, b.y + 1.5f * s),
-                          Col(green, 0.3f), r + 1.5f * s, 0, 1.5f * s);
-        drawList->AddRectFilled(a, b, Col(green), r);
-        drawList->AddRectFilled(ImVec2(a.x + inset, a.y + inset), ImVec2(b.x - inset, (a.y + b.y) * 0.5f),
-                                Col(kInk, 0.16f), r - inset, ImDrawFlags_RoundCornersTop);
-        drawList->AddRect(ImVec2(a.x + 0.5f * s, a.y + 0.5f * s), ImVec2(b.x - 0.5f * s, b.y - 0.5f * s),
-                          Col(Lighter(green, 0.45f)), r, 0, 1.2f * s);
+        HudStrokeRect(drawList, ImVec2(a.x - 1.5f * s, a.y - 1.5f * s), ImVec2(b.x + 1.5f * s, b.y + 1.5f * s),
+                      Col(green, 0.3f), r + 1.5f * s, 1.5f * s);
+        HudFillRect(drawList, a, b, Col(green), r);
+        HudFillRect(drawList, ImVec2(a.x + inset, a.y + inset), ImVec2(b.x - inset, (a.y + b.y) * 0.5f),
+                    Col(kInk, 0.16f), r - inset, ImDrawFlags_RoundTop);
+        HudStrokeRect(drawList, ImVec2(a.x + 0.5f * s, a.y + 0.5f * s), ImVec2(b.x - 0.5f * s, b.y - 0.5f * s),
+                      Col(Lighter(green, 0.45f)), r, 1.2f * s);
         return;
     }
-    drawList->AddRectFilled(a, b, Col(kCapFace, 0.86f), r);
-    drawList->AddRectFilled(ImVec2(a.x + inset, a.y + inset), ImVec2(b.x - inset, (a.y + b.y) * 0.5f), Col(kInk, 0.05f),
-                            r - inset, ImDrawFlags_RoundCornersTop);
-    drawList->AddRect(ImVec2(a.x + 0.5f * s, a.y + 0.5f * s), ImVec2(b.x - 0.5f * s, b.y - 0.5f * s),
-                      Col(kCapRim, 0.55f * alpha), r, 0, 1.2f * s);
+    HudFillRect(drawList, a, b, Col(kCapFace, 0.86f), r);
+    HudFillRect(drawList, ImVec2(a.x + inset, a.y + inset), ImVec2(b.x - inset, (a.y + b.y) * 0.5f), Col(kInk, 0.05f),
+                r - inset, ImDrawFlags_RoundTop);
+    HudStrokeRect(drawList, ImVec2(a.x + 0.5f * s, a.y + 0.5f * s), ImVec2(b.x - 0.5f * s, b.y - 0.5f * s),
+                  Col(kCapRim, 0.55f * alpha), r, 1.2f * s);
 }
 
 static void DrawKeys(ImDrawList* drawList, const HudPanelFrame& frame, const HudKeysPanelGeometry& parts, ImVec2 origin,
@@ -878,7 +880,7 @@ static void DrawCircularArrow(ImDrawList* drawList, ImVec2 center, float r, bool
     float gapStart = -kPi * 0.5f + 0.6f;
     float gapEnd = -kPi * 0.5f - 0.6f + 2.f * kPi;
     drawList->PathArcTo(center, r, gapStart, gapEnd, 20);
-    drawList->PathStroke(color, 0, 1.5f * s);
+    drawList->PathStroke(color, 1.5f * s, 0);
     float end = isClockwise ? gapEnd : gapStart;
     ImVec2 tip = ImVec2(center.x + std::cos(end) * r, center.y + std::sin(end) * r);
     ImVec2 heading = isClockwise ? ImVec2(-std::sin(end), std::cos(end)) : ImVec2(std::sin(end), -std::cos(end));
@@ -890,10 +892,10 @@ static void DrawCircularArrow(ImDrawList* drawList, ImVec2 center, float r, bool
 }
 
 static void DrawControlBox(ImDrawList* drawList, ImVec2 a, ImVec2 b, bool isHovered, bool isPressed, float s) {
-    drawList->AddRectFilled(a, b, isPressed ? Col(kInk) : isHovered ? Col(kInk, 0.16f) : Col(kBlack, 0.45f));
+    HudFillRect(drawList, a, b, isPressed ? Col(kInk) : isHovered ? Col(kInk, 0.16f) : Col(kBlack, 0.45f));
     if (!isPressed) {
-        drawList->AddRect(ImVec2(a.x + 0.5f * s, a.y + 0.5f * s), ImVec2(b.x - 0.5f * s, b.y - 0.5f * s),
-                          Col(kInk, isHovered ? 0.7f : 0.28f), 0.f, 0, 1.f * s);
+        HudStrokeRect(drawList, ImVec2(a.x + 0.5f * s, a.y + 0.5f * s), ImVec2(b.x - 0.5f * s, b.y - 0.5f * s),
+                      Col(kInk, isHovered ? 0.7f : 0.28f), 0.f, 1.f * s);
     }
 }
 
@@ -903,7 +905,7 @@ static void DrawStepArrow(ImDrawList* drawList, ImVec2 a, ImVec2 b, bool isPrevi
     ImVec2 tip = ImVec2(isPrevious ? c.x - w : c.x + w, c.y);
     ImVec2 top = ImVec2(isPrevious ? c.x + w : c.x - w, c.y - h);
     ImVec2 bottom = ImVec2(isPrevious ? c.x + w : c.x - w, c.y + h);
-    drawList->AddTriangle(tip, top, bottom, ink, 1.5f * s);
+    drawList->AddTriangle(tip, top, bottom, ink, 1.5f * s, ImDrawFlags_StrokeCenter);
 }
 
 // One tick back or forward, paused.
@@ -943,7 +945,7 @@ static void DrawMenuSteps(ImDrawList* drawList, const HudPanelFrame& frame, cons
         ImVec2 a = ImVec2(g.X(r.x0), g.Y(r.y0)), b = ImVec2(g.X(r.x1), g.Y(r.y1));
         bool isHovered = isEnabled && hovered == control;
         if (isHovered) {
-            drawList->AddRectFilled(a, b, Col(kInk, 0.16f));
+            HudFillRect(drawList, a, b, Col(kInk, 0.16f));
         }
         DrawStepArrow(drawList, a, b, isPrevious, Col(kInk, !isEnabled ? kGhost * 2.f : isHovered ? 1.f : kMuted), s);
     }
@@ -971,8 +973,7 @@ static void DrawMenuToggle(ImDrawList* drawList, const HudPanelStyle& style, con
     float middleX = (a.x + b.x) * 0.5f, middleY = (a.y + b.y) * 0.5f;
     for (int i = -1; i <= 1; i++) {
         float y = middleY + i * 4.f * s;
-        drawList->AddRectFilled(ImVec2(middleX - 5.f * s, y - 0.75f * s), ImVec2(middleX + 5.f * s, y + 0.75f * s),
-                                ink);
+        HudFillRect(drawList, ImVec2(middleX - 5.f * s, y - 0.75f * s), ImVec2(middleX + 5.f * s, y + 0.75f * s), ink);
     }
 }
 
@@ -984,9 +985,9 @@ static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geo
     float s = g.s;
     auto corner = [&](float x, float y) { return ImVec2(g.X(x), g.Y(y)); };
     ImVec2 a = corner(p.menu.x0, p.menu.y0), b = corner(p.menu.x1, p.menu.y1);
-    drawList->AddRectFilled(a, b, Col(kBlack, 0.92f));
-    drawList->AddRect(ImVec2(a.x + 0.5f * s, a.y + 0.5f * s), ImVec2(b.x - 0.5f * s, b.y - 0.5f * s), Col(kInk, 0.28f),
-                      0.f, 0, 1.f * s);
+    HudFillRect(drawList, a, b, Col(kBlack, 0.92f));
+    HudStrokeRect(drawList, ImVec2(a.x + 0.5f * s, a.y + 0.5f * s), ImVec2(b.x - 0.5f * s, b.y - 0.5f * s),
+                  Col(kInk, 0.28f), 0.f, 1.f * s);
 
     bool isKills = HudGetStepMode() == HudStepMode::Kills;
     TextStyle text = {HudSemiBoldFont(), 12.f * s, 0.3f * s, true};
@@ -1005,7 +1006,7 @@ static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geo
                 bool isChosen = isKillsChoice == isKills;
                 bool isHovered = hovered == control;
                 if (isHovered) {
-                    drawList->AddRectFilled(corner(r.x0, r.y0), corner(r.x1, r.y1), Col(kInk, 0.16f));
+                    HudFillRect(drawList, corner(r.x0, r.y0), corner(r.x1, r.y1), Col(kInk, 0.16f));
                 }
                 const char* word = isKillsChoice ? "KILLS" : "BAD SHOTS";
                 float centerX = g.X((r.x0 + r.x1) * 0.5f);
@@ -1014,8 +1015,8 @@ static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geo
                 if (isChosen) {
                     float width = TextWidth(caps.font, caps.size, word, caps.tracking);
                     float y = g.Y(r.y1) - 3.f * s;
-                    drawList->AddRectFilled(ImVec2(centerX - width * 0.5f, y),
-                                            ImVec2(centerX + width * 0.5f, y + 1.5f * s), ink);
+                    HudFillRect(drawList, ImVec2(centerX - width * 0.5f, y),
+                                ImVec2(centerX + width * 0.5f, y + 1.5f * s), ink);
                 }
             }
             continue;
@@ -1047,11 +1048,11 @@ static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geo
         }
         bool isHovered = hovered == control && (isUsable || !isAction);
         if (isHovered) {
-            drawList->AddRectFilled(corner(row.x0 + 2.f, row.y0), corner(row.x1 - 2.f, row.y1), Col(kInk, 0.16f));
+            HudFillRect(drawList, corner(row.x0 + 2.f, row.y0), corner(row.x1 - 2.f, row.y1), Col(kInk, 0.16f));
         }
         if (i == kHudMenuFirstPart) {
-            drawList->AddRectFilled(ImVec2(left, g.Y(row.y0)), ImVec2(g.X(row.x1) - 8.f * s, g.Y(row.y0) + 1.f * s),
-                                    Col(kInk, kGhost));
+            HudFillRect(drawList, ImVec2(left, g.Y(row.y0)), ImVec2(g.X(row.x1) - 8.f * s, g.Y(row.y0) + 1.f * s),
+                        Col(kInk, kGhost));
         }
         float alpha = !isUsable ? kFaint : isHovered ? 1.f : (isOn || isAction ? 1.f : kMuted);
         if (isOn) {
@@ -1172,7 +1173,7 @@ static void DrawControls(ImDrawList* drawList, const HudPanelStyle& style, const
         ImVec2 a = corner(r.x0, r.y0), b = corner(r.x1, r.y1);
         bool isHovered = hovered == control;
         if (isHovered) {
-            drawList->AddRectFilled(a, b, Col(kInk, 0.16f));
+            HudFillRect(drawList, a, b, Col(kInk, 0.16f));
         }
         ImU32 ink = Col(kInk, isHovered ? 1.f : kMuted);
         float chevronX = b.x - 5.f * s;
@@ -1180,11 +1181,11 @@ static void DrawControls(ImDrawList* drawList, const HudPanelStyle& style, const
         if (isOpen) {
             ImVec2 points[3] = {ImVec2(chevronX - 3.f * s, middleY - 1.5f * s), ImVec2(chevronX, middleY + 1.5f * s),
                                 ImVec2(chevronX + 3.f * s, middleY - 1.5f * s)};
-            drawList->AddPolyline(points, 3, ink, 0, 1.5f * s);
+            drawList->AddPolyline(points, 3, ink, 1.5f * s, 0);
         } else {
             ImVec2 points[3] = {ImVec2(chevronX - 1.5f * s, middleY - 3.f * s), ImVec2(chevronX + 1.5f * s, middleY),
                                 ImVec2(chevronX - 1.5f * s, middleY + 3.f * s)};
-            drawList->AddPolyline(points, 3, ink, 0, 1.5f * s);
+            drawList->AddPolyline(points, 3, ink, 1.5f * s, 0);
         }
         TextStyle label = {HudBoldFont(), 9.f * s, 0.6f * s, true};
         DrawLabel(drawList, label, chevronX - 6.f * s, CapCenteredBaseline(label, middleY), ink,
@@ -1200,12 +1201,10 @@ static void DrawControls(ImDrawList* drawList, const HudPanelStyle& style, const
         float middleY = (top + bottom) * 0.5f;
         if (isHovered) {
             float edge = g.X(r.x0);
-            drawList->AddRectFilled(ImVec2(edge, top), ImVec2(edge + 1.f * s, bottom),
-                                    Col(kInk, isActive ? 0.9f : 0.5f));
+            HudFillRect(drawList, ImVec2(edge, top), ImVec2(edge + 1.f * s, bottom), Col(kInk, isActive ? 0.9f : 0.5f));
         }
-        drawList->AddRectFilled(ImVec2(middleX - 1.25f * s, middleY - 12.f * s),
-                                ImVec2(middleX + 1.25f * s, middleY + 12.f * s), Col(kInk, isHovered ? 1.f : kMuted),
-                                1.25f * s);
+        HudFillRect(drawList, ImVec2(middleX - 1.25f * s, middleY - 12.f * s),
+                    ImVec2(middleX + 1.25f * s, middleY + 12.f * s), Col(kInk, isHovered ? 1.f : kMuted), 1.25f * s);
         if (isHovered) {
             char label[24];
             snprintf(label, sizeof(label), "%.1f s shown", p.windowSeconds);
@@ -1213,8 +1212,8 @@ static void DrawControls(ImDrawList* drawList, const HudPanelStyle& style, const
             float width = TextWidth(chip.font, chip.size, label, chip.tracking);
             float x = g.X(p.plotLeft);
             float chipMiddle = g.Y(p.graphTop - 9.f);
-            drawList->AddRectFilled(ImVec2(x - 4.f * s, chipMiddle - 6.5f * s),
-                                    ImVec2(x + width + 4.f * s, chipMiddle + 6.5f * s), Col(kBlack, 0.85f), 2.f * s);
+            HudFillRect(drawList, ImVec2(x - 4.f * s, chipMiddle - 6.5f * s),
+                        ImVec2(x + width + 4.f * s, chipMiddle + 6.5f * s), Col(kBlack, 0.85f), 2.f * s);
             DrawLabel(drawList, chip, x, CapCenteredBaseline(chip, chipMiddle), Col(kInk), label, Align::Left, s);
         }
     }
@@ -1250,7 +1249,7 @@ static void DrawFade(ImDrawList* drawList, float backgroundOpacity, ImVec2 a, Im
 
 static void DrawHighlight(ImDrawList* drawList, bool isHighlighted, ImVec2 a, ImVec2 b, float s) {
     if (isHighlighted) {
-        drawList->AddRect(a, b, Col(kInk, 0.35f), 0.f, 0, 1.f * s);
+        HudStrokeRect(drawList, a, b, Col(kInk, 0.35f), 0.f, 1.f * s);
     }
 }
 

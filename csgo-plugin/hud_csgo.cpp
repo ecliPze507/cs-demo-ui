@@ -869,7 +869,7 @@ void DrawCursor(ImVec2 at) {
     ImVec2 points[] = {at, ImVec2(at.x, at.y + s * 1.1f), ImVec2(at.x + s * 0.3f, at.y + s * 0.8f),
                        ImVec2(at.x + s * 0.75f, at.y + s * 0.75f)};
     draw->AddConvexPolyFilled(points, 4, IM_COL32(255, 255, 255, 255));
-    draw->AddPolyline(points, 4, IM_COL32(0, 0, 0, 255), ImDrawFlags_Closed, 1.f);
+    draw->AddPolyline(points, 4, IM_COL32(0, 0, 0, 255), 1.f, ImDrawFlags_Closed);
 }
 
 // Returns whether the cursor is over the panel or moving it.
