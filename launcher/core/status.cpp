@@ -39,8 +39,8 @@ std::string FeatureWords(const std::string& word) {
 
 }  // namespace
 
-std::vector<std::string> HudLogWatch::Feed(const std::string& text) {
-    std::vector<std::string> said;
+std::vector<EventLine> HudLogWatch::Feed(const std::string& text) {
+    std::vector<EventLine> said;
     partial_ += text;
     size_t start = 0;
     size_t end;
@@ -49,7 +49,7 @@ std::vector<std::string> HudLogWatch::Feed(const std::string& text) {
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }
-        for (const std::string& sentence : Line(line)) {
+        for (const EventLine& sentence : Line(line)) {
             said.push_back(sentence);
         }
         start = end + 1;
@@ -62,22 +62,22 @@ bool HudLogWatch::IsFollowedPlayer(const std::string& line) const {
     return followPlayer_.empty() || Has(line, kHudLogFollowPlayer + followPlayer_ + " ");
 }
 
-std::vector<std::string> HudLogWatch::Line(const std::string& line) {
-    std::vector<std::string> said;
+std::vector<EventLine> HudLogWatch::Line(const std::string& line) {
+    std::vector<EventLine> said;
     if (Has(line, kHudLogFirstFrame) && !hasSaidRunning_) {
         hasSaidRunning_ = true;
-        said.push_back("The HUD is running in CS2.");
+        said.push_back({kEventHud, "The HUD is running in CS2."});
     } else if (Has(line, kHudLogInactive) && !hasSaidInactive_) {
         hasSaidInactive_ = true;
-        said.push_back(
-            "The HUD is off for this session: this CS2 version changed what the plugin hooks into. Look "
-            "for a newer cs-demo-ui.");
+        said.push_back({kEventWarning,
+                        "The HUD is off for this session: this CS2 version changed what the plugin hooks into. Look "
+                        "for a newer cs-demo-ui."});
     } else if (Has(line, std::string(kHudLogFieldsOff) + kHudFeaturePlayers) || Has(line, kHudLogSchemaMissing)) {
         if (!hasSaidPlayers_) {
             hasSaidPlayers_ = true;
-            said.push_back(
-                "CS2 update: the HUD can't read the players, so the panel stays empty. Look for a newer "
-                "cs-demo-ui.");
+            said.push_back({kEventWarning,
+                            "CS2 update: the HUD can't read the players, so the panel stays empty. Look for a newer "
+                            "cs-demo-ui."});
         }
     } else if (Has(line, kHudLogFieldsOff) && !hasSaidFields_) {
         hasSaidFields_ = true;
@@ -87,30 +87,33 @@ std::vector<std::string> HudLogWatch::Line(const std::string& line) {
         while (std::getline(words, word, ',')) {
             features += (features.empty() ? "" : ", ") + FeatureWords(Trim(word));
         }
-        said.push_back("CS2 update: the HUD can't read " + features +
-                       ". The panel's top line says what's off. Look for a newer cs-demo-ui.");
+        said.push_back({kEventWarning, "CS2 update: the HUD can't read " + features +
+                                           ". The panel's top line says what's off. Look for a newer cs-demo-ui."});
     } else if (Has(line, kHudLogBadShotsIndexed) && !hasSaidIndexed_) {
         hasSaidIndexed_ = true;
-        said.push_back(
-            "Bad shots indexed for the whole demo: with the cursor out, \xE2\x97\x81 \xE2\x96\xB7 in the "
-            "panel's menu (\xE2\x89\xA1, top right) step through the bad shots of the player on screen in duels: "
-            "rifle and Deagle shots in the 2 s before a kill or death.");
+        said.push_back({kEventStep,
+                        "Bad shots indexed for the whole demo: with the cursor out, \xE2\x97\x81 \xE2\x96\xB7 in the "
+                        "panel's menu (\xE2\x89\xA1, top right) step through the bad shots of the player on screen in "
+                        "duels: rifle and Deagle shots in the 2 s before a kill or death."});
     } else if (Has(line, kHudLogKillsIndexed) && !hasSaidKills_) {
         hasSaidKills_ = true;
         long kills = strtol(After(line, kHudLogKillsIndexed).c_str(), nullptr, 10);
-        said.push_back("Kills indexed: " + std::to_string(kills) +
-                       " in the match. To step through them instead of the bad shots, pick STEP THROUGH: KILLS "
-                       "in the same menu. Write kill sheet there makes a spreadsheet of them next to the demo.");
+        said.push_back({kEventStep, "Kills indexed: " + std::to_string(kills) +
+                                        " in the match. To step through them instead of the bad shots, pick STEP "
+                                        "THROUGH: KILLS in the same menu. Write kill sheet there makes a spreadsheet "
+                                        "of them next to the demo."});
     } else if (Has(line, kHudLogKillSheetWritten)) {
         std::string rest = After(line, kHudLogKillSheetWritten);
         size_t open = rest.rfind(" (");
         std::string path = open == std::string::npos ? rest : rest.substr(0, open);
         int kills = open == std::string::npos ? 0 : (int)strtol(rest.c_str() + open + 2, nullptr, 10);
-        said.push_back(KillSheetSentence(KillSheetResult::Written, path, kills, ""));
+        said.push_back({kEventStep, KillSheetSentence(KillSheetResult::Written, path, kills, "")});
     } else if (Has(line, kHudLogKillSheetKept)) {
-        said.push_back(KillSheetSentence(KillSheetResult::AlreadyThere, After(line, kHudLogKillSheetKept), 0, ""));
+        said.push_back(
+            {kEventStep, KillSheetSentence(KillSheetResult::AlreadyThere, After(line, kHudLogKillSheetKept), 0, "")});
     } else if (Has(line, kHudLogKillSheetFailed)) {
-        said.push_back(KillSheetSentence(KillSheetResult::Failed, "", 0, After(line, kHudLogKillSheetFailed)));
+        said.push_back(
+            {kEventStep, KillSheetSentence(KillSheetResult::Failed, "", 0, After(line, kHudLogKillSheetFailed))});
     } else if (Has(line, kHudLogFollowPlayer)) {
         FollowLine(line, &said);
     }
@@ -143,7 +146,7 @@ std::vector<std::string> HudLogWatch::Line(const std::string& line) {
     return said;
 }
 
-void HudLogWatch::FollowLine(const std::string& line, std::vector<std::string>* said) {
+void HudLogWatch::FollowLine(const std::string& line, std::vector<EventLine>* said) {
     if (Has(line, " (" + std::string(kHudEnvFollowPlayer) + ")")) {
         std::string rest = After(line, kHudLogFollowPlayer);
         followPlayer_ = rest.substr(0, rest.find(' '));
@@ -154,25 +157,15 @@ void HudLogWatch::FollowLine(const std::string& line, std::vector<std::string>* 
     }
     if (Has(line, kHudLogFollowIsIn) && !hasSaidFollowPresent_) {
         hasSaidFollowPresent_ = true;
-        said->push_back(std::string(hasSaidFollowMissing_ ? "The followed player has joined the demo after all"
-                                                          : "The followed player is in this demo") +
-                        ": the camera stays on them, also after a death or a seek. Switch to someone else while "
-                        "they're alive to follow them instead.");
+        said->push_back(
+            {kEventStep, std::string(hasSaidFollowMissing_ ? "The followed player has joined the demo after all"
+                                                           : "The followed player is in this demo") +
+                             ": the camera stays on them, also after a death or a seek. Switch to "
+                             "someone else while they're alive to follow them instead."});
     } else if (Has(line, kHudLogFollowIsNotIn) && !hasSaidFollowPresent_ && !hasSaidFollowMissing_) {
         hasSaidFollowMissing_ = true;
-        said->push_back("The followed player isn't in this demo: the camera is left as CS2 sets it.");
+        said->push_back({kEventWarning, "The followed player isn't in this demo: the camera is left as CS2 sets it."});
     }
-}
-
-const char* LogSentenceKind(const std::string& sentence) {
-    auto starts = [&](const char* start) { return sentence.compare(0, strlen(start), start) == 0; };
-    if (starts("The HUD is running in CS2.")) {
-        return kEventHud;
-    }
-    if (starts("The HUD is off") || starts("CS2 update:") || starts("The followed player isn't")) {
-        return kEventWarning;
-    }
-    return kEventStep;
 }
 
 std::string HudLogWatch::CostLine() const {

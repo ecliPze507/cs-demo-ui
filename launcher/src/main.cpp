@@ -701,8 +701,8 @@ void PollLogTail(LogTail* tail) {
                 break;
             }
             tail->offset += read;
-            for (const std::string& sentence : tail->watch.Feed(std::string(buffer, read))) {
-                SayAs(LogSentenceKind(sentence), sentence);
+            for (const EventLine& sentence : tail->watch.Feed(std::string(buffer, read))) {
+                SayAs(sentence.kind.c_str(), sentence.text);
             }
         }
     }

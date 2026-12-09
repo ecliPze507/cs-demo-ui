@@ -3,16 +3,17 @@
 #include <string>
 #include <vector>
 
+#include "events.h"
 #include "kill_sheet.h"
 
 class HudLogWatch {
    public:
-    std::vector<std::string> Feed(const std::string& text);
+    std::vector<EventLine> Feed(const std::string& text);
     std::string CostLine() const;
 
    private:
-    std::vector<std::string> Line(const std::string& line);
-    void FollowLine(const std::string& line, std::vector<std::string>* said);
+    std::vector<EventLine> Line(const std::string& line);
+    void FollowLine(const std::string& line, std::vector<EventLine>* said);
     bool IsFollowedPlayer(const std::string& line) const;
 
     std::string partial_;
@@ -29,8 +30,6 @@ class HudLogWatch {
     double updateMicroseconds_ = -1.0;
     int unreadableProbes_ = 0;
 };
-
-const char* LogSentenceKind(const std::string& sentence);
 
 std::string KillSheetSentence(KillSheetResult result, const std::string& path, int kills, const std::string& error);
 
