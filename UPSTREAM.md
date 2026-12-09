@@ -1,6 +1,6 @@
 # Upstream sync
 
-`plugin/` is [CS Demo Manager](https://github.com/akiver/cs-demo-manager)'s `cs2-server-plugin/` as a `git subtree` with history, last synced to `upstream_commit` in [`tools/pins.txt`](tools/pins.txt) (split `15437c3`).
+`plugin/` is [CS Demo Manager](https://github.com/akiver/cs-demo-manager)'s `cs2-server-plugin/` as a `git subtree` with history, last synced to `upstream_commit` in [`tools/pins.txt`](tools/pins.txt) (split `1ffe5d3`).
 
 ## Pulling upstream changes
 
@@ -41,6 +41,7 @@ Where a subtree pull can conflict; keep it current.
 | `memory.cpp` | On Windows, `IsReadableMemory` probes under SEH (`hud_memory_probe.cpp`) instead of `VirtualQuery`, which cost ~1 ms per call in CS2 |
 | `overlay_windows.cpp` | `InitializeImGui` calls `HudLoadFonts` (hud_fonts.cpp) after `LoadOverlayFont`: the embedded Saira Semi Condensed faces. `WM_MOUSEWHEEL` goes to `ButtonsOverlayHandleMouseWheel` first (the graph's zoom) |
 | `settings.cpp` | `GetSettings` calls `HudWriteSettings`, and `ApplySettings` ends with `HudReadSettings` (hud_convars.cpp, hud_settings.h) |
+| `deps/imgui` | Stays at `4989b4c` (upstream: `36682ba`). imgui 1.93.0 dropped `AddLine`'s half-pixel offset and softens the edges of rectangles at fractional coordinates, which blurs the panel's 1-pixel lines. Take upstream's pin once our drawing moves to the new API (`AddLineH`/`AddLineV`), with a before/after `hud_preview` pixel diff |
 
 `plugin/LICENSE`: upstream's MIT licence, kept at upstream's root. The Linux `Makefile` doesn't build the HUD (no `HUD_MINIMAL`, no `hud_*` files).
 
