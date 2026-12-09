@@ -40,7 +40,6 @@ struct HudFileShot {
     int player = 0;
     int tick = 0;
     uint16_t itemDef = 0;
-    bool hasExtra = false;
     bool isShooterDying = false;
     HudFireRecord record;
     bool hasPenaltyBefore = false;
@@ -99,6 +98,12 @@ const HudFileKick* HudFindKick(const std::vector<HudFileKick>& kicks, int player
 
 HudFileRecord HudDecodeHistoryRecord(const uint8_t* bytes, uint32_t version = kHudHistoryFileVersion);
 
+struct HudFilePlayer {
+    uint64_t steamId = 0;
+    int controllerIndex = 0;
+    std::string name;
+};
+
 class HudHistoryFile {
    public:
     HudHistoryFile() = default;
@@ -124,6 +129,7 @@ class HudHistoryFile {
     uint64_t PlayerSteamId(int player) const { return players_[player].steamId; }
     int PlayerControllerIndex(int player) const { return players_[player].controllerIndex; }
     const std::string& PlayerName(int player) const { return players_[player].name; }
+    const std::vector<HudFilePlayer>& Players() const { return players_; }
 
     int FindPlayer(uint64_t steamId, int controllerIndex) const;
 
@@ -141,11 +147,6 @@ class HudHistoryFile {
 
    private:
     bool Read(std::FILE* file, std::string* error);
-    struct Player {
-        uint64_t steamId = 0;
-        int controllerIndex = 0;
-        std::string name;
-    };
 
     std::FILE* file_ = nullptr;
     uint32_t version_ = 0;
@@ -157,7 +158,7 @@ class HudHistoryFile {
     float tickInterval_ = 0.f;
     uint32_t flags_ = 0;
     std::string mapName_;
-    std::vector<Player> players_;
+    std::vector<HudFilePlayer> players_;
     bool hasShotTable_ = false;
     std::vector<HudFileShot> shots_;
     bool hasKillTable_ = false;

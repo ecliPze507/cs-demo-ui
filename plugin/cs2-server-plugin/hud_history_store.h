@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "hud_history_file.h"
@@ -46,7 +47,18 @@ class HudRetention {
     const HudTickRecord& Slot(int i) const { return slots_[(size_t)i]; }
 
    private:
+    friend bool HudShownLead(const HudRetention& retention, float timeScale, int* lead);
+
+    struct ShownLeadMemo {
+        uint64_t writes;
+        float timeScale;
+        bool hasLead;
+        int lead;
+    };
+
     std::vector<HudTickRecord> slots_;
+    uint64_t writes_ = 0;
+    mutable std::optional<ShownLeadMemo> shownLead_;
 };
 
 HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player,

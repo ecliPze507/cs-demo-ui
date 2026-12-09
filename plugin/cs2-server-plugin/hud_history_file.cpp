@@ -105,7 +105,7 @@ static HudFileShot DecodeShot(const uint8_t* bytes, uint32_t version) {
     shot.itemDef = U16(bytes + 8);
     uint16_t flags = U16(bytes + 10);
     shot.hitsEnemy = version >= 7 ? ((flags & kShotHitsEnemy) != 0 ? 1 : 0) : -1;
-    shot.hasExtra = (flags & kShotHasExtra) != 0;
+    bool hasExtra = (flags & kShotHasExtra) != 0;
     shot.isShooterDying = (flags & kShotShooterDied) != 0;
     shot.record.mode = (flags & kShotModeSecondary) != 0 ? 1 : 0;
     shot.record.inaccuracy = F32(bytes + 12);
@@ -116,7 +116,7 @@ static HudFileShot DecodeShot(const uint8_t* bytes, uint32_t version) {
     shot.record.recoilIndex = shot.recoilIndexBefore;
     float move = F32(bytes + 24);
     float air = F32(bytes + 28);
-    shot.record.hasExtra = shot.hasExtra && Known(move) && Known(air);
+    shot.record.hasExtra = hasExtra && Known(move) && Known(air);
     shot.record.inaccuracyMove = shot.record.hasExtra ? move : 0.f;
     shot.record.inaccuracyAir = shot.record.hasExtra ? air : 0.f;
     float before = F32(bytes + 32);
@@ -239,7 +239,7 @@ bool HudHistoryFile::Read(std::FILE* file, std::string* error) {
         if (std::fread(entry.data(), 1, entry.size(), file_) != entry.size()) {
             return fail("cut short in its player table");
         }
-        Player player;
+        HudFilePlayer player;
         player.steamId = U64(entry.data());
         player.controllerIndex = (int)U32(entry.data() + 8);
         player.name = FixedString(entry.data() + kNameOffset, kNameSize);
@@ -391,7 +391,7 @@ const HudFileShot* HudHistoryFile::ShotAt(int player, int tick, int* count) cons
 
 int HudHistoryFile::FindPlayer(uint64_t steamId, int controllerIndex) const {
     for (size_t i = 0; i < players_.size(); i++) {
-        const Player& player = players_[i];
+        const HudFilePlayer& player = players_[i];
         if (steamId != 0 ? player.steamId == steamId
                          : player.steamId == 0 && player.controllerIndex == controllerIndex) {
             return (int)i;

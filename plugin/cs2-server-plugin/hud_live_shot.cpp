@@ -53,7 +53,7 @@ HudLiveJudgement HudJudgeLiveShot(const HudLiveShot& shot, float tickInterval) {
     const HudGameTicks& ticks = shot.ticks != nullptr ? *shot.ticks : kNone;
     int shotTick = shot.shotTick;
     if (shot.isRecordOnly && shot.record != nullptr) {
-        shotTick = HudRecordOnlyFacts(ticks, *shot.record, shot.weapon, shot.isShooterDying, &facts, speed);
+        HudRecordOnlyFacts(ticks, *shot.record, shot.weapon, shot.isShooterDying, &facts, speed);
     } else {
         facts.weapon = shot.weapon;
         if (shotTick >= 0) {

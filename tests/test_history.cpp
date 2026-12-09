@@ -227,7 +227,6 @@ TEST_CASE("history file: reads tools/history's fixture field by field") {
     CHECK(count == 2);
     CHECK(died->itemDef == 4);
     CHECK(died->isShooterDying);
-    CHECK_FALSE(died->hasExtra);
     CHECK(died->record.mode == 0);
     CHECK(died->record.inaccuracy == 0.0056f);
     CHECK(died->record.spread == 0.002f);
@@ -246,7 +245,6 @@ TEST_CASE("history file: reads tools/history's fixture field by field") {
     REQUIRE(extra != nullptr);
     CHECK(extra->itemDef == 9);
     CHECK(extra->hitsEnemy == 1);
-    CHECK(extra->hasExtra);
     CHECK(extra->record.mode == 1);
     CHECK(extra->record.inaccuracy == 0.0169429f);
     CHECK(extra->record.spread == 0.0006f);
@@ -1187,6 +1185,33 @@ TEST_CASE("alignment: lines the file up by the shown tick, at any playback speed
     otherFile.Close();
     std::remove(path.c_str());
     std::remove(otherPath.c_str());
+}
+TEST_CASE("alignment: the shown lead is counted anew after every write to the retained ticks") {
+    HudRetention retention;
+    auto retain = [&](int from, int to, int lead) {
+        for (int tick = from; tick < to; tick++) {
+            HudTickRecord& record = retention.Live(tick, 77, 104, 1);
+            record.hasSample = true;
+            record.sample.isDrawn = true;
+            record.shownTick = tick + lead;
+            record.timeScale = 1.f;
+        }
+    };
+    retain(200, 300, 4);
+    int lead = 0;
+    REQUIRE(HudShownLead(retention, 1.f, &lead));
+    CHECK(lead == 4);
+    CHECK_FALSE(HudShownLead(retention, 4.f, &lead));
+    REQUIRE(HudShownLead(retention, 1.f, &lead));
+    CHECK(lead == 4);
+    retain(300, 302, 6);
+    REQUIRE(HudShownLead(retention, 1.f, &lead));
+    CHECK(lead == 4);
+    retain(302, 303, 6);
+    REQUIRE(HudShownLead(retention, 1.f, &lead));
+    CHECK(lead == 6);
+    retention.Clear();
+    CHECK_FALSE(HudShownLead(retention, 1.f, &lead));
 }
 TEST_CASE("burst index: the whole file, read in chunks, gives each player's bursts on their ticks") {
     const int firstTick = 500;

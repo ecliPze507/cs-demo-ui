@@ -296,8 +296,8 @@ void HudFireBulletsStore::TakeRecordOnlyShots(int newestTick, std::vector<HudFir
               [](const HudFireBullets& a, const HudFireBullets& b) { return a.tick < b.tick; });
 }
 
-int HudRecordOnlyFacts(const HudGameTicks& ticks, const HudFireBullets& record, const HudWeaponSpeed* weapon,
-                       bool isShooterDying, HudShotFacts* facts, float* speed) {
+void HudRecordOnlyFacts(const HudGameTicks& ticks, const HudFireBullets& record, const HudWeaponSpeed* weapon,
+                        bool isShooterDying, HudShotFacts* facts, float* speed) {
     int shotTick = record.tick + 1;
     *facts = HudShotFacts();
     HudFactsFromTicks(ticks, shotTick, weapon, facts);
@@ -314,7 +314,6 @@ int HudRecordOnlyFacts(const HudGameTicks& ticks, const HudFireBullets& record, 
         state = before;
     }
     *speed = state != nullptr && state->hasSpeed ? state->speed : -1.f;
-    return shotTick;
 }
 
 static int ReadSlotOf(int tick) { return ((tick % kHudGameTicks) + kHudGameTicks) % kHudGameTicks; }

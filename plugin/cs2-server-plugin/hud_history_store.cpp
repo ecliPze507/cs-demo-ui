@@ -47,6 +47,7 @@ void HudReplayRecord(const HudTickRecord& record, HudSpeedHistory* history, HudS
 HudRetention::HudRetention() : slots_((size_t)kHudRetainedTicks) {}
 
 HudTickRecord& HudRetention::Live(int tick, uint64_t player, int pawnIndex, uint32_t pass) {
+    writes_++;
     HudTickRecord& slot = slots_[(size_t)(tick % kHudRetainedTicks)];
     if (slot.tick != tick || slot.player != player || slot.pawnIndex != pawnIndex || slot.pass != pass) {
         slot = HudTickRecord();
@@ -67,6 +68,7 @@ const HudTickRecord* HudRetention::Find(int tick, uint64_t player) const {
 }
 
 void HudRetention::Clear() {
+    writes_++;
     for (HudTickRecord& slot : slots_) {
         slot = HudTickRecord();
     }
@@ -224,6 +226,14 @@ bool MostCommon(const std::vector<int>& values, int* result) {
 }  // namespace
 
 bool HudShownLead(const HudRetention& retention, float timeScale, int* lead) {
+    const std::optional<HudRetention::ShownLeadMemo>& memo = retention.shownLead_;
+    if (memo && memo->writes == retention.writes_ && memo->timeScale == timeScale) {
+        if (memo->hasLead) {
+            *lead = memo->lead;
+        }
+        return memo->hasLead;
+    }
+    retention.shownLead_ = HudRetention::ShownLeadMemo{retention.writes_, timeScale, false, 0};
     std::map<int, int> counts;
     int total = 0;
     for (int i = 0; i < retention.Capacity(); i++) {
@@ -240,6 +250,8 @@ bool HudShownLead(const HudRetention& retention, float timeScale, int* lead) {
     for (auto it = counts.rbegin(); it != counts.rend(); ++it) {
         if (it->second >= kHudLeadMinSeen) {
             *lead = it->first;
+            retention.shownLead_->hasLead = true;
+            retention.shownLead_->lead = it->first;
             return true;
         }
     }

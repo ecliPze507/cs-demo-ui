@@ -25,9 +25,8 @@ bool HudIsGunKill(const HudFileKill& kill);
 bool HudPlayerShotTicks(const HudHistoryFile& file, std::vector<std::vector<int>>* out);
 
 struct HudKillStop {
-    int index = 0;
+    HudFileKill kill;
     int number = 0;
-    int killFileTick = 0;
     int fightStartFileTick = -1;
     HudLanding landing;
     int killer = -1;
@@ -50,7 +49,6 @@ void HudFormatKillLine(const HudFileKill& kill, char* left, size_t leftSize, cha
 
 struct HudKillReview {
     HudKillStop stop;
-    HudFileKill kill;
     bool hasKillerShot = false;
     HudIndexedBurst killerFirst;
     int killerBursts = 0;

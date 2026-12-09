@@ -1486,8 +1486,7 @@ TEST_CASE("Record-only shots: a shot on the tick its shooter died, which no maga
     const HudWeaponSpeed* ak = FindHudWeapon(7);
     HudShotFacts facts;
     float speed = 0.f;
-    int shotTick = HudRecordOnlyFacts(ticks, out.empty() ? record : out[0], ak, true, &facts, &speed);
-    CHECK(shotTick == 18088);
+    HudRecordOnlyFacts(ticks, out.empty() ? record : out[0], ak, true, &facts, &speed);
     CHECK(facts.hasRecord);
     CHECK(facts.isOnGround == 1);
     CHECK(facts.wasOnGround == 1);
