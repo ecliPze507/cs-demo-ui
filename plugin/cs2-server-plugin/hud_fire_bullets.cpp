@@ -317,6 +317,29 @@ int HudRecordOnlyFacts(const HudGameTicks& ticks, const HudFireBullets& record, 
     return shotTick;
 }
 
+static int ReadSlotOf(int tick) { return ((tick % kHudGameTicks) + kHudGameTicks) % kHudGameTicks; }
+
+void HudReadTicks::Note(int tick) {
+    int slot = ReadSlotOf(tick);
+    ticks_[slot] = tick;
+    isSet_[slot] = true;
+}
+
+bool HudReadTicks::Has(int tick) const {
+    int slot = ReadSlotOf(tick);
+    return isSet_[slot] && ticks_[slot] == tick;
+}
+
+void HudReadTicks::Clear() {
+    for (bool& isSet : isSet_) {
+        isSet = false;
+    }
+}
+
+bool HudIsShotOnDeathTick(const HudReadTicks& read, int shotTick, bool isShooterAlive) {
+    return !isShooterAlive && read.Has(shotTick);
+}
+
 int HudFireBulletsTickOf(float lastShotTime, float tickInterval) {
     double interval = HudTickIntervalOrDefault(tickInterval);
     return (int)std::floor(lastShotTime / interval);

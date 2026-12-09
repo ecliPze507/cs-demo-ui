@@ -70,5 +70,21 @@ class HudFireBulletsStore {
 int HudRecordOnlyFacts(const HudGameTicks& ticks, const HudFireBullets& record, const HudWeaponSpeed* weapon,
                        bool isShooterDying, HudShotFacts* facts, float* speed);
 
+// The ticks the network updates read, the newest of each update; a stalled frame skips the ones between.
+class HudReadTicks {
+   public:
+    void Note(int tick);
+    bool Has(int tick) const;
+    void Clear();
+
+   private:
+    int ticks_[kHudGameTicks] = {};
+    bool isSet_[kHudGameTicks] = {};
+};
+
+// A shooter dead now died on the shot's tick only if that tick was read: after a stall that skipped it, the death may
+// have come later, and the tick before isn't the shot's (finding 67).
+bool HudIsShotOnDeathTick(const HudReadTicks& read, int shotTick, bool isShooterAlive);
+
 // The record's tick is the shot time's whole tick.
 int HudFireBulletsTickOf(float lastShotTime, float tickInterval);

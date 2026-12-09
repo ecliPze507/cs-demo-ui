@@ -138,6 +138,7 @@ static std::vector<OtherPlayer> otherPlayers(maxPlayerSlots);
 
 // On the heap: MSVC put a large static in read-only data (finding 12).
 static HudFireBulletsStore& fireBullets = *new HudFireBulletsStore();
+static HudReadTicks readTicks;
 static std::vector<HudGameTicks> gameTicks(maxPlayerSlots);
 static int fireBulletsRead = 0;
 static int fireBulletsUnreadable = 0;
@@ -454,6 +455,7 @@ static void ForgetShotsInFlight() {
         clock.Clear();
     }
     pendingRecordOnly.clear();
+    readTicks.Clear();
     fireBullets.SetWatchedFrom(INT_MAX);
     firstShotTally.Break();
     steadyLead.Clear();
@@ -1528,7 +1530,7 @@ static void RecordOnlyShots(uint8_t* entitySystem, int newestTick, bool isSkippi
         if (ticks.At(record.tick) == NULL) {
             continue;
         }
-        bool isDying = !shooter->isAlive;
+        bool isDying = HudIsShotOnDeathTick(readTicks, record.tick + 1, shooter->isAlive);
         HudLiveShot live;
         live.ticks = &ticks;
         live.shotTick = record.tick + 1;
@@ -1617,6 +1619,9 @@ static void UpdateOnNetwork() {
         newestOtherTick = -1;
     }
     lastNetworkOtherTick = newestOtherTick;
+    if (newestOtherTick >= 0) {
+        readTicks.Note(newestOtherTick);
+    }
     CountOtherPlayersShots(entitySystem, newestOtherTick);
     if (newestOtherTick >= 0) {
         if (lastStateTick >= 0 && newestOtherTick >= lastStateTick) {
