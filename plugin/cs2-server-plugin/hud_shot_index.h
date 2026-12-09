@@ -18,7 +18,7 @@ constexpr int kHudCounterStrafeTicks = 8;
 
 HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count);
 
-struct HudIndexedBurst : HudShotSummary {
+struct HudIndexedBurst : HudBurst {
     uint16_t itemDef = 0;
     bool isInMatch = true;
     HudMoveKeys keys = HudMoveKeys::Unknown;
@@ -44,7 +44,7 @@ class HudBurstIndexer {
 
     HudShotTracker tracker_;
     HudShotLimit previousLimit_;
-    HudRecoveryInput previousGun_;
+    HudRecoveryInput previousRecovery_;
     HudFileRecord previousRecord_;
     float tickInterval_ = kHudDefaultTickInterval;
     bool hasPrevious_ = false;
@@ -93,13 +93,13 @@ class HudLandingTracker {
     void Stop() { isActive_ = false; }
     bool IsActive() const { return isActive_; }
     const HudLanding& Landing() const { return landing_; }
-    int ShotTick() const { return shotTick_; }
+    int AnchorTick() const { return anchorTick_; }
     HudLandingStep Update(int tick, bool isSeek, bool isSkipping, bool isPaused, double secondsSinceStart);
 
    private:
     bool isActive_ = false;
     HudLanding landing_;
-    int shotTick_ = -1;
+    int anchorTick_ = -1;
     bool isFresh_ = false;
     bool needsSeek_ = false;
     bool hasSeenSeek_ = false;

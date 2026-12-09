@@ -5,7 +5,7 @@
 
 enum class HudShotVerdict : uint8_t;
 enum class HudSpeedAccuracy : uint8_t;
-struct HudShotSummary;
+struct HudBurst;
 
 struct HudRgba {
     uint8_t r, g, b, a;
@@ -53,7 +53,7 @@ inline int HudShownUnits(float value) { return (int)(value + 0.5f); }
 
 void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, bool isLimitUnknown, char* out,
                             size_t size);
-const char* HudShotNote(const HudShotSummary& shot);
+const char* HudShotNote(const HudBurst& shot);
 bool HudFormatSlowed(float modifier, char* out, size_t size);
 
 const char* HudWeaponDisplayName(const char* className);

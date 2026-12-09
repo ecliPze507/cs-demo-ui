@@ -72,7 +72,7 @@ static void Vector(HudCsvLine& line, const char* const names[3], bool has, const
     }
 }
 
-HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
+HudCsvLine HudCsvTickLine(const HudFrameReading& s, const int64_t* demoPredict) {
     static const char* const kPosition[3] = {"x", "y", "z"};
     static const char* const kServer[3] = {"server_vx", "server_vy", "server_vz"};
     static const char* const kClient[3] = {"client_vx", "client_vy", "client_vz"};
@@ -171,7 +171,7 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     return line;
 }
 
-HudCsvLine HudCsvFrameLine(const HudSnapshot& s) {
+HudCsvLine HudCsvFrameLine(const HudFrameReading& s) {
     HudCsvLine line;
     line.Int("demo_tick", s.tick);
     line.Int("paused", s.isPaused);
@@ -324,7 +324,7 @@ HudCsvLine HudCsvGraphMarkerLine(const HudCsvGraphDump& dump, const HudShotMarke
     return line;
 }
 
-HudCsvLine HudCsvGraphSummaryLine(const HudCsvGraphDump& dump, const HudShotSummary& summary) {
+HudCsvLine HudCsvGraphSummaryLine(const HudCsvGraphDump& dump, const HudBurst& summary) {
     HudCsvLine line = GraphLine(dump, "summary", summary.tick, summary.speed);
     GraphEmpty(line, {"fraction", "has_zone", "has_buttons", "on_ground", "buttons", "accuracy", "drawn"});
     line.Text("verdict", HudShotVerdictName(summary.verdict));

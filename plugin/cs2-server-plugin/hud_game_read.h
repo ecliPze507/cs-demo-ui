@@ -68,7 +68,7 @@ struct HudPawnReading {
 
     int weaponDefinitionIndex = -1;
     const char* designerName = NULL;
-    const HudWeaponSpeed* weapon = NULL;
+    const HudWeapon* weapon = NULL;
     int weaponMode = -1;
     bool hasAccuracyPenalty = false;
     float accuracyPenalty = 0.f;

@@ -107,15 +107,15 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
         game = HudJudgeFileShot(*shot, record, isBefore ? &previousRecord_ : nullptr, tickInterval_);
     }
     HudTickRecord made = HudRecordFromFile(record, tick, 0, hasPrevious_ ? &previousLimit_ : nullptr,
-                                           hasPrevious_ ? &previousGun_ : nullptr, hasGame ? &game : nullptr);
+                                           hasPrevious_ ? &previousRecovery_ : nullptr, hasGame ? &game : nullptr);
     tracker_.Apply(made.calls[0]);
     previousLimit_ = made.limit;
-    previousGun_ = made.gun;
+    previousRecovery_ = made.recovery;
     previousRecord_ = record;
     hasPrevious_ = true;
     previousTick_ = tick;
 
-    const HudShotSummary& summary = tracker_.Summary();
+    const HudBurst& summary = tracker_.LatestBurst();
     if (!summary.hasShot) {
         return;
     }
@@ -127,7 +127,7 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
         FillContext(&bursts_.back(), summary.tick);
         isLatestOpen_ = true;
     }
-    static_cast<HudShotSummary&>(bursts_.back()) = summary;
+    static_cast<HudBurst&>(bursts_.back()) = summary;
 }
 
 bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndexedBurst>* out) {
@@ -193,7 +193,7 @@ void HudLandingTracker::Start(int shotTick, int tickOnScreen) {
 void HudLandingTracker::Start(const HudLanding& landing, int anchorTick, int tickOnScreen) {
     *this = HudLandingTracker();
     isActive_ = true;
-    shotTick_ = anchorTick;
+    anchorTick_ = anchorTick;
     landing_ = landing;
     isFresh_ = true;
     needsSeek_ = tickOnScreen > landing_.seekTick;

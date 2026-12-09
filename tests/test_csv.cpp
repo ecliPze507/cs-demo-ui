@@ -31,7 +31,7 @@ static const char* const kGraphHeader =
     "hit_impact_back";
 
 TEST_CASE("csv: every row's names are its file's header, whatever it knows") {
-    HudSnapshot s;
+    HudFrameReading s;
     CHECK(HudCsvTickLine(s, nullptr).Header() == kTicksHeader);
     s.hasShotAdded = true;
     CHECK(HudCsvTickLine(s, nullptr).Header() == kTicksHeader);
@@ -56,7 +56,7 @@ TEST_CASE("csv: every row's names are its file's header, whatever it knows") {
     HudCsvGraphDump dump;
     HudHistorySample sample = {};
     HudShotMarker marker = {};
-    HudShotSummary summary;
+    HudBurst summary;
     CHECK(HudCsvGraphSampleLine(dump, sample).Header() == kGraphHeader);
     CHECK(HudCsvGraphMarkerLine(dump, marker).Header() == kGraphHeader);
     CHECK(HudCsvGraphSummaryLine(dump, summary).Header() == kGraphHeader);
@@ -76,7 +76,7 @@ static std::string Column(const HudCsvLine& line, const char* name) {
 }
 
 TEST_CASE("csv: a tick's shots are the ones the panel took, as the shot row judged them") {
-    HudSnapshot s;
+    HudFrameReading s;
     s.shots = 2;
     s.shotLimit.hasThreshold = true;
     s.shotLimit.threshold = 73.1f;
@@ -146,7 +146,7 @@ TEST_CASE("csv: the graph's rows fill their own columns") {
     HudShotMarker marker = {991, 80.f, HudShotVerdict::Moving};
     CHECK(HudCsvGraphMarkerLine(dump, marker).Values() == "2,restore,999,7,marker,991,80,,,,,,,,moving,,,,,,,,,");
 
-    HudShotSummary summary;
+    HudBurst summary;
     summary.tick = 991;
     summary.speed = 80.f;
     summary.verdict = HudShotVerdict::Moving;

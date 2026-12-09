@@ -6,12 +6,12 @@
 
 class HudShotTracker;
 class HudSpeedHistory;
-struct HudSnapshot;
+struct HudFrameReading;
 
 void HudCsvOnFrameStart();
 bool HudCsvIsEnabled();
-void HudCsvWriteRow(const HudSnapshot& snapshot);
-void HudCsvWriteFrameRow(const HudSnapshot& snapshot);
+void HudCsvWriteRow(const HudFrameReading& snapshot);
+void HudCsvWriteFrameRow(const HudFrameReading& snapshot);
 void HudCsvWriteUndrawnRow(int tick, uint64_t steamId, int keysTick, bool hasButtons, uint64_t buttons);
 void HudCsvWriteShotRow(const HudShotRow& row);
 bool HudCsvIsDrawnLogOn();

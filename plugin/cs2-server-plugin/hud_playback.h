@@ -45,7 +45,7 @@ struct HudStepOrder {
     bool pausesFirst = false;
     // PauseAt: "demo_resume" first; one after it would drop the pause.
     bool resumesFirst = false;
-    int tick = -1;
+    int demoTick = -1;
 };
 
 class HudTickStepper {

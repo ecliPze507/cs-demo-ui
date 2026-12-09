@@ -196,7 +196,7 @@ TEST_CASE("Tracker: an accurate stretch that starts on a hit's tick is the hit's
     tracker.Update(111, 60.f, 73.1f, true, 1, 0, {true, 73.1f}, true);
     Run(tracker, 112, 124, 40.f);
     tracker.Update(125, 40.f, 73.1f, true, 1, 1, {true, 73.1f});
-    const HudShotSummary& shot = tracker.Summary();
+    const HudBurst& shot = tracker.LatestBurst();
     CHECK(shot.verdict == HudShotVerdict::Accurate);
     CHECK(shot.ticksAccurateBefore == 14);
     CHECK(shot.isStopFromHit);
@@ -211,7 +211,7 @@ TEST_CASE("Tracker: a stop of the player's own isn't tagged, nor one a tick afte
         Run(tracker, 100, 110);
         Run(tracker, 111, 124, 40.f);
         tracker.Update(125, 40.f, 73.1f, true, 1, 1, {true, 73.1f});
-        CHECK_FALSE(tracker.Summary().isStopFromHit);
+        CHECK_FALSE(tracker.LatestBurst().isStopFromHit);
     }
     SUBCASE("the hit cut the speed to over the limit; the player stopped the rest") {
         HudShotTracker tracker;
@@ -219,9 +219,9 @@ TEST_CASE("Tracker: a stop of the player's own isn't tagged, nor one a tick afte
         tracker.Update(111, 100.f, 73.1f, true, 1, 0, {true, 73.1f}, true);
         Run(tracker, 112, 124, 40.f);
         tracker.Update(125, 40.f, 73.1f, true, 1, 1, {true, 73.1f});
-        CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
-        CHECK(tracker.Summary().ticksAccurateBefore == 13);
-        CHECK_FALSE(tracker.Summary().isStopFromHit);
+        CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Accurate);
+        CHECK(tracker.LatestBurst().ticksAccurateBefore == 13);
+        CHECK_FALSE(tracker.LatestBurst().isStopFromHit);
     }
     SUBCASE("hit while already accurate") {
         HudShotTracker tracker;
@@ -229,20 +229,20 @@ TEST_CASE("Tracker: a stop of the player's own isn't tagged, nor one a tick afte
         Run(tracker, 106, 110, 20.f);
         tracker.Update(111, 10.f, 73.1f, true, 1, 0, {true, 73.1f}, true);
         tracker.Update(112, 10.f, 73.1f, true, 1, 1, {true, 73.1f});
-        CHECK(tracker.Summary().ticksAccurateBefore == 6);
-        CHECK_FALSE(tracker.Summary().isStopFromHit);
+        CHECK(tracker.LatestBurst().ticksAccurateBefore == 6);
+        CHECK_FALSE(tracker.LatestBurst().isStopFromHit);
     }
     SUBCASE("the stretch's start unknown: no claim either way") {
         HudShotTracker tracker;
         tracker.Update(111, 60.f, 73.1f, true, 1, 0, {true, 73.1f}, true);
         tracker.Update(112, 60.f, 73.1f, true, 1, 1, {true, 73.1f});
-        CHECK(tracker.Summary().ticksAccurateBefore == -1);
-        CHECK_FALSE(tracker.Summary().isStopFromHit);
+        CHECK(tracker.LatestBurst().ticksAccurateBefore == -1);
+        CHECK_FALSE(tracker.LatestBurst().isStopFromHit);
     }
 }
 
 TEST_CASE("Tracker: a hit stop's text at every length") {
-    HudShotSummary shot;
+    HudBurst shot;
     shot.hasShot = true;
     shot.verdict = HudShotVerdict::Accurate;
     shot.isStopFromHit = true;
@@ -311,7 +311,7 @@ TEST_CASE("History: the file's hit goes to the graph and the tracker, and a repl
         HudRecordCall(&kept, call);
         HudReplayRecord(kept, &history, &replayed);
     }
-    CHECK(live.Summary().isStopFromHit);
-    CHECK(replayed.Summary().isStopFromHit);
-    CHECK(replayed.Summary().ticksAccurateBefore == live.Summary().ticksAccurateBefore);
+    CHECK(live.LatestBurst().isStopFromHit);
+    CHECK(replayed.LatestBurst().isStopFromHit);
+    CHECK(replayed.LatestBurst().ticksAccurateBefore == live.LatestBurst().ticksAccurateBefore);
 }

@@ -27,7 +27,7 @@ struct HudTickRecord {
     float timeScale = 0.f;
     int shownTick = -1;
     HudShotLimit limit;
-    HudRecoveryInput gun;
+    HudRecoveryInput recovery;
 };
 
 void HudRecordCall(HudTickRecord* record, const HudTrackerCall& call);
@@ -61,8 +61,8 @@ class HudRetention {
     mutable std::optional<ShownLeadMemo> shownLead_;
 };
 
-HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player,
-                                const HudShotLimit* previousLimit, const HudRecoveryInput* previousGun = nullptr,
+HudTickRecord HudRecordFromFile(const HudFileRecord& fileRecord, int demoTick, uint64_t player,
+                                const HudShotLimit* previousLimit, const HudRecoveryInput* previousRecovery = nullptr,
                                 const HudShotGame* game = nullptr, int hitPunchMs = -1, int hitImpactBack = 1);
 
 int HudFileHitPunchMs(const HudHistoryFile& file, int row, int fileTick, bool isHit, int* kickBefore = nullptr);
@@ -70,7 +70,7 @@ int HudFileHitPunchMs(const HudHistoryFile& file, int row, int fileTick, bool is
 HudShotGame HudJudgeFileShot(const HudFileShot& shot, const HudFileRecord& record, const HudFileRecord* before,
                              float tickInterval);
 
-float HudFileSpeed(const HudFileRecord& file);
+float HudFileSpeed(const HudFileRecord& fileRecord);
 
 // file tick = shown tick + shownOffset. The shown tick is the simulation time's: the demo's tick counter jitters
 // against it at 4x (docs/validation.md).
@@ -95,13 +95,13 @@ constexpr int kHudLeadMinSeen = 3;
 HudAlignment HudAlignHistoryFile(const HudRetention& retention, const HudHistoryFile& file);
 
 bool HudShownLead(const HudRetention& retention, float timeScale, int* lead);
-constexpr int kHudReplayTicks = 2 * kHudHistoryTicks;
+constexpr int kHudRestoreTicks = 2 * kHudHistoryTicks;
 
 struct HudRestoreRequest {
     int tick = 0;
     uint64_t player = 0;
     int pawnIndex = 0;
-    int ticks = kHudReplayTicks;
+    int ticks = kHudRestoreTicks;
     const HudRetention* retention = nullptr;
     const HudHistoryFile* file = nullptr;
     int fileOffset = 0;

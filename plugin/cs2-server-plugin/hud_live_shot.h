@@ -16,7 +16,7 @@ const char* HudFactsSourceName(HudFactsSource source);
 struct HudLiveShot {
     const HudGameTicks* ticks = nullptr;
     int shotTick = -1;
-    const HudWeaponSpeed* weapon = nullptr;
+    const HudWeapon* weapon = nullptr;
     const HudFireBullets* record = nullptr;
     bool isRecordOnly = false;
     bool isShooterDying = false;

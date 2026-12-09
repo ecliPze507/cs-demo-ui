@@ -22,13 +22,13 @@ struct HudFirstShotCounts {
     HudShotVerdict recent[kHudStreakBursts] = {};
 };
 
-enum class HudTallyRecord : uint8_t {
+enum class HudTallyResult : uint8_t {
     Added,
     Replaced,
     Duplicate,
 };
-inline const char* HudTallyRecordName(HudTallyRecord record) {
-    return record == HudTallyRecord::Added ? "added" : record == HudTallyRecord::Replaced ? "replaced" : "duplicate";
+inline const char* HudTallyRecordName(HudTallyResult record) {
+    return record == HudTallyResult::Added ? "added" : record == HudTallyResult::Replaced ? "replaced" : "duplicate";
 }
 
 constexpr int kHudLeadValues = 16;
@@ -55,7 +55,7 @@ class HudSteadyLead {
 
 class HudFirstShotTally {
    public:
-    HudTallyRecord Record(uint64_t player, int tick, int round, HudShotVerdict verdict, bool isWatched,
+    HudTallyResult Record(uint64_t player, int tick, int round, HudShotVerdict verdict, bool isWatched,
                           HudBurstStart start = HudBurstStart::Unknown, int windowTicks = kHudFallbackBurstGapTicks);
     void Watch(int tick, int round, bool isFreezePeriod = false);
     void Break() { hasLast_ = false; }

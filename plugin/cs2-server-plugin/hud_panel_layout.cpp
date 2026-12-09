@@ -127,7 +127,7 @@ int HudGraphGridTicks(float zoom, float tickInterval) {
     return 1000;
 }
 
-HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options) {
+HudPanelGeometry HudPanelGeometryFor(const HudPanelOptions& options) {
     HudPanelGeometry g;
     float interval = HudTickIntervalOrDefault(options.tickInterval);
     g.windowTicks = HudGraphWindowTicks(options.graphSeconds, interval);
@@ -173,15 +173,15 @@ HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options) {
     g.lanesTop = g.hasLanes ? g.graphBottom + kLanesGap : g.graphBottom;
     g.lanesBottom = g.hasLanes ? g.lanesTop + kLanesHeight : g.graphBottom;
     g.plotBottom = g.lanesBottom;
-    g.hasAxis = options.showsAxis;
-    g.axisBaseline = g.plotBottom + kAxisBelowPlot;
-    g.shotTop = g.hasAxis ? g.axisBaseline + kShotBelowAxis : g.plotBottom + kShotBelowPlot;
+    g.hasTickNumbers = options.showsTickNumbers;
+    g.tickNumbersBaseline = g.plotBottom + kAxisBelowPlot;
+    g.shotTop = g.hasTickNumbers ? g.tickNumbersBaseline + kShotBelowAxis : g.plotBottom + kShotBelowPlot;
     g.hasShotInfo = options.showsShotInfo;
     bool showsVerdict = g.hasShotInfo && options.showsVerdict;
-    bool showsShotLine = g.hasShotInfo && options.showsShotLine;
-    float lines = (showsVerdict ? 1.f : 0.f) + (showsShotLine ? 1.f : 0.f);
+    bool showsDetailsLine = g.hasShotInfo && options.showsDetailsLine;
+    float lines = (showsVerdict ? 1.f : 0.f) + (showsDetailsLine ? 1.f : 0.f);
     g.verdictBaseline = g.shotTop + kShotLineHeight;
-    g.shotLineBaseline = g.shotTop + (showsVerdict ? 2.f : 1.f) * kShotLineHeight;
+    g.detailsBaseline = g.shotTop + (showsVerdict ? 2.f : 1.f) * kShotLineHeight;
     bool hasShotRow = lines > 0.f || (g.hasShotInfo && options.showsPunchStrip);
     g.height = g.shotTop + (hasShotRow ? lines * kShotLineHeight + kShotRowFoot : 0.f);
     g.infoToggle = {g.plotLeft - 40.f, g.plotBottom + kInfoToggleBelowPlot, g.plotLeft - 4.f,
@@ -212,18 +212,18 @@ HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options) {
 
     g.lanesToggle = {g.plotLeft - 40.f, g.graphBottom - 13.f, g.plotLeft - 4.f, g.graphBottom + 1.f};
     g.resizeHandle = {0.f, g.graphTop, 14.f, g.plotBottom};
-    g.graphArea = {g.plotLeft, g.graphTop, g.right, (g.hasAxis ? g.axisBaseline : g.plotBottom) + 3.f};
+    g.graphArea = {g.plotLeft, g.graphTop, g.right, (g.hasTickNumbers ? g.tickNumbersBaseline : g.plotBottom) + 3.f};
     return g;
 }
 
-HudButtonsPanelGeometry HudButtonsPanelLayoutFor(const HudButtonsPanelOptions& options) {
+HudButtonsPanelGeometry HudButtonsPanelGeometryFor(const HudButtonsPanelOptions& options) {
     HudButtonsPanelGeometry g;
-    bool hasKillLine = options.hasKillLine && options.showsSteps;
+    bool hasKillLine = options.hasKillLine && options.showsTickSteps;
     float content = 0.f;
     if (options.showsReplayButtons) {
         content += 2.f * kReplayWidth + kReplayGap;
     }
-    if (options.showsSteps) {
+    if (options.showsTickSteps) {
         content += (content > 0.f ? kStepGroupGap : 0.f) + 2.f * kStepButtonWidth + kTickLabelWidth;
     }
     if (content <= 0.f) {
@@ -237,7 +237,7 @@ HudButtonsPanelGeometry HudButtonsPanelLayoutFor(const HudButtonsPanelOptions& o
 
     float bottom = kButtonTop + kButtonHeight;
     float x = g.width - kButtonsMargin;
-    if (options.showsSteps) {
+    if (options.showsTickSteps) {
         g.nextTick = {x - kStepButtonWidth, kButtonTop, x, bottom};
         g.tickLabel = {g.nextTick.x0 - kTickLabelWidth, kButtonTop, g.nextTick.x0, bottom};
         g.previousTick = {g.tickLabel.x0 - kStepButtonWidth, kButtonTop, g.tickLabel.x0, bottom};
@@ -311,10 +311,10 @@ HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y) {
             return HudControl::MenuStepBadShots;
         }
         if (geometry.menuPreviousStep.Contains(x, y)) {
-            return HudControl::PreviousBadShot;
+            return HudControl::PreviousStep;
         }
         if (geometry.menuNextStep.Contains(x, y)) {
-            return HudControl::NextBadShot;
+            return HudControl::NextStep;
         }
         for (int i = 1; i < kHudMenuRows; i++) {
             if (i != kHudMenuStepsRow && geometry.menuRows[i].Contains(x, y)) {
@@ -390,10 +390,10 @@ const char* HudControlName(HudControl control) {
             return "info_toggle";
         case HudControl::GraphResize:
             return "graph_resize";
-        case HudControl::PreviousBadShot:
-            return "previous_bad_shot";
-        case HudControl::NextBadShot:
-            return "next_bad_shot";
+        case HudControl::PreviousStep:
+            return "previous_step";
+        case HudControl::NextStep:
+            return "next_step";
         case HudControl::PreviousTick:
             return "previous_tick";
         case HudControl::NextTick:
@@ -444,7 +444,7 @@ int HudReplayTargetTick(int tick, float seconds, float tickInterval, int totalTi
     return target < 0 ? 0 : (int)target;
 }
 
-HudKeysPanelGeometry HudKeysPanelLayoutFor() {
+HudKeysPanelGeometry HudKeysPanelGeometryFor() {
     HudKeysPanelGeometry g;
     float bottomWidth = 3.f * kActionWidth + 2.f * kKeyGap;
     float middleWidth = 3.f * kLetterWidth + 2.f * kKeyGap;

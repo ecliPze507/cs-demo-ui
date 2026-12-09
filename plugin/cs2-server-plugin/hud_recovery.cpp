@@ -24,7 +24,7 @@ float HudRecoveryTimeFor(const HudWeaponRecovery& recovery, bool isCrouched, int
     return plain + (final - plain) * share;
 }
 
-int HudRecoveryWindowTicks(const HudWeaponSpeed* weapon, float tickInterval) {
+int HudRecoveryWindowTicks(const HudWeapon* weapon, float tickInterval) {
     if (weapon == nullptr) {
         return HudScaledTicks(kHudFallbackBurstGapTicks, tickInterval);
     }
@@ -64,7 +64,7 @@ HudShotVerdict HudFreshVerdict(HudShotVerdict verdict, HudBurstStart start, cons
     return fresh.isFresh ? HudShotVerdict::Recovering : fresh.isUnknown ? HudShotVerdict::Unknown : verdict;
 }
 
-HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game,
+HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeapon* weapon, const HudShotGame& game,
                                         float tickInterval) const {
     HudFreshPenalty result;
     if (weapon == nullptr || !game.hasPenalty || !game.hasBase) {
@@ -73,7 +73,7 @@ HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, 
     result.isTested = true;
     result.excess = (double)game.penalty - (double)game.base;
     bool isSameGun = hasShot_ && weapon_ == weapon;
-    result.reference = isSameGun && hasLastAdded_ ? lastAdded_ : game.fire;
+    result.reference = isSameGun && hasLastPenaltyAdded_ ? lastPenaltyAdded_ : game.fire;
     if (!HudIsFreshExcess(result.excess, result.reference)) {
         return result;
     }
@@ -138,8 +138,8 @@ HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, 
     return result;
 }
 
-HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeaponSpeed* weapon, int weaponMode, int shots,
-                                     float tickInterval, const HudShotGame* game, HudFreshPenalty* fresh) {
+HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeapon* weapon, int weaponMode, int shots, float tickInterval,
+                                     const HudShotGame* game, HudFreshPenalty* fresh) {
     if (fresh != nullptr) {
         *fresh = HudFreshPenalty();
     }
@@ -196,6 +196,6 @@ HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeaponSpeed* weapon, int
     weaponMode_ = weaponMode;
     recoilIndex_ = (float)((weapon == weapon_ ? index : 0.0) + shots);
     weapon_ = weapon;
-    hasLastAdded_ = game != nullptr && HudShotAdded(*game, &lastAdded_);
+    hasLastPenaltyAdded_ = game != nullptr && HudPenaltyAdded(*game, &lastPenaltyAdded_);
     return start;
 }

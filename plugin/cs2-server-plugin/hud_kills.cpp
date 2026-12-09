@@ -50,7 +50,7 @@ bool HudIsReviewedKill(const HudFileKill& kill) {
 }
 
 bool HudIsGunKill(const HudFileKill& kill) {
-    const HudWeaponSpeed* weapon = kill.itemDef != 0 ? FindHudWeapon(kill.itemDef) : nullptr;
+    const HudWeapon* weapon = kill.itemDef != 0 ? FindHudWeapon(kill.itemDef) : nullptr;
     if (weapon != nullptr) {
         return HudWeaponShowsThreshold(weapon->category);
     }
@@ -273,7 +273,7 @@ bool HudReviewFile(const HudHistoryFile& file, HudFileReview* review, std::strin
 }
 
 bool HudIsDuelGun(uint16_t itemDef) {
-    const HudWeaponSpeed* weapon = FindHudWeapon(itemDef);
+    const HudWeapon* weapon = FindHudWeapon(itemDef);
     return weapon != nullptr &&
            (weapon->category == HudWeaponCategory::Rifle || strcmp(weapon->className, "weapon_deagle") == 0);
 }

@@ -6,8 +6,8 @@
 
 struct HudHistorySample;
 struct HudShotMarker;
-struct HudShotSummary;
-struct HudSnapshot;
+struct HudBurst;
+struct HudFrameReading;
 
 class HudCsvLine {
    public:
@@ -29,8 +29,8 @@ class HudCsvLine {
     std::string values_;
 };
 
-HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict);
-HudCsvLine HudCsvFrameLine(const HudSnapshot& s);
+HudCsvLine HudCsvTickLine(const HudFrameReading& s, const int64_t* demoPredict);
+HudCsvLine HudCsvFrameLine(const HudFrameReading& s);
 HudCsvLine HudCsvUndrawnLine(int tick, uint64_t steamId, int keysTick, bool hasButtons, uint64_t buttons);
 
 struct HudShotRow {
@@ -111,4 +111,4 @@ struct HudCsvGraphDump {
 };
 HudCsvLine HudCsvGraphSampleLine(const HudCsvGraphDump& dump, const HudHistorySample& sample);
 HudCsvLine HudCsvGraphMarkerLine(const HudCsvGraphDump& dump, const HudShotMarker& marker);
-HudCsvLine HudCsvGraphSummaryLine(const HudCsvGraphDump& dump, const HudShotSummary& summary);
+HudCsvLine HudCsvGraphSummaryLine(const HudCsvGraphDump& dump, const HudBurst& summary);

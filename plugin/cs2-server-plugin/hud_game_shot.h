@@ -33,9 +33,9 @@ constexpr int kHudPunchSolveSteps = 40;
 
 // Dual Berettas: the record's mode is the hand, not a weapon mode.
 constexpr uint16_t kHudEliteItemDefinitionIndex = 2;
-int HudGameModeIndex(const HudWeaponSpeed* weapon, int modeIndex);
-bool HudIsGameModeKnown(const HudWeaponSpeed* weapon, int weaponMode, int isScoped);
-bool HudModeChangeLeavesPenalty(const HudWeaponSpeed& weapon, int k);
+int HudGameModeIndex(const HudWeapon* weapon, int modeIndex);
+bool HudIsGameModeKnown(const HudWeapon* weapon, int weaponMode, int isScoped);
+bool HudModeChangeLeavesPenalty(const HudWeapon& weapon, int modeIndex);
 
 void HudPunchValue(const float angle[3], const float velocity[3], double steps, double out[3]);
 double HudHitPunchOffset(const float angle[3], double ticksSinceBase);
@@ -64,7 +64,7 @@ struct HudHitPunchState {
 };
 
 struct HudShotFacts {
-    const HudWeaponSpeed* weapon = nullptr;
+    const HudWeapon* weapon = nullptr;
     int modeIndex = 0;
     int isOnGround = -1;
     int wasOnGround = -1;
@@ -108,7 +108,7 @@ inline HudShotVerdict HudRecordVerdict(const HudShotGame* game, HudShotVerdict b
     return game != nullptr && game->isJudged ? game->verdict : bySpeed;
 }
 
-bool HudShotAdded(const HudShotGame& game, double* added);
+bool HudPenaltyAdded(const HudShotGame& game, double* added);
 
 enum class HudFreshCause : uint8_t {
     None,
@@ -167,7 +167,7 @@ int HudHitImpactBack(int kickBefore);
 // CS2's punch base tick is on the pawn's own clock: only its change tells.
 int HudHitPunchMsAt(const HudGameTicks& ticks, int hitTick, int* kickBefore = nullptr);
 
-void HudFactsFromTicks(const HudGameTicks& ticks, int shotTick, const HudWeaponSpeed* weapon, HudShotFacts* facts);
+void HudFactsFromTicks(const HudGameTicks& ticks, int shotTick, const HudWeapon* weapon, HudShotFacts* facts);
 // CS2 holds punch base ticks in half ticks up to 1.41.9.5, whole ticks from 1.41.9.6 (finding 52); a shot's recoil
 // base sits on its tick.
 int HudPunchBaseUnit(const HudGameTick* shot);

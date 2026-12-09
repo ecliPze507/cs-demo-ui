@@ -7,18 +7,18 @@
 
 TEST_CASE("The generated table is sorted and has the common guns") {
     uint16_t previous = 0;
-    for (const HudWeaponSpeed& weapon : kHudWeaponSpeeds) {
+    for (const HudWeapon& weapon : kHudWeaponSpeeds) {
         CHECK(weapon.itemDefinitionIndex > previous);
         previous = weapon.itemDefinitionIndex;
     }
 
-    const HudWeaponSpeed* ak47 = FindHudWeapon(7);
+    const HudWeapon* ak47 = FindHudWeapon(7);
     REQUIRE(ak47 != nullptr);
     CHECK(std::string(ak47->className) == "weapon_ak47");
     CHECK(ak47->maxSpeedUnscoped == 215.f);
     CHECK(ak47->category == HudWeaponCategory::Rifle);
 
-    const HudWeaponSpeed* awp = FindHudWeapon(9);
+    const HudWeapon* awp = FindHudWeapon(9);
     REQUIRE(awp != nullptr);
     CHECK(awp->maxSpeedUnscoped == 200.f);
     CHECK(awp->maxSpeedScoped == 100.f);
@@ -37,8 +37,8 @@ TEST_CASE("Accuracy threshold is 34% of the current max speed") {
 }
 
 TEST_CASE("Scope picks the scoped speed") {
-    const HudWeaponSpeed* awp = FindHudWeapon(9);
-    const HudWeaponSpeed* ak47 = FindHudWeapon(7);
+    const HudWeapon* awp = FindHudWeapon(9);
+    const HudWeapon* ak47 = FindHudWeapon(7);
     REQUIRE(awp != nullptr);
     REQUIRE(ak47 != nullptr);
 

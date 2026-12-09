@@ -8,12 +8,12 @@
 #include "hud_weapon_speeds.generated.h"
 #endif
 
-const HudWeaponSpeed* FindHudWeaponByClassName(const char* className) {
+const HudWeapon* FindHudWeaponByClassName(const char* className) {
     if (className == nullptr) {
         return nullptr;
     }
 
-    for (const HudWeaponSpeed& weapon : kHudWeaponSpeeds) {
+    for (const HudWeapon& weapon : kHudWeaponSpeeds) {
         if (strcmp(weapon.className, className) == 0) {
             return &weapon;
         }
@@ -22,7 +22,7 @@ const HudWeaponSpeed* FindHudWeaponByClassName(const char* className) {
     return nullptr;
 }
 
-const HudWeaponSpeed* FindHudWeapon(uint16_t itemDefinitionIndex) {
+const HudWeapon* FindHudWeapon(uint16_t itemDefinitionIndex) {
     int low = 0;
     int high = (int)(sizeof(kHudWeaponSpeeds) / sizeof(kHudWeaponSpeeds[0])) - 1;
     while (low <= high) {
@@ -82,7 +82,7 @@ const char* HudWeaponCategoryName(HudWeaponCategory category) {
     }
 }
 
-int SelectHudWeaponModeIndex(const HudWeaponSpeed& weapon, const HudWeaponModeInput& input) {
+int SelectHudWeaponModeIndex(const HudWeapon& weapon, const HudWeaponModeInput& input) {
     if (input.hasWeaponMode && input.weaponMode == 1) {
         return 1;
     }
@@ -95,11 +95,11 @@ int SelectHudWeaponModeIndex(const HudWeaponSpeed& weapon, const HudWeaponModeIn
     return 0;
 }
 
-float GetHudWeaponMaxSpeed(const HudWeaponSpeed& weapon, int modeIndex) {
+float GetHudWeaponMaxSpeed(const HudWeapon& weapon, int modeIndex) {
     return modeIndex == 1 ? weapon.maxSpeedScoped : weapon.maxSpeedUnscoped;
 }
 
-HudWeaponLimit HudWeaponLimitOf(const HudWeaponSpeed* weapon, int weaponMode, int isScoped) {
+HudWeaponLimit HudWeaponLimitOf(const HudWeapon* weapon, int weaponMode, int isScoped) {
     HudWeaponLimit limit;
     if (weapon == nullptr) {
         return limit;

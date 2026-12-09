@@ -133,15 +133,16 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
         }
         isPreviousTickUnknown_ = isGroundUnknown;
 
-        if (summary_.hasShot && summary_.verdict != HudShotVerdict::Accurate &&
-            summary_.verdict != HudShotVerdict::Recovering && summary_.ticksUntilAccurate == kHudTimingPending) {
+        if (latestBurst_.hasShot && latestBurst_.verdict != HudShotVerdict::Accurate &&
+            latestBurst_.verdict != HudShotVerdict::Recovering &&
+            latestBurst_.ticksUntilAccurate == kHudTimingPending) {
             // Past 0.5 s first: CS:GO demos with a snapshot every other tick can skip the tick at 0.5 s.
-            if (tick - summary_.tick > HudScaledTicks(kHudLateStopTicks, tickInterval_)) {
-                summary_.ticksUntilAccurate = kHudKeptMoving;
+            if (tick - latestBurst_.tick > HudScaledTicks(kHudLateStopTicks, tickInterval_)) {
+                latestBurst_.ticksUntilAccurate = kHudKeptMoving;
             } else if (isGroundUnknown) {
-                summary_.ticksUntilAccurate = kHudTimingUnknown;
+                latestBurst_.ticksUntilAccurate = kHudTimingUnknown;
             } else if (isAccurate) {
-                summary_.ticksUntilAccurate = tick - summary_.tick;
+                latestBurst_.ticksUntilAccurate = tick - latestBurst_.tick;
             }
         }
         lastTick_ = tick;
@@ -185,12 +186,12 @@ void HudShotTracker::Apply(const HudTrackerCall& call) {
 void HudShotTracker::MarkGap() {
     accurateSinceTick_ = -1;
     isPreviousTickUnknown_ = true;
-    if (summary_.hasShot && summary_.ticksUntilAccurate == kHudTimingPending) {
-        summary_.ticksUntilAccurate = kHudTimingUnknown;
+    if (latestBurst_.hasShot && latestBurst_.ticksUntilAccurate == kHudTimingPending) {
+        latestBurst_.ticksUntilAccurate = kHudTimingUnknown;
     }
 }
 
-HudJudgedShot HudJudgeBurstShot(HudRecoveryClock& clock, int tick, HudShotVerdict bySpeed, const HudWeaponSpeed* weapon,
+HudJudgedShot HudJudgeBurstShot(HudRecoveryClock& clock, int tick, HudShotVerdict bySpeed, const HudWeapon* weapon,
                                 int weaponMode, int shots, float tickInterval, const HudShotGame* game,
                                 HudBurstStart* start) {
     HudJudgedShot judged;
@@ -222,11 +223,11 @@ HudJudgedShot HudJudgeBurstShot(HudRecoveryClock& clock, int tick, HudShotVerdic
 void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVerdict verdict, int shots,
                               bool isTickRead, bool isLimitUnknown, uint16_t itemDef, int weaponMode,
                               const HudShotGame* game) {
-    const HudWeaponSpeed* weapon = itemDef != 0 ? FindHudWeapon(itemDef) : nullptr;
+    const HudWeapon* weapon = itemDef != 0 ? FindHudWeapon(itemDef) : nullptr;
     HudBurstStart start;
     lastAdded_ = HudJudgeBurstShot(recovery_, tick, verdict, weapon, weaponMode, shots, tickInterval_, game, &start);
     lastShotStart_ = start;
-    bool isNewBurst = !summary_.hasShot || start != HudBurstStart::Continues;
+    bool isNewBurst = !latestBurst_.hasShot || start != HudBurstStart::Continues;
     HudShotVerdict first = lastAdded_.verdict;
     HudShotVerdict later = HudRecordVerdict(game, verdict);
     for (int i = 0; i < shots; i++) {
@@ -241,38 +242,38 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
 
     lastShotTick_ = tick;
     if (!isNewBurst) {
-        summary_.burstShots += shots;
+        latestBurst_.burstShots += shots;
         return;
     }
 
-    if (summary_.hasShot) {
+    if (latestBurst_.hasShot) {
         int index = (burstStart_ + burstCount_) % kHudKeptBursts;
         if (burstCount_ < kHudKeptBursts) {
             burstCount_++;
         } else {
             burstStart_ = (burstStart_ + 1) % kHudKeptBursts;
         }
-        bursts_[index] = summary_;
+        bursts_[index] = latestBurst_;
     }
-    summary_ = HudShotSummary();
-    static_cast<HudJudgedShot&>(summary_) = lastAdded_;
-    summary_.hasShot = true;
-    summary_.speed = speed;
-    summary_.threshold = threshold;
-    summary_.burstShots = shots;
-    summary_.isTickRead = isTickRead;
-    summary_.isLimitUnknown = isLimitUnknown;
+    latestBurst_ = HudBurst();
+    static_cast<HudJudgedShot&>(latestBurst_) = lastAdded_;
+    latestBurst_.hasShot = true;
+    latestBurst_.speed = speed;
+    latestBurst_.threshold = threshold;
+    latestBurst_.burstShots = shots;
+    latestBurst_.isTickRead = isTickRead;
+    latestBurst_.isLimitUnknown = isLimitUnknown;
     if (!isTickRead) {
-        summary_.ticksUntilAccurate = kHudTimingUnknown;
+        latestBurst_.ticksUntilAccurate = kHudTimingUnknown;
     } else if (first == HudShotVerdict::Accurate || first == HudShotVerdict::Recovering) {
         bool isKnown = isAccurateSinceKnown_ && accurateSinceTick_ >= 0;
-        summary_.ticksAccurateBefore = isKnown ? tick - accurateSinceTick_ : -1;
-        summary_.isStopFromHit = isKnown && isAccurateSinceHit_;
-        summary_.ticksUntilAccurate = first == HudShotVerdict::Recovering ? kHudTimingUnknown : -1;
+        latestBurst_.ticksAccurateBefore = isKnown ? tick - accurateSinceTick_ : -1;
+        latestBurst_.isStopFromHit = isKnown && isAccurateSinceHit_;
+        latestBurst_.ticksUntilAccurate = first == HudShotVerdict::Recovering ? kHudTimingUnknown : -1;
     } else if (first == HudShotVerdict::Unknown || first == HudShotVerdict::Borderline) {
-        summary_.ticksUntilAccurate = kHudTimingUnknown;
+        latestBurst_.ticksUntilAccurate = kHudTimingUnknown;
     } else {
-        summary_.ticksUntilAccurate = kHudTimingPending;
+        latestBurst_.ticksUntilAccurate = kHudTimingPending;
     }
 }
 
@@ -514,12 +515,12 @@ void HudShotTracker::Clear() {
 
 const HudShotMarker& HudShotTracker::Marker(int i) const { return markers_[(markerStart_ + i) % kHudShotMarkers]; }
 
-const HudShotSummary* HudShotTracker::BurstAt(int tick) const {
-    if (summary_.hasShot && tick >= summary_.tick) {
-        return &summary_;
+const HudBurst* HudShotTracker::BurstAt(int tick) const {
+    if (latestBurst_.hasShot && tick >= latestBurst_.tick) {
+        return &latestBurst_;
     }
     for (int i = burstCount_ - 1; i >= 0; i--) {
-        const HudShotSummary& burst = bursts_[(burstStart_ + i) % kHudKeptBursts];
+        const HudBurst& burst = bursts_[(burstStart_ + i) % kHudKeptBursts];
         if (tick >= burst.tick) {
             return &burst;
         }
@@ -527,15 +528,15 @@ const HudShotSummary* HudShotTracker::BurstAt(int tick) const {
     return nullptr;
 }
 
-const HudShotSummary* HudLandedBurst(const HudShotTracker& tracker, int landedShotTick) {
+const HudBurst* HudLandedBurst(const HudShotTracker& tracker, int landedShotTick) {
     if (landedShotTick < 0) {
         return nullptr;
     }
-    const HudShotSummary* burst = tracker.BurstAt(landedShotTick);
+    const HudBurst* burst = tracker.BurstAt(landedShotTick);
     return burst != nullptr && burst->tick >= landedShotTick - kHudLandedSlackTicks ? burst : nullptr;
 }
 
-void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char* out, size_t size) {
+void HudFormatShotTiming(const HudBurst& summary, float tickInterval, char* out, size_t size) {
     if (size == 0) {
         return;
     }

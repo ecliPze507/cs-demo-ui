@@ -215,7 +215,7 @@ def generate(rows: list, commit: str) -> str:
         "// Sorted by item definition index. Laid out by this script, not clang-format, so the nightly regeneration",
         "// (.github/workflows/weapons.yml) passes the format check.",
         "// clang-format off",
-        "constexpr HudWeaponSpeed kHudWeaponSpeeds[] = {",
+        "constexpr HudWeapon kHudWeaponSpeeds[] = {",
     ]
     for def_index, name, unscoped, scoped, category, recovery, inaccuracy, modes, unzooms in rows:
         stand, stand_final, crouch, crouch_final, start, end, cycle0, cycle1 = recovery

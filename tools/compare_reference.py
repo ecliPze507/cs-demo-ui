@@ -1070,7 +1070,7 @@ CAUSE_VERBS = {"landing": "landed", "drew": "drew", "scoped": "scoped"}
 
 
 def timing_text(verdict, ticks, interval=TICK_INTERVAL, tagged=False, cause=None):
-    """HudFormatShotTiming. tagged: HudShotSummary::isStopFromHit."""
+    """HudFormatShotTiming. tagged: HudBurst::isStopFromHit."""
     def milliseconds(t):
         return math.floor(t * interval * 1000 + 0.5)
 

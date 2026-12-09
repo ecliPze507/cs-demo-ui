@@ -9,7 +9,7 @@
 #include "hud_velocity.h"
 #include "hud_weapon_types.h"
 
-struct HudSnapshot {
+struct HudFrameReading {
     bool isValid = false;
     int tick = -1;
     bool isPaused = false;
@@ -100,4 +100,4 @@ struct HudSnapshot {
     HudShotVerdict panelBurstVerdict = HudShotVerdict::Accurate;
 };
 
-const HudSnapshot& GetHudSnapshot();
+const HudFrameReading& GetHudFrameReading();

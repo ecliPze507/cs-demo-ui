@@ -8,7 +8,7 @@
 
 float HudRecoveryTimeFor(const HudWeaponRecovery& recovery, bool isCrouched, int recoilIndexFloor);
 
-int HudRecoveryWindowTicks(const HudWeaponSpeed* weapon, float tickInterval);
+int HudRecoveryWindowTicks(const HudWeapon* weapon, float tickInterval);
 
 constexpr int kHudFallbackBurstGapTicks = 16;
 
@@ -43,7 +43,7 @@ HudShotVerdict HudFreshVerdict(HudShotVerdict verdict, HudBurstStart start, cons
 class HudRecoveryClock {
    public:
     void Note(int tick, const HudTickState& state);
-    HudBurstStart Shot(int tick, const HudWeaponSpeed* weapon, int weaponMode, int shots, float tickInterval,
+    HudBurstStart Shot(int tick, const HudWeapon* weapon, int weaponMode, int shots, float tickInterval,
                        const HudShotGame* game = nullptr, HudFreshPenalty* fresh = nullptr);
     void Clear() {
         int snapshotTicks = snapshotTicks_;
@@ -62,13 +62,13 @@ class HudRecoveryClock {
     bool hasStance_ = false;
     bool hasShot_ = false;
     int lastShotTick_ = 0;
-    const HudWeaponSpeed* weapon_ = nullptr;
+    const HudWeapon* weapon_ = nullptr;
     int weaponMode_ = 0;
     float recoilIndex_ = 0.f;
-    bool hasLastAdded_ = false;
-    double lastAdded_ = 0.0;
+    bool hasLastPenaltyAdded_ = false;
+    double lastPenaltyAdded_ = 0.0;
     int snapshotTicks_ = 1;
     int StanceAt(int tick) const;
     const HudTickState* StateAt(int tick) const;
-    HudFreshPenalty Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game, float tickInterval) const;
+    HudFreshPenalty Fresh(int tick, const HudWeapon* weapon, const HudShotGame& game, float tickInterval) const;
 };

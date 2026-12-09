@@ -171,8 +171,8 @@ static void DrawIcon(ImDrawList* drawList, HudIcon icon, ImVec2 c, float r, ImU3
     }
 }
 
-static void DrawShotMark(ImDrawList* drawList, HudShotVerdict verdict, bool didDamage, ImVec2 center, float s) {
-    ImU32 color = Col(didDamage ? kHudGreen : kInk);
+static void DrawShotMark(ImDrawList* drawList, HudShotVerdict verdict, bool hitsEnemy, ImVec2 center, float s) {
+    ImU32 color = Col(hitsEnemy ? kHudGreen : kInk);
     ImU32 outline = Col(kBlack, 0.9f);
     if (verdict == HudShotVerdict::Accurate) {
         drawList->AddCircleFilled(center, 4.9f * s, outline);
@@ -203,7 +203,7 @@ static void DrawHitMark(ImDrawList* drawList, ImVec2 c, float s) {
     }
 }
 
-constexpr float kKnifeMaxSpeed = 250.f;
+constexpr float kNoLimitMaxSpeed = 250.f;
 
 static HudLiveState LiveStateOf(const HudPanelFrame& frame) {
     return HudLiveStateFor(frame.hasPlayer, frame.showsThreshold, frame.isOnGround, frame.speed, frame.threshold);
@@ -340,7 +340,7 @@ static void DrawBar(ImDrawList* drawList, const HudPanelFrame& frame, const Geom
     float s = g.s;
     float x0 = g.X(g.p.barLeft), x1 = g.X(g.p.right), y = g.Y(g.p.barTop);
     HudFillRect(drawList, ImVec2(x0, y), ImVec2(x1, y + 5.f * s), Col(kInk, kGhost));
-    float maxSpeed = frame.showsThreshold ? frame.maxSpeed : kKnifeMaxSpeed;
+    float maxSpeed = frame.showsThreshold ? frame.maxSpeed : kNoLimitMaxSpeed;
     float fraction = frame.hasPlayer ? HudBarFraction(frame.speed, maxSpeed) : 0.f;
     if (fraction > 0.f) {
         HudRgba color = frame.showsThreshold ? LiveColor(frame) : kHudNeutralColor;
@@ -371,7 +371,7 @@ static PlotScale PlotScaleOf(const HudPanelFrame& frame, const Geometry& g) {
     plot.top = g.Y(p.graphTop);
     plot.bottom = g.Y(p.graphBottom);
     plot.step = (plot.x1 - plot.x0) / p.shownSteps;
-    plot.graphMax = (frame.showsThreshold && frame.maxSpeed > 0.f ? frame.maxSpeed : kKnifeMaxSpeed) * 1.05f;
+    plot.graphMax = (frame.showsThreshold && frame.maxSpeed > 0.f ? frame.maxSpeed : kNoLimitMaxSpeed) * 1.05f;
     plot.newest = frame.history.IsEmpty() ? -1 : frame.history.NewestTick();
     plot.shift = (1.f - ClampToRange(frame.tickFraction, 0.f, 1.f)) * plot.step;
     return plot;
@@ -402,17 +402,18 @@ static void DrawTickAxis(ImDrawList* drawList, const Geometry& g, const PlotScal
     float s = g.s;
     const HudPanelGeometry& p = g.p;
     float top = g.Y(p.graphTop), plotBottom = g.Y(p.plotBottom);
-    float axisBaseline = g.Y(p.axisBaseline);
+    float tickNumbersBaseline = g.Y(p.tickNumbersBaseline);
     TextStyle axis = {HudSemiBoldFont(), 10.f * s, 0.4f * s, true};
     bool showsAllTicks = HudIsOn(HudToggle::AllTicks);
     int grid = HudGraphGridTicks(p.zoom, interval);
 
     float labelsRight = plot.x1;
-    if (p.hasAxis) {
+    if (p.hasTickNumbers) {
         char newest[16];
         snprintf(newest, sizeof(newest), "%d", plot.newest);
         labelsRight -=
-            DrawLabel(drawList, axis, plot.x1, axisBaseline, Col(kInk, kMuted), newest, Align::Right, s) + 8.f * s;
+            DrawLabel(drawList, axis, plot.x1, tickNumbersBaseline, Col(kInk, kMuted), newest, Align::Right, s) +
+            8.f * s;
     }
     for (int age = 0; age <= p.shownTicks; age++) {
         int tick = plot.newest - age;
@@ -426,7 +427,7 @@ static void DrawTickAxis(ImDrawList* drawList, const Geometry& g, const PlotScal
         }
         float alpha = !isNumbered ? 0.07f : showsAllTicks ? 0.22f : 0.10f;
         HudFillRect(drawList, ImVec2(x - 0.5f * s, top), ImVec2(x + 0.5f * s, plotBottom), Col(kInk, alpha));
-        if (!isNumbered || !p.hasAxis) {
+        if (!isNumbered || !p.hasTickNumbers) {
             continue;
         }
         char label[16];
@@ -435,11 +436,11 @@ static void DrawTickAxis(ImDrawList* drawList, const Geometry& g, const PlotScal
         if (x + halfWidth > labelsRight || x - halfWidth < plot.x0) {
             continue;
         }
-        DrawLabel(drawList, axis, x, axisBaseline, Col(kInk, kFaint), label, Align::Center, s);
+        DrawLabel(drawList, axis, x, tickNumbersBaseline, Col(kInk, kFaint), label, Align::Center, s);
     }
 }
 
-static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g, int hoveredTick) {
+static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g, int markedTick) {
     float s = g.s;
     const HudPanelGeometry& p = g.p;
     int shown = p.shownTicks;
@@ -465,7 +466,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     }
 
     float laneHeight = (lanesBottom - lanesTop) / (float)kHudLaneKeys;
-    bool hasKeys = frame.hasPlayer && frame.hasInputData;
+    bool hasKeys = frame.hasPlayer && frame.hasButtons;
     for (int i = 0; p.hasLanes && i < kHudLaneKeys; i++) {
         float y = lanesTop + i * laneHeight;
         HudFillRect(drawList, ImVec2(x0, y + laneHeight * 0.5f - 0.5f * s),
@@ -668,7 +669,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
                             Col(kInk, 0.16f));
             } else {
                 DrawShotMark(drawList, marker.verdict, marker.hitsEnemy == 1, center, s);
-                if (marker.tick == hoveredTick) {
+                if (marker.tick == markedTick) {
                     drawList->AddCircle(center, 7.5f * s - 0.5f, Col(kBlack, 0.85f), 20, 2.6f * s,
                                         ImDrawFlags_StrokeCenter);
                     drawList->AddCircle(center, 7.5f * s - 0.5f, Col(kInk), 20, 1.3f * s, ImDrawFlags_StrokeCenter);
@@ -681,7 +682,7 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
     }
 }
 
-static void DrawPunchStrip(ImDrawList* drawList, const Geometry& g, const HudShotSummary& shot, float alpha) {
+static void DrawPunchStrip(ImDrawList* drawList, const Geometry& g, const HudBurst& shot, float alpha) {
     if (!shot.hasPunchTimes || !(shot.punchGoneTicks > 0.f)) {
         return;
     }
@@ -704,15 +705,14 @@ static void DrawPunchStrip(ImDrawList* drawList, const Geometry& g, const HudSho
     HudFillRect(drawList, ImVec2(x - 1.f * s, y0 - 3.f * s), ImVec2(x + 1.f * s, y1), Col(kInk, alpha));
 }
 
-static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g,
-                        const HudShotSummary& shot) {
+static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g, const HudBurst& shot) {
     float s = g.s;
     if (!frame.hasPlayer || !g.p.hasShotInfo) {
         return;
     }
     bool showsVerdict = HudIsOn(HudToggle::ShotVerdict);
     float verdictBaseline = g.Y(g.p.verdictBaseline);
-    float lineBaseline = g.Y(g.p.shotLineBaseline);
+    float lineBaseline = g.Y(g.p.detailsBaseline);
 
     if (shot.hasShot && !frame.areShotsOff) {
         int newest = frame.history.IsEmpty() ? shot.tick : frame.history.NewestTick();
@@ -766,7 +766,7 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         TextStyle detailsStyle = {HudSemiBoldFont(), 12.5f * s, 0.3f * s, true};
         float detailsRight = right;
         bool showsDetails = HudIsOn(HudToggle::ShotDetails);
-        if (shot.isPunched && HudIsOn(HudToggle::Punch)) {
+        if (shot.isPunched && HudIsOn(HudToggle::PunchLine)) {
             char punched[64];
             int length = snprintf(punched, sizeof(punched), "%spunched %.1f\xC2\xB0",
                                   showsDetails ? "  \xC2\xB7  " : "", shot.punchDegrees);
@@ -846,7 +846,7 @@ static void DrawKeyCap(ImDrawList* drawList, ImVec2 a, ImVec2 b, float r, bool i
 
 static void DrawKeys(ImDrawList* drawList, const HudPanelFrame& frame, const HudKeysPanelGeometry& parts, ImVec2 origin,
                      float s) {
-    bool hasKeys = frame.hasPlayer && frame.hasInputData;
+    bool hasKeys = frame.hasPlayer && frame.hasButtons;
     float alpha = hasKeys ? 1.f : 0.4f;
     TextStyle letter = {HudBoldFont(), 14.f * s, 0.8f * s, false};
     TextStyle word = {HudBoldFont(), 11.f * s, 0.9f * s, false};
@@ -931,12 +931,12 @@ static void DrawTickSteps(ImDrawList* drawList, const HudButtonsPanelStyle& styl
 static void DrawMenuSteps(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g, HudControl hovered) {
     float s = g.s;
     const HudPanelGeometry& p = g.p;
-    bool isReady = frame.badShotState == HudBadShotState::Ready;
+    bool isReady = frame.stepsState == HudStepsState::Ready;
     for (int i = 0; i < 2; i++) {
         bool isPrevious = i == 0;
-        HudControl control = isPrevious ? HudControl::PreviousBadShot : HudControl::NextBadShot;
+        HudControl control = isPrevious ? HudControl::PreviousStep : HudControl::NextStep;
         const HudRect& r = isPrevious ? p.menuPreviousStep : p.menuNextStep;
-        bool isEnabled = isReady && (isPrevious ? frame.hasPreviousBadShot : frame.hasNextBadShot);
+        bool isEnabled = isReady && (isPrevious ? frame.hasPreviousStep : frame.hasNextStep);
         ImVec2 a = ImVec2(g.X(r.x0), g.Y(r.y0)), b = ImVec2(g.X(r.x1), g.Y(r.y1));
         bool isHovered = isEnabled && hovered == control;
         if (isHovered) {
@@ -946,7 +946,7 @@ static void DrawMenuSteps(ImDrawList* drawList, const HudPanelFrame& frame, cons
     }
     char counter[32];
     if (isReady) {
-        snprintf(counter, sizeof(counter), "%d/%d", frame.badShotPosition, frame.badShotCount);
+        snprintf(counter, sizeof(counter), "%d/%d", frame.stepPosition, frame.stepCount);
     } else {
         snprintf(counter, sizeof(counter), "\xE2\x80\x93/\xE2\x80\x93");
     }
@@ -984,7 +984,7 @@ static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geo
     HudStrokeRect(drawList, ImVec2(a.x + 0.5f * s, a.y + 0.5f * s), ImVec2(b.x - 0.5f * s, b.y - 0.5f * s),
                   Col(kInk, 0.28f), 0.f, 1.f * s);
 
-    bool isKills = HudGetStepMode() == HudStepMode::Kills;
+    bool isKillSteps = HudGetStepMode() == HudStepMode::Kills;
     TextStyle text = {HudSemiBoldFont(), 12.f * s, 0.3f * s, true};
     TextStyle caps = {HudBoldFont(), 9.5f * s, 0.8f * s, true};
     for (int i = 0; i < kHudMenuRows; i++) {
@@ -998,7 +998,7 @@ static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geo
                 bool isKillsChoice = choice == 0;
                 const HudRect& r = isKillsChoice ? p.menuStepKills : p.menuStepBadShots;
                 HudControl control = isKillsChoice ? HudControl::MenuStepKills : HudControl::MenuStepBadShots;
-                bool isChosen = isKillsChoice == isKills;
+                bool isChosen = isKillsChoice == isKillSteps;
                 bool isHovered = hovered == control;
                 if (isHovered) {
                     HudFillRect(drawList, corner(r.x0, r.y0), corner(r.x1, r.y1), Col(kInk, 0.16f));
@@ -1023,9 +1023,9 @@ static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geo
         HudControl control = kHudMenu[i];
         HudToggle toggle = HudToggle::KeysPanel;
         bool isOn = HudToggleOf(control, &toggle) && HudIsOn(toggle);
-        bool isUsable = control != HudToggleControl(HudToggle::KillsOfPlayer) || isKills;
+        bool isUsable = control != HudToggleControl(HudToggle::KillsOfPlayer) || isKillSteps;
         bool isShotRowPart = toggle == HudToggle::ShotVerdict || toggle == HudToggle::ShotDetails ||
-                             toggle == HudToggle::Punch || toggle == HudToggle::PunchStrip;
+                             toggle == HudToggle::PunchLine || toggle == HudToggle::PunchStrip;
         if (isShotRowPart && !HudIsOn(HudToggle::ShotInfo)) {
             isUsable = false;
         }
@@ -1034,12 +1034,12 @@ static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geo
         const char* status = nullptr;
         if (isAction) {
             isUsable = frame.killSheet != HudKillSheetState::Unavailable;
-            status = frame.killSheet == HudKillSheetState::Writing            ? "WRITING"
-                     : frame.killSheet == HudKillSheetState::Written          ? "WRITTEN"
-                     : frame.killSheet == HudKillSheetState::WrittenToAppData ? "IN APPDATA"
-                     : frame.killSheet == HudKillSheetState::AlreadyThere     ? "ALREADY THERE"
-                     : frame.killSheet == HudKillSheetState::Failed           ? "FAILED"
-                                                                              : nullptr;
+            status = frame.killSheet == HudKillSheetState::Writing             ? "WRITING"
+                     : frame.killSheet == HudKillSheetState::Written           ? "WRITTEN"
+                     : frame.killSheet == HudKillSheetState::WrittenToFallback ? "IN APPDATA"
+                     : frame.killSheet == HudKillSheetState::AlreadyThere      ? "ALREADY THERE"
+                     : frame.killSheet == HudKillSheetState::Failed            ? "FAILED"
+                                                                               : nullptr;
         }
         bool isHovered = hovered == control && (isUsable || !isAction);
         if (isHovered) {
@@ -1093,8 +1093,8 @@ static void DrawKillLine(ImDrawList* drawList, const HudPanelFrame& frame, const
     float arrow = 18.f * s;
     float leftWidth = TextWidth(text.font, text.size, frame.killLineLeft, text.tracking);
     float sepWidth = TextWidth(text.font, text.size, separator, text.tracking);
-    float killerWidth = TextWidth(names.font, names.size, frame.killKiller, names.tracking);
-    float victimWidth = TextWidth(names.font, names.size, frame.killVictim, names.tracking);
+    float killerWidth = TextWidth(names.font, names.size, frame.killerName, names.tracking);
+    float victimWidth = TextWidth(names.font, names.size, frame.victimName, names.tracking);
     float rightWidth = TextWidth(text.font, text.size, frame.killLineRight, text.tracking);
     float full =
         leftWidth + sepWidth + killerWidth + arrow + victimWidth + (rightWidth > 0.f ? sepWidth + rightWidth : 0.f);
@@ -1110,14 +1110,14 @@ static void DrawKillLine(ImDrawList* drawList, const HudPanelFrame& frame, const
     x += DrawLabel(drawList, text, x, CapCenteredBaseline(text, middleY), muted, frame.killLineLeft, Align::Left, s);
     x += DrawLabel(drawList, text, x, CapCenteredBaseline(text, middleY), muted, separator, Align::Left, s);
     x +=
-        DrawLabel(drawList, names, x, CapCenteredBaseline(names, middleY), Col(kInk), frame.killKiller, Align::Left, s);
+        DrawLabel(drawList, names, x, CapCenteredBaseline(names, middleY), Col(kInk), frame.killerName, Align::Left, s);
     float cx = x + arrow * 0.5f;
     float h = 3.5f * s * fit;
     drawList->AddTriangleFilled(ImVec2(cx + h * 0.85f, middleY), ImVec2(cx - h * 0.85f, middleY - h),
                                 ImVec2(cx - h * 0.85f, middleY + h), Col(kInk, kMuted));
     x += arrow;
     x +=
-        DrawLabel(drawList, names, x, CapCenteredBaseline(names, middleY), Col(kInk), frame.killVictim, Align::Left, s);
+        DrawLabel(drawList, names, x, CapCenteredBaseline(names, middleY), Col(kInk), frame.victimName, Align::Left, s);
     if (rightWidth > 0.f) {
         x += DrawLabel(drawList, text, x, CapCenteredBaseline(text, middleY), muted, separator, Align::Left, s);
         DrawLabel(drawList, text, x, CapCenteredBaseline(text, middleY), muted, frame.killLineRight, Align::Left, s);
@@ -1293,15 +1293,15 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     options.showsSpeed = HudIsOn(HudToggle::SpeedReadout);
     options.showsDistance = HudIsOn(HudToggle::LimitDistance);
     options.showsTagged = HudIsOn(HudToggle::Tagged);
-    options.showsAxis = HudIsOn(HudToggle::TimeAxis);
+    options.showsTickNumbers = HudIsOn(HudToggle::TickNumbers);
     options.showsShotInfo = HudIsOn(HudToggle::ShotInfo);
     options.showsVerdict = HudIsOn(HudToggle::ShotVerdict);
-    options.showsShotLine = HudIsOn(HudToggle::ShotDetails) || HudIsOn(HudToggle::Punch);
+    options.showsDetailsLine = HudIsOn(HudToggle::ShotDetails) || HudIsOn(HudToggle::PunchLine);
     options.showsPunchStrip = HudIsOn(HudToggle::PunchStrip);
-    HudPanelGeometry parts = HudPanelLayoutFor(options);
+    HudPanelGeometry parts = HudPanelGeometryFor(options);
     if (parts.width * s > displaySize.x) {
         options.graphSeconds = HudGraphSecondsForWidth(displaySize.x / s, frame.tickInterval);
-        parts = HudPanelLayoutFor(options);
+        parts = HudPanelGeometryFor(options);
     }
     ImVec2 panelSize = ImVec2(parts.width * s, parts.height * s);
     HudRect placed =
@@ -1312,7 +1312,7 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
         options.menuBottomLimit = (displaySize.y - panelPosition.y) / s;
         options.hasMenuTop = wasMenuOpen;
         options.menuTop = (menuScreenTop - panelPosition.y) / s;
-        parts = HudPanelLayoutFor(options);
+        parts = HudPanelGeometryFor(options);
         menuScreenTop = panelPosition.y + parts.menu.y0 * s;
     }
     wasMenuOpen = options.isMenuOpen;
@@ -1329,25 +1329,25 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     DrawHighlight(drawList, style.isHighlighted, panelPosition, panelEnd, s);
 
     layout.markerCount = CollectMarkers(frame, g, layout.markers);
-    int hoveredTick = -1;
+    int markedTick = -1;
     if (style.activeControl == HudControl::ShotMarker) {
-        hoveredTick = style.activeMarkerTick;
+        markedTick = style.activeMarkerTick;
     } else if (style.isMouseUsable && style.hasCursor && hovered == HudControl::None &&
                style.activeControl == HudControl::None) {
         int i = HudMarkerAt(layout.markers, layout.markerCount, (style.cursorX - panelPosition.x) / s,
                             (style.cursorY - panelPosition.y) / s);
-        hoveredTick = i >= 0 ? layout.markers[i].tick : -1;
+        markedTick = i >= 0 ? layout.markers[i].tick : -1;
     }
-    const HudShotSummary* hoveredBurst = hoveredTick >= 0 ? frame.shots.BurstAt(hoveredTick) : nullptr;
-    if (hoveredBurst == nullptr) {
-        hoveredBurst = HudLandedBurst(frame.shots, frame.landedShotTick);
-        hoveredTick = hoveredBurst != nullptr ? hoveredBurst->tick : -1;
+    const HudBurst* markedBurst = markedTick >= 0 ? frame.shots.BurstAt(markedTick) : nullptr;
+    if (markedBurst == nullptr) {
+        markedBurst = HudLandedBurst(frame.shots, frame.landedShotTick);
+        markedTick = markedBurst != nullptr ? markedBurst->tick : -1;
     }
-    const HudShotSummary& shownBurst = hoveredBurst != nullptr ? *hoveredBurst : frame.shots.Summary();
+    const HudBurst& shownBurst = markedBurst != nullptr ? *markedBurst : frame.shots.LatestBurst();
 
     DrawReadout(drawList, frame, g, style.isMouseUsable);
     DrawBar(drawList, frame, g);
-    DrawTimeline(drawList, frame, g, hoveredTick);
+    DrawGraph(drawList, frame, g, markedTick);
     DrawShotRow(drawList, frame, g, shownBurst);
     DrawLatency(drawList, frame, s);
     if (style.isMouseUsable) {
@@ -1390,7 +1390,7 @@ HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, con
     HudButtonsPanelOptions options;
     options.showsReplayButtons = HudIsOn(HudToggle::ReplayButtons);
     options.hasKillLine = frame.hasKillLine;
-    HudButtonsPanelGeometry parts = HudButtonsPanelLayoutFor(options);
+    HudButtonsPanelGeometry parts = HudButtonsPanelGeometryFor(options);
     if (parts.width <= 0.f) {
         return layout;
     }
@@ -1447,7 +1447,7 @@ HudKeysPanelLayout DrawHudKeysPanel(const HudKeysPanelStyle& style, const HudPan
     auto start = std::chrono::steady_clock::now();
     const HudPanelFrame& frame = drawnFrame;
     float s = ScaleFor(style.scale, displaySize);
-    HudKeysPanelGeometry parts = HudKeysPanelLayoutFor();
+    HudKeysPanelGeometry parts = HudKeysPanelGeometryFor();
     ImVec2 size = ImVec2(parts.width * s, parts.height * s);
     ImVec2 position;
     if (style.isDocked && mainPanel.size.x > 0.f) {

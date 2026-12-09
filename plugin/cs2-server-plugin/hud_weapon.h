@@ -23,9 +23,9 @@ inline HudSpeedAccuracy HudSpeedAccuracyFor(float speed, float threshold) {
     return speed >= threshold - kHudThresholdSlack ? HudSpeedAccuracy::Borderline : HudSpeedAccuracy::Accurate;
 }
 
-const HudWeaponSpeed* FindHudWeapon(uint16_t itemDefinitionIndex);
+const HudWeapon* FindHudWeapon(uint16_t itemDefinitionIndex);
 
-const HudWeaponSpeed* FindHudWeaponByClassName(const char* className);
+const HudWeapon* FindHudWeaponByClassName(const char* className);
 
 bool HudWeaponShowsThreshold(HudWeaponCategory category);
 
@@ -38,9 +38,9 @@ struct HudWeaponModeInput {
     bool isScoped = false;
 };
 
-int SelectHudWeaponModeIndex(const HudWeaponSpeed& weapon, const HudWeaponModeInput& input);
+int SelectHudWeaponModeIndex(const HudWeapon& weapon, const HudWeaponModeInput& input);
 
-float GetHudWeaponMaxSpeed(const HudWeaponSpeed& weapon, int modeIndex);
+float GetHudWeaponMaxSpeed(const HudWeapon& weapon, int modeIndex);
 
 inline float GetHudAccuracyThreshold(float maxSpeed) { return kHudAccuracyThresholdFraction * maxSpeed; }
 
@@ -50,5 +50,5 @@ struct HudWeaponLimit {
     float threshold = 0.f;
     bool showsThreshold = false;
 };
-HudWeaponLimit HudWeaponLimitOf(const HudWeaponSpeed* weapon, int weaponMode, int isScoped);
+HudWeaponLimit HudWeaponLimitOf(const HudWeapon* weapon, int weaponMode, int isScoped);
 inline int HudFireMode(int weaponMode) { return weaponMode == 1 ? 1 : 0; }

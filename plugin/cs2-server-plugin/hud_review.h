@@ -8,7 +8,7 @@
 #include "hud_state.h"
 
 struct HudReviewFrame {
-    const HudSnapshot& snapshot;
+    const HudFrameReading& snapshot;
     bool isSeek;
     const std::wstring& historyFilePath;
     const HudHistoryFile& historyFile;
@@ -23,7 +23,7 @@ void HudReviewOnDemoStop();
 
 bool HudResumeAtMostRealTime(float timeScale);
 
-void HudRequestBadShotStep(int direction);
+void HudRequestStep(int direction);
 void HudRequestTickStep(int direction);
 void HudRequestShotReplay(int demoTick);
 void HudRequestKillView(bool isVictim);

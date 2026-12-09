@@ -245,7 +245,7 @@ static void Replay(HudControl control) {
         return;
     }
     // A seek keeps CS2's pause, so a paused demo stays paused.
-    const HudSnapshot& snapshot = GetHudSnapshot();
+    const HudFrameReading& snapshot = GetHudFrameReading();
     if (snapshot.isPaused) {
         Log("HUD: %s pressed at tick %d, seeking to tick %d (%+g s), paused", HudControlName(control), tick, target,
             seconds);
@@ -266,10 +266,10 @@ static void Press(HudControl control) {
         case HudControl::ReplayForward10:
             Replay(control);
             break;
-        case HudControl::PreviousBadShot:
-        case HudControl::NextBadShot:
+        case HudControl::PreviousStep:
+        case HudControl::NextStep:
             Log("HUD: %s pressed", HudControlName(control));
-            HudRequestBadShotStep(control == HudControl::NextBadShot ? 1 : -1);
+            HudRequestStep(control == HudControl::NextStep ? 1 : -1);
             break;
         case HudControl::PreviousTick:
         case HudControl::NextTick:

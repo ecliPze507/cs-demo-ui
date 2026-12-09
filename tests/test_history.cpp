@@ -59,8 +59,8 @@ void CheckSameTracker(const HudShotTracker& a, const HudShotTracker& b) {
         CHECK(a.Marker(i).speed == b.Marker(i).speed);
         CHECK(a.Marker(i).verdict == b.Marker(i).verdict);
     }
-    const HudShotSummary& x = a.Summary();
-    const HudShotSummary& y = b.Summary();
+    const HudBurst& x = a.LatestBurst();
+    const HudBurst& y = b.LatestBurst();
     CHECK(x.hasShot == y.hasShot);
     CHECK(x.tick == y.tick);
     CHECK(x.speed == y.speed);
@@ -581,13 +581,13 @@ TEST_CASE("history record: the HUD's own speed, limit and colours") {
     CHECK(record.limit.threshold == 0.f);
 
     record = HudRecordFromFile(awp, 1, 42, nullptr);
-    CHECK(record.gun.heldItemDef == 9);
-    CHECK(record.gun.heldModeIndex == 1);
+    CHECK(record.recovery.heldItemDef == 9);
+    CHECK(record.recovery.heldModeIndex == 1);
     record = HudRecordFromFile(Moving(0.f, 0.f, 42), 1, 42, nullptr);
-    CHECK(record.gun.heldItemDef == 42);
-    CHECK(record.gun.heldModeIndex == 0);
-    CHECK(HudRecordFromFile(Moving(0.f, 0.f, 0), 1, 42, nullptr).gun.heldModeIndex == -1);
-    CHECK(HudRecordFromFile(knife, 1, 42, nullptr).gun.heldModeIndex == -1);
+    CHECK(record.recovery.heldItemDef == 42);
+    CHECK(record.recovery.heldModeIndex == 0);
+    CHECK(HudRecordFromFile(Moving(0.f, 0.f, 0), 1, 42, nullptr).recovery.heldModeIndex == -1);
+    CHECK(HudRecordFromFile(knife, 1, 42, nullptr).recovery.heldModeIndex == -1);
 }
 
 TEST_CASE("history record: calls that change nothing aren't kept") {
@@ -797,22 +797,22 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
     HudSpeedHistory history;
     HudShotTracker tracker;
     HudRestoreResult result = HudRestoreGraph(request, &history, &tracker);
-    CHECK(result.fileTicks == kHudReplayTicks);
-    CHECK(result.firstTick == 2801 - kHudReplayTicks);
+    CHECK(result.fileTicks == kHudRestoreTicks);
+    CHECK(result.firstTick == 2801 - kHudRestoreTicks);
     REQUIRE(result.hasLast);
 
     HudSpeedHistory expected;
     HudShotTracker expectedTracker;
     std::vector<HudFileRecord> records;
-    REQUIRE(file.Read(0, 2800 - kHudReplayTicks, 2799, &records));
+    REQUIRE(file.Read(0, 2800 - kHudRestoreTicks, 2799, &records));
     HudShotLimit previous;
-    HudRecoveryInput previousGun;
+    HudRecoveryInput previousRecovery;
     for (size_t i = 0; i < records.size(); i++) {
-        int demoTick = 2801 - kHudReplayTicks + (int)i;
+        int demoTick = 2801 - kHudRestoreTicks + (int)i;
         HudTickRecord record = HudRecordFromFile(records[i], demoTick, request.player, i > 0 ? &previous : nullptr,
-                                                 i > 0 ? &previousGun : nullptr);
+                                                 i > 0 ? &previousRecovery : nullptr);
         previous = record.limit;
-        previousGun = record.gun;
+        previousRecovery = record.recovery;
         const HudTrackerCall& u = record.calls[0];
         expected.Push(demoTick, record.sample.speed, record.sample.fraction, record.sample.hasZone,
                       record.sample.buttons, record.sample.hasButtons, record.sample.isOnGround,
@@ -948,8 +948,8 @@ TEST_CASE("restore: the file's ticks first, kept live ticks where it has none") 
     HudShotTracker tracker;
     HudRestoreResult result = HudRestoreGraph(request, &history, &tracker);
     CHECK(result.liveTicks == 100);
-    CHECK(result.fileTicks == kHudReplayTicks - 100);
-    CHECK(result.firstTick == 2301 - kHudReplayTicks);
+    CHECK(result.fileTicks == kHudRestoreTicks - 100);
+    CHECK(result.firstTick == 2301 - kHudRestoreTicks);
     REQUIRE(history.At(2150) != nullptr);
     REQUIRE(history.At(2250) != nullptr);
     CHECK(history.At(2150)->speed == run.retention.Find(2150, 77)->sample.speed);
@@ -1036,7 +1036,7 @@ TEST_CASE("follower: tick by tick it holds what a restore at that tick holds, an
 
     HudFileFollower follower;
     REQUIRE(follower.Follow(file, -1, steamId, 1400));
-    check(follower, 1400, kHudReplayTicks);
+    check(follower, 1400, kHudRestoreTicks);
     int tick = 1400;
     int calls = 0;
     while (tick < 2850) {
@@ -1059,11 +1059,11 @@ TEST_CASE("follower: tick by tick it holds what a restore at that tick holds, an
     CHECK(other.Tick() == -1);
 
     REQUIRE(follower.Follow(file, -1, steamId, 2000));
-    check(follower, 2000, kHudReplayTicks);
+    check(follower, 2000, kHudRestoreTicks);
     REQUIRE(follower.Follow(file, -1, steamId, 2100));
-    check(follower, 2100, kHudReplayTicks);
+    check(follower, 2100, kHudRestoreTicks);
     REQUIRE(follower.Follow(file, -1, steamId, 2101));
-    check(follower, 2101, kHudReplayTicks + 1);
+    check(follower, 2101, kHudRestoreTicks + 1);
     CHECK_FALSE(follower.Follow(file, -1, 5, 2102));
     CHECK(follower.Tick() == -1);
     file.Close();

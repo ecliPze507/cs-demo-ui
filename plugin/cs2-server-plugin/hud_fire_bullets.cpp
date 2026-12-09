@@ -296,7 +296,7 @@ void HudFireBulletsStore::TakeRecordOnlyShots(int newestTick, std::vector<HudFir
               [](const HudFireBullets& a, const HudFireBullets& b) { return a.tick < b.tick; });
 }
 
-void HudRecordOnlyFacts(const HudGameTicks& ticks, const HudFireBullets& record, const HudWeaponSpeed* weapon,
+void HudRecordOnlyFacts(const HudGameTicks& ticks, const HudFireBullets& record, const HudWeapon* weapon,
                         bool isShooterDying, HudShotFacts* facts, float* speed) {
     int shotTick = record.tick + 1;
     *facts = HudShotFacts();

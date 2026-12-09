@@ -78,11 +78,11 @@ struct HudJudgedShot {
     int hitsEnemy = -1;
 };
 
-HudJudgedShot HudJudgeBurstShot(HudRecoveryClock& clock, int tick, HudShotVerdict bySpeed, const HudWeaponSpeed* weapon,
+HudJudgedShot HudJudgeBurstShot(HudRecoveryClock& clock, int tick, HudShotVerdict bySpeed, const HudWeapon* weapon,
                                 int weaponMode, int shots, float tickInterval, const HudShotGame* game,
                                 HudBurstStart* start);
 
-struct HudShotSummary : HudJudgedShot {
+struct HudBurst : HudJudgedShot {
     bool hasShot = false;
     float speed = 0.f;
     float threshold = 0.f;
@@ -94,13 +94,13 @@ struct HudShotSummary : HudJudgedShot {
     bool isLimitUnknown = false;
 };
 
-inline bool HudIsTaggedStop(const HudShotSummary& shot) {
+inline bool HudIsTaggedStop(const HudBurst& shot) {
     return shot.isStopFromHit && shot.verdict == HudShotVerdict::Accurate;
 }
 inline bool HudIsTimingBefore(HudShotVerdict verdict) {
     return verdict == HudShotVerdict::Accurate || verdict == HudShotVerdict::Recovering;
 }
-inline int HudTimingTicks(const HudShotSummary& shot) {
+inline int HudTimingTicks(const HudBurst& shot) {
     return shot.verdict == HudShotVerdict::Accurate     ? shot.ticksAccurateBefore
            : shot.verdict == HudShotVerdict::Recovering ? shot.freshTicks
                                                         : shot.ticksUntilAccurate;
@@ -227,19 +227,19 @@ class HudShotTracker {
     void Clear();
     void Apply(const HudTrackerCall& call);
 
-    const HudShotSummary& Summary() const { return summary_; }
+    const HudBurst& LatestBurst() const { return latestBurst_; }
     HudBurstStart LastShotStart() const { return lastShotStart_; }
     const HudJudgedShot& LastAdded() const { return lastAdded_; }
     int MarkerCount() const { return markerCount_; }
     const HudShotMarker& Marker(int i) const;
-    const HudShotSummary* BurstAt(int tick) const;
+    const HudBurst* BurstAt(int tick) const;
 
    private:
     HudShotMarker markers_[kHudShotMarkers] = {};
     int markerStart_ = 0;
     int markerCount_ = 0;
-    HudShotSummary summary_;
-    HudShotSummary bursts_[kHudKeptBursts] = {};
+    HudBurst latestBurst_;
+    HudBurst bursts_[kHudKeptBursts] = {};
     int burstStart_ = 0;
     int burstCount_ = 0;
     int lastShotTick_ = -1;
@@ -257,6 +257,6 @@ class HudShotTracker {
 };
 
 constexpr int kHudLandedSlackTicks = 2;
-const HudShotSummary* HudLandedBurst(const HudShotTracker& tracker, int landedShotTick);
+const HudBurst* HudLandedBurst(const HudShotTracker& tracker, int landedShotTick);
 
-void HudFormatShotTiming(const HudShotSummary& summary, float tickInterval, char* out, size_t size);
+void HudFormatShotTiming(const HudBurst& summary, float tickInterval, char* out, size_t size);

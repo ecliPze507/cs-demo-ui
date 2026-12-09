@@ -103,8 +103,8 @@ TEST_CASE("burst index: the same bursts as a live tracker given the same frames"
         live.Update(tick, speed, threshold, true, ground, shots, hasPrevious ? previous : limit, false, ak);
         previous = limit;
         hasPrevious = true;
-        if (live.Summary().hasShot && (liveBursts.empty() || liveBursts.back() != live.Summary().tick)) {
-            liveBursts.push_back(live.Summary().tick);
+        if (live.LatestBurst().hasShot && (liveBursts.empty() || liveBursts.back() != live.LatestBurst().tick)) {
+            liveBursts.push_back(live.LatestBurst().tick);
         }
     }
     REQUIRE(indexer.Bursts().size() == liveBursts.size());
@@ -113,10 +113,10 @@ TEST_CASE("burst index: the same bursts as a live tracker given the same frames"
         CHECK(indexer.Bursts()[i].tick == liveBursts[i]);
     }
     const HudIndexedBurst& last = indexer.Bursts().back();
-    CHECK(last.verdict == live.Summary().verdict);
-    CHECK(last.burstShots == live.Summary().burstShots);
-    CHECK(last.ticksAccurateBefore == live.Summary().ticksAccurateBefore);
-    CHECK(last.ticksUntilAccurate == live.Summary().ticksUntilAccurate);
+    CHECK(last.verdict == live.LatestBurst().verdict);
+    CHECK(last.burstShots == live.LatestBurst().burstShots);
+    CHECK(last.ticksAccurateBefore == live.LatestBurst().ticksAccurateBefore);
+    CHECK(last.ticksUntilAccurate == live.LatestBurst().ticksUntilAccurate);
 }
 
 TEST_CASE("burst index: ticks the demo skipped are a gap a spray goes on across, as live") {
@@ -266,8 +266,8 @@ TEST_CASE("shot tracker: an older burst is still there for the graph's hover") {
         tracker.Update(shot + 2, 10.f, 73.1f, true, 1, 0);
     }
     REQUIRE(tracker.BurstAt(100 + latest * 30) != nullptr);
-    CHECK(tracker.BurstAt(100 + latest * 30) == &tracker.Summary());
-    const HudShotSummary* older = tracker.BurstAt(100 + (latest - 4) * 30 + 1);
+    CHECK(tracker.BurstAt(100 + latest * 30) == &tracker.LatestBurst());
+    const HudBurst* older = tracker.BurstAt(100 + (latest - 4) * 30 + 1);
     REQUIRE(older != nullptr);
     CHECK(older->tick == 100 + (latest - 4) * 30);
     CHECK(older->verdict == HudShotVerdict::Moving);
@@ -288,15 +288,15 @@ TEST_CASE("bad shot landing: paused there, the row stays on the shot landed on a
     for (int t = 1001; t <= 1032; t++) {
         tracker.Update(t, t < 1010 ? 200.f : 10.f, 82.f, true, 1, t == 1025 ? 1 : 0);
     }
-    REQUIRE(tracker.Summary().tick == 1025);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
-    const HudShotSummary* landed = HudLandedBurst(tracker, 1000);
+    REQUIRE(tracker.LatestBurst().tick == 1025);
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Accurate);
+    const HudBurst* landed = HudLandedBurst(tracker, 1000);
     REQUIRE(landed != nullptr);
     CHECK(landed->tick == 1000);
     CHECK(landed->verdict == HudShotVerdict::InAir);
     REQUIRE(HudLandedBurst(tracker, 1001) != nullptr);
     CHECK(HudLandedBurst(tracker, 1001)->tick == 1000);
-    CHECK(HudLandedBurst(tracker, 1025) == &tracker.Summary());
+    CHECK(HudLandedBurst(tracker, 1025) == &tracker.LatestBurst());
     CHECK(HudLandedBurst(tracker, 1010) == nullptr);
     CHECK(HudLandedBurst(tracker, -1) == nullptr);
 }
@@ -310,7 +310,7 @@ TEST_CASE("shot markers: a click takes the nearest within reach, the newest on a
 }
 
 TEST_CASE("buttons panel: the tick steps sit after the replay buttons, apart from them and the edge") {
-    HudButtonsPanelGeometry g = HudButtonsPanelLayoutFor(HudButtonsPanelOptions());
+    HudButtonsPanelGeometry g = HudButtonsPanelGeometryFor(HudButtonsPanelOptions());
     CHECK(g.previousTick.x0 >= g.replayForward[0].x1 + 4.f);
     CHECK(g.tickLabel.x0 >= g.previousTick.x1);
     CHECK(g.nextTick.x0 >= g.tickLabel.x1);
@@ -322,8 +322,8 @@ TEST_CASE("buttons panel: the tick steps sit after the replay buttons, apart fro
     CHECK(HudButtonsPanelControlAt(g, (g.tickLabel.x0 + g.tickLabel.x1) * 0.5f, middleY) == HudControl::None);
     CHECK(std::string(HudControlName(HudControl::PreviousTick)) == "previous_tick");
     CHECK(std::string(HudControlName(HudControl::NextTick)) == "next_tick");
-    CHECK(std::string(HudControlName(HudControl::PreviousBadShot)) == "previous_bad_shot");
-    CHECK(std::string(HudControlName(HudControl::NextBadShot)) == "next_bad_shot");
+    CHECK(std::string(HudControlName(HudControl::PreviousStep)) == "previous_step");
+    CHECK(std::string(HudControlName(HudControl::NextStep)) == "next_step");
     CHECK(std::string(HudControlName(HudControl::ShotMarker)) == "shot_marker");
 }
 
@@ -331,7 +331,7 @@ TEST_CASE("panel layout: the top line has the panel's width, left of the menu's 
     for (float seconds : {2.f, 5.f, 10.f}) {
         HudPanelOptions options;
         options.graphSeconds = seconds;
-        HudPanelGeometry g = HudPanelLayoutFor(options);
+        HudPanelGeometry g = HudPanelGeometryFor(options);
         CHECK(g.headerRight < g.menuToggle.x0);
         CHECK(g.headerRight >= 300.f);
     }

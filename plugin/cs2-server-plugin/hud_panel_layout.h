@@ -27,8 +27,8 @@ enum class HudControl : uint8_t {
     LanesToggle,
     InfoToggle,
     GraphResize,
-    PreviousBadShot,
-    NextBadShot,
+    PreviousStep,
+    NextStep,
     PreviousTick,
     NextTick,
     ShotMarker,
@@ -65,10 +65,10 @@ struct HudPanelOptions {
     bool showsSpeed = true;
     bool showsDistance = true;
     bool showsTagged = true;
-    bool showsAxis = true;
+    bool showsTickNumbers = true;
     bool showsShotInfo = true;
     bool showsVerdict = true;
-    bool showsShotLine = true;
+    bool showsDetailsLine = true;
     bool showsPunchStrip = true;
     float menuTopLimit = -1e9f;
     float menuBottomLimit = 1e9f;
@@ -88,12 +88,12 @@ inline constexpr HudControl kHudMenu[] = {
     HudToggleControl(HudToggle::Tagged),
     HudToggleControl(HudToggle::HitMarks),
     HudToggleControl(HudToggle::KeyLanes),
-    HudToggleControl(HudToggle::TimeAxis),
+    HudToggleControl(HudToggle::TickNumbers),
     HudToggleControl(HudToggle::AllTicks),
     HudToggleControl(HudToggle::ShotInfo),
     HudToggleControl(HudToggle::ShotVerdict),
     HudToggleControl(HudToggle::ShotDetails),
-    HudToggleControl(HudToggle::Punch),
+    HudToggleControl(HudToggle::PunchLine),
     HudToggleControl(HudToggle::PunchStrip),
     HudToggleControl(HudToggle::KeysPanel),
     HudToggleControl(HudToggle::Latency),
@@ -128,11 +128,11 @@ struct HudPanelGeometry {
     float lanesTop = 0.f;
     float lanesBottom = 0.f;
     float plotBottom = 0.f;
-    bool hasAxis = false;
-    float axisBaseline = 0.f;
+    bool hasTickNumbers = false;
+    float tickNumbersBaseline = 0.f;
     float shotTop = 0.f;
     float verdictBaseline = 0.f;
-    float shotLineBaseline = 0.f;
+    float detailsBaseline = 0.f;
     bool hasShotInfo = false;
     HudRect lanesToggle;
     HudRect infoToggle;
@@ -151,7 +151,7 @@ struct HudPanelGeometry {
 
 struct HudButtonsPanelOptions {
     bool showsReplayButtons = true;
-    bool showsSteps = true;
+    bool showsTickSteps = true;
     bool hasKillLine = false;
 };
 
@@ -174,7 +174,7 @@ struct HudButtonsPanelGeometry {
     float AboveHeight() const { return replayRowsHeight + killLineHeight; }
 };
 
-HudButtonsPanelGeometry HudButtonsPanelLayoutFor(const HudButtonsPanelOptions& options);
+HudButtonsPanelGeometry HudButtonsPanelGeometryFor(const HudButtonsPanelOptions& options);
 HudControl HudButtonsPanelControlAt(const HudButtonsPanelGeometry& geometry, float x, float y);
 HudRect HudDockedButtonsRow(const HudRect& mainPanel, float width, float rowHeight, float lineHeight, float gap,
                             float displayWidth, float displayHeight);
@@ -189,7 +189,7 @@ constexpr float kHudHeaderShrink = 0.85f;
 constexpr float kHudHeaderLeast = 0.7f;
 HudHeaderFit HudFitHeader(float fullWidth, float restWidth, float room, float least = kHudHeaderLeast);
 
-HudPanelGeometry HudPanelLayoutFor(const HudPanelOptions& options);
+HudPanelGeometry HudPanelGeometryFor(const HudPanelOptions& options);
 
 int HudGraphWindowTicks(float seconds, float tickInterval);
 float HudGraphSecondsForWidth(float width, float tickInterval);
@@ -225,7 +225,7 @@ struct HudKey {
 };
 inline constexpr HudKey kHudKeys[] = {
     {"W", kHudInForward, false},   {"A", kHudInMoveLeft, false}, {"S", kHudInBack, false},
-    {"D", kHudInMoveRight, false}, {"WALK", kHudInSpeed, false}, {"DUCK", kHudInDuck, false},
+    {"D", kHudInMoveRight, false}, {"WALK", kHudInWalk, false},  {"DUCK", kHudInDuck, false},
     {"JUMP", kHudInJump, false},   {"L", kHudInAttack, true},    {"R", kHudInAttack2, true},
 };
 constexpr int kHudKeyCaps = (int)(sizeof(kHudKeys) / sizeof(kHudKeys[0]));
@@ -243,7 +243,7 @@ struct HudKeysPanelGeometry {
     HudKeyCap keys[kHudKeyCaps] = {};
 };
 
-HudKeysPanelGeometry HudKeysPanelLayoutFor();
+HudKeysPanelGeometry HudKeysPanelGeometryFor();
 
 HudRect HudPlacedRect(float fractionX, float fractionY, float width, float height, float displayWidth,
                       float displayHeight, float minTop = 0.f);

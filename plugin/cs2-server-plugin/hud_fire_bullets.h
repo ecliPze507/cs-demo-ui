@@ -60,7 +60,7 @@ class HudFireBulletsStore {
     int watchedFrom_ = INT_MAX;
 };
 
-void HudRecordOnlyFacts(const HudGameTicks& ticks, const HudFireBullets& record, const HudWeaponSpeed* weapon,
+void HudRecordOnlyFacts(const HudGameTicks& ticks, const HudFireBullets& record, const HudWeapon* weapon,
                         bool isShooterDying, HudShotFacts* facts, float* speed);
 
 class HudReadTicks {

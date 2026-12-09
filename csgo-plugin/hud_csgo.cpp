@@ -353,7 +353,7 @@ float TickInterval() {
     return interval > 0.001f && interval < 0.1f ? interval : 0.f;
 }
 
-char pendingShot[64] = {};
+char pendingScreenshot[64] = {};
 
 HudPanelFrame& panelFrame = *new HudPanelFrame();
 int shownTick = -1;
@@ -362,13 +362,13 @@ FILE* csv = nullptr;
 FILE* shotsCsv = nullptr;
 FILE* timingCsv = nullptr;
 int timedTick = -1;
-constexpr int kMaxAutoShots = 60;
-int shotAtTick = -1;
-int lastAutoShot = -100000;
-int autoShots = 0;
-const char* shotWhy = "";
+constexpr int kMaxAutoScreenshots = 60;
+int screenshotTick = -1;
+int lastAutoScreenshot = -100000;
+int autoScreenshots = 0;
+const char* screenshotReason = "";
 
-struct TickRecord {
+struct TickReading {
     int tick = -1;
     float speed = 0.f;
     HudWeaponLimit limit;
@@ -387,8 +387,8 @@ struct TickRecord {
 HudShotDetector& shotDetector = *new HudShotDetector();
 HudShotTracker& shotTracker = *new HudShotTracker();
 HudHitDetector& hitDetector = *new HudHitDetector();
-TickRecord pendingTick;
-TickRecord judgedTick;
+TickReading pendingTick;
+TickReading judgedTick;
 
 void ClearPanel() {
     panelFrame.hasPlayer = false;
@@ -397,9 +397,9 @@ void ClearPanel() {
     shotTracker.Clear();
     shotDetector.Reset();
     hitDetector.Reset();
-    pendingTick = TickRecord();
-    judgedTick = TickRecord();
-    shotAtTick = -1;
+    pendingTick = TickReading();
+    judgedTick = TickReading();
+    screenshotTick = -1;
     shownTick = -1;
     shownSlot = 0;
 }
@@ -434,7 +434,7 @@ int TeamOf(int slot) {
 int IsGunName(const char* weapon) {
     char name[64];
     snprintf(name, sizeof(name), strncmp(weapon, "weapon_", 7) == 0 ? "%s" : "weapon_%s", weapon);
-    const HudWeaponSpeed* found = FindHudWeaponByClassName(name);
+    const HudWeapon* found = FindHudWeaponByClassName(name);
     return found == nullptr ? -1 : HudWeaponShowsThreshold(found->category) ? 1 : 0;
 }
 
@@ -479,9 +479,8 @@ void PruneEvents(int tick) {
         hurtEvents.end());
 }
 
-int EventShots(const TickRecord& record) {
-    const HudWeaponSpeed* held =
-        record.recovery.heldItemDef != 0 ? FindHudWeapon(record.recovery.heldItemDef) : nullptr;
+int EventShots(const TickReading& record) {
+    const HudWeapon* held = record.recovery.heldItemDef != 0 ? FindHudWeapon(record.recovery.heldItemDef) : nullptr;
     bool isHeldGun = held != nullptr && HudWeaponShowsThreshold(held->category);
     int shots = 0;
     for (const ShotEvent& e : shotEvents) {
@@ -502,7 +501,7 @@ int HitsEnemy(int tick) {
 }
 
 struct WeaponReading {
-    const HudWeaponSpeed* weapon = nullptr;
+    const HudWeapon* weapon = nullptr;
     const char* className = nullptr;
     uint32_t handle = 0;
     int itemDefinitionIndex = -1;
@@ -597,7 +596,7 @@ void CountStep(int step) {
     }
 }
 
-void JudgeTick(const TickRecord& t, const TickRecord& before) {
+void JudgeTick(const TickReading& t, const TickReading& before) {
     bool isBeforeRecent = before.tick >= 0 && t.tick > before.tick && t.tick - before.tick <= kHudMaxShotUpdateTicks;
     HudShotLimit tickLimit = {t.limit.showsThreshold, t.limit.threshold, false};
     HudShotLimit beforeLimit = {before.limit.showsThreshold, before.limit.threshold, false};
@@ -635,15 +634,15 @@ void JudgeTick(const TickRecord& t, const TickRecord& before) {
     }
     if (shotsCsv != nullptr && hasGame) {
         const HudJudgedShot& added = shotTracker.LastAdded();
-        const HudShotSummary& burst = shotTracker.Summary();
-        const HudWeaponSpeed* gun = shotRecovery.itemDef != 0 ? FindHudWeapon(shotRecovery.itemDef) : nullptr;
+        const HudBurst& burst = shotTracker.LatestBurst();
+        const HudWeapon* gun = shotRecovery.itemDef != 0 ? FindHudWeapon(shotRecovery.itemDef) : nullptr;
         fprintf(shotsCsv, "%d,%s,%s,%d,%s,%.4f,%.2f,%d,%d,%s,%.6f,%d,%d,%d\n", t.tick, name,
                 gun != nullptr ? gun->className : "", shots, HudShotVerdictName(added.verdict), t.speed,
                 burst.threshold, burst.burstShots, t.isOnGround, HudFreshCauseName(added.freshCause), before.penalty,
                 game.hitsEnemy, before.isWeaponLive, t.detectedShots);
         fflush(shotsCsv);
     }
-    const HudShotSummary& burst = shotTracker.Summary();
+    const HudBurst& burst = shotTracker.LatestBurst();
     bool isTimed = HudIsTimingBefore(burst.verdict) || burst.ticksUntilAccurate != kHudTimingPending;
     bool isTimingNew = timingCsv != nullptr && burst.hasShot && burst.tick != timedTick && isTimed;
     if (isTimingNew) {
@@ -654,19 +653,19 @@ void JudgeTick(const TickRecord& t, const TickRecord& before) {
     }
 
     int ticksPerSecond = (int)(1.f / panelFrame.tickInterval);
-    if (shotAtTick >= 0 && t.tick > shotAtTick + ticksPerSecond / 2) {
-        shotAtTick = -1;
+    if (screenshotTick >= 0 && t.tick > screenshotTick + ticksPerSecond / 2) {
+        screenshotTick = -1;
     }
-    if ((isTimingNew || (timingCsv != nullptr && t.isHit)) && shotAtTick < 0 && autoShots < kMaxAutoShots &&
-        t.tick - lastAutoShot > ticksPerSecond) {
-        shotAtTick = t.tick + (t.isHit ? ticksPerSecond / 4 : ticksPerSecond / 10);
-        shotWhy = t.isHit ? "hit" : "timing";
+    if ((isTimingNew || (timingCsv != nullptr && t.isHit)) && screenshotTick < 0 &&
+        autoScreenshots < kMaxAutoScreenshots && t.tick - lastAutoScreenshot > ticksPerSecond) {
+        screenshotTick = t.tick + (t.isHit ? ticksPerSecond / 4 : ticksPerSecond / 10);
+        screenshotReason = t.isHit ? "hit" : "timing";
     }
-    if (shotAtTick >= 0 && t.tick >= shotAtTick && pendingShot[0] == '\0') {
-        snprintf(pendingShot, sizeof(pendingShot), "%s_%d", shotWhy, t.tick);
-        lastAutoShot = t.tick;
-        shotAtTick = -1;
-        autoShots++;
+    if (screenshotTick >= 0 && t.tick >= screenshotTick && pendingScreenshot[0] == '\0') {
+        snprintf(pendingScreenshot, sizeof(pendingScreenshot), "%s_%d", screenshotReason, t.tick);
+        lastAutoScreenshot = t.tick;
+        screenshotTick = -1;
+        autoScreenshots++;
     }
 }
 
@@ -722,7 +721,7 @@ void ReadTick() {
     reading.isScoped = isScoped == 1;
     reading.weaponClassName = className;
     reading.hasButtons = offsets.oldButtons >= 0 && hasDemoButtons;
-    reading.buttons = ((uint64_t)csgoButtons & kSharedButtons) | (csgoButtons & kCsgoInSpeed ? kHudInSpeed : 0);
+    reading.buttons = ((uint64_t)csgoButtons & kSharedButtons) | (csgoButtons & kCsgoInSpeed ? kHudInWalk : 0);
     reading.isOnGround = flags >= 0 ? (flags & kFlagOnGround) != 0 : -1;
     reading.velocityModifier = offsets.velocityModifier >= 0 ? Field<float>(player, offsets.velocityModifier) : 1.f;
 
@@ -736,7 +735,7 @@ void ReadTick() {
     panelFrame.tickFraction = 1.f;
     HudShowReading(reading, &shownTick, &panelFrame);
 
-    TickRecord now;
+    TickReading now;
     now.tick = tick;
     now.speed = reading.speed;
     now.limit = limit;
@@ -862,7 +861,7 @@ bool UpdateDrag(ImVec2 displaySize) {
     return isOver || drag.isDragging;
 }
 
-void SaveShot(IDirect3DDevice9* device, IDirect3DSurface9* backBuffer, const char* name) {
+void SaveScreenshot(IDirect3DDevice9* device, IDirect3DSurface9* backBuffer, const char* name) {
     D3DSURFACE_DESC description = {};
     IDirect3DSurface9* resolved = nullptr;
     IDirect3DSurface9* copy = nullptr;
@@ -954,9 +953,9 @@ void Draw(IDirect3DDevice9* device) {
         }
         device->SetRenderState(D3DRS_SRGBWRITEENABLE, srgb);
         device->SetRenderTarget(0, previousTarget);
-        if (pendingShot[0] != '\0') {
-            SaveShot(device, backBuffer, pendingShot);
-            pendingShot[0] = '\0';
+        if (pendingScreenshot[0] != '\0') {
+            SaveScreenshot(device, backBuffer, pendingScreenshot);
+            pendingScreenshot[0] = '\0';
         }
         backBuffer->Release();
     }
@@ -1132,7 +1131,7 @@ void RunScript() {
         return;
     }
     if (strncmp(line, "hud_shot ", 9) == 0) {
-        strncpy_s(pendingShot, line + 9, _TRUNCATE);
+        strncpy_s(pendingScreenshot, line + 9, _TRUNCATE);
         return;
     }
     if (sscanf_s(line, "hud_wait %d", &waitTick) == 1) {

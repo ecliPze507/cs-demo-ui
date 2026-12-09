@@ -15,7 +15,7 @@ const char* HudFactsSourceName(HudFactsSource source) {
     }
 }
 
-static const HudFileShot* FileEntryOf(const HudHistoryFile& file, int row, int fileTick, const HudWeaponSpeed* weapon) {
+static const HudFileShot* FileEntryOf(const HudHistoryFile& file, int row, int fileTick, const HudWeapon* weapon) {
     for (int delta : {0, -1, 1}) {
         int count = 0;
         const HudFileShot* first = file.ShotAt(row, fileTick + delta, &count);

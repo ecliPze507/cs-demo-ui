@@ -14,23 +14,23 @@
 
 namespace {
 
-const HudWeaponSpeed kFrozenAk = {
+const HudWeapon kFrozenAk = {
     7,           "weapon_ak47", 215.f, 215.f, HudWeaponCategory::Rifle, {0.368f, 0.506f, 0.305257f, 0.419728f, 2, 5},
     {0.1f, 0.1f}};
-const HudWeaponSpeed kFrozenDeagle = {1,
-                                      "weapon_deagle",
-                                      230.f,
-                                      230.f,
-                                      HudWeaponCategory::Pistol,
-                                      {0.8112f, 0.8112f, 0.449927f, 0.449927f, 3, 10},
-                                      {0.225f, 0.225f}};
-const HudWeaponSpeed kFrozenNegev = {28,
-                                     "weapon_negev",
-                                     150.f,
-                                     150.f,
-                                     HudWeaponCategory::MachineGun,
-                                     {0.3f, 0.1f, 0.25f, 0.08f, 9, 12},
-                                     {0.075f, 0.075f}};
+const HudWeapon kFrozenDeagle = {1,
+                                 "weapon_deagle",
+                                 230.f,
+                                 230.f,
+                                 HudWeaponCategory::Pistol,
+                                 {0.8112f, 0.8112f, 0.449927f, 0.449927f, 3, 10},
+                                 {0.225f, 0.225f}};
+const HudWeapon kFrozenNegev = {28,
+                                "weapon_negev",
+                                150.f,
+                                150.f,
+                                HudWeaponCategory::MachineGun,
+                                {0.3f, 0.1f, 0.25f, 0.08f, 9, 12},
+                                {0.075f, 0.075f}};
 constexpr float kTick = 1.f / 64.f;
 
 void Stance(HudRecoveryClock& clock, int from, int to, int isCrouched) {
@@ -78,7 +78,7 @@ TEST_CASE("Recovery window: the longest the gun can take, in ticks") {
 }
 
 TEST_CASE("Recovery clock: the stance kept outlasts every gun's longest recovery") {
-    for (const HudWeaponSpeed& weapon : kHudWeaponSpeeds) {
+    for (const HudWeapon& weapon : kHudWeaponSpeeds) {
         if (HudWeaponShowsThreshold(weapon.category)) {
             CAPTURE(weapon.className);
             CHECK(HudRecoveryWindowTicks(&weapon, kTick) < kHudRecoveryStanceTicks);
@@ -169,8 +169,8 @@ TEST_CASE("Tracker: bursts by the gun's recovery") {
         }
     }
     CHECK(tracker.LastShotStart() == HudBurstStart::Starts);
-    CHECK(tracker.Summary().tick == 54);
-    CHECK(tracker.Summary().burstShots == 1);
+    CHECK(tracker.LatestBurst().tick == 54);
+    CHECK(tracker.LatestBurst().burstShots == 1);
     REQUIRE(tracker.BurstAt(30) != nullptr);
     CHECK(tracker.BurstAt(30)->tick == 10);
     CHECK(tracker.BurstAt(30)->burstShots == 2);
@@ -182,7 +182,7 @@ TEST_CASE("Tracker: bursts by the gun's recovery") {
     }
     placed.AddShot(21, 0.f, 73.1f, HudShotVerdict::Accurate, 1, true, 7, 0);
     CHECK(placed.LastShotStart() == HudBurstStart::Continues);
-    CHECK(placed.Summary().burstShots == 2);
+    CHECK(placed.LatestBurst().burstShots == 2);
 }
 
 TEST_CASE("Tally: bursts by each shot's own start; an unknown one falls back to the gun's window") {
@@ -197,7 +197,7 @@ TEST_CASE("Tally: bursts by each shot's own start; an unknown one falls back to 
     tally.Record(1, 160, 1, accurate, false, HudBurstStart::Unknown, 33);
     tally.Record(1, 200, 1, accurate, false, HudBurstStart::Unknown, 33);
     CHECK(tally.Count(1, 300, 1, false).demoTotal == 3);
-    CHECK(tally.Record(1, 160, 1, accurate, false, HudBurstStart::Starts, 33) == HudTallyRecord::Duplicate);
+    CHECK(tally.Record(1, 160, 1, accurate, false, HudBurstStart::Starts, 33) == HudTallyResult::Duplicate);
     CHECK(tally.Count(1, 300, 1, false).demoTotal == 4);
 
     tally.Break();

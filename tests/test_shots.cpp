@@ -119,7 +119,7 @@ TEST_CASE("Verdict: in air first, then the threshold, borderline within the slac
     CHECK(HudShotVerdictFor(73.1f, 73.1f, -1) == HudShotVerdict::Unknown);
 }
 
-static std::string Timing(const HudShotSummary& summary);
+static std::string Timing(const HudBurst& summary);
 
 static void Run(HudShotTracker& tracker, int firstTick, int lastTick, float speed, bool isOnGround = true) {
     for (int tick = firstTick; tick <= lastTick; tick++) {
@@ -132,7 +132,7 @@ TEST_CASE("Tracker: an accurate shot knows how long the player had been accurate
     Run(tracker, 1, 10, 200.f);
     Run(tracker, 11, 13, 40.f);
     tracker.Update(14, 30.f, 70.f, true, true, 1);
-    const HudShotSummary& shot = tracker.Summary();
+    const HudBurst& shot = tracker.LatestBurst();
     REQUIRE(shot.hasShot);
     CHECK(shot.verdict == HudShotVerdict::Accurate);
     CHECK(shot.tick == 14);
@@ -147,7 +147,7 @@ TEST_CASE("Tracker: accurate since before tracking began is unknown") {
     HudShotTracker tracker;
     Run(tracker, 1, 20, 0.f);
     tracker.Update(21, 0.f, 70.f, true, true, 1);
-    CHECK(tracker.Summary().ticksAccurateBefore == -1);
+    CHECK(tracker.LatestBurst().ticksAccurateBefore == -1);
 }
 
 TEST_CASE("Tracker: a shot that hurt an enemy keeps that, whatever its verdict, for the graph's white line") {
@@ -172,23 +172,23 @@ TEST_CASE("Tracker: a moving shot learns later how early it was") {
     HudShotTracker tracker;
     Run(tracker, 1, 10, 200.f);
     tracker.Update(11, 150.f, 70.f, true, true, 1);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Moving);
-    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingPending);
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Moving);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudTimingPending);
     Run(tracker, 12, 12, 90.f);
-    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingPending);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudTimingPending);
     Run(tracker, 13, 13, 60.f);
-    CHECK(tracker.Summary().ticksUntilAccurate == 2);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == 2);
     Run(tracker, 14, 20, 200.f);
-    CHECK(tracker.Summary().ticksUntilAccurate == 2);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == 2);
 }
 
 TEST_CASE("Tracker: a player who keeps moving gets 'no stop within 0.5 s'") {
     HudShotTracker tracker;
     tracker.Update(1, 250.f, 70.f, true, true, 1);
     Run(tracker, 2, 1 + kHudLateStopTicks, 250.f);
-    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingPending);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudTimingPending);
     Run(tracker, 2 + kHudLateStopTicks, 2 + kHudLateStopTicks, 250.f);
-    CHECK(tracker.Summary().ticksUntilAccurate == kHudKeptMoving);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudKeptMoving);
 }
 
 TEST_CASE("Tracker: at 128 ticks, a CS:GO demo's rate, the windows keep their length in time") {
@@ -200,19 +200,19 @@ TEST_CASE("Tracker: at 128 ticks, a CS:GO demo's rate, the windows keep their le
     moving.SetTickInterval(1.f / 128.f);
     moving.Update(1, 250.f, 70.f, true, true, 1);
     Run(moving, 2, 1 + 2 * kHudLateStopTicks, 250.f);
-    CHECK(moving.Summary().ticksUntilAccurate == kHudTimingPending);
+    CHECK(moving.LatestBurst().ticksUntilAccurate == kHudTimingPending);
     Run(moving, 2 + 2 * kHudLateStopTicks, 2 + 2 * kHudLateStopTicks, 250.f);
-    CHECK(moving.Summary().ticksUntilAccurate == kHudKeptMoving);
+    CHECK(moving.LatestBurst().ticksUntilAccurate == kHudKeptMoving);
 
     HudShotTracker bursts;
     bursts.SetTickInterval(1.f / 128.f);
     Run(bursts, 1, 10, 0.f);
     bursts.Update(11, 0.f, 70.f, true, true, 1);
     bursts.Update(11 + 2 * kHudFallbackBurstGapTicks, 150.f, 70.f, true, true, 1);
-    CHECK(bursts.Summary().tick == 11);
-    CHECK(bursts.Summary().burstShots == 2);
+    CHECK(bursts.LatestBurst().tick == 11);
+    CHECK(bursts.LatestBurst().burstShots == 2);
     bursts.Update(12 + 4 * kHudFallbackBurstGapTicks, 150.f, 70.f, true, true, 1);
-    CHECK(bursts.Summary().tick == 12 + 4 * kHudFallbackBurstGapTicks);
+    CHECK(bursts.LatestBurst().tick == 12 + 4 * kHudFallbackBurstGapTicks);
 }
 
 TEST_CASE("Tracker: a stop first seen past 0.5 s is no stop, as on a CS:GO demo with every other tick") {
@@ -222,16 +222,16 @@ TEST_CASE("Tracker: a stop first seen past 0.5 s is no stop, as on a CS:GO demo 
     for (int tick = 2; tick <= 2 * kHudLateStopTicks; tick += 2) {
         tracker.Update(tick, 250.f, 70.f, true, true, 0);
     }
-    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingPending);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudTimingPending);
     tracker.Update(2 * kHudLateStopTicks + 2, 10.f, 70.f, true, true, 0);
-    CHECK(tracker.Summary().ticksUntilAccurate == kHudKeptMoving);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudKeptMoving);
 
     HudShotTracker inTime;
     inTime.SetTickInterval(1.f / 128.f);
     inTime.Update(0, 250.f, 70.f, true, true, 1);
     inTime.Update(2, 250.f, 70.f, true, true, 0);
     inTime.Update(4, 10.f, 70.f, true, true, 0);
-    CHECK(inTime.Summary().ticksUntilAccurate == 4);
+    CHECK(inTime.LatestBurst().ticksUntilAccurate == 4);
 }
 
 TEST_CASE("Tracker: a borderline shot has no timing, and borderline ticks aren't accurate") {
@@ -239,31 +239,31 @@ TEST_CASE("Tracker: a borderline shot has no timing, and borderline ticks aren't
     Run(tracker, 1, 10, 200.f);
     Run(tracker, 11, 20, 70.f);
     tracker.Update(21, 70.f, 70.f, true, true, 1);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Borderline);
-    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingUnknown);
-    CHECK(Timing(tracker.Summary()).empty());
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Borderline);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudTimingUnknown);
+    CHECK(Timing(tracker.LatestBurst()).empty());
     Run(tracker, 22, 30, 70.f);
-    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingUnknown);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudTimingUnknown);
     Run(tracker, 31, 33, 40.f);
     tracker.Update(34 + kHudFallbackBurstGapTicks, 30.f, 70.f, true, true, 1);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
-    CHECK(tracker.Summary().ticksAccurateBefore == 3 + kHudFallbackBurstGapTicks);
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Accurate);
+    CHECK(tracker.LatestBurst().ticksAccurateBefore == 3 + kHudFallbackBurstGapTicks);
 
     HudShotTracker late;
     late.Update(1, 250.f, 70.f, true, true, 1);
     Run(late, 2, 2 + kHudLateStopTicks, 70.f);
-    CHECK(late.Summary().ticksUntilAccurate == kHudKeptMoving);
+    CHECK(late.LatestBurst().ticksUntilAccurate == kHudKeptMoving);
 }
 
 TEST_CASE("Tracker: in the air is never accurate, even standing still") {
     HudShotTracker tracker;
     Run(tracker, 1, 5, 20.f, false);
     tracker.Update(6, 20.f, 70.f, true, false, 1);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::InAir);
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::InAir);
     Run(tracker, 7, 9, 20.f, false);
-    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingPending);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudTimingPending);
     Run(tracker, 10, 10, 20.f, true);
-    CHECK(tracker.Summary().ticksUntilAccurate == 4);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == 4);
 }
 
 TEST_CASE("Tracker: shots close together are one burst, described by its first shot") {
@@ -272,7 +272,7 @@ TEST_CASE("Tracker: shots close together are one burst, described by its first s
     tracker.Update(11, 0.f, 70.f, true, true, 1);
     tracker.Update(17, 50.f, 70.f, true, true, 1);
     tracker.Update(23, 120.f, 70.f, true, true, 1);
-    const HudShotSummary& burst = tracker.Summary();
+    const HudBurst& burst = tracker.LatestBurst();
     CHECK(burst.tick == 11);
     CHECK(burst.verdict == HudShotVerdict::Accurate);
     CHECK(burst.burstShots == 3);
@@ -280,18 +280,18 @@ TEST_CASE("Tracker: shots close together are one burst, described by its first s
     CHECK(tracker.Marker(2).verdict == HudShotVerdict::Moving);
 
     tracker.Update(23 + kHudFallbackBurstGapTicks + 1, 150.f, 70.f, true, true, 1);
-    CHECK(tracker.Summary().tick == 23 + kHudFallbackBurstGapTicks + 1);
-    CHECK(tracker.Summary().burstShots == 1);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Moving);
+    CHECK(tracker.LatestBurst().tick == 23 + kHudFallbackBurstGapTicks + 1);
+    CHECK(tracker.LatestBurst().burstShots == 1);
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Moving);
 }
 
 TEST_CASE("Tracker: weapons without a threshold are ignored, a repeated tick adds its shots") {
     HudShotTracker tracker;
     tracker.Update(1, 0.f, 0.f, false, true, 1);
-    CHECK_FALSE(tracker.Summary().hasShot);
+    CHECK_FALSE(tracker.LatestBurst().hasShot);
     tracker.Update(2, 0.f, 70.f, true, true, 1);
     tracker.Update(2, 0.f, 70.f, true, true, 2);
-    CHECK(tracker.Summary().burstShots == 3);
+    CHECK(tracker.LatestBurst().burstShots == 3);
     CHECK(tracker.MarkerCount() == 3);
 }
 
@@ -305,7 +305,7 @@ TEST_CASE("Tracker: keeps the newest markers, Clear forgets everything") {
     CHECK(tracker.Marker(kHudShotMarkers - 1).tick == kHudShotMarkers + 10);
     tracker.Clear();
     CHECK(tracker.MarkerCount() == 0);
-    CHECK_FALSE(tracker.Summary().hasShot);
+    CHECK_FALSE(tracker.LatestBurst().hasShot);
 }
 
 TEST_CASE("Unknown ground state: neither accurate nor not (measurement spec G5)") {
@@ -316,37 +316,37 @@ TEST_CASE("Unknown ground state: neither accurate nor not (measurement spec G5)"
     HudShotTracker tracker;
     Run(tracker, 1, 20, 0.f);
     tracker.Update(21, 0.f, 70.f, true, -1, 1);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Unknown);
-    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingUnknown);
-    CHECK(Timing(tracker.Summary()).empty());
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Unknown);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudTimingUnknown);
+    CHECK(Timing(tracker.LatestBurst()).empty());
 
     tracker.Clear();
     Run(tracker, 1, 10, 0.f);
     tracker.Update(11, 0.f, 70.f, true, -1, 0);
     Run(tracker, 12, 20, 0.f);
     tracker.Update(21, 0.f, 70.f, true, 1, 1);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
-    CHECK(tracker.Summary().ticksAccurateBefore == -1);
-    CHECK(Timing(tracker.Summary()).empty());
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Accurate);
+    CHECK(tracker.LatestBurst().ticksAccurateBefore == -1);
+    CHECK(Timing(tracker.LatestBurst()).empty());
 
     tracker.Clear();
     Run(tracker, 1, 10, 200.f);
     tracker.Update(11, 200.f, 70.f, true, 1, 1);
-    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingPending);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudTimingPending);
     tracker.Update(12, 200.f, 70.f, true, -1, 0);
     Run(tracker, 13, 20, 0.f);
-    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingUnknown);
-    CHECK(Timing(tracker.Summary()).empty());
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudTimingUnknown);
+    CHECK(Timing(tracker.LatestBurst()).empty());
 }
 
-static std::string Timing(const HudShotSummary& summary) {
+static std::string Timing(const HudBurst& summary) {
     char text[64];
     HudFormatShotTiming(summary, 1.f / 64.f, text, sizeof(text));
     return text;
 }
 
 TEST_CASE("Timing text") {
-    HudShotSummary shot;
+    HudBurst shot;
     CHECK(Timing(shot).empty());
     shot.hasShot = true;
     shot.verdict = HudShotVerdict::Accurate;
@@ -372,13 +372,13 @@ TEST_CASE("Tracker: a shot is judged by the limit it was fired with") {
     HudShotTracker tracker;
     Run(tracker, 1, 10, 50.f);
     tracker.Update(11, 50.f, 68.f, true, 1, 1, HudShotLimit{true, 34.f});
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Moving);
-    CHECK(tracker.Summary().threshold == 34.f);
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Moving);
+    CHECK(tracker.LatestBurst().threshold == 34.f);
     tracker.Clear();
     Run(tracker, 1, 10, 0.f);
     tracker.Update(11, 0.f, 0.f, false, 1, 1, HudShotLimit{true, 73.1f});
-    CHECK(tracker.Summary().hasShot);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
+    CHECK(tracker.LatestBurst().hasShot);
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Accurate);
 }
 
 TEST_CASE("Shot tick: the last shot time rounded up to a tick, one exactly on a tick is that tick (spec G15)") {
@@ -444,26 +444,26 @@ TEST_CASE("Tracker: a shot on a tick the game skipped has no timing, and a gap f
     HudShotTracker tracker;
     Run(tracker, 1, 10, 0.f);
     tracker.AddShot(8, 0.f, 70.f, HudShotVerdict::Accurate, 1, false);
-    CHECK(tracker.Summary().hasShot);
-    CHECK(tracker.Summary().tick == 8);
-    CHECK_FALSE(tracker.Summary().isTickRead);
-    CHECK(Timing(tracker.Summary()).empty());
+    CHECK(tracker.LatestBurst().hasShot);
+    CHECK(tracker.LatestBurst().tick == 8);
+    CHECK_FALSE(tracker.LatestBurst().isTickRead);
+    CHECK(Timing(tracker.LatestBurst()).empty());
     CHECK(tracker.MarkerCount() == 1);
 
     tracker.Clear();
     Run(tracker, 1, 10, 200.f);
     tracker.Update(11, 200.f, 70.f, true, 1, 1);
-    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingPending);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudTimingPending);
     tracker.MarkGap();
     Run(tracker, 18, 20, 0.f);
-    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingUnknown);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudTimingUnknown);
 
     tracker.Clear();
     Run(tracker, 1, 10, 0.f);
     tracker.MarkGap();
     Run(tracker, 17, 20, 0.f);
     tracker.Update(21, 0.f, 70.f, true, 1, 1);
-    CHECK(tracker.Summary().ticksAccurateBefore == -1);
+    CHECK(tracker.LatestBurst().ticksAccurateBefore == -1);
 }
 
 TEST_CASE("State history: the readings around a shot, also when its magazine showed an update late") {
@@ -660,7 +660,7 @@ TEST_CASE("Cycle: from the next attack, snapped to the 0.5 ms grid; implausible 
 }
 
 TEST_CASE("Cycle: every gun's is plausible, on the 0.5 ms grid and longer than kHudMinShotTicks") {
-    for (const HudWeaponSpeed& weapon : kHudWeaponSpeeds) {
+    for (const HudWeapon& weapon : kHudWeaponSpeeds) {
         if (!HudWeaponShowsThreshold(weapon.category)) {
             continue;
         }
@@ -678,7 +678,7 @@ TEST_CASE("Cycle: every gun's is plausible, on the 0.5 ms grid and longer than k
 TEST_CASE("Tracker: the markers and bursts kept cover the longest graph with the fastest gun") {
     float fastestCycle = kHudMaxShotCycle;
     float shortestBurst = kHudMaxShotCycle;
-    for (const HudWeaponSpeed& weapon : kHudWeaponSpeeds) {
+    for (const HudWeapon& weapon : kHudWeaponSpeeds) {
         if (!HudWeaponShowsThreshold(weapon.category)) {
             continue;
         }

@@ -97,7 +97,7 @@ void HudCsvOnFrameStart() {
     }
 }
 
-void HudCsvWriteRow(const HudSnapshot& s) {
+void HudCsvWriteRow(const HudFrameReading& s) {
     if (!isEnabled || !s.isValid || s.isRepeatFrame) {
         return;
     }
@@ -106,7 +106,7 @@ void HudCsvWriteRow(const HudSnapshot& s) {
     WriteLine(ticksFile, HudCsvTickLine(s, hasDemoPredict ? &demoPredict : nullptr));
 }
 
-void HudCsvWriteFrameRow(const HudSnapshot& s) {
+void HudCsvWriteFrameRow(const HudFrameReading& s) {
     if (!isEnabled || !s.isValid || s.isSkipping || !(s.timeScale > 0.f) || s.timeScale > kHudSmoothMaxTimeScale) {
         return;
     }
@@ -178,8 +178,8 @@ void HudCsvWriteGraphDump(const char* reason, int frameTick, uint64_t steamId, c
     for (int i = 0; i < tracker.MarkerCount(); i++) {
         WriteLine(graphFile, HudCsvGraphMarkerLine(dump, tracker.Marker(i)));
     }
-    if (tracker.Summary().hasShot) {
-        WriteLine(graphFile, HudCsvGraphSummaryLine(dump, tracker.Summary()));
+    if (tracker.LatestBurst().hasShot) {
+        WriteLine(graphFile, HudCsvGraphSummaryLine(dump, tracker.LatestBurst()));
     }
     if (graphFile.file != nullptr) {
         fflush(graphFile.file);

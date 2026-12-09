@@ -190,9 +190,9 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
 // Mirrors hud_state.cpp's HandleSeek and PublishPanel.
 struct Publisher {
     bool isInputHidden = false;
-    HudBadShotState badShotState = HudBadShotState::NoFile;
-    int badShotPosition = 0;
-    int badShotCount = 0;
+    HudStepsState stepsState = HudStepsState::NoFile;
+    int stepPosition = 0;
+    int stepCount = 0;
     bool hasPunch = false;
     HudShotGame punch;
     std::vector<int> connected;
@@ -228,18 +228,18 @@ struct Publisher {
         }
 
         frame.hasPlayer = row.hasPlayer;
-        frame.badShotState = badShotState;
-        frame.badShotPosition = badShotPosition;
-        frame.badShotCount = badShotCount;
-        frame.hasPreviousBadShot = badShotPosition > 1 || (badShotPosition == 1 && badShotCount > 0);
-        frame.hasNextBadShot = badShotPosition < badShotCount;
+        frame.stepsState = stepsState;
+        frame.stepPosition = stepPosition;
+        frame.stepCount = stepCount;
+        frame.hasPreviousStep = stepPosition > 1 || (stepPosition == 1 && stepCount > 0);
+        frame.hasNextStep = stepPosition < stepCount;
         frame.isKillSteps = isKillSteps;
         frame.hasKillLine = hasKillLine;
         frame.isVictimView = isVictimView;
         frame.killSheet = killSheet;
         snprintf(frame.killLineLeft, sizeof(frame.killLineLeft), "%s", killLine[0].c_str());
-        snprintf(frame.killKiller, sizeof(frame.killKiller), "%s", killLine[1].c_str());
-        snprintf(frame.killVictim, sizeof(frame.killVictim), "%s", killLine[2].c_str());
+        snprintf(frame.killerName, sizeof(frame.killerName), "%s", killLine[1].c_str());
+        snprintf(frame.victimName, sizeof(frame.victimName), "%s", killLine[2].c_str());
         snprintf(frame.killLineRight, sizeof(frame.killLineRight), "%s", killLine[3].c_str());
         if (!row.hasPlayer) {
             frame.history.Clear();
@@ -591,8 +591,8 @@ int main(int argc, char** argv) {
     bool isKeysPlaced = false;
     bool isKeysHovered = false;
     float keysFractionX = 0.98f, keysFractionY = 0.7f;
-    HudBadShotState badShotState = HudBadShotState::NoFile;
-    int badShotPosition = 0, badShotCount = 0;
+    HudStepsState stepsState = HudStepsState::NoFile;
+    int stepPosition = 0, stepCount = 0;
     bool hasPunchGame = false;
     HudShotGame punchGame;
     bool isKillSteps = false;
@@ -667,7 +667,7 @@ int main(int argc, char** argv) {
             killSheet = value == "ready"     ? HudKillSheetState::Ready
                         : value == "writing" ? HudKillSheetState::Writing
                         : value == "written" ? HudKillSheetState::Written
-                        : value == "appdata" ? HudKillSheetState::WrittenToAppData
+                        : value == "appdata" ? HudKillSheetState::WrittenToFallback
                         : value == "there"   ? HudKillSheetState::AlreadyThere
                         : value == "failed"  ? HudKillSheetState::Failed
                                              : HudKillSheetState::Unavailable;
@@ -702,9 +702,9 @@ int main(int argc, char** argv) {
         } else if (arg == "--bad-shots") {
             std::string value = next();
             if (value == "waiting") {
-                badShotState = HudBadShotState::NotReady;
-            } else if (sscanf_s(value.c_str(), "%d/%d", &badShotPosition, &badShotCount) == 2) {
-                badShotState = HudBadShotState::Ready;
+                stepsState = HudStepsState::NotReady;
+            } else if (sscanf_s(value.c_str(), "%d/%d", &stepPosition, &stepCount) == 2) {
+                stepsState = HudStepsState::Ready;
             }
         } else if (arg == "--punch") {
             float degrees = 0.f, shotMs = 0.f, cleanMs = 0.f, goneMs = 0.f;
@@ -845,9 +845,9 @@ int main(int argc, char** argv) {
 
     Publisher publisher;
     publisher.isInputHidden = isInputHidden;
-    publisher.badShotState = badShotState;
-    publisher.badShotPosition = badShotPosition;
-    publisher.badShotCount = badShotCount;
+    publisher.stepsState = stepsState;
+    publisher.stepPosition = stepPosition;
+    publisher.stepCount = stepCount;
     publisher.hasPunch = hasPunchGame;
     publisher.punch = punchGame;
     publisher.connected = connectedTicks;

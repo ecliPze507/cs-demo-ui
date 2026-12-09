@@ -13,7 +13,7 @@ constexpr const char* kHudWeaponDataSource = "GameTracking-CS2@00037586b57e";
 // Sorted by item definition index. Laid out by this script, not clang-format, so the nightly regeneration
 // (.github/workflows/weapons.yml) passes the format check.
 // clang-format off
-constexpr HudWeaponSpeed kHudWeaponSpeeds[] = {
+constexpr HudWeapon kHudWeaponSpeeds[] = {
     {1, "weapon_deagle", 230.0f, 230.0f, HudWeaponCategory::Pistol,
      {0.8112f, 0.8112f, 0.449927f, 0.449927f, 3, 10},
      {0.225f, 0.225f},
