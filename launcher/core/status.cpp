@@ -93,7 +93,8 @@ std::vector<std::string> HudLogWatch::Line(const std::string& line) {
         hasSaidIndexed_ = true;
         said.push_back(
             "Bad shots indexed for the whole demo: with the cursor out, \xE2\x97\x81 \xE2\x96\xB7 in the "
-            "panel's menu (\xE2\x89\xA1, top right) step through the bad shots of the player on screen.");
+            "panel's menu (\xE2\x89\xA1, top right) step through the bad shots of the player on screen in duels: "
+            "rifle and Deagle shots in the 2 s before a kill or death.");
     } else if (Has(line, kHudLogKillsIndexed) && !hasSaidKills_) {
         hasSaidKills_ = true;
         long kills = strtol(After(line, kHudLogKillsIndexed).c_str(), nullptr, 10);

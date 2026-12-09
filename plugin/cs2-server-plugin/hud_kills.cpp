@@ -279,3 +279,32 @@ bool HudReviewFile(const HudHistoryFile& file, HudFileReview* review, std::strin
     }
     return true;
 }
+
+bool HudIsDuelGun(uint16_t itemDef) {
+    const HudWeaponSpeed* weapon = FindHudWeapon(itemDef);
+    return weapon != nullptr &&
+           (weapon->category == HudWeaponCategory::Rifle || strcmp(weapon->className, "weapon_deagle") == 0);
+}
+
+std::vector<int> HudDuelBadShotTicks(const std::vector<HudIndexedBurst>& bursts, const std::vector<HudFileKill>& kills,
+                                     int player, float tickInterval) {
+    std::vector<int> duelEnds;
+    for (const HudFileKill& kill : kills) {
+        if (HudIsReviewedKill(kill) && (kill.killer == player || kill.victim == player)) {
+            duelEnds.push_back(kill.tick);
+        }
+    }
+    std::sort(duelEnds.begin(), duelEnds.end());
+    int length = Ticks(kHudDuelSeconds, tickInterval);
+    std::vector<int> ticks;
+    for (const HudIndexedBurst& burst : bursts) {
+        if (!HudIsBadShot(burst.verdict) || !burst.isInMatch || !HudIsDuelGun(burst.itemDef)) {
+            continue;
+        }
+        auto end = std::lower_bound(duelEnds.begin(), duelEnds.end(), burst.tick);
+        if (end != duelEnds.end() && *end - burst.tick <= length) {
+            ticks.push_back(burst.tick);
+        }
+    }
+    return ticks;
+}

@@ -46,7 +46,8 @@ static void OnHudStepsChanged(CConVar<int32>* convar, CSplitScreenSlot slot, con
 
 static CConVar<int32> hud_steps(kHudStepsSetting, FCVAR_RELEASE,
                                 "What the HUD panel's step buttons go through: 0 the bad shots of the player on "
-                                "screen, 1 every kill in the demo.",
+                                "screen in duels (rifle and Deagle, 2 s before a kill or death), 1 every kill in "
+                                "the demo.",
                                 0, true, 0, true, 1, OnHudStepsChanged);
 
 static bool isMirroring = false;

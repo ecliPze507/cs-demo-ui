@@ -69,3 +69,10 @@ struct HudFileReview {
     std::vector<HudKillStop> killStops;
 };
 bool HudReviewFile(const HudHistoryFile& file, HudFileReview* review, std::string* error);
+
+// The bad shots ◁ ▷ step through, from Jeff (8 Dec 2026): only in a duel, the 2 s up to a kill or death of the
+// shooter, and only with a gun one counter-strafes for, a rifle or the Deagle. Spam through a smoke is left out.
+constexpr float kHudDuelSeconds = 2.f;
+bool HudIsDuelGun(uint16_t itemDef);
+std::vector<int> HudDuelBadShotTicks(const std::vector<HudIndexedBurst>& bursts, const std::vector<HudFileKill>& kills,
+                                     int player, float tickInterval);

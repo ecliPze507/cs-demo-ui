@@ -135,7 +135,7 @@ Click a row to switch it; a check means on. A click elsewhere, or putting the cu
 | Row | Does | Setting |
 |---|---|---|
 | STEP THROUGH: KILLS / BAD SHOTS | what the row below steps through ([Review every kill](#review-every-kill)) | `hud_steps` 1 / 0 (default) |
-| ◁ 4/17 ▷ | with BAD SHOTS: steps through the bursts of the player on screen whose first shot was moving, in the air or recovering, in the whole demo (warmup left out): the 4th of 17 here. Each jump plays the 1.5 s before the shot at 1x and pauses 0.5 s after it, once its timing is known; while paused, the shot row stays on that shot. Greyed: the graph history isn't ready, or there's none that way | |
+| ◁ 4/17 ▷ | with BAD SHOTS: steps through the bursts of the player on screen whose first shot was moving, in the air or recovering, in their duels: with a rifle or the Deagle, in the 2 s before they killed or died (warmup left out). Spam through a smoke isn't in it. The 4th of 17 here. Each jump plays the 1.5 s before the shot at 1x and pauses 0.5 s after it, once its timing is known; while paused, the shot row stays on that shot. Greyed: the graph history isn't ready, or there's none that way | |
 | Only this player's kills | with KILLS, only the player on screen's; greyed with BAD SHOTS | `hud_kills_of_player` (off by default) |
 | Write kill sheet | writes the [kill sheet](#the-kill-sheet) | |
 | Replay buttons | | `hud_replay_buttons` |
