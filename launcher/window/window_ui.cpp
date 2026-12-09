@@ -10,6 +10,7 @@
 
 #include <string>
 
+#include "hud_draw.h"
 #include "hud_fonts_resources.h"
 #include "imgui.h"
 
@@ -202,7 +203,7 @@ static bool Link(const char* label, bool isMain = false, float size = kBody) {
     draw->AddText(at, color, label);
     if (isMain || isHovered) {
         float y = at.y + textSize.y + Px(1.f);
-        draw->AddLine(ImVec2(at.x, y), ImVec2(at.x + textSize.x, y), color, Px(1.f));
+        HudLine(draw, ImVec2(at.x, y), ImVec2(at.x + textSize.x, y), color, Px(1.f));
     }
     ImGui::PopFont();
     return isClicked;
@@ -220,14 +221,14 @@ static void NextLink(const char* label, float gap = 22.f) {
 static void Rule() {
     ImVec2 at = ImGui::GetCursorScreenPos();
     float width = ImGui::GetContentRegionAvail().x;
-    ImGui::GetWindowDrawList()->AddLine(at, ImVec2(at.x + width, at.y), kLine, Px(1.f));
+    HudLine(ImGui::GetWindowDrawList(), at, ImVec2(at.x + width, at.y), kLine, Px(1.f));
     ImGui::Dummy(ImVec2(width, Px(1.f)));
 }
 
 static void DashedRule(float y, float x0, float x1) {
     ImDrawList* draw = ImGui::GetWindowDrawList();
     for (float x = x0; x < x1; x += Px(10.f)) {
-        draw->AddLine(ImVec2(x, y), ImVec2(x + Px(5.f) < x1 ? x + Px(5.f) : x1, y), kLine, Px(1.f));
+        HudLine(draw, ImVec2(x, y), ImVec2(x + Px(5.f) < x1 ? x + Px(5.f) : x1, y), kLine, Px(1.f));
     }
 }
 
@@ -241,21 +242,21 @@ static void Mark(ImVec2 at, float lineHeight, RowMark mark) {
         case RowMark::Done: {
             ImVec2 points[3] = {ImVec2(c.x - h, c.y), ImVec2(c.x - h * 0.25f, c.y + h * 0.75f),
                                 ImVec2(c.x + h, c.y - h * 0.8f)};
-            draw->AddPolyline(points, 3, kGreen, ImDrawFlags_None, thickness);
+            draw->AddPolyline(points, 3, kGreen, thickness, ImDrawFlags_None);
             break;
         }
         case RowMark::Problem:
-            draw->AddLine(ImVec2(c.x - h * 0.8f, c.y - h * 0.8f), ImVec2(c.x + h * 0.8f, c.y + h * 0.8f), kRed,
-                          thickness);
-            draw->AddLine(ImVec2(c.x - h * 0.8f, c.y + h * 0.8f), ImVec2(c.x + h * 0.8f, c.y - h * 0.8f), kRed,
-                          thickness);
+            HudLine(draw, ImVec2(c.x - h * 0.8f, c.y - h * 0.8f), ImVec2(c.x + h * 0.8f, c.y + h * 0.8f), kRed,
+                    thickness);
+            HudLine(draw, ImVec2(c.x - h * 0.8f, c.y + h * 0.8f), ImVec2(c.x + h * 0.8f, c.y - h * 0.8f), kRed,
+                    thickness);
             break;
         case RowMark::Warning:
-            draw->AddLine(ImVec2(c.x, c.y - h), ImVec2(c.x, c.y + h * 0.35f), kAmber, thickness);
+            HudLine(draw, ImVec2(c.x, c.y - h), ImVec2(c.x, c.y + h * 0.35f), kAmber, thickness);
             draw->AddCircleFilled(ImVec2(c.x, c.y + h * 0.85f), thickness * 0.6f, kAmber);
             break;
         case RowMark::Busy:
-            draw->AddCircle(c, h * 0.7f, kMuted, 0, Px(1.5f));
+            draw->AddCircle(c, h * 0.7f - 0.5f, kMuted, 0, Px(1.5f), ImDrawFlags_StrokeCenter);
             break;
     }
 }
@@ -378,8 +379,8 @@ static float DrawFollow(WindowUi* ui, UiResult* result) {
         ImVec2 min = ImGui::GetItemRectMin();
         ImVec2 max = ImGui::GetItemRectMax();
         bool isActive = ImGui::IsItemActive();
-        ImGui::GetWindowDrawList()->AddLine(ImVec2(min.x, max.y), ImVec2(max.x, max.y),
-                                            isActive || ImGui::IsItemHovered() ? kSoft : kLine, Px(1.f));
+        HudLine(ImGui::GetWindowDrawList(), ImVec2(min.x, max.y), ImVec2(max.x, max.y),
+                isActive || ImGui::IsItemHovered() ? kSoft : kLine, Px(1.f));
         ImGui::PopFont();
     }
     ImGui::PushFont(g_semiBold, kBody);
@@ -448,8 +449,8 @@ static void DrawReady(WindowUi* ui, UiResult* result) {
     ImVec2 openSize = ImGui::CalcTextSize(open);
     ImVec2 openAt(at.x + (width - openSize.x) * 0.5f, at.y + height * 0.5f + Px(8.f));
     draw->AddText(openAt, isHovered ? kInk : kSoft, open);
-    draw->AddLine(ImVec2(openAt.x, openAt.y + openSize.y + Px(1.f)),
-                  ImVec2(openAt.x + openSize.x, openAt.y + openSize.y + Px(1.f)), isHovered ? kInk : kSoft, Px(1.f));
+    HudLine(draw, ImVec2(openAt.x, openAt.y + openSize.y + Px(1.f)),
+            ImVec2(openAt.x + openSize.x, openAt.y + openSize.y + Px(1.f)), isHovered ? kInk : kSoft, Px(1.f));
     ImGui::PopFont();
     ImGui::Dummy(ImVec2(0.f, Px(8.f)));
 
@@ -483,12 +484,12 @@ static void DrawReady(WindowUi* ui, UiResult* result) {
             if (isRowHovered) {
                 float nameWidth = ImGui::CalcTextSize(item.name.c_str()).x;
                 float y = textTop + ImGui::GetTextLineHeight() + Px(1.f);
-                draw->AddLine(ImVec2(rowAt.x, y), ImVec2(rowAt.x + nameWidth, y), kInk, Px(1.f));
+                HudLine(draw, ImVec2(rowAt.x, y), ImVec2(rowAt.x + nameWidth, y), kInk, Px(1.f));
             }
             draw->PopClipRect();
             if (i + 1 < ui->recent.size()) {
-                draw->AddLine(ImVec2(rowAt.x, rowAt.y + rowHeight), ImVec2(rowAt.x + width, rowAt.y + rowHeight),
-                              IM_COL32(255, 255, 255, 16), Px(1.f));
+                HudLine(draw, ImVec2(rowAt.x, rowAt.y + rowHeight), ImVec2(rowAt.x + width, rowAt.y + rowHeight),
+                        IM_COL32(255, 255, 255, 16), Px(1.f));
             }
             ImGui::PopID();
         }

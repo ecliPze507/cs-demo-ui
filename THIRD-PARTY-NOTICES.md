@@ -36,7 +36,7 @@ SOFTWARE.
 
 ## Dear ImGui
 
-- Source: https://github.com/ocornut/imgui, commit `4989b4c75491f2908aa3072ed3041245e6f98c09`
+- Source: https://github.com/ocornut/imgui, commit `36682babdf082e2ede9d74ef2d9602af2dbd3b7f`
 - Draws the HUD panel, in server.dll and hud-csgo.dll, and the launcher's window, in cs-demo-ui.exe.
 - Licence: MIT
 
