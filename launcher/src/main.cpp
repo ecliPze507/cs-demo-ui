@@ -537,7 +537,7 @@ HistoryJob StartHistory(const std::wstring& demo, const std::wstring& dataFolder
     return job;
 }
 
-int CheckHistory(HistoryJob* job) {
+int PollHistory(HistoryJob* job) {
     if (job->process == nullptr || WaitForSingleObject(job->process, 0) != WAIT_OBJECT_0) {
         return -1;
     }
@@ -959,7 +959,7 @@ int WriteSheetsOnly(const std::vector<std::wstring>& demos, const std::wstring& 
                 Say("Stopped.");
                 return 1;
             }
-            int seconds = CheckHistory(&job);
+            int seconds = PollHistory(&job);
             if (seconds >= 0) {
                 Say("Read in " + std::to_string(seconds) + " s.");
             }
@@ -1359,7 +1359,7 @@ int Run(int argc, wchar_t** argv) {
                              (g_isEvents ? "" : " Keep this window open: it removes the plugin when CS2 closes."));
 
     WatchEnd end = WatchGame(paths.exe, "CS2", process.hProcess, process.dwProcessId, [&] {
-        int seconds = CheckHistory(&history);
+        int seconds = PollHistory(&history);
         if (seconds >= 0) {
             SayAs(kEventHistoryReady, "Graph history ready after " + std::to_string(seconds) +
                                           " s: a seek now shows the seconds before it.");

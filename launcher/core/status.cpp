@@ -49,7 +49,7 @@ std::vector<EventLine> HudLogWatch::Feed(const std::string& text) {
         if (!line.empty() && line.back() == '\r') {
             line.pop_back();
         }
-        for (const EventLine& sentence : Line(line)) {
+        for (const EventLine& sentence : SentencesFor(line)) {
             said.push_back(sentence);
         }
         start = end + 1;
@@ -62,7 +62,7 @@ bool HudLogWatch::IsFollowedPlayer(const std::string& line) const {
     return followPlayer_.empty() || Has(line, kHudLogFollowPlayer + followPlayer_ + " ");
 }
 
-std::vector<EventLine> HudLogWatch::Line(const std::string& line) {
+std::vector<EventLine> HudLogWatch::SentencesFor(const std::string& line) {
     std::vector<EventLine> said;
     if (Has(line, kHudLogFirstFrame) && !hasSaidRunning_) {
         hasSaidRunning_ = true;
@@ -89,8 +89,8 @@ std::vector<EventLine> HudLogWatch::Line(const std::string& line) {
         }
         said.push_back({kEventWarning, "CS2 update: the HUD can't read " + features +
                                            ". The panel's top line says what's off. Look for a newer cs-demo-ui."});
-    } else if (Has(line, kHudLogBadShotsIndexed) && !hasSaidIndexed_) {
-        hasSaidIndexed_ = true;
+    } else if (Has(line, kHudLogBadShotsIndexed) && !hasSaidBadShots_) {
+        hasSaidBadShots_ = true;
         said.push_back({kEventStep,
                         "Bad shots indexed for the whole demo: with the cursor out, \xE2\x97\x81 \xE2\x96\xB7 in the "
                         "panel's menu (\xE2\x89\xA1, top right) step through the bad shots of the player on screen in "

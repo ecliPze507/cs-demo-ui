@@ -73,6 +73,6 @@ struct UiResult {
 
 // After ImGui::CreateContext.
 void SetUpWindowFonts();
-void SetUpWindowStyle(float scale);
+void SetUpWindowStyle(float dpiScale);
 // One frame, between ImGui::NewFrame and ImGui::Render.
 UiResult DrawWindowUi(WindowUi* ui);

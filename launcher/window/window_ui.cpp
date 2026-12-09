@@ -117,8 +117,8 @@ void SetUpWindowFonts() {
     }
 }
 
-void SetUpWindowStyle(float scale) {
-    g_scale = scale;
+void SetUpWindowStyle(float dpiScale) {
+    g_scale = dpiScale;
     ImGuiStyle& style = ImGui::GetStyle();
     style = ImGuiStyle();
     ImGui::StyleColorsDark(&style);
@@ -152,8 +152,8 @@ void SetUpWindowStyle(float scale) {
     colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(1.f, 1.f, 1.f, 0.22f);
     colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(1.f, 1.f, 1.f, 0.28f);
     colors[ImGuiCol_TextSelectedBg] = ImVec4(1.f, 1.f, 1.f, 0.18f);
-    style.ScaleAllSizes(scale);
-    style.FontScaleDpi = scale;
+    style.ScaleAllSizes(dpiScale);
+    style.FontScaleDpi = dpiScale;
     style.FontSizeBase = kBody;
 }
 

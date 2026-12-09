@@ -12,7 +12,7 @@ class HudLogWatch {
     std::string CostLine() const;
 
    private:
-    std::vector<EventLine> Line(const std::string& line);
+    std::vector<EventLine> SentencesFor(const std::string& line);
     void FollowLine(const std::string& line, std::vector<EventLine>* said);
     bool IsFollowedPlayer(const std::string& line) const;
 
@@ -21,7 +21,7 @@ class HudLogWatch {
     bool hasSaidInactive_ = false;
     bool hasSaidPlayers_ = false;
     bool hasSaidFields_ = false;
-    bool hasSaidIndexed_ = false;
+    bool hasSaidBadShots_ = false;
     bool hasSaidKills_ = false;
     bool hasSaidFollowPresent_ = false;
     bool hasSaidFollowMissing_ = false;
