@@ -84,14 +84,31 @@ void PrintUsage() {
         "Exit codes: 0 done and clean; 1 refused or failed before CS2 ran; 2 something is left to clean up.");
 }
 
+enum class LauncherMode { Session, Restore, Settings, Sheet, Version, Help };
+
+const struct {
+    const wchar_t* flag;
+    LauncherMode mode;
+} kModeFlags[] = {
+    {L"--help", LauncherMode::Help},       {L"-h", LauncherMode::Help},
+    {L"/?", LauncherMode::Help},           {L"--version", LauncherMode::Version},
+    {L"--restore", LauncherMode::Restore}, {L"--settings", LauncherMode::Settings},
+    {L"--sheet", LauncherMode::Sheet},
+};
+
+const LauncherMode* ModeOf(const std::wstring& argument) {
+    for (const auto& flag : kModeFlags) {
+        if (argument == flag.flag) {
+            return &flag.mode;
+        }
+    }
+    return nullptr;
+}
+
 struct Options {
+    LauncherMode mode = LauncherMode::Session;
     std::wstring demo;
     std::wstring game;
-    bool restore = false;
-    bool help = false;
-    bool version = false;
-    bool settings = false;
-    bool sheet = false;
     bool events = false;
     bool wait = false;
     std::vector<std::wstring> moreDemos;
@@ -103,6 +120,7 @@ struct Options {
 
 Options ParseOptions(int argc, wchar_t** argv) {
     Options options;
+    std::wstring modeFlag;
     for (int i = 1; i < argc; i++) {
         std::wstring argument = argv[i];
         if (argument == L"--") {
@@ -111,16 +129,14 @@ Options ParseOptions(int argc, wchar_t** argv) {
             }
             break;
         }
-        if (argument == L"--help" || argument == L"-h" || argument == L"/?") {
-            options.help = true;
-        } else if (argument == L"--version") {
-            options.version = true;
-        } else if (argument == L"--restore") {
-            options.restore = true;
-        } else if (argument == L"--settings") {
-            options.settings = true;
-        } else if (argument == L"--sheet") {
-            options.sheet = true;
+        const LauncherMode* mode = ModeOf(argument);
+        if (mode != nullptr) {
+            if (!modeFlag.empty() && *mode != options.mode) {
+                options.error = Narrow(modeFlag) + " and " + Narrow(argument) + " don't go together";
+                break;
+            }
+            options.mode = *mode;
+            modeFlag = argument;
         } else if (argument == L"--events") {
             options.events = true;
         } else if (argument == L"--wait") {
@@ -147,7 +163,7 @@ Options ParseOptions(int argc, wchar_t** argv) {
             options.moreDemos.push_back(argument);
         }
     }
-    if (options.error.empty() && !options.sheet && !options.moreDemos.empty()) {
+    if (options.error.empty() && options.mode != LauncherMode::Sheet && !options.moreDemos.empty()) {
         options.error = "more than one demo given";
     }
     return options;
@@ -261,6 +277,18 @@ bool FindCsgoRoot(const Options& options, const LauncherConfig& config, std::wst
         *error = "no csgo.exe in " + Narrow(*root);
         return false;
     }
+    return true;
+}
+
+bool FindCs2(const Options& options, const LauncherConfig& config, GamePaths* paths) {
+    std::wstring root;
+    std::string source, error;
+    if (!FindGameRoot(options, config, &root, &source, &error)) {
+        SayAs(kEventRefused, "Error: " + error);
+        return false;
+    }
+    *paths = MakeGamePaths(root);
+    Say("CS2: " + Narrow(paths->root) + " (from " + source + ")");
     return true;
 }
 
@@ -1132,12 +1160,17 @@ int Run(int argc, wchar_t** argv) {
         PrintUsage();
         return 1;
     }
-    if (options.help || (options.demo.empty() && !options.restore && !options.version && !options.settings)) {
+    if (options.mode == LauncherMode::Help) {
         PrintUsage();
-        return options.help ? 0 : 1;
+        return 0;
+    }
+    bool needsDemo = options.mode == LauncherMode::Session || options.mode == LauncherMode::Sheet;
+    if (needsDemo && options.demo.empty()) {
+        PrintUsage();
+        return 1;
     }
     SetConsoleTitleW(L"cs-demo-ui: keep this window open while CS2 runs");
-    if (options.version) {
+    if (options.mode == LauncherMode::Version) {
         Say("cs-demo-ui " HUD_VERSION);
         Say(std::string("hud-launcher accepts server.dll with SHA-256 ") + HUD_PLUGIN_SHA256);
         Say(std::string("hud-launcher accepts hud-csgo.dll with SHA-256 ") + HUD_CSGO_PLUGIN_SHA256);
@@ -1155,16 +1188,20 @@ int Run(int argc, wchar_t** argv) {
         SayAs(kEventRefused, "Error: LOCALAPPDATA isn't set.");
         return 1;
     }
-    if (options.sheet) {
+    if (options.mode == LauncherMode::Sheet) {
         std::vector<std::wstring> demos = {options.demo};
         demos.insert(demos.end(), options.moreDemos.begin(), options.moreDemos.end());
         return WriteSheetsOnly(demos, dataFolder);
     }
-    if (!options.settings && !TakeSessionLock()) {
+    LauncherConfig config = ReadLauncherConfig();
+    if (options.mode == LauncherMode::Settings) {
+        GamePaths paths;
+        return FindCs2(options, config, &paths) ? OpenSettings(paths) : 1;
+    }
+    if (!TakeSessionLock()) {
         SayAs(kEventRefused, "Error: another hud-launcher is running a session. Close the game it started first.");
         return 1;
     }
-    LauncherConfig config = ReadLauncherConfig();
     SessionEnv env;
     env.journalFolder = dataFolder + L"\\sessions";
     env.recordingsFolder = ConfigPath(config.recordings);
@@ -1177,7 +1214,7 @@ int Run(int argc, wchar_t** argv) {
     csgoEnv.journalFolder = dataFolder + L"\\sessions-csgo";
 
     int csgoRestore = 0;
-    if (options.restore) {
+    if (options.mode == LauncherMode::Restore) {
         std::wstring csgoRoot;
         std::string ignoredSource, ignoredError;
         Options noGame = options;
@@ -1192,7 +1229,7 @@ int Run(int argc, wchar_t** argv) {
             Say("Close CS:GO, then run: hud-launcher --restore");
             csgoRestore = 2;
         }
-    } else if (!options.settings) {
+    } else {
         std::wstring demo = FullPath(options.demo);
         DemoGame game = DemoGameOf(ReadFileStart(demo, kDemoHeaderBytes));
         if (game == DemoGame::Csgo) {
@@ -1206,16 +1243,9 @@ int Run(int argc, wchar_t** argv) {
         }
     }
 
-    std::wstring root;
-    std::string source, error;
-    if (!FindGameRoot(options, config, &root, &source, &error)) {
-        SayAs(kEventRefused, "Error: " + error);
+    GamePaths paths;
+    if (!FindCs2(options, config, &paths)) {
         return std::max(csgoRestore, 1);
-    }
-    GamePaths paths = MakeGamePaths(root);
-    Say("CS2: " + Narrow(paths.root) + " (from " + source + ")");
-    if (options.settings) {
-        return OpenSettings(paths);
     }
     std::string steamInf;
     std::string versionError;
@@ -1250,7 +1280,7 @@ int Run(int argc, wchar_t** argv) {
         SayRestoreHint("Fix the problem above, then run: hud-launcher --restore");
         return 2;
     }
-    if (options.restore) {
+    if (options.mode == LauncherMode::Restore) {
         SayClean(paths.root);
         return csgoRestore;
     }
@@ -1298,7 +1328,7 @@ int Run(int argc, wchar_t** argv) {
         return 1;
     }
 
-    std::string sessionId;
+    std::string sessionId, error;
     if (!InstallSession(paths, pluginSource, HUD_PLUGIN_SHA256, env, &sessionId, &error)) {
         SayAs(kEventRefused, "Error: " + error);
         return std::max(Restore(paths, env, kLockWaitSeconds), 1);
