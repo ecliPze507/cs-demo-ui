@@ -38,7 +38,6 @@ struct HudWeaponModeInput {
     bool isScoped = false;
 };
 
-// CS2 may leave m_weaponMode unfilled in playback: the scope flag stands in.
 int SelectHudWeaponModeIndex(const HudWeaponSpeed& weapon, const HudWeaponModeInput& input);
 
 float GetHudWeaponMaxSpeed(const HudWeaponSpeed& weapon, int modeIndex);

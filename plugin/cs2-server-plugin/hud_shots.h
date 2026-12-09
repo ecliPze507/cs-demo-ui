@@ -49,7 +49,6 @@ HudShotVerdict HudShotVerdictFor(float speed, float threshold, int isOnGround);
 const char* HudShotVerdictName(HudShotVerdict verdict);
 inline const char* HudVerdictSourceName(bool isFromRecord) { return isFromRecord ? "fb" : "speed"; }
 
-// 0.5 s at 64 ticks (HudScaledTicks).
 constexpr int kHudLateStopTicks = 32;
 constexpr int kHudShotMarkers = 192;
 constexpr int kHudStreakBursts = 12;
@@ -170,7 +169,6 @@ class HudStateHistory {
     int count_ = 0;
 };
 
-// CS2's ground acceleration, 5.5 x 250 u/s / 64 = 21.5 u/s, only while a movement key is held.
 constexpr float kHudMaxSpeedRisePerTick = 22.f;
 
 HudShotVerdict HudShotVerdictBetween(const HudStateSample& before, const HudStateSample& after, int shotTick,

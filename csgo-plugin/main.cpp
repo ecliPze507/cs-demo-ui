@@ -393,7 +393,6 @@ bool CServerPlugin::Load(CreateInterfaceFn interfaceFactory, CreateInterfaceFn g
 
     const char* gameDirectory = engine->GetGameDirectory();
 #ifdef HUD_MINIMAL
-    // The cs-demo-ui launcher's own name: CS Demo Manager's csdm.vdf stays its own.
     vdfFilePath = string(gameDirectory) + "/addons/cs_demo_ui.vdf";
 #else
     vdfFilePath = string(gameDirectory) + "/addons/csdm.vdf";

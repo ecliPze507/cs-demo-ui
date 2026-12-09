@@ -66,7 +66,6 @@ HudLiveJudgement HudJudgeLiveShot(const HudLiveShot& shot, float tickInterval) {
             facts.record = shot.record->values;
         }
     }
-    // Extra's attack time: under TrueView, m_predictableBaseTick can be whole and half ticks off the demo's.
     if (shot.record != nullptr && shot.record->values.hasExtra && shot.record->attackTick > 0) {
         double attack = shot.record->attackTick + (double)shot.record->attackFrac;
         const HudGameTick* after = shot.isShooterDying ? nullptr : ticks.At(shotTick);

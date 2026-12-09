@@ -137,9 +137,7 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.Int("demo_total", s.firstShots.demoTotal);
     line.Int("partial_round", s.firstShots.isPartialRound);
     line.Int("warmup", s.firstShots.isWarmup);
-    // The tick before's limit. A shot with a record is judged by its mode's, in hud-shots.csv (finding 49).
     line.NumberIf("shot_threshold", s.shotLimit.hasThreshold, "%.4f", s.shotLimit.threshold);
-    // "tick:verdict", space-separated.
     line.Text("shot_ticks", s.shotList);
     line.Int("is_hit", s.isHit);
     line.Int("burst_by_hit", s.isBurstStopFromHit);
@@ -159,7 +157,6 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.NumberIf("shot_punch_early_ms", hasPunchTimes, "%.2f", HudPunchCleanInMs(added));
     line.NumberIf("shot_punch_gone_ms", hasPunchTimes, "%.2f", added.punchGoneTicks * kHudPunchTickMs);
     line.IntIf("shot_hits_enemy", s.hasShotAdded && added.hitsEnemy >= 0, added.hitsEnemy);
-    // panel_tick -1, the other panel columns empty: the panel is live.
     line.NumberIf("latency_ticks", s.latencyTicks >= 0.f, "%.4f", s.latencyTicks);
     line.Int("player_tick", s.playerTick);
     const bool isFollowing = s.panelTick >= 0;

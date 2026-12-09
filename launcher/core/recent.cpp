@@ -73,7 +73,7 @@ bool ReadVarint(const std::string& bytes, size_t* at, uint64_t* value) {
 constexpr uint64_t kMapNameField = 5;
 constexpr uint64_t kDemFileHeader = 1;
 constexpr uint64_t kDemIsCompressed = 64;
-constexpr size_t kCs2FirstMessage = 16;  // "PBDEMS2\0" and two offsets
+constexpr size_t kCs2FirstMessage = 16;
 constexpr size_t kCsgoMapOffset = 8 + 4 + 4 + 260 + 260;
 
 std::string Cs2MapName(const std::string& bytes) {

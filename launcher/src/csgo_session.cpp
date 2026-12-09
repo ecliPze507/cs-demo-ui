@@ -71,7 +71,6 @@ bool InstallCsgoSession(const CsgoPaths& paths, const std::wstring& pluginSource
         *error = "the copied hud-csgo.dll doesn't match the original";
         return false;
     }
-    // Last: with the vdf in place, CS:GO loads the plugin.
     return WriteFileAtomic(paths.vdf, paths.vdfTemp, kVdf, error);
 }
 
@@ -118,7 +117,6 @@ CleanupResult CleanUpCsgoFolder(const CsgoPaths& paths, const SessionEnv& env, i
             addProblem(Narrow(paths.dll) + " is still in use. Is CS:GO still running?");
         }
     }
-    // Only when empty: the launcher may have made it.
     RemoveDirectoryW(paths.addons.c_str());
 
     result.clean = !HasCsgoLeftovers(paths);

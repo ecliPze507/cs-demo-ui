@@ -395,7 +395,6 @@ static int CollectMarkers(const HudPanelFrame& frame, const Geometry& g, HudMark
     return count;
 }
 
-// A line at each tick dividing by the grid step, its number under it, and the newest tick's at the right edge.
 static void DrawTickAxis(ImDrawList* drawList, const Geometry& g, const PlotScale& plot, float interval) {
     if (plot.newest < 0) {
         return;
@@ -498,7 +497,6 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
                                ImVec2(isClipped ? x1 : x1 + kNewestMarkRoom * s, plotBottom + 1.f * s), true);
     }
 
-    // Undrawn ticks (measurement spec G13).
     for (int age = 0; age < shown; age++) {
         const HudHistorySample* sample = frame.history.At(newest - age);
         if (sample != nullptr && !sample->isDrawn) {
@@ -576,7 +574,6 @@ static void DrawTimeline(ImDrawList* drawList, const HudPanelFrame& frame, const
         }
     }
     bool showsHits = HudIsOn(HudToggle::HitMarks);
-    // The impact mark sits on the tick after the damage, before the cut (finding 59).
     auto impactOf = [&](int age, const HudHistorySample& hit, ImVec2* at) {
         int impactAge = age + hit.hitImpactBack;
         const HudHistorySample* sample = drawnAt(newest - impactAge);
@@ -908,7 +905,6 @@ static void DrawStepArrow(ImDrawList* drawList, ImVec2 a, ImVec2 b, bool isPrevi
     drawList->AddTriangle(tip, top, bottom, ink, 1.5f * s, ImDrawFlags_StrokeCenter);
 }
 
-// One tick back or forward, paused.
 static void DrawTickSteps(ImDrawList* drawList, const HudButtonsPanelStyle& style, const ButtonsGeometry& g,
                           HudControl hovered) {
     if (g.p.previousTick.IsEmpty()) {
@@ -932,7 +928,6 @@ static void DrawTickSteps(ImDrawList* drawList, const HudButtonsPanelStyle& styl
               Col(kInk, kMuted), "TICK", Align::Center, s);
 }
 
-// The menu's second row: back and forward through the kills or bad shots, with where it stands.
 static void DrawMenuSteps(ImDrawList* drawList, const HudPanelFrame& frame, const Geometry& g, HudControl hovered) {
     float s = g.s;
     const HudPanelGeometry& p = g.p;
@@ -1257,7 +1252,6 @@ static HudRect RectOf(const HudPanelLayout& panel) {
     return {panel.position.x, panel.position.y, panel.position.x + panel.size.x, panel.position.y + panel.size.y};
 }
 
-// The player's latency, top left of the screen (finding 60).
 static void DrawLatency(ImDrawList* drawList, const HudPanelFrame& frame, float s) {
     if (!HudIsOn(HudToggle::Latency) || !frame.hasPlayer || !(frame.latencyTicks > 0.f)) {
         return;

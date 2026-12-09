@@ -4,7 +4,6 @@
 #include <string>
 #include <vector>
 
-// tools/history writes <file>.partial, then renames it to <file>.
 inline constexpr wchar_t kHistoryPartialSuffix[] = L".partial";
 
 std::wstring HistoryFileName(const std::wstring& demoPath, uint64_t size, uint64_t lastWriteFileTime,

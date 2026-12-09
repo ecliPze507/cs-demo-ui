@@ -78,22 +78,22 @@ std::string XlsxZip(const std::vector<XlsxEntry>& entries) {
         uint32_t offset = (uint32_t)zip.size();
         uint32_t crc = XlsxCrc32(entry.data);
         uint32_t size = (uint32_t)entry.data.size();
-        Put32(&zip, 0x04034B50);  // local file header
-        Put16(&zip, 20);          // version needed: 2.0
-        Put16(&zip, 0);           // flags
-        Put16(&zip, 0);           // stored
+        Put32(&zip, 0x04034B50);
+        Put16(&zip, 20);
+        Put16(&zip, 0);
+        Put16(&zip, 0);
         Put16(&zip, kFixedDosTime);
         Put16(&zip, kFixedDosDate);
         Put32(&zip, crc);
         Put32(&zip, size);
         Put32(&zip, size);
         Put16(&zip, (uint32_t)entry.name.size());
-        Put16(&zip, 0);  // extra field
+        Put16(&zip, 0);
         zip += entry.name;
         zip += entry.data;
 
-        Put32(&directory, 0x02014B50);  // central directory header
-        Put16(&directory, 20);          // made by: 2.0, MS-DOS
+        Put32(&directory, 0x02014B50);
+        Put16(&directory, 20);
         Put16(&directory, 20);
         Put16(&directory, 0);
         Put16(&directory, 0);
@@ -103,24 +103,24 @@ std::string XlsxZip(const std::vector<XlsxEntry>& entries) {
         Put32(&directory, size);
         Put32(&directory, size);
         Put16(&directory, (uint32_t)entry.name.size());
-        Put16(&directory, 0);  // extra field
-        Put16(&directory, 0);  // comment
-        Put16(&directory, 0);  // disk
-        Put16(&directory, 0);  // internal attributes
-        Put32(&directory, 0);  // external attributes
+        Put16(&directory, 0);
+        Put16(&directory, 0);
+        Put16(&directory, 0);
+        Put16(&directory, 0);
+        Put32(&directory, 0);
         Put32(&directory, offset);
         directory += entry.name;
     }
     uint32_t directoryOffset = (uint32_t)zip.size();
     zip += directory;
-    Put32(&zip, 0x06054B50);  // end of central directory
+    Put32(&zip, 0x06054B50);
     Put16(&zip, 0);
     Put16(&zip, 0);
     Put16(&zip, (uint32_t)entries.size());
     Put16(&zip, (uint32_t)entries.size());
     Put32(&zip, (uint32_t)directory.size());
     Put32(&zip, directoryOffset);
-    Put16(&zip, 0);  // comment
+    Put16(&zip, 0);
     return zip;
 }
 

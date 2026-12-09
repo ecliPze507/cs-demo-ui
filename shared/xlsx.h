@@ -28,7 +28,7 @@ inline XlsxCell XlsxNumber(double number) {
 struct XlsxSheet {
     std::string name;  // Excel allows 31 characters
     std::vector<std::string> header;
-    std::vector<double> widths;  // in characters
+    std::vector<double> widths;
     std::vector<std::vector<XlsxCell>> rows;
     int listColumn = -1;
     std::vector<std::string> listValues;

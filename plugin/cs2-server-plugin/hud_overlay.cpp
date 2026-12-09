@@ -362,7 +362,6 @@ bool HudOverlayMouseDown(float x, float y) {
 }
 
 bool HudOverlayMouseMove(float x, float y, bool isLeftButtonHeld) {
-    // The game owns the mouse capture: a release outside the window can be missed.
     float fractionX = 0.f;
     float fractionY = 0.f;
     if (keysPanel.isDragging) {

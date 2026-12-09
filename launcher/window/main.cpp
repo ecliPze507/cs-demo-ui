@@ -1,6 +1,3 @@
-// cs-demo-ui.exe: a window in front of hud-launcher.exe. It runs the launcher as a child with --events and draws
-// what it reports, so each session gets its own process and the cleanup carries on if the window goes away.
-
 #include <d3d11.h>
 #include <dwmapi.h>
 #include <shellapi.h>
@@ -30,7 +27,6 @@
 
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 
-// File-scope statics only: see tools/test_build_folder.py.
 static constexpr wchar_t kClassName[] = L"cs-demo-ui-window";
 static constexpr UINT kMessageLines = WM_APP + 1;
 static constexpr UINT_PTR kChecksTimer = 1;
@@ -61,7 +57,6 @@ static std::vector<std::string> g_jobLines;
 
 static WindowUi g_ui;
 static constexpr char kElevatedNote[] = "cs-demo-ui runs as administrator: start it normally, or demos won't start.";
-// Development: HUD_DEV_WINDOW_DUMP names a file that gets what each frame drew (tools/window_check.py).
 static std::wstring g_dumpPath;
 static std::vector<UiItem> g_drawn;
 static std::string g_lastDump;
@@ -71,8 +66,6 @@ static std::wstring g_demo;
 static std::vector<std::wstring> g_recent;
 static std::vector<std::wstring> g_recentShown;
 static std::wstring g_dataFolder;
-
-// --- Direct3D ---
 
 static void CreateTarget() {
     ID3D11Texture2D* back = nullptr;
@@ -125,8 +118,6 @@ static bool CreateDevice() {
     return true;
 }
 
-// --- The child: hud-launcher.exe ---
-
 static bool IsChildRunning() { return g_process != nullptr; }
 
 static DWORD WINAPI ReadOutput(void* parameter) {
@@ -165,7 +156,6 @@ static bool ReadWhole(HANDLE file, std::string* bytes) {
     return ReadFile(file, bytes->data(), (DWORD)bytes->size(), &read, nullptr) && read == bytes->size();
 }
 
-// Runs hud-launcher.exe next to this exe, if it's the one this exe was built with.
 static bool StartChild(Job job, const std::wstring& arguments, std::string* error) {
     std::wstring folder = ExecutableFolder();
     std::wstring exe = folder + L"\\hud-launcher.exe";
@@ -194,7 +184,6 @@ static bool StartChild(Job job, const std::wstring& arguments, std::string* erro
     SetHandleInformation(outRead, HANDLE_FLAG_INHERIT, 0);
     SetHandleInformation(inWrite, HANDLE_FLAG_INHERIT, 0);
 
-    // Only the two pipe ends go to the child.
     HANDLE handles[2] = {outWrite, inRead};
     SIZE_T listSize = 0;
     InitializeProcThreadAttributeList(nullptr, 1, 0, &listSize);
@@ -255,8 +244,6 @@ static void SendCommand(const char* command) {
     DWORD written = 0;
     WriteFile(g_input, line.data(), (DWORD)line.size(), &written, nullptr);
 }
-
-// --- Saved state: %LOCALAPPDATA%\cs-demo-ui ---
 
 static std::wstring RecentPath() { return g_dataFolder + L"\\recent.txt"; }
 static std::wstring WindowIniPath() { return g_dataFolder + L"\\window.ini"; }
@@ -350,8 +337,6 @@ static void LoadFollow() {
     }
 }
 
-// --- Checks shown on the ready screen ---
-
 static void RefreshChecks() {
     WindowChecks checks;
     checks.isKnown = true;
@@ -365,9 +350,6 @@ static void RefreshChecks() {
     g_ui.checks = checks;
 }
 
-// --- Actions ---
-
-// Development only: more hud-launcher arguments, e.g. --game <test copy> -- -sw -width 1600 -height 900.
 static std::wstring DevArguments() {
     wchar_t value[1024];
     DWORD length = GetEnvironmentVariableW(L"HUD_DEV_LAUNCHER_ARGS", value, 1024);
@@ -473,14 +455,12 @@ static void OnChildEnded() {
             break;
         }
         case Job::Settings:
-            // The launcher's last line says what happened: Notepad opened, or why not.
             g_ui.note = g_jobLines.empty() ? "" : ParseEventLine(g_jobLines.back()).text;
             if (code == 0) {
                 g_ui.note.clear();
             }
             break;
         case Job::About: {
-            // The version first, then each file's hash.
             std::string about;
             for (size_t i = 0; i < g_jobLines.size(); i++) {
                 about += ParseEventLine(g_jobLines[i]).text + "\n";
@@ -666,15 +646,12 @@ static void OnDemoGiven(const std::wstring& path) {
         return;
     }
     if (IsChildRunning()) {
-        // One session at a time: keep the demo one click away.
         Remember(FullPath(path));
         g_ui.note = "One demo at a time: " + FileName(FullPath(path)) + " waits in Recent.";
         return;
     }
     StartSession(FullPath(path));
 }
-
-// --- Window ---
 
 static float WindowScale() { return (float)GetDpiForWindow(g_window) / 96.f; }
 
@@ -687,8 +664,6 @@ static void FitWindow(float scale) {
 }
 
 static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPARAM lParam) {
-    // Any message may change what's shown, sent ones (a second start's WM_COPYDATA) too. The checks timer redraws
-    // only when they change.
     if (message != WM_TIMER) {
         g_framesLeft = 3;
         g_settleFrames = 0;
@@ -743,7 +718,6 @@ static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPA
             return 0;
         }
         case WM_COPYDATA: {
-            // A second cs-demo-ui.exe hands over its demo.
             const COPYDATASTRUCT* data = (const COPYDATASTRUCT*)lParam;
             std::wstring path((const wchar_t*)data->lpData, data->cbData / sizeof(wchar_t));
             if (IsIconic(window)) {
@@ -754,7 +728,6 @@ static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPA
         }
         case WM_CLOSE:
             if (g_job == Job::Session || g_job == Job::Cleanup) {
-                // The launcher still has to clean up: stay on the taskbar.
                 ShowWindow(window, SW_MINIMIZE);
                 return 0;
             }
@@ -806,11 +779,10 @@ static void WriteDump() {
     if (WriteFileAtomic(g_dumpPath, g_dumpPath + L".tmp", head + items, &error)) {
         g_lastDump = items;
     } else {
-        g_framesLeft = g_framesLeft > 0 ? g_framesLeft : 1;  // the reader had it open: next frame
+        g_framesLeft = g_framesLeft > 0 ? g_framesLeft : 1;
     }
 }
 
-// FNV-1a over the frame's vertices and indices.
 static uint64_t DrawHash(const ImDrawData* data) {
     uint64_t hash = 14695981039346656037ull;
     auto mix = [&hash](const void* bytes, size_t size) {
@@ -834,7 +806,6 @@ static bool Render() {
     g_ui.drawn = g_dumpPath.empty() ? nullptr : &g_drawn;
     UiResult result = DrawWindowUi(&g_ui);
     ImGui::Render();
-    // Draw until the picture settles, within reason.
     uint64_t hash = DrawHash(ImGui::GetDrawData());
     if (hash != g_lastDrawHash && g_settleFrames < 30) {
         g_framesLeft = g_framesLeft > 0 ? g_framesLeft : 1;
@@ -868,7 +839,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     for (int i = 1; argv != nullptr && i < argc; i++) {
         std::wstring argument = argv[i];
         if (argument == L"--version") {
-            // For build checks: with stdout redirected, it gets there.
             WriteOut("cs-demo-ui " HUD_VERSION
                      "\ncs-demo-ui.exe runs hud-launcher.exe with SHA-256 " HUD_LAUNCHER_SHA256 "\n");
             return 0;
@@ -881,7 +851,6 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
         LocalFree(argv);
     }
 
-    // One window: a second start passes its demo to the first.
     HANDLE single = CreateMutexW(nullptr, FALSE, L"Local\\cs-demo-ui-window");
     if (single != nullptr && GetLastError() == ERROR_ALREADY_EXISTS) {
         HWND other = FindWindowW(kClassName, nullptr);
@@ -919,14 +888,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
         return 1;
     }
     BOOL isDark = TRUE;
-    DwmSetWindowAttribute(g_window, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &isDark, sizeof(isDark));
+    DwmSetWindowAttribute(g_window, 20, &isDark, sizeof(isDark));
     float scale = WindowScale();
     FitWindow(scale);
     DragAcceptFiles(g_window, TRUE);
     // Explorer runs unelevated: let its drops through if this window runs elevated anyway.
     ChangeWindowMessageFilterEx(g_window, WM_DROPFILES, MSGFLT_ALLOW, nullptr);
     ChangeWindowMessageFilterEx(g_window, WM_COPYDATA, MSGFLT_ALLOW, nullptr);
-    ChangeWindowMessageFilterEx(g_window, 0x0049 /* WM_COPYGLOBALDATA */, MSGFLT_ALLOW, nullptr);
+    ChangeWindowMessageFilterEx(g_window, 0x0049, MSGFLT_ALLOW, nullptr);
     if (!CreateDevice()) {
         MessageBoxW(g_window, L"Direct3D 11 isn't available.", L"cs-demo-ui", MB_ICONERROR);
         return 1;

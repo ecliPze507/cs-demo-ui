@@ -6,16 +6,10 @@
 #include "hud_ticks.h"
 #include "hud_weapon_types.h"
 
-// The burst rule (spec 13), mirrored in tools/shotreport/recovery.go, by CS2's recovery (finding 39): the firing
-// penalty falls 10x per recovery time, and a burst starts once what the shot before added is down to a tenth. CS2
-// holds the penalty in the air (finding 34), so air ticks count as ground ones.
-
-// CS2 times recovery by the tick before's recoil index (finding 39).
 float HudRecoveryTimeFor(const HudWeaponRecovery& recovery, bool isCrouched, int recoilIndexFloor);
 
 int HudRecoveryWindowTicks(const HudWeaponSpeed* weapon, float tickInterval);
 
-// At 64 ticks, as the other windows (HudScaledTicks).
 constexpr int kHudFallbackBurstGapTicks = 16;
 
 constexpr int kHudRecoveryStanceTicks = 8 * kHudMaxTickRate;
@@ -56,8 +50,6 @@ class HudRecoveryClock {
         *this = HudRecoveryClock();
         snapshotTicks_ = snapshotTicks;
     }
-    // Ticks between the demo's snapshots: 1, or 2 for CS:GO demos recorded every other tick. A state change between
-    // two kept states that far apart is seen; farther apart is a gap.
     void SetSnapshotTicks(int ticks) { snapshotTicks_ = ticks < 1 ? 1 : ticks; }
     int SnapshotTicks() const { return snapshotTicks_; }
 

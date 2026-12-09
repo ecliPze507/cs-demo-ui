@@ -2,8 +2,6 @@
 
 #include <string>
 
-// hud-launcher --events prints each line as "<kind>\t<text>", where text is the line the console prints. cs-demo-ui.exe
-// reads them; its stdin commands are "stop", "yes" and "no".
 inline constexpr const char* kEventStep = "step";
 inline constexpr const char* kEventWarning = "warning";
 inline constexpr const char* kEventRefused = "refused";
@@ -25,7 +23,6 @@ inline constexpr const char* kCommandStop = "stop";
 inline constexpr const char* kCommandYes = "yes";
 inline constexpr const char* kCommandNo = "no";
 
-// One "<kind>\t<line>\n" per line of text.
 std::string EventLines(const char* kind, const std::string& text);
 
 struct EventLine {
@@ -33,5 +30,4 @@ struct EventLine {
     std::string text;
 };
 
-// A line without a tab is a step: hud-launcher.exe prints usage that way.
 EventLine ParseEventLine(const std::string& line);

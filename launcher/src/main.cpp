@@ -27,7 +27,6 @@ namespace {
 
 HANDLE g_stopRequested = nullptr;
 HANDLE g_finished = nullptr;
-// --events: lines tagged with their kind for cs-demo-ui.exe, which answers questions on stdin.
 bool g_isEvents = false;
 HANDLE g_answered = nullptr;
 LONG g_answerIsYes = 0;
@@ -48,7 +47,6 @@ void SayAs(const char* kind, const std::string& text) {
 
 void Say(const std::string& text) { SayAs(kEventStep, text); }
 
-// How to finish a cleanup by hand. cs-demo-ui.exe offers Retry cleanup instead.
 void SayRestoreHint(const std::string& text) {
     if (!g_isEvents) {
         SayAs(kEventNotClean, text);
@@ -170,7 +168,7 @@ struct SteamGame {
     const char* name;
     const char* appId;
     const wchar_t* installDir;
-    const wchar_t* exe;  // in the game folder
+    const wchar_t* exe;
 };
 
 constexpr SteamGame kSteamCs2 = {"CS2", "730", L"Counter-Strike Global Offensive", L"game\\bin\\win64\\cs2.exe"};
@@ -192,7 +190,7 @@ bool FindSteamGame(const SteamGame& game, std::wstring* root, std::string* error
             libraries.push_back(Widen(library));
         }
     }
-    libraries.push_back(steam);  // Steam's own folder is always a library
+    libraries.push_back(steam);
     for (const std::wstring& library : libraries) {
         std::wstring installDir = game.installDir;
         VdfNode manifest;
@@ -270,7 +268,6 @@ std::vector<ProcessInfo> RunningCs2() { return FindProcesses({L"cs2.exe"}); }
 
 std::vector<ProcessInfo> RunningCsgo() { return FindProcesses({L"csgo.exe"}); }
 
-// The processes started from exe, and those whose path can't be read.
 std::vector<ProcessInfo> RunningFrom(const std::wstring& exe) {
     std::vector<ProcessInfo> found;
     for (const ProcessInfo& process : FindProcesses({exe.substr(exe.find_last_of(L'\\') + 1)})) {
@@ -348,7 +345,6 @@ bool SweepLeftovers(const GamePaths& current, const SessionEnv& env) {
     return ok;
 }
 
-// canWait: the user can clear it with the launcher waiting (--wait).
 bool CheckCanStartAny(const std::wstring& demo, std::string* reason, bool* canWait) {
     *canWait = false;
     if (!FileExists(demo)) {
@@ -539,7 +535,6 @@ void StopHistory(HistoryJob* job) {
     DeleteFileW((job->file + kHistoryPartialSuffix).c_str());
 }
 
-// tools/history/repair.go's exit code for a demo CS2 plays as it is (finding 57).
 constexpr DWORD kHistoryNoRepairCode = 3;
 
 struct PlayableCopy {
@@ -619,7 +614,6 @@ void MakePlayableCopy(const std::wstring& demo, const std::wstring& dataFolder, 
               Narrow(path) + ". The copy goes when CS2 closes.");
 }
 
-// Until the plugin starts csdm.log anew, it holds the last session's lines; a new file never has the old one's ID.
 struct LogTail {
     std::wstring path;
     bool hadOldFile = false;
@@ -742,8 +736,6 @@ WatchEnd WatchGame(const std::wstring& exe, const char* game, HANDLE child, DWOR
     }
 }
 
-// --wait: polls check(&reason, &canWait) each second until it passes. False when it turns into a refusal or a stop,
-// after saying so.
 template <typename Check>
 bool WaitWhileBlocked(const Check& check, std::string reason, const char* game) {
     SayAs(kEventWait, reason);
@@ -766,7 +758,7 @@ bool WaitWhileBlocked(const Check& check, std::string reason, const char* game) 
     return false;
 }
 
-// One session at a time, from either exe. Released when the process ends, also when it's killed.
+// Released when the process ends, also when it's killed.
 bool TakeSessionLock() {
     g_session = CreateMutexW(nullptr, FALSE, L"Local\\cs-demo-ui-session");
     if (g_session == nullptr) {
@@ -785,7 +777,6 @@ void OnCommand(const std::string& command) {
     }
 }
 
-// --events: commands from cs-demo-ui.exe. When it goes away, questions get "no" and the session carries on.
 DWORD WINAPI ReadCommands(void*) {
     HANDLE input = GetStdHandle(STD_INPUT_HANDLE);
     std::string line;
@@ -1006,12 +997,9 @@ bool LaunchCsgo(const CsgoPaths& paths, const std::wstring& demo, const std::vec
                 PROCESS_INFORMATION* process, std::string* error) {
     std::wstring commandLine = CsgoCommandLine(paths.exe, demo, extra);
     Say("Starting: " + Narrow(commandLine));
-    // Started outside Steam, csgo.exe runs as app 730 and reads CS2's config folder, without the player's binds and
-    // console setting. Steam starts it as CS:GO Legacy's app.
     SetOrRemoveEnv(L"SteamAppId", Widen(kSteamCsgo.appId));
     SetOrRemoveEnv(L"SteamGameId", Widen(kSteamCsgo.appId));
     DWORD code = 0;
-    // The plugin writes hud_csgo.log to the working folder.
     if (!StartProcess(paths.exe, commandLine, CREATE_SUSPENDED, paths.root, process, &code)) {
         *error = "can't start CS:GO: " + ErrorText(code);
         return false;
@@ -1235,7 +1223,6 @@ int Run(int argc, wchar_t** argv) {
         std::string version = Cs2PatchVersion(steamInf);
         std::string versionLine = Cs2VersionLine(version, kCheckedCs2Version);
         if (!versionLine.empty()) {
-            // Only a newer CS2 is worth the window's attention.
             SayAs(CompareVersions(version, kCheckedCs2Version) > 0 ? kEventWarning : kEventStep, versionLine);
         }
     }
@@ -1287,7 +1274,6 @@ int Run(int argc, wchar_t** argv) {
         return 1;
     }
 
-    // Steam's ActiveUser: the account signed in, while Steam runs (CheckCanStart).
     DWORD activeUser = 0;
     if (!ReadRegistryDword(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", L"ActiveUser", &activeUser)) {
         activeUser = 0;

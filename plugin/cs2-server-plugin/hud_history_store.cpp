@@ -237,7 +237,6 @@ bool HudShownLead(const HudRetention& retention, float timeScale, int* lead) {
     if (total < kHudLeadMinTicks) {
         return false;
     }
-    // The state shown only ever lags its lead, so the most common value can be a lagging one.
     for (auto it = counts.rbegin(); it != counts.rend(); ++it) {
         if (it->second >= kHudLeadMinSeen) {
             *lead = it->first;

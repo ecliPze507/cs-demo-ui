@@ -72,7 +72,6 @@ void HudBurstIndexer::Add(const HudFileRecord& record, int tick, const HudFileSh
     }
     if (!record.isAlive && shot != nullptr && shot->isShooterDying && record.shots > 0 && hasPrevious_ &&
         tick == previousTick_ + 1 && (pawn_ == -1 || record.pawnIndex == pawn_)) {
-        // A death clears the pawn's flags in its tick: take the tick before's.
         HudFileRecord dying = record;
         dying.isAlive = true;
         dying.hasVelocity = true;
@@ -218,7 +217,6 @@ HudLandingStep HudLandingTracker::Update(int tick, bool isSeek, bool isSkipping,
         return HudLandingStep::None;
     }
     if (!hasReachedLeadIn_) {
-        // Frames before the seek lands still show the old tick.
         if (!needsSeek_ || hasSeenSeek_) {
             hasReachedLeadIn_ = tick >= landing_.seekTick - 8 && tick < landing_.pauseTick;
         }

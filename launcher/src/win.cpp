@@ -331,7 +331,6 @@ std::vector<ProcessInfo> FindProcesses(const std::vector<std::wstring>& names) {
 }
 
 bool GetProcessCommandLine(HANDLE process, std::wstring* commandLine, std::string* error) {
-    // 60: ProcessCommandLineInformation, Windows 8.1 and later; needs only PROCESS_QUERY_LIMITED_INFORMATION.
     using NtQueryInformationProcessFn = LONG(NTAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
     static auto query = reinterpret_cast<NtQueryInformationProcessFn>(
         reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess")));
@@ -381,7 +380,6 @@ Elevation GetProcessElevation(DWORD pid) {
     if (!OpenProcessToken(process, TOKEN_QUERY, &token)) {
         DWORD error = GetLastError();
         CloseHandle(process);
-        // Denied: most likely it runs with more rights than us.
         return error == ERROR_ACCESS_DENIED ? Elevation::Yes : Elevation::Unknown;
     }
     TOKEN_ELEVATION elevation = {};

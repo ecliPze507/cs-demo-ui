@@ -200,7 +200,6 @@ float HudGraphMaxZoom(int windowTicks, float tickInterval);
 float HudClampGraphZoom(float zoom, int windowTicks, float tickInterval);
 float HudWheelGraphZoom(float zoom, float notches, int windowTicks, float tickInterval);
 float HudEaseGraphZoom(float shown, float target, float seconds);
-// Numbered lines sit on ticks dividing by this, far enough apart for a 6-digit tick number.
 constexpr float kHudGraphGridLeastUnits = 56.f;
 int HudGraphGridTicks(float zoom, float tickInterval);
 

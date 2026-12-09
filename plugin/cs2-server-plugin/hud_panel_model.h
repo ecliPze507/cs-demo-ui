@@ -27,15 +27,14 @@ enum class HudLiveState : uint8_t {
     InAir,
     Accurate,
     Moving,
-    Unknown,     // measurement spec G5
-    Borderline,  // finding 33
-    Recovering,  // Rule F
+    Unknown,
+    Borderline,
+    Recovering,
 };
 
 HudLiveState HudLiveStateFor(bool hasPlayer, bool showsThreshold, int isOnGround, float speed, float threshold);
 HudLiveState HudGroundStateFor(int isOnGround, HudSpeedAccuracy accuracy);
 HudLiveState HudLiveStateOf(HudShotVerdict verdict);
-// The CSV log's live_state values, read by compare_reference.py.
 const char* HudLiveStateName(HudLiveState state);
 
 enum class HudIcon : uint8_t { None, Check, Cross, Up, Dash, Equal };

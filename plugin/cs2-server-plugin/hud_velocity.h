@@ -5,20 +5,13 @@
 
 #include "hud_ticks.h"
 
-// Speed from m_vecServerVelocity, else from position changes over at least kHudDeltaMinTicks: positions are
-// interpolated, and TrueView re-simulates the spectated player, so one-tick deltas jitter.
-
 inline float HudHorizontalSpeed(float x, float y) { return std::sqrt(x * x + y * y); }
 
 constexpr float kHudMaxAxisSpeed = 3500.f;
-// Pro GOTV demos skip a snapshot at times: gaps of 12-13 ticks.
 constexpr int kHudStationaryTicks = 16;
 constexpr int kHudDeltaWindow = 8;
-// One pro GOTV snapshot interval.
 constexpr int kHudDeltaMinTicks = 6;
-// Over this speed CS2's friction can't turn a step back within a tick: such a step is a prediction correction.
 constexpr float kHudReversalMinSpeed = 100.f;
-// Older demos declare m_vecServerVelocity but never fill it.
 constexpr int kHudEmptyFieldSnapshots = 8;
 constexpr float kHudEmptyFieldMinDeltaSpeed = 30.f;
 

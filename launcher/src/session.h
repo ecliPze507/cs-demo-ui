@@ -23,19 +23,17 @@ struct GamePaths {
 GamePaths MakeGamePaths(const std::wstring& root);
 
 using SayFn = std::function<void(const std::string&)>;
-// A line with its event kind (events.h), for the lines cs-demo-ui.exe shows on their own.
 using SayAsFn = std::function<void(const char* kind, const std::string&)>;
 
 struct SessionEnv {
     std::wstring journalFolder;
     std::wstring recordingsFolder;
     SayFn say;
-    SayAsFn sayAs;  // optional; say is used without it
+    SayAsFn sayAs;
 };
 
 std::string MakeSessionId();
 
-// The session journals in env.journalFolder that name this game folder.
 std::vector<std::wstring> JournalPathsFor(const std::wstring& root, const SessionEnv& env);
 
 bool HasLeftovers(const GamePaths& paths);

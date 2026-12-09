@@ -14,8 +14,6 @@
 #include "memory.h"
 #include "schema.h"
 
-// Game thread.
-
 template <typename T>
 bool HudReadAt(const void* base, int offset, T* out) {
     if (base == NULL || offset < 0) {
@@ -40,7 +38,6 @@ const HudFieldStatus& HudReadFieldStatus();
 
 CEntityIdentity* HudFindPawn(uint8_t* entitySystem, const CEntityIdentity* controller);
 
-// engineMessage: CNetMessage::AsProto(), a protobuf MessageLite.
 bool HudEngineMessageBytes(const void* engineMessage, std::string* bytes);
 
 bool HudReadActiveWeaponHandle(const uint8_t* pawn, CEntityHandle* handle);
@@ -95,8 +92,6 @@ int HudSpectatedNewestTick();
 bool HudIsStateAhead();
 void HudClearStateAhead();
 
-// m_nRoundStartCount rises when a round starts, m_totalRoundsPlayed (the fallback) when it ends: shots after a round's
-// end stay in it.
 struct HudRound {
     int number = -1;
     bool isWarmup = false;
@@ -113,7 +108,6 @@ struct HudMagazineReading {
     float lastShotTime = 0.f;
 };
 bool HudReadMagazine(uint8_t* entitySystem, CEntityHandle weapon, HudMagazineReading* reading);
-// Not burst fire, whose next attack waits for the burst's end, nor the R8, whose shot waits for its hammer.
 float HudReadCycle(uint8_t* entitySystem, CEntityHandle weapon, float lastShotTime, float tickInterval);
 
 HudStateSample HudReadStateSample(uint8_t* entitySystem, const uint8_t* pawn, CEntityHandle weapon, float tickInterval,

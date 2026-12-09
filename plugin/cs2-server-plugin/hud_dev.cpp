@@ -36,7 +36,6 @@ static std::vector<std::string> ListOf(const char* name, char separator) {
     return items;
 }
 
-// File-scope: MSVC LTCG places a function-local static with a run-time initializer by the build folder.
 static int isDeltaForced = -1;
 static int isGroundUnknownForced = -1;
 static int isDrawnLogOn = -1;

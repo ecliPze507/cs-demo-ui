@@ -392,7 +392,6 @@ static void ProbeAllPlayers(uint8_t* entitySystem, int tick) {
     }
 }
 
-// Set through the convar, so the console command still toggles it.
 static void ShowPanelUnlessHidden() {
     if (hasCheckedDefaultVisibility) {
         return;
@@ -696,7 +695,6 @@ static const HudPanelFrame& PlayerClockFrame(int tick) {
         state.modifier >= 0.f ? (state.modifier < 1.f ? state.modifier : 1.f)
                               : hitDetector.ModifierAt(fileFollower.Tick(), fileFollower.Tick() + lead, tickInterval);
 
-    // The player's clock counts as the tick shown does.
     if (!HudLatencyAt(snapshot.controllerIndex - 1, playerClock.Tick(), &snapshot.latencyTicks)) {
         snapshot.latencyTicks = -1.f;
     }
@@ -1162,7 +1160,6 @@ static int TicksBeforeReading(const HudStateHistory& states, float lastShotTime,
     return newest->tick - shotTick;
 }
 
-// Queued for the frame showing their tick: TrueView shows a predicted shot a frame early.
 static void CountShots(uint8_t* entitySystem, CEntityHandle weaponHandle) {
     auto engine = GetEngine();
     auto demo = engine != NULL ? engine->GetDemoPlayer() : NULL;
@@ -1178,7 +1175,6 @@ static void CountShots(uint8_t* entitySystem, CEntityHandle weaponHandle) {
                                &firedWeapon, &lastShotTime, &placement);
 
     const HudStateSample* newest = spectatedStates.Newest();
-    // Not while TrueView runs the state ahead: the pawn's time can lead its weapon's by a tick (finding 22).
     int tickWithout = -1;
     bool isStateAhead = HudIsStateAhead();
     if (!isStateAhead && previousReadingPawnIndex == snapshot.pawnIndex && previousReadingWeapon == firedWeapon) {

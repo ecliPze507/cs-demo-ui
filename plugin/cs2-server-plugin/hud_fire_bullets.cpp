@@ -108,7 +108,7 @@ struct Reader {
                 at += 4;
                 return true;
             default:
-                return false;  // no groups in these messages
+                return false;
         }
     }
 };
@@ -310,7 +310,7 @@ int HudRecordOnlyFacts(const HudGameTicks& ticks, const HudFireBullets& record, 
         facts->isOnGround = before != nullptr ? before->isOnGround : -1;
         facts->isCrouched = before != nullptr ? before->isCrouched : -1;
         facts->wasOnGround = earlier != nullptr ? earlier->isOnGround : -1;
-        facts->punchStates = 0;  // CS2 writes the attack time on the death tick, which isn't read
+        facts->punchStates = 0;
         state = before;
     }
     *speed = state != nullptr && state->hasSpeed ? state->speed : -1.f;

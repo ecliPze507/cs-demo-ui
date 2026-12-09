@@ -174,7 +174,6 @@ void HudHistoryFile::Close() {
     kicks_.clear();
 }
 
-// Shared: the launcher can still remove an older file while the game reads it.
 bool HudHistoryFile::Open(const char* path, std::string* error) {
 #ifdef _WIN32
     return Read(_fsopen(path, "rb", _SH_DENYNO), error);
@@ -247,7 +246,6 @@ bool HudHistoryFile::Read(std::FILE* file, std::string* error) {
         players_.push_back(player);
     }
 
-    // The writer renames the file only once it's complete.
     int64_t end = (int64_t)headerSize_ + (int64_t)playerCount * playerEntrySize_ +
                   (int64_t)playerCount * tickCount_ * recordSize_;
     uint8_t last[kHudHistoryRecordSize];

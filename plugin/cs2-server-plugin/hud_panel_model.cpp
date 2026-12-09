@@ -126,7 +126,7 @@ void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, bo
 
 const char* HudShotNote(const HudShotSummary& shot) {
     if (shot.verdict == HudShotVerdict::Unknown && !shot.isTickRead) {
-        return "tick skipped, play slower";  // measurement spec G15
+        return "tick skipped, play slower";
     }
     bool isUndecided = shot.verdict == HudShotVerdict::Unknown || shot.verdict == HudShotVerdict::Borderline;
     return isUndecided ? StateNote(HudLiveStateOf(shot.verdict), shot.isLimitUnknown) : "\xE2\x80\x94";

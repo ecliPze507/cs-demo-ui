@@ -92,7 +92,6 @@ HudStepOrder HudTickStepper::Update(int tick, bool isPaused, bool isSkipping, do
         } else if (isSkipping) {
             hasSkipped_ = true;
         } else {
-            // CS2 skips to its last full packet first, far before the target.
             bool isNearTarget = tick < targetTick_ && targetTick_ - tick <= kHudStepSeekBack + 1;
             if (isNearTarget && (hasSkipped_ || waited >= kHudStepNoSkipSeconds)) {
                 isSeeking_ = false;

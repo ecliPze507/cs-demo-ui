@@ -154,7 +154,6 @@ void HudFormatRoundClock(const HudFileKill& kill, char* out, size_t size) {
     if (kill.roundSeconds < 0.f || !(kill.roundTimeSeconds > 0.f)) {
         return;
     }
-    // CS2 rounds the seconds left up.
     int left = (int)std::ceil(kill.roundTimeSeconds - kill.roundSeconds - 1e-3f);
     left = left < 0 ? 0 : left;
     snprintf(out, size, "%d:%02d", left / 60, left % 60);

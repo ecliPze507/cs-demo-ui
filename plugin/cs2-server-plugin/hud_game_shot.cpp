@@ -174,13 +174,11 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
     if (record.hasExtra) {
         term = record.inaccuracyMove;
     } else if (facts.wasOnGround != 1 || !facts.hasPenaltyBefore) {
-        // CS2 adds a landing's penalty before the shot: no telling it from a movement term.
         return game;
     } else {
         double penalty = facts.penaltyBefore;
         double d = inaccuracy - penalty;
         if (d < 0.0) {
-            // CS2 ran this tick's recovery before the shot, timed by the tick before's recoil index.
             if (weapon == nullptr) {
                 return game;
             }

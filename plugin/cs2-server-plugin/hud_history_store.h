@@ -55,8 +55,6 @@ HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_
 
 int HudFileHitPunchMs(const HudHistoryFile& file, int row, int fileTick, bool isHit, int* kickBefore = nullptr);
 
-// Rules V and P. A death clears the pawn's flags in its tick: a dying shooter's ground and stance are the tick
-// before's.
 HudShotGame HudJudgeFileShot(const HudFileShot& shot, const HudFileRecord& record, const HudFileRecord* before,
                              float tickInterval);
 
@@ -106,11 +104,9 @@ struct HudRestoreResult {
     HudTickRecord last;
 };
 
-// File ticks beat live ones: right after a seek the game drops frames (docs/history.md).
 HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHistory* history, HudShotTracker* tracker);
 
 constexpr int kHudFollowMaxStep = 64;
-// Matchmaking demos lack a player for a few ticks now and then.
 constexpr int kHudFollowMaxGap = 8;
 
 class HudFileFollower {

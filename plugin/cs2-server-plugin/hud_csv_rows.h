@@ -12,7 +12,6 @@ struct HudSnapshot;
 class HudCsvLine {
    public:
     void Int(const char* name, long long value);
-    // Empty: unknown.
     void IntIf(const char* name, bool has, long long value);
     void Unsigned(const char* name, unsigned long long value);
     void Text(const char* name, const char* value);
@@ -44,8 +43,7 @@ struct HudShotRow {
     int isOnGround = -1;
     const char* verdict = "";
     const char* source = "";
-    const char* record = "";  // added, replaced, duplicate
-    // The weapon's m_fLastShotTime and the shooter's m_flSimulationTime at the network update.
+    const char* record = "";
     float lastShotTime = -1.f;
     float simulationTime = -1.f;
     bool isTickRead = true;
@@ -73,7 +71,6 @@ struct HudProbeRow {
 };
 HudCsvLine HudCsvProbeLine(const HudProbeRow& row);
 
-// Ticks -1: unknown.
 struct HudDrawnRow {
     int frame = 0;
     int tick = 0;

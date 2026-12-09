@@ -6,7 +6,6 @@
 // (finding 55).
 
 constexpr int kHudPlayerClockMaxLead = 32;
-// Without TrueView a lead never comes twice in a row (finding 55).
 constexpr int kHudRunAheadTicks = 4;
 
 class HudPlayerClock {

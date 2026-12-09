@@ -13,12 +13,10 @@ constexpr float kHudModifierRecoveryPerSecond = 0.4f;
 constexpr float kHudModifierRecoveryPerSecond = 0.5f;
 #endif
 
-// More than TrueView runs ahead.
 constexpr int kHudHitReadings = 16;
 
 class HudHitDetector {
    public:
-    // A later frame of a tick can hold the next tick's network state: a hit first seen there goes on the next tick.
     bool Update(int tick, int pawnIndex, bool isAlive, bool hasModifier, float modifier, int stateTick = -1,
                 float tickInterval = kHudDefaultTickInterval);
     // TrueView's readings run ahead of the tick shown (finding 53).

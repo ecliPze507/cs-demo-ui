@@ -1,4 +1,3 @@
-// cs-demo-ui.exe's version resource. The fonts come from the plugin's hud_fonts.rc.
 #include <winver.h>
 
 #include "window_hash.generated.h"

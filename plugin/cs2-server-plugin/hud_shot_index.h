@@ -14,7 +14,6 @@ enum class HudMoveKeys : uint8_t {
     Other,
 };
 constexpr int kHudMoveKeysWindow = 24;
-// A counter-strafe stops a rifle in about 6 ticks: the opposite key held longer is running the other way.
 constexpr int kHudCounterStrafeTicks = 8;
 
 HudMoveKeys HudMoveKeysFor(const uint64_t* keys, const bool* known, int count);
@@ -77,7 +76,6 @@ struct HudLanding {
 };
 HudLanding HudLandingFor(int shotTick);
 
-// CS2 seeks from the keyframe before the target, so playback passes an earlier tick first.
 bool HudKeepsLandedShot(int landedShotTick, int tick, bool isLanding);
 
 enum class HudLandingStep : uint8_t {
