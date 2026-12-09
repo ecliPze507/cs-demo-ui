@@ -5,4 +5,4 @@
 go_toolchain = go1.27.3
 
 # The CS Demo Manager commit plugin/ was last synced from (UPSTREAM.md), named in THIRD-PARTY-NOTICES.md.
-upstream_commit = 63257efa0dc3bd26d37d1e06ff2a00ae948a1a8f
+upstream_commit = b46fe0d8879a07210359df47756e4ce99644187d
