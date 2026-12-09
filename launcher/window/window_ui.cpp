@@ -14,7 +14,6 @@
 #include "hud_fonts_resources.h"
 #include "imgui.h"
 
-// File-scope statics: a function-local one with a run-time initializer would put the build folder in the binary.
 static ImFont* g_semiBold = nullptr;
 static ImFont* g_bold = nullptr;
 static float g_scale = 1.f;
@@ -23,7 +22,6 @@ static std::string g_yahei;
 static std::string g_symbol;
 static std::vector<UiItem>* g_drawn = nullptr;
 
-// The panel's ink and state colours (hud_panel_model.h), on CS2's dark ground.
 static constexpr ImU32 kGround = IM_COL32(14, 16, 19, 255);
 static constexpr ImU32 kInk = IM_COL32(242, 242, 242, 255);
 static constexpr ImU32 kSoft = IM_COL32(186, 191, 198, 255);
@@ -41,7 +39,6 @@ static constexpr float kRowIndent = 24.f;
 
 static float Px(float dip) { return dip * g_scale; }
 
-// Records the last item for HUD_DEV_WINDOW_DUMP.
 static void Drawn(const char* kind, const std::string& text) {
     if (g_drawn != nullptr) {
         ImVec2 min = ImGui::GetItemRectMin();
@@ -56,7 +53,7 @@ static bool FindEmbeddedFont(int id, void** data, int* size) {
                             (LPCWSTR)&SetUpWindowFonts, &module)) {
         return false;
     }
-    HRSRC resource = FindResourceW(module, MAKEINTRESOURCEW(id), MAKEINTRESOURCEW(10));  // RT_RCDATA
+    HRSRC resource = FindResourceW(module, MAKEINTRESOURCEW(id), RT_RCDATA);
     HGLOBAL handle = resource != nullptr ? LoadResource(module, resource) : nullptr;
     *data = handle != nullptr ? LockResource(handle) : nullptr;
     *size = resource != nullptr ? (int)SizeofResource(module, resource) : 0;
@@ -120,8 +117,8 @@ void SetUpWindowFonts() {
     }
 }
 
-void SetUpWindowStyle(float scale) {
-    g_scale = scale;
+void SetUpWindowStyle(float dpiScale) {
+    g_scale = dpiScale;
     ImGuiStyle& style = ImGui::GetStyle();
     style = ImGuiStyle();
     ImGui::StyleColorsDark(&style);
@@ -155,8 +152,8 @@ void SetUpWindowStyle(float scale) {
     colors[ImGuiCol_ScrollbarGrabHovered] = ImVec4(1.f, 1.f, 1.f, 0.22f);
     colors[ImGuiCol_ScrollbarGrabActive] = ImVec4(1.f, 1.f, 1.f, 0.28f);
     colors[ImGuiCol_TextSelectedBg] = ImVec4(1.f, 1.f, 1.f, 0.18f);
-    style.ScaleAllSizes(scale);
-    style.FontScaleDpi = scale;
+    style.ScaleAllSizes(dpiScale);
+    style.FontScaleDpi = dpiScale;
     style.FontSizeBase = kBody;
 }
 
@@ -170,7 +167,6 @@ static void PopText() {
     ImGui::PopFont();
 }
 
-// Wrapped at the window's edge.
 static void Words(ImFont* font, float size, ImU32 color, const std::string& text) {
     PushText(font, size, color);
     ImGui::PushTextWrapPos(0.f);
@@ -187,7 +183,6 @@ static float TextWidth(ImFont* font, float size, const char* text) {
     return width;
 }
 
-// Text that acts: the main action is underlined, the others underline on hover.
 static bool Link(const char* label, bool isMain = false, float size = kBody) {
     ImGui::PushFont(g_semiBold, size);
     ImVec2 textSize = ImGui::CalcTextSize(label);
@@ -209,7 +204,6 @@ static bool Link(const char* label, bool isMain = false, float size = kBody) {
     return isClicked;
 }
 
-// Puts the next link on this line if it fits, else on the next.
 static void NextLink(const char* label, float gap = 22.f) {
     float width = TextWidth(g_semiBold, kBody, label);
     ImGui::SameLine(0.f, Px(gap));
@@ -276,8 +270,6 @@ static void Row(RowMark mark, const std::string& text, float size = kBody) {
     }
 }
 
-// A muted capital label on the left, and on the right an optional link.
-// The right edge of the line, in window coordinates: call at the start of a line.
 static float LineRight() { return ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x; }
 
 static bool Header(const std::string& label, const char* link) {
@@ -349,7 +341,6 @@ static const char* FollowWord(FollowMode mode) {
     }
 }
 
-// Returns the line's right edge for DrawChecks.
 static float DrawFollow(WindowUi* ui, UiResult* result) {
     float right = LineRight();
     PushText(g_semiBold, kSmall, kMuted);
@@ -386,7 +377,7 @@ static float DrawFollow(WindowUi* ui, UiResult* result) {
     ImGui::PushFont(g_semiBold, kBody);
     ImGui::SetNextWindowPos(ImVec2(at.x, at.y - Px(6.f)), ImGuiCond_Always, ImVec2(0.f, 1.f));
     if (ImGui::BeginPopup("follow-popup")) {
-        for (FollowMode mode : {FollowMode::You, FollowMode::Off, FollowMode::Player}) {
+        for (FollowMode mode : {FollowMode::Auto, FollowMode::Off, FollowMode::Player}) {
             if (ImGui::Selectable(FollowWord(mode), ui->follow == mode)) {
                 ui->follow = mode;
                 result->action = UiAction::FollowChanged;
@@ -399,7 +390,6 @@ static float DrawFollow(WindowUi* ui, UiResult* result) {
     return right;
 }
 
-// Shown only when something stands in the way.
 static void DrawChecks(const WindowUi& ui, float right) {
     if (!ui.checks.isKnown || (ui.checks.isSteamRunning && !ui.checks.isCs2Running)) {
         return;
@@ -424,7 +414,6 @@ static void DrawReady(WindowUi* ui, UiResult* result) {
     DrawMenu(result, LineRight());
     ImGui::Dummy(ImVec2(0.f, Px(6.f)));
 
-    // The drop area: dashed lines above and below, all of it clickable.
     ImVec2 at = ImGui::GetCursorScreenPos();
     float width = ImGui::GetContentRegionAvail().x;
     float height = Px(128.f);
@@ -546,15 +535,15 @@ static void DrawSessionTop(WindowUi* ui) {
     PopText();
     Drawn("title", title);
     float below = ImGui::GetCursorPosY();
-    if (!ui->isCleanup && !ui->map.empty()) {
+    if (!ui->isCleanup && !ui->mapName.empty()) {
         ImGui::PushFont(g_semiBold, kBody);
         float mapX = start.x + titleWidth + Px(12.f);
-        if (mapX + ImGui::CalcTextSize(ui->map.c_str()).x < wrap) {
+        if (mapX + ImGui::CalcTextSize(ui->mapName.c_str()).x < wrap) {
             ImGui::SetCursorPos(ImVec2(mapX, start.y + (titleHeight - ImGui::GetTextLineHeight()) * 0.7f));
             PushText(g_semiBold, kBody, kMuted);
-            ImGui::TextUnformatted(ui->map.c_str());
+            ImGui::TextUnformatted(ui->mapName.c_str());
             PopText();
-            Drawn("text", ui->map);
+            Drawn("text", ui->mapName);
         }
         ImGui::PopFont();
     }
@@ -642,7 +631,6 @@ UiResult DrawWindowUi(WindowUi* ui) {
     }
     ImGui::EndChild();
 
-    // Footer.
     Rule();
     ImGui::Dummy(ImVec2(0.f, Px(4.f)));
     if (isReady || session == nullptr) {
@@ -704,7 +692,6 @@ UiResult DrawWindowUi(WindowUi* ui) {
         }
     }
 
-    // Ctrl+O as in other programs, where Open demo is offered.
     if (ui->phase != WindowPhase::Busy && ui->about.empty() && result.action == UiAction::None &&
         ImGui::IsKeyChordPressed(ImGuiMod_Ctrl | ImGuiKey_O) && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopup)) {
         result.action = UiAction::OpenDemo;

@@ -73,8 +73,7 @@ bool ReadVarint(const std::string& bytes, size_t* at, uint64_t* value) {
 constexpr uint64_t kMapNameField = 5;
 constexpr uint64_t kDemFileHeader = 1;
 constexpr uint64_t kDemIsCompressed = 64;
-constexpr size_t kCs2FirstMessage = 16;  // "PBDEMS2\0" and two offsets
-constexpr size_t kCsgoMapOffset = 8 + 4 + 4 + 260 + 260;
+constexpr size_t kCs2FirstMessage = kDemoMagicBytes + 2 * sizeof(int32_t);
 
 std::string Cs2MapName(const std::string& bytes) {
     size_t at = kCs2FirstMessage;
@@ -121,7 +120,7 @@ std::string DemoMapName(const std::string& start) {
         case DemoGame::Cs2:
             return Cs2MapName(start);
         case DemoGame::Csgo: {
-            std::string field = start.substr(kCsgoMapOffset, 260);
+            std::string field = start.substr(kSource1MapOffset, kSource1PathBytes);
             return field.substr(0, field.find('\0'));
         }
         default:

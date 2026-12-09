@@ -7,22 +7,22 @@
 #include "hud_ticks.h"
 #include "hud_weapon.h"
 
-int HudGameModeIndex(const HudWeaponSpeed* weapon, int modeIndex) {
+int HudGameModeIndex(const HudWeapon* weapon, int modeIndex) {
     if (weapon != nullptr && weapon->itemDefinitionIndex == kHudEliteItemDefinitionIndex) {
         return 0;
     }
     return modeIndex == 1 ? 1 : 0;
 }
 
-bool HudIsGameModeKnown(const HudWeaponSpeed* weapon, int weaponMode, int isScoped) {
+bool HudIsGameModeKnown(const HudWeapon* weapon, int weaponMode, int isScoped) {
     if (weapon == nullptr || !weapon->hasModes || weaponMode != -1) {
         return true;
     }
     return weapon->maxSpeedScoped != weapon->maxSpeedUnscoped && isScoped != -1;
 }
 
-bool HudModeChangeLeavesPenalty(const HudWeaponSpeed& weapon, int k) {
-    int index = k == 1 ? 1 : 0;
+bool HudModeChangeLeavesPenalty(const HudWeapon& weapon, int modeIndex) {
+    int index = modeIndex == 1 ? 1 : 0;
     return weapon.hasModes && weapon.inaccuracy.stand[index] < weapon.inaccuracy.stand[1 - index];
 }
 
@@ -116,7 +116,7 @@ double HudConeDegrees(float inaccuracy, float spread) {
 HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
     HudShotGame game;
     game.hasRecord = facts.hasRecord;
-    const HudWeaponSpeed* weapon = facts.weapon;
+    const HudWeapon* weapon = facts.weapon;
     int k = HudGameModeIndex(weapon, facts.hasRecord && facts.record.mode >= 0 ? facts.record.mode : facts.modeIndex);
     game.modeIndex = k;
     bool isCrouched = facts.isCrouched == 1;
@@ -174,13 +174,11 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
     if (record.hasExtra) {
         term = record.inaccuracyMove;
     } else if (facts.wasOnGround != 1 || !facts.hasPenaltyBefore) {
-        // CS2 adds a landing's penalty before the shot: no telling it from a movement term.
         return game;
     } else {
         double penalty = facts.penaltyBefore;
         double d = inaccuracy - penalty;
         if (d < 0.0) {
-            // CS2 ran this tick's recovery before the shot, timed by the tick before's recoil index.
             if (weapon == nullptr) {
                 return game;
             }
@@ -201,7 +199,7 @@ HudShotGame HudJudgeShot(const HudShotFacts& facts, float tickInterval) {
     return game;
 }
 
-bool HudShotAdded(const HudShotGame& game, double* added) {
+bool HudPenaltyAdded(const HudShotGame& game, double* added) {
     if (!game.hasBase || !game.hasPenalty) {
         return false;
     }
@@ -344,7 +342,7 @@ bool HudPunchStatesAt(const HudGameTick* before, const HudGameTick* after, doubl
     return facts->punchStates > 0;
 }
 
-void HudFactsFromTicks(const HudGameTicks& ticks, int shotTick, const HudWeaponSpeed* weapon, HudShotFacts* facts) {
+void HudFactsFromTicks(const HudGameTicks& ticks, int shotTick, const HudWeapon* weapon, HudShotFacts* facts) {
     facts->weapon = weapon;
     const HudGameTick* after = ticks.At(shotTick);
     const HudGameTick* before = ticks.At(shotTick - 1);

@@ -7,9 +7,17 @@
 #include "hud_speed_history.h"
 #include "hud_ticks.h"
 
-enum class HudBadShotState : uint8_t { NoFile, NotReady, Ready };
+enum class HudStepsState : uint8_t { NoFile, NotReady, Ready };
 
-enum class HudKillSheetState : uint8_t { Unavailable, Ready, Writing, Written, WrittenToAppData, AlreadyThere, Failed };
+enum class HudKillSheetState : uint8_t {
+    Unavailable,
+    Ready,
+    Writing,
+    Written,
+    WrittenToFallback,
+    AlreadyThere,
+    Failed
+};
 
 struct HudPanelFrame {
     bool hasPlayer = false;
@@ -22,7 +30,7 @@ struct HudPanelFrame {
     float velocityModifier = 1.f;
     float latencyTicks = -1.f;
     char weaponName[40] = {};
-    bool hasInputData = false;
+    bool hasButtons = false;
     uint64_t buttons = 0;
     HudSpeedHistory history;
     HudShotTracker shots;
@@ -34,15 +42,15 @@ struct HudPanelFrame {
     bool areShotsOff = false;
     bool arePlayersUnreadable = false;
     bool isKillSteps = false;
-    HudBadShotState badShotState = HudBadShotState::NoFile;
-    int badShotCount = 0;
-    int badShotPosition = 0;
-    bool hasPreviousBadShot = false;
-    bool hasNextBadShot = false;
+    HudStepsState stepsState = HudStepsState::NoFile;
+    int stepCount = 0;
+    int stepPosition = 0;
+    bool hasPreviousStep = false;
+    bool hasNextStep = false;
     bool hasKillLine = false;
     char killLineLeft[24] = {};
-    char killKiller[48] = {};
-    char killVictim[48] = {};
+    char killerName[48] = {};
+    char victimName[48] = {};
     char killLineRight[64] = {};
     bool isVictimView = false;
     int landedShotTick = -1;

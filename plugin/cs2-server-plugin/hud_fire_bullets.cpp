@@ -108,7 +108,7 @@ struct Reader {
                 at += 4;
                 return true;
             default:
-                return false;  // no groups in these messages
+                return false;
         }
     }
 };
@@ -296,8 +296,8 @@ void HudFireBulletsStore::TakeRecordOnlyShots(int newestTick, std::vector<HudFir
               [](const HudFireBullets& a, const HudFireBullets& b) { return a.tick < b.tick; });
 }
 
-int HudRecordOnlyFacts(const HudGameTicks& ticks, const HudFireBullets& record, const HudWeaponSpeed* weapon,
-                       bool isShooterDying, HudShotFacts* facts, float* speed) {
+void HudRecordOnlyFacts(const HudGameTicks& ticks, const HudFireBullets& record, const HudWeapon* weapon,
+                        bool isShooterDying, HudShotFacts* facts, float* speed) {
     int shotTick = record.tick + 1;
     *facts = HudShotFacts();
     HudFactsFromTicks(ticks, shotTick, weapon, facts);
@@ -310,11 +310,10 @@ int HudRecordOnlyFacts(const HudGameTicks& ticks, const HudFireBullets& record, 
         facts->isOnGround = before != nullptr ? before->isOnGround : -1;
         facts->isCrouched = before != nullptr ? before->isCrouched : -1;
         facts->wasOnGround = earlier != nullptr ? earlier->isOnGround : -1;
-        facts->punchStates = 0;  // CS2 writes the attack time on the death tick, which isn't read
+        facts->punchStates = 0;
         state = before;
     }
     *speed = state != nullptr && state->hasSpeed ? state->speed : -1.f;
-    return shotTick;
 }
 
 static int ReadSlotOf(int tick) { return ((tick % kHudGameTicks) + kHudGameTicks) % kHudGameTicks; }

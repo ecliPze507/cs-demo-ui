@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "hud_history_file.h"
@@ -26,7 +27,7 @@ struct HudTickRecord {
     float timeScale = 0.f;
     int shownTick = -1;
     HudShotLimit limit;
-    HudRecoveryInput gun;
+    HudRecoveryInput recovery;
 };
 
 void HudRecordCall(HudTickRecord* record, const HudTrackerCall& call);
@@ -46,21 +47,30 @@ class HudRetention {
     const HudTickRecord& Slot(int i) const { return slots_[(size_t)i]; }
 
    private:
+    friend bool HudShownLead(const HudRetention& retention, float timeScale, int* lead);
+
+    struct ShownLeadMemo {
+        uint64_t writes;
+        float timeScale;
+        bool hasLead;
+        int lead;
+    };
+
     std::vector<HudTickRecord> slots_;
+    uint64_t writes_ = 0;
+    mutable std::optional<ShownLeadMemo> shownLead_;
 };
 
-HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player,
-                                const HudShotLimit* previousLimit, const HudRecoveryInput* previousGun = nullptr,
+HudTickRecord HudRecordFromFile(const HudFileRecord& fileRecord, int demoTick, uint64_t player,
+                                const HudShotLimit* previousLimit, const HudRecoveryInput* previousRecovery = nullptr,
                                 const HudShotGame* game = nullptr, int hitPunchMs = -1, int hitImpactBack = 1);
 
 int HudFileHitPunchMs(const HudHistoryFile& file, int row, int fileTick, bool isHit, int* kickBefore = nullptr);
 
-// Rules V and P. A death clears the pawn's flags in its tick: a dying shooter's ground and stance are the tick
-// before's.
 HudShotGame HudJudgeFileShot(const HudFileShot& shot, const HudFileRecord& record, const HudFileRecord* before,
                              float tickInterval);
 
-float HudFileSpeed(const HudFileRecord& file);
+float HudFileSpeed(const HudFileRecord& fileRecord);
 
 // file tick = shown tick + shownOffset. The shown tick is the simulation time's: the demo's tick counter jitters
 // against it at 4x (docs/validation.md).
@@ -85,13 +95,13 @@ constexpr int kHudLeadMinSeen = 3;
 HudAlignment HudAlignHistoryFile(const HudRetention& retention, const HudHistoryFile& file);
 
 bool HudShownLead(const HudRetention& retention, float timeScale, int* lead);
-constexpr int kHudReplayTicks = 2 * kHudHistoryTicks;
+constexpr int kHudRestoreTicks = 2 * kHudHistoryTicks;
 
 struct HudRestoreRequest {
     int tick = 0;
     uint64_t player = 0;
     int pawnIndex = 0;
-    int ticks = kHudReplayTicks;
+    int ticks = kHudRestoreTicks;
     const HudRetention* retention = nullptr;
     const HudHistoryFile* file = nullptr;
     int fileOffset = 0;
@@ -106,11 +116,9 @@ struct HudRestoreResult {
     HudTickRecord last;
 };
 
-// File ticks beat live ones: right after a seek the game drops frames (docs/history.md).
 HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHistory* history, HudShotTracker* tracker);
 
 constexpr int kHudFollowMaxStep = 64;
-// Matchmaking demos lack a player for a few ticks now and then.
 constexpr int kHudFollowMaxGap = 8;
 
 class HudFileFollower {

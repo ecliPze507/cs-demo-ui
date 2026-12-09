@@ -3,10 +3,10 @@
 #include <cstring>
 
 DemoGame DemoGameOf(const std::string& header) {
-    if (header.compare(0, 8, std::string("PBDEMS2\0", 8)) == 0) {
+    if (header.compare(0, kDemoMagicBytes, std::string("PBDEMS2\0", kDemoMagicBytes)) == 0) {
         return DemoGame::Cs2;
     }
-    if (header.compare(0, 8, std::string("HL2DEMO\0", 8)) != 0) {
+    if (header.compare(0, kDemoMagicBytes, std::string("HL2DEMO\0", kDemoMagicBytes)) != 0) {
         return DemoGame::Unknown;
     }
     if (header.size() < kDemoHeaderBytes) {

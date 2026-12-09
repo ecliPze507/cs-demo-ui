@@ -56,7 +56,6 @@ void SessionView::Finish(int code) {
     question.clear();
 }
 
-// A refusal's "Error: " or "Not starting: " is what its row's mark already says.
 static std::string RefusalText(std::string text) {
     for (const char* prefix : {"Error: ", "Not starting: "}) {
         if (text.rfind(prefix, 0) == 0) {
@@ -74,7 +73,6 @@ static std::string RefusalText(std::string text) {
     return text;
 }
 
-// Steps show while they happen; once the HUD runs, one row stands for them.
 std::vector<WindowRow> ProgressRows(const SessionView& view, const std::string& game) {
     std::vector<WindowRow> rows;
     for (const std::string& refusal : view.refusals) {

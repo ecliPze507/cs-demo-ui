@@ -10,19 +10,17 @@ inline float HudTickIntervalOrDefault(float tickInterval) {
     return tickInterval > 0.f ? tickInterval : kHudDefaultTickInterval;
 }
 
-// CS2 runs at 64 ticks, CS:GO's demos at up to 128. Rings that keep a span of time are sized for the highest rate.
+// CS2 runs at 64 ticks, CS:GO's demos at up to 128.
 #ifdef HUD_CSGO
 constexpr int kHudMaxTickRate = 128;
 #else
 constexpr int kHudMaxTickRate = 64;
 #endif
 
-// The rules' windows are counted at 64 ticks: the same span of time at the demo's rate.
 inline int HudScaledTicks(int ticksAt64, float tickInterval) {
     return (int)std::lround(ticksAt64 * (double)kHudDefaultTickInterval / HudTickIntervalOrDefault(tickInterval));
 }
 
-// Numbered as CMsgServerUserCmd.server_tick_executed.
 inline int HudSimulationTick(float simulationTime, float tickInterval) {
     return (int)std::lround(simulationTime / tickInterval);
 }

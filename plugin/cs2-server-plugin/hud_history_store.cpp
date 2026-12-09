@@ -47,6 +47,7 @@ void HudReplayRecord(const HudTickRecord& record, HudSpeedHistory* history, HudS
 HudRetention::HudRetention() : slots_((size_t)kHudRetainedTicks) {}
 
 HudTickRecord& HudRetention::Live(int tick, uint64_t player, int pawnIndex, uint32_t pass) {
+    writes_++;
     HudTickRecord& slot = slots_[(size_t)(tick % kHudRetainedTicks)];
     if (slot.tick != tick || slot.player != player || slot.pawnIndex != pawnIndex || slot.pass != pass) {
         slot = HudTickRecord();
@@ -67,29 +68,31 @@ const HudTickRecord* HudRetention::Find(int tick, uint64_t player) const {
 }
 
 void HudRetention::Clear() {
+    writes_++;
     for (HudTickRecord& slot : slots_) {
         slot = HudTickRecord();
     }
 }
 
-float HudFileSpeed(const HudFileRecord& file) {
-    if (!file.isAlive) {
+float HudFileSpeed(const HudFileRecord& fileRecord) {
+    if (!fileRecord.isAlive) {
         return 0.f;
     }
-    return HudHorizontalSpeed(file.vx, file.vy);
+    return HudHorizontalSpeed(fileRecord.vx, fileRecord.vy);
 }
 
-static void HeldFromFile(const HudFileRecord& file, HudRecoveryInput* recovery) {
+static void HeldFromFile(const HudFileRecord& fileRecord, HudRecoveryInput* recovery) {
     recovery->heldItemDef = 0;
     recovery->heldModeIndex = -1;
-    if (!file.isPresent || !file.isAlive || file.itemDef == 0) {
+    if (!fileRecord.isPresent || !fileRecord.isAlive || fileRecord.itemDef == 0) {
         return;
     }
-    const HudWeaponSpeed* weapon = FindHudWeapon(file.itemDef);
-    recovery->heldItemDef = weapon != nullptr ? weapon->itemDefinitionIndex : file.itemDef;
-    int modeIndex = weapon != nullptr
-                        ? HudGameModeIndex(weapon, HudWeaponLimitOf(weapon, file.weaponMode, file.isScoped).modeIndex)
-                        : 0;
+    const HudWeapon* weapon = FindHudWeapon(fileRecord.itemDef);
+    recovery->heldItemDef = weapon != nullptr ? weapon->itemDefinitionIndex : fileRecord.itemDef;
+    int modeIndex =
+        weapon != nullptr
+            ? HudGameModeIndex(weapon, HudWeaponLimitOf(weapon, fileRecord.weaponMode, fileRecord.isScoped).modeIndex)
+            : 0;
     recovery->heldModeIndex = (int8_t)modeIndex;
 }
 
@@ -149,30 +152,30 @@ int HudFileHitPunchMs(const HudHistoryFile& file, int row, int fileTick, bool is
     return 0;
 }
 
-HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_t player,
-                                const HudShotLimit* previousLimit, const HudRecoveryInput* previousGun,
+HudTickRecord HudRecordFromFile(const HudFileRecord& fileRecord, int demoTick, uint64_t player,
+                                const HudShotLimit* previousLimit, const HudRecoveryInput* previousRecovery,
                                 const HudShotGame* game, int hitPunchMs, int hitImpactBack) {
     HudTickRecord record;
     record.tick = demoTick;
     record.player = player;
-    record.pawnIndex = file.pawnIndex;
+    record.pawnIndex = fileRecord.pawnIndex;
     record.isFromFile = true;
     record.isNetworked = true;
 
-    const HudWeaponSpeed* weapon = file.itemDef != 0 ? FindHudWeapon(file.itemDef) : nullptr;
-    HudWeaponLimit limit = HudWeaponLimitOf(weapon, file.weaponMode, file.isScoped);
+    const HudWeapon* weapon = fileRecord.itemDef != 0 ? FindHudWeapon(fileRecord.itemDef) : nullptr;
+    HudWeaponLimit limit = HudWeaponLimitOf(weapon, fileRecord.weaponMode, fileRecord.isScoped);
     float maxSpeed = limit.maxSpeed;
     float threshold = limit.threshold;
     bool showsThreshold = limit.showsThreshold;
     record.limit = {showsThreshold, threshold};
 
-    float speed = HudFileSpeed(file);
-    uint64_t buttons = file.hasButtons ? file.buttons : 0;
-    int8_t isOnGround = (int8_t)(file.isOnGround < 0 ? -1 : file.isOnGround > 0);
+    float speed = HudFileSpeed(fileRecord);
+    uint64_t buttons = fileRecord.hasButtons ? fileRecord.buttons : 0;
+    int8_t isOnGround = (int8_t)(fileRecord.isOnGround < 0 ? -1 : fileRecord.isOnGround > 0);
     record.hasSample = true;
-    record.sample = {demoTick,   speed,   HudBarFraction(speed, maxSpeed),       showsThreshold, file.hasButtons,
-                     isOnGround, buttons, HudSpeedAccuracyFor(speed, threshold), true,           file.isHit};
-    record.sample.hitPunchMs = (int16_t)(file.isHit ? hitPunchMs : -1);
+    record.sample = {demoTick,   speed,   HudBarFraction(speed, maxSpeed),       showsThreshold, fileRecord.hasButtons,
+                     isOnGround, buttons, HudSpeedAccuracyFor(speed, threshold), true,           fileRecord.isHit};
+    record.sample.hitPunchMs = (int16_t)(fileRecord.isHit ? hitPunchMs : -1);
     record.sample.hitImpactBack = (int8_t)(hitImpactBack == 0 ? 0 : 1);
 
     HudTrackerCall update;
@@ -182,15 +185,15 @@ HudTickRecord HudRecordFromFile(const HudFileRecord& file, int demoTick, uint64_
     update.threshold = threshold;
     update.hasThreshold = showsThreshold;
     update.isOnGround = isOnGround;
-    update.shots = file.shots;
-    update.isHit = file.isHit;
+    update.shots = fileRecord.shots;
+    update.isHit = fileRecord.isHit;
     update.shotLimit = previousLimit != nullptr ? *previousLimit : record.limit;
-    record.gun.itemDef = weapon != nullptr ? weapon->itemDefinitionIndex : 0;
-    record.gun.weaponMode = (int8_t)HudFireMode(file.weaponMode);
-    record.gun.isCrouched = (int8_t)file.isCrouched;
-    HeldFromFile(file, &record.gun);
-    update.recovery = HudShotRecovery(previousGun, record.gun);
-    if (game != nullptr && file.shots > 0) {
+    record.recovery.itemDef = weapon != nullptr ? weapon->itemDefinitionIndex : 0;
+    record.recovery.weaponMode = (int8_t)HudFireMode(fileRecord.weaponMode);
+    record.recovery.isCrouched = (int8_t)fileRecord.isCrouched;
+    HeldFromFile(fileRecord, &record.recovery);
+    update.recovery = HudShotRecovery(previousRecovery, record.recovery);
+    if (game != nullptr && fileRecord.shots > 0) {
         update.hasGame = true;
         update.game = *game;
     }
@@ -224,6 +227,14 @@ bool MostCommon(const std::vector<int>& values, int* result) {
 }  // namespace
 
 bool HudShownLead(const HudRetention& retention, float timeScale, int* lead) {
+    const std::optional<HudRetention::ShownLeadMemo>& memo = retention.shownLead_;
+    if (memo && memo->writes == retention.writes_ && memo->timeScale == timeScale) {
+        if (memo->hasLead) {
+            *lead = memo->lead;
+        }
+        return memo->hasLead;
+    }
+    retention.shownLead_ = HudRetention::ShownLeadMemo{retention.writes_, timeScale, false, 0};
     std::map<int, int> counts;
     int total = 0;
     for (int i = 0; i < retention.Capacity(); i++) {
@@ -237,10 +248,11 @@ bool HudShownLead(const HudRetention& retention, float timeScale, int* lead) {
     if (total < kHudLeadMinTicks) {
         return false;
     }
-    // The state shown only ever lags its lead, so the most common value can be a lagging one.
     for (auto it = counts.rbegin(); it != counts.rend(); ++it) {
         if (it->second >= kHudLeadMinSeen) {
             *lead = it->first;
+            retention.shownLead_->hasLead = true;
+            retention.shownLead_->lead = it->first;
             return true;
         }
     }
@@ -339,7 +351,7 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
 
     struct Picked {
         int tick = 0;
-        const HudFileRecord* file = nullptr;
+        const HudFileRecord* fileRecord = nullptr;
         int hitPunchMs = -1;
         int hitImpactBack = 1;
         bool hasGame = false;
@@ -352,25 +364,25 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
     float fileInterval = HudTickIntervalOrDefault(request.file != nullptr ? request.file->TickInterval() : 0.f);
     for (int tick = request.tick - 1; tick >= oldest; tick--) {
         if (!fileRecords.empty()) {
-            const HudFileRecord& file = fileRecords[(size_t)(tick - oldest)];
-            if (file.isPresent && file.hasVelocity) {
-                if (!file.isAlive || (filePawn != -1 && file.pawnIndex != filePawn)) {
+            const HudFileRecord& fileRecord = fileRecords[(size_t)(tick - oldest)];
+            if (fileRecord.isPresent && fileRecord.hasVelocity) {
+                if (!fileRecord.isAlive || (filePawn != -1 && fileRecord.pawnIndex != filePawn)) {
                     break;
                 }
-                filePawn = file.pawnIndex;
+                filePawn = fileRecord.pawnIndex;
                 const HudFileShot* shot =
-                    file.shots > 0 ? request.file->ShotAt(fileRow, tick + request.fileOffset) : nullptr;
+                    fileRecord.shots > 0 ? request.file->ShotAt(fileRow, tick + request.fileOffset) : nullptr;
                 Picked fromFile;
                 fromFile.tick = tick;
-                fromFile.file = &file;
+                fromFile.fileRecord = &fileRecord;
                 int kickBefore = 0;
                 fromFile.hitPunchMs =
-                    HudFileHitPunchMs(*request.file, fileRow, tick + request.fileOffset, file.isHit, &kickBefore);
+                    HudFileHitPunchMs(*request.file, fileRow, tick + request.fileOffset, fileRecord.isHit, &kickBefore);
                 fromFile.hitImpactBack = HudHitImpactBack(kickBefore);
                 if (shot != nullptr) {
                     const HudFileRecord* before = tick > oldest ? &fileRecords[(size_t)(tick - 1 - oldest)] : nullptr;
                     fromFile.hasGame = true;
-                    fromFile.game = HudJudgeFileShot(*shot, file, before, fileInterval);
+                    fromFile.game = HudJudgeFileShot(*shot, fileRecord, before, fileInterval);
                 }
                 picked.push_back(fromFile);
                 result.fileTicks++;
@@ -391,12 +403,13 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
 
     for (size_t i = picked.size(); i-- > 0;) {
         Picked& p = picked[i];
-        if (p.file != nullptr) {
+        if (p.fileRecord != nullptr) {
             const HudTickRecord* before =
                 i + 1 < picked.size() && picked[i + 1].tick == p.tick - 1 ? &picked[i + 1].record : nullptr;
-            p.record = HudRecordFromFile(*p.file, p.tick, request.player, before != nullptr ? &before->limit : nullptr,
-                                         before != nullptr ? &before->gun : nullptr, p.hasGame ? &p.game : nullptr,
-                                         p.hitPunchMs, p.hitImpactBack);
+            p.record =
+                HudRecordFromFile(*p.fileRecord, p.tick, request.player, before != nullptr ? &before->limit : nullptr,
+                                  before != nullptr ? &before->recovery : nullptr, p.hasGame ? &p.game : nullptr,
+                                  p.hitPunchMs, p.hitImpactBack);
         }
         HudReplayRecord(p.record, history, tracker);
     }
@@ -488,7 +501,7 @@ bool HudFileFollower::Follow(const HudHistoryFile& file, int fileOffset, uint64_
         int kickBefore = 0;
         int hitPunchMs = HudFileHitPunchMs(file, row, t + fileOffset, state.isHit, &kickBefore);
         HudTickRecord record =
-            HudRecordFromFile(state, t, player, &record_.limit, &record_.gun, shot != nullptr ? &game : nullptr,
+            HudRecordFromFile(state, t, player, &record_.limit, &record_.recovery, shot != nullptr ? &game : nullptr,
                               hitPunchMs, HudHitImpactBack(kickBefore));
         HudReplayRecord(record, &history_, &tracker_);
         record_ = record;

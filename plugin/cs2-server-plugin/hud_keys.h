@@ -24,7 +24,7 @@ inline bool HudKeysShown(int playerSlot, int shownTick, uint64_t* buttons) {
 }
 
 // How far ahead of the server the player's client ran when it made the command the server ran on that tick, in ticks
-// (CBaseUserCmdPB.prediction_offset_ticks_x256, what TrueView replays by; finding 60). False when the demo doesn't say.
+// (CBaseUserCmdPB.prediction_offset_ticks_x256, what TrueView replays by; finding 60).
 bool HudLatencyAt(int playerSlot, int serverTick, float* ticks);
 
 void HudKeysReset();

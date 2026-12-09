@@ -277,7 +277,7 @@ TEST_CASE("kill sheet: next to the demo, named after it") {
 
 TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line ending left of it") {
     HudPanelOptions options;
-    HudPanelGeometry closed = HudPanelLayoutFor(options);
+    HudPanelGeometry closed = HudPanelGeometryFor(options);
     CHECK(closed.menuToggle.x1 == closed.right);
     CHECK(closed.headerRight < closed.menuToggle.x0);
     CHECK(closed.menu.IsEmpty());
@@ -285,29 +285,29 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
     CHECK(HudControlAt(closed, closed.menuToggle.x0 + 1.f, y) == HudControl::MenuToggle);
 
     options.isMenuOpen = true;
-    HudPanelGeometry open = HudPanelLayoutFor(options);
+    HudPanelGeometry open = HudPanelGeometryFor(options);
     REQUIRE_FALSE(open.menu.IsEmpty());
     CHECK(open.menu.x1 == open.right);
     CHECK(open.menu.y0 > open.menuToggle.y1);
     HudPanelOptions limited = options;
     limited.menuTopLimit = -500.f;
     limited.menuBottomLimit = open.menu.y1 - 40.f;
-    HudPanelGeometry raised = HudPanelLayoutFor(limited);
+    HudPanelGeometry raised = HudPanelGeometryFor(limited);
     CHECK(raised.menu.y1 == doctest::Approx(limited.menuBottomLimit));
     CHECK(raised.menu.y1 - raised.menu.y0 == doctest::Approx(open.menu.y1 - open.menu.y0));
     CHECK(raised.menuRows[kHudMenuRows - 1].y1 <= raised.menu.y1);
     limited.menuTopLimit = 10.f;
     limited.menuBottomLimit = 100.f;
-    CHECK(HudPanelLayoutFor(limited).menu.y0 == doctest::Approx(10.f));
+    CHECK(HudPanelGeometryFor(limited).menu.y0 == doctest::Approx(10.f));
     limited.menuTopLimit = -500.f;
     limited.menuBottomLimit = 2000.f;
-    CHECK(HudPanelLayoutFor(limited).menu.y0 == open.menu.y0);
+    CHECK(HudPanelGeometryFor(limited).menu.y0 == open.menu.y0);
     limited.hasMenuTop = true;
     limited.menuTop = 47.f;
     limited.showsSpeed = false;
-    CHECK(HudPanelLayoutFor(limited).menu.y0 == doctest::Approx(47.f));
+    CHECK(HudPanelGeometryFor(limited).menu.y0 == doctest::Approx(47.f));
     limited.menuTop = -800.f;
-    CHECK(HudPanelLayoutFor(limited).menu.y0 == doctest::Approx(-500.f));
+    CHECK(HudPanelGeometryFor(limited).menu.y0 == doctest::Approx(-500.f));
     for (int i = 1; i < kHudMenuRows; i++) {
         if (i == kHudMenuStepsRow) {
             continue;
@@ -318,8 +318,8 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
     const HudRect& steps = open.menuRows[kHudMenuStepsRow];
     float stepsY = (steps.y0 + steps.y1) * 0.5f;
     CHECK(HudControlAt(open, (open.menuPreviousStep.x0 + open.menuPreviousStep.x1) * 0.5f, stepsY) ==
-          HudControl::PreviousBadShot);
-    CHECK(HudControlAt(open, (open.menuNextStep.x0 + open.menuNextStep.x1) * 0.5f, stepsY) == HudControl::NextBadShot);
+          HudControl::PreviousStep);
+    CHECK(HudControlAt(open, (open.menuNextStep.x0 + open.menuNextStep.x1) * 0.5f, stepsY) == HudControl::NextStep);
     CHECK(HudControlAt(open, (open.menuStepCounter.x0 + open.menuStepCounter.x1) * 0.5f, stepsY) ==
           HudControl::MenuArea);
     CHECK(HudControlAt(open, steps.x0 + 2.f, stepsY) == HudControl::MenuArea);
@@ -340,14 +340,14 @@ float FromRight(const HudButtonsPanelGeometry& g, float x) { return g.width - x;
 
 TEST_CASE("buttons panel: the buttons at its right; without the replay buttons it's narrower") {
     HudButtonsPanelOptions options;
-    HudButtonsPanelGeometry with = HudButtonsPanelLayoutFor(options);
+    HudButtonsPanelGeometry with = HudButtonsPanelGeometryFor(options);
     REQUIRE(with.width > 0.f);
     CHECK(with.killLine.IsEmpty());
     CHECK(with.killLineHeight == 0.f);
     CHECK(FromRight(with, with.nextTick.x1) == doctest::Approx(6.f));
 
     options.showsReplayButtons = false;
-    HudButtonsPanelGeometry without = HudButtonsPanelLayoutFor(options);
+    HudButtonsPanelGeometry without = HudButtonsPanelGeometryFor(options);
     for (int row = 0; row < kHudReplayRows; row++) {
         CHECK(without.replayBack[row].IsEmpty());
         CHECK(without.replayForward[row].IsEmpty());
@@ -359,20 +359,20 @@ TEST_CASE("buttons panel: the buttons at its right; without the replay buttons i
     CHECK(HudButtonsPanelControlAt(without, with.replayBack[0].x0 + 2.f, y) != HudControl::ReplayBack);
 
     options.showsReplayButtons = true;
-    options.showsSteps = false;
-    HudButtonsPanelGeometry replayOnly = HudButtonsPanelLayoutFor(options);
+    options.showsTickSteps = false;
+    HudButtonsPanelGeometry replayOnly = HudButtonsPanelGeometryFor(options);
     CHECK(replayOnly.previousTick.IsEmpty());
     CHECK(replayOnly.nextTick.IsEmpty());
     CHECK(replayOnly.width > 0.f);
     options.showsReplayButtons = false;
-    CHECK(HudButtonsPanelLayoutFor(options).width == 0.f);
+    CHECK(HudButtonsPanelGeometryFor(options).width == 0.f);
 }
 
 TEST_CASE("kill line: above the buttons, its two views at the right; the buttons stay put") {
     HudButtonsPanelOptions options;
-    HudButtonsPanelGeometry without = HudButtonsPanelLayoutFor(options);
+    HudButtonsPanelGeometry without = HudButtonsPanelGeometryFor(options);
     options.hasKillLine = true;
-    HudButtonsPanelGeometry g = HudButtonsPanelLayoutFor(options);
+    HudButtonsPanelGeometry g = HudButtonsPanelGeometryFor(options);
     CHECK(g.killLineHeight == kHudKillLineHeight);
     CHECK(g.replayRowsHeight > 0.f);
     CHECK(g.killLine.y1 == -g.replayRowsHeight);
@@ -392,8 +392,8 @@ TEST_CASE("kill line: above the buttons, its two views at the right; the buttons
     CHECK(g.nextTick.y0 == without.nextTick.y0);
     CHECK(FromRight(g, g.nextTick.x0) == doctest::Approx(FromRight(without, without.nextTick.x0)));
     CHECK(FromRight(g, g.previousTick.x0) == doctest::Approx(FromRight(without, without.previousTick.x0)));
-    options.showsSteps = false;
-    CHECK(HudButtonsPanelLayoutFor(options).killLine.IsEmpty());
+    options.showsTickSteps = false;
+    CHECK(HudButtonsPanelGeometryFor(options).killLine.IsEmpty());
     CHECK(std::string(HudControlName(HudControl::VictimView)) == "victim_view");
     CHECK(std::string(HudControlName(HudControl::MenuToggle)) == "menu");
     CHECK(std::string(HudControlName(HudControl::MenuKillSheet)) == "menu_kill_sheet");

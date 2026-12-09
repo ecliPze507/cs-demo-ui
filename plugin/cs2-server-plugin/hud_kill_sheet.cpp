@@ -67,7 +67,7 @@ XlsxSheet KillSheetFor(const HudHistoryFile& file, const HudFileReview& fileRevi
     auto name = [&](int row) { return row >= 0 && row < file.PlayerCount() ? file.PlayerName(row) : std::string(); };
     float interval = file.TickInterval();
     for (const HudKillReview& review : HudReviewKills(file, fileReview.killStops, fileReview.bursts)) {
-        const HudFileKill& kill = review.kill;
+        const HudFileKill& kill = review.stop.kill;
         std::vector<XlsxCell> row((size_t)kKillSheetColumns);
         row[kKillSheetNumber] = XlsxNumber(review.stop.number);
         if (kill.round > 0) {

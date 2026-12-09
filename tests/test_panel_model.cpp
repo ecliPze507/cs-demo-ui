@@ -29,7 +29,7 @@ TEST_CASE("State looks: one per state, a shot's by its verdict") {
 }
 
 TEST_CASE("Shot note: why a shot has no timing") {
-    HudShotSummary shot;
+    HudBurst shot;
     shot.hasShot = true;
     shot.verdict = HudShotVerdict::Unknown;
     shot.isTickRead = false;

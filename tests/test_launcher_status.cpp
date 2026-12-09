@@ -12,17 +12,20 @@
 TEST_CASE("launcher status: the plugin's log lines, in any chunks, said once each in plain words") {
     HudLogWatch watch;
     CHECK(watch.Feed("CreateInterface called with Source2ServerConfig001\nFirst hoo").empty());
-    std::vector<std::string> said = watch.Feed("ked frame\r\nHUD fields: all read\n");
+    std::vector<EventLine> said = watch.Feed("ked frame\r\nHUD fields: all read\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0] == "The HUD is running in CS2.");
+    CHECK(said[0].text == "The HUD is running in CS2.");
+    CHECK(said[0].kind == kEventHud);
     CHECK(watch.Feed("First hooked frame\n").empty());
 
     said = watch.Feed(
         "HUD: bad shots indexed in 312 ms: 216 in the file's 10 players\n"
         "HUD: follow: player 76561198000000001 is in this demo (slot 3)\n");
     REQUIRE(said.size() == 2);
-    CHECK(said[0].find("Bad shots indexed") == 0);
-    CHECK(said[1].find("The followed player is in this demo: the camera stays on them") == 0);
+    CHECK(said[0].text.find("Bad shots indexed") == 0);
+    CHECK(said[0].kind == kEventStep);
+    CHECK(said[1].text.find("The followed player is in this demo: the camera stays on them") == 0);
+    CHECK(said[1].kind == kEventStep);
 }
 
 TEST_CASE("launcher status: what a CS2 update broke, by feature") {
@@ -33,33 +36,38 @@ TEST_CASE("launcher status: what a CS2 update broke, by feature") {
     char line[96];
     HudFormatFieldsLog(status, line, sizeof(line));
     REQUIRE(std::string(line) == "HUD fields: off: scope, hits");
-    std::vector<std::string> said = watch.Feed(std::string(line) + "\n");
+    std::vector<EventLine> said = watch.Feed(std::string(line) + "\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0] ==
+    CHECK(said[0].text ==
           "CS2 update: the HUD can't read scoping (a scoped gun's state and shots read unknown), hits (no hit marks "
           "or \"tagged\"). The panel's top line says what's off. Look for a newer cs-demo-ui.");
+    CHECK(said[0].kind == kEventWarning);
 
     HudLogWatch players;
     said = players.Feed(
         "Schema: some fields are missing, the overlay can't follow the spectated player\n"
         "HUD fields: off: players\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0].find("can't read the players") != std::string::npos);
+    CHECK(said[0].text.find("can't read the players") != std::string::npos);
+    CHECK(said[0].kind == kEventWarning);
 
     HudLogWatch inactive;
     said = inactive.Feed(
         "FrameStageNotify received stage 99, outside -1..63: vtable slot 36 is not FrameStageNotify. "
         "Unhooking, the plugin is inactive for this session.\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0].find("The HUD is off for this session") == 0);
+    CHECK(said[0].text.find("The HUD is off for this session") == 0);
+    CHECK(said[0].kind == kEventWarning);
 
     HudLogWatch missing;
     said = missing.Feed("HUD: follow: player 76561198000000001 isn't in this demo; the camera is left as it is\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0] == "The followed player isn't in this demo: the camera is left as CS2 sets it.");
+    CHECK(said[0].text == "The followed player isn't in this demo: the camera is left as CS2 sets it.");
+    CHECK(said[0].kind == kEventWarning);
     said = missing.Feed("HUD: follow: player 76561198000000001 is in this demo (slot 4)\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0].find("The followed player has joined the demo after all") == 0);
+    CHECK(said[0].text.find("The followed player has joined the demo after all") == 0);
+    CHECK(said[0].kind == kEventStep);
     said = missing.Feed("HUD: follow: player 76561198000000001 is in this demo (slot 4)\n");
     CHECK(said.empty());
 
@@ -70,34 +78,37 @@ TEST_CASE("launcher status: what a CS2 update broke, by feature") {
         "HUD: follow: now player 76561197960690195: a jump to their kill\n"
         "HUD: follow: player 76561197960690195 is in this demo (slot 8)\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0] == "The followed player isn't in this demo: the camera is left as CS2 sets it.");
+    CHECK(said[0].text == "The followed player isn't in this demo: the camera is left as CS2 sets it.");
     said = jumped.Feed("HUD: follow: player 76561198610730112 is in this demo (slot 9)\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0].find("The followed player has joined the demo after all") == 0);
+    CHECK(said[0].text.find("The followed player has joined the demo after all") == 0);
 }
 
 TEST_CASE("launcher status: the kill sheet the panel's menu wrote, kept or couldn't write") {
     HudLogWatch watch;
-    std::vector<std::string> said = watch.Feed(
+    std::vector<EventLine> said = watch.Feed(
         "HUD: writing the kill sheet: C:\\demos\\match.kills.xlsx\n"
         "HUD: kill sheet written: C:\\demos\\match.kills.xlsx (177 kills)\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0] == "Kill sheet: C:\\demos\\match.kills.xlsx, 177 kills numbered as the panel steps through them.");
+    CHECK(said[0].text ==
+          "Kill sheet: C:\\demos\\match.kills.xlsx, 177 kills numbered as the panel steps through them.");
+    CHECK(said[0].kind == kEventStep);
     said = watch.Feed(
         "HUD: kill sheet written: C:\\Users\\a\\AppData\\Local\\cs-demo-ui\\sheets\\match.kills.xlsx (177 kills; the "
         "demo's folder can't be written)\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0] ==
+    CHECK(said[0].text ==
           "Kill sheet: C:\\Users\\a\\AppData\\Local\\cs-demo-ui\\sheets\\match.kills.xlsx, 177 kills numbered "
           "as the panel steps through them.");
     said = watch.Feed("HUD: kill sheet already there, kept as it is: C:\\demos\\match.kills.xlsx\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0] ==
+    CHECK(said[0].text ==
           "Kill sheet: C:\\demos\\match.kills.xlsx is there already, kept as it is. Delete or rename it for "
           "a new one.");
     said = watch.Feed("HUD: kill sheet not written: can't create C:\\demos\\match.kills.xlsx.partial (error 5)\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0] == "No kill sheet: can't create C:\\demos\\match.kills.xlsx.partial (error 5).");
+    CHECK(said[0].text == "No kill sheet: can't create C:\\demos\\match.kills.xlsx.partial (error 5).");
+    CHECK(said[0].kind == kEventStep);
     CHECK(KillSheetSentence(KillSheetResult::WrittenToFallback, "C:\\sheets\\match.kills.xlsx", 3, "") ==
           "Kill sheet: C:\\sheets\\match.kills.xlsx, 3 kills numbered as the panel steps through them.");
 }
@@ -187,26 +198,53 @@ TEST_CASE("launcher summary: someone else's shots by their name, the account sig
     CHECK(SummaryOwner("") == "your");
 }
 
+namespace {
+
+FollowSetting Follow(const std::string& text) {
+    FollowSetting setting;
+    std::string error;
+    REQUIRE(ParseFollow(text, &setting, &error));
+    return setting;
+}
+
+}  // namespace
+
+TEST_CASE("launcher player: auto, off or a SteamID64, in any case") {
+    CHECK(Follow("").mode == FollowMode::Auto);
+    CHECK(Follow("Auto").mode == FollowMode::Auto);
+    CHECK(Follow("OFF").mode == FollowMode::Off);
+    CHECK(Follow("None").mode == FollowMode::Off);
+    FollowSetting player = Follow("76561198200982290");
+    CHECK(player.mode == FollowMode::Player);
+    CHECK(player.steamId == 76561198200982290ULL);
+    CHECK(FormatFollow(Follow("Auto")) == "auto");
+    CHECK(FormatFollow(Follow("None")) == "off");
+    CHECK(FormatFollow(player) == "76561198200982290");
+
+    FollowSetting setting;
+    std::string error;
+    CHECK_FALSE(ParseFollow("b1t", &setting, &error));
+    CHECK(error == "must be auto, off or a SteamID64 (17 digits), not \"b1t\"");
+    CHECK_FALSE(ParseFollow("12345", &setting, &error));
+    CHECK_FALSE(ParseFollow("00000000000000001", &setting, &error));
+}
+
 TEST_CASE("launcher player: the Steam account signed in, one set, or nobody") {
-    FollowChoice me = ChooseFollowPlayer("", "hud-launcher.ini", 37106623);
+    FollowChoice me = ChooseFollowPlayer(Follow(""), "hud-launcher.ini", 37106623);
     CHECK(me.steamId == kSteamId64Base + 37106623);
     CHECK(me.steamId == 76561197997372351ULL);
-    CHECK(me.error.empty());
-    CHECK(ChooseFollowPlayer("AUTO", "--player", 37106623).steamId == 76561197997372351ULL);
-    CHECK(ChooseFollowPlayer("", "hud-launcher.ini", 0).steamId == 0);
-    CHECK(ChooseFollowPlayer("off", "--player", 37106623).steamId == 0);
-    FollowChoice set = ChooseFollowPlayer("76561198200982290", "hud-launcher.ini", 37106623);
+    CHECK(ChooseFollowPlayer(Follow("AUTO"), "--player", 37106623).steamId == 76561197997372351ULL);
+    CHECK(ChooseFollowPlayer(Follow(""), "hud-launcher.ini", 0).steamId == 0);
+    CHECK(ChooseFollowPlayer(Follow("off"), "--player", 37106623).steamId == 0);
+    FollowChoice set = ChooseFollowPlayer(Follow("76561198200982290"), "hud-launcher.ini", 37106623);
     CHECK(set.steamId == 76561198200982290ULL);
     CHECK(set.how == "player 76561198200982290 (hud-launcher.ini)");
     CHECK(me.isYou);
     CHECK_FALSE(set.isYou);
-    FollowChoice mine = ChooseFollowPlayer("76561197997372351", "--player", 37106623);
+    FollowChoice mine = ChooseFollowPlayer(Follow("76561197997372351"), "--player", 37106623);
     CHECK(mine.isYou);
     CHECK(mine.how == "you (76561197997372351, --player)");
-    CHECK_FALSE(ChooseFollowPlayer("76561197997372351", "--player", 0).isYou);
-    CHECK_FALSE(ChooseFollowPlayer("b1t", "--player", 0).error.empty());
-    CHECK_FALSE(ChooseFollowPlayer("12345", "--player", 0).error.empty());
-    CHECK_FALSE(ChooseFollowPlayer("00000000000000001", "--player", 0).error.empty());
+    CHECK_FALSE(ChooseFollowPlayer(Follow("76561197997372351"), "--player", 0).isYou);
 }
 
 namespace {

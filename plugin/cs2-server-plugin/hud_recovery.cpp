@@ -6,7 +6,7 @@
 #include "hud_ticks.h"
 #include "hud_weapon.h"
 
-static constexpr double kRecoilIndexDecayPerSecond = 4.605170185988091;  // ln 100: CS2's index falls 100x a second
+static constexpr double kRecoilIndexDecayPerSecond = 4.605170185988091;
 static constexpr double kRecoveredProgress = 1.0 - 1e-9;
 
 float HudRecoveryTimeFor(const HudWeaponRecovery& recovery, bool isCrouched, int recoilIndexFloor) {
@@ -24,7 +24,7 @@ float HudRecoveryTimeFor(const HudWeaponRecovery& recovery, bool isCrouched, int
     return plain + (final - plain) * share;
 }
 
-int HudRecoveryWindowTicks(const HudWeaponSpeed* weapon, float tickInterval) {
+int HudRecoveryWindowTicks(const HudWeapon* weapon, float tickInterval) {
     if (weapon == nullptr) {
         return HudScaledTicks(kHudFallbackBurstGapTicks, tickInterval);
     }
@@ -64,9 +64,7 @@ HudShotVerdict HudFreshVerdict(HudShotVerdict verdict, HudBurstStart start, cons
     return fresh.isFresh ? HudShotVerdict::Recovering : fresh.isUnknown ? HudShotVerdict::Unknown : verdict;
 }
 
-// Rule F. A mode change goes unseen on ticks with the mode unread or not read at all (finding 51). A gun that unscopes
-// as it fires, fired scoped, has scoped in since its shot before or its draw.
-HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, const HudShotGame& game,
+HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeapon* weapon, const HudShotGame& game,
                                         float tickInterval) const {
     HudFreshPenalty result;
     if (weapon == nullptr || !game.hasPenalty || !game.hasBase) {
@@ -75,7 +73,7 @@ HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, 
     result.isTested = true;
     result.excess = (double)game.penalty - (double)game.base;
     bool isSameGun = hasShot_ && weapon_ == weapon;
-    result.reference = isSameGun && hasLastAdded_ ? lastAdded_ : game.fire;
+    result.reference = isSameGun && hasLastPenaltyAdded_ ? lastPenaltyAdded_ : game.fire;
     if (!HudIsFreshExcess(result.excess, result.reference)) {
         return result;
     }
@@ -140,8 +138,8 @@ HudFreshPenalty HudRecoveryClock::Fresh(int tick, const HudWeaponSpeed* weapon, 
     return result;
 }
 
-HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeaponSpeed* weapon, int weaponMode, int shots,
-                                     float tickInterval, const HudShotGame* game, HudFreshPenalty* fresh) {
+HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeapon* weapon, int weaponMode, int shots, float tickInterval,
+                                     const HudShotGame* game, HudFreshPenalty* fresh) {
     if (fresh != nullptr) {
         *fresh = HudFreshPenalty();
     }
@@ -169,7 +167,6 @@ HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeaponSpeed* weapon, int
                     ? HudBurstStart::Starts
                     : HudBurstStart::Continues;
     } else {
-        // CS2 decays the index from a tick after the cycle.
         float cycle = weapon_->cycle[HudFireMode(weaponMode_)];
         int delay = (int)std::floor(cycle / interval + 1.0);
         int gap = tick - lastShotTick_;
@@ -199,6 +196,6 @@ HudBurstStart HudRecoveryClock::Shot(int tick, const HudWeaponSpeed* weapon, int
     weaponMode_ = weaponMode;
     recoilIndex_ = (float)((weapon == weapon_ ? index : 0.0) + shots);
     weapon_ = weapon;
-    hasLastAdded_ = game != nullptr && HudShotAdded(*game, &lastAdded_);
+    hasLastPenaltyAdded_ = game != nullptr && HudPenaltyAdded(*game, &lastPenaltyAdded_);
     return start;
 }

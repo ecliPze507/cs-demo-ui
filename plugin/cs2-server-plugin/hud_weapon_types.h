@@ -35,7 +35,7 @@ struct HudWeaponInaccuracy {
 
 // CS2's m_flMaxSpeed and m_flCycleTime by weapon mode, and m_bUnzoomsAfterShot. Without a second mode, m_weaponMode
 // stays 0.
-struct HudWeaponSpeed {
+struct HudWeapon {
     uint16_t itemDefinitionIndex;
     const char* className;
     float maxSpeedUnscoped;

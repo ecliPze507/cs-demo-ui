@@ -330,11 +330,16 @@ std::vector<ProcessInfo> FindProcesses(const std::vector<std::wstring>& names) {
     return found;
 }
 
+using NtQueryInformationProcessFn = LONG(NTAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
+static NtQueryInformationProcessFn g_queryInformationProcess = nullptr;
+static constexpr ULONG kProcessCommandLineInformation = 60;
+
 bool GetProcessCommandLine(HANDLE process, std::wstring* commandLine, std::string* error) {
-    // 60: ProcessCommandLineInformation, Windows 8.1 and later; needs only PROCESS_QUERY_LIMITED_INFORMATION.
-    using NtQueryInformationProcessFn = LONG(NTAPI*)(HANDLE, ULONG, PVOID, ULONG, PULONG);
-    static auto query = reinterpret_cast<NtQueryInformationProcessFn>(
-        reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess")));
+    if (g_queryInformationProcess == nullptr) {
+        g_queryInformationProcess = reinterpret_cast<NtQueryInformationProcessFn>(
+            reinterpret_cast<void*>(GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtQueryInformationProcess")));
+    }
+    NtQueryInformationProcessFn query = g_queryInformationProcess;
     if (query == nullptr) {
         *error = "NtQueryInformationProcess not found";
         return false;
@@ -345,13 +350,13 @@ bool GetProcessCommandLine(HANDLE process, std::wstring* commandLine, std::strin
         PWSTR buffer;
     };
     ULONG size = 0;
-    query(process, 60, nullptr, 0, &size);
+    query(process, kProcessCommandLineInformation, nullptr, 0, &size);
     if (size < sizeof(UnicodeString) || size > 1024 * 1024) {
         *error = "can't read the process command line: " + ErrorText(GetLastError());
         return false;
     }
     std::vector<unsigned char> buffer(size);
-    LONG status = query(process, 60, buffer.data(), size, &size);
+    LONG status = query(process, kProcessCommandLineInformation, buffer.data(), size, &size);
     if (status < 0) {
         *error = "can't read the process command line (status " + std::to_string(status) + ")";
         return false;
@@ -381,7 +386,6 @@ Elevation GetProcessElevation(DWORD pid) {
     if (!OpenProcessToken(process, TOKEN_QUERY, &token)) {
         DWORD error = GetLastError();
         CloseHandle(process);
-        // Denied: most likely it runs with more rights than us.
         return error == ERROR_ACCESS_DENIED ? Elevation::Yes : Elevation::Unknown;
     }
     TOKEN_ELEVATION elevation = {};

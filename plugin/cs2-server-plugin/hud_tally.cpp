@@ -41,7 +41,7 @@ void HudSteadyLead::Add(int lead) {
     }
 }
 
-HudTallyRecord HudFirstShotTally::Record(uint64_t player, int tick, int round, HudShotVerdict verdict, bool isWatched,
+HudTallyResult HudFirstShotTally::Record(uint64_t player, int tick, int round, HudShotVerdict verdict, bool isWatched,
                                          HudBurstStart start, int windowTicks) {
     std::vector<Shot>& shots = shots_[player];
     auto it = std::lower_bound(shots.begin(), shots.end(), tick - kHudSameShotTicks,
@@ -52,15 +52,15 @@ HudTallyRecord HudFirstShotTally::Record(uint64_t player, int tick, int round, H
             it->windowTicks = windowTicks;
         }
         if (!isWatched || it->isWatched) {
-            return HudTallyRecord::Duplicate;
+            return HudTallyResult::Duplicate;
         }
         HudBurstStart kept = start != HudBurstStart::Unknown ? start : it->start;
         *it = {tick, round, verdict, true, kept, windowTicks};
         std::sort(shots.begin(), shots.end(), [](const Shot& a, const Shot& b) { return a.tick < b.tick; });
-        return HudTallyRecord::Replaced;
+        return HudTallyResult::Replaced;
     }
     shots.insert(it, {tick, round, verdict, isWatched, start, windowTicks});
-    return HudTallyRecord::Added;
+    return HudTallyResult::Added;
 }
 
 void HudFirstShotTally::AddWatched(int from, int to) {

@@ -134,7 +134,6 @@ bool HudHitDetector::Update(int tick, int pawnIndex, bool isAlive, bool hasModif
     } else {
         float expected = LineAt(readingTick, interval);
         if (modifier < expected - kHudHitMinDrop) {
-            // CS2 holds the modifier still for a few ticks after some hits: a hit is also under the state before.
             const Reading* before = Before(readingTick);
             isDetected = before == nullptr || modifier < before->modifier - kHudHitMinDrop;
             Anchor(readingTick, modifier);

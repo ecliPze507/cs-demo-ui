@@ -30,14 +30,17 @@ TEST_CASE("window: event lines carry the console's text, one line each") {
 
 TEST_CASE("window: the HUD's log sentences get their kind") {
     HudLogWatch watch;
-    std::vector<std::string> said = watch.Feed(std::string(kHudLogFirstFrame) + "\n");
+    std::vector<EventLine> said = watch.Feed(std::string(kHudLogFirstFrame) + "\n");
     REQUIRE(said.size() == 1);
-    CHECK(std::string(LogSentenceKind(said[0])) == kEventHud);
+    CHECK(said[0].kind == kEventHud);
     said = watch.Feed(std::string("x ") + kHudLogInactive + "\n" + kHudLogFieldsOff + "hits\n");
     REQUIRE(said.size() == 2);
-    CHECK(std::string(LogSentenceKind(said[0])) == kEventWarning);
-    CHECK(std::string(LogSentenceKind(said[1])) == kEventWarning);
-    CHECK(std::string(LogSentenceKind("Kills indexed: 20 in the match.")) == kEventStep);
+    CHECK(said[0].kind == kEventWarning);
+    CHECK(said[1].kind == kEventWarning);
+    said = watch.Feed(std::string(kHudLogKillsIndexed) + "20\n");
+    REQUIRE(said.size() == 1);
+    CHECK(said[0].kind == kEventStep);
+    CHECK(said[0].text.find("Kills indexed: 20 in the match.") == 0);
 }
 
 TEST_CASE("window: a session's rows follow its events") {

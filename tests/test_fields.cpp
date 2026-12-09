@@ -128,18 +128,18 @@ TEST_CASE("Fields: a shot judged unknown for its scope keeps that reason after a
         tracker.Update(t, 10.f, 100.f, true, -1, 0, unknownLimit);
     }
     tracker.Update(110, 10.f, 100.f, true, -1, 1, unknownLimit);
-    REQUIRE(tracker.Summary().hasShot);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Unknown);
-    CHECK(tracker.Summary().isLimitUnknown);
+    REQUIRE(tracker.LatestBurst().hasShot);
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Unknown);
+    CHECK(tracker.LatestBurst().isLimitUnknown);
     for (int t = 111; t < 140; t++) {
         tracker.Update(t, 200.f, 0.f, false, 1, 0, HudShotLimit());
     }
-    CHECK(tracker.Summary().isLimitUnknown);
+    CHECK(tracker.LatestBurst().isLimitUnknown);
     HudShotTracker ground;
     ground.Update(200, 10.f, 73.f, true, -1, 1, HudShotLimit{true, 73.f});
-    CHECK(ground.Summary().verdict == HudShotVerdict::Unknown);
-    CHECK_FALSE(ground.Summary().isLimitUnknown);
+    CHECK(ground.LatestBurst().verdict == HudShotVerdict::Unknown);
+    CHECK_FALSE(ground.LatestBurst().isLimitUnknown);
     HudShotTracker known;
     known.Update(300, 10.f, 100.f, true, 1, 1, unknownLimit);
-    CHECK(known.Summary().verdict == HudShotVerdict::Unknown);
+    CHECK(known.LatestBurst().verdict == HudShotVerdict::Unknown);
 }

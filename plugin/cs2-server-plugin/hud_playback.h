@@ -2,7 +2,6 @@
 
 #include <cstdint>
 
-// The game's view blends the two newest ticks; in slow motion the panel does too.
 constexpr float kHudSmoothMaxTimeScale = 0.5f;
 
 class HudTickClock {
@@ -18,8 +17,6 @@ class HudTickClock {
     float fraction_ = 1.f;
 };
 
-// CS2's pause steps the demo tick back a few ticks, the view staying put. A real seek skips frames
-// (IDemoPlayer::IsSkipping).
 constexpr int kHudPauseStepBackTicks = 32;
 
 class HudPauseTick {
@@ -45,19 +42,16 @@ enum class HudStepCommand : uint8_t { None, StepOne, PauseAt, Seek };
 
 struct HudStepOrder {
     HudStepCommand command = HudStepCommand::None;
-    // Seek: "demo_pause" first.
     bool pausesFirst = false;
     // PauseAt: "demo_resume" first; one after it would drop the pause.
     bool resumesFirst = false;
-    // PauseAt: the demo tick to pause on. Seek: the demo tick to go to.
-    int tick = -1;
+    int demoTick = -1;
 };
 
 class HudTickStepper {
    public:
     // canPauseAt: the server's tick count is known, which "demo_pauseatservertick" takes.
     HudStepOrder Press(int direction, int tick, bool isPaused, bool canPauseAt, double nowSeconds);
-    // Every frame: what the step under way needs next.
     HudStepOrder Update(int tick, bool isPaused, bool isSkipping, double nowSeconds);
     bool IsOnTick(int tick) const { return tick >= 0 && wholeTick_ == tick; }
     void Reset() { *this = HudTickStepper(); }

@@ -53,13 +53,13 @@ TEST_CASE("settings: kHudToggles is in HudToggle order") {
         {HudToggle::KillsOfPlayer, "hud_kills_of_player"},
         {HudToggle::ReplayButtons, "hud_replay_buttons"},
         {HudToggle::HitMarks, "hud_hit_marks"},
-        {HudToggle::Punch, "hud_punch"},
+        {HudToggle::PunchLine, "hud_punch"},
         {HudToggle::ShotDetails, "hud_shot_details"},
         {HudToggle::WeaponLine, "hud_weapon_line"},
         {HudToggle::SpeedReadout, "hud_speed_readout"},
         {HudToggle::LimitDistance, "hud_limit_distance"},
         {HudToggle::Tagged, "hud_tagged"},
-        {HudToggle::TimeAxis, "hud_time_axis"},
+        {HudToggle::TickNumbers, "hud_time_axis"},
         {HudToggle::ShotVerdict, "hud_shot_verdict"},
         {HudToggle::PunchStrip, "hud_punch_strip"},
         {HudToggle::ShotInfo, "hud_shot_info"},
@@ -73,10 +73,10 @@ TEST_CASE("settings: kHudToggles is in HudToggle order") {
 }
 
 TEST_CASE("settings: the commands the panel's controls queue") {
-    CHECK(HudFlipCommand(HudToggle::Punch) == "hud_punch 0");
-    HudSetOn(HudToggle::Punch, false);
-    CHECK(HudFlipCommand(HudToggle::Punch) == "hud_punch 1");
-    HudSetOn(HudToggle::Punch, true);
+    CHECK(HudFlipCommand(HudToggle::PunchLine) == "hud_punch 0");
+    HudSetOn(HudToggle::PunchLine, false);
+    CHECK(HudFlipCommand(HudToggle::PunchLine) == "hud_punch 1");
+    HudSetOn(HudToggle::PunchLine, true);
     CHECK(HudFlipCommand(HudToggle::KillsOfPlayer) == "hud_kills_of_player 1");
     CHECK_FALSE(kHudToggles[(int)HudToggle::ShotInfo].isOnByDefault);
     CHECK(HudFlipCommand(HudToggle::ShotInfo) == "hud_shot_info 1");

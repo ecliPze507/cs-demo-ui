@@ -25,9 +25,8 @@ bool HudIsGunKill(const HudFileKill& kill);
 bool HudPlayerShotTicks(const HudHistoryFile& file, std::vector<std::vector<int>>* out);
 
 struct HudKillStop {
-    int index = 0;
+    HudFileKill kill;
     int number = 0;
-    int killFileTick = 0;
     int fightStartFileTick = -1;
     HudLanding landing;
     int killer = -1;
@@ -50,7 +49,6 @@ void HudFormatKillLine(const HudFileKill& kill, char* left, size_t leftSize, cha
 
 struct HudKillReview {
     HudKillStop stop;
-    HudFileKill kill;
     bool hasKillerShot = false;
     HudIndexedBurst killerFirst;
     int killerBursts = 0;
@@ -70,8 +68,6 @@ struct HudFileReview {
 };
 bool HudReviewFile(const HudHistoryFile& file, HudFileReview* review, std::string* error);
 
-// The bad shots ◁ ▷ step through, from Jeff (8 Dec 2026): only in a duel, the 2 s up to a kill or death of the
-// shooter, and only with a gun one counter-strafes for, a rifle or the Deagle. Spam through a smoke is left out.
 constexpr float kHudDuelSeconds = 2.f;
 bool HudIsDuelGun(uint16_t itemDef);
 std::vector<int> HudDuelBadShotTicks(const std::vector<HudIndexedBurst>& bursts, const std::vector<HudFileKill>& kills,

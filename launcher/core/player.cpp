@@ -1,14 +1,8 @@
 #include "player.h"
 
-#include <algorithm>
-#include <cctype>
-
-#include "text.h"
-
-FollowChoice ChooseFollowPlayer(const std::string& setting, const char* source, uint32_t activeAccount) {
+FollowChoice ChooseFollowPlayer(const FollowSetting& setting, const char* source, uint32_t activeAccount) {
     FollowChoice choice;
-    std::string value = Lower(setting);
-    if (value.empty() || value == "auto") {
+    if (setting.mode == FollowMode::Auto) {
         if (activeAccount != 0) {
             choice.steamId = kSteamId64Base + activeAccount;
             choice.how = "you (the Steam account signed in, " + std::to_string(choice.steamId) + ")";
@@ -16,19 +10,12 @@ FollowChoice ChooseFollowPlayer(const std::string& setting, const char* source, 
         }
         return choice;
     }
-    if (value == "off" || value == "none") {
+    if (setting.mode == FollowMode::Off) {
         return choice;
     }
-    bool isDigits = value.size() == 17 &&
-                    std::all_of(value.begin(), value.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
-    uint64_t steamId = isDigits ? std::stoull(value) : 0;
-    if (!isDigits || steamId <= kSteamId64Base) {
-        choice.error = std::string("player in ") + source + " must be auto, off or a SteamID64 (17 digits), not \"" +
-                       setting + "\"";
-        return choice;
-    }
-    choice.steamId = steamId;
-    choice.isYou = activeAccount != 0 && steamId == kSteamId64Base + activeAccount;
-    choice.how = choice.isYou ? "you (" + value + ", " + source + ")" : "player " + value + " (" + source + ")";
+    std::string id = std::to_string(setting.steamId);
+    choice.steamId = setting.steamId;
+    choice.isYou = activeAccount != 0 && setting.steamId == kSteamId64Base + activeAccount;
+    choice.how = choice.isYou ? "you (" + id + ", " + source + ")" : "player " + id + " (" + source + ")";
     return choice;
 }

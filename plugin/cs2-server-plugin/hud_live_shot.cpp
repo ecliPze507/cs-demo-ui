@@ -15,7 +15,7 @@ const char* HudFactsSourceName(HudFactsSource source) {
     }
 }
 
-static const HudFileShot* FileEntryOf(const HudHistoryFile& file, int row, int fileTick, const HudWeaponSpeed* weapon) {
+static const HudFileShot* FileEntryOf(const HudHistoryFile& file, int row, int fileTick, const HudWeapon* weapon) {
     for (int delta : {0, -1, 1}) {
         int count = 0;
         const HudFileShot* first = file.ShotAt(row, fileTick + delta, &count);
@@ -53,7 +53,7 @@ HudLiveJudgement HudJudgeLiveShot(const HudLiveShot& shot, float tickInterval) {
     const HudGameTicks& ticks = shot.ticks != nullptr ? *shot.ticks : kNone;
     int shotTick = shot.shotTick;
     if (shot.isRecordOnly && shot.record != nullptr) {
-        shotTick = HudRecordOnlyFacts(ticks, *shot.record, shot.weapon, shot.isShooterDying, &facts, speed);
+        HudRecordOnlyFacts(ticks, *shot.record, shot.weapon, shot.isShooterDying, &facts, speed);
     } else {
         facts.weapon = shot.weapon;
         if (shotTick >= 0) {
@@ -66,7 +66,6 @@ HudLiveJudgement HudJudgeLiveShot(const HudLiveShot& shot, float tickInterval) {
             facts.record = shot.record->values;
         }
     }
-    // Extra's attack time: under TrueView, m_predictableBaseTick can be whole and half ticks off the demo's.
     if (shot.record != nullptr && shot.record->values.hasExtra && shot.record->attackTick > 0) {
         double attack = shot.record->attackTick + (double)shot.record->attackFrac;
         const HudGameTick* after = shot.isShooterDying ? nullptr : ticks.At(shotTick);

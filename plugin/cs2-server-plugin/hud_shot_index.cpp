@@ -72,7 +72,6 @@ void HudBurstIndexer::Add(const HudFileRecord& record, int tick, const HudFileSh
     }
     if (!record.isAlive && shot != nullptr && shot->isShooterDying && record.shots > 0 && hasPrevious_ &&
         tick == previousTick_ + 1 && (pawn_ == -1 || record.pawnIndex == pawn_)) {
-        // A death clears the pawn's flags in its tick: take the tick before's.
         HudFileRecord dying = record;
         dying.isAlive = true;
         dying.hasVelocity = true;
@@ -108,15 +107,15 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
         game = HudJudgeFileShot(*shot, record, isBefore ? &previousRecord_ : nullptr, tickInterval_);
     }
     HudTickRecord made = HudRecordFromFile(record, tick, 0, hasPrevious_ ? &previousLimit_ : nullptr,
-                                           hasPrevious_ ? &previousGun_ : nullptr, hasGame ? &game : nullptr);
+                                           hasPrevious_ ? &previousRecovery_ : nullptr, hasGame ? &game : nullptr);
     tracker_.Apply(made.calls[0]);
     previousLimit_ = made.limit;
-    previousGun_ = made.gun;
+    previousRecovery_ = made.recovery;
     previousRecord_ = record;
     hasPrevious_ = true;
     previousTick_ = tick;
 
-    const HudShotSummary& summary = tracker_.Summary();
+    const HudBurst& summary = tracker_.LatestBurst();
     if (!summary.hasShot) {
         return;
     }
@@ -128,7 +127,7 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
         FillContext(&bursts_.back(), summary.tick);
         isLatestOpen_ = true;
     }
-    static_cast<HudShotSummary&>(bursts_.back()) = summary;
+    static_cast<HudBurst&>(bursts_.back()) = summary;
 }
 
 bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndexedBurst>* out) {
@@ -194,7 +193,7 @@ void HudLandingTracker::Start(int shotTick, int tickOnScreen) {
 void HudLandingTracker::Start(const HudLanding& landing, int anchorTick, int tickOnScreen) {
     *this = HudLandingTracker();
     isActive_ = true;
-    shotTick_ = anchorTick;
+    anchorTick_ = anchorTick;
     landing_ = landing;
     isFresh_ = true;
     needsSeek_ = tickOnScreen > landing_.seekTick;
@@ -218,7 +217,6 @@ HudLandingStep HudLandingTracker::Update(int tick, bool isSeek, bool isSkipping,
         return HudLandingStep::None;
     }
     if (!hasReachedLeadIn_) {
-        // Frames before the seek lands still show the old tick.
         if (!needsSeek_ || hasSeenSeek_) {
             hasReachedLeadIn_ = tick >= landing_.seekTick - 8 && tick < landing_.pauseTick;
         }

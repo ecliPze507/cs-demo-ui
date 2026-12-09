@@ -10,7 +10,6 @@
 #include "icvar.h"
 #include "log.h"
 
-// One callback per convar: CS2 passes its own reference to the convar, not this CConVar.
 template <size_t I>
 static void OnToggleChanged(CConVar<bool>* convar, CSplitScreenSlot slot, const bool* newValue, const bool* oldValue) {
     HudSetOn((HudToggle)I, *newValue);
@@ -52,7 +51,6 @@ static CConVar<int32> hud_steps(kHudStepsSetting, FCVAR_RELEASE,
 
 static bool isMirroring = false;
 
-// CS2 calls back with the default at registration, so the default, -1 -1, must mean docked.
 struct PanelPlace {
     CachedConVar convar;
     const char* panel;

@@ -45,7 +45,7 @@
 #include "schema.h"
 #include "win_files.h"
 
-static HudSnapshot snapshot;
+static HudFrameReading snapshot;
 static HudVelocityTracker velocityTracker;
 static bool wasPlayingDemo = false;
 static bool hasCheckedDefaultVisibility = false;
@@ -97,7 +97,7 @@ static std::vector<bool> otherClockDead(maxPlayerSlots, false);
 
 constexpr int kMaxShotTicksBehind = 64;
 
-struct UnreadShot {
+struct LateShot {
     int ticksBefore;
     int tick;
     HudShotVerdict verdict;
@@ -113,10 +113,10 @@ struct UnreadShot {
     uint16_t itemDef = 0;
     int weaponMode = 0;
 };
-static std::vector<UnreadShot> pendingUnreadShots;
-static std::vector<UnreadShot> pendingRecordOnly;
-static std::vector<UnreadShot> frameUnreadShots;
-static std::vector<UnreadShot> heldUnreadShots;
+static std::vector<LateShot> pendingLateShots;
+static std::vector<LateShot> pendingRecordOnly;
+static std::vector<LateShot> frameLateShots;
+static std::vector<LateShot> heldLateShots;
 static HudStateHistory spectatedStates;
 static int spectatedStatePawnIndex = 0;
 struct QueuedShot {
@@ -392,7 +392,6 @@ static void ProbeAllPlayers(uint8_t* entitySystem, int tick) {
     }
 }
 
-// Set through the convar, so the console command still toggles it.
 static void ShowPanelUnlessHidden() {
     if (hasCheckedDefaultVisibility) {
         return;
@@ -443,8 +442,8 @@ static void ForgetShotsInFlight() {
     shotTracker.Clear();
     pendingShots = 0;
     pendingOtherShots.clear();
-    pendingUnreadShots.clear();
-    heldUnreadShots.clear();
+    pendingLateShots.clear();
+    heldLateShots.clear();
     spectatedStates.Clear();
     queuedShots.clear();
     HudClearStateAhead();
@@ -607,13 +606,13 @@ static bool FileOffset(int tick, int* offset) {
     return HistoryFileOffset(tick, offset, &lead);
 }
 
-static bool IsShownTickTheSnapshots();
+static bool IsShownTickFromSnapshots();
 
 static bool ShownLead(int tick, int* lead) {
     if (retention != NULL && HudShownLead(*retention, snapshot.timeScale, lead)) {
         return true;
     }
-    if (shownTick < 0 || !IsShownTickTheSnapshots()) {
+    if (shownTick < 0 || !IsShownTickFromSnapshots()) {
         return false;
     }
     *lead = shownTick - tick;
@@ -626,11 +625,11 @@ static HudReviewFrame ReviewFrame() {
 
 static HudPlayerClock playerClock;
 static HudFileFollower& fileFollower = *new HudFileFollower();
-static HudPanelFrame& followFrame = *new HudPanelFrame();
-static uint64_t followPlayer = 0;
-static int followPawnIndex = 0;
-static bool wasFollowing = false;
-static HudTickClock followClock;
+static HudPanelFrame& playerClockPanel = *new HudPanelFrame();
+static uint64_t fileFollowerPlayer = 0;
+static int fileFollowerPawnIndex = 0;
+static bool wasOnPlayerClock = false;
+static HudTickClock fileFollowerClock;
 static double frameNowSeconds = 0.0;
 
 static void NotePlayerClock() {
@@ -642,7 +641,7 @@ static void NotePlayerClock() {
     snapshot.playerTick = playerClock.Tick();
 }
 
-static bool IsShownTickTheSnapshots() { return !(snapshot.isKeysTickOwn && playerClock.HasRunAhead()); }
+static bool IsShownTickFromSnapshots() { return !(snapshot.isKeysTickOwn && playerClock.HasRunAhead()); }
 
 static const HudPanelFrame& PlayerClockFrame(int tick) {
     snapshot.panelTick = -1;
@@ -651,19 +650,19 @@ static const HudPanelFrame& PlayerClockFrame(int tick) {
     int lead = 0;
     bool canFollow = snapshot.isValid && snapshot.isAlive && !snapshot.isSkipping && playerClock.HasRunAhead() &&
                      playerClock.Tick() >= 0 && HistoryFileOffset(tick, &offset, &lead);
-    if (player != followPlayer || snapshot.pawnIndex != followPawnIndex) {
+    if (player != fileFollowerPlayer || snapshot.pawnIndex != fileFollowerPawnIndex) {
         fileFollower.Clear();
-        followPlayer = player;
-        followPawnIndex = snapshot.pawnIndex;
+        fileFollowerPlayer = player;
+        fileFollowerPawnIndex = snapshot.pawnIndex;
     }
-    bool isFollowing = canFollow && fileFollower.Follow(historyFile, offset, player, playerClock.Tick() - lead);
-    if (isFollowing != wasFollowing) {
-        wasFollowing = isFollowing;
+    bool isOnPlayerClock = canFollow && fileFollower.Follow(historyFile, offset, player, playerClock.Tick() - lead);
+    if (isOnPlayerClock != wasOnPlayerClock) {
+        wasOnPlayerClock = isOnPlayerClock;
         Log("HUD: panel %s at tick %d (player's tick %d, %d past the tick shown)",
-            isFollowing ? "follows the history file on the player's clock" : "back on the tick shown", tick,
+            isOnPlayerClock ? "follows the history file on the player's clock" : "back on the tick shown", tick,
             playerClock.Tick(), playerClock.Lead());
     }
-    if (!isFollowing) {
+    if (!isOnPlayerClock) {
         fileFollower.Clear();
         panelFrame.latencyTicks = snapshot.latencyTicks;
         return panelFrame;
@@ -671,48 +670,48 @@ static const HudPanelFrame& PlayerClockFrame(int tick) {
 
     const HudFileRecord& state = fileFollower.State();
     const HudTickRecord& record = fileFollower.Record();
-    followFrame = panelFrame;
-    followFrame.history = fileFollower.History();
-    followFrame.shots = fileFollower.Tracker();
-    followFrame.speed = record.sample.speed;
-    const HudHistorySample* before = followFrame.history.At(fileFollower.Tick() - 1);
-    followFrame.previousSpeed = before != nullptr ? before->speed : record.sample.speed;
-    const HudWeaponSpeed* weapon = state.itemDef != 0 ? FindHudWeapon(state.itemDef) : nullptr;
+    playerClockPanel = panelFrame;
+    playerClockPanel.history = fileFollower.History();
+    playerClockPanel.shots = fileFollower.Tracker();
+    playerClockPanel.speed = record.sample.speed;
+    const HudHistorySample* before = playerClockPanel.history.At(fileFollower.Tick() - 1);
+    playerClockPanel.previousSpeed = before != nullptr ? before->speed : record.sample.speed;
+    const HudWeapon* weapon = state.itemDef != 0 ? FindHudWeapon(state.itemDef) : nullptr;
     HudWeaponLimit limit = HudWeaponLimitOf(weapon, state.weaponMode, state.isScoped);
-    followFrame.showsThreshold = limit.showsThreshold;
-    followFrame.maxSpeed = limit.maxSpeed;
-    followFrame.threshold = limit.threshold;
-    followFrame.isScoped = state.isScoped == 1;
+    playerClockPanel.showsThreshold = limit.showsThreshold;
+    playerClockPanel.maxSpeed = limit.maxSpeed;
+    playerClockPanel.threshold = limit.threshold;
+    playerClockPanel.isScoped = state.isScoped == 1;
     if (weapon != nullptr) {
-        snprintf(followFrame.weaponName, sizeof(followFrame.weaponName), "%s", HudWeaponDisplayName(weapon->className));
+        snprintf(playerClockPanel.weaponName, sizeof(playerClockPanel.weaponName), "%s",
+                 HudWeaponDisplayName(weapon->className));
     }
-    followFrame.tickFraction =
-        followClock.Update(fileFollower.Tick(), snapshot.isPaused, snapshot.isSkipping ? 1.f : snapshot.timeScale,
-                           frameNowSeconds, tickInterval);
-    followFrame.hasInputData = state.hasButtons;
-    followFrame.buttons = state.hasButtons ? state.buttons : 0;
-    followFrame.isOnGround = followFrame.isLimitUnknown ? -1 : record.sample.isOnGround;
-    followFrame.velocityModifier =
+    playerClockPanel.tickFraction =
+        fileFollowerClock.Update(fileFollower.Tick(), snapshot.isPaused, snapshot.isSkipping ? 1.f : snapshot.timeScale,
+                                 frameNowSeconds, tickInterval);
+    playerClockPanel.hasButtons = state.hasButtons;
+    playerClockPanel.buttons = state.hasButtons ? state.buttons : 0;
+    playerClockPanel.isOnGround = playerClockPanel.isLimitUnknown ? -1 : record.sample.isOnGround;
+    playerClockPanel.velocityModifier =
         state.modifier >= 0.f ? (state.modifier < 1.f ? state.modifier : 1.f)
                               : hitDetector.ModifierAt(fileFollower.Tick(), fileFollower.Tick() + lead, tickInterval);
 
-    // The player's clock counts as the tick shown does.
     if (!HudLatencyAt(snapshot.controllerIndex - 1, playerClock.Tick(), &snapshot.latencyTicks)) {
         snapshot.latencyTicks = -1.f;
     }
-    followFrame.latencyTicks = snapshot.latencyTicks;
+    playerClockPanel.latencyTicks = snapshot.latencyTicks;
 
     snapshot.panelTick = fileFollower.Tick();
-    snapshot.panelSpeed = followFrame.speed;
-    snapshot.panelPreviousSpeed = followFrame.previousSpeed;
-    snapshot.panelFraction = followFrame.tickFraction;
-    snapshot.panelModifier = followFrame.velocityModifier;
-    snapshot.panelButtons = followFrame.buttons;
-    snapshot.panelOnGround = followFrame.isOnGround;
-    const HudShotSummary& burst = followFrame.shots.Summary();
+    snapshot.panelSpeed = playerClockPanel.speed;
+    snapshot.panelPreviousSpeed = playerClockPanel.previousSpeed;
+    snapshot.panelFraction = playerClockPanel.tickFraction;
+    snapshot.panelModifier = playerClockPanel.velocityModifier;
+    snapshot.panelButtons = playerClockPanel.buttons;
+    snapshot.panelOnGround = playerClockPanel.isOnGround;
+    const HudBurst& burst = playerClockPanel.shots.LatestBurst();
     snapshot.panelBurstTick = burst.hasShot ? burst.tick : -1;
     snapshot.panelBurstVerdict = burst.verdict;
-    return followFrame;
+    return playerClockPanel;
 }
 
 static int lastGraphDumpTick = -1;
@@ -731,7 +730,7 @@ static void DumpGraph(int tick) {
 }
 
 static void NoteShownForLogs() {
-    const HudShotSummary& shot = shotTracker.Summary();
+    const HudBurst& shot = shotTracker.LatestBurst();
     snapshot.burstTick = shot.hasShot ? shot.tick : -1;
     snapshot.burstVerdict = shot.verdict;
     snapshot.timingTicks = HudTimingTicks(shot);
@@ -752,7 +751,7 @@ static void NoteRowShot(uint64_t player, const HudJudgedShot& judged, bool hasRe
     rowShotsJoined += hasRecord ? 1 : 0;
     rowShotsByRecord += judged.isFromRecord ? 1 : 0;
     recoveringShots += judged.verdict == HudShotVerdict::Recovering ? 1 : 0;
-    HudTallyRecord record = firstShotTally.Record(player, tallyTick, gameRound.number, judged.verdict, true,
+    HudTallyResult record = firstShotTally.Record(player, tallyTick, gameRound.number, judged.verdict, true,
                                                   shotTracker.LastShotStart(), windowTicks);
     row.tick = tallyTick;
     row.steamId = snapshot.steamId;
@@ -786,8 +785,8 @@ static void PublishPanel(int tick) {
         panelFrame.history.Clear();
         shotTracker.Clear();
         heldShots = 0;
-        heldUnreadShots.clear();
-        frameUnreadShots.clear();
+        heldLateShots.clear();
+        frameLateShots.clear();
         frameSpectatedGap = false;
         lastTickLimitTick = -1;
         historySteamId = snapshot.steamId;
@@ -888,7 +887,7 @@ static void PublishPanel(int tick) {
         tickRecovery.heldItemDef = shownState->itemDef;
         tickRecovery.heldModeIndex = shownState->modeIndex;
     } else if (snapshot.weaponItemDef != 0 || snapshot.weaponDefinitionIndex > 0) {
-        const HudWeaponSpeed* held = FindHudWeapon(snapshot.weaponItemDef);
+        const HudWeapon* held = FindHudWeapon(snapshot.weaponItemDef);
         tickRecovery.heldItemDef =
             snapshot.weaponItemDef != 0 ? snapshot.weaponItemDef : (uint16_t)snapshot.weaponDefinitionIndex;
         tickRecovery.heldModeIndex = HudIsGameModeKnown(held, snapshot.weaponMode, snapshot.isScoped)
@@ -904,16 +903,16 @@ static void PublishPanel(int tick) {
         lastTickRecovery = tickRecovery;
         lastTickLimitTick = tick;
     }
-    const HudWeaponSpeed* shotWeapon =
+    const HudWeapon* shotWeapon =
         snapshot.shotRecovery.itemDef != 0 ? FindHudWeapon(snapshot.shotRecovery.itemDef) : nullptr;
     int shotWindowTicks = HudRecoveryWindowTicks(shotWeapon, tickInterval);
     if (HudTickRecord* record = RetainSample(tick)) {
         if (record->shownTick < 0) {
             record->isNetworked = snapshot.velocity.source == HudSpeedSource::Networked;
             record->timeScale = snapshot.isSkipping ? 0.f : snapshot.timeScale;
-            record->shownTick = IsShownTickTheSnapshots() ? shownTick : -1;
+            record->shownTick = IsShownTickFromSnapshots() ? shownTick : -1;
             record->limit = tickLimit;
-            record->gun = tickRecovery;
+            record->recovery = tickRecovery;
         }
     }
     if (frameSpectatedGap) {
@@ -976,16 +975,16 @@ static void PublishPanel(int tick) {
     if (snapshot.hasShotAdded) {
         listShot(tick, snapshot.shotAdded.verdict, shots);
     }
-    for (UnreadShot& unread : frameUnreadShots) {
+    for (LateShot& unread : frameLateShots) {
         unread.tick = (isRepeatFrame ? tick + 1 : tick) - unread.ticksBefore;
         if (panelFrame.isLimitUnknown) {
             unread.verdict = HudShotVerdict::Unknown;
         }
-        heldUnreadShots.push_back(unread);
+        heldLateShots.push_back(unread);
     }
-    frameUnreadShots.clear();
+    frameLateShots.clear();
     if (!isRepeatFrame) {
-        for (const UnreadShot& unread : heldUnreadShots) {
+        for (const LateShot& unread : heldLateShots) {
             int unreadTick = HudSimulationTick(unread.simulationTime, tickInterval);
             uint16_t unreadGun = unread.itemDef != 0 ? unread.itemDef : snapshot.shotRecovery.itemDef;
             int unreadMode = unread.itemDef != 0 ? unread.weaponMode : snapshot.shotRecovery.weaponMode;
@@ -1022,7 +1021,7 @@ static void PublishPanel(int tick) {
             NoteRowShot(player, judged, unreadGame.hasRecord, TallyTick(unreadTick, unread.tick), shotWindowTicks,
                         unreadFacts, row);
         }
-        heldUnreadShots.clear();
+        heldLateShots.clear();
         panelFrame.shots = shotTracker;
     }
     snapshot.round = gameRound.number;
@@ -1162,7 +1161,6 @@ static int TicksBeforeReading(const HudStateHistory& states, float lastShotTime,
     return newest->tick - shotTick;
 }
 
-// Queued for the frame showing their tick: TrueView shows a predicted shot a frame early.
 static void CountShots(uint8_t* entitySystem, CEntityHandle weaponHandle) {
     auto engine = GetEngine();
     auto demo = engine != NULL ? engine->GetDemoPlayer() : NULL;
@@ -1178,7 +1176,6 @@ static void CountShots(uint8_t* entitySystem, CEntityHandle weaponHandle) {
                                &firedWeapon, &lastShotTime, &placement);
 
     const HudStateSample* newest = spectatedStates.Newest();
-    // Not while TrueView runs the state ahead: the pawn's time can lead its weapon's by a tick (finding 22).
     int tickWithout = -1;
     bool isStateAhead = HudIsStateAhead();
     if (!isStateAhead && previousReadingPawnIndex == snapshot.pawnIndex && previousReadingWeapon == firedWeapon) {
@@ -1237,7 +1234,7 @@ static void TakeQueuedShots() {
             VerdictOverTicks(spectatedStates, queued.tick, queued.first, queued.last, snapshot.controllerIndex - 1,
                              &verdict, &before, &after)) {
             if (before.limit.hasThreshold || after.limit.hasThreshold) {
-                UnreadShot unread;
+                LateShot unread;
                 unread.ticksBefore = ticksBefore;
                 unread.tick = 0;
                 unread.verdict = verdict;
@@ -1247,11 +1244,11 @@ static void TakeQueuedShots() {
                 unread.isTickRead = !isSpan && queued.tick == after.tick;
                 unread.lastShotTime = queued.lastShotTime;
                 unread.simulationTime = (float)queued.tick * tickInterval;
-                pendingUnreadShots.push_back(unread);
+                pendingLateShots.push_back(unread);
             }
         } else if (isSpan && ticksBefore >= 0 && ticksBefore <= kMaxShotTicksBehind) {
             if (lastTickLimit.hasThreshold) {
-                UnreadShot unread = {};
+                LateShot unread = {};
                 unread.ticksBefore = ticksBefore;
                 unread.verdict = HudShotVerdict::Unknown;
                 unread.shots = queued.shots;
@@ -1260,7 +1257,7 @@ static void TakeQueuedShots() {
                 unread.isTickRead = false;
                 unread.lastShotTime = queued.lastShotTime;
                 unread.simulationTime = (float)queued.tick * tickInterval;
-                pendingUnreadShots.push_back(unread);
+                pendingLateShots.push_back(unread);
             }
         } else if (ticksBefore <= kMaxShotTicksBehind) {
             pendingShots += queued.shots;
@@ -1474,7 +1471,7 @@ static void RecordOtherPlayersShots(uint8_t* entitySystem, int tick) {
             pending.ticksBefore = frameShownTick - pending.shotTick;
         }
         int tallyTick = TallyTick(pending.shotTick, tick - pending.ticksBefore);
-        HudTallyRecord record = firstShotTally.Record(pending.player, tallyTick, gameRound.number, pending.verdict,
+        HudTallyResult record = firstShotTally.Record(pending.player, tallyTick, gameRound.number, pending.verdict,
                                                       false, pending.start, pending.windowTicks);
         pending.row.tick = tallyTick;
         pending.row.round = gameRound.number;
@@ -1520,7 +1517,7 @@ static void RecordOnlyShots(uint8_t* entitySystem, int newestTick, bool isSkippi
                 shooter = &controllers[i];
             }
         }
-        const HudWeaponSpeed* weapon = record.itemDef <= 0xFFFF ? FindHudWeapon((uint16_t)record.itemDef) : NULL;
+        const HudWeapon* weapon = record.itemDef <= 0xFFFF ? FindHudWeapon((uint16_t)record.itemDef) : NULL;
         int slot = shooter != NULL ? shooter->entityIndex - 1 : -1;
         if (shooter == NULL || slot < 0 || slot >= maxPlayerSlots || weapon == NULL ||
             !HudWeaponShowsThreshold(weapon->category)) {
@@ -1564,7 +1561,7 @@ static void RecordOnlyShots(uint8_t* entitySystem, int newestTick, bool isSkippi
         }
 
         if (isSpectated) {
-            UnreadShot unread;
+            LateShot unread;
             unread.ticksBefore = 0;
             unread.tick = 0;
             unread.verdict = verdict;
@@ -1755,7 +1752,7 @@ static void UpdateHud() {
         resumeSpeed.Reset();
         wasPausedLastFrame = false;
         hasLoggedPauseStepBack = false;
-        snapshot = HudSnapshot();
+        snapshot = HudFrameReading();
         PublishPanel(-1);
         return;
     }
@@ -1836,7 +1833,7 @@ static void UpdateHud() {
     }
     HudUpdateFollow(ReviewFrame());
     steadyLead.Update(snapshot.isSkipping, snapshot.timeScale, tick,
-                      snapshot.isValid && shownTick != -1 && !snapshot.isPaused && IsShownTickTheSnapshots(),
+                      snapshot.isValid && shownTick != -1 && !snapshot.isPaused && IsShownTickFromSnapshots(),
                       shownTick - tick);
     // By the tick on screen: under TrueView the network readings jump ahead all the time.
     constexpr int kMaxGapTicks = 64;
@@ -1851,11 +1848,11 @@ static void UpdateHud() {
     }
     TakeQueuedShots();
     if (snapshot.isValid && !snapshot.isSkipping && shownTick != -1) {
-        for (UnreadShot& shot : pendingRecordOnly) {
+        for (LateShot& shot : pendingRecordOnly) {
             int simTick = HudSimulationTick(shot.simulationTime, tickInterval);
             if (shownTick >= simTick && shownTick - simTick <= kMaxShotTicksBehind) {
                 shot.ticksBefore = shownTick - simTick;
-                pendingUnreadShots.push_back(shot);
+                pendingLateShots.push_back(shot);
             }
         }
     }
@@ -1865,12 +1862,12 @@ static void UpdateHud() {
     frameShotTime = pendingShotTime;
     frameShotSimulationTime = pendingShotSimulationTime;
     pendingShots = 0;
-    frameUnreadShots.swap(pendingUnreadShots);
-    pendingUnreadShots.clear();
+    frameLateShots.swap(pendingLateShots);
+    pendingLateShots.clear();
     frameSpectatedGap = pendingSpectatedGap;
     pendingSpectatedGap = false;
     if (!snapshot.isValid || snapshot.isSkipping) {
-        frameUnreadShots.clear();
+        frameLateShots.clear();
         frameSpectatedGap = false;
     }
 
@@ -1886,7 +1883,7 @@ static void UpdateHud() {
     ProbeAllPlayers(entitySystem, tick);
 }
 
-const HudSnapshot& GetHudSnapshot() { return snapshot; }
+const HudFrameReading& GetHudFrameReading() { return snapshot; }
 
 static double updateTotalMicroseconds = 0.0;
 static double updateMaxMicroseconds = 0.0;

@@ -64,83 +64,83 @@ const uint8_t kNegativeAttackTick[] = {
     0x80, 0x3d, 0x40, 0x00, 0x88, 0x01, 0x00, 0x90, 0x01, 0x00, 0x98, 0x01, 0x7b,
 };
 
-const HudWeaponSpeed kFrozenGlock = {4,
-                                     "weapon_glock",
-                                     240.f,
-                                     240.f,
-                                     HudWeaponCategory::Pistol,
-                                     {0.2f, 0.33f, 0.2f, 0.33f, 0, 5},
-                                     {0.15f, 0.3f},
-                                     {{0.0056f, 0.0056f}, {0.0042f, 0.003f}, {0.056f, 0.045f}},
-                                     true};
-const HudWeaponSpeed kFrozenUsp = {61,
-                                   "weapon_usp_silencer",
-                                   240.f,
-                                   240.f,
-                                   HudWeaponCategory::Pistol,
-                                   {0.349532f, 0.349532f, 0.291277f, 0.291277f, 3, 10},
-                                   {0.17f, 0.17f},
-                                   {{0.0049f, 0.0049f}, {0.00368f, 0.00368f}, {0.071f, 0.052f}},
-                                   true};
-const HudWeaponSpeed kFrozenP2000 = {32,
-                                     "weapon_hkp2000",
-                                     240.f,
-                                     240.f,
-                                     HudWeaponCategory::Pistol,
-                                     {0.349532f, 0.349532f, 0.291277f, 0.291277f, 3, 10},
-                                     {0.17f, 0.17f},
-                                     {{0.0049f, 0.0049f}, {0.00368f, 0.00368f}, {0.05f, 0.01315f}}};
-const HudWeaponSpeed kFrozenP90 = {19,
-                                   "weapon_p90",
-                                   230.f,
-                                   230.f,
-                                   HudWeaponCategory::Smg,
-                                   {0.372098f, 0.372098f, 0.265784f, 0.265784f, 2, 5},
-                                   {0.07f, 0.07f},
-                                   {{0.01365f, 0.01365f}, {0.01024f, 0.01024f}, {0.00285f, 0.00285f}}};
-const HudWeaponSpeed kFrozenMp9 = {34,
-                                   "weapon_mp9",
-                                   240.f,
-                                   240.f,
-                                   HudWeaponCategory::Smg,
-                                   {0.25789f, 0.25789f, 0.184207f, 0.184207f, 2, 5},
-                                   {0.07f, 0.07f},
-                                   {{0.009f, 0.009f}, {0.008f, 0.008f}, {0.0037f, 0.0037f}}};
-const HudWeaponSpeed kFrozenAwp = {9,
-                                   "weapon_awp",
-                                   200.f,
-                                   100.f,
-                                   HudWeaponCategory::Sniper,
-                                   {0.34539f, 0.34539f, 0.24671f, 0.24671f, 2, 5},
-                                   {1.455f, 1.455f},
-                                   {{0.0808f, 0.002f}, {0.0606f, 0.0015f}, {0.05385f, 0.05385f}},
-                                   true,
-                                   true};
-const HudWeaponSpeed kFrozenAug = {8,
-                                   "weapon_aug",
-                                   220.f,
-                                   150.f,
-                                   HudWeaponCategory::Rifle,
-                                   {0.429727f, 0.429727f, 0.30552f, 0.30552f, 2, 5},
-                                   {0.1f, 0.1f},
-                                   {{0.0049f, 0.00368f}, {0.00368f, 0.00311f}, {0.00729f, 0.00729f}},
-                                   true};
-const HudWeaponSpeed kFrozenTec9 = {30,
-                                    "weapon_tec9",
-                                    240.f,
-                                    240.f,
-                                    HudWeaponCategory::Pistol,
-                                    {0.391f, 0.391f, 0.315f, 0.315f, 3, 10},
-                                    {0.12f, 0.12f},
-                                    {{0.0049f, 0.00903f}, {0.00368f, 0.00727f}, {0.045f, 0.03688f}}};
-const HudWeaponSpeed kFrozenElite = {2,
-                                     "weapon_elite",
-                                     240.f,
-                                     240.f,
-                                     HudWeaponCategory::Pistol,
-                                     {0.524989f, 0.524989f, 0.437491f, 0.437491f, 3, 10},
-                                     {0.12f, 0.12f},
-                                     {{0.007f, 0.01f}, {0.00525f, 0.0075f}, {0.01116f, 0.01196f}}};
+const HudWeapon kFrozenGlock = {4,
+                                "weapon_glock",
+                                240.f,
+                                240.f,
+                                HudWeaponCategory::Pistol,
+                                {0.2f, 0.33f, 0.2f, 0.33f, 0, 5},
+                                {0.15f, 0.3f},
+                                {{0.0056f, 0.0056f}, {0.0042f, 0.003f}, {0.056f, 0.045f}},
+                                true};
+const HudWeapon kFrozenUsp = {61,
+                              "weapon_usp_silencer",
+                              240.f,
+                              240.f,
+                              HudWeaponCategory::Pistol,
+                              {0.349532f, 0.349532f, 0.291277f, 0.291277f, 3, 10},
+                              {0.17f, 0.17f},
+                              {{0.0049f, 0.0049f}, {0.00368f, 0.00368f}, {0.071f, 0.052f}},
+                              true};
+const HudWeapon kFrozenP2000 = {32,
+                                "weapon_hkp2000",
+                                240.f,
+                                240.f,
+                                HudWeaponCategory::Pistol,
+                                {0.349532f, 0.349532f, 0.291277f, 0.291277f, 3, 10},
+                                {0.17f, 0.17f},
+                                {{0.0049f, 0.0049f}, {0.00368f, 0.00368f}, {0.05f, 0.01315f}}};
+const HudWeapon kFrozenP90 = {19,
+                              "weapon_p90",
+                              230.f,
+                              230.f,
+                              HudWeaponCategory::Smg,
+                              {0.372098f, 0.372098f, 0.265784f, 0.265784f, 2, 5},
+                              {0.07f, 0.07f},
+                              {{0.01365f, 0.01365f}, {0.01024f, 0.01024f}, {0.00285f, 0.00285f}}};
+const HudWeapon kFrozenMp9 = {34,
+                              "weapon_mp9",
+                              240.f,
+                              240.f,
+                              HudWeaponCategory::Smg,
+                              {0.25789f, 0.25789f, 0.184207f, 0.184207f, 2, 5},
+                              {0.07f, 0.07f},
+                              {{0.009f, 0.009f}, {0.008f, 0.008f}, {0.0037f, 0.0037f}}};
+const HudWeapon kFrozenAwp = {9,
+                              "weapon_awp",
+                              200.f,
+                              100.f,
+                              HudWeaponCategory::Sniper,
+                              {0.34539f, 0.34539f, 0.24671f, 0.24671f, 2, 5},
+                              {1.455f, 1.455f},
+                              {{0.0808f, 0.002f}, {0.0606f, 0.0015f}, {0.05385f, 0.05385f}},
+                              true,
+                              true};
+const HudWeapon kFrozenAug = {8,
+                              "weapon_aug",
+                              220.f,
+                              150.f,
+                              HudWeaponCategory::Rifle,
+                              {0.429727f, 0.429727f, 0.30552f, 0.30552f, 2, 5},
+                              {0.1f, 0.1f},
+                              {{0.0049f, 0.00368f}, {0.00368f, 0.00311f}, {0.00729f, 0.00729f}},
+                              true};
+const HudWeapon kFrozenTec9 = {30,
+                               "weapon_tec9",
+                               240.f,
+                               240.f,
+                               HudWeaponCategory::Pistol,
+                               {0.391f, 0.391f, 0.315f, 0.315f, 3, 10},
+                               {0.12f, 0.12f},
+                               {{0.0049f, 0.00903f}, {0.00368f, 0.00727f}, {0.045f, 0.03688f}}};
+const HudWeapon kFrozenElite = {2,
+                                "weapon_elite",
+                                240.f,
+                                240.f,
+                                HudWeaponCategory::Pistol,
+                                {0.524989f, 0.524989f, 0.437491f, 0.437491f, 3, 10},
+                                {0.12f, 0.12f},
+                                {{0.007f, 0.01f}, {0.00525f, 0.0075f}, {0.01116f, 0.01196f}}};
 constexpr float kTick = 1.f / 64.f;
 
 HudFireRecord Record(float inaccuracy, float spread, float recoilIndex) {
@@ -158,7 +158,7 @@ HudFireRecord WithExtra(HudFireRecord r, float move, float air) {
     return r;
 }
 
-HudShotFacts Grounded(const HudWeaponSpeed* weapon, int modeIndex, const HudFireRecord& record, float penaltyBefore) {
+HudShotFacts Grounded(const HudWeapon* weapon, int modeIndex, const HudFireRecord& record, float penaltyBefore) {
     HudShotFacts f;
     f.weapon = weapon;
     f.modeIndex = modeIndex;
@@ -187,7 +187,7 @@ void Note(HudRecoveryClock& clock, int from, int to, const HudTickState& state) 
     }
 }
 
-HudShotGame Fired(const HudWeaponSpeed& weapon, int modeIndex, float excess) {
+HudShotGame Fired(const HudWeapon& weapon, int modeIndex, float excess) {
     HudShotGame g;
     g.hasRecord = true;
     g.isJudged = true;
@@ -358,7 +358,7 @@ TEST_CASE("Rule V: the shot tick's own recovery ran first, so the term is agains
     f.weapon = nullptr;
     CHECK_FALSE(HudJudgeShot(f, kTick).isJudged);
 
-    const HudWeaponSpeed* ak = FindHudWeapon(7);
+    const HudWeapon* ak = FindHudWeapon(7);
     REQUIRE(ak != nullptr);
     double base = ak->inaccuracy.stand[0];
     double time = HudRecoveryTimeFor(ak->recovery, false, 3);
@@ -466,7 +466,7 @@ TEST_CASE("Speed rule with a record: the limit of the record's mode; a scope tha
     awp.hasRecord = true;
     awp.weapon = nullptr;
     CHECK_FALSE(HudJudgeShot(awp, kTick).hasThreshold);
-    const HudWeaponSpeed* elite = FindHudWeapon(2);
+    const HudWeapon* elite = FindHudWeapon(2);
     REQUIRE(elite != nullptr);
     HudShotFacts berettas = Grounded(elite, 0, Record(0.01f, 0.0002f, 0.f), 0.01f);
     berettas.record.mode = 1;
@@ -474,7 +474,7 @@ TEST_CASE("Speed rule with a record: the limit of the record's mode; a scope tha
     CHECK(hand.modeIndex == 0);
     CHECK(hand.hasThreshold);
     CHECK(hand.threshold == GetHudAccuracyThreshold(240.f));
-    const HudWeaponSpeed* zeus = FindHudWeapon(31);
+    const HudWeapon* zeus = FindHudWeapon(31);
     REQUIRE(zeus != nullptr);
     CHECK_FALSE(HudJudgeShot(Grounded(zeus, 0, Record(0.01f, 0.0002f, 0.f), 0.01f), kTick).hasThreshold);
 
@@ -494,22 +494,22 @@ TEST_CASE("Speed rule with a record: the limit of the record's mode; a scope tha
     speed.hasThreshold = true;
     speed.threshold = GetHudAccuracyThreshold(100.f);
     tracker.Update(100, 50.f, unscoped, true, 1, 1, limit, false, gun, &speed);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Moving);
-    CHECK(tracker.Summary().threshold == GetHudAccuracyThreshold(100.f));
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Moving);
+    CHECK(tracker.LatestBurst().threshold == GetHudAccuracyThreshold(100.f));
     speed.hasThreshold = false;
     tracker.Update(200, 50.f, unscoped, true, 1, 1, limit, false, gun, &speed);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
-    CHECK(tracker.Summary().threshold == unscoped);
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Accurate);
+    CHECK(tracker.LatestBurst().threshold == unscoped);
     HudShotLimit unknown = {true, unscoped, true};
     speed.hasThreshold = true;
     tracker.Update(300, 50.f, unscoped, true, 1, 1, unknown, false, gun, &speed);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Unknown);
-    CHECK(tracker.Summary().isLimitUnknown);
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Unknown);
+    CHECK(tracker.LatestBurst().isLimitUnknown);
     HudShotGame judged = speed;
     judged.isJudged = true;
     judged.verdict = HudShotVerdict::Accurate;
     tracker.Update(400, 50.f, unscoped, true, 1, 1, unknown, false, gun, &judged);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Accurate);
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Accurate);
 }
 
 TEST_CASE("Rule P: the hit punch's decay, stepped every half tick") {
@@ -534,6 +534,15 @@ TEST_CASE("Rule P: the hit punch's decay, stepped every half tick") {
     HudPunchValue(none, velocity, 1.0, p);
     CHECK(p[0] == doctest::Approx(1.0 / 256.0 * (10.0 + 10.0 * std::exp(-4.5 / 128.0))));
     CHECK(HudConeDegrees(0.0278836228f, 0.002f) == doctest::Approx(1.711696).epsilon(1e-5));
+}
+
+TEST_CASE("Rule P: every punch reads 0 within kHudPunchMaxSteps") {
+    const float kick[3] = {-90.f, 90.f, 0.f};
+    const float velocity[3] = {-2000.f, 2000.f, 0.f};
+    double p[3] = {};
+    HudPunchValue(kick, velocity, kHudPunchMaxSteps, p);
+    CHECK(p[0] == 0.0);
+    CHECK(p[1] == 0.0);
 }
 
 TEST_CASE("Rule P: punched shots from the corpus, the offset twice the hit punch at the shot") {
@@ -1047,13 +1056,13 @@ TEST_CASE("Rule F: against what the shot before added, and only events since it,
 
     HudShotGame scoped = Fired(kFrozenAwp, 1, 0.001f);
     double added = 0.0;
-    REQUIRE(HudShotAdded(scoped, &added));
+    REQUIRE(HudPenaltyAdded(scoped, &added));
     CHECK(added == doctest::Approx(0.001 + 0.05385).epsilon(1e-4));
     HudShotGame tap = Fired(kFrozenGlock, 0, 0.001f);
-    REQUIRE(HudShotAdded(tap, &added));
+    REQUIRE(HudPenaltyAdded(tap, &added));
     CHECK(added == doctest::Approx(0.057).epsilon(1e-4));
     tap.hasPenalty = false;
-    CHECK_FALSE(HudShotAdded(tap, &added));
+    CHECK_FALSE(HudPenaltyAdded(tap, &added));
     HudRecoveryClock awp;
     Note(awp, 0, 99, Held(1, 9, 1));
     Note(awp, 100, 109, Held(0, 9, 0));
@@ -1090,7 +1099,7 @@ TEST_CASE("Tracker: the game's record decides the verdict, RECOVERING for a fres
     for (int tick = 1000; tick < 1010; tick++) {
         tracker.Update(tick, 0.f, threshold, true, 1, 0, limit, false, ak);
     }
-    const HudWeaponSpeed* row = FindHudWeapon(7);
+    const HudWeapon* row = FindHudWeapon(7);
     REQUIRE(row != nullptr);
     HudShotGame landed = Fired(*row, 0, 0.1f);
     landed.hasPunch = true;
@@ -1098,7 +1107,7 @@ TEST_CASE("Tracker: the game's record decides the verdict, RECOVERING for a fres
     landed.coneDegrees = 0.4f;
     landed.isPunched = true;
     tracker.Update(1010, 0.f, threshold, true, 1, 1, limit, false, ak, &landed);
-    const HudShotSummary& shot = tracker.Summary();
+    const HudBurst& shot = tracker.LatestBurst();
     CHECK(shot.verdict == HudShotVerdict::Recovering);
     CHECK(shot.isFromRecord);
     CHECK(shot.freshCause == HudFreshCause::Landed);
@@ -1115,13 +1124,13 @@ TEST_CASE("Tracker: the game's record decides the verdict, RECOVERING for a fres
     HudShotGame spray = Fired(*row, 0, 0.2f);
     tracker.Update(1011, 0.f, threshold, true, 1, 0, limit, false, ak);
     tracker.Update(1016, 0.f, threshold, true, 1, 1, limit, false, ak, &spray);
-    CHECK(tracker.Summary().burstShots == 2);
+    CHECK(tracker.LatestBurst().burstShots == 2);
     CHECK(tracker.Marker(tracker.MarkerCount() - 1).verdict == HudShotVerdict::Accurate);
     CHECK(tracker.LastAdded().verdict == HudShotVerdict::Accurate);
     for (int tick = 1017; tick < 1060; tick++) {
         tracker.Update(tick, 0.f, threshold, true, 1, 0, limit, false, ak);
     }
-    CHECK(tracker.Summary().ticksUntilAccurate == kHudTimingUnknown);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudTimingUnknown);
 
     HudShotTracker crouching;
     HudShotGame clean = Fired(*row, 0, 0.f);
@@ -1129,23 +1138,23 @@ TEST_CASE("Tracker: the game's record decides the verdict, RECOVERING for a fres
         crouching.Update(tick, threshold, threshold, true, 1, 0, limit, false, ak);
     }
     crouching.Update(100, threshold, threshold, true, 1, 1, limit, false, ak, &clean);
-    CHECK(crouching.Summary().verdict == HudShotVerdict::Accurate);
-    CHECK(crouching.Summary().ticksAccurateBefore == -1);
-    HudFormatShotTiming(crouching.Summary(), kTick, text, sizeof(text));
+    CHECK(crouching.LatestBurst().verdict == HudShotVerdict::Accurate);
+    CHECK(crouching.LatestBurst().ticksAccurateBefore == -1);
+    HudFormatShotTiming(crouching.LatestBurst(), kTick, text, sizeof(text));
     CHECK(std::string(text).empty());
     HudShotGame term = clean;
     term.verdict = HudShotVerdict::Moving;
     crouching.Update(200, 10.f, threshold, true, 1, 1, limit, false, ak, &term);
-    CHECK(crouching.Summary().verdict == HudShotVerdict::Moving);
+    CHECK(crouching.LatestBurst().verdict == HudShotVerdict::Moving);
     HudShotGame speed = clean;
     speed.isJudged = false;
     crouching.Update(300, threshold, threshold, true, 1, 1, limit, false, ak, &speed);
-    CHECK(crouching.Summary().verdict == HudShotVerdict::Borderline);
-    CHECK_FALSE(crouching.Summary().isFromRecord);
+    CHECK(crouching.LatestBurst().verdict == HudShotVerdict::Borderline);
+    CHECK_FALSE(crouching.LatestBurst().isFromRecord);
 }
 
 TEST_CASE("Timing text: what put the fresh penalty on a recovering shot") {
-    HudShotSummary s;
+    HudBurst s;
     s.hasShot = true;
     s.verdict = HudShotVerdict::Recovering;
     s.freshCause = HudFreshCause::Drew;
@@ -1408,10 +1417,10 @@ TEST_CASE("Shot index and restore with the shot table: the game's verdicts, RECO
     HudShotTracker tracker;
     HudRestoreResult result = HudRestoreGraph(request, &history, &tracker);
     CHECK(result.fileTicks == 100);
-    REQUIRE(tracker.Summary().hasShot);
-    CHECK(tracker.Summary().tick == 1060);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Recovering);
-    CHECK(tracker.Summary().freshTicks == 10);
+    REQUIRE(tracker.LatestBurst().hasShot);
+    CHECK(tracker.LatestBurst().tick == 1060);
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Recovering);
+    CHECK(tracker.LatestBurst().freshTicks == 10);
     file.Close();
     std::remove((std::string(getenv("TEMP") != nullptr ? getenv("TEMP") : ".") + "/hud_test_v5_index.hudhist").c_str());
 
@@ -1443,8 +1452,8 @@ TEST_CASE("Retained calls: the game's answer goes with a live tick's shots, so a
     HudShotTracker tracker;
     HudSpeedHistory history;
     HudReplayRecord(record, &history, &tracker);
-    CHECK(tracker.Summary().verdict == HudShotVerdict::Moving);
-    CHECK(tracker.Summary().isFromRecord);
+    CHECK(tracker.LatestBurst().verdict == HudShotVerdict::Moving);
+    CHECK(tracker.LatestBurst().isFromRecord);
 }
 
 TEST_CASE("Record-only shots: a shot on the tick its shooter died, which no magazine showed") {
@@ -1483,11 +1492,10 @@ TEST_CASE("Record-only shots: a shot on the tick its shooter died, which no maga
     earlier.tick = 18086;
     ticks.Note(earlier);
     ticks.Note(before);
-    const HudWeaponSpeed* ak = FindHudWeapon(7);
+    const HudWeapon* ak = FindHudWeapon(7);
     HudShotFacts facts;
     float speed = 0.f;
-    int shotTick = HudRecordOnlyFacts(ticks, out.empty() ? record : out[0], ak, true, &facts, &speed);
-    CHECK(shotTick == 18088);
+    HudRecordOnlyFacts(ticks, out.empty() ? record : out[0], ak, true, &facts, &speed);
     CHECK(facts.hasRecord);
     CHECK(facts.isOnGround == 1);
     CHECK(facts.wasOnGround == 1);

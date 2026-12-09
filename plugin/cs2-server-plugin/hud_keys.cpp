@@ -40,7 +40,6 @@ void HudKeysOnCommand(int playerSlot, int commandNumber, int executedTick, uint6
     }
 
     SlotKeys& keys = slots[playerSlot];
-    // Demos repeat command numbers at times.
     int gap = commandNumber - keys.lastCommand;
     bool follows = keys.hasCommand && gap >= 0 && gap <= kHudKeysMaxCommandGap;
     if (!follows) {

@@ -9,7 +9,7 @@
 #include "hud_velocity.h"
 #include "hud_weapon_types.h"
 
-struct HudSnapshot {
+struct HudFrameReading {
     bool isValid = false;
     int tick = -1;
     bool isPaused = false;
@@ -59,7 +59,6 @@ struct HudSnapshot {
     uint64_t buttons = 0;
     bool hasButtons = false;
     int keysTick = -1;
-    // Of the tick the panel shows (hud_keys.h); -1 unknown.
     float latencyTicks = -1.f;
     bool isKeysTickOwn = false;
     int networkTick = -1;
@@ -101,4 +100,4 @@ struct HudSnapshot {
     HudShotVerdict panelBurstVerdict = HudShotVerdict::Accurate;
 };
 
-const HudSnapshot& GetHudSnapshot();
+const HudFrameReading& GetHudFrameReading();

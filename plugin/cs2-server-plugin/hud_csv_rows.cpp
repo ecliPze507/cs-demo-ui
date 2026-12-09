@@ -72,7 +72,7 @@ static void Vector(HudCsvLine& line, const char* const names[3], bool has, const
     }
 }
 
-HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
+HudCsvLine HudCsvTickLine(const HudFrameReading& s, const int64_t* demoPredict) {
     static const char* const kPosition[3] = {"x", "y", "z"};
     static const char* const kServer[3] = {"server_vx", "server_vy", "server_vz"};
     static const char* const kClient[3] = {"client_vx", "client_vy", "client_vz"};
@@ -137,9 +137,7 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.Int("demo_total", s.firstShots.demoTotal);
     line.Int("partial_round", s.firstShots.isPartialRound);
     line.Int("warmup", s.firstShots.isWarmup);
-    // The tick before's limit. A shot with a record is judged by its mode's, in hud-shots.csv (finding 49).
     line.NumberIf("shot_threshold", s.shotLimit.hasThreshold, "%.4f", s.shotLimit.threshold);
-    // "tick:verdict", space-separated.
     line.Text("shot_ticks", s.shotList);
     line.Int("is_hit", s.isHit);
     line.Int("burst_by_hit", s.isBurstStopFromHit);
@@ -159,7 +157,6 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     line.NumberIf("shot_punch_early_ms", hasPunchTimes, "%.2f", HudPunchCleanInMs(added));
     line.NumberIf("shot_punch_gone_ms", hasPunchTimes, "%.2f", added.punchGoneTicks * kHudPunchTickMs);
     line.IntIf("shot_hits_enemy", s.hasShotAdded && added.hitsEnemy >= 0, added.hitsEnemy);
-    // panel_tick -1, the other panel columns empty: the panel is live.
     line.NumberIf("latency_ticks", s.latencyTicks >= 0.f, "%.4f", s.latencyTicks);
     line.Int("player_tick", s.playerTick);
     const bool isFollowing = s.panelTick >= 0;
@@ -174,7 +171,7 @@ HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict) {
     return line;
 }
 
-HudCsvLine HudCsvFrameLine(const HudSnapshot& s) {
+HudCsvLine HudCsvFrameLine(const HudFrameReading& s) {
     HudCsvLine line;
     line.Int("demo_tick", s.tick);
     line.Int("paused", s.isPaused);
@@ -327,7 +324,7 @@ HudCsvLine HudCsvGraphMarkerLine(const HudCsvGraphDump& dump, const HudShotMarke
     return line;
 }
 
-HudCsvLine HudCsvGraphSummaryLine(const HudCsvGraphDump& dump, const HudShotSummary& summary) {
+HudCsvLine HudCsvGraphSummaryLine(const HudCsvGraphDump& dump, const HudBurst& summary) {
     HudCsvLine line = GraphLine(dump, "summary", summary.tick, summary.speed);
     GraphEmpty(line, {"fraction", "has_zone", "has_buttons", "on_ground", "buttons", "accuracy", "drawn"});
     line.Text("verdict", HudShotVerdictName(summary.verdict));

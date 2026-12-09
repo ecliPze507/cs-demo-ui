@@ -14,7 +14,6 @@
 #include "player_controllers.h"
 #include "player_slots.h"
 
-// CNetworkedQuantizedFloat isn't in the client schema; it holds its float at offset 0.
 constexpr int kQuantizedFloatValueFallbackOffset = 0;
 
 #define HUD_COUNT_FIELD(id, className, fieldName, isOptional) +1
@@ -48,14 +47,12 @@ static HudFieldStatus LogHudFields() {
     found.serverVelocity = isFound(FIELD_HUD_SERVER_VELOCITY) && isFound(FIELD_HUD_VELOCITY_VECTOR_X) &&
                            isFound(FIELD_HUD_VELOCITY_VECTOR_Y);
     HudFieldStatus status = HudFieldStatusFor(found);
-    // launcher/core/status.cpp reads this line.
     char line[96];
     HudFormatFieldsLog(status, line, sizeof(line));
     Log("%s", line);
     return status;
 }
 
-// Not a function-local static: MSVC LTCG would make server.dll depend on the build folder.
 static bool hasFieldStatus = false;
 static HudFieldStatus fieldStatus;
 
@@ -133,7 +130,6 @@ void HudLogRawVelocityOnce(const uint8_t* pawn, float deltaSpeed) {
 }
 
 CEntityIdentity* HudFindPawn(uint8_t* entitySystem, const CEntityIdentity* controller) {
-    // m_hPawn becomes the observer pawn while dead; m_hPlayerPawn stays.
     const SchemaFieldId pawnFields[] = {FIELD_CONTROLLER_PLAYER_PAWN, FIELD_CONTROLLER_PAWN};
     for (SchemaFieldId pawnField : pawnFields) {
         CEntityHandle handle;
@@ -288,8 +284,6 @@ bool HudReadPawn(uint8_t* entitySystem, const CEntityIdentity* controller, HudPa
         return false;
     }
 
-    // m_vecAbsOrigin is interpolated, and TrueView wobbles the spectated player's. The network origin starts with the
-    // decoded position; within kMaxOriginDisagreement of the drawn one, that layout still holds.
     float networkOrigin[3];
     int networkOriginOffset = GetSchemaOffset(FIELD_HUD_NETWORK_ORIGIN);
     if (networkOriginOffset != -1 && HudReadAt(sceneNode, networkOriginOffset, &networkOrigin) &&

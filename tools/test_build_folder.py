@@ -9,6 +9,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PLUGIN = ROOT / "plugin" / "cs2-server-plugin"
 SHARED = ROOT / "shared"
 CSGO = ROOT / "csgo-plugin"
+LAUNCHER = ROOT / "launcher"
 
 RUN_TIME_STATIC = re.compile(r"^\s+static\s+(?!constexpr\b)(?:const\s+)?(?:std::|[^;=]*=[^;]*[(\[])")
 
@@ -27,6 +28,14 @@ class BuildFolderTest(unittest.TestCase):
     def test_no_run_time_local_statics(self):
         sources = [*PLUGIN.glob("hud_*.cpp"), *PLUGIN.glob("hud_*.h"), *SHARED.glob("*.cpp"), *SHARED.glob("*.h")]
         found = {path.name: lines for path in sources if (lines := offenders(path.read_text(encoding="utf-8")))}
+        self.assertEqual(found, {}, "make these file-scope statics, read on first use")
+
+    def test_no_run_time_local_statics_in_the_launcher(self):
+        sources = [path for folder in ("core", "src", "window") for pattern in ("*.cpp", "*.h")
+                   for path in (LAUNCHER / folder).glob(pattern)]
+        self.assertGreater(len(sources), 30)
+        found = {path.relative_to(ROOT).as_posix(): lines for path in sources
+                 if (lines := offenders(path.read_text(encoding="utf-8")))}
         self.assertEqual(found, {}, "make these file-scope statics, read on first use")
 
     def test_no_anonymous_namespace_in_the_csgo_plugin(self):

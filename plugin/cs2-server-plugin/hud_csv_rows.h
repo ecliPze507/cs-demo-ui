@@ -6,13 +6,12 @@
 
 struct HudHistorySample;
 struct HudShotMarker;
-struct HudShotSummary;
-struct HudSnapshot;
+struct HudBurst;
+struct HudFrameReading;
 
 class HudCsvLine {
    public:
     void Int(const char* name, long long value);
-    // Empty: unknown.
     void IntIf(const char* name, bool has, long long value);
     void Unsigned(const char* name, unsigned long long value);
     void Text(const char* name, const char* value);
@@ -30,8 +29,8 @@ class HudCsvLine {
     std::string values_;
 };
 
-HudCsvLine HudCsvTickLine(const HudSnapshot& s, const int64_t* demoPredict);
-HudCsvLine HudCsvFrameLine(const HudSnapshot& s);
+HudCsvLine HudCsvTickLine(const HudFrameReading& s, const int64_t* demoPredict);
+HudCsvLine HudCsvFrameLine(const HudFrameReading& s);
 HudCsvLine HudCsvUndrawnLine(int tick, uint64_t steamId, int keysTick, bool hasButtons, uint64_t buttons);
 
 struct HudShotRow {
@@ -44,8 +43,7 @@ struct HudShotRow {
     int isOnGround = -1;
     const char* verdict = "";
     const char* source = "";
-    const char* record = "";  // added, replaced, duplicate
-    // The weapon's m_fLastShotTime and the shooter's m_flSimulationTime at the network update.
+    const char* record = "";
     float lastShotTime = -1.f;
     float simulationTime = -1.f;
     bool isTickRead = true;
@@ -73,7 +71,6 @@ struct HudProbeRow {
 };
 HudCsvLine HudCsvProbeLine(const HudProbeRow& row);
 
-// Ticks -1: unknown.
 struct HudDrawnRow {
     int frame = 0;
     int tick = 0;
@@ -114,4 +111,4 @@ struct HudCsvGraphDump {
 };
 HudCsvLine HudCsvGraphSampleLine(const HudCsvGraphDump& dump, const HudHistorySample& sample);
 HudCsvLine HudCsvGraphMarkerLine(const HudCsvGraphDump& dump, const HudShotMarker& marker);
-HudCsvLine HudCsvGraphSummaryLine(const HudCsvGraphDump& dump, const HudShotSummary& summary);
+HudCsvLine HudCsvGraphSummaryLine(const HudCsvGraphDump& dump, const HudBurst& summary);

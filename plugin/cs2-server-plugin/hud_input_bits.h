@@ -11,4 +11,4 @@ constexpr uint64_t kHudInBack = 0x10;
 constexpr uint64_t kHudInMoveLeft = 0x200;
 constexpr uint64_t kHudInMoveRight = 0x400;
 constexpr uint64_t kHudInAttack2 = 0x800;
-constexpr uint64_t kHudInSpeed = 0x10000;  // walk
+constexpr uint64_t kHudInWalk = 0x10000;

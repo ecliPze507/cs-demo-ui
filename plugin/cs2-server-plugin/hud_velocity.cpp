@@ -45,7 +45,6 @@ bool HudVelocityTracker::IsRollback(const HudVelocityInput& input) const {
 
 void HudVelocityTracker::ResetHistory(const HudVelocityInput& input) {
     if (input.pawnIndex != pawnIndex_) {
-        // A POV demo fills the networked field for the recording player alone.
         networkedState_ = NetworkedState::Unknown;
         emptyFieldSnapshots_ = 0;
     }
@@ -65,7 +64,6 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
 
     bool tickWentBack = hasLastTick_ && input.tick < lastTick_;
     bool tickJumped = hasLastTick_ && input.tick - lastTick_ > kHudMaxTickJump;
-    // CS2 changes m_ubInterpolationFrame on a teleport or round restart.
     bool interpolationFrameChanged =
         hasInterpolationFrame_ && input.hasInterpolationFrame && input.interpolationFrame != interpolationFrame_;
     hasLastTick_ = true;
@@ -105,7 +103,6 @@ const HudVelocityResult& HudVelocityTracker::Update(const HudVelocityInput& inpu
                 ResetHistory(input);
                 wasReset = true;
             } else if (isReversal && !wasLastSkipped_) {
-                // A correction is one sample: a second backward step in a row is real.
                 wasLastSkipped_ = true;
             } else {
                 wasLastSkipped_ = false;

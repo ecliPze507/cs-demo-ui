@@ -5,7 +5,6 @@
 #include "hud_ticks.h"
 #include "hud_weapon.h"
 
-// 10 s at the highest tick rate.
 #ifndef HUD_CSGO
 constexpr int kHudHistoryTicks = 640;
 #else
@@ -27,7 +26,6 @@ struct HudHistorySample {
     bool isDrawn;
     bool isHit;
     int16_t hitPunchMs = -1;
-    // The impact mark's tick is this many before a hit's (hud_game_shot.h, HudHitImpactBack).
     int8_t hitImpactBack = 1;
 };
 

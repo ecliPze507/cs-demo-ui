@@ -13,7 +13,7 @@ static HudPanelGeometry Layout(float seconds, bool lanes = true, float interval 
     options.graphSeconds = seconds;
     options.tickInterval = interval;
     options.showsLanes = lanes;
-    return HudPanelLayoutFor(options);
+    return HudPanelGeometryFor(options);
 }
 
 static float Middle(const HudRect& r, bool isX) { return isX ? (r.x0 + r.x1) * 0.5f : (r.y0 + r.y1) * 0.5f; }
@@ -30,7 +30,7 @@ TEST_CASE("Default layout is the original panel: 360 wide, 2 s across 128 ticks,
     CHECK(g.graphBottom == 166.f);
     CHECK(g.lanesTop == 170.f);
     CHECK(g.lanesBottom == 224.f);
-    CHECK(g.axisBaseline == 236.f);
+    CHECK(g.tickNumbersBaseline == 236.f);
     CHECK(g.shotTop == 242.f);
     CHECK(g.height == doctest::Approx(284.f));
     CHECK(g.headerBaseline == 14.f);
@@ -38,9 +38,9 @@ TEST_CASE("Default layout is the original panel: 360 wide, 2 s across 128 ticks,
     CHECK(g.distanceBaseline == 61.f);
     CHECK(g.numberBaseline == 62.f);
     CHECK(g.barTop == 82.f);
-    CHECK(g.hasAxis);
+    CHECK(g.hasTickNumbers);
     CHECK(g.verdictBaseline == 259.f);
-    CHECK(g.shotLineBaseline == 276.f);
+    CHECK(g.detailsBaseline == 276.f);
 }
 
 static HudPanelOptions Parts(bool header, bool speed, bool distance, bool tagged) {
@@ -53,29 +53,29 @@ static HudPanelOptions Parts(bool header, bool speed, bool distance, bool tagged
 }
 
 TEST_CASE("Parts off: without the top line the readout moves up, clear of the menu's ≡") {
-    HudPanelGeometry all = HudPanelLayoutFor(HudPanelOptions());
-    HudPanelGeometry g = HudPanelLayoutFor(Parts(false, true, true, true));
+    HudPanelGeometry all = HudPanelGeometryFor(HudPanelOptions());
+    HudPanelGeometry g = HudPanelGeometryFor(Parts(false, true, true, true));
     CHECK(g.wordBaseline == doctest::Approx(24.f));
     CHECK(g.numberBaseline == doctest::Approx(46.f));
     CHECK(g.barTop == doctest::Approx(66.f));
     CHECK(all.height - g.height == doctest::Approx(16.f));
     CHECK(g.numberBaseline - 10.f > g.menuToggle.y1);
 
-    HudPanelGeometry distance = HudPanelLayoutFor(Parts(false, false, true, false));
+    HudPanelGeometry distance = HudPanelGeometryFor(Parts(false, false, true, false));
     CHECK(distance.distanceBaseline - 10.f > distance.menuToggle.y1);
     CHECK(distance.barTop < all.barTop);
 
-    HudPanelGeometry bare = HudPanelLayoutFor(Parts(false, false, false, false));
-    CHECK(bare.barTop == HudPanelLayoutFor(Parts(true, false, false, false)).barTop);
+    HudPanelGeometry bare = HudPanelGeometryFor(Parts(false, false, false, false));
+    CHECK(bare.barTop == HudPanelGeometryFor(Parts(true, false, false, false)).barTop);
     CHECK(bare.barTop >= bare.menuToggle.y1);
 }
 
 TEST_CASE("Parts off: every mix of the readout's parts closes up and keeps the graph's width") {
-    HudPanelGeometry all = HudPanelLayoutFor(HudPanelOptions());
+    HudPanelGeometry all = HudPanelGeometryFor(HudPanelOptions());
     for (int mix = 0; mix < 16; mix++) {
         bool header = (mix & 1) != 0, speed = (mix & 2) != 0, distance = (mix & 4) != 0, tagged = (mix & 8) != 0;
         CAPTURE(mix);
-        HudPanelGeometry g = HudPanelLayoutFor(Parts(header, speed, distance, tagged));
+        HudPanelGeometry g = HudPanelGeometryFor(Parts(header, speed, distance, tagged));
         CHECK(g.height <= all.height);
         CHECK(g.width == all.width);
         CHECK(g.plotLeft == all.plotLeft);
@@ -98,18 +98,18 @@ TEST_CASE("Parts off: every mix of the readout's parts closes up and keeps the g
             CHECK(g.distanceBaseline + 4.f < g.barTop - 4.f);
         }
     }
-    CHECK(HudPanelLayoutFor(Parts(true, false, true, false)).height < all.height);
-    CHECK(HudPanelLayoutFor(Parts(true, false, false, false)).height <
-          HudPanelLayoutFor(Parts(true, false, true, false)).height);
-    CHECK(HudPanelLayoutFor(Parts(true, false, false, true)).height == all.height);
+    CHECK(HudPanelGeometryFor(Parts(true, false, true, false)).height < all.height);
+    CHECK(HudPanelGeometryFor(Parts(true, false, false, false)).height <
+          HudPanelGeometryFor(Parts(true, false, true, false)).height);
+    CHECK(HudPanelGeometryFor(Parts(true, false, false, true)).height == all.height);
 }
 
 TEST_CASE("Parts off: the time axis and the shot row's lines close up") {
-    HudPanelGeometry all = HudPanelLayoutFor(HudPanelOptions());
+    HudPanelGeometry all = HudPanelGeometryFor(HudPanelOptions());
     HudPanelOptions options;
-    options.showsAxis = false;
-    HudPanelGeometry noAxis = HudPanelLayoutFor(options);
-    CHECK_FALSE(noAxis.hasAxis);
+    options.showsTickNumbers = false;
+    HudPanelGeometry noAxis = HudPanelGeometryFor(options);
+    CHECK_FALSE(noAxis.hasTickNumbers);
     CHECK(noAxis.shotTop == doctest::Approx(noAxis.plotBottom + 6.f));
     CHECK(all.height - noAxis.height == doctest::Approx(12.f));
     CHECK(noAxis.graphArea.y1 == doctest::Approx(noAxis.plotBottom + 3.f));
@@ -117,35 +117,35 @@ TEST_CASE("Parts off: the time axis and the shot row's lines close up") {
 
     options = HudPanelOptions();
     options.showsVerdict = false;
-    HudPanelGeometry noVerdict = HudPanelLayoutFor(options);
-    CHECK(noVerdict.shotLineBaseline == doctest::Approx(noVerdict.shotTop + 17.f));
+    HudPanelGeometry noVerdict = HudPanelGeometryFor(options);
+    CHECK(noVerdict.detailsBaseline == doctest::Approx(noVerdict.shotTop + 17.f));
     CHECK(all.height - noVerdict.height == doctest::Approx(17.f));
 
-    options.showsShotLine = false;
-    CHECK(HudPanelLayoutFor(options).height == doctest::Approx(all.shotTop + 8.f));
+    options.showsDetailsLine = false;
+    CHECK(HudPanelGeometryFor(options).height == doctest::Approx(all.shotTop + 8.f));
     options.showsPunchStrip = false;
-    CHECK(HudPanelLayoutFor(options).height == doctest::Approx(all.shotTop));
+    CHECK(HudPanelGeometryFor(options).height == doctest::Approx(all.shotTop));
 
     options = HudPanelOptions();
-    options.showsShotLine = false;
+    options.showsDetailsLine = false;
     options.showsPunchStrip = false;
-    CHECK(HudPanelLayoutFor(options).height == doctest::Approx(all.verdictBaseline + 8.f));
+    CHECK(HudPanelGeometryFor(options).height == doctest::Approx(all.verdictBaseline + 8.f));
 }
 
 TEST_CASE("INFO folds the shot row away, its toggle under the graph's left; the panel keeps room for it") {
-    HudPanelGeometry open = HudPanelLayoutFor(HudPanelOptions());
+    HudPanelGeometry open = HudPanelGeometryFor(HudPanelOptions());
     HudPanelOptions options;
     options.showsShotInfo = false;
-    HudPanelGeometry folded = HudPanelLayoutFor(options);
+    HudPanelGeometry folded = HudPanelGeometryFor(options);
     CHECK(open.hasShotInfo);
     CHECK_FALSE(folded.hasShotInfo);
     CHECK(folded.height == doctest::Approx(open.shotTop));
     CHECK(open.height - folded.height == doctest::Approx(2.f * 17.f + 8.f));
     CHECK(folded.graphTop == open.graphTop);
     CHECK(folded.plotBottom == open.plotBottom);
-    options.showsAxis = false;
+    options.showsTickNumbers = false;
     options.showsLanes = false;
-    HudPanelGeometry bare = HudPanelLayoutFor(options);
+    HudPanelGeometry bare = HudPanelGeometryFor(options);
     for (const HudPanelGeometry* g : {&open, &folded, &bare}) {
         CHECK(g->infoToggle.x1 <= g->plotLeft);
         CHECK(g->infoToggle.y0 > g->plotBottom);
@@ -211,9 +211,9 @@ TEST_CASE("Graph zoom: the wheel from the whole window down to 0.25 s, the panel
 
     HudPanelOptions options;
     options.tickInterval = interval;
-    HudPanelGeometry whole = HudPanelLayoutFor(options);
+    HudPanelGeometry whole = HudPanelGeometryFor(options);
     options.zoom = 4.f;
-    HudPanelGeometry zoomed = HudPanelLayoutFor(options);
+    HudPanelGeometry zoomed = HudPanelGeometryFor(options);
     CHECK(whole.zoom == 1.f);
     CHECK(whole.shownSteps == 127.f);
     CHECK(whole.shownTicks == 128);
@@ -226,7 +226,7 @@ TEST_CASE("Graph zoom: the wheel from the whole window down to 0.25 s, the panel
     CHECK(zoomed.graphArea.x0 == zoomed.plotLeft);
     CHECK(zoomed.graphArea.x1 == zoomed.right);
     CHECK(zoomed.graphArea.y0 == zoomed.graphTop);
-    CHECK(zoomed.graphArea.y1 > zoomed.axisBaseline);
+    CHECK(zoomed.graphArea.y1 > zoomed.tickNumbersBaseline);
 }
 
 TEST_CASE("Graph zoom: eased over about a tenth of a second, the axis' lines closer as it zooms") {
@@ -267,7 +267,7 @@ TEST_CASE("Item 1: the grip is on the panel's left edge, along the graph and lan
 }
 
 TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons on the right") {
-    HudKeysPanelGeometry panel = HudKeysPanelLayoutFor();
+    HudKeysPanelGeometry panel = HudKeysPanelGeometryFor();
     const HudKeyCap* keys = panel.keys;
     auto find = [&](const char* label) -> const HudKeyCap& {
         for (const HudKeyCap& key : panel.keys) {
@@ -339,7 +339,7 @@ TEST_CASE("Item 2: keyboard cluster is W / A S D / WALK DUCK JUMP, mouse buttons
 TEST_CASE("Changelog v2: the keys are a panel of their own, the main panel ends at the shot row") {
     CHECK(Layout(2.f, true).height == doctest::Approx(284.f));
     CHECK(Layout(2.f, false).height == doctest::Approx(284.f - (224.f - 166.f)));
-    HudKeysPanelGeometry keys = HudKeysPanelLayoutFor();
+    HudKeysPanelGeometry keys = HudKeysPanelGeometryFor();
     CHECK(keys.width < 360.f * 0.75f);
     CHECK(keys.height < 284.f * 0.5f);
     CHECK(keys.keyRadius > 0.f);
@@ -380,7 +380,7 @@ TEST_CASE("Item 4: hidden lanes fold the panel up to the graph, the KEYS toggle 
     CHECK(hidden.plotBottom == hidden.graphBottom);
     CHECK(shown.plotBottom == shown.lanesBottom);
     CHECK(shown.height - hidden.height == doctest::Approx(224.f - 166.f));
-    CHECK(hidden.axisBaseline == doctest::Approx(166.f + 12.f));
+    CHECK(hidden.tickNumbersBaseline == doctest::Approx(166.f + 12.f));
     CHECK(hidden.lanesToggle.x0 == shown.lanesToggle.x0);
     CHECK(hidden.lanesToggle.y0 == shown.lanesToggle.y0);
     CHECK(shown.lanesToggle.x1 <= shown.plotLeft);
@@ -392,7 +392,7 @@ TEST_CASE("Item 4: hidden lanes fold the panel up to the graph, the KEYS toggle 
 }
 
 TEST_CASE("Item 5: replay buttons in the buttons panel, back then forward; the main panel keeps its own controls") {
-    HudButtonsPanelGeometry b = HudButtonsPanelLayoutFor(HudButtonsPanelOptions());
+    HudButtonsPanelGeometry b = HudButtonsPanelGeometryFor(HudButtonsPanelOptions());
     CHECK(kHudReplaySeconds[0] == 2.f);
     CHECK(kHudReplaySeconds[1] == 5.f);
     CHECK(kHudReplaySeconds[2] == 10.f);

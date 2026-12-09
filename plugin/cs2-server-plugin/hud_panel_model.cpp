@@ -124,9 +124,9 @@ void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, bo
     }
 }
 
-const char* HudShotNote(const HudShotSummary& shot) {
+const char* HudShotNote(const HudBurst& shot) {
     if (shot.verdict == HudShotVerdict::Unknown && !shot.isTickRead) {
-        return "tick skipped, play slower";  // measurement spec G15
+        return "tick skipped, play slower";
     }
     bool isUndecided = shot.verdict == HudShotVerdict::Unknown || shot.verdict == HudShotVerdict::Borderline;
     return isUndecided ? StateNote(HudLiveStateOf(shot.verdict), shot.isLimitUnknown) : "\xE2\x80\x94";
@@ -229,7 +229,7 @@ void HudShowReading(const HudPanelReading& reading, int* shownTick, HudPanelFram
     frame->threshold = reading.threshold;
     frame->isScoped = reading.isScoped;
     snprintf(frame->weaponName, sizeof(frame->weaponName), "%s", HudWeaponDisplayName(reading.weaponClassName));
-    frame->hasInputData = reading.hasButtons;
+    frame->hasButtons = reading.hasButtons;
     frame->buttons = reading.buttons;
     frame->isOnGround = reading.isOnGround;
     frame->velocityModifier = reading.velocityModifier;

@@ -191,7 +191,7 @@ def generate(rows: list, commit: str) -> str:
         "",
         "// Sorted by item definition index. Laid out by the script, not clang-format.",
         "// clang-format off",
-        "constexpr HudWeaponSpeed kHudWeaponSpeeds[] = {",
+        "constexpr HudWeapon kHudWeaponSpeeds[] = {",
     ]
     for def_index, name, unscoped, scoped, category, recovery, inaccuracy, modes, unzooms in rows:
         stand, stand_final, crouch, crouch_final, start, end, cycle0, cycle1 = recovery

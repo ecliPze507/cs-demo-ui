@@ -36,7 +36,7 @@ static std::chrono::steady_clock::time_point followStart;
 static constexpr double kFollowWaitSeconds = 30.0;
 static constexpr double kFollowWaitForFileSeconds = 90.0;
 
-static void FollowJumpedPlayer(const HudSnapshot& snapshot) {
+static void FollowJumpedPlayer(const HudFrameReading& snapshot) {
     if (snapshot.isValid && follow.Choose(HudPlayerKey(snapshot.steamId, snapshot.controllerIndex))) {
         Log("HUD: follow: now player %llu: a jump to their shot", (unsigned long long)follow.Target());
     }
@@ -65,7 +65,7 @@ void HudUpdateFollow(const HudReviewFrame& frame) {
     if (!follow.IsActive()) {
         return;
     }
-    const HudSnapshot& snapshot = frame.snapshot;
+    const HudFrameReading& snapshot = frame.snapshot;
     auto now = std::chrono::steady_clock::now();
     HudFollowInput input;
     SpectatedPlayer spectated;
@@ -128,41 +128,49 @@ void HudUpdateFollow(const HudReviewFrame& frame) {
     }
 }
 
-struct BadShotIndexJob {
+struct ReviewJob {
     std::atomic<bool> isDone{false};
     bool isOk = false;
-    std::vector<std::vector<int>> badFileTicks;
+    std::vector<std::vector<int>> badShotFileTicks;
     bool hasKills = false;
     std::vector<HudKillStop> killStops;
-    std::vector<HudFileKill> kills;
-    std::vector<uint64_t> playerSteamIds;
-    std::vector<int> playerControllers;
-    std::vector<std::string> playerNames;
+    std::vector<HudFilePlayer> players;
     std::string sheetBytes;
     double milliseconds = 0.0;
     std::string error;
 
     const char* PlayerName(int row) const {
-        return row >= 0 && row < (int)playerNames.size() ? playerNames[(size_t)row].c_str() : "?";
+        return row >= 0 && row < (int)players.size() ? players[(size_t)row].name.c_str() : "?";
     }
 };
-static std::shared_ptr<BadShotIndexJob> badShotJob;
-static bool hasLoggedBadShotJob = false;
-static std::vector<int> badShotTicks;
-static int badShotTicksRow = -1;
-static int badShotTicksOffset = 0;
-static std::atomic<int> requestedBadShotStep{0};
+static std::shared_ptr<ReviewJob> reviewJob;
+static bool hasLoggedReview = false;
+
+struct ReviewStepKey {
+    int row;
+    int offset;
+    size_t sourceCount;
+
+    bool operator==(const ReviewStepKey& other) const {
+        return row == other.row && offset == other.offset && sourceCount == other.sourceCount;
+    }
+    bool operator!=(const ReviewStepKey& other) const { return !(*this == other); }
+};
+
+struct ReviewStepList {
+    std::optional<ReviewStepKey> key;
+    std::vector<int> ticks;
+    std::vector<int> stopIndexes;
+};
+static ReviewStepList badShotSteps;
+static std::atomic<int> requestedStep{0};
 static std::atomic<int> requestedTickStep{0};
 static std::atomic<int> requestedReplayTick{-1};
 static int landedShotTick = -1;
 static HudLandingTracker landing;
 static std::chrono::steady_clock::time_point landingStart;
 
-static std::vector<int> killStopIndexes;
-static std::vector<int> killTicks;
-static std::optional<int> killTicksRow;
-static int killTicksOffset = 0;
-static size_t killTicksCount = 0;
+static ReviewStepList killSteps;
 static int landedKill = -1;
 static HudLanding landedKillLanding;
 static bool isVictimView = false;
@@ -188,7 +196,7 @@ static void UpdateKillSheet(bool isIndexed, HudPanelFrame& panel) {
             Log("HUD: no kill sheet path from the launcher: the menu can't write one");
         }
     }
-    const BadShotIndexJob* job = badShotJob.get();
+    const ReviewJob* job = reviewJob.get();
     bool canWrite = !killSheetPath.empty() && isIndexed && job->hasKills && !job->sheetBytes.empty();
 
     if (killSheetJob != nullptr && killSheetJob->isDone) {
@@ -201,7 +209,7 @@ static void UpdateKillSheet(bool isIndexed, HudPanelFrame& panel) {
                 Log("%s%s (%zu kills)", kHudLogKillSheetWritten, where.c_str(), kills);
                 break;
             case KillSheetResult::WrittenToFallback:
-                killSheetState = HudKillSheetState::WrittenToAppData;
+                killSheetState = HudKillSheetState::WrittenToFallback;
                 Log("%s%s (%zu kills; the demo's folder can't be written)", kHudLogKillSheetWritten, where.c_str(),
                     kills);
                 break;
@@ -225,7 +233,7 @@ static void UpdateKillSheet(bool isIndexed, HudPanelFrame& panel) {
         } else if (killSheetJob == nullptr) {
             auto write = std::make_shared<KillSheetJob>();
             killSheetJob = write;
-            std::shared_ptr<BadShotIndexJob> index = badShotJob;
+            std::shared_ptr<ReviewJob> index = reviewJob;
             std::wstring path = killSheetPath;
             std::wstring fallback = killSheetFallback;
             std::thread([write, index, path, fallback]() {
@@ -246,30 +254,25 @@ static void UpdateKillSheet(bool isIndexed, HudPanelFrame& panel) {
                                                 : killSheetState;
 }
 
-static void StartBadShotIndex(const std::wstring& path) {
-    auto job = std::make_shared<BadShotIndexJob>();
-    badShotJob = job;
-    hasLoggedBadShotJob = false;
+static void StartReview(const std::wstring& path) {
+    auto job = std::make_shared<ReviewJob>();
+    reviewJob = job;
+    hasLoggedReview = false;
     std::thread([job, path]() {
         auto start = std::chrono::steady_clock::now();
         try {
             HudHistoryFile file;
             HudFileReview review;
             if (file.Open(path.c_str(), &job->error) && HudReviewFile(file, &review, &job->error)) {
-                job->badFileTicks.resize(review.bursts.size());
+                job->badShotFileTicks.resize(review.bursts.size());
                 for (size_t player = 0; player < review.bursts.size(); player++) {
-                    job->badFileTicks[player] =
+                    job->badShotFileTicks[player] =
                         HudDuelBadShotTicks(review.bursts[player], file.Kills(), (int)player, file.TickInterval());
                 }
                 if (review.hasKills) {
                     job->hasKills = true;
                     job->killStops = review.killStops;
-                    job->kills = file.Kills();
-                    for (int player = 0; player < file.PlayerCount(); player++) {
-                        job->playerSteamIds.push_back(file.PlayerSteamId(player));
-                        job->playerControllers.push_back(file.PlayerControllerIndex(player));
-                        job->playerNames.push_back(file.PlayerName(player));
-                    }
+                    job->players = file.Players();
                     job->sheetBytes = XlsxWorkbook(KillSheetFor(file, review));
                 }
                 job->isOk = true;
@@ -292,7 +295,7 @@ bool HudResumeAtMostRealTime(float timeScale) {
     return isFast;
 }
 
-static void LandOnShot(const HudSnapshot& snapshot, int shotTick, int tick) {
+static void LandOnShot(const HudFrameReading& snapshot, int shotTick, int tick) {
     landing.Start(shotTick, tick);
     const HudLanding& target = landing.Landing();
     QueueSeek(target.seekTick, snapshot.isValid ? snapshot.steamId : 0);
@@ -325,14 +328,14 @@ static void RunStepOrder(const HudStepOrder& order) {
                 QueueEngineCommand("demo_resume");
             }
             // CS2 counts this tick as the server did.
-            snprintf(command, sizeof(command), "demo_pauseatservertick %d", order.tick + tickStepLead);
+            snprintf(command, sizeof(command), "demo_pauseatservertick %d", order.demoTick + tickStepLead);
             QueueEngineCommand(command);
             break;
         case HudStepCommand::Seek:
             if (order.pausesFirst) {
                 QueueEngineCommand("demo_pause");
             }
-            QueueSeek(order.tick, tickStepSteamId);
+            QueueSeek(order.demoTick, tickStepSteamId);
             break;
         default:
             break;
@@ -340,7 +343,7 @@ static void RunStepOrder(const HudStepOrder& order) {
 }
 
 static void StepTick(const HudReviewFrame& frame, int tick, int direction) {
-    const HudSnapshot& snapshot = frame.snapshot;
+    const HudFrameReading& snapshot = frame.snapshot;
     landing.Stop();
     int lead = 0;
     bool hasLead = frame.shownLead(tick, &lead);
@@ -352,28 +355,29 @@ static void StepTick(const HudReviewFrame& frame, int tick, int direction) {
                       : order.command == HudStepCommand::PauseAt ? "pausing on tick"
                       : order.command == HudStepCommand::Seek    ? "seeking to tick"
                                                                  : "nothing to do, tick";
-    int shown = order.command == HudStepCommand::PauseAt || order.command == HudStepCommand::Seek ? order.tick : tick;
+    int shown =
+        order.command == HudStepCommand::PauseAt || order.command == HudStepCommand::Seek ? order.demoTick : tick;
     Log("HUD: tick step %s from tick %d: %s %d%s", direction > 0 ? "forward" : "back", tick, how, shown,
         hasLead ? "" : " (server tick unknown)");
 }
 
-static void UpdateTickStep(const HudSnapshot& snapshot, int tick) {
+static void UpdateTickStep(const HudFrameReading& snapshot, int tick) {
     HudStepOrder order = tickStepper.Update(tick, snapshot.isPaused, snapshot.isSkipping, NowSeconds());
     if (order.command != HudStepCommand::None) {
         RunStepOrder(order);
-        Log("HUD: tick step: seek landed at tick %d, playing on to tick %d", tick, order.tick);
+        Log("HUD: tick step: seek landed at tick %d, playing on to tick %d", tick, order.demoTick);
     }
 }
 
 static void UpdateLanding(const HudReviewFrame& frame, int tick) {
-    const HudSnapshot& snapshot = frame.snapshot;
+    const HudFrameReading& snapshot = frame.snapshot;
     double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - landingStart).count();
     int landingPauseTick = landing.Landing().pauseTick;
     switch (landing.Update(tick, frame.isSeek, snapshot.isSkipping, snapshot.isPaused, seconds)) {
         case HudLandingStep::Pause:
             QueueEngineCommand("demo_pause");
-            Log("HUD: landed: paused at tick %d, %d ticks after the shot at tick %d", tick, tick - landing.ShotTick(),
-                landing.ShotTick());
+            Log("HUD: landed: paused at tick %d, %d ticks after tick %d", tick, tick - landing.AnchorTick(),
+                landing.AnchorTick());
             break;
         case HudLandingStep::Dropped:
             Log("HUD: landing dropped at tick %d: playback went elsewhere", tick);
@@ -386,18 +390,18 @@ static void UpdateLanding(const HudReviewFrame& frame, int tick) {
     }
 }
 
-static void LandOnKill(const HudSnapshot& snapshot, int stopIndex, bool isVictim, int tick, int offset) {
-    const BadShotIndexJob& job = *badShotJob;
+static void LandOnKill(const HudFrameReading& snapshot, int stopIndex, bool isVictim, int tick, int offset) {
+    const ReviewJob& job = *reviewJob;
     const HudKillStop& stop = job.killStops[(size_t)stopIndex];
     HudLanding target;
     target.seekTick = stop.landing.seekTick - offset > 0 ? stop.landing.seekTick - offset : 0;
     target.pauseTick = stop.landing.pauseTick - offset;
-    int killTick = stop.killFileTick - offset;
+    int killTick = stop.kill.tick - offset;
     landing.Start(target, killTick, tick);
     int player = isVictim ? stop.victim : stop.killer;
-    bool isKnown = player >= 0 && player < (int)job.playerSteamIds.size();
-    uint64_t steamId = isKnown ? job.playerSteamIds[(size_t)player] : 0;
-    int controller = isKnown ? job.playerControllers[(size_t)player] : 0;
+    bool isKnown = player >= 0 && player < (int)job.players.size();
+    uint64_t steamId = isKnown ? job.players[(size_t)player].steamId : 0;
+    int controller = isKnown ? job.players[(size_t)player].controllerIndex : 0;
     QueueSeek(target.seekTick, steamId);
     bool isFast = HudResumeAtMostRealTime(snapshot.timeScale);
     landedShotTick = -1;
@@ -414,8 +418,8 @@ static void LandOnKill(const HudSnapshot& snapshot, int stopIndex, bool isVictim
 }
 
 static void UpdateKillSteps(const HudReviewFrame& frame, HudPanelFrame& panel, int tick, bool isReady, int offset) {
-    const HudSnapshot& snapshot = frame.snapshot;
-    const BadShotIndexJob* job = badShotJob.get();
+    const HudFrameReading& snapshot = frame.snapshot;
+    const ReviewJob* job = reviewJob.get();
     bool hasKills = isReady && job != nullptr && job->hasKills;
     if (landedKill >= 0 && (!hasKills || !HudKeepsLandedKill(landedKillLanding, tick, landing.IsActive()) ||
                             landedKill >= (int)job->killStops.size())) {
@@ -429,42 +433,40 @@ static void UpdateKillSteps(const HudReviewFrame& frame, HudPanelFrame& panel, i
             row = landedKill >= 0 ? job->killStops[(size_t)landedKill].killer
                                   : frame.historyFile.FindPlayer(snapshot.steamId, snapshot.controllerIndex);
         }
-        if (row != killTicksRow || offset != killTicksOffset || killTicksCount != job->killStops.size()) {
-            killStopIndexes.clear();
-            killTicks.clear();
+        ReviewStepKey key{row, offset, job->killStops.size()};
+        if (killSteps.key != key) {
+            killSteps = {key, {}, {}};
             for (size_t i = 0; i < job->killStops.size(); i++) {
                 const HudKillStop& stop = job->killStops[i];
                 if (row < 0 || stop.killer == row) {
-                    killStopIndexes.push_back((int)i);
-                    killTicks.push_back(stop.killFileTick - offset);
+                    killSteps.stopIndexes.push_back((int)i);
+                    killSteps.ticks.push_back(stop.kill.tick - offset);
                 }
             }
-            killTicksRow = row;
-            killTicksOffset = offset;
-            killTicksCount = job->killStops.size();
         }
     }
-    int landedPosition = -1;
-    for (size_t i = 0; i < killStopIndexes.size() && landedKill >= 0; i++) {
-        if (killStopIndexes[i] == landedKill) {
-            landedPosition = (int)i;
+    const std::vector<int>& killTicks = killSteps.ticks;
+    int landedIndex = -1;
+    for (size_t i = 0; i < killSteps.stopIndexes.size() && landedKill >= 0; i++) {
+        if (killSteps.stopIndexes[i] == landedKill) {
+            landedIndex = (int)i;
         }
     }
     if (hasKills) {
-        panel.badShotState = HudBadShotState::Ready;
-        panel.badShotCount = (int)killTicks.size();
-        panel.badShotPosition = HudKillPosition(killTicks, tick, landedPosition);
-        panel.hasPreviousBadShot = HudPreviousKill(killTicks, tick, landedPosition) >= 0;
-        panel.hasNextBadShot = HudNextKill(killTicks, tick, landedPosition) >= 0;
+        panel.stepsState = HudStepsState::Ready;
+        panel.stepCount = (int)killTicks.size();
+        panel.stepPosition = HudKillPosition(killTicks, tick, landedIndex);
+        panel.hasPreviousStep = HudPreviousKill(killTicks, tick, landedIndex) >= 0;
+        panel.hasNextStep = HudNextKill(killTicks, tick, landedIndex) >= 0;
     }
 
-    int step = requestedBadShotStep.exchange(0);
+    int step = requestedStep.exchange(0);
     if (step != 0) {
         int target = !hasKills  ? -1
-                     : step > 0 ? HudNextKill(killTicks, tick, landedPosition)
-                                : HudPreviousKill(killTicks, tick, landedPosition);
+                     : step > 0 ? HudNextKill(killTicks, tick, landedIndex)
+                                : HudPreviousKill(killTicks, tick, landedIndex);
         if (target >= 0) {
-            LandOnKill(snapshot, killStopIndexes[(size_t)target], false, tick, offset);
+            LandOnKill(snapshot, killSteps.stopIndexes[(size_t)target], false, tick, offset);
         } else {
             Log("HUD: no %s kill to go to (%s)", step > 0 ? "next" : "previous",
                 hasKills  ? "none that way"
@@ -483,49 +485,49 @@ static void UpdateKillSteps(const HudReviewFrame& frame, HudPanelFrame& panel, i
 
     if (hasKills && landedKill >= 0) {
         const HudKillStop& stop = job->killStops[(size_t)landedKill];
-        const HudFileKill& kill = job->kills[(size_t)stop.index];
+        const HudFileKill& kill = stop.kill;
         HudFormatKillLine(kill, panel.killLineLeft, sizeof(panel.killLineLeft), panel.killLineRight,
                           sizeof(panel.killLineRight));
-        snprintf(panel.killKiller, sizeof(panel.killKiller), "%s", job->PlayerName(stop.killer));
-        snprintf(panel.killVictim, sizeof(panel.killVictim), "%s", job->PlayerName(stop.victim));
+        snprintf(panel.killerName, sizeof(panel.killerName), "%s", job->PlayerName(stop.killer));
+        snprintf(panel.victimName, sizeof(panel.victimName), "%s", job->PlayerName(stop.victim));
         panel.hasKillLine = true;
         panel.isVictimView = isVictimView;
     }
 }
 
 void HudUpdateReview(const HudReviewFrame& frame, HudPanelFrame& panel) {
-    const HudSnapshot& snapshot = frame.snapshot;
+    const HudFrameReading& snapshot = frame.snapshot;
     int tick = snapshot.tick;
-    bool isKills = HudGetStepMode() == HudStepMode::Kills;
-    panel.isKillSteps = isKills;
+    bool isKillSteps = HudGetStepMode() == HudStepMode::Kills;
+    panel.isKillSteps = isKillSteps;
     panel.hasKillLine = false;
     panel.isVictimView = false;
-    panel.badShotState = frame.historyFilePath.empty() ? HudBadShotState::NoFile : HudBadShotState::NotReady;
-    panel.badShotCount = 0;
-    panel.badShotPosition = 0;
-    panel.hasPreviousBadShot = false;
-    panel.hasNextBadShot = false;
+    panel.stepsState = frame.historyFilePath.empty() ? HudStepsState::NoFile : HudStepsState::NotReady;
+    panel.stepCount = 0;
+    panel.stepPosition = 0;
+    panel.hasPreviousStep = false;
+    panel.hasNextStep = false;
 
-    if (frame.historyFile.IsOpen() && badShotJob == nullptr) {
-        StartBadShotIndex(frame.historyFilePath);
+    if (frame.historyFile.IsOpen() && reviewJob == nullptr) {
+        StartReview(frame.historyFilePath);
     }
-    bool isIndexed = badShotJob != nullptr && badShotJob->isDone && badShotJob->isOk;
-    if (badShotJob != nullptr && badShotJob->isDone && !hasLoggedBadShotJob) {
-        hasLoggedBadShotJob = true;
+    bool isIndexed = reviewJob != nullptr && reviewJob->isDone && reviewJob->isOk;
+    if (reviewJob != nullptr && reviewJob->isDone && !hasLoggedReview) {
+        hasLoggedReview = true;
         size_t total = 0;
-        for (const std::vector<int>& ticks : badShotJob->badFileTicks) {
+        for (const std::vector<int>& ticks : reviewJob->badShotFileTicks) {
             total += ticks.size();
         }
         if (isIndexed) {
-            Log("%s in %.0f ms: %zu in the file's %zu players", kHudLogBadShotsIndexed, badShotJob->milliseconds, total,
-                badShotJob->badFileTicks.size());
-            if (badShotJob->hasKills) {
-                Log("%s%zu to step through", kHudLogKillsIndexed, badShotJob->killStops.size());
+            Log("%s in %.0f ms: %zu in the file's %zu players", kHudLogBadShotsIndexed, reviewJob->milliseconds, total,
+                reviewJob->badShotFileTicks.size());
+            if (reviewJob->hasKills) {
+                Log("%s%zu to step through", kHudLogKillsIndexed, reviewJob->killStops.size());
             } else {
                 Log("HUD: kills not indexed: the history file has no kill table");
             }
         } else {
-            Log("HUD: bad shots not indexed: %s", badShotJob->error.c_str());
+            Log("HUD: bad shots not indexed: %s", reviewJob->error.c_str());
         }
     }
 
@@ -537,37 +539,36 @@ void HudUpdateReview(const HudReviewFrame& frame, HudPanelFrame& panel) {
 
     int offset = 0;
     bool isReady = isIndexed && snapshot.isValid && frame.fileOffset(tick, &offset);
-    if (isKills) {
+    if (isKillSteps) {
         UpdateKillSteps(frame, panel, tick, isReady, offset);
     } else {
         landedKill = -1;
         isVictimView = false;
         requestedKillView = -1;
     }
-    if (isReady && !isKills) {
+    if (isReady && !isKillSteps) {
         int row = frame.historyFile.FindPlayer(snapshot.steamId, snapshot.controllerIndex);
-        if (row != badShotTicksRow || offset != badShotTicksOffset) {
-            badShotTicks.clear();
-            if (row >= 0 && row < (int)badShotJob->badFileTicks.size()) {
-                for (int fileTick : badShotJob->badFileTicks[(size_t)row]) {
-                    badShotTicks.push_back(fileTick - offset);
+        ReviewStepKey key{row, offset, reviewJob->badShotFileTicks.size()};
+        if (badShotSteps.key != key) {
+            badShotSteps = {key, {}, {}};
+            if (row >= 0 && row < (int)reviewJob->badShotFileTicks.size()) {
+                for (int fileTick : reviewJob->badShotFileTicks[(size_t)row]) {
+                    badShotSteps.ticks.push_back(fileTick - offset);
                 }
             }
-            badShotTicksRow = row;
-            badShotTicksOffset = offset;
         }
-        panel.badShotState = HudBadShotState::Ready;
-        panel.badShotCount = (int)badShotTicks.size();
-        panel.badShotPosition = HudBadShotPosition(badShotTicks, tick, landedShotTick);
-        panel.hasPreviousBadShot = HudPreviousBadShot(badShotTicks, tick, landedShotTick) >= 0;
-        panel.hasNextBadShot = HudNextBadShot(badShotTicks, tick, landedShotTick) >= 0;
+        panel.stepsState = HudStepsState::Ready;
+        panel.stepCount = (int)badShotSteps.ticks.size();
+        panel.stepPosition = HudBadShotPosition(badShotSteps.ticks, tick, landedShotTick);
+        panel.hasPreviousStep = HudPreviousBadShot(badShotSteps.ticks, tick, landedShotTick) >= 0;
+        panel.hasNextStep = HudNextBadShot(badShotSteps.ticks, tick, landedShotTick) >= 0;
     }
 
-    int step = isKills ? 0 : requestedBadShotStep.exchange(0);
+    int step = isKillSteps ? 0 : requestedStep.exchange(0);
     if (step != 0) {
         int target = !isReady   ? -1
-                     : step > 0 ? HudNextBadShot(badShotTicks, tick, landedShotTick)
-                                : HudPreviousBadShot(badShotTicks, tick, landedShotTick);
+                     : step > 0 ? HudNextBadShot(badShotSteps.ticks, tick, landedShotTick)
+                                : HudPreviousBadShot(badShotSteps.ticks, tick, landedShotTick);
         if (target >= 0) {
             LandOnShot(snapshot, target, tick);
         } else {
@@ -588,7 +589,7 @@ void HudUpdateReview(const HudReviewFrame& frame, HudPanelFrame& panel) {
     panel.landedShotTick = landedShotTick >= 0 && !landing.IsActive() && snapshot.isPaused ? landedShotTick : -1;
 }
 
-void HudRequestBadShotStep(int direction) { requestedBadShotStep = direction > 0 ? 1 : -1; }
+void HudRequestStep(int direction) { requestedStep = direction > 0 ? 1 : -1; }
 
 void HudRequestTickStep(int direction) { requestedTickStep = direction > 0 ? 1 : -1; }
 
@@ -602,9 +603,8 @@ void HudReviewOnDemoStop() {
     landedShotTick = -1;
     landing.Stop();
     tickStepper.Reset();
-    badShotTicksRow = -1;
+    badShotSteps = {};
     landedKill = -1;
     isVictimView = false;
-    killTicksRow.reset();
-    killTicksCount = 0;
+    killSteps = {};
 }

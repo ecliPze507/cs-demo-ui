@@ -113,7 +113,7 @@ TEST_CASE("Tick steps: paused between two ticks, a step seeks 2 before its targe
 
     HudStepOrder order = stepper.Press(-1, 1000, true, true, 10.0);
     CHECK(order.command == HudStepCommand::Seek);
-    CHECK(order.tick == 999 - kHudStepSeekBack);
+    CHECK(order.demoTick == 999 - kHudStepSeekBack);
     CHECK_FALSE(order.pausesFirst);
     CHECK(stepper.Update(1000, true, false, 10.01).command == HudStepCommand::None);
     CHECK(stepper.Update(1000, false, true, 10.02).command == HudStepCommand::None);
@@ -122,7 +122,7 @@ TEST_CASE("Tick steps: paused between two ticks, a step seeks 2 before its targe
     CHECK(stepper.Update(997, true, true, 10.5).command == HudStepCommand::None);
     order = stepper.Update(997, true, false, 10.51);
     CHECK(order.command == HudStepCommand::PauseAt);
-    CHECK(order.tick == 999);
+    CHECK(order.demoTick == 999);
     CHECK(order.resumesFirst);
     CHECK(stepper.Update(997, true, false, 10.52).command == HudStepCommand::None);
     CHECK(stepper.Update(998, false, false, 10.53).command == HudStepCommand::None);
@@ -148,7 +148,7 @@ TEST_CASE("Tick steps: paused between two ticks, a step seeks 2 before its targe
         CHECK_FALSE(stepper.IsOnTick(1040));
         order = stepper.Press(1, 1040, true, true, 12.1);
         CHECK(order.command == HudStepCommand::Seek);
-        CHECK(order.tick == 1041 - kHudStepSeekBack);
+        CHECK(order.demoTick == 1041 - kHudStepSeekBack);
     }
     SUBCASE("a seek or a resume by someone else leaves the tick") {
         stepper.Update(999, true, true, 11.0);
@@ -166,7 +166,7 @@ TEST_CASE("Tick steps: while playing, forward pauses a few ticks on, back pauses
     HudTickStepper stepper;
     HudStepOrder order = stepper.Press(1, 2000, false, true, 5.0);
     CHECK(order.command == HudStepCommand::PauseAt);
-    CHECK(order.tick == 2000 + kHudStepAheadWhilePlaying);
+    CHECK(order.demoTick == 2000 + kHudStepAheadWhilePlaying);
     CHECK_FALSE(order.resumesFirst);
     stepper.Update(2001, false, false, 5.01);
     stepper.Update(2003, true, false, 5.05);
@@ -175,7 +175,7 @@ TEST_CASE("Tick steps: while playing, forward pauses a few ticks on, back pauses
     order = stepper.Press(-1, 3000, false, true, 6.0);
     CHECK(order.command == HudStepCommand::Seek);
     CHECK(order.pausesFirst);
-    CHECK(order.tick == 2999 - kHudStepSeekBack);
+    CHECK(order.demoTick == 2999 - kHudStepSeekBack);
     // A seek CS2 showed no skipped frame for counts once the tick is there.
     CHECK(stepper.Update(2997, true, false, 6.1).command == HudStepCommand::None);
     CHECK(stepper.Update(3001, true, false, 6.0 + kHudStepNoSkipSeconds + 0.1).command == HudStepCommand::None);
@@ -187,7 +187,7 @@ TEST_CASE("Tick steps: without the server's tick count, CS2's own step and a pla
     CHECK(stepper.Press(1, 500, true, false, 1.0).command == HudStepCommand::StepOne);
     HudStepOrder order = stepper.Press(-1, 500, false, false, 2.0);
     CHECK(order.command == HudStepCommand::Seek);
-    CHECK(order.tick == 499);
+    CHECK(order.demoTick == 499);
     CHECK(order.pausesFirst);
     CHECK(stepper.Update(499, true, false, 2.5).command == HudStepCommand::None);
     CHECK(stepper.Press(-1, 0, true, false, 3.0).command == HudStepCommand::None);

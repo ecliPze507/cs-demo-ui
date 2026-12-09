@@ -52,20 +52,20 @@ TEST_CASE("Tally: a new round starts a new burst, and the demo count spans round
 TEST_CASE("Tally: a shot seen twice counts once; the shot row's reading replaces the background one") {
     HudFirstShotTally tally;
     WatchTicks(tally, 0, 500, 1);
-    CHECK(tally.Record(7, 200, 1, V::Moving, false) == HudTallyRecord::Added);
-    CHECK(tally.Record(7, 201, 1, V::Accurate, true) == HudTallyRecord::Replaced);
-    CHECK(tally.Record(7, 200, 1, V::Moving, false) == HudTallyRecord::Duplicate);
-    CHECK(tally.Record(7, 202, 1, V::Moving, true) == HudTallyRecord::Duplicate);
+    CHECK(tally.Record(7, 200, 1, V::Moving, false) == HudTallyResult::Added);
+    CHECK(tally.Record(7, 201, 1, V::Accurate, true) == HudTallyResult::Replaced);
+    CHECK(tally.Record(7, 200, 1, V::Moving, false) == HudTallyResult::Duplicate);
+    CHECK(tally.Record(7, 202, 1, V::Moving, true) == HudTallyResult::Duplicate);
     HudFirstShotCounts counts = tally.Count(7, 500, 1, false);
     CHECK(counts.demoTotal == 1);
     CHECK(counts.demoAccurate == 1);
 
     tally.Break();
     WatchTicks(tally, 150, 500, 1);
-    CHECK(tally.Record(7, 201, 1, V::Accurate, true) == HudTallyRecord::Duplicate);
+    CHECK(tally.Record(7, 201, 1, V::Accurate, true) == HudTallyResult::Duplicate);
     CHECK(tally.Count(7, 500, 1, false).demoTotal == 1);
 
-    CHECK(tally.Record(7, 205, 1, V::Moving, true) == HudTallyRecord::Added);
+    CHECK(tally.Record(7, 205, 1, V::Moving, true) == HudTallyResult::Added);
 }
 
 TEST_CASE("Tally: a round watched from the middle is partial, and its first bursts after a gap don't count") {
