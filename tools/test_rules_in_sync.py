@@ -1,4 +1,5 @@
 import ast
+import math
 import re
 import unittest
 from fractions import Fraction
@@ -129,6 +130,18 @@ class RulesInSync(unittest.TestCase):
             value = cpp_constant(hud, cpp_name)
             self.assertEqual(value, go_constant(go, go_name), cpp_name)
             self.assertEqual(value, python_constant(reference, python_name), python_name)
+
+    def test_the_recoil_index_falls_100x_a_second(self):
+        decay = cpp_constant(hud_sources(), "kRecoilIndexDecayPerSecond")
+        self.assertAlmostEqual(math.exp(-decay), 0.01, places=15)
+
+    def test_compare_reference_reads_the_huds_live_state_words(self):
+        names = set(re.findall(r'HudIcon::\w+, \w+, "(\w+)"\}', read(PLUGIN / "hud_panel_model.cpp")))
+        reference = compare_reference_source()
+        for word in ("accurate", "borderline", "moving", "in_air", "unknown", "no_limit"):
+            with self.subTest(word=word):
+                self.assertIn(word, names)
+                self.assertIn(f'"{word}"', reference)
 
     def test_weapon_tables(self):
         rows = gen_weapon_speeds.read_table()

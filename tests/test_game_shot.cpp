@@ -536,6 +536,15 @@ TEST_CASE("Rule P: the hit punch's decay, stepped every half tick") {
     CHECK(HudConeDegrees(0.0278836228f, 0.002f) == doctest::Approx(1.711696).epsilon(1e-5));
 }
 
+TEST_CASE("Rule P: every punch reads 0 within kHudPunchMaxSteps") {
+    const float kick[3] = {-90.f, 90.f, 0.f};
+    const float velocity[3] = {-2000.f, 2000.f, 0.f};
+    double p[3] = {};
+    HudPunchValue(kick, velocity, kHudPunchMaxSteps, p);
+    CHECK(p[0] == 0.0);
+    CHECK(p[1] == 0.0);
+}
+
 TEST_CASE("Rule P: punched shots from the corpus, the offset twice the hit punch at the shot") {
     HudShotFacts f = Grounded(&kFrozenP2000, 0, WithExtra(Record(0.0278836228f, 0.002f, 3.f), 0.f, 0.f), 0.0278836228f);
     f.punchStates = 1;

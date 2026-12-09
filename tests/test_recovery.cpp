@@ -100,6 +100,21 @@ TEST_CASE("Recovery clock: a tap recovers in the gun's recovery time") {
     CHECK(deagle.Shot(113, &kFrozenDeagle, 0, 1, kTick) == HudBurstStart::Starts);
 }
 
+TEST_CASE("Recovery clock: air ticks count as ground ones") {
+    HudTickState ground;
+    ground.isCrouched = 0;
+    ground.isOnGround = 1;
+    HudTickState air = ground;
+    air.isOnGround = 0;
+    HudRecoveryClock jumped;
+    for (int tick = 90; tick <= 200; tick++) {
+        jumped.Note(tick, tick > 100 && tick < 140 ? air : ground);
+    }
+    CHECK(jumped.Shot(100, &kFrozenAk, 0, 1, kTick) == HudBurstStart::Unknown);
+    CHECK(jumped.Shot(123, &kFrozenAk, 0, 1, kTick) == HudBurstStart::Continues);
+    CHECK(jumped.Shot(147, &kFrozenAk, 0, 1, kTick) == HudBurstStart::Starts);
+}
+
 TEST_CASE("Recovery clock: crouched recovers faster; an unknown stance counts as standing") {
     HudRecoveryClock crouched;
     Stance(crouched, 0, 100, 1);
