@@ -53,7 +53,7 @@ static bool FindEmbeddedFont(int id, void** data, int* size) {
                             (LPCWSTR)&SetUpWindowFonts, &module)) {
         return false;
     }
-    HRSRC resource = FindResourceW(module, MAKEINTRESOURCEW(id), MAKEINTRESOURCEW(10));
+    HRSRC resource = FindResourceW(module, MAKEINTRESOURCEW(id), RT_RCDATA);
     HGLOBAL handle = resource != nullptr ? LoadResource(module, resource) : nullptr;
     *data = handle != nullptr ? LockResource(handle) : nullptr;
     *size = resource != nullptr ? (int)SizeofResource(module, resource) : 0;

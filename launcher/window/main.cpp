@@ -29,6 +29,7 @@ extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND window, UINT m
 
 static constexpr wchar_t kClassName[] = L"cs-demo-ui-window";
 static constexpr UINT kMessageLines = WM_APP + 1;
+static constexpr UINT kWmCopyGlobalData = 0x0049;
 static constexpr UINT_PTR kChecksTimer = 1;
 static constexpr UINT kChecksMilliseconds = 2000;
 
@@ -776,12 +777,15 @@ static void WriteDump() {
     }
 }
 
+static constexpr uint64_t kFnv1aOffsetBasis = 14695981039346656037ull;
+static constexpr uint64_t kFnv1aPrime = 1099511628211ull;
+
 static uint64_t DrawHash(const ImDrawData* data) {
-    uint64_t hash = 14695981039346656037ull;
+    uint64_t hash = kFnv1aOffsetBasis;
     auto mix = [&hash](const void* bytes, size_t size) {
         const unsigned char* p = (const unsigned char*)bytes;
         for (size_t i = 0; i < size; i++) {
-            hash = (hash ^ p[i]) * 1099511628211ull;
+            hash = (hash ^ p[i]) * kFnv1aPrime;
         }
     };
     for (int n = 0; n < data->CmdListsCount; n++) {
@@ -881,14 +885,14 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
         return 1;
     }
     BOOL isDark = TRUE;
-    DwmSetWindowAttribute(g_window, 20, &isDark, sizeof(isDark));
+    DwmSetWindowAttribute(g_window, DWMWA_USE_IMMERSIVE_DARK_MODE, &isDark, sizeof(isDark));
     float scale = WindowScale();
     FitWindow(scale);
     DragAcceptFiles(g_window, TRUE);
     // Explorer runs unelevated: let its drops through if this window runs elevated anyway.
     ChangeWindowMessageFilterEx(g_window, WM_DROPFILES, MSGFLT_ALLOW, nullptr);
     ChangeWindowMessageFilterEx(g_window, WM_COPYDATA, MSGFLT_ALLOW, nullptr);
-    ChangeWindowMessageFilterEx(g_window, 0x0049, MSGFLT_ALLOW, nullptr);
+    ChangeWindowMessageFilterEx(g_window, kWmCopyGlobalData, MSGFLT_ALLOW, nullptr);
     if (!CreateDevice()) {
         MessageBoxW(g_window, L"Direct3D 11 isn't available.", L"cs-demo-ui", MB_ICONERROR);
         return 1;
