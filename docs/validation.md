@@ -1060,3 +1060,32 @@ Checked, 8 Dec 2026 (branch `feat/duel-shots`).
   landed on 118440, 118482 and 128207, the dump's 3rd to 5th; ▷ again: none; ◁: 118482. At 128207 the kill feed shows
   b1t killing him 33 ticks later.
 - **Open:** whether the AWP and Scout belong in.
+
+### 67. A shot whose tick wasn't read is not a death-tick shot
+
+Checked, 9 Dec 2026 (branch `fix/record-only-stall`).
+
+- **Question:** without a history file, two 1x runs of the same Cache duel gave different rows for three shots. Why?
+- **Cause:** both runs skipped ticks: 14795 in one, a 5-tick stall at 14916 to 14920 in the other, half a second after
+  `drive.py` captured the window. A shot on a skipped tick is UNKNOWN (G15), as 14795 was. The shot at 14916 instead
+  became a record-only shot (finding 40): its shooter died before the next read tick, 14921, and his gun dropped in
+  that update, so no magazine drop showed it. The HUD then took it as fired on the death tick, which it takes from the
+  shooter being dead now, and used the tick before's state: 110.4 u/s, the speed at 14915, where the shot's tick read
+  120.8.
+- **How often that call is right** (`m4/upstream-sync/truth`, `gaps.py`, the reference parser's `-shots` and
+  `-hurts`): of the 163 deaths in the Cache demo, 99 come within 16 ticks of the victim's last shot. That shot was on
+  the death tick 11 times, 1 to 4 ticks before it 62 times. When a stall or fast playback hides the shot's tick and
+  the death shows at the next read, the shot was on the death tick 11 times in 73.
+- **Change:** the HUD keeps the ticks its network updates read. A dead shooter's record-only shot is on his death tick
+  only if its tick was read; else it is a shot on a skipped tick: no speed, UNKNOWN.
+- **In game** (`m4/upstream-sync/x8-main`, `x8-fix`, `claims.py`): ticks 14430 to 40500 at 8x, once on main's build,
+  once on this branch's, each logged record-only shot checked against the demo's FireBullets records on a death tick.
+
+  | Build | Logged | Death-tick call right | Wrong |
+  |---|---|---|---|
+  | main | 2 | 1 | 22164: called the death tick, ACCURATE at 55.69 u/s, the speed at 22163; the shot's tick read 45.15 |
+  | this branch | 3 | 2 | 14680: on the death tick, but 8x skipped it: UNKNOWN |
+
+  At 1x the death tick is read: five earlier runs of this demo all read 14680, so it stays a death-tick shot.
+- **Open:** a skipped death-tick shot loses its verdict. Telling it apart live would need the death's tick, which the
+  HUD reads only from the history file.

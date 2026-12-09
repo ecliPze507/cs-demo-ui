@@ -1502,6 +1502,23 @@ TEST_CASE("Record-only shots: a shot on the tick its shooter died, which no maga
     CHECK(speed == -1.f);
 }
 
+TEST_CASE("Record-only shots: a shooter who died after a stall didn't die on the shot's tick") {
+    // furia-vs-natus-vincere-m3-cache: a frame read 59353, the next 59359. The shot at 59354 fell between; its
+    // shooter was dead by 59359. Another died on his shot's tick, 59118, which was read.
+    HudReadTicks read;
+    for (int tick : {59116, 59117, 59118, 59352, 59353, 59359}) {
+        read.Note(tick);
+    }
+    CHECK(HudIsShotOnDeathTick(read, 59118, false));
+    CHECK_FALSE(HudIsShotOnDeathTick(read, 59354, false));
+    CHECK_FALSE(HudIsShotOnDeathTick(read, 59118, true));
+    read.Note(59118 + kHudGameTicks);
+    CHECK_FALSE(read.Has(59118));
+    CHECK(read.Has(59118 + kHudGameTicks));
+    read.Clear();
+    CHECK_FALSE(read.Has(59359));
+}
+
 TEST_CASE("Record-only shots: a Glock burst's second and third bullets; the first is the magazine's") {
     HudFireBulletsStore store;
     store.SetWatchedFrom(92900);
