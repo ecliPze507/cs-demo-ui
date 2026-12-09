@@ -377,7 +377,7 @@ static float DrawFollow(WindowUi* ui, UiResult* result) {
     ImGui::PushFont(g_semiBold, kBody);
     ImGui::SetNextWindowPos(ImVec2(at.x, at.y - Px(6.f)), ImGuiCond_Always, ImVec2(0.f, 1.f));
     if (ImGui::BeginPopup("follow-popup")) {
-        for (FollowMode mode : {FollowMode::You, FollowMode::Off, FollowMode::Player}) {
+        for (FollowMode mode : {FollowMode::Auto, FollowMode::Off, FollowMode::Player}) {
             if (ImGui::Selectable(FollowWord(mode), ui->follow == mode)) {
                 ui->follow = mode;
                 result->action = UiAction::FollowChanged;

@@ -1278,12 +1278,14 @@ int Run(int argc, wchar_t** argv) {
     if (!ReadRegistryDword(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", L"ActiveUser", &activeUser)) {
         activeUser = 0;
     }
-    FollowChoice follow = options.hasPlayer ? ChooseFollowPlayer(options.player, "--player", activeUser)
-                                            : ChooseFollowPlayer(config.player, "hud-launcher.ini", activeUser);
-    if (!follow.error.empty()) {
-        SayAs(kEventRefused, "Error: " + follow.error + ".");
+    const char* followSource = options.hasPlayer ? "--player" : "hud-launcher.ini";
+    FollowSetting followSetting;
+    std::string followError;
+    if (!ParseFollow(options.hasPlayer ? options.player : config.player, &followSetting, &followError)) {
+        SayAs(kEventRefused, std::string("Error: player in ") + followSource + " " + followError + ".");
         return 1;
     }
+    FollowChoice follow = ChooseFollowPlayer(followSetting, followSource, activeUser);
     if (follow.steamId != 0) {
         Say("The camera follows " + follow.how + " when " + (follow.isYou ? "you're" : "they're") +
             " in the demo (\"player = off\" in hud-launcher.ini turns it off).");

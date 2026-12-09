@@ -187,26 +187,53 @@ TEST_CASE("launcher summary: someone else's shots by their name, the account sig
     CHECK(SummaryOwner("") == "your");
 }
 
+namespace {
+
+FollowSetting Follow(const std::string& text) {
+    FollowSetting setting;
+    std::string error;
+    REQUIRE(ParseFollow(text, &setting, &error));
+    return setting;
+}
+
+}  // namespace
+
+TEST_CASE("launcher player: auto, off or a SteamID64, in any case") {
+    CHECK(Follow("").mode == FollowMode::Auto);
+    CHECK(Follow("Auto").mode == FollowMode::Auto);
+    CHECK(Follow("OFF").mode == FollowMode::Off);
+    CHECK(Follow("None").mode == FollowMode::Off);
+    FollowSetting player = Follow("76561198200982290");
+    CHECK(player.mode == FollowMode::Player);
+    CHECK(player.steamId == 76561198200982290ULL);
+    CHECK(FormatFollow(Follow("Auto")) == "auto");
+    CHECK(FormatFollow(Follow("None")) == "off");
+    CHECK(FormatFollow(player) == "76561198200982290");
+
+    FollowSetting setting;
+    std::string error;
+    CHECK_FALSE(ParseFollow("b1t", &setting, &error));
+    CHECK(error == "must be auto, off or a SteamID64 (17 digits), not \"b1t\"");
+    CHECK_FALSE(ParseFollow("12345", &setting, &error));
+    CHECK_FALSE(ParseFollow("00000000000000001", &setting, &error));
+}
+
 TEST_CASE("launcher player: the Steam account signed in, one set, or nobody") {
-    FollowChoice me = ChooseFollowPlayer("", "hud-launcher.ini", 37106623);
+    FollowChoice me = ChooseFollowPlayer(Follow(""), "hud-launcher.ini", 37106623);
     CHECK(me.steamId == kSteamId64Base + 37106623);
     CHECK(me.steamId == 76561197997372351ULL);
-    CHECK(me.error.empty());
-    CHECK(ChooseFollowPlayer("AUTO", "--player", 37106623).steamId == 76561197997372351ULL);
-    CHECK(ChooseFollowPlayer("", "hud-launcher.ini", 0).steamId == 0);
-    CHECK(ChooseFollowPlayer("off", "--player", 37106623).steamId == 0);
-    FollowChoice set = ChooseFollowPlayer("76561198200982290", "hud-launcher.ini", 37106623);
+    CHECK(ChooseFollowPlayer(Follow("AUTO"), "--player", 37106623).steamId == 76561197997372351ULL);
+    CHECK(ChooseFollowPlayer(Follow(""), "hud-launcher.ini", 0).steamId == 0);
+    CHECK(ChooseFollowPlayer(Follow("off"), "--player", 37106623).steamId == 0);
+    FollowChoice set = ChooseFollowPlayer(Follow("76561198200982290"), "hud-launcher.ini", 37106623);
     CHECK(set.steamId == 76561198200982290ULL);
     CHECK(set.how == "player 76561198200982290 (hud-launcher.ini)");
     CHECK(me.isYou);
     CHECK_FALSE(set.isYou);
-    FollowChoice mine = ChooseFollowPlayer("76561197997372351", "--player", 37106623);
+    FollowChoice mine = ChooseFollowPlayer(Follow("76561197997372351"), "--player", 37106623);
     CHECK(mine.isYou);
     CHECK(mine.how == "you (76561197997372351, --player)");
-    CHECK_FALSE(ChooseFollowPlayer("76561197997372351", "--player", 0).isYou);
-    CHECK_FALSE(ChooseFollowPlayer("b1t", "--player", 0).error.empty());
-    CHECK_FALSE(ChooseFollowPlayer("12345", "--player", 0).error.empty());
-    CHECK_FALSE(ChooseFollowPlayer("00000000000000001", "--player", 0).error.empty());
+    CHECK_FALSE(ChooseFollowPlayer(Follow("76561197997372351"), "--player", 0).isYou);
 }
 
 namespace {

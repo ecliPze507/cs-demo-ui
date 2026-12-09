@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 
+#include "config.h"
 #include "window_model.h"
 
 inline constexpr float kWindowWidth = 560.f;
@@ -21,8 +22,6 @@ struct WindowChecks {
     bool isCs2Running = false;
 };
 
-enum class FollowMode { You, Off, Player };
-
 struct UiItem {
     std::string kind;
     std::string text;
@@ -38,7 +37,7 @@ struct WindowUi {
     const SessionView* session = nullptr;
     std::vector<RecentItem> recent;
     WindowChecks checks;
-    FollowMode follow = FollowMode::You;
+    FollowMode follow = FollowMode::Auto;
     char player[32] = {};
     std::string note;
     bool hasKillSheet = false;

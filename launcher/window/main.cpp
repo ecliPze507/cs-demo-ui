@@ -313,12 +313,17 @@ static void Remember(const std::wstring& demo) {
     RefreshRecent();
 }
 
-static void SaveFollow() {
-    std::string value = g_ui.follow == FollowMode::Off      ? "off"
-                        : g_ui.follow == FollowMode::Player ? std::string(g_ui.player)
-                                                            : "auto";
-    SaveText(WindowIniPath(), "player = " + value + "\n");
+// Text that isn't a setting, e.g. a SteamID64 half typed, stays as it is: hud-launcher refuses it and says why.
+static std::string FollowText() {
+    FollowSetting follow = {g_ui.follow, 0};
+    std::string error;
+    if (g_ui.follow == FollowMode::Player && !ParseFollow(g_ui.player, &follow, &error)) {
+        return g_ui.player;
+    }
+    return FormatFollow(follow);
 }
+
+static void SaveFollow() { SaveText(WindowIniPath(), "player = " + FollowText() + "\n"); }
 
 static void LoadFollow() {
     std::string text, error;
@@ -328,12 +333,11 @@ static void LoadFollow() {
     } else if (ReadFileBytes(ExecutableFolder() + L"\\hud-launcher.ini", &text, &error)) {
         config = ParseLauncherConfig(text);
     }
-    std::string player = config.player;
-    if (player == "off" || player == "none") {
-        g_ui.follow = FollowMode::Off;
-    } else if (!player.empty() && player != "auto") {
-        g_ui.follow = FollowMode::Player;
-        strncpy_s(g_ui.player, player.c_str(), _TRUNCATE);
+    FollowSetting follow;
+    bool isSetting = ParseFollow(config.player, &follow, &error);
+    g_ui.follow = isSetting ? follow.mode : FollowMode::Player;
+    if (g_ui.follow == FollowMode::Player) {
+        strncpy_s(g_ui.player, (isSetting ? FormatFollow(follow) : config.player).c_str(), _TRUNCATE);
     }
 }
 
@@ -356,17 +360,6 @@ static std::wstring DevArguments() {
     return length > 0 && length < 1024 ? L" " + std::wstring(value, length) : std::wstring();
 }
 
-static std::wstring PlayerArgument() {
-    switch (g_ui.follow) {
-        case FollowMode::Off:
-            return L"off";
-        case FollowMode::Player:
-            return g_ui.player[0] != '\0' ? Widen(g_ui.player) : L"auto";
-        default:
-            return L"auto";
-    }
-}
-
 static void StartSession(const std::wstring& demo) {
     if (IsChildRunning()) {
         return;
@@ -386,7 +379,7 @@ static void StartSession(const std::wstring& demo) {
     g_ui.session = &g_session;
     g_ui.phase = WindowPhase::Busy;
     std::string error;
-    std::wstring arguments = L"--events --wait --player " + QuoteArgument(PlayerArgument()) + L" " +
+    std::wstring arguments = L"--events --wait --player " + QuoteArgument(Widen(FollowText())) + L" " +
                              QuoteArgument(demo, true) + DevArguments();
     if (!StartChild(Job::Session, arguments, &error)) {
         g_session.Apply({kEventRefused, error});

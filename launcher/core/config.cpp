@@ -1,8 +1,19 @@
 #include "config.h"
 
+#include <algorithm>
+#include <cctype>
 #include <sstream>
 
 #include "text.h"
+
+namespace {
+
+const struct {
+    const char* word;
+    FollowMode mode;
+} kFollowWords[] = {{"auto", FollowMode::Auto}, {"off", FollowMode::Off}, {"none", FollowMode::Off}};
+
+}  // namespace
 
 LauncherConfig ParseLauncherConfig(const std::string& text) {
     LauncherConfig config;
@@ -38,4 +49,39 @@ LauncherConfig ParseLauncherConfig(const std::string& text) {
         }
     }
     return config;
+}
+
+bool ParseFollow(const std::string& text, FollowSetting* setting, std::string* error) {
+    std::string value = Lower(text);
+    if (value.empty()) {
+        *setting = {FollowMode::Auto, 0};
+        return true;
+    }
+    for (const auto& word : kFollowWords) {
+        if (value == word.word) {
+            *setting = {word.mode, 0};
+            return true;
+        }
+    }
+    bool isDigits = value.size() == 17 &&
+                    std::all_of(value.begin(), value.end(), [](unsigned char c) { return std::isdigit(c) != 0; });
+    uint64_t steamId = isDigits ? std::stoull(value) : 0;
+    if (!isDigits || steamId <= kSteamId64Base) {
+        *error = "must be auto, off or a SteamID64 (17 digits), not \"" + text + "\"";
+        return false;
+    }
+    *setting = {FollowMode::Player, steamId};
+    return true;
+}
+
+std::string FormatFollow(const FollowSetting& setting) {
+    if (setting.mode == FollowMode::Player) {
+        return std::to_string(setting.steamId);
+    }
+    for (const auto& word : kFollowWords) {
+        if (word.mode == setting.mode) {
+            return word.word;
+        }
+    }
+    return "";
 }
