@@ -1110,7 +1110,7 @@ def expected_panel_text(shows_threshold, on_ground, speed, threshold):
     if not shows_threshold:
         return "no_limit", "no accuracy limit"
     if on_ground is None:
-        return "unknown", "ground state unknown"
+        return "unknown", "can't tell if in the air"
     if not on_ground:
         return "in_air", "no accuracy in the air"
     accuracy = speed_accuracy(speed, threshold)

@@ -32,7 +32,7 @@ TEST_CASE("Fields: each missing field turns off the feature it feeds, and only t
         CHECK_FALSE(status.hasHits);
         CHECK(status.hasShots);
         CHECK(status.hasScope);
-        CHECK(FieldsOff(status) == "hits off");
+        CHECK(FieldsOff(status) == "can't show hits");
         CHECK(FieldsLog(status) == "HUD fields: off: hits");
     }
     SUBCASE("the magazine: shots") {
@@ -41,7 +41,7 @@ TEST_CASE("Fields: each missing field turns off the feature it feeds, and only t
         HudFieldStatus status = HudFieldStatusFor(found);
         CHECK_FALSE(status.hasShots);
         CHECK(status.hasWeapon);
-        CHECK(FieldsOff(status) == "shots off");
+        CHECK(FieldsOff(status) == "can't show shots");
         CHECK(FieldsLog(status) == "HUD fields: off: shots");
     }
     SUBCASE("the active weapon: the weapon, and with it the shots and the mode") {
@@ -52,13 +52,13 @@ TEST_CASE("Fields: each missing field turns off the feature it feeds, and only t
         CHECK_FALSE(status.hasWeapon);
         CHECK_FALSE(status.hasShots);
         CHECK_FALSE(status.hasScope);
-        CHECK(FieldsOff(status) == "weapon off");
+        CHECK(FieldsOff(status) == "can't show weapon");
         CHECK(FieldsLog(status) == "HUD fields: off: weapon, shots, scope");
     }
     SUBCASE("the ground entity: ground") {
         HudFieldsFound found;
         found.groundEntity = false;
-        CHECK(FieldsOff(HudFieldStatusFor(found)) == "ground off");
+        CHECK(FieldsOff(HudFieldStatusFor(found)) == "can't show jumps");
     }
     SUBCASE("the networked velocity: speed estimated, said on the frames it is") {
         HudFieldsFound found;
@@ -82,7 +82,7 @@ TEST_CASE("Fields: the scope needs only one of the pawn's flag and the weapon's 
     neither.weaponMode = false;
     HudFieldStatus status = HudFieldStatusFor(neither);
     CHECK_FALSE(status.hasScope);
-    CHECK(FieldsOff(status) == "scope off");
+    CHECK(FieldsOff(status) == "can't show scope");
 }
 
 TEST_CASE("Fields: an unknown scope makes the limit unknown only for guns with a scoped speed") {
@@ -101,8 +101,8 @@ TEST_CASE("Fields: several off, in a fixed order") {
     found.velocityModifier = false;
     found.groundEntity = false;
     HudFieldStatus status = HudFieldStatusFor(found);
-    CHECK(FieldsOff(status, true) == "off: shots, hits, ground  \xC2\xB7  speed estimated");
-    CHECK(FieldsOff(status) == "off: shots, hits, ground");
+    CHECK(FieldsOff(status, true) == "can't show shots, hits, jumps  \xC2\xB7  speed estimated");
+    CHECK(FieldsOff(status) == "can't show shots, hits, jumps");
     CHECK(FieldsLog(status) == "HUD fields: off: shots, hits, ground");
 }
 

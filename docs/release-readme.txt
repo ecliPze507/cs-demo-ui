@@ -8,22 +8,22 @@ WATCHING A DEMO
 1. Keep all files from the zip in one folder.
 2. Start Steam.
 3. Open cs-demo-ui.exe and drop a .dem file on its window, or drag the demo
-   onto cs-demo-ui.exe. When the game closes, it removes the plugin. CS:GO
+   onto cs-demo-ui.exe. When the game closes, it removes the HUD. CS:GO
    demos play in CS:GO Legacy.
 
-The HUD needs the game's -insecure mode, which turns VAC off for that session;
-the launcher starts the game that way. Start it from Steam as usual before
+The HUD needs the game's -insecure mode, which turns VAC off while you watch;
+cs-demo-ui starts the game that way. Start the game from Steam as usual before
 playing on VAC servers again.
 
 The panel's buttons show while the mouse cursor does. Its menu (three lines,
-top right) turns parts of the panel off, steps through every kill and writes
+top right) turns parts of the panel off, steps through every kill and saves
 a kill spreadsheet. Panel settings: the window's menu (...), with CS2 closed.
 
-Anything left behind after a crash is removed at the next start, or with
-"Clean up the game folder" in the window's menu.
+If CS2 crashes, the HUD is removed at the next start, or with "Remove the
+HUD from CS2" in the window's menu.
 
-The window runs hud-launcher.exe, the console version, which also works on its
-own: drag a demo onto it. Every option: hud-launcher --help
+The console version, hud-launcher.exe, works too: drag a demo onto it. Every
+option: hud-launcher --help
 Guide: https://github.com/kauffinger/cs-demo-ui/blob/main/docs/how-to-use.md
 
 CHECKING YOUR DOWNLOAD

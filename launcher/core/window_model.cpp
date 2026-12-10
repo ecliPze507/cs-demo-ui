@@ -1,12 +1,36 @@
 #include "window_model.h"
 
 #include <cstring>
+#include <sstream>
 
 #include "text.h"
 
+int ScorePercent(int part, int whole) { return whole > 0 ? (int)((200LL * part + whole) / (2LL * whole)) : 0; }
+
+bool ParseScore(const std::string& text, WindowScore* score) {
+    WindowScore parsed;
+    std::istringstream stream(text);
+    stream >> parsed.accurate >> parsed.firstShots >> parsed.tagged >> parsed.pooledAccurate >>
+        parsed.pooledFirstShots >> parsed.pooledDemos;
+    if (!stream || parsed.firstShots <= 0 || parsed.accurate < 0 || parsed.accurate > parsed.firstShots) {
+        return false;
+    }
+    std::getline(stream >> std::ws, parsed.owner);
+    *score = parsed;
+    return true;
+}
+
 void SessionView::Apply(const EventLine& event) {
-    log.push_back(event.text);
     const std::string& kind = event.kind;
+    if (kind == kEventScore) {
+        hasScore = ParseScore(event.text, &score);
+        return;
+    }
+    if (kind == kEventBreakdown) {
+        breakdown = event.text;
+        return;
+    }
+    log.push_back(event.text);
     if (kind != kEventWait) {
         wait.clear();
     }
@@ -44,6 +68,10 @@ void SessionView::Apply(const EventLine& event) {
         problems.push_back(event.text);
     } else if (kind == kEventSummary) {
         summary.push_back(event.text);
+    } else if (kind == kEventPractise) {
+        practise = Trim(event.text);
+    } else if (kind == kEventPooled) {
+        pooled = Trim(event.text);
     } else if (kind == kEventRecordings) {
         hasRecordings = true;
     }
@@ -83,20 +111,15 @@ std::vector<WindowRow> ProgressRows(const SessionView& view, const std::string& 
     }
     if (view.isHudRunning) {
         rows.push_back({RowMark::Done, "HUD running in " + game});
-    } else {
-        if (view.isInstalled) {
-            rows.push_back({RowMark::Done, "Plugin installed"});
-        } else if (view.wait.empty() && view.refusals.empty()) {
-            rows.push_back({RowMark::Busy, "Checking"});
-        }
-        if (view.isRunning) {
-            rows.push_back({RowMark::Done, game + " running"});
-        } else if (view.isInstalled && view.refusals.empty()) {
-            rows.push_back({RowMark::Busy, "Starting " + game});
-        }
+    } else if (view.isRunning) {
+        rows.push_back({RowMark::Busy, game + " is loading the demo"});
+    } else if (view.isInstalled && view.refusals.empty()) {
+        rows.push_back({RowMark::Busy, "Starting " + game});
+    } else if (view.wait.empty() && view.refusals.empty()) {
+        rows.push_back({RowMark::Busy, "Getting ready"});
     }
     if (view.history == SessionView::History::Reading) {
-        rows.push_back({RowMark::Busy, "Graph history: reading"});
+        rows.push_back({RowMark::Busy, "Reading the whole demo"});
     } else if (view.history == SessionView::History::Off) {
         rows.push_back({RowMark::Warning, view.historyText});
     }
@@ -104,7 +127,7 @@ std::vector<WindowRow> ProgressRows(const SessionView& view, const std::string& 
         rows.push_back({RowMark::Warning, warning});
     }
     if (view.isClosed && !view.isFinished) {
-        rows.push_back({RowMark::Busy, "Cleaning up"});
+        rows.push_back({RowMark::Busy, "Removing the HUD"});
     }
     return rows;
 }
@@ -124,8 +147,7 @@ std::vector<WindowRow> OutcomeRows(const SessionView& view, const std::string& g
         return rows;
     }
     if (view.exitCode == 0 && view.isClean) {
-        rows.push_back({RowMark::Done, isCleanup ? "Nothing of cs-demo-ui is left in it."
-                                                 : "Clean. Start " + game + " from Steam as usual to play."});
+        rows.push_back({RowMark::Done, game + " is back to normal."});
     } else if (view.exitCode == 0) {
         rows.push_back({RowMark::Done, "Done."});
     } else if (!view.isRunning && !isCleanup) {
@@ -142,6 +164,11 @@ std::vector<std::string> SummaryRows(const SessionView& view) {
     std::vector<std::string> rows;
     for (const std::string& line : view.summary) {
         rows.push_back(Trim(line));
+    }
+    for (const std::string* line : {&view.practise, &view.pooled}) {
+        if (!line->empty()) {
+            rows.push_back(*line);
+        }
     }
     return rows;
 }

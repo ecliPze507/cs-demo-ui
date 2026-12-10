@@ -40,7 +40,7 @@ TEST_CASE("window: the HUD's log sentences get their kind") {
     said = watch.Feed(std::string(kHudLogKillsIndexed) + "20\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0].kind == kEventStep);
-    CHECK(said[0].text.find("Kills indexed: 20 in the match.") == 0);
+    CHECK(said[0].text.find("20 kills in the match: to step through them") == 0);
 }
 
 TEST_CASE("window: a session's rows follow its events") {
@@ -51,33 +51,36 @@ TEST_CASE("window: a session's rows follow its events") {
     CHECK(rows[0].mark == RowMark::Busy);
     CHECK(rows[0].text == "Steam isn't running. Start Steam first.");
 
-    view.Apply({kEventInstalled, "Installed the plugin for this session (x)."});
-    view.Apply({kEventHistoryReading, "Reading the demo"});
-    view.Apply({kEventRunning, "CS2 is running (process 1)."});
+    view.Apply({kEventInstalled, "Added the HUD until the game closes."});
     rows = ProgressRows(view, "CS2");
-    REQUIRE(rows.size() == 3);
-    CHECK(rows[0].text == "Plugin installed");
-    CHECK(rows[1].text == "CS2 running");
-    CHECK(rows[2].text == "Graph history: reading");
-    CHECK(rows[2].mark == RowMark::Busy);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].text == "Starting CS2");
+    view.Apply({kEventHistoryReading, "Reading the whole demo while CS2 starts."});
+    view.Apply({kEventRunning, "CS2 is running."});
+    rows = ProgressRows(view, "CS2");
+    REQUIRE(rows.size() == 2);
+    CHECK(rows[0].text == "CS2 is loading the demo");
+    CHECK(rows[0].mark == RowMark::Busy);
+    CHECK(rows[1].text == "Reading the whole demo");
+    CHECK(rows[1].mark == RowMark::Busy);
 
     // Once the HUD runs, one row stands for the steps; what's still going on or went wrong stays.
     view.Apply({kEventHud, "The HUD is running in CS2."});
-    view.Apply({kEventWarning, "CS2 update: the HUD can't read hits."});
+    view.Apply({kEventWarning, "The panel can't show hits: this CS2 needs a newer cs-demo-ui."});
     rows = ProgressRows(view, "CS2");
     REQUIRE(rows.size() == 3);
     CHECK(rows[0].text == "HUD running in CS2");
-    CHECK(rows[1].text == "Graph history: reading");
+    CHECK(rows[1].text == "Reading the whole demo");
     CHECK(rows[2].mark == RowMark::Warning);
 
-    view.Apply({kEventHistoryReady, "Graph history ready after 14 s"});
-    view.Apply({kEventClosed, "CS2 closed. Cleaning up."});
+    view.Apply({kEventHistoryReady, "Read the whole demo in 14 s."});
+    view.Apply({kEventClosed, "CS2 closed. Removing the HUD."});
     rows = ProgressRows(view, "CS2");
     REQUIRE(rows.size() == 3);
     CHECK(rows[1].mark == RowMark::Warning);
-    CHECK(rows.back().text == "Cleaning up");
+    CHECK(rows.back().text == "Removing the HUD");
 
-    view.Apply({kEventClean, "Clean: no cs-demo-ui files or lines are left in C:\\cs2."});
+    view.Apply({kEventClean, "CS2 is back to normal."});
     view.Apply({kEventSummary, "Your first shots in this demo (each burst's first, warmup left out):"});
     view.Apply({kEventSummary, "  46 first shots: 31 accurate (67%)"});
     view.Apply({kEventRecordings, "Saved the startmovie recording to D:\\clips: a."});
@@ -85,13 +88,43 @@ TEST_CASE("window: a session's rows follow its events") {
     rows = OutcomeRows(view, "CS2", false);
     REQUIRE(rows.size() == 1);
     CHECK(rows[0].mark == RowMark::Done);
-    CHECK(rows[0].text == "Clean. Start CS2 from Steam as usual to play.");
+    CHECK(rows[0].text == "CS2 is back to normal.");
     CHECK(SummaryRows(view) ==
           std::vector<std::string>{"Your first shots in this demo (each burst's first, warmup left out):",
                                    "46 first shots: 31 accurate (67%)"});
     CHECK(view.hasRecordings);
     CHECK_FALSE(NeedsCleanup(view));
     CHECK(view.log.size() == 13);
+    CHECK_FALSE(view.hasScore);
+}
+
+TEST_CASE("window: the score leads the summary, its numbers stay out of the log") {
+    SessionView view;
+    view.Apply({kEventSummary, "Your first shots in this demo (each burst's first, warmup left out):"});
+    view.Apply({kEventPractise, "  One thing to practise: wait."});
+    view.Apply({kEventBreakdown, "11 too early, 4 kept moving, 0 in the air"});
+    view.Apply({kEventPooled, "  Your last 5 other demos together: 58% accurate of 212 first shots."});
+    view.Apply({kEventScore, "31 46 2 123 212 5 your"});
+    REQUIRE(view.hasScore);
+    CHECK(view.score.accurate == 31);
+    CHECK(view.score.firstShots == 46);
+    CHECK(view.score.tagged == 2);
+    CHECK(view.score.owner == "your");
+    CHECK(ScorePercent(view.score.accurate, view.score.firstShots) == 67);
+    CHECK(ScorePercent(123, 212) == 58);
+    CHECK(ScorePercent(1, 8) == 13);
+    CHECK(view.breakdown == "11 too early, 4 kept moving, 0 in the air");
+    CHECK(view.log.size() == 3);
+    CHECK(SummaryRows(view) ==
+          std::vector<std::string>{
+              "Your first shots in this demo (each burst's first, warmup left out):", "One thing to practise: wait.",
+              "Your last 5 other demos together: 58% accurate of 212 first shots."});
+
+    WindowScore score;
+    CHECK_FALSE(ParseScore("", &score));
+    CHECK_FALSE(ParseScore("31 46", &score));
+    CHECK_FALSE(ParseScore("47 46 0 0 0 0 your", &score));
+    CHECK_FALSE(ParseScore("0 0 0 0 0 0 your", &score));
 }
 
 TEST_CASE("window: refusals, stops and what's left behind") {
@@ -101,9 +134,8 @@ TEST_CASE("window: refusals, stops and what's left behind") {
     REQUIRE(rows.size() == 1);
     CHECK(rows[0].mark == RowMark::Problem);
     CHECK(rows[0].text == "Demo not found: C:\\x.dem");
-    CHECK(
-        ProgressRows(Feed({{kEventRefused, "Error: hud-csgo.dll isn't next to hud-launcher.exe."}}), "CS:GO")[0].text ==
-        "hud-csgo.dll isn't next to hud-launcher.exe.");
+    CHECK(ProgressRows(Feed({{kEventRefused, "Error: hud-csgo.dll is missing next to hud-launcher.exe."}}), "CS:GO")[0]
+              .text == "hud-csgo.dll is missing next to hud-launcher.exe.");
 
     SessionView blocked = Feed({{kEventRunning, "CS2 is running"},
                                 {kEventRefused, "Error: Windows Smart App Control blocked server.dll."},
@@ -115,8 +147,8 @@ TEST_CASE("window: refusals, stops and what's left behind") {
     CHECK(rows[0].mark == RowMark::Problem);
     CHECK(rows[0].text == "Windows Smart App Control blocked server.dll.");
 
-    SessionView stopped = Feed({{kEventWait, "CS2 is already running (process 9). Close it first."},
-                                {kEventStep, "Stopped before CS2 started."}});
+    SessionView stopped =
+        Feed({{kEventWait, "CS2 is already open. Close it first."}, {kEventStep, "Stopped before CS2 started."}});
     CHECK(stopped.wait.empty());
     stopped.Finish(1);
     rows = OutcomeRows(stopped, "CS2", false);
@@ -124,17 +156,17 @@ TEST_CASE("window: refusals, stops and what's left behind") {
     CHECK(rows[0].text == "Stopped before CS2 started.");
 
     SessionView left = Feed({{kEventRunning, "CS2 is running"},
-                             {kEventQuestion, "CS2 (process 9) is still running and holds the plugin. End it?"}});
+                             {kEventQuestion, "CS2 is still open, so the HUD can't be removed. Close CS2?"}});
     CHECK_FALSE(left.question.empty());
-    left.Apply({kEventNotClean, "Not fully cleaned up: server.dll is in use"});
+    left.Apply({kEventNotClean, "The HUD couldn't be removed: server.dll is in use"});
     CHECK(left.question.empty());
     left.Finish(2);
     CHECK(NeedsCleanup(left));
     CHECK(OutcomeRows(left, "CS2", false)[0].mark == RowMark::Problem);
 
-    SessionView cleanup = Feed({{kEventClean, "Clean: no cs-demo-ui files or lines are left in C:\\cs2."}});
+    SessionView cleanup = Feed({{kEventClean, "CS2 is back to normal."}});
     cleanup.Finish(0);
-    CHECK(OutcomeRows(cleanup, "CS2", true)[0].text == "Nothing of cs-demo-ui is left in it.");
+    CHECK(OutcomeRows(cleanup, "CS2", true)[0].text == "CS2 is back to normal.");
 
     SessionView failed = Feed({{kEventRunning, "CS2 is running"}});
     failed.Finish(3);

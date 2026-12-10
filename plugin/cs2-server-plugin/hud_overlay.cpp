@@ -110,6 +110,16 @@ static float resizeRight = 0.f;
 static float markerPressX = 0.f;
 static float markerPressY = 0.f;
 static std::atomic<float> graphZoom{1.f};
+// The panels' places as last laid out, drawn or not. Used by the drawing thread only.
+static HudRect mainPlace;
+static HudRect buttonsPlace;
+static float placeScale = 1.f;
+static bool isCursorNear = false;
+static bool wereControlsShown = false;
+
+static HudRect RectOf(ImVec2 position, ImVec2 size) {
+    return {position.x, position.y, position.x + size.x, position.y + size.y};
+}
 
 void HudSetKeysPanelRightMiddle(float fractionX, float fractionY) { keysPanel.Place(fractionX, fractionY); }
 
@@ -317,6 +327,10 @@ static void Press(HudControl control) {
 bool HudOverlayMouseDown(float x, float y) {
     PanelUnder under = PanelAt(x, y);
     if (under == PanelUnder::None) {
+        // The click still goes to the game.
+        if (isMenuOpen.exchange(false)) {
+            Log("HUD: menu closed");
+        }
         return false;
     }
     if (isMenuOpen && under != PanelUnder::Menu &&
@@ -522,6 +536,10 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
         mainPanel.Publish(ImVec2(), ImVec2());
         keysPanel.Publish(ImVec2(), ImVec2());
         buttonsPanel.Publish(ImVec2(), ImVec2());
+        mainPlace = HudRect();
+        buttonsPlace = HudRect();
+        isCursorNear = false;
+        wereControlsShown = false;
         std::lock_guard<std::mutex> lock(layoutMutex);
         mainLayout = HudPanelLayout();
         buttonsLayout = HudButtonsPanelLayout();
@@ -533,37 +551,50 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
     bool isMouseUsable = OverlayGetCursorPositionInWindow(&cursorX, &cursorY);
     PanelUnder under = isMouseUsable ? PanelAt(cursorX, cursorY) : PanelUnder::None;
     HudControl underButtons = under == PanelUnder::Buttons ? ButtonsControlAt(cursorX, cursorY) : HudControl::None;
+    if (!isMouseUsable) {
+        isMenuOpen = false;
+    }
+    float distance = HudDistanceToRect(mainPlace, cursorX, cursorY);
+    float buttonsDistance = HudDistanceToRect(buttonsPlace, cursorX, cursorY);
+    distance = buttonsDistance < distance ? buttonsDistance : distance;
+    isCursorNear = isMouseUsable && HudIsCursorNear(isCursorNear, distance, placeScale);
+    bool isInUse = isMenuOpen || IsAnyPanelDragged() || activeControl != HudControl::None;
+    bool showsControls = isMouseUsable && (isCursorNear || isInUse);
+    if (showsControls != wereControlsShown) {
+        wereControlsShown = showsControls;
+        Log("HUD: controls %s", showsControls ? "out" : "away");
+    }
 
     float fractionX = 0.f;
     float fractionY = 0.f;
     GetButtonsOverlayPosition(&fractionX, &fractionY);
     HudPanelStyle style = {fractionX, fractionY, IsHighlighted(mainPanel, PanelUnder::Main, under, underButtons),
                            GetOverlayBackgroundOpacity(), GetOverlayScale()};
-    style.isMouseUsable = isMouseUsable;
+    style.showsControls = showsControls;
     style.cursorX = cursorX;
     style.cursorY = cursorY;
     style.activeControl = activeControl;
     style.activeMarkerTick = activeMarkerTick;
-    if (!isMouseUsable) {
-        isMenuOpen = false;
-    }
     style.isMenuOpen = isMenuOpen;
     style.hasCursor = under == PanelUnder::Main || under == PanelUnder::Menu;
     style.graphZoom = graphZoom;
     HudPanelLayout drawn = DrawHudPanel(style, displaySize);
-    mainPanel.Publish(drawn.position, drawn.size);
+    mainPlace = RectOf(drawn.position, drawn.size);
+    placeScale = drawn.scale;
+    mainPanel.Publish(drawn.position, drawn.isDrawn ? drawn.size : ImVec2());
 
     HudButtonsPanelStyle buttonsStyle = {
         buttonsPanel.fractionX,        buttonsPanel.fractionY,
         !buttonsPanel.isPlaced,        IsHighlighted(buttonsPanel, PanelUnder::Buttons, under, underButtons),
         GetOverlayBackgroundOpacity(), GetOverlayScale()};
-    buttonsStyle.isMouseUsable = isMouseUsable;
+    buttonsStyle.showsControls = showsControls;
     buttonsStyle.hasCursor = under == PanelUnder::Buttons;
     buttonsStyle.cursorX = cursorX;
     buttonsStyle.cursorY = cursorY;
     buttonsStyle.activeControl = activeControl;
     HudButtonsPanelLayout buttons = DrawHudButtonsPanel(buttonsStyle, drawn, displaySize);
-    buttonsPanel.Publish(buttons.position, buttons.size);
+    buttonsPlace = RectOf(buttons.position, buttons.size);
+    buttonsPanel.Publish(buttons.position, buttons.isDrawn ? buttons.size : ImVec2());
 
     HudKeysPanelStyle keysStyle = {keysPanel.fractionX, keysPanel.fractionY, !keysPanel.isPlaced,
                                    IsHighlighted(keysPanel, PanelUnder::Keys, under, underButtons), GetOverlayScale()};
@@ -571,8 +602,8 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
     keysPanel.Publish(keys.position, keys.size);
     {
         std::lock_guard<std::mutex> lock(layoutMutex);
-        mainLayout = drawn;
-        buttonsLayout = buttons;
+        mainLayout = drawn.isDrawn ? drawn : HudPanelLayout();
+        buttonsLayout = buttons.isDrawn ? buttons : HudButtonsPanelLayout();
     }
     DrawHudPanelMenu(style, drawn);
 }

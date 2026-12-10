@@ -33,27 +33,22 @@ void HudFormatFieldsOff(const HudFieldStatus& status, bool speedEstimated, char*
     const char* words[4];
     int count = 0;
     if (!status.hasWeapon) {
-        words[count++] = kHudFeatureWeapon;
+        words[count++] = "weapon";
     } else if (!status.hasShots) {
-        words[count++] = kHudFeatureShots;
+        words[count++] = "shots";
     }
     if (!status.hasScope && status.hasWeapon) {
-        words[count++] = kHudFeatureScope;
+        words[count++] = "scope";
     }
     if (!status.hasHits) {
-        words[count++] = kHudFeatureHits;
+        words[count++] = "hits";
     }
     if (!status.hasGround) {
-        words[count++] = kHudFeatureGround;
+        words[count++] = "jumps";
     }
-    if (count == 1) {
-        snprintf(out, size, "%s off", words[0]);
-    } else if (count > 1) {
-        snprintf(out, size, "off: %s", words[0]);
-        for (int i = 1; i < count; i++) {
-            size_t used = strlen(out);
-            snprintf(out + used, size - used, ", %s", words[i]);
-        }
+    for (int i = 0; i < count; i++) {
+        size_t used = strlen(out);
+        snprintf(out + used, size - used, "%s%s", i == 0 ? "can't show " : ", ", words[i]);
     }
     if (speedEstimated) {
         Append(out, size, "speed estimated");

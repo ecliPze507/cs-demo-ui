@@ -7,25 +7,6 @@
 #include "hud_panel_layout.h"
 #include "hud_settings.h"
 
-static bool IsShownByLauncher(const char* name) {
-    for (const char* shown : kHudShownSettings) {
-        if (strcmp(shown, name) == 0) {
-            return true;
-        }
-    }
-    return false;
-}
-
-TEST_CASE("settings: the launcher's window shows every HUD setting") {
-    for (const HudToggleSetting& toggle : kHudToggles) {
-        CHECK_MESSAGE(IsShownByLauncher(toggle.name), toggle.name);
-    }
-    for (const char* name :
-         {kHudGraphSecondsSetting, kHudStepsSetting, kHudKeysPositionSetting, kHudButtonsPositionSetting}) {
-        CHECK_MESSAGE(IsShownByLauncher(name), name);
-    }
-}
-
 TEST_CASE("settings: each toggle has one row in the menu, and starts at its default") {
     for (int i = 0; i < kHudToggleCount; i++) {
         int rows = 0;

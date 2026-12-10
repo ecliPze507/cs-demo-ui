@@ -116,7 +116,7 @@ TEST_CASE("CS:GO: a plugin that doesn't match the built-in hash is refused befor
     CsgoFixture f;
     std::string id, error;
     CHECK_FALSE(InstallCsgoSession(f.paths, f.plugin, std::string(64, '0'), f.env, &id, &error));
-    CHECK(error.find("same release") != std::string::npos);
+    CHECK(error.find("another cs-demo-ui version") != std::string::npos);
     CHECK_FALSE(DirectoryExists(f.paths.addons));
     CHECK(JournaledGameRoots(f.env).empty());
 }

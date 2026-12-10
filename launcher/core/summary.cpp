@@ -192,29 +192,36 @@ std::vector<std::string> FormatSummary(const DemoSummary& s, const std::string& 
     if (s.tagged > 0) {
         counts += ", " + std::to_string(s.tagged) + " of them tagged";
     }
-    counts += ", " + std::to_string(s.tooEarly) + " too early";
+    lines.push_back(counts + ", " + SummaryBreakdown(s));
+    return lines;
+}
+
+std::string SummaryBreakdown(const DemoSummary& s) {
+    std::string text = std::to_string(s.tooEarly) + " too early";
     if (s.medianTooEarlyMs > 0) {
-        counts += " (median " + std::to_string(s.medianTooEarlyMs) + " ms)";
+        text += " (median " + std::to_string(s.medianTooEarlyMs) + " ms)";
     }
-    counts += ", " + std::to_string(s.keptMoving) + " kept moving, " + std::to_string(s.inAir) + " in the air";
+    text += ", " + std::to_string(s.keptMoving) + " kept moving, " + std::to_string(s.inAir) + " in the air";
     if (s.recovering > 0) {
-        counts += ", " + std::to_string(s.recovering) + " still recovering from a landing, draw or scope";
+        text += ", " + std::to_string(s.recovering) + " still recovering from a landing, draw or scope";
     }
     if (s.atLimit > 0) {
-        counts += ", " + std::to_string(s.atLimit) + " at the limit";
+        text += ", " + std::to_string(s.atLimit) + " at the limit";
     }
     if (s.movingOther > 0) {
-        counts += ", " + std::to_string(s.movingOther) + " moving with no stop seen";
+        text += ", " + std::to_string(s.movingOther) + " moving with no stop seen";
     }
     if (s.unknown > 0) {
-        counts += ", " + std::to_string(s.unknown) + " unknown";
+        text += ", " + std::to_string(s.unknown) + " unknown";
     }
-    lines.push_back(counts);
-    std::string practise = PractiseLine(s, name);
-    if (!practise.empty()) {
-        lines.push_back("  " + practise);
-    }
-    return lines;
+    return text;
+}
+
+std::string ScoreText(const DemoSummary& s, const PooledProgress& pooled, const std::string& name) {
+    char numbers[96];
+    snprintf(numbers, sizeof(numbers), "%d %d %d %d %d %d ", s.accurate, s.firstShots, s.tagged, pooled.accurate,
+             pooled.firstShots, pooled.demos);
+    return numbers + SummaryOwner(name);
 }
 
 std::string ProgressCsvHeader() {

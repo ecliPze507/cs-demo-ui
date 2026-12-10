@@ -311,23 +311,9 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
     limited.menuTop = -800.f;
     CHECK(HudPanelGeometryFor(limited).menu.y0 == doctest::Approx(-500.f));
     for (int i = 1; i < kHudMenuRows; i++) {
-        if (i == kHudMenuStepsRow) {
-            continue;
-        }
         const HudRect& row = open.menuRows[i];
         CHECK(HudControlAt(open, (row.x0 + row.x1) * 0.5f, (row.y0 + row.y1) * 0.5f) == kHudMenu[i]);
     }
-    const HudRect& steps = open.menuRows[kHudMenuStepsRow];
-    float stepsY = (steps.y0 + steps.y1) * 0.5f;
-    CHECK(HudControlAt(open, (open.menuPreviousStep.x0 + open.menuPreviousStep.x1) * 0.5f, stepsY) ==
-          HudControl::PreviousStep);
-    CHECK(HudControlAt(open, (open.menuNextStep.x0 + open.menuNextStep.x1) * 0.5f, stepsY) == HudControl::NextStep);
-    CHECK(HudControlAt(open, (open.menuStepCounter.x0 + open.menuStepCounter.x1) * 0.5f, stepsY) ==
-          HudControl::MenuArea);
-    CHECK(HudControlAt(open, steps.x0 + 2.f, stepsY) == HudControl::MenuArea);
-    CHECK(open.menuPreviousStep.x1 == open.menuStepCounter.x0);
-    CHECK(open.menuStepCounter.x1 == open.menuNextStep.x0);
-    CHECK(open.menuNextStep.x1 < open.menu.x1);
     const HudRect& first = open.menuRows[0];
     float firstY = (first.y0 + first.y1) * 0.5f;
     CHECK(HudControlAt(open, (open.menuStepKills.x0 + open.menuStepKills.x1) * 0.5f, firstY) ==
@@ -346,7 +332,7 @@ TEST_CASE("buttons panel: the buttons at its right; without the replay buttons i
     REQUIRE(with.width > 0.f);
     CHECK(with.killLine.IsEmpty());
     CHECK(with.killLineHeight == 0.f);
-    CHECK(FromRight(with, with.nextTick.x1) == doctest::Approx(6.f));
+    CHECK(FromRight(with, with.replayForward[kHudReplayRows - 1].x1) == doctest::Approx(6.f));
 
     options.showsReplayButtons = false;
     HudButtonsPanelGeometry without = HudButtonsPanelGeometryFor(options);
@@ -354,9 +340,9 @@ TEST_CASE("buttons panel: the buttons at its right; without the replay buttons i
         CHECK(without.replayBack[row].IsEmpty());
         CHECK(without.replayForward[row].IsEmpty());
     }
-    CHECK(without.replayRowsHeight == 0.f);
+    CHECK(without.stepsRowHeight == 0.f);
     CHECK(without.width < with.width);
-    CHECK(FromRight(without, without.nextTick.x0) == doctest::Approx(FromRight(with, with.nextTick.x0)));
+    CHECK(FromRight(without, without.nextTick.x1) == doctest::Approx(6.f));
     float y = (with.replayBack[0].y0 + with.replayBack[0].y1) * 0.5f;
     CHECK(HudButtonsPanelControlAt(without, with.replayBack[0].x0 + 2.f, y) != HudControl::ReplayBack);
 
@@ -370,16 +356,51 @@ TEST_CASE("buttons panel: the buttons at its right; without the replay buttons i
     CHECK(HudButtonsPanelGeometryFor(options).width == 0.f);
 }
 
-TEST_CASE("kill line: above the buttons, its two views at the right; the buttons stay put") {
+TEST_CASE("buttons panel: the steps in a row of their own above, at the left; the bottom row stays put") {
     HudButtonsPanelOptions options;
+    HudButtonsPanelGeometry without = HudButtonsPanelGeometryFor(options);
+    CHECK(without.previousStep.IsEmpty());
+    CHECK(without.nextStep.IsEmpty());
+    CHECK(without.width <= 360.f);
+    options.showsSteps = true;
+    HudButtonsPanelGeometry g = HudButtonsPanelGeometryFor(options);
+    REQUIRE_FALSE(g.previousStep.IsEmpty());
+    CHECK(g.width == without.width);
+    CHECK(g.stepsRowHeight > 0.f);
+    CHECK(g.AboveHeight() == g.stepsRowHeight);
+    CHECK(g.previousStep.x0 == doctest::Approx(6.f));
+    CHECK(g.previousStep.x1 == g.stepLabel.x0);
+    CHECK(g.stepLabel.x1 == g.nextStep.x0);
+    CHECK(g.nextStep.y1 < g.nextTick.y0);
+    CHECK(g.previousStep.y0 >= -g.AboveHeight());
+    CHECK(g.nextTick.x0 == without.nextTick.x0);
+    CHECK(g.replayBack[0].x0 == without.replayBack[0].x0);
+    float y = (g.nextStep.y0 + g.nextStep.y1) * 0.5f;
+    CHECK(HudButtonsPanelControlAt(g, (g.previousStep.x0 + g.previousStep.x1) * 0.5f, y) == HudControl::PreviousStep);
+    CHECK(HudButtonsPanelControlAt(g, (g.nextStep.x0 + g.nextStep.x1) * 0.5f, y) == HudControl::NextStep);
+    CHECK(HudButtonsPanelControlAt(g, (g.stepLabel.x0 + g.stepLabel.x1) * 0.5f, y) == HudControl::None);
+
+    options.showsReplayButtons = false;
+    HudButtonsPanelGeometry tickOnly = HudButtonsPanelGeometryFor(options);
+    CHECK(tickOnly.stepsRowHeight == 0.f);
+    CHECK(tickOnly.nextStep.y0 == tickOnly.nextTick.y0);
+    CHECK(tickOnly.nextStep.x1 < tickOnly.previousTick.x0);
+    options.hasKillLine = true;
+    options.showsReplayButtons = true;
+    CHECK(HudButtonsPanelGeometryFor(options).width == doctest::Approx(360.f));
+}
+
+TEST_CASE("kill line: above the steps, its two views at the right; the buttons stay put") {
+    HudButtonsPanelOptions options;
+    options.showsSteps = true;
     HudButtonsPanelGeometry without = HudButtonsPanelGeometryFor(options);
     options.hasKillLine = true;
     HudButtonsPanelGeometry g = HudButtonsPanelGeometryFor(options);
     CHECK(g.killLineHeight == kHudKillLineHeight);
-    CHECK(g.replayRowsHeight > 0.f);
-    CHECK(g.killLine.y1 == -g.replayRowsHeight);
-    CHECK(g.killLine.y0 == -g.replayRowsHeight - kHudKillLineHeight);
-    CHECK(g.killLine.y1 <= g.replayBack[kHudReplayRows - 1].y0);
+    CHECK(g.stepsRowHeight > 0.f);
+    CHECK(g.killLine.y1 == -g.stepsRowHeight);
+    CHECK(g.killLine.y0 == -g.stepsRowHeight - kHudKillLineHeight);
+    CHECK(g.killLine.y1 <= g.previousStep.y0);
     CHECK(g.killLine.y0 == -g.AboveHeight());
     CHECK(g.killLine.x1 == g.width);
     CHECK(g.width >= 360.f);

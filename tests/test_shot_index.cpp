@@ -309,9 +309,10 @@ TEST_CASE("shot markers: a click takes the nearest within reach, the newest on a
     CHECK(HudMarkerAt(markers, 0, 100.f, 50.f) == -1);
 }
 
-TEST_CASE("buttons panel: the tick steps sit after the replay buttons, apart from them and the edge") {
+TEST_CASE("buttons panel: the tick steps sit between the replay buttons, apart from them and the edge") {
     HudButtonsPanelGeometry g = HudButtonsPanelGeometryFor(HudButtonsPanelOptions());
-    CHECK(g.previousTick.x0 >= g.replayForward[0].x1 + 4.f);
+    CHECK(g.previousTick.x0 >= g.replayBack[0].x1 + 4.f);
+    CHECK(g.replayForward[0].x0 >= g.nextTick.x1 + 4.f);
     CHECK(g.tickLabel.x0 >= g.previousTick.x1);
     CHECK(g.nextTick.x0 >= g.tickLabel.x1);
     CHECK(g.nextTick.x1 < g.width);

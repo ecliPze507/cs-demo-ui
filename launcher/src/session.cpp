@@ -111,8 +111,7 @@ bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, co
     }
     std::string pluginHash;
     if (!Sha256Matches(plugin, expectedSha256, &pluginHash)) {
-        *error = "server.dll next to the launcher isn't the one this launcher was built with (SHA-256 " + pluginHash +
-                 ", expected " + expectedSha256 + "). Use hud-launcher.exe and server.dll from the same release.";
+        *error = "server.dll is from another cs-demo-ui version, or was changed. Unzip cs-demo-ui again.";
         return false;
     }
 
@@ -154,7 +153,7 @@ bool InstallSession(const GamePaths& paths, const std::wstring& pluginSource, co
         return false;
     }
     if (current != original) {
-        *error = "gameinfo.gi changed during the install. Is Steam updating CS2?";
+        *error = "CS2's files changed while the HUD was added. If Steam is updating CS2, try again once it's done.";
         return false;
     }
     if (!WriteFileAtomic(paths.gameinfo, paths.gameinfoTemp, patched, error)) {

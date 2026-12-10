@@ -391,7 +391,7 @@ TEST_CASE("Item 4: hidden lanes fold the panel up to the graph, the KEYS toggle 
           HudControl::LanesToggle);
 }
 
-TEST_CASE("Item 5: replay buttons in the buttons panel, back then forward; the main panel keeps its own controls") {
+TEST_CASE("Item 5: replay buttons in one row, back on the left, forward on the right, the longest outside") {
     HudButtonsPanelGeometry b = HudButtonsPanelGeometryFor(HudButtonsPanelOptions());
     CHECK(kHudReplaySeconds[0] == 2.f);
     CHECK(kHudReplaySeconds[1] == 5.f);
@@ -403,9 +403,9 @@ TEST_CASE("Item 5: replay buttons in the buttons panel, back then forward; the m
         const HudRect& forward = b.replayForward[row];
         CHECK(back.x1 < forward.x0);
         CHECK(back.y0 == forward.y0);
+        CHECK(back.y0 == b.replayBack[0].y0);
         CHECK(back.x0 >= 0.f);
-        CHECK(back.x0 == b.replayBack[0].x0);
-        CHECK(forward.x1 == b.replayForward[0].x1);
+        CHECK(forward.x1 <= b.width);
         CHECK(HudButtonsPanelControlAt(b, Middle(back, true), Middle(back, false)) == HudReplayControl(row, true));
         CHECK(HudButtonsPanelControlAt(b, Middle(forward, true), Middle(forward, false)) ==
               HudReplayControl(row, false));
@@ -419,8 +419,8 @@ TEST_CASE("Item 5: replay buttons in the buttons panel, back then forward; the m
             CHECK(HudReplaySecondsOf(HudReplayControl(row, isBack)) == (isBack ? -1.f : 1.f) * kHudReplaySeconds[row]);
         }
         if (row > 0) {
-            CHECK(back.y1 < b.replayBack[row - 1].y0);
-            CHECK(back.y0 >= -b.AboveHeight());
+            CHECK(back.x1 < b.replayBack[row - 1].x0);
+            CHECK(forward.x0 > b.replayForward[row - 1].x1);
         }
     }
     int row = -1;
@@ -502,4 +502,28 @@ TEST_CASE("A panel's place: the middle of its right edge, there and back, kept o
     rect = HudPlacedRect(0.5f, 0.5f, 2000.f, 1200.f, 1920.f, 1080.f);
     CHECK(rect.x0 == 0.f);
     CHECK(rect.y0 == 0.f);
+}
+
+TEST_CASE("Controls come out with the cursor 40 units from a panel and stay until it is 60 away") {
+    HudRect panel = {1000.f, 400.f, 1360.f, 700.f};
+    CHECK(HudDistanceToRect(panel, 1100.f, 500.f) == 0.f);
+    CHECK(HudDistanceToRect(panel, 960.f, 500.f) == 40.f);
+    CHECK(HudDistanceToRect(panel, 1100.f, 730.f) == 30.f);
+    CHECK(HudDistanceToRect(panel, 970.f, 360.f) == 50.f);
+    CHECK(HudDistanceToRect(HudRect(), 0.f, 0.f) > 1e6f);
+
+    CHECK(HudIsCursorNear(false, 40.f, 1.f));
+    CHECK_FALSE(HudIsCursorNear(false, 41.f, 1.f));
+    CHECK(HudIsCursorNear(true, 60.f, 1.f));
+    CHECK_FALSE(HudIsCursorNear(true, 61.f, 1.f));
+    CHECK(HudIsCursorNear(false, 59.f, 1.5f));
+    CHECK_FALSE(HudIsCursorNear(false, 61.f, 1.5f));
+}
+
+TEST_CASE("Without a player the panel goes after half a second, unless its controls are out") {
+    CHECK(HudIsPanelShown(true, false, false, 0.f));
+    CHECK(HudIsPanelShown(false, false, false, 0.49f));
+    CHECK_FALSE(HudIsPanelShown(false, false, false, kHudNoPlayerHoldSeconds));
+    CHECK(HudIsPanelShown(false, false, true, 10.f));
+    CHECK(HudIsPanelShown(false, true, false, 10.f));
 }

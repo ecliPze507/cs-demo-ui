@@ -9,7 +9,6 @@
 class HudLogWatch {
    public:
     std::vector<EventLine> Feed(const std::string& text);
-    std::string CostLine() const;
 
    private:
     std::vector<EventLine> SentencesFor(const std::string& line);
@@ -26,9 +25,6 @@ class HudLogWatch {
     bool hasSaidFollowPresent_ = false;
     bool hasSaidFollowMissing_ = false;
     std::string followPlayer_;
-    double panelMicroseconds_ = -1.0;
-    double updateMicroseconds_ = -1.0;
-    int unreadableProbes_ = 0;
 };
 
 std::string KillSheetSentence(KillSheetResult result, const std::string& path, int kills, const std::string& error);
@@ -39,5 +35,3 @@ std::string Cs2VersionLine(const std::string& version, const std::string& checke
 
 // policy: the code integrity policy's name, as Windows logs it.
 std::string PluginBlockedLine(const std::string& file, const std::string& policy, const std::string& game);
-
-std::vector<std::string> HudSettingsIn(const std::string& json);

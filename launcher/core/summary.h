@@ -30,6 +30,7 @@ constexpr int kPractiseMinShots = 3;
 std::string PractiseLine(const DemoSummary& summary, const std::string& name = "");
 
 std::vector<std::string> FormatSummary(const DemoSummary& summary, const std::string& name = "");
+std::string SummaryBreakdown(const DemoSummary& summary);
 
 std::string SummaryOwner(const std::string& name);
 
@@ -47,3 +48,5 @@ struct PooledProgress {
 };
 PooledProgress PoolProgress(const std::string& csvText, uint64_t steamId, const std::string& demo, int last);
 std::string PooledLine(const PooledProgress& pooled, const std::string& name = "");
+
+std::string ScoreText(const DemoSummary& summary, const PooledProgress& pooled, const std::string& name = "");

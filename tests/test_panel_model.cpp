@@ -33,11 +33,11 @@ TEST_CASE("Shot note: why a shot has no timing") {
     shot.hasShot = true;
     shot.verdict = HudShotVerdict::Unknown;
     shot.isTickRead = false;
-    CHECK(std::string(HudShotNote(shot)) == "tick skipped, play slower");
+    CHECK(std::string(HudShotNote(shot)) == "too fast to judge: play slower");
     shot.isTickRead = true;
-    CHECK(std::string(HudShotNote(shot)) == "ground state unknown");
+    CHECK(std::string(HudShotNote(shot)) == "can't tell if in the air");
     shot.isLimitUnknown = true;
-    CHECK(std::string(HudShotNote(shot)) == "scope unknown");
+    CHECK(std::string(HudShotNote(shot)) == "can't tell if scoped");
     shot.verdict = HudShotVerdict::Borderline;
     CHECK(std::string(HudShotNote(shot)) == "may be inaccurate");
     shot.verdict = HudShotVerdict::Moving;
@@ -131,7 +131,7 @@ TEST_CASE("Distance to the limit agrees with the word") {
     CHECK(Distance(HudLiveState::Moving, 225.f, threshold) == "148 over limit");
     CHECK(Distance(HudLiveState::Moving, 156.0999f, 73.1f) == "83 over limit");
     CHECK(Distance(HudLiveState::InAir, 225.f, threshold) == "no accuracy in the air");
-    CHECK(Distance(HudLiveState::Unknown, 10.f, threshold) == "ground state unknown");
+    CHECK(Distance(HudLiveState::Unknown, 10.f, threshold) == "can't tell if in the air");
     CHECK(Distance(HudLiveState::NoLimit, 225.f, threshold) == "no accuracy limit");
     CHECK(Distance(HudLiveState::NoPlayer, 0.f, threshold).empty());
     for (float speed = 70.f; speed < 83.f; speed += 0.01f) {

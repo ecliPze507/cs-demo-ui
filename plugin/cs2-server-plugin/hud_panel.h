@@ -12,7 +12,7 @@ struct HudPanelStyle {
     bool isHighlighted;
     float backgroundOpacity;
     float scale;
-    bool isMouseUsable = false;
+    bool showsControls = false;
     bool hasCursor = false;
     float cursorX = 0.f;
     float cursorY = 0.f;
@@ -22,9 +22,11 @@ struct HudPanelStyle {
     float graphZoom = 1.f;
 };
 
+// position and size are the panel's place even while it isn't drawn.
 struct HudPanelLayout {
     ImVec2 position;
     ImVec2 size;
+    bool isDrawn = false;
     float scale = 1.f;
     float tickInterval = kHudDefaultTickInterval;
     HudPanelGeometry geometry;
@@ -42,7 +44,7 @@ struct HudButtonsPanelStyle {
     bool isHighlighted;
     float backgroundOpacity;
     float scale;
-    bool isMouseUsable = false;
+    bool showsControls = false;
     bool hasCursor = false;
     float cursorX = 0.f;
     float cursorY = 0.f;
@@ -52,6 +54,7 @@ struct HudButtonsPanelStyle {
 struct HudButtonsPanelLayout {
     ImVec2 position;
     ImVec2 size;
+    bool isDrawn = false;
     float scale = 1.f;
     float rowTop = 0.f;
     HudButtonsPanelGeometry geometry;
