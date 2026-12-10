@@ -242,6 +242,8 @@ Test runs that aren't a finding's proof.
 | [63](#63-the-csgo-panel-against-the-demo) | The CS:GO panel against the demo | Fixed | `csgo-plugin/hud_csgo.cpp` |
 | [64](#64-csgo-demos-with-a-snapshot-every-other-tick) | CS:GO demos with a snapshot every other tick | Fixed | `hud_csgo.cpp`, `hud_recovery.cpp`, `hud_shots.cpp` |
 | [65](#65-csgos-limit-is-034-of-max-speed-measured) | CS:GO's limit is 0.34 of max speed, measured | Checked | |
+| [66](#66---visits-only-the-bad-shots-in-duels) | ◁ ▷ visits only the bad shots in duels | Checked | `hud_kills.h` |
+| [67](#67-a-shot-whose-tick-wasnt-read-is-not-a-death-tick-shot) | A shot on a skipped tick is not a death-tick shot | Fixed | `hud_fire_bullets.h` |
 | [68](#68-cs2-14201-needs-no-change) | CS2 1.42.0.1 needs no change | Checked | |
 
 ### 1. Keys ran 4 ticks ahead of the speed
