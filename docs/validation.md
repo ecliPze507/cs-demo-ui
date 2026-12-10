@@ -247,6 +247,7 @@ Test runs that aren't a finding's proof.
 | [68](#68-cs2-14201-needs-no-change) | CS2 1.42.0.1 needs no change | Checked | |
 | [69](#69-what-the-victims-screen-showed-of-the-killer) | What the victim's screen showed of the killer | Added | `hud_kills.h` |
 | [70](#70-on-cs2-14197-the-check-not-the-panel-fell-a-tick-behind) | The check, not the panel, a tick behind on 1.41.9.7 | Fixed | `tools/check_player_clock.py` |
+| [71](#71-the-report-page-reads-a-demo-in-the-browser) | The report page reads a demo in the browser and shows what the native tools do | Added | `tools/webreport` |
 
 ### 1. Keys ran 4 ticks ahead of the speed
 
@@ -1164,3 +1165,78 @@ Fixed, 10 Dec 2026.
   ([`tools/check_player_clock.py`](../tools/check_player_clock.py)). On 55's 16 runs at 1x (1.41.9.6) it reads as
   before: the same tick on 92.4% of 29,889 moving rows, one past on 7.0%.
 - **Not logged:** the panel on a tick's later frames: the tick log has only the first.
+
+### 71. The report page reads a demo in the browser
+
+Added, 10 Dec 2026 (branch `claude/web-report`). Proven against the native tools' Linux and Windows builds.
+
+- **What it is:** the site's `/report/` page reads a dropped demo in a Web Worker and shows a player's score,
+  breakdown, practise line and bad first shots.
+- **No rule is written a third time.** Two WebAssembly modules ([`tools/webreport`](../tools/webreport/build.mjs)):
+  `history.wasm` is [`tools/history`](../tools/history/main.go) itself, built for the browser, and writes the history
+  file; `rules.wasm` is the plugin's and launcher's own C++ (`hud_shot_index`, `hud_kills`, `summary`, the files the
+  unit tests build), which reads that file as the panel does. `report.cpp` only prints their results as JSON; the
+  page's timing text is `HudFormatShotTiming`'s, its lines `SummaryBreakdown`'s and `PractiseLine`'s, its percent
+  `ScorePercent`'s. The Go report (`tools/shotreport`) is not used.
+- **Change to `tools/history`:** `run` is split into `readDemo` (a reader in, the tables out) and the file writing;
+  `main` moved to `main_cli.go`; `main_js.go` is the browser's entry. The native tool's history file is the same
+  bytes as before on 4 demos (the 2023 demo and the three clips below).
+- **The build** (`node tools/webreport/build.mjs`, Go 1.27.3, wasi-sdk 25): `history.wasm` 12,793,556 bytes
+  (2.6 MB gzipped, `c07a130c`), `rules.wasm` 126,009 bytes (`63ee650f`). The same bytes from a copy of the
+  repository in another folder, and on Windows (Node 26.14, wasi-sdk 25 for Windows). `go list -deps` finds no
+  `net` package in it.
+- **Equal** (`node tools/webreport/check.mjs --browser`; Linux, Node 22.23, Chromium 158): the history file is the
+  native `hud-history`'s byte for byte; the report's JSON is `report-native`'s character for character (the same
+  C++, built with clang for Linux); its rows are `tests/index_dump.cpp`'s; and the page draws every player's
+  percent, score, breakdown, practise line and bad first shots as that JSON has them.
+
+  | Demo | Size | First shots | Bad shots on the page | Native | Node | The page | Chromium's memory, peak over idle |
+  | --- | --- | --- | --- | --- | --- | --- | --- |
+  | pracc 2026, de_nuke (`71101377`) | 410.8 MB | 772 | 356 | 9.0 s | 42.3 s | 45.0 s | 510 MB |
+  | xplay 2026, de_mirage (`6a0dadb0`) | 223.5 MB | 618 | 238 | 7.9 s | 33.6 s | 35.6 s | 396 MB |
+  | matchmaking 2023, de_mirage (`84a1a419`) | 60.6 MB | 0 | 0 | 2.5 s | 9.1 s | 9.8 s | 287 MB |
+  | three clips, builds 14090 to 14197 | under 1 MB | 9, 3, 1 | 0 | 0.1 s | 0.1 to 0.4 s | under 1 s | 107 MB |
+
+  The first two are from CS Demo Analyzer's public test demos, the third from demoparser's, the clips from
+  demofile-net's (bots, outside a match). The page's time is its own "read in"; memory is the resident memory of
+  Chromium's processes, and includes Playwright handing the file over. The rules take 0.7 s of the 45. The only
+  requests were GETs to the page's own site.
+- **Equal on Windows** (`m4/web-report`; Node 26.14, Chromium 159): the same check against `hud-history.exe`
+  (`1D233849`, from `build.ps1 -Ci`), the rows `hud_tests.exe --index` wrote, and a `report-native` built with
+  MSVC 14.51 (`cl /std:c++20 /O2`, `report.cpp`'s one `__attribute__` blanked by a forced include). Every line
+  "same":
+
+  | Demo | Size | First shots | Bad shots on the page | Native | Node | The page |
+  | --- | --- | --- | --- | --- | --- | --- |
+  | `mm-ancient` (`d576fe24`) | 238.4 MB | 587 | 243 | 6.9 s | 33.1 s | 34.4 s |
+  | `hltv-navi-falcons-m1` (`22581775`) | 293.0 MB | 353 | 142 | 8.4 s | 40.9 s | 42.3 s |
+
+  MSVC's `report-native` writes its stdout with `\r\n`; `check.mjs` drops the `\r`, as it did for the CSV.
+- **By hand** (`m4/web-report/e2e`; the built site served locally, in the Claude desktop app's browser, Chromium
+  156): each demo given by a drop or the file picker, and every player's lines and bad shots on the page compared
+  with that `report-native`'s JSON. All equal:
+
+  | Demo | Size | Given | The page | `hud-history.exe` | Bad shots on the page |
+  | --- | --- | --- | --- | --- | --- |
+  | `hltv-navi-falcons-m1` (`22581775`) | 293.0 MB | dropped | 41.7 s | 8.7 s | 142 |
+  | `faceit-nuke` (`ba1cafbe`), in a 375 px window | 181.7 MB | file picker | 25.3 s | 5.4 s | 210 |
+  | `old-g2-navi-m2` (`9d3e6bb1`) | 460.0 MB | dropped | 44.1 s | 7.7 s | 177 |
+  | `hltv-navi-falcons-m1`, its first 20 MB | 20.0 MB | dropped | 2.8 s | 0.6 s | 22 |
+
+  The player list, the SteamID64 box ("Not in this demo." for an unknown one) and "Duels only" (exactly the duel
+  shots, for every player) work; a player without first shots gets the line for that; the cut demo gets "The demo
+  ends abruptly". At 375 px no row is wider than the window. A gzip and a zip file get the compressed message, and a
+  demo given after the messages reads as before. Not driven: Windows' file dialog and a drag from Explorer (a script
+  made the same events).
+- **Messages:** a file that isn't a demo, a CS:GO demo, a compressed file, a demo the parser stops on (the POV
+  test demo of demofile-net panics `hud-history` too: `index out of range` in `onFrameDone`), and a demo without
+  speeds (the 2023 demo: 0 first shots, as the native tool gives).
+- **Deployed:** `npm run build` runs `build.mjs --if-missing` before Astro, so Cloudflare's build (Ubuntu 24.04,
+  Go 1.27.3) builds both modules on each deploy. CI's `site` workflow builds them the same way, and its `report` job
+  runs `check.mjs` on the three clips. Locally, `npm run build:report` rebuilds them after a change. The PR's
+  Cloudflare preview (`ce5cf53`) served both modules as the bytes above, and the page's scripts as the local build's;
+  given `hltv-navi-falcons-m1` through its file input (Playwright, Chromium 159), it drew every player as
+  `report-native`'s JSON has them (42.5 s), with no request to another site. The page's own policy
+  (`default-src 'self'`) allows none.
+- **Not covered:** Firefox, Safari, a real phone; a build on macOS; Chromium's memory on Windows (`check.mjs`
+  measures it on Linux only).
