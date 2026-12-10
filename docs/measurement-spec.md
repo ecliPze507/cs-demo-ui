@@ -212,6 +212,13 @@ What each panel value means, its source, check and tolerance. How the checks run
 - **Source:** `CBaseUserCmdPB.prediction_offset_ticks_x256` of that command, kept with its keys by `server_tick_executed` ([`hud_keys.h`](../plugin/cs2-server-plugin/hud_keys.h)). ms = ticks × the demo's tick length. Nothing shown when the demo doesn't carry it.
 - **Checked:** `latency_ticks` in the log against the reference's own reading of the field (finding 60).
 
+### 20. The killer on the victim's screen
+
+- **Means:** in the kill steps' VICTIM view, two speeds of the killer. "fired at": on the tick of the shot that killed. "on screen": on the tick the victim's screen was drawing when the victim made the command the server ran on that shot's tick, with how far behind that was in ms. It is the picture the victim's last counted move was made on, not the frame that showed their death, which came later.
+- **Source:** the shot is the killer's last by the kill's tick, at most a tick before it (`HudKillShotOf`). The screen's tick is the shot's tick minus the victim's latency (19) on it (`HudSeenTick`): a player's screen draws the others their latency behind the player's own time (finding 69). Both speeds are the history file's, the second between two ticks (`HudFileSpeedAt`). Red is over the killer's limit at the shot.
+- **Not shown:** kills without a shot (grenade, knife), and demos without latency.
+- **Checked:** the log's line against the demo read by two other parsers (finding 69).
+
 ## Gaps
 
 | Gap | Open | How to close |

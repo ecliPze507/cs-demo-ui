@@ -53,6 +53,15 @@ struct HudPanelFrame {
     char victimName[48] = {};
     char killLineRight[64] = {};
     bool isVictimView = false;
+    // The victim's view of a gun kill: the killer's speed at the shot, and on the tick the victim's screen drew when
+    // the victim made the command the server ran on the shot's tick (finding 69).
+    bool hasSeenLine = false;
+    bool isSeenKnown = false;
+    float firedSpeed = 0.f;
+    float seenSpeed = 0.f;
+    float seenLatencyTicks = 0.f;
+    bool hasKillerThreshold = false;
+    float killerThreshold = 0.f;
     int landedShotTick = -1;
     HudKillSheetState killSheet = HudKillSheetState::Unavailable;
 };

@@ -24,6 +24,24 @@ bool HudIsGunKill(const HudFileKill& kill);
 
 bool HudPlayerShotTicks(const HudHistoryFile& file, std::vector<std::vector<int>>* out);
 
+// A bullet kills on the tick it's fired, or the one after.
+constexpr int kHudKillShotTicks = 1;
+
+// The shot that killed: the killer's last one by the kill's tick.
+struct HudKillShot {
+    int fileTick = -1;
+    float speed = 0.f;
+    bool hasThreshold = false;
+    float threshold = 0.f;
+};
+HudKillShot HudKillShotOf(const HudHistoryFile& file, const HudFileKill& kill, const std::vector<int>& killerShotTicks);
+
+// The player's speed at a time between two of the file's ticks.
+bool HudFileSpeedAt(const HudHistoryFile& file, int player, float tick, float* speed);
+
+// A player's screen draws the others as they were their latency before the player's own tick (finding 69).
+inline float HudSeenTick(int ownTick, float latencyTicks) { return (float)ownTick - latencyTicks; }
+
 struct HudKillStop {
     HudFileKill kill;
     int number = 0;
@@ -31,6 +49,7 @@ struct HudKillStop {
     HudLanding landing;
     int killer = -1;
     int victim = 0;
+    HudKillShot shot;
 };
 
 std::vector<HudKillStop> HudKillStops(const HudHistoryFile& file, const std::vector<std::vector<int>>& shotTicks);

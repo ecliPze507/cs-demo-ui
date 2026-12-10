@@ -1124,6 +1124,51 @@ static void DrawKillLine(ImDrawList* drawList, const HudPanelFrame& frame, const
     }
 }
 
+static void DrawSeenLine(ImDrawList* drawList, const HudPanelFrame& frame, const ButtonsGeometry& g) {
+    const HudRect& line = g.p.seenLine;
+    if (line.IsEmpty() || !frame.isSeenKnown) {
+        return;
+    }
+    float s = g.s;
+    char fired[16];
+    char seen[16];
+    char behind[16];
+    snprintf(fired, sizeof(fired), "%ld", std::lround(frame.firedSpeed));
+    snprintf(seen, sizeof(seen), "%ld", std::lround(frame.seenSpeed));
+    snprintf(behind, sizeof(behind), "%ld ms",
+             std::lround(frame.seenLatencyTicks * HudTickIntervalOrDefault(frame.tickInterval) * 1000.f));
+    auto ink = [&](float speed) {
+        bool isMoving =
+            frame.hasKillerThreshold && HudSpeedAccuracyFor(speed, frame.killerThreshold) == HudSpeedAccuracy::Moving;
+        return Col(isMoving ? kHudRed : kInk);
+    };
+    struct Piece {
+        const char* text;
+        ImU32 color;
+    };
+    ImU32 muted = Col(kInk, kMuted);
+    const Piece pieces[] = {{"fired at ", muted},
+                            {fired, ink(frame.firedSpeed)},
+                            {" u/s  \xC2\xB7  on screen ", muted},
+                            {seen, ink(frame.seenSpeed)},
+                            {" u/s, ", muted},
+                            {behind, Col(kInk)},
+                            {" behind", muted}};
+    TextStyle text = {HudSemiBoldFont(), 12.5f * s, 0.3f * s, true};
+    float full = 0.f;
+    for (const Piece& piece : pieces) {
+        full += TextWidth(text.font, text.size, piece.text, text.tracking);
+    }
+    float x = g.X(line.x0 + 6.f);
+    float fit = HudFitHeader(full, 0.f, g.X(line.x1 - 6.f) - x, 0.6f).scale;
+    text.size *= fit;
+    text.tracking *= fit;
+    float baseline = CapCenteredBaseline(text, g.Y((line.y0 + line.y1) * 0.5f));
+    for (const Piece& piece : pieces) {
+        x += DrawLabel(drawList, text, x, baseline, piece.color, piece.text, Align::Left, s);
+    }
+}
+
 static void DrawReplayButtons(ImDrawList* drawList, const HudButtonsPanelStyle& style, const ButtonsGeometry& g,
                               HudControl hovered) {
     float s = g.s;
@@ -1390,6 +1435,7 @@ HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, con
     HudButtonsPanelOptions options;
     options.showsReplayButtons = HudIsOn(HudToggle::ReplayButtons);
     options.hasKillLine = frame.hasKillLine;
+    options.hasSeenLine = frame.hasSeenLine;
     HudButtonsPanelGeometry parts = HudButtonsPanelGeometryFor(options);
     if (parts.width <= 0.f) {
         return layout;
@@ -1398,7 +1444,7 @@ HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, con
     float width = parts.width * s;
     float rowHeight = parts.rowHeight * s;
     float aboveHeight = parts.AboveHeight() * s;
-    float lineRoom = (parts.replayRowsHeight + (frame.isKillSteps ? kHudKillLineHeight : 0.f)) * s;
+    float lineRoom = (parts.replayRowsHeight + (frame.isKillSteps ? kHudKillLineHeight + kHudSeenLineHeight : 0.f)) * s;
     HudRect docked = HudDockedButtonsRow(RectOf(mainPanel), width, rowHeight, lineRoom, kButtonsDockGap * s,
                                          displaySize.x, displaySize.y);
     ImVec2 row;
@@ -1424,6 +1470,7 @@ HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, con
     DrawReplayButtons(drawList, style, g, hovered);
     DrawTickSteps(drawList, style, g, hovered);
     DrawKillLine(drawList, frame, style, g, hovered);
+    DrawSeenLine(drawList, frame, g);
 
     layout.position = position;
     layout.size = ImVec2(width, rowHeight + aboveHeight);

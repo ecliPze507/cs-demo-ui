@@ -153,15 +153,18 @@ struct HudButtonsPanelOptions {
     bool showsReplayButtons = true;
     bool showsTickSteps = true;
     bool hasKillLine = false;
+    bool hasSeenLine = false;
 };
 
 constexpr float kHudKillLineHeight = 22.f;
+constexpr float kHudSeenLineHeight = 18.f;
 
 struct HudButtonsPanelGeometry {
     float width = 0.f;
     float rowHeight = 0.f;
     float replayRowsHeight = 0.f;
     float killLineHeight = 0.f;
+    float seenLineHeight = 0.f;
     HudRect replayBack[kHudReplayRows];
     HudRect replayForward[kHudReplayRows];
     HudRect previousTick;
@@ -170,8 +173,9 @@ struct HudButtonsPanelGeometry {
     HudRect killLine;
     HudRect killerView;
     HudRect victimView;
+    HudRect seenLine;
 
-    float AboveHeight() const { return replayRowsHeight + killLineHeight; }
+    float AboveHeight() const { return replayRowsHeight + killLineHeight + seenLineHeight; }
 };
 
 HudButtonsPanelGeometry HudButtonsPanelGeometryFor(const HudButtonsPanelOptions& options);
