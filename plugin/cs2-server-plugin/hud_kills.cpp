@@ -89,6 +89,45 @@ bool HudPlayerShotTicks(const HudHistoryFile& file, std::vector<std::vector<int>
     return true;
 }
 
+HudKillShot HudKillShotOf(const HudHistoryFile& file, const HudFileKill& kill,
+                          const std::vector<int>& killerShotTicks) {
+    HudKillShot shot;
+    auto it = std::upper_bound(killerShotTicks.begin(), killerShotTicks.end(), kill.tick);
+    if (!HudIsGunKill(kill) || it == killerShotTicks.begin() || kill.tick - *std::prev(it) > kHudKillShotTicks) {
+        return shot;
+    }
+    int tick = *std::prev(it);
+    std::vector<HudFileRecord> records;
+    if (!file.Read(kill.killer, tick, tick, &records) || records.empty() || !records[0].hasVelocity) {
+        return shot;
+    }
+    const HudFileRecord& record = records[0];
+    shot.fileTick = tick;
+    shot.speed = std::hypot(record.vx, record.vy);
+    HudWeaponLimit limit = HudWeaponLimitOf(FindHudWeapon(record.itemDef), record.weaponMode, record.isScoped);
+    shot.hasThreshold = limit.showsThreshold;
+    shot.threshold = limit.threshold;
+    return shot;
+}
+
+bool HudFileSpeedAt(const HudHistoryFile& file, int player, float tick, float* speed) {
+    int before = (int)std::floor(tick);
+    float fraction = tick - (float)before;
+    std::vector<HudFileRecord> records;
+    if (player < 0 || player >= file.PlayerCount() || !file.Read(player, before, before + 1, &records) ||
+        records.empty() || !records[0].isAlive || !records[0].hasVelocity) {
+        return false;
+    }
+    float vx = records[0].vx;
+    float vy = records[0].vy;
+    if (fraction > 0.f && records.size() > 1 && records[1].isAlive && records[1].hasVelocity) {
+        vx += (records[1].vx - vx) * fraction;
+        vy += (records[1].vy - vy) * fraction;
+    }
+    *speed = std::hypot(vx, vy);
+    return true;
+}
+
 std::vector<HudKillStop> HudKillStops(const HudHistoryFile& file, const std::vector<std::vector<int>>& shotTicks) {
     std::vector<HudKillStop> stops;
     for (const HudFileKill& kill : file.Kills()) {
@@ -105,6 +144,9 @@ std::vector<HudKillStop> HudKillStops(const HudHistoryFile& file, const std::vec
                                                                                      kill.tick, file.TickInterval())
                                                                  : -1;
         stop.landing = HudKillLandingFor(stop.fightStartFileTick, kill.tick, file.TickInterval());
+        if (hasShots) {
+            stop.shot = HudKillShotOf(file, kill, shotTicks[(size_t)kill.killer]);
+        }
         stops.push_back(stop);
     }
     return stops;

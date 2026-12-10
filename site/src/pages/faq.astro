@@ -43,9 +43,11 @@ const h2 = "mt-14 mb-4 border-t border-line pt-8 text-[24px] leading-[1.2]";
 
     <h2 class={h2}>Does it show what was on my screen?</h2>
     <p class="m-0">
-      No. A demo is the server's record of the match. COPE shows a player's speed, keys and shots as the server had them.
-      Your screen showed other players a little later, by your ping and the game's smoothing. So “he was running on my
-      screen” and “he stopped in time” can both be true.
+      Partly. A demo is the server's record of the match, and COPE shows a player's speed, keys and shots as the server
+      had them. Your screen showed other players a little later, by your latency. So “he was running on my screen” and
+      “he stopped in time” can both be true. The demo records how late: step through the kills, pick VICTIM, and COPE
+      shows the killer's speed when they fired next to their speed on the victim's screen. It can't show the model's
+      animation, which no demo records.
     </p>
 
     <h2 class={h2}>When is a shot accurate?</h2>

@@ -13,6 +13,7 @@
 #include "hud_contract.h"
 #include "hud_follow.h"
 #include "hud_history_store.h"
+#include "hud_keys.h"
 #include "hud_kill_sheet.h"
 #include "hud_kills.h"
 #include "hud_playback.h"
@@ -175,6 +176,15 @@ static int landedKill = -1;
 static HudLanding landedKillLanding;
 static bool isVictimView = false;
 static std::atomic<int> requestedKillView{-1};
+
+constexpr int kSeenShotLookTicks = 32;
+struct SeenShot {
+    int kill = -1;
+    bool isKnown = false;
+    float latencyTicks = 0.f;
+    float speed = 0.f;
+};
+static SeenShot seenShot;
 
 struct KillSheetJob {
     std::atomic<bool> isDone{false};
@@ -408,6 +418,7 @@ static void LandOnKill(const HudFrameReading& snapshot, int stopIndex, bool isVi
     landedKill = stopIndex;
     landedKillLanding = target;
     isVictimView = isVictim;
+    seenShot = {};
     landingStart = std::chrono::steady_clock::now();
     Log("HUD: landing on kill %d at tick %d (%s > %s): playing from tick %d%s in the %s's eyes, pausing at tick %d",
         stop.number, killTick, job.PlayerName(stop.killer), job.PlayerName(stop.victim), target.seekTick,
@@ -415,6 +426,40 @@ static void LandOnKill(const HudFrameReading& snapshot, int stopIndex, bool isVi
     if (isKnown) {
         FollowKillPlayer(HudPlayerKey(steamId, controller));
     }
+}
+
+// The victim's latency comes from their own command, kept only around the tick on screen: read as the shot passes.
+static void UpdateSeenShot(const HudReviewFrame& frame, const ReviewJob& job, int stopIndex, int tick, int offset) {
+    const HudKillStop& stop = job.killStops[(size_t)stopIndex];
+    if (seenShot.kill != stopIndex) {
+        seenShot = {};
+        seenShot.kill = stopIndex;
+    }
+    int shotTick = stop.shot.fileTick - offset;
+    int lead = 0;
+    bool isVictimKnown = stop.victim >= 0 && stop.victim < (int)job.players.size();
+    if (seenShot.isKnown || !isVictimKnown || tick < shotTick || tick > shotTick + kSeenShotLookTicks ||
+        !frame.shownLead(tick, &lead)) {
+        return;
+    }
+    float latency = 0.f;
+    float speed = 0.f;
+    float seenFileTick = 0.f;
+    int slot = job.players[(size_t)stop.victim].controllerIndex - 1;
+    if (HudLatencyAt(slot, shotTick + lead, &latency)) {
+        seenFileTick = HudSeenTick(stop.shot.fileTick, latency);
+    }
+    if (!(latency > 0.f) || !HudFileSpeedAt(frame.historyFile, stop.killer, seenFileTick, &speed)) {
+        return;
+    }
+    seenShot.isKnown = true;
+    seenShot.latencyTicks = latency;
+    seenShot.speed = speed;
+    Log("HUD: kill %d in the victim's eyes: %s fired at %.1f u/s on tick %d; %s's screen was %.2f ticks behind, on "
+        "tick "
+        "%.2f: %.1f u/s",
+        stop.number, job.PlayerName(stop.killer), stop.shot.speed, shotTick, job.PlayerName(stop.victim), latency,
+        seenFileTick - (float)offset, speed);
 }
 
 static void UpdateKillSteps(const HudReviewFrame& frame, HudPanelFrame& panel, int tick, bool isReady, int offset) {
@@ -492,6 +537,16 @@ static void UpdateKillSteps(const HudReviewFrame& frame, HudPanelFrame& panel, i
         snprintf(panel.victimName, sizeof(panel.victimName), "%s", job->PlayerName(stop.victim));
         panel.hasKillLine = true;
         panel.isVictimView = isVictimView;
+        if (isVictimView && stop.shot.fileTick >= 0) {
+            UpdateSeenShot(frame, *job, landedKill, tick, offset);
+            panel.hasSeenLine = true;
+            panel.isSeenKnown = seenShot.isKnown;
+            panel.firedSpeed = stop.shot.speed;
+            panel.seenSpeed = seenShot.speed;
+            panel.seenLatencyTicks = seenShot.latencyTicks;
+            panel.hasKillerThreshold = stop.shot.hasThreshold;
+            panel.killerThreshold = stop.shot.threshold;
+        }
     }
 }
 
@@ -502,6 +557,8 @@ void HudUpdateReview(const HudReviewFrame& frame, HudPanelFrame& panel) {
     panel.isKillSteps = isKillSteps;
     panel.hasKillLine = false;
     panel.isVictimView = false;
+    panel.hasSeenLine = false;
+    panel.isSeenKnown = false;
     panel.stepsState = frame.historyFilePath.empty() ? HudStepsState::NoFile : HudStepsState::NotReady;
     panel.stepCount = 0;
     panel.stepPosition = 0;
@@ -606,5 +663,6 @@ void HudReviewOnDemoStop() {
     badShotSteps = {};
     landedKill = -1;
     isVictimView = false;
+    seenShot = {};
     killSteps = {};
 }

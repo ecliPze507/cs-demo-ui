@@ -181,6 +181,7 @@ Pick **STEP THROUGH: KILLS** in the menu (≡). The row under it then reads **�
 - **▷** plays the next kill's fight at 1x with the camera on the killer, from 2 s before the killer's first shot (3 s before the kill for a grenade, knife or fire kill), and pauses 1 s after the kill. **◁** goes back one.
 - **The kill line** above the buttons: round and CS2's clock at the kill ("R14 1:37", or "bomb" once it's planted), killer ▸ victim, weapon, and what sets it apart (HS, wallbang, through smoke, no scope, blind, team kill).
 - **KILLER / VICTIM** at its right replays the fight through the other player's eyes.
+- **In VICTIM, a line above** from the shot on: "fired at 36 u/s · on screen 155 u/s, 79 ms behind". The first number is the killer's speed when they fired. The second is the killer's speed as the victim's screen drew it when the victim made their last move the server counted before that shot: the screen ran the victim's latency behind, here 79 ms. Red is over the gun's limit. Not shown for a grenade or knife kill, or in a demo that doesn't record latency.
 - **One player's kills** (donk's, say): turn on **Only this player's kills** while the camera is on them.
 
 ### The kill sheet

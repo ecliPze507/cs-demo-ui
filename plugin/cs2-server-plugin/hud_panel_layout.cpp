@@ -262,6 +262,10 @@ HudButtonsPanelGeometry HudButtonsPanelGeometryFor(const HudButtonsPanelOptions&
         g.victimView = {right - kViewWidth, viewTop, right, viewTop + kViewHeight};
         g.killerView = {g.victimView.x0 - kViewGap - kViewWidth, viewTop, g.victimView.x0 - kViewGap,
                         viewTop + kViewHeight};
+        if (options.hasSeenLine) {
+            g.seenLineHeight = kHudSeenLineHeight;
+            g.seenLine = {0.f, lineTop - kHudSeenLineHeight, g.width, lineTop};
+        }
     }
     return g;
 }

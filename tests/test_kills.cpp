@@ -1,9 +1,11 @@
+#define _CRT_SECURE_NO_WARNINGS
 #include <doctest/doctest.h>
 
 #include <cstring>
 #include <string>
 #include <vector>
 
+#include "history_test_file.h"
 #include "hud_kill_sheet.h"
 #include "hud_kills.h"
 #include "hud_panel_layout.h"
@@ -493,4 +495,96 @@ TEST_CASE("the data folder: LOCALAPPDATA's cs-demo-ui, none without it") {
     SetEnvironmentVariableW(L"LOCALAPPDATA", nullptr);
     CHECK(HudDataFolder().empty());
     SetEnvironmentVariableW(L"LOCALAPPDATA", before.empty() ? nullptr : before.c_str());
+}
+
+namespace {
+
+// Player 0 holds an AK-47 and speeds up by 40 u/s a tick from tick 1020: 60 u/s there, 100 on 1021.
+std::string SeenShotFile() {
+    std::vector<TestPlayer> players = {{76561198000000001ull, 3, "killer", {}},
+                                       {76561198000000002ull, 4, "victim", {}}};
+    for (TestPlayer& player : players) {
+        for (int tick = 1000; tick < 1050; tick++) {
+            HudFileRecord record;
+            record.isPresent = true;
+            record.isAlive = tick < 1040;
+            record.hasVelocity = true;
+            record.itemDef = 7;
+            float speed = 60.f + 40.f * (float)(tick - 1020);
+            record.vx = tick < 1020 ? 0.f : speed * 0.6f;
+            record.vy = tick < 1020 ? 0.f : speed * 0.8f;
+            player.records.push_back(record);
+        }
+    }
+    return WriteTestFile("hud_test_seen_shot.hudhist", TestFileBytes(1000, 50, players));
+}
+
+}  // namespace
+
+TEST_CASE("victim's view: the shot that killed is the killer's last by the kill's tick, at most a tick before") {
+    HudHistoryFile file;
+    std::string error;
+    REQUIRE(file.Open(SeenShotFile().c_str(), &error));
+    std::vector<int> shots = {1010, 1020};
+
+    HudKillShot shot = HudKillShotOf(file, Kill(1020, 0, 1), shots);
+    CHECK(shot.fileTick == 1020);
+    CHECK(shot.speed == doctest::Approx(60.f));
+    CHECK(shot.hasThreshold);
+    CHECK(shot.threshold == doctest::Approx(0.34f * 215.f));
+    CHECK(HudKillShotOf(file, Kill(1021, 0, 1), shots).fileTick == 1020);
+
+    CHECK(HudKillShotOf(file, Kill(1022, 0, 1), shots).fileTick == -1);
+    CHECK(HudKillShotOf(file, Kill(1009, 0, 1), shots).fileTick == -1);
+    CHECK(HudKillShotOf(file, Kill(1020, 0, 1), {}).fileTick == -1);
+    HudFileKill grenade = Kill(1020, 0, 1, kHudKillInMatch, 0);
+    grenade.weapon = "HE Grenade";
+    CHECK(HudKillShotOf(file, grenade, shots).fileTick == -1);
+
+    file.Close();
+}
+
+TEST_CASE("victim's view: the screen drew the killer their latency before the shot, between two ticks") {
+    HudHistoryFile file;
+    std::string error;
+    REQUIRE(file.Open(SeenShotFile().c_str(), &error));
+    CHECK(HudSeenTick(1024, 3.75f) == doctest::Approx(1020.25f));
+
+    float speed = -1.f;
+    REQUIRE(HudFileSpeedAt(file, 0, 1020.f, &speed));
+    CHECK(speed == doctest::Approx(60.f));
+    REQUIRE(HudFileSpeedAt(file, 0, 1020.25f, &speed));
+    CHECK(speed == doctest::Approx(70.f));
+    REQUIRE(HudFileSpeedAt(file, 0, 1019.5f, &speed));
+    CHECK(speed == doctest::Approx(30.f));
+
+    REQUIRE(HudFileSpeedAt(file, 0, 1039.5f, &speed));
+    CHECK(speed == doctest::Approx(60.f + 40.f * 19.f));
+    CHECK_FALSE(HudFileSpeedAt(file, 0, 1040.f, &speed));
+    CHECK_FALSE(HudFileSpeedAt(file, 0, 990.f, &speed));
+    CHECK_FALSE(HudFileSpeedAt(file, 2, 1020.f, &speed));
+    CHECK_FALSE(HudFileSpeedAt(file, -1, 1020.f, &speed));
+    file.Close();
+}
+
+TEST_CASE("victim's view: its line sits above the kill line, and only with one") {
+    HudButtonsPanelOptions options;
+    options.hasKillLine = true;
+    HudButtonsPanelGeometry kill = HudButtonsPanelGeometryFor(options);
+    CHECK(kill.seenLine.IsEmpty());
+    CHECK(kill.seenLineHeight == 0.f);
+
+    options.hasSeenLine = true;
+    HudButtonsPanelGeometry g = HudButtonsPanelGeometryFor(options);
+    CHECK(g.seenLineHeight == kHudSeenLineHeight);
+    CHECK(g.seenLine.y1 == g.killLine.y0);
+    CHECK(g.seenLine.y0 == -g.AboveHeight());
+    CHECK(g.AboveHeight() == kill.AboveHeight() + kHudSeenLineHeight);
+    CHECK(g.seenLine.x1 == g.width);
+    CHECK(g.killLine.y0 == kill.killLine.y0);
+    CHECK(g.victimView.y0 == kill.victimView.y0);
+
+    options.hasKillLine = false;
+    CHECK(HudButtonsPanelGeometryFor(options).seenLine.IsEmpty());
+    CHECK(HudButtonsPanelGeometryFor(options).AboveHeight() == kill.AboveHeight() - kHudKillLineHeight);
 }

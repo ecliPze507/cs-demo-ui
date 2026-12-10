@@ -245,6 +245,7 @@ Test runs that aren't a finding's proof.
 | [66](#66---visits-only-the-bad-shots-in-duels) | ◁ ▷ visits only the bad shots in duels | Checked | `hud_kills.h` |
 | [67](#67-a-shot-whose-tick-wasnt-read-is-not-a-death-tick-shot) | A shot on a skipped tick is not a death-tick shot | Fixed | `hud_fire_bullets.h` |
 | [68](#68-cs2-14201-needs-no-change) | CS2 1.42.0.1 needs no change | Checked | |
+| [69](#69-what-the-victims-screen-showed-of-the-killer) | What the victim's screen showed of the killer | Added | `hud_kills.h` |
 
 ### 1. Keys ran 4 ticks ahead of the speed
 
@@ -1110,3 +1111,30 @@ Checked, 9 Dec 2026.
   after 18 s, clean-up complete.
 - **Not checked:** a demo recorded on 1.42.0.1.
 - **Change:** the launcher's checked version is 1.42.0.1.
+
+### 69. What the victim's screen showed of the killer
+
+Added, 10 Dec 2026.
+
+- **Fact:** a demo records, for every frame a command was made from, the tick of the other players the screen was
+  drawing (`CSGOInputHistoryEntryPB.render_tick_count` and its fraction) and the player's own time
+  (`player_tick_count`). Their difference is the command's latency ([60](#60-the-players-latency-from-their-own-commands)):
+  within 0.02 ticks on 98% of 148,081 frames of 20 players (`m4/victim-view`: MM_2, 512 ticks; FURIA vs NaVi Cache,
+  4,800 ticks; read by a third parser, `probe`). So a player's screen draws the others their latency behind the
+  player's own time. TrueView replays the same gap: it leads by 4 or 5 ticks where the latency is 4.75, by 7 or 8
+  at 7.5 (`m4/changelog-v2/val1/mm2-tv`, 1,185 rows).
+- **Added:** in the kill steps' VICTIM view, from the shot on: "fired at 36 u/s · on screen 155 u/s, 79 ms behind"
+  ([measurement-spec.md](measurement-spec.md), 20). The screen's tick is the shot's tick minus the victim's latency
+  on it.
+- **The shot that killed** is on the kill's own tick in 343 of 344 gun kills of two demos, a tick before in 1.
+- **The tick is the command's:** it lies within half a tick of the render ticks of that command's own frames on
+  37,672 of 37,679 commands. A command's frames span about two thirds of a tick.
+- **In game** (`m4/victim-view/e2e`, `server.dll` `D56BA44B`, `check_seen.py`): 8 kills of the Cache demo and 6 of
+  MM_2 replayed in the victim's view. On 14 of 14 the logged latency is the demo's for the victim's command on the
+  shot's tick, and both speeds are the reference's within 0.15 u/s.
+- **How often it differs** (`seen_all.py`, MM_2's 164 gun kills, victims' latency 48 to 269 ms, median 76): the
+  killer was under the limit at the shot and over it on the victim's screen in 14, the other way round in 2, over
+  in both in 24, under in both in 124. Largest: fired at 36 u/s, 155 on screen. On LAN (Cache, 29 ms) the two speeds
+  differed by at most 24 u/s in the 8 kills.
+- **Not covered:** the model's animation, which no demo records. The frame that showed the victim their death came
+  later than the tick shown here. Demos without latency (the Nuke demo) show no line.

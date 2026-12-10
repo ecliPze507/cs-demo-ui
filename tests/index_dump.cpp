@@ -28,7 +28,11 @@ int RunIndexDump(int argc, char** argv) {
             return 1;
         }
         fprintf(kills,
-                "file_tick,killer_steamid,killer_controller,victim_steamid,victim_controller,in_match,item_def\n");
+                "file_tick,killer_steamid,killer_controller,victim_steamid,victim_controller,in_match,item_def,"
+                "last_shot_tick,shot_tick,shot_speed,shot_threshold\n");
+        std::vector<std::vector<int>> shotTicks;
+        HudPlayerShotTicks(file, &shotTicks);
+        const std::vector<int> noShots;
         for (const HudFileKill& kill : file.Kills()) {
             fprintf(kills, "%d", kill.tick);
             for (int row : {kill.killer, kill.victim}) {
@@ -36,7 +40,13 @@ int RunIndexDump(int argc, char** argv) {
                 fprintf(kills, ",%llu,%d", isPlayer ? (unsigned long long)file.PlayerSteamId(row) : 0ull,
                         isPlayer ? file.PlayerControllerIndex(row) : -1);
             }
-            fprintf(kills, ",%d,%u\n", (kill.flags & kHudKillInMatch) != 0 ? 1 : 0, (unsigned)kill.itemDef);
+            fprintf(kills, ",%d,%u", (kill.flags & kHudKillInMatch) != 0 ? 1 : 0, (unsigned)kill.itemDef);
+            bool hasKiller = kill.killer >= 0 && kill.killer < (int)shotTicks.size();
+            const std::vector<int>& ticks = hasKiller ? shotTicks[(size_t)kill.killer] : noShots;
+            auto after = std::upper_bound(ticks.begin(), ticks.end(), kill.tick);
+            HudKillShot shot = hasKiller ? HudKillShotOf(file, kill, ticks) : HudKillShot();
+            fprintf(kills, ",%d,%d,%.3f,%.3f\n", after != ticks.begin() ? *std::prev(after) : -1, shot.fileTick,
+                    shot.speed, shot.hasThreshold ? shot.threshold : -1.f);
         }
         fclose(kills);
     }
