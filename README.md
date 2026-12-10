@@ -81,6 +81,7 @@ These need you to start again:
 | non-ASCII characters | Move or rename the demo so its path has only plain English letters and digits, e.g. `C:\demos\match.dem`. |
 | don't run hud-launcher as administrator | Start it normally, not as administrator, and Steam too. |
 
+- **Windows Smart App Control blocked it:** the files aren't code-signed yet ([the plan](docs/code-signing.md#code-signing-plan)). Until they are, cs-demo-ui doesn't run on a PC with Smart App Control on.
 - **CS2 crashed:** nothing to do. The launcher cleans up the next time you use it.
 - **No panel after a CS2 update:** a CS2 update can need a new version of cs-demo-ui. The window says when CS2 is newer than the version this release was tested on. Check the [releases page](https://github.com/kauffinger/cs-demo-ui/releases).
 

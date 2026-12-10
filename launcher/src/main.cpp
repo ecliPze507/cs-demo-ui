@@ -764,6 +764,36 @@ WatchEnd WatchGame(const std::wstring& exe, const char* game, HANDLE child, DWOR
     }
 }
 
+constexpr ULONGLONG kPluginLoadWatchMs = 120000;
+
+struct PluginLoadWatch {
+    std::wstring dll;
+    uint64_t launchFileTime = 0;
+    ULONGLONG launchTick = 0;
+    bool isBlocked = false;
+};
+
+PluginLoadWatch WatchPluginLoad(const std::wstring& dll) { return {dll, FileTimeNow(), GetTickCount64(), false}; }
+
+// A game that Windows refused the plugin hangs before its window opens.
+void EndGameIfPluginBlocked(PluginLoadWatch* watch, const std::wstring& exe, const char* game) {
+    if (watch->isBlocked || GetTickCount64() - watch->launchTick > kPluginLoadWatchMs) {
+        return;
+    }
+    for (const BlockedLoad& block : BlockedLoadsSince(watch->launchFileTime)) {
+        if (!IsDevicePathOf(block.file, watch->dll)) {
+            continue;
+        }
+        watch->isBlocked = true;
+        std::wstring file = watch->dll.substr(watch->dll.find_last_of(L'\\') + 1);
+        SayAs(kEventRefused, PluginBlockedLine(Narrow(file), Narrow(block.policy), game));
+        for (const ProcessInfo& process : RunningFrom(exe)) {
+            EndProcess(process.pid);
+        }
+        return;
+    }
+}
+
 template <typename Check>
 bool WaitWhileBlocked(const Check& check, std::string reason, const char* game) {
     SayAs(kEventWait, reason);
@@ -1118,6 +1148,7 @@ int RunCsgo(const Options& options, const LauncherConfig& config, const SessionE
         Say("Stopped before CS:GO started.");
         return std::max(RestoreCsgo(paths, env, kLockWaitSeconds), 1);
     }
+    PluginLoadWatch load = WatchPluginLoad(paths.dll);
     PROCESS_INFORMATION process = {};
     if (!LaunchCsgo(paths, demo, options.extra, &process, &error)) {
         SayAs(kEventRefused, "Error: " + error);
@@ -1126,7 +1157,8 @@ int RunCsgo(const Options& options, const LauncherConfig& config, const SessionE
     SayAs(kEventRunning, "CS:GO is running (process " + std::to_string(process.dwProcessId) + ")." +
                              (g_isEvents ? "" : " Keep this window open: it removes the plugin when CS:GO closes."));
 
-    WatchEnd end = WatchGame(paths.exe, "CS:GO", process.hProcess, process.dwProcessId, [] {});
+    WatchEnd end = WatchGame(paths.exe, "CS:GO", process.hProcess, process.dwProcessId,
+                             [&] { EndGameIfPluginBlocked(&load, paths.exe, "CS:GO"); });
     if (end == WatchEnd::Stopped) {
         Say("Stopping. CS:GO keeps running.");
         CleanupResult result = CleanUpCsgoFolder(paths, env, 0);
@@ -1138,6 +1170,9 @@ int RunCsgo(const Options& options, const LauncherConfig& config, const SessionE
     }
     SayAs(kEventClosed, end == WatchEnd::Exited ? "CS:GO closed. Cleaning up." : "Cleaning up.");
     int code = RestoreCsgo(paths, env, kLockWaitAfterCs2Seconds);
+    if (load.isBlocked) {
+        return std::max(code, 1);
+    }
     if (code == 0) {
         Say("");
         Say("Start CS:GO from Steam as usual to play: the -insecure of this session is over.");
@@ -1349,6 +1384,7 @@ int Run(int argc, wchar_t** argv) {
     plugin.followPlayer = follow.steamId;
     plugin.historyFile = history.file;
     plugin.killSheet = history.file.empty() ? L"" : KillSheetPathFor(demo);
+    PluginLoadWatch load = WatchPluginLoad(paths.pluginDll);
     PROCESS_INFORMATION process = {};
     if (!LaunchGame(paths, playable.path.empty() ? demo : playable.path, options.extra, plugin, &process, &error)) {
         SayAs(kEventRefused, "Error: " + error);
@@ -1365,6 +1401,9 @@ int Run(int argc, wchar_t** argv) {
                                           " s: a seek now shows the seconds before it.");
         }
         PollLogTail(&log);
+        if (!log.isReading) {
+            EndGameIfPluginBlocked(&load, paths.exe, "CS2");
+        }
     });
     PollLogTail(&log);
     StopHistory(&history);
@@ -1380,6 +1419,9 @@ int Run(int argc, wchar_t** argv) {
     }
     SayAs(kEventClosed, end == WatchEnd::Exited ? "CS2 closed. Cleaning up." : "Cleaning up.");
     int code = Restore(paths, env, kLockWaitAfterCs2Seconds);
+    if (load.isBlocked) {
+        return std::max(code, 1);
+    }
     std::string cost = log.watch.CostLine();
     if (!cost.empty()) {
         Say(cost);

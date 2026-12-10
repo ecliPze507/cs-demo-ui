@@ -105,6 +105,16 @@ TEST_CASE("window: refusals, stops and what's left behind") {
         ProgressRows(Feed({{kEventRefused, "Error: hud-csgo.dll isn't next to hud-launcher.exe."}}), "CS:GO")[0].text ==
         "hud-csgo.dll isn't next to hud-launcher.exe.");
 
+    SessionView blocked = Feed({{kEventRunning, "CS2 is running"},
+                                {kEventRefused, "Error: Windows Smart App Control blocked server.dll."},
+                                {kEventClosed, "CS2 closed. Cleaning up."},
+                                {kEventClean, "Clean: no cs-demo-ui files or lines are left in C:\\cs2."}});
+    blocked.Finish(1);
+    rows = OutcomeRows(blocked, "CS2", false);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].mark == RowMark::Problem);
+    CHECK(rows[0].text == "Windows Smart App Control blocked server.dll.");
+
     SessionView stopped = Feed({{kEventWait, "CS2 is already running (process 9). Close it first."},
                                 {kEventStep, "Stopped before CS2 started."}});
     CHECK(stopped.wait.empty());

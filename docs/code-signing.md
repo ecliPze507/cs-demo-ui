@@ -1,6 +1,6 @@
 # Code signing and release integrity
 
-Releases aren't code-signed yet, so Windows SmartScreen may warn the first time `cs-demo-ui.exe` or `hud-launcher.exe` runs. Every release can be checked against its checksums, and releases built while the repository is public also against GitHub build attestations.
+Releases aren't code-signed yet, so Windows SmartScreen may warn the first time `cs-demo-ui.exe` or `hud-launcher.exe` runs. Where Smart App Control is on, Windows blocks the files instead, and cs-demo-ui doesn't run. Every release can be checked against its checksums, and releases built while the repository is public also against GitHub build attestations.
 
 ## How releases are built
 

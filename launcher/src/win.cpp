@@ -4,6 +4,7 @@
 #include <knownfolders.h>
 #include <shlobj.h>
 #include <tlhelp32.h>
+#include <winevt.h>
 
 #include <algorithm>
 
@@ -12,6 +13,7 @@
 #pragma comment(lib, "bcrypt.lib")
 #pragma comment(lib, "ole32.lib")
 #pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "wevtapi.lib")
 
 bool EqualsIgnoreCase(const std::wstring& a, const std::wstring& b) {
     return CompareStringOrdinal(a.c_str(), (int)a.size(), b.c_str(), (int)b.size(), TRUE) == CSTR_EQUAL;
@@ -436,4 +438,54 @@ bool ReadRegistryString(HKEY root, const wchar_t* subKey, const wchar_t* valueNa
     buffer.resize(wcsnlen(buffer.c_str(), buffer.size()));
     *value = buffer;
     return true;
+}
+
+std::vector<BlockedLoad> BlockedLoadsSince(uint64_t fileTime) {
+    std::vector<BlockedLoad> blocks;
+    FILETIME since = {(DWORD)fileTime, (DWORD)(fileTime >> 32)};
+    SYSTEMTIME utc;
+    if (!FileTimeToSystemTime(&since, &utc)) {
+        return blocks;
+    }
+    // Event 3077: an enforced policy refused the load.
+    wchar_t query[160];
+    swprintf(query, 160, L"*[System[EventID=3077 and TimeCreated[@SystemTime>='%04u-%02u-%02uT%02u:%02u:%02u.%03uZ']]]",
+             utc.wYear, utc.wMonth, utc.wDay, utc.wHour, utc.wMinute, utc.wSecond, utc.wMilliseconds);
+    EVT_HANDLE results = EvtQuery(nullptr, L"Microsoft-Windows-CodeIntegrity/Operational", query,
+                                  EvtQueryChannelPath | EvtQueryForwardDirection);
+    if (results == nullptr) {
+        return blocks;
+    }
+    const wchar_t* fields[] = {L"Event/EventData/Data[@Name='File Name']", L"Event/EventData/Data[@Name='PolicyName']"};
+    EVT_HANDLE context = EvtCreateRenderContext(2, fields, EvtRenderContextValues);
+    EVT_HANDLE event = nullptr;
+    DWORD returned = 0;
+    while (context != nullptr && EvtNext(results, 1, &event, 1000, 0, &returned)) {
+        std::vector<EVT_VARIANT> values(64);
+        DWORD used = 0;
+        DWORD count = 0;
+        DWORD size = (DWORD)(values.size() * sizeof(EVT_VARIANT));
+        if (!EvtRender(context, event, EvtRenderEventValues, size, values.data(), &used, &count) &&
+            GetLastError() == ERROR_INSUFFICIENT_BUFFER) {
+            values.resize(used / sizeof(EVT_VARIANT) + 1);
+            size = (DWORD)(values.size() * sizeof(EVT_VARIANT));
+            if (!EvtRender(context, event, EvtRenderEventValues, size, values.data(), &used, &count)) {
+                count = 0;
+            }
+        }
+        if (count == 2 && values[0].Type == EvtVarTypeString) {
+            blocks.push_back({values[0].StringVal, values[1].Type == EvtVarTypeString ? values[1].StringVal : L""});
+        }
+        EvtClose(event);
+    }
+    if (context != nullptr) {
+        EvtClose(context);
+    }
+    EvtClose(results);
+    return blocks;
+}
+
+bool IsDevicePathOf(const std::wstring& devicePath, const std::wstring& path) {
+    return path.size() > 2 && path[1] == L':' && devicePath.rfind(L"\\Device\\", 0) == 0 &&
+           EndsWithIgnoreCase(devicePath, path.substr(2));
 }

@@ -218,6 +218,7 @@ These refuse in both:
 | `another hud-launcher is running a session` | One demo at a time: close the game the other session started. |
 
 - **CS2 is elsewhere, or you want another copy:** add `game = D:\Games\Counter-Strike Global Offensive` to `hud-launcher.ini`, or run `hud-launcher match.dem --game "D:\Games\Counter-Strike Global Offensive"`.
+- **Windows Smart App Control blocked the panel:** the files aren't code-signed yet ([the plan](code-signing.md#code-signing-plan)). Until they are, cs-demo-ui doesn't run on a PC with Smart App Control on. When Windows refuses CS2 the panel's file, the launcher closes CS2 and says so.
 - **CS2 crashes right after loading a demo:** some recordings, FACEIT's among them, have a fault CS2 crashes on, with or without the HUD. The launcher plays a copy without it and says so. The copy goes in `%LOCALAPPDATA%\cs-demo-ui\playable` (next to the demo if that path has non-ASCII characters), needs as much free disk space as the demo, and is deleted when CS2 closes.
 - **CS2 crashed, or the launcher was ended early:** it cleans up at its next start, or now with **Clean up the game folder** in the window's ⋯ menu (`hud-launcher --restore`).
 - **Something wasn't cleaned up:** the window says what and offers **Retry cleanup**. **Details** has the launcher's lines; **Copy log** puts them on the clipboard for a bug report.
