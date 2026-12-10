@@ -41,6 +41,9 @@ struct SessionView {
     std::string breakdown;
     bool hasScore = false;
     WindowScore score;
+    // The bad shots in duels; hasShots once the list was sent, also when it's empty.
+    bool hasShots = false;
+    std::vector<ShotRow> shots;
     bool isFinished = false;
     int exitCode = -1;
 
@@ -58,6 +61,12 @@ struct WindowRow {
 std::vector<WindowRow> ProgressRows(const SessionView& view, const std::string& game);
 
 std::vector<WindowRow> OutcomeRows(const SessionView& view, const std::string& game, bool isCleanup);
+
+// After the demo was read, before the game runs: only what went wrong.
+std::vector<WindowRow> ResultRows(const SessionView& view);
+
+// Whether a click on a shot can reach the game that's running.
+bool CanJumpInGame(const SessionView& view);
 
 bool NeedsCleanup(const SessionView& view);
 

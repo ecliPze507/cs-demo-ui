@@ -2,7 +2,8 @@
 .SYNOPSIS
   End-to-end check of cs-demo-ui.exe on a SEPARATE copy of CS2, with posted mouse and keyboard input
   (tools\window_check.py): start, camera choice, Ctrl+O, waiting for FACEIT (a stand-in faceit.exe) and Cancel, the
-  recent list, carrying on when the block goes, a session with Details and Copy log, a second demo while busy,
+  recent list, the results before CS2, a shot row that starts CS2 and one that jumps in it, carrying on when the block
+  goes, a session with Details and Copy log, a second demo while busy,
   minimize on close, the Done screen, drag and drop, the menu's clean-up and About. Each step is timed from the input
   to the first frame that shows its result. Steam must be running; it moves the mouse, so leave the PC alone for
   about three minutes.

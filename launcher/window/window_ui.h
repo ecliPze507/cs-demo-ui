@@ -35,6 +35,10 @@ struct WindowUi {
     std::string mapName;
     std::string game = "CS2";
     const SessionView* session = nullptr;
+    // What reading the demo gave: the summary and the bad shots. Kept while the game runs and after it.
+    const SessionView* results = nullptr;
+    // session is the demo's read, and the game hasn't run.
+    bool isBeforeGame = false;
     std::vector<RecentItem> recent;
     WindowChecks checks;
     FollowMode follow = FollowMode::Auto;
@@ -51,6 +55,7 @@ enum class UiAction {
     OpenDemo,
     PlayRecent,
     PlayAgain,
+    WatchShot,
     Back,
     RetryCleanup,
     Cancel,

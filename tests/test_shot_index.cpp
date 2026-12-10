@@ -474,3 +474,28 @@ TEST_CASE("move keys: what the keys did before a shot") {
     known[3] = false;
     CHECK(Kind() == HudMoveKeys::Unknown);
 }
+
+TEST_CASE("Shot request: the tick, and the player when one is named") {
+    CHECK(HudShotRequestText({1234, 0}) == "1234\n");
+    CHECK(HudShotRequestText({1234, 76561198000000001ULL}) == "1234 76561198000000001\n");
+
+    HudShotRequest request;
+    REQUIRE(HudParseShotRequest("1234", &request));
+    CHECK(request.fileTick == 1234);
+    CHECK(request.steamId == 0);
+    REQUIRE(HudParseShotRequest("88 76561198000000001\r\n", &request));
+    CHECK(request.fileTick == 88);
+    CHECK(request.steamId == 76561198000000001ULL);
+    REQUIRE(HudParseShotRequest("0", &request));
+    CHECK(request.fileTick == 0);
+
+    request = {7, 9};
+    CHECK_FALSE(HudParseShotRequest("", &request));
+    CHECK_FALSE(HudParseShotRequest("-5", &request));
+    CHECK_FALSE(HudParseShotRequest("tick", &request));
+    CHECK_FALSE(HudParseShotRequest("12 34 56", &request));
+    CHECK_FALSE(HudParseShotRequest("12x", &request));
+    CHECK_FALSE(HudParseShotRequest("99999999999", &request));
+    CHECK(request.fileTick == 7);
+    CHECK(request.steamId == 9);
+}

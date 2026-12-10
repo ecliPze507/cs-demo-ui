@@ -471,6 +471,34 @@ void SetSampleRun(SessionView* session, int stage) {
     }
 }
 
+// What reading the demo gives before the game runs.
+void SetSampleResults(SessionView* results) {
+    const EventLine lines[] = {
+        {kEventStep, "cs-demo-ui 1.14.0"},
+        {kEventHistoryReading, "Reading the whole demo."},
+        {kEventHistoryReady, "Read the whole demo in 14 s."},
+        {kEventSummary, "Your first shots in this demo (each burst's first, warmup left out):"},
+        {kEventSummary,
+         "  46 first shots: 31 accurate (67%), 11 too early (median 62 ms), 4 kept moving, 0 in the air"},
+        {kEventPractise,
+         "  One thing to practise: 9 of your 15 moving first shots went mid counter-strafe, a median 47 ms too "
+         "early. Wait a moment longer before you fire."},
+        {kEventBreakdown, "11 too early (median 62 ms), 4 kept moving, 0 in the air"},
+        {kEventPooled, "  Your last 5 other demos together: 58% accurate of 212 first shots."},
+        {kEventScore, "31 46 0 123 212 5 your"},
+        {kEventShots, "6"},
+        {kEventShot, "9120\tR2 1:31\tAK-47\t\t94 ms too early"},
+        {kEventShot, "20711\tR5 0:48\tAK-47\t\tno stop within 0.5 s"},
+        {kEventShot, "31544\tR8 bomb\tDesert Eagle\tIN AIR\tno stop within 0.5 s"},
+        {kEventShot, "40022\tR11 1:02\tM4A1-S\tRECOVERING\tlanded 47 ms before"},
+        {kEventShot, "52310\tR14 1:40\tAK-47\t\t31 ms too early"},
+        {kEventShot, "61877\tR17 0:22\tAK-47\tMOVING\t"},
+    };
+    for (const EventLine& line : lines) {
+        results->Apply(line);
+    }
+}
+
 // Each of cs-demo-ui.exe's states with sample event lines, for the look without CS2.
 int RenderWindowStates(const std::string& folder, float scale) {
     int width = (int)(kWindowWidthDips * scale + 0.5f);
@@ -520,6 +548,21 @@ int RenderWindowStates(const std::string& folder, float scale) {
     ui.session = &session;
     ui.demoName = "g2-vs-natus-vincere-m1-mirage.dem";
     ui.mapName = "Mirage";
+    ui.isBeforeGame = true;
+    session.Apply({kEventHistoryReading, "Reading the whole demo."});
+    save("reading");
+
+    SessionView results;
+    SetSampleResults(&results);
+    results.Finish(0);
+    session = results;
+    ui.results = &results;
+    ui.phase = WindowPhase::Done;
+    save("results");
+
+    ui.isBeforeGame = false;
+    ui.phase = WindowPhase::Busy;
+    session = SessionView();
     session.Apply({kEventWait, "Steam isn't running. Start Steam first."});
     save("waiting");
 

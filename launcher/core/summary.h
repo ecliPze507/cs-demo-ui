@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "events.h"
+#include "hud_history_file.h"
 #include "hud_shot_index.h"
 
 struct DemoSummary {
@@ -25,6 +27,11 @@ struct DemoSummary {
 };
 
 DemoSummary SummarizeBursts(const std::vector<HudIndexedBurst>& bursts, float tickInterval);
+
+// The player's bad shots in duels, the set the strip's BAD SHOT steps go through, each worded as the panel's shot
+// row. The round and clock are the shot's, counted back from the kill that ended its duel.
+std::vector<ShotRow> BadShotRows(const std::vector<HudIndexedBurst>& bursts, const std::vector<HudFileKill>& kills,
+                                 int player, float tickInterval);
 
 constexpr int kPractiseMinShots = 3;
 std::string PractiseLine(const DemoSummary& summary, const std::string& name = "");

@@ -33,7 +33,10 @@ static constexpr UINT kWmCopyGlobalData = 0x0049;
 static constexpr UINT_PTR kChecksTimer = 1;
 static constexpr UINT kChecksMilliseconds = 2000;
 
-enum class Job { None, Session, Cleanup, Settings, About };
+enum class Job { None, Results, Session, Cleanup, Settings, About };
+
+// false: the game starts by itself once the demo is read.
+static constexpr bool kWaitsForWatch = true;
 
 static HWND g_window = nullptr;
 static ID3D11Device* g_device = nullptr;
@@ -63,6 +66,9 @@ static std::vector<UiItem> g_drawn;
 static std::string g_lastDump;
 static unsigned g_frame = 0;
 static SessionView g_session;
+static SessionView g_results;
+static bool g_isCancelled = false;
+static std::wstring g_pendingDemo;
 static std::wstring g_demo;
 static std::vector<std::wstring> g_recent;
 static std::vector<std::wstring> g_recentShown;
@@ -361,7 +367,37 @@ static std::wstring DevArguments() {
     return length > 0 && length < 1024 ? L" " + std::wstring(value, length) : std::wstring();
 }
 
-static void StartSession(const std::wstring& demo) {
+static void StartJob(Job job, const std::wstring& arguments) {
+    g_ui.isCleanup = job == Job::Cleanup;
+    g_ui.isBeforeGame = job == Job::Results;
+    g_ui.isDetailsOpen = false;
+    g_ui.about.clear();
+    g_ui.note.clear();
+    g_ui.hasKillSheet = false;
+    g_isCancelled = false;
+    g_session = SessionView();
+    g_ui.session = &g_session;
+    g_ui.phase = WindowPhase::Busy;
+    std::string error;
+    if (!StartChild(job, arguments, &error)) {
+        g_session.Apply({kEventRefused, error});
+        g_session.Finish(1);
+        g_ui.phase = WindowPhase::Done;
+    }
+}
+
+// Plays g_demo; shotTick >= 0 starts the game on that shot.
+static void StartSession(int shotTick) {
+    if (IsChildRunning()) {
+        return;
+    }
+    std::wstring shot = shotTick >= 0 ? L" --shot " + std::to_wstring(shotTick) : L"";
+    StartJob(Job::Session, L"--events --wait --player " + QuoteArgument(Widen(FollowText())) + shot + L" " +
+                               QuoteArgument(g_demo, true) + DevArguments());
+}
+
+// Reads the demo and shows its results; the game waits for a click. A CS:GO demo has none, so it plays at once.
+static void OpenDemo(const std::wstring& demo) {
     if (IsChildRunning()) {
         return;
     }
@@ -371,43 +407,23 @@ static void StartSession(const std::wstring& demo) {
     g_ui.game = DemoGameOf(start) == DemoGame::Csgo ? "CS:GO" : "CS2";
     g_ui.mapName = MapDisplayName(DemoMapName(start));
     g_ui.demoName = FileName(demo);
-    g_ui.isCleanup = false;
-    g_ui.isDetailsOpen = false;
-    g_ui.about.clear();
-    g_ui.note.clear();
-    g_ui.hasKillSheet = false;
-    g_session = SessionView();
-    g_ui.session = &g_session;
-    g_ui.phase = WindowPhase::Busy;
-    std::string error;
-    std::wstring arguments = L"--events --wait --player " + QuoteArgument(Widen(FollowText())) + L" " +
-                             QuoteArgument(demo, true) + DevArguments();
-    if (!StartChild(Job::Session, arguments, &error)) {
-        g_session.Apply({kEventRefused, error});
-        g_session.Finish(1);
-        g_ui.phase = WindowPhase::Done;
+    g_results = SessionView();
+    g_ui.results = nullptr;
+    if (g_ui.game != "CS2") {
+        StartSession(-1);
+        return;
     }
+    StartJob(Job::Results,
+             L"--events --results --player " + QuoteArgument(Widen(FollowText())) + L" " + QuoteArgument(demo, true));
 }
 
 static void StartCleanup() {
     if (IsChildRunning()) {
         return;
     }
-    g_ui.isCleanup = true;
-    g_ui.isDetailsOpen = false;
-    g_ui.about.clear();
-    g_ui.note.clear();
     g_ui.mapName.clear();
-    g_ui.hasKillSheet = false;
-    g_session = SessionView();
-    g_ui.session = &g_session;
-    g_ui.phase = WindowPhase::Busy;
-    std::string error;
-    if (!StartChild(Job::Cleanup, L"--events --restore" + DevArguments(), &error)) {
-        g_session.Apply({kEventRefused, error});
-        g_session.Finish(1);
-        g_ui.phase = WindowPhase::Done;
-    }
+    g_ui.results = nullptr;
+    StartJob(Job::Cleanup, L"--events --restore" + DevArguments());
 }
 
 static void StartTool(Job job, const std::wstring& arguments) {
@@ -419,6 +435,8 @@ static void StartTool(Job job, const std::wstring& arguments) {
         g_ui.note = error;
     }
 }
+
+static void BackToReady();
 
 static void OnChildEnded() {
     WaitForSingleObject(g_process, 5000);
@@ -437,6 +455,26 @@ static void OnChildEnded() {
     Job job = g_job;
     g_job = Job::None;
     switch (job) {
+        case Job::Results:
+            if (!g_pendingDemo.empty()) {
+                std::wstring demo = g_pendingDemo;
+                g_pendingDemo.clear();
+                OpenDemo(demo);
+                break;
+            }
+            if (g_isCancelled) {
+                BackToReady();
+                break;
+            }
+            g_session.Finish((int)code);
+            g_results = g_session;
+            g_ui.results = &g_results;
+            g_ui.phase = WindowPhase::Done;
+            g_ui.hasKillSheet = FileExists(KillSheetPathFor(g_demo));
+            if (!kWaitsForWatch && code == 0) {
+                StartSession(-1);
+            }
+            break;
         case Job::Session:
         case Job::Cleanup: {
             g_session.Finish((int)code);
@@ -481,7 +519,7 @@ static void OnLines() {
     LeaveCriticalSection(&g_linesLock);
     for (const std::string& line : lines) {
         g_jobLines.push_back(line);
-        if (g_job == Job::Session || g_job == Job::Cleanup) {
+        if (g_job == Job::Results || g_job == Job::Session || g_job == Job::Cleanup) {
             g_session.Apply(ParseEventLine(line));
         }
     }
@@ -562,7 +600,49 @@ static std::wstring RecordingsFolder() {
     return VideosFolder() + L"\\cs-demo-ui";
 }
 
+static BOOL CALLBACK ShowIfGame(HWND window, LPARAM parameter) {
+    const std::vector<DWORD>* games = (const std::vector<DWORD>*)parameter;
+    DWORD process = 0;
+    GetWindowThreadProcessId(window, &process);
+    if (!IsWindowVisible(window) || GetWindow(window, GW_OWNER) != nullptr ||
+        std::find(games->begin(), games->end(), process) == games->end()) {
+        return TRUE;
+    }
+    if (IsIconic(window)) {
+        ShowWindow(window, SW_RESTORE);
+    }
+    SetForegroundWindow(window);
+    return FALSE;
+}
+
+static void ShowGame() {
+    std::vector<DWORD> games;
+    for (const ProcessInfo& process : FindProcesses({L"cs2.exe"})) {
+        games.push_back(process.pid);
+    }
+    if (!games.empty()) {
+        EnumWindows(ShowIfGame, (LPARAM)&games);
+    }
+}
+
+// In the game that's running the click jumps there; with no game, it starts one on the shot.
+static void WatchShot(int index) {
+    const SessionView& results = g_ui.results != nullptr ? g_results : g_session;
+    if (index < 0 || index >= (int)results.shots.size()) {
+        return;
+    }
+    int tick = results.shots[(size_t)index].fileTick;
+    if (g_job == Job::Session && CanJumpInGame(g_session)) {
+        SendCommand((std::string(kCommandShot) + " " + std::to_string(tick)).c_str());
+        ShowGame();
+    } else if (!IsChildRunning()) {
+        StartSession(tick);
+    }
+}
+
 static void BackToReady() {
+    g_ui.results = nullptr;
+    g_ui.isBeforeGame = false;
     g_ui.phase = WindowPhase::Ready;
     g_ui.note = IsCurrentProcessElevated() ? kElevatedNote : "";
     g_ui.session = nullptr;
@@ -576,17 +656,20 @@ static void Do(const UiResult& result) {
         case UiAction::OpenDemo: {
             std::wstring path;
             if (PickDemo(&path)) {
-                StartSession(path);
+                OpenDemo(path);
             }
             break;
         }
         case UiAction::PlayRecent:
             if (result.index >= 0 && result.index < (int)g_recentShown.size()) {
-                StartSession(g_recentShown[result.index]);
+                OpenDemo(g_recentShown[result.index]);
             }
             break;
         case UiAction::PlayAgain:
-            StartSession(g_demo);
+            StartSession(-1);
+            break;
+        case UiAction::WatchShot:
+            WatchShot(result.index);
             break;
         case UiAction::Back:
             BackToReady();
@@ -596,6 +679,7 @@ static void Do(const UiResult& result) {
             StartCleanup();
             break;
         case UiAction::Cancel:
+            g_isCancelled = g_job == Job::Results;
             SendCommand(kCommandStop);
             break;
         case UiAction::AnswerYes:
@@ -639,12 +723,18 @@ static void OnDemoGiven(const std::wstring& path) {
     if (path.empty()) {
         return;
     }
+    if (g_job == Job::Results) {
+        // Nothing runs yet: the demo being read gives way.
+        g_pendingDemo = FullPath(path);
+        SendCommand(kCommandStop);
+        return;
+    }
     if (IsChildRunning()) {
         Remember(FullPath(path));
         g_ui.note = "One demo at a time: " + FileName(FullPath(path)) + " waits in Recent.";
         return;
     }
-    StartSession(FullPath(path));
+    OpenDemo(FullPath(path));
 }
 
 static float WindowScale() { return (float)GetDpiForWindow(g_window) / 96.f; }
@@ -725,6 +815,7 @@ static LRESULT CALLBACK WindowProc(HWND window, UINT message, WPARAM wParam, LPA
                 ShowWindow(window, SW_MINIMIZE);
                 return 0;
             }
+            SendCommand(kCommandStop);
             DestroyWindow(window);
             return 0;
         case WM_QUERYENDSESSION:

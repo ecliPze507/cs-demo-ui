@@ -30,6 +30,18 @@ void SessionView::Apply(const EventLine& event) {
         breakdown = event.text;
         return;
     }
+    if (kind == kEventShots) {
+        hasShots = true;
+        shots.clear();
+        return;
+    }
+    if (kind == kEventShot) {
+        ShotRow shot;
+        if (ParseShotRow(event.text, &shot)) {
+            shots.push_back(shot);
+        }
+        return;
+    }
     log.push_back(event.text);
     if (kind != kEventWait) {
         wait.clear();
@@ -115,7 +127,7 @@ std::vector<WindowRow> ProgressRows(const SessionView& view, const std::string& 
         rows.push_back({RowMark::Busy, game + " is loading the demo"});
     } else if (view.isInstalled && view.refusals.empty()) {
         rows.push_back({RowMark::Busy, "Starting " + game});
-    } else if (view.wait.empty() && view.refusals.empty()) {
+    } else if (view.wait.empty() && view.refusals.empty() && view.history != SessionView::History::Reading) {
         rows.push_back({RowMark::Busy, "Getting ready"});
     }
     if (view.history == SessionView::History::Reading) {
@@ -157,6 +169,25 @@ std::vector<WindowRow> OutcomeRows(const SessionView& view, const std::string& g
     }
     return rows;
 }
+
+std::vector<WindowRow> ResultRows(const SessionView& view) {
+    std::vector<WindowRow> rows;
+    for (const std::string& refusal : view.refusals) {
+        rows.push_back({RowMark::Problem, RefusalText(refusal)});
+    }
+    if (view.history == SessionView::History::Off) {
+        rows.push_back({RowMark::Warning, view.historyText});
+    }
+    for (const std::string& warning : view.warnings) {
+        rows.push_back({RowMark::Warning, warning});
+    }
+    if (rows.empty() && view.exitCode != 0) {
+        rows.push_back({RowMark::Warning, "The demo wasn't read: see Details."});
+    }
+    return rows;
+}
+
+bool CanJumpInGame(const SessionView& view) { return view.isHudRunning && !view.isClosed && !view.isFinished; }
 
 bool NeedsCleanup(const SessionView& view) { return !view.problems.empty() || view.exitCode == 2; }
 

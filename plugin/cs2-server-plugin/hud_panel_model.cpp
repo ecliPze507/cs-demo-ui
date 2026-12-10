@@ -132,6 +132,19 @@ const char* HudShotNote(const HudBurst& shot) {
     return isUndecided ? StateNote(HudLiveStateOf(shot.verdict), shot.isLimitUnknown) : "\xE2\x80\x94";
 }
 
+HudShotWords HudShotWordsOf(const HudBurst& shot, float tickInterval) {
+    HudShotWords words;
+    HudFormatShotTiming(shot, tickInterval, words.text, sizeof(words.text));
+    words.hasTiming = words.text[0] != '\0';
+    if (!words.hasTiming) {
+        snprintf(words.text, sizeof(words.text), "%s", HudShotNote(shot));
+    }
+    if (!words.hasTiming || shot.verdict == HudShotVerdict::InAir || shot.verdict == HudShotVerdict::Recovering) {
+        words.word = HudLookOf(shot.verdict).word;
+    }
+    return words;
+}
+
 bool HudFormatSlowed(float modifier, char* out, size_t size) {
     if (size == 0) {
         return false;

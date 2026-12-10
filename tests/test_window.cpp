@@ -5,8 +5,10 @@
 
 #include "events.h"
 #include "hud_contract.h"
+#include "hud_shots.h"
 #include "recent.h"
 #include "status.h"
+#include "summary.h"
 #include "window_model.h"
 
 static SessionView Feed(const std::vector<EventLine>& events) {
@@ -215,4 +217,161 @@ TEST_CASE("window: the map from a demo's first bytes") {
     CHECK(MapDisplayName("cs_office") == "Office");
     CHECK(MapDisplayName("aim_map_v2") == "Map v2");
     CHECK(MapDisplayName("").empty());
+}
+
+TEST_CASE("window: the bad shots in duels, one event line each, kept out of the log") {
+    ShotRow row;
+    row.fileTick = 48211;
+    row.when = "R7 1:23";
+    row.weapon = "AK-47";
+    row.word = "IN AIR";
+    row.timing = "no stop within 0.5 s";
+    CHECK(ShotRowText(row) == "48211\tR7 1:23\tAK-47\tIN AIR\tno stop within 0.5 s");
+    CHECK(ShotRowLine(row) == "R7 1:23  AK-47  IN AIR  no stop within 0.5 s");
+    ShotRow parsed;
+    REQUIRE(ParseShotRow(ShotRowText(row), &parsed));
+    CHECK(parsed.fileTick == 48211);
+    CHECK(parsed.when == "R7 1:23");
+    CHECK(parsed.weapon == "AK-47");
+    CHECK(parsed.word == "IN AIR");
+    CHECK(parsed.timing == "no stop within 0.5 s");
+
+    row.word.clear();
+    row.weapon = "A\tK";
+    REQUIRE(ParseShotRow(ShotRowText(row), &parsed));
+    CHECK(parsed.weapon == "A K");
+    CHECK(parsed.word.empty());
+    CHECK(ShotRowLine(parsed) == "R7 1:23  A K  no stop within 0.5 s");
+    CHECK_FALSE(ParseShotRow("", &parsed));
+    CHECK_FALSE(ParseShotRow("12\tR1\tAK-47", &parsed));
+    CHECK_FALSE(ParseShotRow("x\tR1\tAK-47\t\t94 ms too early", &parsed));
+    CHECK_FALSE(ParseShotRow("-3\tR1\tAK-47\t\t94 ms too early", &parsed));
+
+    SessionView view;
+    CHECK_FALSE(view.hasShots);
+    view.Apply({kEventShots, "2"});
+    view.Apply({kEventShot, "100\tR1 1:40\tAK-47\t\t94 ms too early"});
+    view.Apply({kEventShot, "not a shot"});
+    view.Apply({kEventShot, "900\tR3 bomb\tM4A1-S\tRECOVERING\tlanded 47 ms before"});
+    CHECK(view.hasShots);
+    REQUIRE(view.shots.size() == 2);
+    CHECK(view.shots[0].fileTick == 100);
+    CHECK(view.shots[1].word == "RECOVERING");
+    CHECK(view.log.empty());
+    view.Apply({kEventShots, "0"});
+    CHECK(view.hasShots);
+    CHECK(view.shots.empty());
+}
+
+TEST_CASE("window: before the game, the demo is read, and only what went wrong gets a row") {
+    SessionView view = Feed({{kEventStep, "cs-demo-ui 1.14.0"}});
+    std::vector<WindowRow> rows = ProgressRows(view, "CS2");
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].text == "Getting ready");
+    view.Apply({kEventHistoryReading, "Reading the whole demo."});
+    rows = ProgressRows(view, "CS2");
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].mark == RowMark::Busy);
+    CHECK(rows[0].text == "Reading the whole demo");
+    view.Apply({kEventHistoryReady, "Read the whole demo in 12 s."});
+    view.Apply({kEventScore, "31 46 2 0 0 0 your"});
+    view.Apply({kEventShots, "0"});
+    view.Finish(0);
+    CHECK(ResultRows(view).empty());
+
+    SessionView nobody = Feed({{kEventWarning, "No player chosen, so there's no summary."}});
+    nobody.Finish(0);
+    rows = ResultRows(nobody);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].mark == RowMark::Warning);
+    CHECK(rows[0].text == "No player chosen, so there's no summary.");
+
+    SessionView unread = Feed({{kEventHistoryOff, "Couldn't read the whole demo. No steps this time."}});
+    unread.Finish(1);
+    rows = ResultRows(unread);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].mark == RowMark::Warning);
+    CHECK(rows[0].text == "Couldn't read the whole demo. No steps this time.");
+
+    SessionView refused = Feed({{kEventRefused, "Error: demo not found: C:\\x.dem"}});
+    refused.Finish(1);
+    rows = ResultRows(refused);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].mark == RowMark::Problem);
+    CHECK(rows[0].text == "Demo not found: C:\\x.dem");
+
+    SessionView died;
+    died.Finish(1);
+    rows = ResultRows(died);
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].mark == RowMark::Warning);
+}
+
+TEST_CASE("window: a click on a shot reaches the game from the HUD's first frame until the game closes") {
+    SessionView view =
+        Feed({{kEventInstalled, "Added the HUD until the game closes."}, {kEventRunning, "CS2 is running."}});
+    CHECK_FALSE(CanJumpInGame(view));
+    view.Apply({kEventHud, "The HUD is running."});
+    CHECK(CanJumpInGame(view));
+    view.Apply({kEventClosed, "CS2 closed. Removing the HUD."});
+    CHECK_FALSE(CanJumpInGame(view));
+}
+
+static HudIndexedBurst DuelBurst(int tick, HudShotVerdict verdict, int ticksUntilAccurate, uint16_t itemDef = 7) {
+    HudIndexedBurst burst;
+    burst.hasShot = true;
+    burst.tick = tick;
+    burst.verdict = verdict;
+    burst.ticksUntilAccurate = ticksUntilAccurate;
+    burst.itemDef = itemDef;
+    return burst;
+}
+
+TEST_CASE("launcher results: the bad shots in duels, worded as the panel's shot row, at the shot's round and clock") {
+    constexpr float kTick = 1.f / 64.f;
+    HudFileKill kill;
+    kill.tick = 1000;
+    kill.killer = 0;
+    kill.victim = 1;
+    kill.flags = kHudKillInMatch;
+    kill.round = 7;
+    kill.roundSeconds = 32.f;
+    kill.roundTimeSeconds = 115.f;
+    HudFileKill death = kill;
+    death.tick = 5000;
+    death.killer = 1;
+    death.victim = 0;
+    death.round = 9;
+    death.flags = kHudKillInMatch | kHudKillAfterPlant;
+    HudFileKill unknown = kill;
+    unknown.tick = 9000;
+    unknown.round = 0;
+    unknown.roundSeconds = -1.f;
+
+    std::vector<HudIndexedBurst> bursts = {
+        DuelBurst(500, HudShotVerdict::Moving, 6),                  // no kill near: spam
+        DuelBurst(936, HudShotVerdict::Moving, 6),                  // 1 s before the kill
+        DuelBurst(960, HudShotVerdict::Accurate, -1),               // not a bad shot
+        DuelBurst(1000, HudShotVerdict::Moving, kHudKeptMoving),    // on the kill's tick
+        DuelBurst(4990, HudShotVerdict::InAir, kHudKeptMoving, 1),  // Desert Eagle, before the player's death
+        DuelBurst(8990, HudShotVerdict::Recovering, -1, 60),        // M4A1-S
+    };
+    bursts[5].freshCause = HudFreshCause::Landed;
+    bursts[5].freshTicks = 3;
+    bursts.push_back(DuelBurst(8995, HudShotVerdict::Moving, kHudTimingUnknown));
+
+    std::vector<ShotRow> rows = BadShotRows(bursts, {kill, death, unknown}, 0, kTick);
+    REQUIRE(rows.size() == 5);
+    CHECK(ShotRowLine(rows[0]) == "R7 1:24  AK-47  94 ms too early");
+    CHECK(rows[0].fileTick == 936);
+    CHECK(rows[0].word.empty());
+    CHECK(ShotRowLine(rows[1]) == "R7 1:23  AK-47  no stop within 0.5 s");
+    CHECK(ShotRowLine(rows[2]) == "R9 bomb  Desert Eagle  IN AIR  no stop within 0.5 s");
+    CHECK(ShotRowLine(rows[3]) == "M4A1-S  RECOVERING  landed 47 ms before");
+    CHECK(rows[3].when.empty());
+    CHECK(ShotRowLine(rows[4]) == "AK-47  MOVING");
+    CHECK(rows[4].fileTick == 8995);
+
+    CHECK(BadShotRows(bursts, {kill, death, unknown}, 2, kTick).empty());
+    CHECK(BadShotRows(bursts, {}, 0, kTick).empty());
 }

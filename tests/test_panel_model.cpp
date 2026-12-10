@@ -162,3 +162,43 @@ TEST_CASE("Drawn speed: blends the two ticks, never beyond them") {
     CHECK(HudDrawnSpeed(100.f, 200.f, 1.5f) == 200.f);
     CHECK(HudDrawnSpeed(100.f, 200.f, -1.f) == 100.f);
 }
+
+TEST_CASE("Shot row words: the timing alone when moving, the word with it in the air or recovering") {
+    constexpr float kTick = 1.f / 64.f;
+    HudBurst shot;
+    shot.hasShot = true;
+    shot.verdict = HudShotVerdict::Moving;
+    shot.ticksUntilAccurate = 6;
+    HudShotWords words = HudShotWordsOf(shot, kTick);
+    CHECK(words.hasTiming);
+    CHECK(std::string(words.text) == "94 ms too early");
+    CHECK(std::string(words.word).empty());
+
+    shot.ticksUntilAccurate = kHudKeptMoving;
+    CHECK(std::string(HudShotWordsOf(shot, kTick).text) == "no stop within 0.5 s");
+
+    shot.ticksUntilAccurate = kHudTimingUnknown;
+    words = HudShotWordsOf(shot, kTick);
+    CHECK_FALSE(words.hasTiming);
+    CHECK(std::string(words.word) == "MOVING");
+    CHECK(std::string(words.text) == HudShotNote(shot));
+
+    shot.verdict = HudShotVerdict::InAir;
+    shot.ticksUntilAccurate = kHudKeptMoving;
+    words = HudShotWordsOf(shot, kTick);
+    CHECK(std::string(words.word) == "IN AIR");
+    CHECK(std::string(words.text) == "no stop within 0.5 s");
+
+    shot.verdict = HudShotVerdict::Recovering;
+    shot.freshCause = HudFreshCause::Landed;
+    shot.freshTicks = 3;
+    words = HudShotWordsOf(shot, kTick);
+    CHECK(std::string(words.word) == "RECOVERING");
+    CHECK(std::string(words.text) == "landed 47 ms before");
+
+    shot.verdict = HudShotVerdict::Borderline;
+    words = HudShotWordsOf(shot, kTick);
+    CHECK_FALSE(words.hasTiming);
+    CHECK(std::string(words.word) == "AT LIMIT");
+    CHECK(std::string(words.text) == "may be inaccurate");
+}

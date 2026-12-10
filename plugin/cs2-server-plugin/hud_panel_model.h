@@ -54,6 +54,14 @@ inline int HudShownUnits(float value) { return (int)(value + 0.5f); }
 void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, bool isLimitUnknown, char* out,
                             size_t size);
 const char* HudShotNote(const HudBurst& shot);
+
+// The shot row's words: the timing, else the note, and the verdict's word where the row shows it.
+struct HudShotWords {
+    const char* word = "";
+    char text[48] = "";
+    bool hasTiming = false;
+};
+HudShotWords HudShotWordsOf(const HudBurst& shot, float tickInterval);
 bool HudFormatSlowed(float modifier, char* out, size_t size);
 
 const char* HudWeaponDisplayName(const char* className);

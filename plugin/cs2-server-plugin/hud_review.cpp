@@ -305,18 +305,100 @@ bool HudResumeAtMostRealTime(float timeScale) {
     return isFast;
 }
 
-static void LandOnShot(const HudFrameReading& snapshot, int shotTick, int tick) {
+static void LandOnShotOf(uint64_t steamId, float timeScale, int shotTick, int tick) {
     landing.Start(shotTick, tick);
     const HudLanding& target = landing.Landing();
-    QueueSeek(target.seekTick, snapshot.isValid ? snapshot.steamId : 0);
-    bool isFast = HudResumeAtMostRealTime(snapshot.timeScale);
+    QueueSeek(target.seekTick, steamId);
+    bool isFast = HudResumeAtMostRealTime(timeScale);
     landedShotTick = shotTick;
     landedKill = -1;
     isVictimView = false;
     landingStart = std::chrono::steady_clock::now();
     Log("HUD: landing on the shot at tick %d: playing from tick %d%s, pausing at tick %d", shotTick, target.seekTick,
         isFast ? " at 1x" : "", target.pauseTick);
+}
+
+static void LandOnShot(const HudFrameReading& snapshot, int shotTick, int tick) {
+    LandOnShotOf(snapshot.isValid ? snapshot.steamId : 0, snapshot.timeScale, shotTick, tick);
     FollowJumpedPlayer(snapshot);
+}
+
+// A shot the launcher asked for: kHudEnvStartShot when the game starts, later the file named by kHudEnvJumpFile,
+// which is deleted once read.
+static bool hasReadShotEnv = false;
+static std::wstring jumpFile;
+static std::chrono::steady_clock::time_point jumpFilePolled;
+static constexpr double kJumpFilePollSeconds = 0.25;
+static std::optional<HudShotRequest> wantedShot;
+static std::chrono::steady_clock::time_point wantedShotSince;
+static constexpr double kWantedShotWaitSeconds = 300.0;
+
+static void WantShot(HudShotRequest request, const char* source) {
+    if (request.steamId == 0) {
+        const char* followed = getenv(kHudEnvFollowPlayer);
+        request.steamId = followed != NULL ? strtoull(followed, NULL, 10) : 0;
+    }
+    wantedShot = request;
+    wantedShotSince = std::chrono::steady_clock::now();
+    Log("HUD: shot asked for (%s): file tick %d, player %llu", source, request.fileTick,
+        (unsigned long long)request.steamId);
+}
+
+static void ReadWantedShot() {
+    auto now = std::chrono::steady_clock::now();
+    HudShotRequest request;
+    if (!hasReadShotEnv) {
+        hasReadShotEnv = true;
+        jumpFile = GetEnv(Widen(kHudEnvJumpFile).c_str());
+        const char* start = getenv(kHudEnvStartShot);
+        if (start != NULL && start[0] != '\0') {
+            if (HudParseShotRequest(start, &request)) {
+                WantShot(request, kHudEnvStartShot);
+            } else {
+                Log("HUD: %s isn't a tick: %s", kHudEnvStartShot, start);
+            }
+        }
+    }
+    if (jumpFile.empty() || std::chrono::duration<double>(now - jumpFilePolled).count() < kJumpFilePollSeconds) {
+        return;
+    }
+    jumpFilePolled = now;
+    FILE* file = nullptr;
+    if (_wfopen_s(&file, jumpFile.c_str(), L"rb") != 0 || file == nullptr) {
+        return;
+    }
+    char text[64] = {};
+    size_t read = fread(text, 1, sizeof(text) - 1, file);
+    fclose(file);
+    if (_wremove(jumpFile.c_str()) != 0) {
+        Log("HUD: the jump file can't be deleted, so it isn't read again");
+        jumpFile.clear();
+    }
+    if (HudParseShotRequest(std::string(text, read), &request)) {
+        WantShot(request, kHudEnvJumpFile);
+    } else {
+        Log("HUD: the jump file doesn't hold a shot");
+    }
+}
+
+static void LandOnWantedShot(const HudReviewFrame& frame, int tick, int offset) {
+    HudShotRequest wanted = *wantedShot;
+    wantedShot.reset();
+    const HudFrameReading& snapshot = frame.snapshot;
+    int shotTick = wanted.fileTick - offset;
+    if (wanted.steamId == 0) {
+        LandOnShot(snapshot, shotTick, tick);
+        return;
+    }
+    int row = frame.historyFile.FindPlayer(wanted.steamId, 0);
+    if (row < 0) {
+        Log("HUD: shot asked for dropped: player %llu isn't in the demo", (unsigned long long)wanted.steamId);
+        return;
+    }
+    LandOnShotOf(wanted.steamId, snapshot.timeScale, shotTick, tick);
+    if (follow.Choose(HudPlayerKey(wanted.steamId, frame.historyFile.PlayerControllerIndex(row)))) {
+        Log("HUD: follow: now player %llu: a jump to their shot", (unsigned long long)follow.Target());
+    }
 }
 
 static HudTickStepper tickStepper;
@@ -619,6 +701,18 @@ void HudUpdateReview(const HudReviewFrame& frame, HudPanelFrame& panel) {
         panel.stepPosition = HudBadShotPosition(badShotSteps.ticks, tick, landedShotTick);
         panel.hasPreviousStep = HudPreviousBadShot(badShotSteps.ticks, tick, landedShotTick) >= 0;
         panel.hasNextStep = HudNextBadShot(badShotSteps.ticks, tick, landedShotTick) >= 0;
+    }
+
+    ReadWantedShot();
+    if (wantedShot.has_value()) {
+        if (isReady && !snapshot.isSkipping) {
+            LandOnWantedShot(frame, tick, offset);
+        } else if (std::chrono::duration<double>(std::chrono::steady_clock::now() - wantedShotSince).count() >
+                   kWantedShotWaitSeconds) {
+            wantedShot.reset();
+            Log("HUD: shot asked for dropped: %s",
+                frame.historyFilePath.empty() ? "no history file" : "the demo wasn't indexed and lined up in time");
+        }
     }
 
     int step = isKillSteps ? 0 : requestedStep.exchange(0);

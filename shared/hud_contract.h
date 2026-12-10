@@ -3,6 +3,10 @@
 inline constexpr char kHudEnvFollowPlayer[] = "HUD_FOLLOW_PLAYER";
 inline constexpr char kHudEnvHistoryFile[] = "HUD_HISTORY_FILE";
 inline constexpr char kHudEnvKillSheet[] = "HUD_KILL_SHEET";
+// The shot to land on once the demo plays: its tick in the history file.
+inline constexpr char kHudEnvStartShot[] = "HUD_START_SHOT";
+// A file the launcher rewrites to land on another shot while the game runs: "<tick> <SteamID64>".
+inline constexpr char kHudEnvJumpFile[] = "HUD_JUMP_FILE";
 inline constexpr char kHudEnvDevExec[] = "HUD_DEV_EXEC";
 
 inline constexpr char kHudDataFolder[] = "cs-demo-ui";

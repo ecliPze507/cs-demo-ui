@@ -581,6 +581,84 @@ static void DrawSummary(const SessionView& session) {
     }
 }
 
+// The bad shots in duels, one row each. hint says what a click does; without one the rows can't be clicked.
+static void DrawShots(const SessionView& results, const char* hint, UiResult* result) {
+    if (!results.hasShots) {
+        return;
+    }
+    ImGui::Dummy(ImVec2(0.f, Px(14.f)));
+    float right = LineRight();
+    std::string label = "BAD SHOTS IN DUELS";
+    if (!results.shots.empty()) {
+        label += "  \xC2\xB7  " + std::to_string(results.shots.size());
+    }
+    PushText(g_bold, kLabel, kMuted);
+    ImGui::TextUnformatted(label.c_str());
+    PopText();
+    Drawn("label", label);
+    if (results.shots.empty()) {
+        Words(g_semiBold, kSmall, kSoft, "None in this demo.");
+        return;
+    }
+    bool canClick = hint != nullptr;
+    if (canClick) {
+        ImGui::SameLine(right - TextWidth(g_semiBold, kSmall, hint));
+        PushText(g_semiBold, kSmall, kMuted);
+        ImGui::TextUnformatted(hint);
+        PopText();
+        Drawn("text", hint);
+    }
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    float width = ImGui::GetContentRegionAvail().x;
+    ImGui::PushFont(g_semiBold, kBody);
+    float rowHeight = ImGui::GetTextLineHeight() + Px(8.f);
+    for (size_t i = 0; i < results.shots.size(); i++) {
+        const ShotRow& shot = results.shots[i];
+        ImGui::PushID((int)i);
+        ImVec2 at = ImGui::GetCursorScreenPos();
+        if (ImGui::InvisibleButton("shot", ImVec2(width, rowHeight)) && canClick) {
+            result->action = UiAction::WatchShot;
+            result->index = (int)i;
+        }
+        Drawn("shot", ShotRowLine(shot));
+        bool isHovered = canClick && ImGui::IsItemHovered();
+        if (isHovered) {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        }
+        ImU32 ink = isHovered ? kInk : kSoft;
+        float textTop = at.y + Px(4.f);
+        float weaponLeft = at.x + Px(92.f);
+        draw->AddText(ImVec2(at.x, textTop), kMuted, shot.when.c_str());
+        draw->AddText(ImVec2(weaponLeft, textTop), ink, shot.weapon.c_str());
+        if (isHovered) {
+            float y = textTop + ImGui::GetTextLineHeight() + Px(1.f);
+            HudLine(draw, ImVec2(weaponLeft, y), ImVec2(weaponLeft + ImGui::CalcTextSize(shot.weapon.c_str()).x, y),
+                    kInk, Px(1.f));
+        }
+        float textRight = at.x + width;
+        if (!shot.timing.empty()) {
+            textRight -= ImGui::CalcTextSize(shot.timing.c_str()).x;
+            draw->AddText(ImVec2(textRight, textTop), ink, shot.timing.c_str());
+            textRight -= Px(10.f);
+        }
+        if (!shot.word.empty()) {
+            float bodyHeight = ImGui::GetTextLineHeight();
+            ImGui::PushFont(g_bold, kLabel);
+            textRight -= ImGui::CalcTextSize(shot.word.c_str()).x;
+            draw->AddText(ImVec2(textRight, textTop + (bodyHeight - ImGui::GetTextLineHeight()) * 0.7f), kMuted,
+                          shot.word.c_str());
+            ImGui::PopFont();
+        }
+        if (i + 1 < results.shots.size()) {
+            HudLine(draw, ImVec2(at.x, at.y + rowHeight), ImVec2(at.x + width, at.y + rowHeight),
+                    IM_COL32(255, 255, 255, 16), Px(1.f));
+        }
+        ImGui::PopID();
+    }
+    ImGui::PopFont();
+}
+
 static void DrawSessionTop(WindowUi* ui) {
     float right = LineRight();
     const char* details = ui->isDetailsOpen ? "Hide details" : "Details";
@@ -669,21 +747,26 @@ UiResult DrawWindowUi(WindowUi* ui) {
         DrawReady(ui, &result);
     } else {
         bool isDone = ui->phase == WindowPhase::Done;
+        const SessionView& results = ui->results != nullptr ? *ui->results : *session;
+        std::string watch = "Click one to watch it in " + ui->game;
         DrawSessionTop(ui);
         if (ui->isDetailsOpen) {
             ImGui::BeginChild("log", ImVec2(0.f, 0.f), ImGuiChildFlags_None);
             DrawDetails(*session);
             ImGui::EndChild();
         } else if (isDone) {
-            for (const WindowRow& row : OutcomeRows(*session, ui->game, ui->isCleanup)) {
+            for (const WindowRow& row :
+                 ui->isBeforeGame ? ResultRows(*session) : OutcomeRows(*session, ui->game, ui->isCleanup)) {
                 Row(row.mark, row.text);
             }
-            DrawSummary(*session);
+            DrawSummary(results);
+            DrawShots(results, watch.c_str(), &result);
         } else {
             for (const WindowRow& row : ProgressRows(*session, ui->game)) {
                 Row(row.mark, row.text);
             }
             DrawQuestion(*session, &result);
+            DrawShots(results, CanJumpInGame(*session) ? "Click one to jump to it" : nullptr, &result);
         }
         if (!ui->note.empty() && !ui->isDetailsOpen) {
             ImGui::Dummy(ImVec2(0.f, Px(6.f)));
@@ -718,9 +801,11 @@ UiResult DrawWindowUi(WindowUi* ui) {
             hasAny = true;
         };
         if (!ui->isCleanup && !ui->demoName.empty()) {
-            const char* again = session->isRunning ? "Watch again" : "Try again";
-            next(again);
-            if (Link(again, true)) {
+            std::string again = ui->isBeforeGame     ? "Watch in " + ui->game
+                                : session->isRunning ? "Watch again"
+                                                     : "Try again";
+            next(again.c_str());
+            if (Link(again.c_str(), true)) {
                 result.action = UiAction::PlayAgain;
             }
         }

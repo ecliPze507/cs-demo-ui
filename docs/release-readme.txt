@@ -8,8 +8,10 @@ WATCHING A DEMO
 1. Keep all files from the zip in one folder.
 2. Start Steam.
 3. Open cs-demo-ui.exe and drop a .dem file on its window, or drag the demo
-   onto cs-demo-ui.exe. When the game closes, it removes the HUD. CS:GO
-   demos play in CS:GO Legacy.
+   onto cs-demo-ui.exe. It reads the demo and shows your first-shot score
+   and your bad shots in duels, with CS2 not started.
+4. Click "Watch in CS2", or a shot to start CS2 on it. When the game closes,
+   cs-demo-ui removes the HUD. CS:GO demos play in CS:GO Legacy at once.
 
 The HUD needs the game's -insecure mode, which turns VAC off while you watch;
 cs-demo-ui starts the game that way. Start the game from Steam as usual before

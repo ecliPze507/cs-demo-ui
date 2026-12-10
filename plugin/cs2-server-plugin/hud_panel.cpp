@@ -736,26 +736,22 @@ static void DrawShotRow(ImDrawList* drawList, const HudPanelFrame& frame, const 
         const HudStateLook& look = HudLookOf(shot.verdict);
         HudRgba color = look.color;
         bool isTagged = HudIsTaggedStop(shot);
-        char timing[48];
-        HudFormatShotTiming(shot, frame.tickInterval, timing, sizeof(timing));
-        bool hasTiming = timing[0] != '\0';
-        bool isWordShown =
-            !hasTiming || shot.verdict == HudShotVerdict::InAir || shot.verdict == HudShotVerdict::Recovering;
+        HudShotWords words = HudShotWordsOf(shot, frame.tickInterval);
         float right = g.X(g.p.right);
         if (showsVerdict) {
             float textLeft = right;
-            if (hasTiming) {
+            if (words.hasTiming) {
                 textLeft -=
                     DrawLabel(drawList, {HudBoldFont(), kTimingSize * s, 0.3f * s, true}, right, verdictBaseline,
-                              Col(isTagged ? kHudHitColor : color, alpha), timing, Align::Right, s);
+                              Col(isTagged ? kHudHitColor : color, alpha), words.text, Align::Right, s);
             } else {
                 textLeft -= DrawLabel(drawList, {HudBoldFont(), kBodySize * s, 0.3f * s, true}, right, verdictBaseline,
-                                      Col(kInk, alpha), HudShotNote(shot), Align::Right, s);
+                                      Col(kInk, alpha), words.text, Align::Right, s);
             }
-            if (isWordShown) {
+            if (words.word[0] != '\0') {
                 float wordRight = textLeft - 10.f * s;
                 textLeft = wordRight - DrawLabel(drawList, {HudBoldFont(), kBodySize * s, 1.5f * s, true}, wordRight,
-                                                 verdictBaseline, Col(color, alpha), look.word, Align::Right, s);
+                                                 verdictBaseline, Col(color, alpha), words.word, Align::Right, s);
             }
             ImVec2 iconCenter = ImVec2(textLeft - 13.f * s, verdictBaseline - 6.f * s);
             DrawIcon(drawList, look.icon, ImVec2(iconCenter.x, iconCenter.y + 1.f * s), 5.5f * s,

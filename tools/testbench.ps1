@@ -43,6 +43,10 @@ param(
     [string]$HistoryFile = '',
     # Where the panel's menu writes the kill sheet.
     [string]$KillSheet = '',
+    # The shot to land on once the demo plays: its tick in -HistoryFile.
+    [string]$StartShot = '',
+    # A file to land on another shot while the game runs: write "<tick> <SteamID64>" to it.
+    [string]$JumpFile = '',
     # Ticks to dump the whole graph on to hud-graph.csv, e.g. "129780:8,130300:8". -Csv only.
     [string]$GraphDumps = '',
     # Write hud-drawn.csv, a row per frame. -Csv only.
@@ -142,7 +146,9 @@ $hudEnv = [ordered]@{
     HUD_DEV_DRAWN                = if ($DrawnLog) { '1' } else { '' }
     HUD_FOLLOW_PLAYER            = $FollowPlayer
     HUD_HISTORY_FILE             = if ($HistoryFile) { (Resolve-Path $HistoryFile).Path } else { '' }
+    HUD_JUMP_FILE                = if ($JumpFile) { Get-FullPath $JumpFile } else { '' }
     HUD_KILL_SHEET               = if ($KillSheet) { Get-FullPath $KillSheet } else { '' }
+    HUD_START_SHOT               = $StartShot
 }
 
 $results = @()

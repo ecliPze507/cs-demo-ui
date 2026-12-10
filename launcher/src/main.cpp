@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,10 @@ HANDLE g_answered = nullptr;
 LONG g_answerIsYes = 0;
 LONG g_inputClosed = 0;
 HANDLE g_session = nullptr;
+// Set while the game runs: where a "shot" command writes its request, and the player it's for.
+LONG g_canJump = 0;
+std::wstring g_jumpFile;
+uint64_t g_jumpPlayer = 0;
 
 constexpr int kLockWaitAfterCs2Seconds = 60;
 constexpr int kLockWaitSeconds = 10;
@@ -77,6 +82,7 @@ void PrintUsage() {
         "  hud-launcher --restore [--game <CS2 folder>]\n"
         "  hud-launcher --settings [--game <CS2 folder>]\n"
         "  hud-launcher --sheet <demo.dem> [<more.dem> ...]\n"
+        "  hud-launcher --results <demo.dem> [--player auto|off|<SteamID64>]\n"
         "\n"
         "  <demo.dem>       The demo to play. You can also drag it onto hud-launcher.exe. A CS:GO demo plays in\n"
         "                   CS:GO Legacy.\n"
@@ -88,8 +94,13 @@ void PrintUsage() {
         "  --restore        Only remove the HUD an earlier session left in the game, then exit.\n"
         "  --settings       Open the panel's settings file (csdm_settings.json) in Notepad. CS2 must be closed.\n"
         "  --sheet          Save each demo's kill sheet (<demo>.kills.xlsx, next to it) without starting CS2.\n"
+        "  --results        Print the player's first-shot summary and their bad shots in duels, without starting\n"
+        "                   CS2.\n"
+        "  --shot <tick>    Start CS2 on that shot: 1.5 s before it, paused 0.5 s after. The tick is the one\n"
+        "                   --events --results gives with each shot.\n"
         "  --version        Print the SHA-256 of the plugins and hud-history.exe this launcher accepts.\n"
-        "  --events         For cs-demo-ui.exe: each line tagged with its kind; stdin takes stop, yes and no.\n"
+        "  --events         For cs-demo-ui.exe: each line tagged with its kind; stdin takes stop, yes, no and\n"
+        "                   shot <tick>, which lands the running CS2 on that shot.\n"
         "  --wait           Wait for Steam, for CS2 or CS:GO to close, or for FACEIT to close, instead of refusing.\n"
         "  -- ...           More launch options, e.g. -- -sw -width 1280 -height 720. The launcher adds\n"
         "                   +cl_demo_predict 2 (TrueView, the player's own view); -- +cl_demo_predict 0 turns\n"
@@ -102,7 +113,7 @@ void PrintUsage() {
         "removed.");
 }
 
-enum class LauncherMode { Session, Restore, Settings, Sheet, Version, Help };
+enum class LauncherMode { Session, Restore, Settings, Sheet, Results, Version, Help };
 
 const struct {
     const wchar_t* flag;
@@ -111,7 +122,7 @@ const struct {
     {L"--help", LauncherMode::Help},       {L"-h", LauncherMode::Help},
     {L"/?", LauncherMode::Help},           {L"--version", LauncherMode::Version},
     {L"--restore", LauncherMode::Restore}, {L"--settings", LauncherMode::Settings},
-    {L"--sheet", LauncherMode::Sheet},
+    {L"--sheet", LauncherMode::Sheet},     {L"--results", LauncherMode::Results},
 };
 
 const LauncherMode* ModeOf(const std::wstring& argument) {
@@ -132,6 +143,7 @@ struct Options {
     std::vector<std::wstring> moreDemos;
     bool hasPlayer = false;
     std::string player;
+    int startShot = -1;
     std::vector<std::wstring> extra;
     std::string error;
 };
@@ -166,6 +178,14 @@ Options ParseOptions(int argc, wchar_t** argv) {
             }
             options.hasPlayer = true;
             options.player = Narrow(argv[++i]);
+        } else if (argument == L"--shot") {
+            HudShotRequest shot;
+            if (i + 1 >= argc || !HudParseShotRequest(Narrow(argv[i + 1]), &shot)) {
+                options.error = "--shot needs a tick";
+                break;
+            }
+            options.startShot = shot.fileTick;
+            i++;
         } else if (argument == L"--game") {
             if (i + 1 >= argc) {
                 options.error = "--game needs a folder";
@@ -183,6 +203,9 @@ Options ParseOptions(int argc, wchar_t** argv) {
     }
     if (options.error.empty() && options.mode != LauncherMode::Sheet && !options.moreDemos.empty()) {
         options.error = "more than one demo given";
+    }
+    if (options.error.empty() && options.mode != LauncherMode::Session && options.startShot >= 0) {
+        options.error = "--shot goes with a demo to play";
     }
     return options;
 }
@@ -442,6 +465,8 @@ struct PluginEnvironment {
     uint64_t followPlayer = 0;
     std::wstring historyFile;
     std::wstring killSheet;
+    int startShot = -1;
+    std::wstring jumpFile;
 };
 
 bool LaunchGame(const GamePaths& paths, const std::wstring& demo, const std::vector<std::wstring>& extra,
@@ -452,6 +477,8 @@ bool LaunchGame(const GamePaths& paths, const std::wstring& demo, const std::vec
                    plugin.followPlayer != 0 ? Widen(std::to_string(plugin.followPlayer)) : L"");
     SetOrRemoveEnv(Widen(kHudEnvHistoryFile), plugin.historyFile);
     SetOrRemoveEnv(Widen(kHudEnvKillSheet), plugin.killSheet);
+    SetOrRemoveEnv(Widen(kHudEnvStartShot), plugin.startShot >= 0 ? Widen(std::to_string(plugin.startShot)) : L"");
+    SetOrRemoveEnv(Widen(kHudEnvJumpFile), plugin.jumpFile);
     DWORD code = 0;
     if (!StartProcess(paths.exe, commandLine, CREATE_SUSPENDED, paths.binFolder, process, &code)) {
         *error = "can't start CS2: " + ErrorText(code);
@@ -840,6 +867,22 @@ void OnCommand(const std::string& command) {
     } else if (command == kCommandYes || command == kCommandNo) {
         InterlockedExchange(&g_answerIsYes, command == kCommandYes ? 1 : 0);
         SetEvent(g_answered);
+    } else if (command.rfind(std::string(kCommandShot) + " ", 0) == 0) {
+        HudShotRequest shot;
+        if (!HudParseShotRequest(command.substr(strlen(kCommandShot) + 1), &shot)) {
+            return;
+        }
+        if (InterlockedCompareExchange(&g_canJump, 0, 0) == 0) {
+            Say("Not jumping to the shot at tick " + std::to_string(shot.fileTick) + ": CS2 isn't running.");
+            return;
+        }
+        shot.steamId = g_jumpPlayer;
+        std::string error;
+        if (WriteFileAtomic(g_jumpFile, g_jumpFile + L".tmp", HudShotRequestText(shot), &error)) {
+            Say("Jumping to the shot at tick " + std::to_string(shot.fileTick) + ".");
+        } else {
+            Say("Couldn't jump to the shot at tick " + std::to_string(shot.fileTick) + ": " + error);
+        }
     }
 }
 
@@ -894,55 +937,27 @@ std::string Today() {
     return date;
 }
 
-void SaySummary(const std::wstring& historyFile, const FollowChoice& follow, const std::wstring& demo,
-                const std::wstring& dataFolder) {
-    uint64_t steamId = follow.steamId;
-    if (steamId == 0) {
-        return;
-    }
-    std::string name = follow.isYou ? "" : "player " + std::to_string(steamId);
-    if (historyFile.empty() || !FileExists(historyFile)) {
-        Say("No summary of " + SummaryOwner(name) + " shots: the whole demo wasn't read.");
-        return;
-    }
-    HudHistoryFile file;
-    std::string error;
-    if (!file.Open(historyFile.c_str(), &error)) {
-        Say("No summary of " + SummaryOwner(name) + " shots: the whole demo wasn't read.");
-        return;
-    }
-    int row = file.FindPlayer(steamId, 0);
-    if (row < 0) {
-        return;
-    }
-    if (!follow.isYou && !file.PlayerName(row).empty()) {
-        name = file.PlayerName(row);
-    }
-    std::vector<HudIndexedBurst> bursts;
-    if (!HudIndexBursts(file, row, &bursts)) {
-        Say("No summary of " + SummaryOwner(name) + " shots: the whole demo wasn't read.");
-        return;
-    }
-    DemoSummary summary = SummarizeBursts(bursts, file.TickInterval());
-    std::vector<std::string> lines = FormatSummary(summary, name);
-    if (lines.empty()) {
-        Say(follow.isYou ? std::string("No first shots of yours in this demo's match.")
-                         : "No first shots of " + name + " in this demo's match.");
+void SayShots(const std::vector<ShotRow>& shots) {
+    SayToWindow(kEventShots, std::to_string(shots.size()));
+    if (g_isEvents) {
+        for (const ShotRow& shot : shots) {
+            SayAs(kEventShot, ShotRowText(shot));
+        }
         return;
     }
     Say("");
-    for (const std::string& line : lines) {
-        SayAs(kEventSummary, line);
+    Say(shots.empty() ? "No bad shots in duels." : "Bad shots in duels (--shot <tick> starts CS2 on one):");
+    for (const ShotRow& shot : shots) {
+        Say("  " + ShotRowLine(shot) + "  (tick " + std::to_string(shot.fileTick) + ")");
     }
-    std::string practise = PractiseLine(summary, name);
-    if (!practise.empty()) {
-        SayAs(kEventPractise, "  " + practise);
-    }
-    SayToWindow(kEventBreakdown, SummaryBreakdown(summary));
+}
 
+// Adds the demo's row to progress.csv and says the pooled line and the window's score.
+void SayProgress(const DemoSummary& summary, const std::string& name, uint64_t steamId, const std::wstring& demo,
+                 const std::string& map, const std::wstring& dataFolder) {
     std::wstring progress = dataFolder + L"\\progress.csv";
     std::string demoName = Narrow(demo.substr(demo.find_last_of(L"\\/") + 1));
-    std::string text, readError;
+    std::string text, readError, error;
     if (!ReadFileBytes(progress, &text, &readError)) {
         bool hasRowsUnread = FileExists(progress);
         if (hasRowsUnread) {
@@ -958,12 +973,67 @@ void SaySummary(const std::wstring& historyFile, const FollowChoice& follow, con
         SayAs(kEventPooled, "  " + pooledLine);
     }
     SayToWindow(kEventScore, ScoreText(summary, pooled, name));
-    text =
-        ProgressCsvWith(text, ProgressCsvRow(Today(), demoName, file.MapName(), steamId, summary), steamId, demoName);
+    text = ProgressCsvWith(text, ProgressCsvRow(Today(), demoName, map, steamId, summary), steamId, demoName);
     if (CreateFolderTree(dataFolder, &error) && WriteFileAtomic(progress, progress + L".tmp", text, &error)) {
         Say("  Added to " + Narrow(progress) + ".");
     } else {
         Say("  Couldn't add it to " + Narrow(progress) + ": " + error);
+    }
+}
+
+// isBeforeGame: for --results, which also lists the bad shots in duels, and says why when there's nothing to show.
+void SaySummary(const std::wstring& historyFile, const FollowChoice& follow, const std::wstring& demo,
+                const std::wstring& dataFolder, bool isBeforeGame = false) {
+    const char* nothing = isBeforeGame ? kEventWarning : kEventStep;
+    uint64_t steamId = follow.steamId;
+    if (steamId == 0) {
+        if (isBeforeGame) {
+            SayAs(nothing, "No player chosen, so there's no summary.");
+        }
+        return;
+    }
+    std::string name = follow.isYou ? "" : "player " + std::to_string(steamId);
+    HudHistoryFile file;
+    std::string error;
+    if (historyFile.empty() || !FileExists(historyFile) || !file.Open(historyFile.c_str(), &error)) {
+        SayAs(nothing, "No summary of " + SummaryOwner(name) + " shots: the whole demo wasn't read.");
+        return;
+    }
+    int row = file.FindPlayer(steamId, 0);
+    if (row < 0) {
+        if (isBeforeGame) {
+            SayAs(nothing, (follow.isYou ? std::string("You aren't") : "Player " + std::to_string(steamId) + " isn't") +
+                               " in this demo, so there's no summary.");
+        }
+        return;
+    }
+    if (!follow.isYou && !file.PlayerName(row).empty()) {
+        name = file.PlayerName(row);
+    }
+    std::vector<HudIndexedBurst> bursts;
+    if (!HudIndexBursts(file, row, &bursts)) {
+        SayAs(nothing, "No summary of " + SummaryOwner(name) + " shots: the whole demo wasn't read.");
+        return;
+    }
+    DemoSummary summary = SummarizeBursts(bursts, file.TickInterval());
+    std::vector<std::string> lines = FormatSummary(summary, name);
+    if (lines.empty()) {
+        SayAs(nothing, follow.isYou ? std::string("No first shots of yours in this demo's match.")
+                                    : "No first shots of " + name + " in this demo's match.");
+        return;
+    }
+    Say("");
+    for (const std::string& line : lines) {
+        SayAs(kEventSummary, line);
+    }
+    std::string practise = PractiseLine(summary, name);
+    if (!practise.empty()) {
+        SayAs(kEventPractise, "  " + practise);
+    }
+    SayToWindow(kEventBreakdown, SummaryBreakdown(summary));
+    SayProgress(summary, name, steamId, demo, file.MapName(), dataFolder);
+    if (isBeforeGame) {
+        SayShots(BadShotRows(bursts, file.Kills(), row, file.TickInterval()));
     }
 }
 
@@ -1001,6 +1071,22 @@ int WriteSheetsOnly(const std::vector<std::wstring>& demos, const std::wstring& 
     return failed == 0 ? 0 : 1;
 }
 
+bool ChooseFollow(const Options& options, const LauncherConfig& config, FollowChoice* follow) {
+    DWORD activeUser = 0;
+    if (!ReadRegistryDword(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", L"ActiveUser", &activeUser)) {
+        activeUser = 0;
+    }
+    const char* followSource = options.hasPlayer ? "--player" : "hud-launcher.ini";
+    FollowSetting followSetting;
+    std::string followError;
+    if (!ParseFollow(options.hasPlayer ? options.player : config.player, &followSetting, &followError)) {
+        SayAs(kEventRefused, std::string("Error: player in ") + followSource + " " + followError + ".");
+        return false;
+    }
+    *follow = ChooseFollowPlayer(followSetting, followSource, activeUser);
+    return true;
+}
+
 std::string ReadFileStart(const std::wstring& path, size_t bytes) {
     std::string start(bytes, '\0');
     HANDLE file = OpenShared(path);
@@ -1013,6 +1099,44 @@ std::string ReadFileStart(const std::wstring& path, size_t bytes) {
     }
     start.resize(read);
     return start;
+}
+
+// The summary and the bad shots in duels, without the game.
+int ShowResults(const Options& options, const LauncherConfig& config, const std::wstring& dataFolder) {
+    std::wstring demo = FullPath(options.demo);
+    if (!FileExists(demo)) {
+        SayAs(kEventRefused, "Error: demo not found: " + Narrow(demo));
+        return 1;
+    }
+    DemoGame game = DemoGameOf(ReadFileStart(demo, kDemoHeaderBytes));
+    if (game != DemoGame::Cs2) {
+        SayAs(kEventRefused, game == DemoGame::Csgo ? "Error: CS:GO demos have no summary yet."
+                                                    : "Error: " + Narrow(demo) + " isn't a CS2 demo.");
+        return 1;
+    }
+    FollowChoice follow;
+    if (!ChooseFollow(options, config, &follow)) {
+        return 1;
+    }
+    HistoryJob job = StartHistory(demo, dataFolder);
+    if (job.process != nullptr) {
+        SayAs(kEventHistoryReading, "Reading the whole demo.");
+        HANDLE handles[2] = {g_stopRequested, job.process};
+        if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) {
+            StopHistory(&job);
+            Say("Stopped.");
+            return 1;
+        }
+        int seconds = PollHistory(&job);
+        if (seconds >= 0) {
+            SayAs(kEventHistoryReady, "Read the whole demo in " + std::to_string(seconds) + " s.");
+        }
+    }
+    if (job.file.empty() || !FileExists(job.file)) {
+        return 1;
+    }
+    SaySummary(job.file, follow, demo, dataFolder, true);
+    return 0;
 }
 
 int RestoreCsgo(const CsgoPaths& paths, const SessionEnv& env, int lockWaitSeconds) {
@@ -1194,7 +1318,8 @@ int Run(int argc, wchar_t** argv) {
         PrintUsage();
         return 0;
     }
-    bool needsDemo = options.mode == LauncherMode::Session || options.mode == LauncherMode::Sheet;
+    bool needsDemo = options.mode == LauncherMode::Session || options.mode == LauncherMode::Sheet ||
+                     options.mode == LauncherMode::Results;
     if (needsDemo && options.demo.empty()) {
         PrintUsage();
         return 1;
@@ -1224,6 +1349,9 @@ int Run(int argc, wchar_t** argv) {
         return WriteSheetsOnly(demos, dataFolder);
     }
     LauncherConfig config = ReadLauncherConfig();
+    if (options.mode == LauncherMode::Results) {
+        return ShowResults(options, config, dataFolder);
+    }
     if (options.mode == LauncherMode::Settings) {
         GamePaths paths;
         return FindCs2(options, config, &paths) ? OpenSettings(paths) : 1;
@@ -1334,18 +1462,10 @@ int Run(int argc, wchar_t** argv) {
         return 1;
     }
 
-    DWORD activeUser = 0;
-    if (!ReadRegistryDword(HKEY_CURRENT_USER, L"Software\\Valve\\Steam\\ActiveProcess", L"ActiveUser", &activeUser)) {
-        activeUser = 0;
-    }
-    const char* followSource = options.hasPlayer ? "--player" : "hud-launcher.ini";
-    FollowSetting followSetting;
-    std::string followError;
-    if (!ParseFollow(options.hasPlayer ? options.player : config.player, &followSetting, &followError)) {
-        SayAs(kEventRefused, std::string("Error: player in ") + followSource + " " + followError + ".");
+    FollowChoice follow;
+    if (!ChooseFollow(options, config, &follow)) {
         return 1;
     }
-    FollowChoice follow = ChooseFollowPlayer(followSetting, followSource, activeUser);
     if (follow.steamId != 0 && !g_isEvents) {
         Say("The camera follows " + follow.how + " when " + (follow.isYou ? "you're" : "they're") +
             " in the demo (\"player = off\" in hud-launcher.ini turns it off).");
@@ -1378,6 +1498,15 @@ int Run(int argc, wchar_t** argv) {
     plugin.followPlayer = follow.steamId;
     plugin.historyFile = history.file;
     plugin.killSheet = history.file.empty() ? L"" : KillSheetPathFor(demo);
+    if (!history.file.empty()) {
+        plugin.startShot = options.startShot;
+        plugin.jumpFile = dataFolder + L"\\jump.txt";
+        DeleteFileW(plugin.jumpFile.c_str());
+        g_jumpFile = plugin.jumpFile;
+        g_jumpPlayer = follow.steamId;
+    } else if (options.startShot >= 0) {
+        SayAs(kEventWarning, "CS2 starts at the demo's beginning, not on the shot: the whole demo wasn't read.");
+    }
     PluginLoadWatch load = WatchPluginLoad(paths.pluginDll);
     PROCESS_INFORMATION process = {};
     if (!LaunchGame(paths, playable.path.empty() ? demo : playable.path, options.extra, plugin, &process, &error)) {
@@ -1387,6 +1516,7 @@ int Run(int argc, wchar_t** argv) {
     }
     SayAs(kEventRunning, std::string("CS2 is running.") +
                              (g_isEvents ? "" : " Keep this window open: it removes the HUD when CS2 closes."));
+    InterlockedExchange(&g_canJump, plugin.jumpFile.empty() ? 0 : 1);
 
     WatchEnd end = WatchGame(paths.exe, "CS2", process.hProcess, process.dwProcessId, [&] {
         int seconds = PollHistory(&history);
@@ -1401,6 +1531,10 @@ int Run(int argc, wchar_t** argv) {
     });
     PollLogTail(&log);
     StopHistory(&history);
+    InterlockedExchange(&g_canJump, 0);
+    if (!plugin.jumpFile.empty()) {
+        DeleteFileW(plugin.jumpFile.c_str());
+    }
     if (end == WatchEnd::Stopped) {
         Say("Stopping. CS2 keeps running.");
         playable.path.clear();

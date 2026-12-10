@@ -1,6 +1,7 @@
 #include "hud_shot_index.h"
 
 #include <algorithm>
+#include <cstdlib>
 
 #include "hud_history_store.h"
 #include "hud_input_bits.h"
@@ -153,6 +154,38 @@ bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndex
         }
     }
     *out = indexer.Bursts();
+    return true;
+}
+
+std::string HudShotRequestText(const HudShotRequest& request) {
+    std::string text = std::to_string(request.fileTick);
+    if (request.steamId != 0) {
+        text += " " + std::to_string(request.steamId);
+    }
+    return text + "\n";
+}
+
+bool HudParseShotRequest(const std::string& text, HudShotRequest* request) {
+    const char* at = text.c_str();
+    char* end = nullptr;
+    long long tick = strtoll(at, &end, 10);
+    if (end == at || tick < 0 || tick > INT32_MAX) {
+        return false;
+    }
+    HudShotRequest parsed;
+    parsed.fileTick = (int)tick;
+    at = end;
+    parsed.steamId = strtoull(at, &end, 10);
+    if (end == at) {
+        parsed.steamId = 0;
+    }
+    while (*end == ' ' || *end == '\r' || *end == '\n' || *end == '\t') {
+        end++;
+    }
+    if (*end != '\0') {
+        return false;
+    }
+    *request = parsed;
     return true;
 }
 

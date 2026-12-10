@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "hud_history_file.h"
@@ -62,6 +63,15 @@ class HudBurstIndexer {
 };
 
 bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndexedBurst>* out);
+
+// A shot the launcher asks the plugin to land on: the history file's tick, and the player to watch (0: the one
+// followed). Text: "<tick>" or "<tick> <SteamID64>".
+struct HudShotRequest {
+    int fileTick = -1;
+    uint64_t steamId = 0;
+};
+std::string HudShotRequestText(const HudShotRequest& request);
+bool HudParseShotRequest(const std::string& text, HudShotRequest* request);
 
 int HudPreviousBadShot(const std::vector<int>& demoTicks, int tick, int landed);
 int HudNextBadShot(const std::vector<int>& demoTicks, int tick, int landed);

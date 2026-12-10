@@ -6,7 +6,10 @@
 #include <iterator>
 #include <sstream>
 
+#include "hud_kills.h"
+#include "hud_panel_model.h"
 #include "hud_ticks.h"
+#include "hud_weapon.h"
 
 namespace {
 
@@ -135,6 +138,38 @@ DemoSummary SummarizeBursts(const std::vector<HudIndexedBurst>& bursts, float ti
     return s;
 }
 #pragma warning(pop)
+
+std::vector<ShotRow> BadShotRows(const std::vector<HudIndexedBurst>& bursts, const std::vector<HudFileKill>& kills,
+                                 int player, float tickInterval) {
+    float interval = HudTickIntervalOrDefault(tickInterval);
+    std::vector<ShotRow> rows;
+    for (const HudDuelBadShot& shot : HudDuelBadShots(bursts, kills, player, tickInterval)) {
+        const HudIndexedBurst& burst = bursts[(size_t)shot.burst];
+        HudFileKill atShot = kills[(size_t)shot.kill];
+        if (atShot.roundSeconds >= 0.f) {
+            atShot.roundSeconds = std::max(0.f, atShot.roundSeconds - (float)(atShot.tick - burst.tick) * interval);
+        }
+        ShotRow row;
+        row.fileTick = burst.tick;
+        char clock[16];
+        HudFormatRoundClock(atShot, clock, sizeof(clock));
+        if (atShot.round > 0) {
+            row.when = "R" + std::to_string(atShot.round);
+        }
+        if (clock[0] != '\0') {
+            row.when += (row.when.empty() ? "" : " ") + std::string(clock);
+        }
+        const HudWeapon* weapon = FindHudWeapon(burst.itemDef);
+        row.weapon = weapon != nullptr ? HudWeaponDisplayName(weapon->className) : "";
+        HudShotWords words = HudShotWordsOf(burst, tickInterval);
+        row.word = words.word;
+        if (words.hasTiming) {
+            row.timing = words.text;
+        }
+        rows.push_back(row);
+    }
+    return rows;
+}
 
 std::string SummaryOwner(const std::string& name) {
     if (name.empty()) {

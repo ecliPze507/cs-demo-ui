@@ -19,20 +19,24 @@ Nothing goes into CS2 by hand: cs-demo-ui adds the HUD when a demo starts and re
 
 1. Start Steam.
 2. Open `cs-demo-ui.exe` and drop the `.dem` file on its window, or click **Open demo…** or one of the recent demos. Dragging the demo onto `cs-demo-ui.exe` works too.
-3. CS2 starts the demo. When CS2 closes, the window removes the HUD and sums up your shots. Closing the window while CS2 runs only minimizes it.
+3. The window reads the demo (10 to 20 s the first time) and shows your results, with CS2 not started: your first-shot score, the one habit to practise, and your bad shots in duels.
+4. Click **Watch in CS2**, or click a shot to start CS2 on it: the camera on you, 1.5 s before the shot at 1x, paused 0.5 s after. While CS2 runs, a click on another shot jumps there.
+5. When CS2 closes, the window removes the HUD. Closing the window while CS2 runs only minimizes it.
 
-**Details** shows every message. The console version works too: drag the demo onto `hud-launcher.exe`, or run it with the options below.
+**Details** shows every message. The console version works too: drag the demo onto `hud-launcher.exe`, which starts CS2 at once, or run it with the options below.
 
 > **VAC is off while you watch.** CS2 runs the HUD only in `-insecure` mode, so you can't join VAC-secured servers. To play, close CS2 and start it from Steam.
 
 CS2's demo controls at the bottom of the screen pause, change speed and pick the round and the player.
 
 - **Camera:** starts on you (the Steam account signed in) if you're in the demo, and comes back to you after you die (at the next round) or a seek. Switching to a living player with CS2's controls, or jumping to someone's shot (the strip's ◁ ▷, a click on the graph), follows them instead. To follow someone from the start: pick **Camera follows: a player** in the window and enter their SteamID64 (17 digits). From the console: `hud-launcher match.dem --player <SteamID64>`, or `player = <SteamID64>` in `hud-launcher.ini` next to `hud-launcher.exe`. **nobody** (`player = off`) leaves the camera to CS2.
-- **Reading the whole demo:** while CS2 starts, cs-demo-ui reads the whole demo (15 to 20 s for a long pro demo). Then the graph shows the seconds before any seek or switch of player, and the steps, the kill sheet and the summary work.
+- **The results:** the followed player's first shots in the whole demo (warmup left out), the most common habit behind the moving ones as one thing to practise (when at least 3 share it), and a row in `%LOCALAPPDATA%\cs-demo-ui\progress.csv` (opening the same demo again replaces it). Judge a player over several demos, as the summary does: one demo's 40 or 50 first shots swing by about 14 points. For someone else's results, pick **Camera follows: a player** before opening the demo.
+- **Bad shots in duels:** the shots the strip's ◁ BAD SHOT ▷ steps through ([the menu](#the-menu)), each with its round and clock, the weapon, and the panel's words for it ("94 ms too early", "no stop within 0.5 s", IN AIR, RECOVERING "landed 47 ms before"). From the console: `hud-launcher --results match.dem` lists them with their ticks, and `hud-launcher match.dem --shot <tick>` starts CS2 on one.
+- **Reading the whole demo:** cs-demo-ui reads the whole demo once (15 to 20 s for a long pro demo) and keeps what it read. With it the graph shows the seconds before any seek or switch of player, and the steps, the kill sheet and the summary work.
 - **The player's own view:** cs-demo-ui turns on CS2's TrueView: the followed player is drawn as they saw themselves, 1 to 3 ticks ahead of the server on LAN, up to 7 in matchmaking. Once the whole demo is read, the panel shows that tick too. For the server's view: `hud-launcher match.dem -- +cl_demo_predict 0`.
 - **Free camera:** with no player on screen the panel is hidden. Move the cursor to its place to bring it out, e.g. to move it.
 - **Pause** keeps the graph. A pause in slow motion (0.1x, 0.25x, 0.5x) resumes at that speed, not at 1x; for 1x, pick 1x on the speed bar while the demo plays.
-- **When CS2 closes,** the window sums up the followed player's first shots in the whole demo (warmup left out), names the most common habit behind the moving ones as one thing to practise (when at least 3 share it), and adds a row to `%LOCALAPPDATA%\cs-demo-ui\progress.csv` (watching the same demo again replaces it). Judge a player over several demos, as the summary does: one demo's 40 or 50 first shots swing by about 14 points.
+- **When CS2 closes,** the window shows the results again; a click on a shot starts CS2 on it. The console version prints the summary then.
 
 ## CS:GO demos
 

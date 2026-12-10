@@ -320,25 +320,42 @@ bool HudIsDuelGun(uint16_t itemDef) {
            (weapon->category == HudWeaponCategory::Rifle || strcmp(weapon->className, "weapon_deagle") == 0);
 }
 
-std::vector<int> HudDuelBadShotTicks(const std::vector<HudIndexedBurst>& bursts, const std::vector<HudFileKill>& kills,
-                                     int player, float tickInterval) {
-    std::vector<int> duelEnds;
-    for (const HudFileKill& kill : kills) {
+std::vector<HudDuelBadShot> HudDuelBadShots(const std::vector<HudIndexedBurst>& bursts,
+                                            const std::vector<HudFileKill>& kills, int player, float tickInterval) {
+    struct DuelEnd {
+        int tick;
+        int kill;
+    };
+    std::vector<DuelEnd> duelEnds;
+    for (size_t i = 0; i < kills.size(); i++) {
+        const HudFileKill& kill = kills[i];
         if (HudIsReviewedKill(kill) && (kill.killer == player || kill.victim == player)) {
-            duelEnds.push_back(kill.tick);
+            duelEnds.push_back({kill.tick, (int)i});
         }
     }
-    std::sort(duelEnds.begin(), duelEnds.end());
+    std::stable_sort(duelEnds.begin(), duelEnds.end(),
+                     [](const DuelEnd& a, const DuelEnd& b) { return a.tick < b.tick; });
     int length = Ticks(kHudDuelSeconds, tickInterval);
-    std::vector<int> ticks;
-    for (const HudIndexedBurst& burst : bursts) {
+    std::vector<HudDuelBadShot> shots;
+    for (size_t i = 0; i < bursts.size(); i++) {
+        const HudIndexedBurst& burst = bursts[i];
         if (!HudIsBadShot(burst.verdict) || !burst.isInMatch || !HudIsDuelGun(burst.itemDef)) {
             continue;
         }
-        auto end = std::lower_bound(duelEnds.begin(), duelEnds.end(), burst.tick);
-        if (end != duelEnds.end() && *end - burst.tick <= length) {
-            ticks.push_back(burst.tick);
+        auto end = std::lower_bound(duelEnds.begin(), duelEnds.end(), burst.tick,
+                                    [](const DuelEnd& duel, int tick) { return duel.tick < tick; });
+        if (end != duelEnds.end() && end->tick - burst.tick <= length) {
+            shots.push_back({(int)i, end->kill});
         }
+    }
+    return shots;
+}
+
+std::vector<int> HudDuelBadShotTicks(const std::vector<HudIndexedBurst>& bursts, const std::vector<HudFileKill>& kills,
+                                     int player, float tickInterval) {
+    std::vector<int> ticks;
+    for (const HudDuelBadShot& shot : HudDuelBadShots(bursts, kills, player, tickInterval)) {
+        ticks.push_back(bursts[(size_t)shot.burst].tick);
     }
     return ticks;
 }

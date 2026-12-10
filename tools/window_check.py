@@ -433,12 +433,21 @@ class Check:
         time.sleep(0.3)
         at = now()
         post(user32.GetDlgItem(dialog, 1), BM_CLICK)
-        d = self.wait(lambda d: d.phase == "busy" and d.find("row-busy", "FACEIT is running"), 15, since=at)
-        self.step("waits while FACEIT runs, with the fix", d is not None,
-                  f"{d.tick - at} ms" if d else "no wait row", self.shot("05-waiting") if d else None)
+        # The demo is read first: the score and the bad shots in duels, with CS2 not started.
+        d = self.wait(lambda d: d.phase == "done" and d.find("link", "Watch in CS2"), 120, since=at)
+        shots = [i for i in d.items if i["kind"] == "shot"] if d else []
+        self.step("results before CS2: the score and the bad shots in duels",
+                  d is not None and d.find("score") is not None and d.find("label", "BAD SHOTS IN DUELS") is not None
+                  and not processes("cs2.exe"),
+                  f"{d.tick - at} ms, {len(shots)} shots, first: {shots[0]['text'] if shots else 'none'}" if d
+                  else "no results in 120 s", self.shot("05-results") if d else None)
         if d is None:
             return
-        self.latencies.append(("Open in dialog -> waiting", d.tick - at))
+        self.latencies.append(("Open in dialog -> results", d.tick - at))
+        d = self.act("Watch in CS2 waits while FACEIT runs, with the fix", "link", "Watch in CS2",
+                     lambda d: d.phase == "busy" and d.find("row-busy", "FACEIT is running"), 15, shot="05-waiting")
+        if d is None:
+            return
         self.act("Cancel stops before CS2", "link", "Cancel",
                  lambda d: d.phase == "done" and d.find("row", "Stopped"), shot="06-stopped")
         self.act("Watch another: recent list", "link", "Watch another",
@@ -448,9 +457,13 @@ class Check:
         self.step("recent row names the map", item is not None and "Mirage" in item["text"],
                   item["text"] if item else "")
 
-        # Recent row while blocked, then the block goes: it carries on by itself.
-        self.act("recent row starts it", "recent", os.path.basename(a.demo),
-                 lambda d: d.phase == "busy" and d.find("row-busy", "FACEIT is running"))
+        # Recent row, then a shot row while blocked, then the block goes: it carries on by itself.
+        self.act("recent row shows the results again", "recent", os.path.basename(a.demo),
+                 lambda d: d.phase == "done" and d.find("link", "Watch in CS2"), 60)
+        d = self.act("a shot row starts CS2 on that shot", "shot", None,
+                     lambda d: d.phase == "busy" and d.find("row-busy", "FACEIT is running"), 15)
+        if d is None:
+            return
         time.sleep(1.5)
         gone = now()
         self.stop_fake_anticheat()
@@ -486,9 +499,21 @@ class Check:
         self.step("a second demo waits in Recent", d is not None and second.returncode == 0,
                   f"second start exited in {handoff:.0f} ms", self.shot("09-one-at-a-time") if d else None)
 
+        # A shot row while CS2 runs: the launcher hands the plugin the jump.
+        d = self.dump()
+        rows = [i for i in d.items if i["kind"] == "shot"] if d else []
+        if rows:
+            self.click(rows[0])
+            time.sleep(1.0)
+            self.keep_in_front()
+        self.step("shot rows listed while CS2 runs", bool(rows), f"{len(rows)} rows")
+
         # Details and Copy log.
         self.act("Details shows the log", "link", "Details", lambda d: d.find("log", "CS2 is running"),
                  shot="10-details")
+        d = self.dump()
+        self.step("a shot row while CS2 runs asks for the jump",
+                  d is not None and d.find("log", "Jumping to the shot at tick") is not None)
         self.act("Copy log", "link", "Copy log", lambda d: True)
         time.sleep(0.3)
         copied = clipboard_text() or ""
@@ -527,7 +552,7 @@ class Check:
         drop = self.dump().find("drop")
         self.keep_in_front()
         if self.is_covered(drop):
-            self.step("drag and drop starts it", False, "not run: another window covers this one on screen")
+            self.step("drag and drop shows the results", False, "not run: another window covers this one on screen")
         else:
             self.drag_and_drop(a, self.point(drop))
 
@@ -557,10 +582,13 @@ class Check:
         at = now()
         source = subprocess.Popen(["powershell", "-NoProfile", "-STA", "-ExecutionPolicy", "Bypass", "-File",
                                    source_script, "-Path", a.demo, "-X", str(target.x), "-Y", str(target.y)])
-        d = self.wait(lambda d: d.phase == "busy" and d.find("title", os.path.basename(a.demo)), 30, since=at)
-        self.step("drag and drop starts it", d is not None, "" if d else "nothing happened",
+        d = self.wait(lambda d: d.phase == "done" and d.find("title", os.path.basename(a.demo))
+                      and d.find("link", "Watch in CS2"), 30, since=at)
+        self.step("drag and drop shows the results", d is not None, "" if d else "nothing happened",
                   self.shot("13-dropped") if d else None)
         source.wait(10)
+        self.act("Watch in CS2 waits again", "link", "Watch in CS2",
+                 lambda d: d.phase == "busy" and d.find("row-busy", "FACEIT is running"), 15)
         self.act("Cancel", "link", "Cancel", lambda d: d.phase == "done")
         self.stop_fake_anticheat()
         self.act("Watch another", "link", "Watch another", lambda d: d.phase == "ready")

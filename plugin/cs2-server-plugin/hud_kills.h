@@ -89,5 +89,12 @@ bool HudReviewFile(const HudHistoryFile& file, HudFileReview* review, std::strin
 
 constexpr float kHudDuelSeconds = 2.f;
 bool HudIsDuelGun(uint16_t itemDef);
+// A bad shot in a duel: the burst, and the kill that ended the duel, as indexes into the lists given.
+struct HudDuelBadShot {
+    int burst = 0;
+    int kill = 0;
+};
+std::vector<HudDuelBadShot> HudDuelBadShots(const std::vector<HudIndexedBurst>& bursts,
+                                            const std::vector<HudFileKill>& kills, int player, float tickInterval);
 std::vector<int> HudDuelBadShotTicks(const std::vector<HudIndexedBurst>& bursts, const std::vector<HudFileKill>& kills,
                                      int player, float tickInterval);

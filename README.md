@@ -21,7 +21,7 @@ Free and open source, for Windows. Plays CS2 demos, and old CS:GO demos too.
 3. Start Steam.
 4. Open `cs-demo-ui.exe` and drop your `.dem` file on its window, or click **Open demo…**. Dragging the demo onto `cs-demo-ui.exe` works too.
 
-CS2 starts the demo with the panel. The window shows what's happening; when CS2 closes, it removes the panel again and shows a summary. Closing the window early only minimizes it.
+The window reads the demo and shows your results before CS2 starts: your first-shot score, one habit to practise, and your bad shots in duels. Click **Watch in CS2**, or click a shot to start CS2 on it. When CS2 closes, the window removes the panel again. Closing the window while CS2 runs only minimizes it.
 
 The first time, Windows may say it "protected your PC", because the files aren't code-signed yet. Click **More info**, then **Run anyway**. To check that your download is the real one: [checking a download](docs/code-signing.md#checking-a-download).
 
@@ -55,7 +55,8 @@ Move the mouse cursor over the panel (e.g. with CS2's demo controls open) to see
 - **Replay a moment:** jump back or forward 2, 5 or 10 seconds, or step one tick at a time.
 - **Step through every kill** of the match, or every bad shot the player you're watching took in a duel, from the menu (≡, top right).
 - **Write a kill sheet:** every kill of the match in a spreadsheet for Excel or Google Sheets, with columns for your own notes.
-- **Get a summary:** when CS2 closes, the window sums up the player's first shots and, if it sees a pattern, names one habit to practise.
+- **Get a summary** before CS2 starts: the window sums up the player's first shots and, if it sees a pattern, names one habit to practise.
+- **Go straight to a bad shot:** the window lists the player's bad shots in duels; a click starts CS2 on one, or jumps there if CS2 runs.
 - **Arrange it:** drag the panel anywhere, stretch the graph up to 10 seconds, turn off any part you don't need.
 
 How to use each of these: [the guide](docs/how-to-use.md).

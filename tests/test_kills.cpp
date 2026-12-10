@@ -131,6 +131,15 @@ TEST_CASE("bad shot steps: rifle and Deagle shots in the 2 s up to the shooter's
     std::vector<HudFileKill> kills = {Kill(1000, 0, 1), Kill(2000, 2, 0), Kill(3000, 1, 2), Kill(4000, 0, 1, 0)};
     CHECK(HudDuelBadShotTicks(bursts, kills, 0, kTick) == std::vector<int>{872, 960, 1000, 1990});
     CHECK(HudDuelBadShotTicks(bursts, {}, 0, kTick).empty());
+
+    std::vector<HudDuelBadShot> shots = HudDuelBadShots(bursts, kills, 0, kTick);
+    REQUIRE(shots.size() == 4);
+    CHECK(shots[0].burst == 2);
+    CHECK(shots[0].kill == 0);
+    CHECK(shots[2].burst == 7);
+    CHECK(shots[2].kill == 0);
+    CHECK(shots[3].burst == 9);
+    CHECK(shots[3].kill == 1);
 }
 
 TEST_CASE("kill steps: ◁ ▷ by position, from the kill landed on, else from the tick on screen") {
