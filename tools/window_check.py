@@ -454,7 +454,7 @@ class Check:
         time.sleep(1.5)
         gone = now()
         self.stop_fake_anticheat()
-        d = self.wait(lambda d: d.find("row-done", "Plugin installed"), 20, since=gone)
+        d = self.wait(lambda d: d.find("row", "Starting CS2") or d.find("row", "CS2 is loading the demo"), 20, since=gone)
         self.step("carries on once FACEIT closes", d is not None, f"{d.tick - gone} ms" if d else "still waiting")
         if d is None:
             return
@@ -501,9 +501,9 @@ class Check:
         iconic = bool(user32.IsIconic(self.hwnd))
         self.step("close mid-session minimizes", iconic and self.process.poll() is None)
         user32.ShowWindow(self.hwnd, SW_RESTORE)
-        d = self.wait(lambda d: d.find("row-done", "HUD running in CS2") and not d.find("row", "Graph history")
+        d = self.wait(lambda d: d.find("row-done", "HUD running in CS2") and not d.find("row", "Reading the whole demo")
                       and not d.find("row-warning"), 60)
-        self.step("graph history ready: its row goes", d is not None)
+        self.step("whole demo read: its row goes", d is not None)
 
         # Close CS2: the window cleans up and sums up.
         cs2_window = drive.game_window(cs2)
@@ -513,7 +513,7 @@ class Check:
         d = self.wait(lambda d: d.phase == "done", 60)
         self.keep_in_front()
         time.sleep(0.5)
-        clean = d.find("row-done", "Clean.") if d else None
+        clean = d.find("row-done", "CS2 is back to normal.") if d else None
         summary = d.find("text", "first shots") if d else None
         self.step("done: clean", clean is not None, f"{d.tick - exited} ms after CS2 exited" if d else "",
                   self.shot("11-done") if d else None)
@@ -533,8 +533,8 @@ class Check:
 
         # The ... menu: clean-up and About.
         self.act("menu opens", "menu", "", lambda d: d.find("item", "About"), shot="14-menu")
-        self.act("Clean up the game folder", "item", "Clean up the game folder",
-                 lambda d: d.phase == "done" and d.find("row-done", "Nothing of cs-demo-ui"), 30, shot="15-cleanup")
+        self.act("Remove the HUD from CS2", "item", "Remove the HUD from CS2",
+                 lambda d: d.phase == "done" and d.find("row-done", "CS2 is back to normal."), 30, shot="15-cleanup")
         self.act("Watch another", "link", "Watch another", lambda d: d.phase == "ready")
         self.act("menu opens", "menu", "", lambda d: d.find("item", "About"))
         self.act("About shows the hashes", "item", "About", lambda d: d.find("text", "SHA-256"), shot="16-about")

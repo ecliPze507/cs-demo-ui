@@ -40,7 +40,7 @@ $LogLines = @{
     PlaybackStarted    = 'Demo playback started'
     SessionLineRemoved = 'Removed 1 cs-demo-ui line'
     CommandRan         = 'Executed queued command: '
-    Swept              = 'Cleaning up after an earlier session'
+    Swept              = 'Removing the HUD an earlier session left'
     GameinfoChanged    = 'differs from before the session'
     RecordingSaved     = 'Saved the startmovie recording'
 }

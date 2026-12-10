@@ -35,6 +35,7 @@ static constexpr float kBody = 16.f;
 static constexpr float kSmall = 13.5f;
 static constexpr float kTitle = 22.f;
 static constexpr float kLabel = 12.5f;
+static constexpr float kScore = 48.f;
 static constexpr float kRowIndent = 24.f;
 
 static float Px(float dip) { return dip * g_scale; }
@@ -315,8 +316,8 @@ static void DrawMenu(UiResult* result, float right) {
             const char* label;
             UiAction action;
         };
-        static const MenuItem items[] = {{"Panel settings file", UiAction::PanelSettings},
-                                         {"Clean up the game folder", UiAction::CleanUp},
+        static const MenuItem items[] = {{"Panel settings", UiAction::PanelSettings},
+                                         {"Remove the HUD from CS2", UiAction::CleanUp},
                                          {"Open data folder", UiAction::OpenDataFolder},
                                          {"About", UiAction::About}};
         for (const MenuItem& item : items) {
@@ -348,6 +349,8 @@ static float DrawFollow(WindowUi* ui, UiResult* result) {
     ImGui::TextUnformatted("Camera follows");
     PopText();
     ImGui::SameLine(0.f, Px(8.f));
+    // On the label's baseline, which sits a frame's padding down for the SteamID64 field.
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + ImGui::GetStyle().FramePadding.y);
     ImVec2 at = ImGui::GetCursorScreenPos();
     if (Link(FollowWord(ui->follow), false, kSmall)) {
         ImGui::OpenPopup("follow-popup");
@@ -496,16 +499,74 @@ static void DrawQuestion(const SessionView& session, UiResult* result) {
     }
     ImGui::Dummy(ImVec2(0.f, Px(6.f)));
     Words(g_semiBold, kBody, kAmber, session.question);
-    if (Link("Yes", true)) {
+    if (Link("Close it", true)) {
         result->action = UiAction::AnswerYes;
     }
-    NextLink("No");
-    if (Link("No")) {
+    NextLink("Leave it open");
+    if (Link("Leave it open")) {
         result->action = UiAction::AnswerNo;
     }
 }
 
+static void DrawScore(const SessionView& session) {
+    const WindowScore& score = session.score;
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    ImGui::Dummy(ImVec2(0.f, Px(14.f)));
+    std::string percent = std::to_string(ScorePercent(score.accurate, score.firstShots)) + "%";
+    PushText(g_bold, kScore, kInk);
+    ImGui::TextUnformatted(percent.c_str());
+    PopText();
+    Drawn("score", percent);
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - Px(8.f));
+    std::string caption = std::to_string(score.accurate) + " of " + score.owner + " " +
+                          std::to_string(score.firstShots) + " first shots accurate";
+    if (score.tagged > 0) {
+        caption += ", " + std::to_string(score.tagged) + " of them tagged";
+    }
+    Words(g_semiBold, kBody, kInk, caption);
+
+    float width = ImGui::GetContentRegionAvail().x;
+    ImVec2 at = ImGui::GetCursorScreenPos();
+    float barTop = at.y + Px(12.f);
+    float barBottom = barTop + Px(4.f);
+    HudFillRect(draw, ImVec2(at.x, barTop), ImVec2(at.x + width, barBottom), kLine);
+    HudFillRect(draw, ImVec2(at.x, barTop), ImVec2(at.x + width * score.accurate / score.firstShots, barBottom),
+                kGreen);
+    bool hasPooled = score.pooledDemos > 0 && score.pooledFirstShots > 0;
+    auto tick = [&](float x, float top, float bottom) {
+        HudFillRect(draw, ImVec2(x - Px(1.f), top), ImVec2(x + Px(1.f), bottom), kInk);
+    };
+    if (hasPooled) {
+        tick(at.x + width * score.pooledAccurate / score.pooledFirstShots, barTop - Px(5.f), barBottom + Px(5.f));
+    }
+    ImGui::Dummy(ImVec2(width, Px(26.f)));
+    if (hasPooled) {
+        std::string which = score.pooledDemos == 1 ? "the other demo"
+                                                   : "the last " + std::to_string(score.pooledDemos) + " other demos";
+        std::string text = std::to_string(ScorePercent(score.pooledAccurate, score.pooledFirstShots)) + "% in " + which;
+        ImVec2 line = ImGui::GetCursorScreenPos();
+        ImGui::PushFont(g_semiBold, kSmall);
+        float height = ImGui::GetTextLineHeight();
+        ImGui::PopFont();
+        tick(line.x + Px(1.f), line.y + height * 0.2f, line.y + height * 0.8f);
+        ImGui::Indent(Px(10.f));
+        Words(g_semiBold, kSmall, kSoft, text);
+        ImGui::Unindent(Px(10.f));
+    }
+    if (!session.breakdown.empty()) {
+        Words(g_semiBold, kSmall, kMuted, session.breakdown);
+    }
+    if (!session.practise.empty()) {
+        ImGui::Dummy(ImVec2(0.f, Px(14.f)));
+        Words(g_semiBold, kBody, kInk, session.practise);
+    }
+}
+
 static void DrawSummary(const SessionView& session) {
+    if (session.hasScore) {
+        DrawScore(session);
+        return;
+    }
     std::vector<std::string> lines = SummaryRows(session);
     if (lines.empty()) {
         return;
@@ -524,7 +585,7 @@ static void DrawSessionTop(WindowUi* ui) {
     float right = LineRight();
     const char* details = ui->isDetailsOpen ? "Hide details" : "Details";
     float wrap = right - TextWidth(g_semiBold, kSmall, details) - Px(24.f);
-    std::string title = ui->isCleanup ? "The game folder" : ui->demoName;
+    std::string title = ui->isCleanup ? "Remove the HUD from " + ui->game : ui->demoName;
     ImVec2 start = ImGui::GetCursorPos();
     PushText(g_semiBold, kTitle, kInk);
     float titleHeight = ImGui::GetTextLineHeight();
@@ -657,8 +718,9 @@ UiResult DrawWindowUi(WindowUi* ui) {
             hasAny = true;
         };
         if (!ui->isCleanup && !ui->demoName.empty()) {
-            next("Watch again");
-            if (Link("Watch again", true)) {
+            const char* again = session->isRunning ? "Watch again" : "Try again";
+            next(again);
+            if (Link(again, true)) {
                 result.action = UiAction::PlayAgain;
             }
         }
@@ -667,8 +729,8 @@ UiResult DrawWindowUi(WindowUi* ui) {
             result.action = UiAction::Back;
         }
         if (NeedsCleanup(*session)) {
-            next("Retry cleanup");
-            if (Link("Retry cleanup")) {
+            next("Try removing again");
+            if (Link("Try removing again")) {
                 result.action = UiAction::RetryCleanup;
             }
         }

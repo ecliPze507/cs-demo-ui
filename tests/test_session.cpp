@@ -108,7 +108,7 @@ TEST_CASE("a plugin that doesn't match the built-in hash is refused before anyth
     Fixture f;
     std::string id, error;
     CHECK_FALSE(InstallSession(f.paths, f.plugin, std::string(64, '0'), f.env, &id, &error));
-    CHECK(error.find("same release") != std::string::npos);
+    CHECK(error.find("another cs-demo-ui version") != std::string::npos);
     CHECK(ReadFile(f.paths.gameinfo) == kGameinfo);
     CHECK_FALSE(DirectoryExists(f.paths.pluginFolder));
     CHECK(JournaledGameRoots(f.env).empty());

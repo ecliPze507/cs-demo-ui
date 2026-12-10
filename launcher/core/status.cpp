@@ -3,7 +3,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <nlohmann/json.hpp>
 #include <sstream>
 
 #include "events.h"
@@ -20,12 +19,12 @@ const struct {
     const char* word;
     const char* words;
 } kFeatures[] = {
-    {kHudFeatureWeapon, "which weapon is out (no limit)"},
+    {kHudFeatureWeapon, "the weapon, so no limit"},
     {kHudFeatureShots, "shots"},
-    {kHudFeatureScope, "scoping (a scoped gun's state and shots read unknown)"},
-    {kHudFeatureHits, "hits (no hit marks or \"tagged\")"},
-    {kHudFeatureGround, "on the ground or in the air (read unknown)"},
-    {kHudFeatureSpeed, "the demo's speed (estimated from movement instead)"},
+    {kHudFeatureScope, "scoping"},
+    {kHudFeatureHits, "hits"},
+    {kHudFeatureGround, "jumps"},
+    {kHudFeatureSpeed, "the exact speed, only an estimate"},
 };
 
 std::string FeatureWords(const std::string& word) {
@@ -69,15 +68,11 @@ std::vector<EventLine> HudLogWatch::SentencesFor(const std::string& line) {
         said.push_back({kEventHud, "The HUD is running in CS2."});
     } else if (Has(line, kHudLogInactive) && !hasSaidInactive_) {
         hasSaidInactive_ = true;
-        said.push_back({kEventWarning,
-                        "The HUD is off for this session: this CS2 version changed what the plugin hooks into. Look "
-                        "for a newer cs-demo-ui."});
+        said.push_back({kEventWarning, "The HUD is off: this CS2 needs a newer cs-demo-ui."});
     } else if (Has(line, std::string(kHudLogFieldsOff) + kHudFeaturePlayers) || Has(line, kHudLogSchemaMissing)) {
         if (!hasSaidPlayers_) {
             hasSaidPlayers_ = true;
-            said.push_back({kEventWarning,
-                            "CS2 update: the HUD can't read the players, so the panel stays empty. Look for a newer "
-                            "cs-demo-ui."});
+            said.push_back({kEventWarning, "The panel stays empty: this CS2 needs a newer cs-demo-ui."});
         }
     } else if (Has(line, kHudLogFieldsOff) && !hasSaidFields_) {
         hasSaidFields_ = true;
@@ -87,21 +82,19 @@ std::vector<EventLine> HudLogWatch::SentencesFor(const std::string& line) {
         while (std::getline(words, word, ',')) {
             features += (features.empty() ? "" : ", ") + FeatureWords(Trim(word));
         }
-        said.push_back({kEventWarning, "CS2 update: the HUD can't read " + features +
-                                           ". The panel's top line says what's off. Look for a newer cs-demo-ui."});
+        said.push_back({kEventWarning, "The panel can't show " + features + ": this CS2 needs a newer cs-demo-ui."});
     } else if (Has(line, kHudLogBadShotsIndexed) && !hasSaidBadShots_) {
         hasSaidBadShots_ = true;
         said.push_back({kEventStep,
-                        "Bad shots indexed for the whole demo: with the cursor out, \xE2\x97\x81 \xE2\x96\xB7 in the "
-                        "panel's menu (\xE2\x89\xA1, top right) step through the bad shots of the player on screen in "
-                        "duels: rifle and Deagle shots in the 2 s before a kill or death."});
+                        "\xE2\x97\x81 BAD SHOT \xE2\x96\xB7 above the panel now steps through the moving shots of "
+                        "the player on screen in their duels."});
     } else if (Has(line, kHudLogKillsIndexed) && !hasSaidKills_) {
         hasSaidKills_ = true;
         long kills = strtol(After(line, kHudLogKillsIndexed).c_str(), nullptr, 10);
-        said.push_back({kEventStep, "Kills indexed: " + std::to_string(kills) +
-                                        " in the match. To step through them instead of the bad shots, pick STEP "
-                                        "THROUGH: KILLS in the same menu. Write kill sheet there makes a spreadsheet "
-                                        "of them next to the demo."});
+        said.push_back({kEventStep, std::to_string(kills) +
+                                        " kills in the match: to step through them, pick STEP THROUGH: KILLS in the "
+                                        "panel's menu (\xE2\x89\xA1). Save kill sheet there lists them in a "
+                                        "spreadsheet."});
     } else if (Has(line, kHudLogKillSheetWritten)) {
         std::string rest = After(line, kHudLogKillSheetWritten);
         size_t open = rest.rfind(" (");
@@ -118,31 +111,6 @@ std::vector<EventLine> HudLogWatch::SentencesFor(const std::string& line) {
         FollowLine(line, &said);
     }
 
-    auto microsecondsAfter = [&](const char* label, double* value) {
-        const char* at = strstr(line.c_str(), label);
-        if (at == nullptr) {
-            return false;
-        }
-        char* end = nullptr;
-        *value = strtod(at + strlen(label), &end);
-        return end != at + strlen(label) && strncmp(end, kHudLogAverage, strlen(kHudLogAverage)) == 0;
-    };
-    double microseconds = 0.0;
-    if (microsecondsAfter(kHudLogPanelCost, &microseconds)) {
-        panelMicroseconds_ = microseconds;
-    }
-    if (microsecondsAfter(kHudLogUpdateCost, &microseconds)) {
-        updateMicroseconds_ = microseconds;
-        const char* frames = strstr(line.c_str(), kHudLogFrames);
-        if (frames != nullptr) {
-            const char* number = frames + strlen(kHudLogFrames);
-            char* end = nullptr;
-            long probes = strtol(number, &end, 10);
-            if (end != number && strncmp(end, kHudLogProbes, strlen(kHudLogProbes)) == 0) {
-                unreadableProbes_ += (int)probes;
-            }
-        }
-    }
     return said;
 }
 
@@ -161,36 +129,23 @@ void HudLogWatch::FollowLine(const std::string& line, std::vector<EventLine>* sa
             {kEventStep, std::string(hasSaidFollowMissing_ ? "The followed player has joined the demo after all"
                                                            : "The followed player is in this demo") +
                              ": the camera stays on them, also after a death or a seek. Switch to "
-                             "someone else while they're alive to follow them instead."});
+                             "someone alive to follow them instead."});
     } else if (Has(line, kHudLogFollowIsNotIn) && !hasSaidFollowPresent_ && !hasSaidFollowMissing_) {
         hasSaidFollowMissing_ = true;
-        said->push_back({kEventWarning, "The followed player isn't in this demo: the camera is left as CS2 sets it."});
+        said->push_back({kEventWarning, "The followed player isn't in this demo: the camera is left to CS2."});
     }
-}
-
-std::string HudLogWatch::CostLine() const {
-    if (panelMicroseconds_ < 0.0 && updateMicroseconds_ < 0.0) {
-        return "";
-    }
-    char line[200];
-    snprintf(line, sizeof(line),
-             "HUD cost per frame: %.0f \xC2\xB5s drawing the panel, %.0f \xC2\xB5s reading the game (a frame at 144 "
-             "fps is 6,944 \xC2\xB5s); unreadable memory reads: %d.",
-             panelMicroseconds_ > 0.0 ? panelMicroseconds_ : 0.0, updateMicroseconds_ > 0.0 ? updateMicroseconds_ : 0.0,
-             unreadableProbes_);
-    return line;
 }
 
 std::string KillSheetSentence(KillSheetResult result, const std::string& path, int kills, const std::string& error) {
     switch (result) {
         case KillSheetResult::Written:
         case KillSheetResult::WrittenToFallback:
-            return "Kill sheet: " + path + ", " + std::to_string(kills) +
-                   " kills numbered as the panel steps through them.";
+            return "Kill sheet saved: " + path + ". Its " + std::to_string(kills) +
+                   " kills have the numbers \xE2\x97\x81 KILL \xE2\x96\xB7 shows.";
         case KillSheetResult::AlreadyThere:
-            return "Kill sheet: " + path + " is there already, kept as it is. Delete or rename it for a new one.";
+            return "Kill sheet already saved: " + path + ". Delete or rename it for a new one.";
         default:
-            return "No kill sheet: " + error + ".";
+            return "Kill sheet not saved: " + error + ".";
     }
 }
 
@@ -227,58 +182,18 @@ std::string Cs2VersionLine(const std::string& version, const std::string& checke
     if (version.empty()) {
         return "";
     }
-    int order = CompareVersions(version, checked);
-    if (order > 0) {
-        return "CS2 " + version + " is newer than " + checked +
-               ", the last version this release was checked on. If a number on the panel looks wrong, look for a "
-               "newer cs-demo-ui.";
+    if (CompareVersions(version, checked) <= 0) {
+        return "";
     }
-    if (order == 0) {
-        return "CS2 " + version + ": the version this release was checked on.";
-    }
-    return "CS2 " + version + " (this release was checked on " + checked + ").";
+    return "CS2 " + version + " is newer than this cs-demo-ui knows (" + checked +
+           "). If a number on the panel looks wrong, look for a newer cs-demo-ui.";
 }
 
 std::string PluginBlockedLine(const std::string& file, const std::string& policy, const std::string& game) {
-    std::string after = " " + game + " hangs on that, so it was closed.";
     if (policy == "VerifiedAndReputableDesktop") {
-        return "Error: Windows Smart App Control blocked " + file +
-               ", the panel's file, because it isn't code-signed yet." + after +
-               " Until the files are signed, cs-demo-ui doesn't run with Smart App Control on.";
+        return "Error: Windows' Smart App Control blocked the HUD (" + file +
+               ") because cs-demo-ui isn't signed yet, so " + game +
+               " was closed. cs-demo-ui can't run while Smart App Control is on.";
     }
-    return "Error: Windows blocked " + file + ", the panel's file (code integrity policy \"" + policy + "\")." + after;
-}
-
-static std::string SettingText(const nlohmann::json& value) {
-    if (value.is_array()) {
-        std::string text;
-        for (const nlohmann::json& item : value) {
-            text += (text.empty() ? "" : ", ") + SettingText(item);
-        }
-        return "[" + text + "]";
-    }
-    std::string text = value.dump(-1, ' ', false, nlohmann::json::error_handler_t::replace);
-    size_t dot = text.find('.');
-    if (value.is_number_float() && dot != std::string::npos && text.size() - dot - 1 > 2 &&
-        text.find_first_not_of("0123456789", dot + 1) == std::string::npos) {
-        char shorter[32];
-        snprintf(shorter, sizeof(shorter), "%.2f", value.get<double>());
-        return shorter;
-    }
-    return text;
-}
-
-std::vector<std::string> HudSettingsIn(const std::string& json) {
-    std::vector<std::string> settings;
-    nlohmann::json parsed = nlohmann::json::parse(json, nullptr, false);
-    if (!parsed.is_object()) {
-        return settings;
-    }
-    for (const char* name : kHudShownSettings) {
-        auto value = parsed.find(name);
-        if (value != parsed.end()) {
-            settings.push_back(std::string(name) + " " + SettingText(*value));
-        }
-    }
-    return settings;
+    return "Error: Windows blocked the HUD (" + file + ", policy \"" + policy + "\"), so " + game + " was closed.";
 }

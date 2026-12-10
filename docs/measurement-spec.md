@@ -85,7 +85,7 @@ What each panel value means, its source, check and tolerance. How the checks run
 
 - **Source:** ground = `m_hGroundEntity` set. Speed rule: `HudSpeedAccuracyFor` ([`hud_weapon.h`](../plugin/cs2-server-plugin/hud_weapon.h)). The ±0.05 u/s band is the demo's precision (findings 10, 32, 33). Borderline shots get AT LIMIT, no timing, and stay out of the first-shot count.
 - **Tolerance:** at least 99.5% against the reference's speed, ground flag and own limit (3), ignoring 1 tick either side of a crossing, jump or landing.
-- **Unknown:** ground flag unreadable (e.g. a field a CS2 update renamed): UNKNOWN in grey, line "ground state unknown"; shots UNKNOWN, no timing, out of the first-shot count (G5). In-game check: `validate.ps1 -ForceGroundUnknown`.
+- **Unknown:** ground flag unreadable (e.g. a field a CS2 update renamed): UNKNOWN in grey, line "can't tell if in the air"; shots UNKNOWN, no timing, out of the first-shot count (G5). In-game check: `validate.ps1 -ForceGroundUnknown`.
 - **Open:** a player on a ladder has no ground entity, so should read IN AIR; not yet seen in a log (G7).
 
 ### 6. Distance to the limit
@@ -139,7 +139,7 @@ What each panel value means, its source, check and tolerance. How the checks run
   - Mode unreadable (a CS2 update hides the scope fields) or ticks not read (fast playback): a mode change can't be seen. Only a gun with a second mode (zoom, burst, a detachable silencer, the R8) hides one, and only for a shot in the mode with the lower floor (a scope-in). Then the row names no cause, and with no event seen the shot is UNKNOWN; an AWP or SSG 08 shot fired scoped is RECOVERING (finding 51).
   - Limit: a crouched shot after a landing whose penalty is under the line above the standing floor counts as accurate, though above the crouched floor.
 - **Facts:** from the history file's shot table once it lines up; before that, the ticks the HUD read, where TrueView can put the attack time a tick off, moving only the punch size (finding 42).
-- **Fast playback:** a shot on a tick the game skipped gets a verdict only when the readings around it prove it, else UNKNOWN, "tick skipped, play slower" (G15). Facts the HUD didn't read leave the record unused: the speed rule decides.
+- **Fast playback:** a shot on a tick the game skipped gets a verdict only when the readings around it prove it, else UNKNOWN, "too fast to judge: play slower" (G15). Facts the HUD didn't read leave the record unused: the speed rule decides.
 - **Tolerance:** at least 99% of paired shots, ignoring shots 1 tick from a change (G9). Against the reference's own reading of the record and the gun's penalty; without a record, its speed against its own limit (3) of the tick before.
 
 ### 12. Shot timing

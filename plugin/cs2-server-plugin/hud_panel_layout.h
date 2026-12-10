@@ -38,7 +38,6 @@ enum class HudControl : uint8_t {
     MenuArea,
     MenuStepKills,
     MenuStepBadShots,
-    MenuSteps,
     MenuKillSheet,
     MenuFirstToggle,
 };
@@ -78,7 +77,6 @@ struct HudPanelOptions {
 
 inline constexpr HudControl kHudMenu[] = {
     HudControl::MenuStepKills,
-    HudControl::MenuSteps,
     HudToggleControl(HudToggle::KillsOfPlayer),
     HudControl::MenuKillSheet,
     HudToggleControl(HudToggle::ReplayButtons),
@@ -99,10 +97,8 @@ inline constexpr HudControl kHudMenu[] = {
     HudToggleControl(HudToggle::Latency),
 };
 constexpr int kHudMenuRows = (int)(sizeof(kHudMenu) / sizeof(kHudMenu[0]));
-constexpr int kHudMenuFirstPart = 4;
-constexpr int kHudMenuStepsRow = 1;
+constexpr int kHudMenuFirstPart = 3;
 static_assert(kHudMenu[0] == HudControl::MenuStepKills);
-static_assert(kHudMenu[kHudMenuStepsRow] == HudControl::MenuSteps);
 static_assert(kHudMenu[kHudMenuFirstPart - 1] == HudControl::MenuKillSheet);
 
 struct HudPanelGeometry {
@@ -144,14 +140,12 @@ struct HudPanelGeometry {
     HudRect menuRows[kHudMenuRows];
     HudRect menuStepKills;
     HudRect menuStepBadShots;
-    HudRect menuPreviousStep;
-    HudRect menuStepCounter;
-    HudRect menuNextStep;
 };
 
 struct HudButtonsPanelOptions {
     bool showsReplayButtons = true;
     bool showsTickSteps = true;
+    bool showsSteps = false;
     bool hasKillLine = false;
     bool hasSeenLine = false;
 };
@@ -162,11 +156,14 @@ constexpr float kHudSeenLineHeight = 18.f;
 struct HudButtonsPanelGeometry {
     float width = 0.f;
     float rowHeight = 0.f;
-    float replayRowsHeight = 0.f;
+    float stepsRowHeight = 0.f;
     float killLineHeight = 0.f;
     float seenLineHeight = 0.f;
     HudRect replayBack[kHudReplayRows];
     HudRect replayForward[kHudReplayRows];
+    HudRect previousStep;
+    HudRect stepLabel;
+    HudRect nextStep;
     HudRect previousTick;
     HudRect tickLabel;
     HudRect nextTick;
@@ -175,7 +172,7 @@ struct HudButtonsPanelGeometry {
     HudRect victimView;
     HudRect seenLine;
 
-    float AboveHeight() const { return replayRowsHeight + killLineHeight + seenLineHeight; }
+    float AboveHeight() const { return stepsRowHeight + killLineHeight + seenLineHeight; }
 };
 
 HudButtonsPanelGeometry HudButtonsPanelGeometryFor(const HudButtonsPanelOptions& options);
@@ -255,3 +252,13 @@ void HudPlaceOf(const HudRect& rect, float displayWidth, float displayHeight, fl
 
 HudRect HudDockedKeysPanel(const HudRect& mainPanel, float width, float height, float gap, float displayWidth,
                            float displayHeight);
+
+// Controls come out when the cursor gets this near a panel, and go when it is this far again.
+constexpr float kHudControlsReach = 40.f;
+constexpr float kHudControlsLeave = 60.f;
+float HudDistanceToRect(const HudRect& rect, float x, float y);
+bool HudIsCursorNear(bool wasNear, float distance, float scale);
+
+// A camera switch leaves a gap without a player: the panel stays over one this short.
+constexpr float kHudNoPlayerHoldSeconds = 0.5f;
+bool HudIsPanelShown(bool hasPlayer, bool arePlayersUnreadable, bool showsControls, float secondsWithoutPlayer);

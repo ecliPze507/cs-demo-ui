@@ -82,7 +82,7 @@ static const char* StateNote(HudLiveState state, bool isLimitUnknown) {
         case HudLiveState::InAir:
             return "no accuracy in the air";
         case HudLiveState::Unknown:
-            return isLimitUnknown ? "scope unknown" : "ground state unknown";
+            return isLimitUnknown ? "can't tell if scoped" : "can't tell if in the air";
         case HudLiveState::Borderline:
             return "may be inaccurate";
         default:
@@ -126,7 +126,7 @@ void HudFormatLimitDistance(HudLiveState state, float speed, float threshold, bo
 
 const char* HudShotNote(const HudBurst& shot) {
     if (shot.verdict == HudShotVerdict::Unknown && !shot.isTickRead) {
-        return "tick skipped, play slower";
+        return "too fast to judge: play slower";
     }
     bool isUndecided = shot.verdict == HudShotVerdict::Unknown || shot.verdict == HudShotVerdict::Borderline;
     return isUndecided ? StateNote(HudLiveStateOf(shot.verdict), shot.isLimitUnknown) : "\xE2\x80\x94";

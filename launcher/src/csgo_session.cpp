@@ -45,8 +45,7 @@ bool InstallCsgoSession(const CsgoPaths& paths, const std::wstring& pluginSource
     }
     std::string pluginHash;
     if (!Sha256Matches(plugin, expectedSha256, &pluginHash)) {
-        *error = "hud-csgo.dll next to the launcher isn't the one this launcher was built with (SHA-256 " + pluginHash +
-                 ", expected " + expectedSha256 + "). Use hud-launcher.exe and hud-csgo.dll from the same release.";
+        *error = "hud-csgo.dll is from another cs-demo-ui version, or was changed. Unzip cs-demo-ui again.";
         return false;
     }
 

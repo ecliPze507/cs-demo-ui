@@ -164,14 +164,14 @@ static bool StartChild(Job job, const std::wstring& arguments, std::string* erro
     HANDLE file =
         CreateFileW(exe.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) {
-        *error = "hud-launcher.exe isn't next to cs-demo-ui.exe (" + Narrow(exe) + ").";
+        *error = "hud-launcher.exe is missing next to cs-demo-ui.exe. Unzip cs-demo-ui again.";
         return false;
     }
     std::string bytes, actual;
     bool isOurs = ReadWhole(file, &bytes) && Sha256Matches(bytes, HUD_LAUNCHER_SHA256, &actual);
     if (!isOurs) {
         CloseHandle(file);
-        *error = Narrow(exe) + " isn't the hud-launcher.exe of this release. Use the files of one release together.";
+        *error = "hud-launcher.exe is from another cs-demo-ui version. Unzip cs-demo-ui again.";
         return false;
     }
 

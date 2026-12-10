@@ -9,6 +9,7 @@
 #include "status.h"
 #include "summary.h"
 #include "win.h"
+#include "window_model.h"
 
 TEST_CASE("launcher status: the plugin's log lines, in any chunks, said once each in plain words") {
     HudLogWatch watch;
@@ -23,7 +24,7 @@ TEST_CASE("launcher status: the plugin's log lines, in any chunks, said once eac
         "HUD: bad shots indexed in 312 ms: 216 in the file's 10 players\n"
         "HUD: follow: player 76561198000000001 is in this demo (slot 3)\n");
     REQUIRE(said.size() == 2);
-    CHECK(said[0].text.find("Bad shots indexed") == 0);
+    CHECK(said[0].text.find("\xE2\x97\x81 BAD SHOT \xE2\x96\xB7 above the panel now steps") == 0);
     CHECK(said[0].kind == kEventStep);
     CHECK(said[1].text.find("The followed player is in this demo: the camera stays on them") == 0);
     CHECK(said[1].kind == kEventStep);
@@ -39,9 +40,7 @@ TEST_CASE("launcher status: what a CS2 update broke, by feature") {
     REQUIRE(std::string(line) == "HUD fields: off: scope, hits");
     std::vector<EventLine> said = watch.Feed(std::string(line) + "\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0].text ==
-          "CS2 update: the HUD can't read scoping (a scoped gun's state and shots read unknown), hits (no hit marks "
-          "or \"tagged\"). The panel's top line says what's off. Look for a newer cs-demo-ui.");
+    CHECK(said[0].text == "The panel can't show scoping, hits: this CS2 needs a newer cs-demo-ui.");
     CHECK(said[0].kind == kEventWarning);
 
     HudLogWatch players;
@@ -49,7 +48,7 @@ TEST_CASE("launcher status: what a CS2 update broke, by feature") {
         "Schema: some fields are missing, the overlay can't follow the spectated player\n"
         "HUD fields: off: players\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0].text.find("can't read the players") != std::string::npos);
+    CHECK(said[0].text == "The panel stays empty: this CS2 needs a newer cs-demo-ui.");
     CHECK(said[0].kind == kEventWarning);
 
     HudLogWatch inactive;
@@ -57,13 +56,13 @@ TEST_CASE("launcher status: what a CS2 update broke, by feature") {
         "FrameStageNotify received stage 99, outside -1..63: vtable slot 36 is not FrameStageNotify. "
         "Unhooking, the plugin is inactive for this session.\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0].text.find("The HUD is off for this session") == 0);
+    CHECK(said[0].text == "The HUD is off: this CS2 needs a newer cs-demo-ui.");
     CHECK(said[0].kind == kEventWarning);
 
     HudLogWatch missing;
     said = missing.Feed("HUD: follow: player 76561198000000001 isn't in this demo; the camera is left as it is\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0].text == "The followed player isn't in this demo: the camera is left as CS2 sets it.");
+    CHECK(said[0].text == "The followed player isn't in this demo: the camera is left to CS2.");
     CHECK(said[0].kind == kEventWarning);
     said = missing.Feed("HUD: follow: player 76561198000000001 is in this demo (slot 4)\n");
     REQUIRE(said.size() == 1);
@@ -79,7 +78,7 @@ TEST_CASE("launcher status: what a CS2 update broke, by feature") {
         "HUD: follow: now player 76561197960690195: a jump to their kill\n"
         "HUD: follow: player 76561197960690195 is in this demo (slot 8)\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0].text == "The followed player isn't in this demo: the camera is left as CS2 sets it.");
+    CHECK(said[0].text == "The followed player isn't in this demo: the camera is left to CS2.");
     said = jumped.Feed("HUD: follow: player 76561198610730112 is in this demo (slot 9)\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0].text.find("The followed player has joined the demo after all") == 0);
@@ -92,39 +91,26 @@ TEST_CASE("launcher status: the kill sheet the panel's menu wrote, kept or could
         "HUD: kill sheet written: C:\\demos\\match.kills.xlsx (177 kills)\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0].text ==
-          "Kill sheet: C:\\demos\\match.kills.xlsx, 177 kills numbered as the panel steps through them.");
+          "Kill sheet saved: C:\\demos\\match.kills.xlsx. Its 177 kills have the numbers "
+          "\xE2\x97\x81 KILL \xE2\x96\xB7 shows.");
     CHECK(said[0].kind == kEventStep);
     said = watch.Feed(
         "HUD: kill sheet written: C:\\Users\\a\\AppData\\Local\\cs-demo-ui\\sheets\\match.kills.xlsx (177 kills; the "
         "demo's folder can't be written)\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0].text ==
-          "Kill sheet: C:\\Users\\a\\AppData\\Local\\cs-demo-ui\\sheets\\match.kills.xlsx, 177 kills numbered "
-          "as the panel steps through them.");
+          "Kill sheet saved: C:\\Users\\a\\AppData\\Local\\cs-demo-ui\\sheets\\match.kills.xlsx. "
+          "Its 177 kills have the numbers \xE2\x97\x81 KILL \xE2\x96\xB7 shows.");
     said = watch.Feed("HUD: kill sheet already there, kept as it is: C:\\demos\\match.kills.xlsx\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0].text ==
-          "Kill sheet: C:\\demos\\match.kills.xlsx is there already, kept as it is. Delete or rename it for "
-          "a new one.");
+    CHECK(said[0].text == "Kill sheet already saved: C:\\demos\\match.kills.xlsx. Delete or rename it for a new one.");
     said = watch.Feed("HUD: kill sheet not written: can't create C:\\demos\\match.kills.xlsx.partial (error 5)\n");
     REQUIRE(said.size() == 1);
-    CHECK(said[0].text == "No kill sheet: can't create C:\\demos\\match.kills.xlsx.partial (error 5).");
+    CHECK(said[0].text == "Kill sheet not saved: can't create C:\\demos\\match.kills.xlsx.partial (error 5).");
     CHECK(said[0].kind == kEventStep);
     CHECK(KillSheetSentence(KillSheetResult::WrittenToFallback, "C:\\sheets\\match.kills.xlsx", 3, "") ==
-          "Kill sheet: C:\\sheets\\match.kills.xlsx, 3 kills numbered as the panel steps through them.");
-}
-
-TEST_CASE("launcher status: the HUD's cost from its last cost lines, unreadable reads added up") {
-    HudLogWatch watch;
-    CHECK(watch.CostLine().empty());
-    watch.Feed(
-        "HUD panel: 31.2 us average, 80.0 us max over 4321 frames\n"
-        "HUD update: 150.4 us average, 900.1 us max over 4321 frames, 2 unreadable probes\n"
-        "HUD panel: 26.6 us average, 70.0 us max over 4400 frames\n"
-        "HUD update: 140.2 us average, 800.0 us max over 4400 frames, 1 unreadable probes (CSV logging on)\n");
-    CHECK(watch.CostLine() ==
-          "HUD cost per frame: 27 \xC2\xB5s drawing the panel, 140 \xC2\xB5s reading the game "
-          "(a frame at 144 fps is 6,944 \xC2\xB5s); unreadable memory reads: 3.");
+          "Kill sheet saved: C:\\sheets\\match.kills.xlsx. Its 3 kills have the numbers \xE2\x97\x81 KILL \xE2\x96\xB7 "
+          "shows.");
 }
 
 TEST_CASE("launcher status: the CS2 version against the one the release was checked on") {
@@ -135,8 +121,11 @@ TEST_CASE("launcher status: the CS2 version against the one the release was chec
     CHECK(CompareVersions("1.41.10.0", "1.41.9.5") == 1);
     CHECK(CompareVersions("1.41.9", "1.41.9.0") == 0);
     CHECK(CompareVersions("1.40.12.1", "1.41.9.5") == -1);
-    CHECK(Cs2VersionLine("1.41.9.6", "1.41.9.5").find("is newer than 1.41.9.5") != std::string::npos);
-    CHECK(Cs2VersionLine("1.41.9.5", "1.41.9.5") == "CS2 1.41.9.5: the version this release was checked on.");
+    CHECK(Cs2VersionLine("1.41.9.6", "1.41.9.5") ==
+          "CS2 1.41.9.6 is newer than this cs-demo-ui knows (1.41.9.5). If a number on the panel looks wrong, look "
+          "for a newer cs-demo-ui.");
+    CHECK(Cs2VersionLine("1.41.9.5", "1.41.9.5").empty());
+    CHECK(Cs2VersionLine("1.40.1.0", "1.41.9.5").empty());
     CHECK(Cs2VersionLine("", "1.41.9.5").empty());
 }
 
@@ -150,41 +139,12 @@ TEST_CASE("launcher status: Windows refused the game the plugin") {
     CHECK_FALSE(IsDevicePathOf(logged, L"server.dll"));
 
     CHECK(PluginBlockedLine("server.dll", "VerifiedAndReputableDesktop", "CS2") ==
-          "Error: Windows Smart App Control blocked server.dll, the panel's file, because it isn't code-signed yet. "
-          "CS2 hangs on that, so it was closed. Until the files are signed, cs-demo-ui doesn't run with Smart App "
-          "Control on.");
+          "Error: Windows' Smart App Control blocked the HUD (server.dll) because cs-demo-ui isn't signed yet, so "
+          "CS2 was closed. cs-demo-ui can't run while Smart App Control is on.");
     CHECK(PluginBlockedLine("hud-csgo.dll", "Contoso", "CS:GO") ==
-          "Error: Windows blocked hud-csgo.dll, the panel's file (code integrity policy \"Contoso\"). CS:GO hangs on "
-          "that, so it was closed.");
+          "Error: Windows blocked the HUD (hud-csgo.dll, policy \"Contoso\"), so CS:GO was closed.");
 
     CHECK(BlockedLoadsSince(FileTimeNow() + 10000000).empty());
-}
-
-TEST_CASE("launcher status: the panel's settings from csdm_settings.json") {
-    std::string json =
-        "{\n  \"csdm_buttons_overlay\": true,\n  \"csdm_overlay_scale\": 1.2,\n"
-        "  \"hud_graph_seconds\": 4.5,\n  \"hud_keys_pos\": [0.9, 0.7],\n  \"other\": 3\n}";
-    std::vector<std::string> settings = HudSettingsIn(json);
-    REQUIRE(settings.size() == 4);
-    CHECK(settings[0] == "csdm_buttons_overlay true");
-    CHECK(settings[1] == "hud_graph_seconds 4.5");
-    CHECK(settings[2] == "hud_keys_pos [0.9, 0.7]");
-    CHECK(settings[3] == "csdm_overlay_scale 1.2");
-    CHECK(HudSettingsIn("{}").empty());
-    CHECK(HudSettingsIn("{\"hud_key_lanes\":").empty());
-    std::vector<std::string> saved = HudSettingsIn(
-        "{\"csdm_overlay_background_opacity\": 0.6274510025978088, \"hud_keys_pos\": [0.9862500429153442, 0.3171],"
-        " \"csdm_overlay_scale\": 1.0, \"hud_graph_seconds\": -1.005}");
-    REQUIRE(saved.size() == 4);
-    CHECK(saved[0] == "hud_graph_seconds -1.00");
-    CHECK(saved[1] == "hud_keys_pos [0.99, 0.32]");
-    CHECK(saved[2] == "csdm_overlay_scale 1.0");
-    CHECK(saved[3] == "csdm_overlay_background_opacity 0.63");
-    std::vector<std::string> written = HudSettingsIn(
-        "{\n  \"hud_buttons_pos\": [\n    0.5081250667572021,\n    0.8773148655891418\n  ],\n  \"hud_steps\": 1\n}\n");
-    REQUIRE(written.size() == 2);
-    CHECK(written[0] == "hud_buttons_pos [0.51, 0.88]");
-    CHECK(written[1] == "hud_steps 1");
 }
 
 TEST_CASE("launcher summary: someone else's shots by their name, the account signed in's as yours") {
@@ -198,16 +158,16 @@ TEST_CASE("launcher summary: someone else's shots by their name, the account sig
     s.counterStrafing = 5;
     s.medianCounterStrafingMs = 16;
     std::vector<std::string> named = FormatSummary(s, "w0nderful");
-    REQUIRE(named.size() == 3);
+    REQUIRE(named.size() == 2);
     CHECK(named[0] == "w0nderful's first shots in this demo (each burst's first, warmup left out):");
-    CHECK(named[2] ==
-          "  One thing to practise: 5 of w0nderful's 9 moving first shots went mid counter-strafe, a median "
+    CHECK(PractiseLine(s, "w0nderful") ==
+          "One thing to practise: 5 of w0nderful's 9 moving first shots went mid counter-strafe, a median "
           "16 ms too early. Wait a moment longer before firing.");
     std::vector<std::string> yours = FormatSummary(s);
-    REQUIRE(yours.size() == 3);
+    REQUIRE(yours.size() == 2);
     CHECK(yours[0] == "Your first shots in this demo (each burst's first, warmup left out):");
-    CHECK(yours[2] ==
-          "  One thing to practise: 5 of your 9 moving first shots went mid counter-strafe, a median 16 ms "
+    CHECK(PractiseLine(s) ==
+          "One thing to practise: 5 of your 9 moving first shots went mid counter-strafe, a median 16 ms "
           "too early. Wait a moment longer before you fire.");
     s.counterStrafing = 0;
     s.holding = 4;
@@ -316,14 +276,34 @@ TEST_CASE("launcher summary: the panel's verdicts counted, warmup left out, how 
     CHECK(s.medianCounterStrafingMs == 63);
 
     std::vector<std::string> lines = FormatSummary(s);
-    REQUIRE(lines.size() == 3);
+    REQUIRE(lines.size() == 2);
     CHECK(lines[1] ==
           "  14 first shots: 6 accurate (43%), 1 of them tagged, 3 too early (median 63 ms), 1 kept "
           "moving, 1 in the air, 1 still recovering from a landing, draw or scope, 1 at the limit, 1 moving with no "
           "stop seen");
-    CHECK(lines[2] ==
-          "  One thing to practise: 3 of your 5 moving first shots went mid counter-strafe, a median 63 "
+    CHECK(SummaryBreakdown(s) ==
+          "3 too early (median 63 ms), 1 kept moving, 1 in the air, 1 still recovering from a landing, draw or "
+          "scope, 1 at the limit, 1 moving with no stop seen");
+    CHECK(PractiseLine(s) ==
+          "One thing to practise: 3 of your 5 moving first shots went mid counter-strafe, a median 63 "
           "ms too early. Wait a moment longer before you fire.");
+
+    PooledProgress pooled;
+    pooled.demos = 5;
+    pooled.firstShots = 212;
+    pooled.accurate = 123;
+    WindowScore score;
+    REQUIRE(ParseScore(ScoreText(s, pooled), &score));
+    CHECK(score.accurate == 6);
+    CHECK(score.firstShots == 14);
+    CHECK(score.tagged == 1);
+    CHECK(score.pooledAccurate == 123);
+    CHECK(score.pooledFirstShots == 212);
+    CHECK(score.pooledDemos == 5);
+    CHECK(score.owner == "your");
+    REQUIRE(ParseScore(ScoreText(s, PooledProgress(), "b1t the 2nd"), &score));
+    CHECK(score.owner == "b1t the 2nd's");
+    CHECK(score.pooledDemos == 0);
 }
 
 TEST_CASE("launcher summary: what to practise needs a few shots of one kind") {

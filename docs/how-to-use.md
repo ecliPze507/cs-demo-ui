@@ -13,23 +13,24 @@ You need Windows, CS2 installed through Steam, Steam running and signed in, and 
 1. Download `cs-demo-ui-<version>-windows-x64.zip` from the [releases page](https://github.com/kauffinger/cs-demo-ui/releases).
 2. Unzip it anywhere, e.g. `C:\Tools\cs-demo-ui`. Keep `cs-demo-ui.exe`, `hud-launcher.exe`, `server.dll`, `hud-csgo.dll` and `hud-history.exe` in one folder.
 
-Nothing goes into CS2 by hand: the launcher adds the plugin when a demo starts and removes it when CS2 closes.
+Nothing goes into CS2 by hand: cs-demo-ui adds the HUD when a demo starts and removes it when CS2 closes.
 
 ## Watch a demo
 
 1. Start Steam.
 2. Open `cs-demo-ui.exe` and drop the `.dem` file on its window, or click **Open demo…** or one of the recent demos. Dragging the demo onto `cs-demo-ui.exe` works too.
-3. CS2 starts the demo. The window lists each step and, when CS2 closes, removes the plugin and sums up the session. Closing the window while CS2 runs only minimizes it.
+3. CS2 starts the demo. When CS2 closes, the window removes the HUD and sums up your shots. Closing the window while CS2 runs only minimizes it.
 
-The window is a front for `hud-launcher.exe`, which does the work. **Details** shows its lines, and the console version still works: drag the demo onto `hud-launcher.exe`, or run it with the options below.
+**Details** shows every message. The console version works too: drag the demo onto `hud-launcher.exe`, or run it with the options below.
 
-> **VAC is off for that session.** CS2 loads plugins only in `-insecure` mode, so you can't join VAC-secured servers. To play again, close CS2 and start it from Steam.
+> **VAC is off while you watch.** CS2 runs the HUD only in `-insecure` mode, so you can't join VAC-secured servers. To play, close CS2 and start it from Steam.
 
 CS2's demo controls at the bottom of the screen pause, change speed and pick the round and the player.
 
-- **Camera:** starts on you (the Steam account signed in) if you're in the demo, and comes back to you after you die (at the next round) or a seek. Switching to a living player with CS2's controls, or jumping to someone's shot (the menu's ◁ ▷, a click on the graph), follows them instead. To follow someone from the start: pick **Camera follows: a player** in the window and enter their SteamID64 (17 digits). From the console: `hud-launcher match.dem --player <SteamID64>`, or `player = <SteamID64>` in `hud-launcher.ini` next to `hud-launcher.exe`. **nobody** (`player = off`) leaves the camera to CS2.
-- **Graph history:** while CS2 starts, `hud-history.exe` reads the whole demo (15 to 20 s for a long pro demo), and the first seconds of watching line it up. From then on the graph keeps the seconds before any seek or switch of player.
-- **The player's own view:** with `hud-history.exe` there, the launcher turns on CS2's TrueView (`cl_demo_predict 2`): the followed player is drawn as they saw themselves, 1 to 3 ticks ahead of the server on LAN, up to 7 in matchmaking. Once the graph history is ready, the panel shows that tick too. For the server's view: `hud-launcher match.dem -- +cl_demo_predict 0`.
+- **Camera:** starts on you (the Steam account signed in) if you're in the demo, and comes back to you after you die (at the next round) or a seek. Switching to a living player with CS2's controls, or jumping to someone's shot (the strip's ◁ ▷, a click on the graph), follows them instead. To follow someone from the start: pick **Camera follows: a player** in the window and enter their SteamID64 (17 digits). From the console: `hud-launcher match.dem --player <SteamID64>`, or `player = <SteamID64>` in `hud-launcher.ini` next to `hud-launcher.exe`. **nobody** (`player = off`) leaves the camera to CS2.
+- **Reading the whole demo:** while CS2 starts, cs-demo-ui reads the whole demo (15 to 20 s for a long pro demo). Then the graph shows the seconds before any seek or switch of player, and the steps, the kill sheet and the summary work.
+- **The player's own view:** cs-demo-ui turns on CS2's TrueView: the followed player is drawn as they saw themselves, 1 to 3 ticks ahead of the server on LAN, up to 7 in matchmaking. Once the whole demo is read, the panel shows that tick too. For the server's view: `hud-launcher match.dem -- +cl_demo_predict 0`.
+- **Free camera:** with no player on screen the panel is hidden. Move the cursor to its place to bring it out, e.g. to move it.
 - **Pause** keeps the graph. A pause in slow motion (0.1x, 0.25x, 0.5x) resumes at that speed, not at 1x; for 1x, pick 1x on the speed bar while the demo plays.
 - **When CS2 closes,** the window sums up the followed player's first shots in the whole demo (warmup left out), names the most common habit behind the moving ones as one thing to practise (when at least 3 share it), and adds a row to `%LOCALAPPDATA%\cs-demo-ui\progress.csv` (watching the same demo again replaces it). Judge a player over several demos, as the summary does: one demo's 40 or 50 first shots swing by about 14 points.
 
@@ -46,7 +47,7 @@ CS:GO demos (HLTV, FACEIT) play in CS:GO with the same panel. Install **Counter-
   - A hit slows the player on the damage's own tick (CS2: two ticks later), so the impact mark sits there. No "+N ms" yet.
   - FACEIT's 128-tick demos record every second tick, so timing comes in steps of 16 ms.
   - About 1 shot in 10, from a gun picked up off the ground, has no recovery data in the demo: it can't show RECOVERING.
-- **Not yet:** replay buttons, graph history after a seek, the kill sheet and the summary.
+- **Not yet:** replay buttons, the steps, the graph's seconds before a seek, the kill sheet and the summary.
 
 ## Read the panel
 
@@ -55,7 +56,7 @@ CS:GO demos (HLTV, FACEIT) play in CS:GO with the same panel. Install **Counter-
 | | Part | Shows |
 |---|---|---|
 | 1 | State and speed | **ACCURATE** (green), **MOVING** (amber, red near full speed) or **IN AIR** (red), and the speed in units per second. Pink **TAGGED** on the left while a hit slows the player: "slowed to 31%" is the share of their top speed they can reach, back to 100% within 2 s. |
-| 2 | Distance to the limit | "63 under limit" or "48 over limit", and a bar of speed against the weapon's top speed with the limit marked. Top corner: weapon and limit ("M4A4 · limit 77"). The limit is 34% of the weapon's current top speed. |
+| 2 | Distance to the limit | "63 under limit" or "48 over limit", and a bar of speed against the weapon's top speed with the limit marked (its number under the mark while the top line is off). Top corner: weapon and limit ("M4A4 · limit 77"). The limit is 34% of the weapon's current top speed. |
 | 3 | [Shot row](#the-shot-row) | The latest burst's first shot. Click **INFO** under the graph's left end to show it. |
 | 4 | [Graph](#the-graph) | The last 2 s (up to 10) of speed against the dashed limit line, with shots, hits and key lanes. |
 | 5 | Keys panel | Keys and mouse buttons held now, lit green. Docked under the main panel until you drag it. |
@@ -79,10 +80,10 @@ The line below: speed at the shot, "1st of 4" or "single shot", and how long ago
 
 ### The graph
 
-- **Shots:** a dot when accurate, a cross when moving or recovering, "=" at the limit, a chevron in the air. White, or green when the shot did damage to an enemy (once the graph history is ready).
+- **Shots:** a dot when accurate, a cross when moving or recovering, "=" at the limit, a chevron in the air. White, or green when the shot did damage to an enemy (once the whole demo is read).
 - **Hits:** damage slows a player in CS2, and a body or bare-head hit kicks their aim. The pink impact mark is on the tick after the damage, from which the kick moves their bullets; the pink drop a tick later is the server cutting their speed. The "+42 ms" above the mark: how long that hit's aim punch moved the player's bullets; "+0 ms" for none (arms, legs, a helmeted head).
 - **Tick numbers** under the graph: the tick shown at the right edge, and a line with its number every 50 ticks (down to 5 zoomed in). They are the demo's ticks, as CS2's own bar shows them; with TrueView the panel is on the player's own tick, a few ahead.
-- **Key lanes:** W, A, S, D, walk and duck. A faint mark under the graph: a tick CS2 drew no frame for; its keys still show. "no key data in this demo": the demo hasn't sent the player's keys yet (after a seek, usually at once).
+- **Key lanes:** W, A, S, D, walk and duck. A faint mark under the graph: a tick CS2 drew no frame for; its keys still show. "no key presses yet": the demo hasn't sent the player's keys yet (after a seek, usually at once).
 
 ### Three moments
 
@@ -94,28 +95,29 @@ The line below: speed at the shot, "1st of 4" or "single shot", and how long ago
 ### Good to know
 
 - **AT LIMIT** (yellow): speed within 0.05 u/s of the limit, where the demo can't show which side the game's own speed was on: "may be inaccurate". Full-speed crouch-walking lands here ([finding 33](validation.md)). Shots are judged by the game's own record of each shot where the demo has one ([finding 42](validation.md)), so only a shot without one reads AT LIMIT.
-- **UNKNOWN** (grey): the panel can't read whether the player is on the ground, or whether a scoped gun is scoped (after a CS2 update). Shots aren't judged; the shot row says "ground state unknown" or "scope unknown".
-- **After a CS2 update** the panel names what it can't read instead of showing a wrong number: "hits off" or "off: shots, scope, hits" at the end of the top line, "limit ?" for a scoped gun, "can't read shots: CS2 update" in the shot row, "can't read players: CS2 update" when nothing can be read. The launcher's window says the same. Look for a newer cs-demo-ui.
+- **UNKNOWN** (grey): the panel can't read whether the player is on the ground, or whether a scoped gun is scoped (after a CS2 update). Shots aren't judged; the shot row says "can't tell if in the air" or "can't tell if scoped".
+- **After a CS2 update** the panel says what it can't show instead of showing a wrong number: "can't show hits" or "can't show shots, scope, hits" at the end of the top line, "limit unknown" for a scoped gun, "shots need a newer cs-demo-ui" in the shot row, "this CS2 needs a newer cs-demo-ui" when it can't show anything. The window says the same. Look for a newer cs-demo-ui.
 - **Knives, grenades and the Zeus** have no accuracy limit: speed only, the bar up to 250 u/s.
 - **Times** are whole demo ticks (15.6 ms each at 64 ticks). Every value is from the tick on screen: pausing freezes it, slow motion stretches it.
-- **At 2x or 4x** CS2 skips ticks. A shot on a skipped tick gets a verdict only if the ticks around it prove it, else "tick skipped, play slower"; its speed reads "~108 u/s" and its timing is left out. Judge shots at 1x or slower.
+- **At 2x or 4x** CS2 skips ticks. A shot on a skipped tick gets a verdict only if the ticks around it prove it, else "too fast to judge: play slower"; its speed reads "~108 u/s" and its timing is left out. Judge shots at 1x or slower.
 
 ## Adjust the panel
 
 Drag the panel to move it; an outline shows while the mouse is over it. Two parts move apart from it:
 
 - **Keys panel:** follows the main panel until you first drag it, then keeps its own place. To dock it again: `hud_keys_pos -1 -1` in the console, or remove the `"hud_keys_pos"` line from `csdm_settings.json` with CS2 closed.
-- **Button strip** on top (replay buttons, ◁ TICK ▷, the kill line): drag it by its empty part, e.g. near CS2's demo controls. Drop it back on the main panel and it snaps there and follows it again.
+- **Button strip** on top (the steps, replay buttons, ◁ TICK ▷, the kill line): drag it by its empty part, e.g. near CS2's demo controls. Drop it back on the main panel and it snaps there and follows it again.
 
 Places are saved.
 
 ![The keys panel dragged to the bottom of the screen, apart from the main panel](images/how-to-use/keys-moved.jpg)
 
-The controls show only while the mouse cursor does (e.g. with CS2's demo controls open), so recordings leave them out.
+The controls show only while the mouse cursor is on or near a panel, so they stay out of the way while you use CS2's demo controls, and recordings leave them out.
 
 ![The panel under the mouse, with its outline, and its controls marked A, B and C](images/how-to-use/panel-controls.png)
 
-- **A: replay or skip 2, 5 or 10 s.** Left column back, right column forward: 2 s beside ◁ ▷, 5 and 10 s above. A paused demo stays paused; a playing one plays on, at 1x if it was faster. The graph keeps the seconds before the jump.
+- **A: replay or skip 2, 5 or 10 s.** Left of ◁ TICK ▷ back, right of it forward, 10 s at the ends. A paused demo stays paused; a playing one plays on, at 1x if it was faster. The graph keeps the seconds before the jump.
+- **◁ BAD SHOT 4/17 ▷ or ◁ KILL 14/177 ▷** (the row above): the next or previous bad shot or kill, as picked under STEP THROUGH in [the menu](#the-menu). Greyed: the whole demo isn't read yet, or there's none that way.
 - **◁ TICK ▷: one tick back or forward,** paused on it, like frame by frame. Pressed while the demo plays, ▷ pauses it a few ticks on. A step back, and the first step after you paused yourself, take a moment: CS2 replays up to the tick. CS2's own pause stops between two ticks; these stop on one.
 - **A shot on the graph:** point at it to see its burst in the shot row (with INFO open); click it to replay it the same way.
 - **Mouse wheel over the graph:** zoom, down to 0.25 s across. The newest tick stays at the right; zoomed in, the numbered lines come closer, down to every 5 ticks. Not saved.
@@ -128,16 +130,15 @@ The controls show only while the mouse cursor does (e.g. with CS2's demo control
 
 ### The menu
 
-![The panel's menu open: the steps through kills or bad shots, Write kill sheet, then a check by each part of the panel that's on](images/how-to-use/panel-menu.png)
+![The panel's menu open: the steps through kills or bad shots, Save kill sheet, then a check by each part of the panel that's on](images/how-to-use/panel-menu.png)
 
-Click a row to switch it; a check means on. A click elsewhere, or putting the cursor away, closes the menu. Choices are saved. The panel closes up round a part turned off. The shot row's parts are greyed while the row is folded. With the weapon line off, what a CS2 update left unreadable ("hits off") still shows at the top.
+Click a row to switch it; a check means on. A click elsewhere, or hiding the cursor, closes the menu. Choices are saved. The panel closes up round a part turned off. The shot row's parts sit under Shot info and are greyed while the row is folded. With the weapon line off, what a CS2 update left it unable to show ("can't show hits") still shows at the top.
 
 | Row | Does | Setting |
 |---|---|---|
-| STEP THROUGH: KILLS / BAD SHOTS | what the row below steps through ([Review every kill](#review-every-kill)) | `hud_steps` 1 / 0 (default) |
-| ◁ 4/17 ▷ | with BAD SHOTS: steps through the bursts of the player on screen whose first shot was moving, in the air or recovering, in their duels: with a rifle or the Deagle, in the 2 s before they killed or died (warmup left out). Spam through a smoke isn't in it. The 4th of 17 here. Each jump plays the 1.5 s before the shot at 1x and pauses 0.5 s after it, once its timing is known; while paused, the shot row stays on that shot. Greyed: the graph history isn't ready, or there's none that way | |
+| STEP THROUGH: KILLS / BAD SHOTS | what the strip's ◁ ▷ step through. KILLS: [Review every kill](#review-every-kill). BAD SHOTS: the bursts of the player on screen whose first shot was moving, in the air or recovering, in their duels: with a rifle or the Deagle, in the 2 s before they killed or died (warmup left out). Spam through a smoke isn't in it. Each jump plays the 1.5 s before the shot at 1x and pauses 0.5 s after it, once its timing is known; while paused, the shot row stays on that shot | `hud_steps` 1 / 0 (default) |
 | Only this player's kills | with KILLS, only the player on screen's; greyed with BAD SHOTS | `hud_kills_of_player` (off by default) |
-| Write kill sheet | writes the [kill sheet](#the-kill-sheet) | |
+| Save kill sheet | saves the [kill sheet](#the-kill-sheet) | |
 | Replay buttons | | `hud_replay_buttons` |
 | Weapon and limit | the top line | `hud_weapon_line` |
 | State and speed | ACCURATE… and the speed | `hud_speed_readout` |
@@ -146,12 +147,12 @@ Click a row to switch it; a check means on. A click elsewhere, or putting the cu
 | Hit marks on the graph | the marks and their "+42 ms" | `hud_hit_marks` |
 | Key lanes | as KEYS | `hud_key_lanes` |
 | Tick numbers | under the graph | `hud_time_axis` |
-| Show all ticks | a faint line at every tick of the graph; zoom in to tell them apart | `hud_all_ticks` (off by default) |
+| Every tick on the graph | a faint line at every tick of the graph; zoom in to tell them apart | `hud_all_ticks` (off by default) |
 | Shot info | the shot row, as INFO | `hud_shot_info` (off by default) |
-| Shot verdict line | "94 ms too early" | `hud_shot_verdict` |
+| Shot timing line | "94 ms too early" | `hud_shot_verdict` |
 | Shot details line | speed, burst, how long ago | `hud_shot_details` |
-| Punch line | "punched … · clean in … ms" | `hud_punch` |
-| Punch strip | | `hud_punch_strip` |
+| Aim punch line | "punched … · clean in … ms" | `hud_punch` |
+| Aim punch strip | | `hud_punch_strip` |
 | Keys panel | | `hud_keyboard` |
 | Latency | top left of the screen, "latency 80 ms · 5.1 ticks": how far ahead of the server the player's client ran, from their own commands in the demo. It is what their view led the server by; the scoreboard's ping is lower | `hud_latency` (off by default) |
 
@@ -163,7 +164,7 @@ Settings live in `csdm_settings.json` in `game\csgo\cfg` in your CS2 folder, e.g
 C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\cfg\csdm_settings.json
 ```
 
-With CS2 closed, **Panel settings file** in the window's ⋯ menu (or `hud-launcher --settings`) opens it in Notepad. A switch reads `"hud_tagged": false,` in the file (`true`: on) and `hud_tagged 0` in the console (`1`: on); `hud_steps` takes 0 or 1 in both. Console commands work while you watch if CS2's developer console is enabled.
+With CS2 closed, **Panel settings** in the window's ⋯ menu (or `hud-launcher --settings`) opens it in Notepad. A switch reads `"hud_tagged": false,` in the file (`true`: on) and `hud_tagged 0` in the console (`1`: on); `hud_steps` takes 0 or 1 in both. Console commands work while you watch if CS2's developer console is enabled.
 
 Not in the menu:
 
@@ -176,7 +177,7 @@ Not in the menu:
 
 ## Review every kill
 
-Pick **STEP THROUGH: KILLS** in the menu (≡). The row under it then reads **◁ 14/177 ▷**: kill 14 of the match's 177, everyone's (warmup, deaths by falling or the bomb, and suicides left out).
+Pick **STEP THROUGH: KILLS** in the menu (≡). The button strip then reads **◁ KILL 14/177 ▷**: kill 14 of the match's 177, everyone's (warmup, deaths by falling or the bomb, and suicides left out).
 
 - **▷** plays the next kill's fight at 1x with the camera on the killer, from 2 s before the killer's first shot (3 s before the kill for a grenade, knife or fire kill), and pauses 1 s after the kill. **◁** goes back one.
 - **The kill line** above the buttons: round and CS2's clock at the kill ("R14 1:37", or "bomb" once it's planted), killer ▸ victim, weapon, and what sets it apart (HS, wallbang, through smoke, no scope, blind, team kill).
@@ -186,11 +187,11 @@ Pick **STEP THROUGH: KILLS** in the menu (≡). The row under it then reads **�
 
 ### The kill sheet
 
-**Write kill sheet** in the menu writes `match.kills.xlsx` next to `match.dem`, one row per kill numbered like the steps, for Excel or Google Sheets. The menu row then says **WRITTEN** (Details in the launcher's window says where; **Kill sheet** there opens it), **IN APPDATA** (the demo's folder couldn't be written, so it's in `%LOCALAPPDATA%\cs-demo-ui\sheets`) or **ALREADY THERE** (nothing writes over a sheet, so your notes stay; delete or rename it for a fresh one). Greyed: the demo isn't read yet, or has no kills.
+**Save kill sheet** in the menu saves `match.kills.xlsx` next to `match.dem`, one row per kill numbered like the steps, for Excel or Google Sheets. The menu row then says **SAVED** (**Kill sheet** in the window opens it), **IN APPDATA** (the demo's folder can't be written to, so it's in `%LOCALAPPDATA%\cs-demo-ui\sheets`), **ALREADY SAVED** (a sheet is never overwritten, so your notes stay; delete or rename it for a fresh one) or **NOT SAVED** (Details in the window says why). Greyed: the whole demo isn't read yet, or has no kills.
 
 Columns: #, Round, Clock, Killer, Victim, Weapon, How (HS, wallbang…), Distance (m), Killer's first shot (as the panel judges it; "no shot" for a grenade or knife) and its Timing, Killer's shots in the fight, Victim shot (first, back or no: whether the victim fired at anyone from 2 s before the killer's first shot) and Victim's first shot, Tick, **Your call** (accurate, inaccurate or unsure from a list; other words are fine) and **Notes**. The header row stays put and every column filters.
 
-**Sheets for many demos, without watching:** `hud-launcher --sheet a.dem b.dem c.dem` reads each demo (about 10 s each) and writes its sheet without starting CS2.
+**Sheets for many demos, without watching:** `hud-launcher --sheet a.dem b.dem c.dem` reads each demo (about 10 s each) and saves its sheet without starting CS2.
 
 ## Record a clip
 
@@ -204,26 +205,26 @@ The window waits on these and carries on by itself once they're sorted (**Cancel
 | Message | What to do |
 |---|---|
 | `Steam isn't running. Start Steam first.` | Start Steam. |
-| `CS2 is already running` | Close CS2: the launcher has to start it. |
-| `FACEIT is running` (or ESEA) | Close the FACEIT or ESEA client: their anti-cheat blocks CS2 plugins. |
+| `CS2 is already open` | Close CS2: cs-demo-ui has to start it. |
+| `FACEIT is running` (or ESEA) | Close the FACEIT or ESEA client: their anti-cheat blocks the HUD. |
 
 These refuse in both:
 
 | Message | What to do |
 |---|---|
-| `CS2 can't play demos from a path with non-ASCII characters` | Move or rename the demo, e.g. to `C:\demos\match.dem`. |
+| `CS2 can't play demos from a path with non-English characters` | Move or rename the demo, e.g. to `C:\demos\match.dem`. |
 | `don't run hud-launcher as administrator` | Start it normally. Steam mustn't run as administrator either. |
-| `CS Demo Manager's plugin is installed in this CS2 folder` | Close CS2 from CS Demo Manager so it removes its plugin, then try again. |
-| `server.dll isn't next to hud-launcher.exe` | Keep all files from the zip in one folder. |
-| `isn't the hud-launcher.exe of this release` | `cs-demo-ui.exe` runs only the `hud-launcher.exe` it was built with: keep the files of one release together. |
-| `another hud-launcher is running a session` | One demo at a time: close the game the other session started. |
+| `CS Demo Manager's plugin is still in CS2` | Close CS2 from CS Demo Manager so it removes its plugin, then try again. |
+| `server.dll is missing` | Unzip the release again and keep all its files in one folder. |
+| `hud-launcher.exe is from another cs-demo-ui version` | Unzip the release again: `cs-demo-ui.exe` runs only the `hud-launcher.exe` of its own release. |
+| `cs-demo-ui is already playing a demo` | One demo at a time: close the game it started first. |
 
 - **CS2 is elsewhere, or you want another copy:** add `game = D:\Games\Counter-Strike Global Offensive` to `hud-launcher.ini`, or run `hud-launcher match.dem --game "D:\Games\Counter-Strike Global Offensive"`.
-- **Windows Smart App Control blocked the panel:** the files aren't code-signed yet ([the plan](code-signing.md#code-signing-plan)). Until they are, cs-demo-ui doesn't run on a PC with Smart App Control on. When Windows refuses CS2 the panel's file, the launcher closes CS2 and says so.
-- **CS2 crashes right after loading a demo:** some recordings, FACEIT's among them, have a fault CS2 crashes on, with or without the HUD. The launcher plays a copy without it and says so. The copy goes in `%LOCALAPPDATA%\cs-demo-ui\playable` (next to the demo if that path has non-ASCII characters), needs as much free disk space as the demo, and is deleted when CS2 closes.
-- **CS2 crashed, or the launcher was ended early:** it cleans up at its next start, or now with **Clean up the game folder** in the window's ⋯ menu (`hud-launcher --restore`).
-- **Something wasn't cleaned up:** the window says what and offers **Retry cleanup**. **Details** has the launcher's lines; **Copy log** puts them on the clipboard for a bug report.
-- **No panel:** check that `csdm_buttons_overlay` isn't `false` in `csdm_settings.json` ([settings](#settings-file-and-console)). After a CS2 update the plugin may need one too: the window says when CS2 is newer than the version the release was checked on, and while CS2 runs, what the HUD can't read.
+- **Windows Smart App Control blocked the HUD:** cs-demo-ui isn't code-signed yet ([the plan](code-signing.md#code-signing-plan)). Until it is, it doesn't run on a PC with Smart App Control on. When Windows blocks the HUD, cs-demo-ui closes CS2 and says so.
+- **CS2 crashes right after loading a demo:** some recordings, FACEIT's among them, have a fault CS2 crashes on, with or without the HUD. cs-demo-ui plays a fixed copy and says so. The copy goes in `%LOCALAPPDATA%\cs-demo-ui\playable` (next to the demo if that path has non-English characters), needs as much free disk space as the demo, and is deleted when CS2 closes.
+- **CS2 crashed, or cs-demo-ui was ended early:** it removes the HUD at its next start, or now with **Remove the HUD from CS2** in the window's ⋯ menu (`hud-launcher --restore`).
+- **The HUD couldn't be removed:** the window says why and offers **Try removing again**. **Details** has the launcher's lines; **Copy log** puts them on the clipboard for a bug report.
+- **No panel:** the panel shows only while the camera is on a player. Otherwise check that `csdm_buttons_overlay` isn't `false` in `csdm_settings.json` ([settings](#settings-file-and-console)). After a CS2 update cs-demo-ui may need one too: the window says when CS2 is newer than this cs-demo-ui knows, and while CS2 runs, what the panel can't show.
 
 `hud-launcher --help` lists every option.
 

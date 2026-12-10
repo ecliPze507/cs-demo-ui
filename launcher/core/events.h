@@ -17,6 +17,10 @@ inline constexpr const char* kEventClosed = "closed";
 inline constexpr const char* kEventClean = "clean";
 inline constexpr const char* kEventNotClean = "not-clean";
 inline constexpr const char* kEventSummary = "summary";
+inline constexpr const char* kEventScore = "score";
+inline constexpr const char* kEventBreakdown = "breakdown";
+inline constexpr const char* kEventPractise = "practise";
+inline constexpr const char* kEventPooled = "pooled";
 inline constexpr const char* kEventRecordings = "recordings";
 
 inline constexpr const char* kCommandStop = "stop";

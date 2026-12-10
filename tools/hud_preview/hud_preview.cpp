@@ -18,7 +18,7 @@
 // --hit-punch: every hit's aim punch time, for logs without shot_hits_enemy or hit_punch_ms.
 // --steps kills: the kill steps (hud_kills.h), --bad-shots giving their POS/COUNT. --kill-line: a kill landed on, with
 // --controls; " . " stands for the separator dot. --menu: the menu (≡) open; the on|off flags are its toggles,
-// --kill-sheet its Write kill sheet row (off: greyed out).
+// --kill-sheet its Save kill sheet row (off: greyed out).
 // --controls: the panel with the cursor out; --cursor: the cursor at that display pixel; --active: that control
 // pressed. --bad-shots: the bad-shot steps' "4/17", or waiting (not indexed or lined up yet). --punch: every shot
 // punched (Rule P, hud_game_shot.h) by DEG degrees, fired SHOT ms after the hit, clean at CLEAN ms, gone at GONE ms.
@@ -447,18 +447,23 @@ std::wstring Wide(const std::string& text) {
 void SetSampleRun(SessionView* session, int stage) {
     const EventLine lines[] = {
         {kEventStep, "cs-demo-ui 1.14.0"},
-        {kEventInstalled, "Installed the plugin for this session (20261207-101500-4242)."},
-        {kEventHistoryReading, "Reading the demo for the graph's history while CS2 starts."},
-        {kEventRunning, "CS2 is running (process 4242). Keep this window open: it removes the plugin when CS2 closes."},
+        {kEventInstalled, "Added the HUD until the game closes."},
+        {kEventHistoryReading, "Reading the whole demo while CS2 starts."},
+        {kEventRunning, "CS2 is running."},
         {kEventHud, "The HUD is running in CS2."},
-        {kEventHistoryReady, "Graph history ready after 14 s: a seek now shows the seconds before it."},
-        {kEventClosed, "CS2 closed. Cleaning up."},
+        {kEventHistoryReady, "Read the whole demo in 14 s: after a seek, the graph shows the seconds before it."},
+        {kEventClosed, "CS2 closed. Removing the HUD."},
         {kEventRecordings, "Saved the startmovie recording to C:\\Users\\you\\Videos\\cs-demo-ui: clip."},
-        {kEventClean, "Clean: no cs-demo-ui files or lines are left in C:\\Steam\\Counter-Strike Global Offensive."},
+        {kEventClean, "CS2 is back to normal."},
         {kEventSummary, "Your first shots in this demo (each burst's first, warmup left out):"},
         {kEventSummary,
          "  46 first shots: 31 accurate (67%), 11 too early (median 62 ms), 4 kept moving, 0 in the air"},
-        {kEventSummary, "  Last 5 demos: 68% of 212 first shots accurate."},
+        {kEventPractise,
+         "  One thing to practise: 9 of your 15 moving first shots went mid counter-strafe, a median 47 ms too "
+         "early. Wait a moment longer before you fire."},
+        {kEventBreakdown, "11 too early (median 62 ms), 4 kept moving, 0 in the air"},
+        {kEventPooled, "  Your last 5 other demos together: 58% accurate of 212 first shots."},
+        {kEventScore, "31 46 0 123 212 5 your"},
     };
     int count = stage < (int)(sizeof(lines) / sizeof(lines[0])) ? stage : (int)(sizeof(lines) / sizeof(lines[0]));
     for (int i = 0; i < count; i++) {
@@ -527,23 +532,21 @@ int RenderWindowStates(const std::string& folder, float scale) {
     ui.isDetailsOpen = false;
 
     session = SessionView();
-    SetSampleRun(&session, 12);
+    SetSampleRun(&session, 100);
     session.Finish(0);
     ui.phase = WindowPhase::Done;
     ui.hasKillSheet = true;
     save("done");
 
     session = SessionView();
-    session.Apply({kEventRefused,
-                   "Not starting: FACEIT is running. Close it first: its anti-cheat "
-                   "blocks plugins."});
+    session.Apply({kEventRefused, "Not starting: FACEIT is running. Close it first: its anti-cheat blocks the HUD."});
     session.Finish(1);
     ui.hasKillSheet = false;
     save("refused");
 
     session = SessionView();
     SetSampleRun(&session, 7);
-    session.Apply({kEventQuestion, "CS2 (process 4242) is still running and holds the plugin. End it?"});
+    session.Apply({kEventQuestion, "CS2 is still open, so the HUD can't be removed. Close CS2?"});
     ui.phase = WindowPhase::Busy;
     save("question");
 
@@ -584,7 +587,7 @@ int main(int argc, char** argv) {
     std::string framesDir;
     std::string noPlayerPath;
     bool isInputHidden = false;
-    bool isMouseUsable = false;
+    bool showsControls = false;
     bool isMenuOpen = false;
     float cursorX = -1.f, cursorY = -1.f;
     HudControl activeControl = HudControl::None;
@@ -651,7 +654,7 @@ int main(int argc, char** argv) {
                 connectedTicks.push_back(atoi(tick.c_str()));
             }
         } else if (arg == "--controls")
-            isMouseUsable = true;
+            showsControls = true;
         else if (arg == "--keys-pos") {
             isKeysPlaced = true;
             sscanf_s(next().c_str(), "%f,%f", &keysFractionX, &keysFractionY);
@@ -672,7 +675,7 @@ int main(int argc, char** argv) {
                         : value == "failed"  ? HudKillSheetState::Failed
                                              : HudKillSheetState::Unavailable;
         } else if (arg == "--cursor") {
-            isMouseUsable = true;
+            showsControls = true;
             sscanf_s(next().c_str(), "%f,%f", &cursorX, &cursorY);
         } else if (arg == "--active") {
             std::string name = next();
@@ -697,7 +700,7 @@ int main(int argc, char** argv) {
         } else if (arg == "--victim-view")
             isVictimView = true;
         else if (arg == "--menu") {
-            isMouseUsable = true;
+            showsControls = true;
             isMenuOpen = true;
         } else if (arg == "--bad-shots") {
             std::string value = next();
@@ -782,7 +785,7 @@ int main(int argc, char** argv) {
                                                      io.DisplaySize);
         }
         HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
-        style.isMouseUsable = isMouseUsable;
+        style.showsControls = showsControls;
         style.isMenuOpen = isMenuOpen;
         style.hasCursor = cursorX >= 0.f;
         style.cursorX = cursorX;
@@ -792,7 +795,7 @@ int main(int argc, char** argv) {
         layout = DrawHudPanel(style, io.DisplaySize);
         HudButtonsPanelStyle buttonsStyle = {
             buttonsFractionX, buttonsFractionY, !isButtonsPlaced, isButtonsHovered, 0.63f, scale};
-        buttonsStyle.isMouseUsable = isMouseUsable;
+        buttonsStyle.showsControls = showsControls;
         buttonsStyle.hasCursor = cursorX >= 0.f;
         buttonsStyle.cursorX = cursorX;
         buttonsStyle.cursorY = cursorY;
@@ -813,7 +816,8 @@ int main(int argc, char** argv) {
         int margin = 28;
         float x0 = layout.position.x, y0 = layout.position.y;
         float x1 = layout.position.x + layout.size.x, y1 = layout.position.y + layout.size.y;
-        ImVec2 others[2][2] = {{keysLayout.position, keysLayout.size}, {buttonsLayout.position, buttonsLayout.size}};
+        ImVec2 buttonsSize = buttonsLayout.isDrawn ? buttonsLayout.size : ImVec2();
+        ImVec2 others[2][2] = {{keysLayout.position, keysLayout.size}, {buttonsLayout.position, buttonsSize}};
         for (const auto& other : others) {
             if (other[1].x > 0.f) {
                 x0 = (std::min)(x0, other[0].x);
@@ -915,7 +919,7 @@ int main(int argc, char** argv) {
 
     if (bench > 0) {
         HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
-        style.isMouseUsable = isMouseUsable;
+        style.showsControls = showsControls;
         style.isMenuOpen = isMenuOpen;
         style.hasCursor = cursorX >= 0.f;
         style.cursorX = cursorX;

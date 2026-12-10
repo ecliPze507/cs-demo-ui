@@ -5,6 +5,19 @@
 
 #include "events.h"
 
+struct WindowScore {
+    int accurate = 0;
+    int firstShots = 0;
+    int tagged = 0;
+    int pooledAccurate = 0;
+    int pooledFirstShots = 0;
+    int pooledDemos = 0;
+    std::string owner;
+};
+
+bool ParseScore(const std::string& text, WindowScore* score);
+int ScorePercent(int part, int whole);
+
 struct SessionView {
     enum class History { None, Reading, Ready, Off };
 
@@ -23,6 +36,11 @@ struct SessionView {
     std::vector<std::string> refusals;
     std::vector<std::string> problems;
     std::vector<std::string> summary;
+    std::string practise;
+    std::string pooled;
+    std::string breakdown;
+    bool hasScore = false;
+    WindowScore score;
     bool isFinished = false;
     int exitCode = -1;
 

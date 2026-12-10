@@ -758,7 +758,7 @@ class TallyAndRoundTest(unittest.TestCase):
         self.assertIsNone(compare_reference.ground_state("-1"))
         self.assertFalse(compare_reference.ground_state("0"))
         self.assertEqual(compare_reference.expected_panel_text(True, None, 10.0, 73.1),
-                         ("unknown", "ground state unknown"))
+                         ("unknown", "can't tell if in the air"))
         self.assertEqual(compare_reference.expected_panel_text(False, None, 10.0, 73.1),
                          ("no_limit", "no accuracy limit"))
         self.assertEqual(compare_reference.timing_text("unknown", compare_reference.TIMING_UNKNOWN), "")
