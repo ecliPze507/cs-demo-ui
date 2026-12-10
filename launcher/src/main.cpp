@@ -854,7 +854,7 @@ DWORD WINAPI ReadCommands(void*) {
     return 0;
 }
 
-constexpr const char* kCheckedCs2Version = "1.41.9.7";
+constexpr const char* kCheckedCs2Version = "1.42.0.1";
 
 void SaySettings(const GamePaths& paths) {
     std::string text, error;
