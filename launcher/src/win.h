@@ -58,3 +58,12 @@ bool EndProcess(DWORD pid);
 void SetOrRemoveEnv(const std::wstring& name, const std::wstring& value);
 bool ReadRegistryString(HKEY root, const wchar_t* subKey, const wchar_t* valueName, std::wstring* value);
 bool ReadRegistryDword(HKEY root, const wchar_t* subKey, const wchar_t* valueName, DWORD* value);
+
+// A file Windows kept a process from loading, as a device path (\Device\HarddiskVolume4\...), and the code integrity
+// policy that refused it.
+struct BlockedLoad {
+    std::wstring file;
+    std::wstring policy;
+};
+std::vector<BlockedLoad> BlockedLoadsSince(uint64_t fileTime);
+bool IsDevicePathOf(const std::wstring& devicePath, const std::wstring& path);

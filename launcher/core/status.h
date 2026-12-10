@@ -37,4 +37,7 @@ std::string Cs2PatchVersion(const std::string& steamInf);
 int CompareVersions(const std::string& a, const std::string& b);
 std::string Cs2VersionLine(const std::string& version, const std::string& checked);
 
+// policy: the code integrity policy's name, as Windows logs it.
+std::string PluginBlockedLine(const std::string& file, const std::string& policy, const std::string& game);
+
 std::vector<std::string> HudSettingsIn(const std::string& json);

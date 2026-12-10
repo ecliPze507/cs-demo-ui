@@ -8,6 +8,7 @@
 #include "player.h"
 #include "status.h"
 #include "summary.h"
+#include "win.h"
 
 TEST_CASE("launcher status: the plugin's log lines, in any chunks, said once each in plain words") {
     HudLogWatch watch;
@@ -137,6 +138,26 @@ TEST_CASE("launcher status: the CS2 version against the one the release was chec
     CHECK(Cs2VersionLine("1.41.9.6", "1.41.9.5").find("is newer than 1.41.9.5") != std::string::npos);
     CHECK(Cs2VersionLine("1.41.9.5", "1.41.9.5") == "CS2 1.41.9.5: the version this release was checked on.");
     CHECK(Cs2VersionLine("", "1.41.9.5").empty());
+}
+
+TEST_CASE("launcher status: Windows refused the game the plugin") {
+    const wchar_t* logged = L"\\Device\\HarddiskVolume4\\Games\\CS2\\game\\csgo\\cs_demo_ui\\bin\\server.dll";
+    CHECK(IsDevicePathOf(logged, L"C:\\Games\\CS2\\game\\csgo\\cs_demo_ui\\bin\\server.dll"));
+    CHECK(IsDevicePathOf(logged, L"d:\\games\\cs2\\game\\csgo\\cs_demo_ui\\bin\\SERVER.DLL"));
+    CHECK_FALSE(IsDevicePathOf(logged, L"C:\\Games\\CS2\\game\\csgo\\bin\\win64\\server.dll"));
+    CHECK_FALSE(IsDevicePathOf(L"C:\\Games\\CS2\\game\\csgo\\cs_demo_ui\\bin\\server.dll",
+                               L"C:\\Games\\CS2\\game\\csgo\\cs_demo_ui\\bin\\server.dll"));
+    CHECK_FALSE(IsDevicePathOf(logged, L"server.dll"));
+
+    CHECK(PluginBlockedLine("server.dll", "VerifiedAndReputableDesktop", "CS2") ==
+          "Error: Windows Smart App Control blocked server.dll, the panel's file, because it isn't code-signed yet. "
+          "CS2 hangs on that, so it was closed. Until the files are signed, cs-demo-ui doesn't run with Smart App "
+          "Control on.");
+    CHECK(PluginBlockedLine("hud-csgo.dll", "Contoso", "CS:GO") ==
+          "Error: Windows blocked hud-csgo.dll, the panel's file (code integrity policy \"Contoso\"). CS:GO hangs on "
+          "that, so it was closed.");
+
+    CHECK(BlockedLoadsSince(FileTimeNow() + 10000000).empty());
 }
 
 TEST_CASE("launcher status: the panel's settings from csdm_settings.json") {

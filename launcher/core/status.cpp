@@ -239,6 +239,16 @@ std::string Cs2VersionLine(const std::string& version, const std::string& checke
     return "CS2 " + version + " (this release was checked on " + checked + ").";
 }
 
+std::string PluginBlockedLine(const std::string& file, const std::string& policy, const std::string& game) {
+    std::string after = " " + game + " hangs on that, so it was closed.";
+    if (policy == "VerifiedAndReputableDesktop") {
+        return "Error: Windows Smart App Control blocked " + file +
+               ", the panel's file, because it isn't code-signed yet." + after +
+               " Until the files are signed, cs-demo-ui doesn't run with Smart App Control on.";
+    }
+    return "Error: Windows blocked " + file + ", the panel's file (code integrity policy \"" + policy + "\")." + after;
+}
+
 static std::string SettingText(const nlohmann::json& value) {
     if (value.is_array()) {
         std::string text;

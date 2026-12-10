@@ -5,12 +5,13 @@ per-shot values. What each number means and what checks it: [measurement-spec.md
 
 ## Status
 
-12 Nov 2026.
+9 Dec 2026.
 
 - **Corpus:** the 15 demos that play on current CS2 (5 HLTV, 5 matchmaking, 5 FACEIT) pass every check: 64 segments,
   217,102 eligible ticks (3 Nov 2026, CS2 1.41.9.4 and 1.41.9.5). Later rules were checked on segments of the same
   demos; each finding gives its run.
 - **CS2 1.41.9.7** (11 Nov 2026): plays with CSDM's fix; two demos rechecked ([58](#58-cs2-14197-crashed-with-the-plugin)).
+- **CS2 1.42.0.1** (7 Dec 2026): needs no change; the same two demos rechecked ([68](#68-cs2-14201-needs-no-change)).
 - **Tests:** T3, T5, T6, T8 pass. T10 isn't covered ([9](#9-no-corpus-demo-tests-t10)).
 - **Open:** [38](#38-in-slow-motion-the-word-reads-in-air-a-fraction-of-a-tick-early) IN AIR a frame early in slow motion; [44](#44-how-long-a-punch-costs-the-shot) first-shot count after the camera leaves a dead
   player (also in v1.5.0); [52](#52-on-cs2-14196-the-hud-misread-the-aim-punch-of-live-judged-shots) state shown 4 ticks off on a FACEIT segment; [55](#55-the-panel-on-the-players-own-clock) hits and deaths early on
@@ -241,6 +242,9 @@ Test runs that aren't a finding's proof.
 | [63](#63-the-csgo-panel-against-the-demo) | The CS:GO panel against the demo | Fixed | `csgo-plugin/hud_csgo.cpp` |
 | [64](#64-csgo-demos-with-a-snapshot-every-other-tick) | CS:GO demos with a snapshot every other tick | Fixed | `hud_csgo.cpp`, `hud_recovery.cpp`, `hud_shots.cpp` |
 | [65](#65-csgos-limit-is-034-of-max-speed-measured) | CS:GO's limit is 0.34 of max speed, measured | Checked | |
+| [66](#66---visits-only-the-bad-shots-in-duels) | ◁ ▷ visits only the bad shots in duels | Checked | `hud_kills.h` |
+| [67](#67-a-shot-whose-tick-wasnt-read-is-not-a-death-tick-shot) | A shot on a skipped tick is not a death-tick shot | Fixed | `hud_fire_bullets.h` |
+| [68](#68-cs2-14201-needs-no-change) | CS2 1.42.0.1 needs no change | Checked | |
 
 ### 1. Keys ran 4 ticks ahead of the speed
 
@@ -1089,3 +1093,20 @@ Checked, 9 Dec 2026 (branch `fix/record-only-stall`).
   At 1x the death tick is read: five earlier runs of this demo all read 14680, so it stays a death-tick shot.
 - **Open:** a skipped death-tick shot loses its verdict. Telling it apart live would need the death's tick, which the
   HUD reads only from the history file.
+
+### 68. CS2 1.42.0.1 needs no change
+
+Checked, 9 Dec 2026.
+
+- **Question:** CS2 1.42.0.1 (7 Dec 2026) is newer than the last version checked, and the launcher says so. Does the
+  panel still read it right?
+- **Proof** (`m4/cs2-1.42`, 1x, main `3790e9c`, `server.dll` `65D12089` and its rebuild `8C07F825`): the plugin logs
+  "HUD fields: all read". FURIA vs NaVi Nuke from 80400 passes every check without and with the history file (4,811
+  and 4,822 ticks, 82 of 82 tally shots by their record). MM_2 from 86000 passes every check in 4 runs without the
+  history file and 1 with it (1,416 ticks, 68 of 68).
+- Two more MM_2 runs, made while other programs kept this PC busy, skipped tick 86004 right after the seek and judged
+  its shot by speed (67 of 68), as one run did in [58](#58-cs2-14197-crashed-with-the-plugin). Everything else passed.
+- **Through the launcher** (`launcher-run`): Nuke plays with the panel and TrueView, the graph's history is ready
+  after 18 s, clean-up complete.
+- **Not checked:** a demo recorded on 1.42.0.1.
+- **Change:** the launcher's checked version is 1.42.0.1.
