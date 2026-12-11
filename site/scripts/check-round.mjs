@@ -1,0 +1,60 @@
+// Run with npm run check:round. Resolve the same extensionless TS imports as Astro.
+import assert from "node:assert/strict";
+import { registerHooks } from "node:module";
+
+registerHooks({
+  resolve(name, context, next) {
+    return next(name.startsWith(".") && context.parentURL?.endsWith(".ts") ? name + ".ts" : name, context);
+  },
+});
+const { RoundGame, BOMB_SECONDS } = await import("../src/insane/round/game.ts");
+const endings = [];
+const noop = () => {};
+const game = new RoundGame({ judged: noop, beep: noop, changed: noop, ended: (end) => endings.push(end) });
+const hit = () => game.firstShot(true, false);
+game.start();
+hit();
+game.firstShot(false, false);
+game.sprayKill(false);
+assert.equal(game.streak, 1);
+hit();
+hit();
+assert.equal(game.ending, "defused");
+game.select("rush");
+game.start();
+hit();
+game.firstShot(true, true);
+assert.equal(game.score, 400);
+game.firstShot(false, false);
+assert.equal(game.streak, 0);
+for (let i = 0; i < 6; i++) hit();
+assert.equal(game.score, 2400);
+game.enemyFire(true);
+assert.equal(game.streak, 0);
+assert.equal(game.hp, 100);
+assert.equal(game.summary().longest, 6);
+game.paused = true;
+game.frame(5);
+assert.equal(game.seconds, BOMB_SECONDS);
+game.paused = false;
+game.frame(BOMB_SECONDS);
+assert.equal(game.ending, "finished");
+assert.equal(hit(), null);
+game.start();
+assert.equal(game.score, 0);
+assert.equal(game.longest, 0);
+game.aiming = true;
+hit();
+game.keys.d = true;
+game.frame(0.5);
+hit();
+assert.equal(game.streak, 0);
+assert.equal(game.score, 100);
+game.frame(BOMB_SECONDS);
+game.select("defuse");
+game.start();
+for (let i = 0; i < 4; i++) game.enemyFire(true);
+game.start();
+game.frame(BOMB_SECONDS);
+assert.deepEqual(endings, ["defused", "finished", "finished", "dead", "exploded"]);
+console.log("Defuse and Score Rush checks passed");

@@ -228,6 +228,7 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
     setNoclip: none,
     setScroll: none,
     setView: none,
+    roundTarget: () => null,
     setRound: none,
     roundSolids: () => [],
     resize: (w, h) => ctx.handle.resize(w, h),

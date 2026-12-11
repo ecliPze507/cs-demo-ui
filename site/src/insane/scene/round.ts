@@ -54,7 +54,8 @@ export interface RoundHit {
 export interface RoundPart extends Part {
   group: THREE.Group;
   /** "live" pops cutouts up, "paused" freezes everything, "off" sends them down. */
-  setState(state: "live" | "paused" | "off"): void;
+  target(): THREE.Vector3 | null;
+  setState(state: "live" | "paused" | "off", rush?: boolean): void;
   hitTest(raycaster: THREE.Raycaster): RoundHit | null;
   kill(index: number): void;
   /** Ground plans of the cover, to walk into. */
@@ -201,6 +202,8 @@ export function createRound(blockers: THREE.Object3D[], onFire: (from: THREE.Vec
     return { root, tilt, head, body, screen, state: "down", t: 0, seen: 0, shots: 0 };
   });
 
+  let rush = false;
+  let cleared = 0;
   let live = false;
   let paused = false;
   let next = 1.2;
@@ -238,13 +241,19 @@ export function createRound(blockers: THREE.Object3D[], onFire: (from: THREE.Vec
 
   return {
     group,
-    setState(state) {
+    target() {
+      const c = cutouts[last];
+      return live && (c?.state === "up" || c?.state === "rising") ? c.root.getWorldPosition(spot) : null;
+    },
+    setState(state, fast) {
       paused = state === "paused";
       if (paused) return;
       const wasLive = live;
       live = state === "live";
       if (live && !wasLive) {
-        next = 1.2;
+        rush = !!fast;
+        cleared = 0;
+        next = 0.75;
         for (const c of cutouts) {
           c.state = "down";
           c.root.visible = false;
@@ -279,7 +288,8 @@ export function createRound(blockers: THREE.Object3D[], onFire: (from: THREE.Vec
       c.state = "dead";
       c.t = 0;
       c.screen.material = deadScreen;
-      next = rand(GAP[0], GAP[1]);
+      cleared++;
+      next = rush ? Math.max(0.35, 0.75 - cleared * 0.04) : rand(GAP[0], GAP[1]);
     },
     update(f: Frame) {
       if (paused) return;
@@ -318,24 +328,24 @@ export function createRound(blockers: THREE.Object3D[], onFire: (from: THREE.Vec
               c.seen = 0;
               c.shots = 0;
             }
-            if (c.t >= UP_FOR) lower(c);
+            if (c.t >= (rush ? Math.max(1.45, UP_FOR - cleared * 0.15) : UP_FOR)) lower(c);
             break;
           case "lowering":
             up = 1 - Math.min(1, c.t / RISE);
             if (c.t >= RISE) {
               c.state = "down";
-              next = rand(GAP[0], GAP[1]);
+              next = rush ? 0.4 : rand(GAP[0], GAP[1]);
             }
             break;
           case "dead": {
             // Falls back with a small bounce.
             const k = Math.min(1, c.t / FALL);
             up = 1 - k * k + Math.sin(Math.min(1, Math.max(0, (c.t - FALL) / 0.25)) * Math.PI) * 0.06;
-            if (c.t > 1.6) c.state = "down";
+            if (c.t > FALL + 0.25) c.state = "down";
             break;
           }
         }
-        if (c.state !== "down") active = true;
+        if (c.state !== "down" && c.state !== "dead") active = true;
         c.root.visible = c.state !== "down";
         // Down is lying on its back, away from the player.
         c.tilt.rotation.x = -(1 - up) * (Math.PI / 2);

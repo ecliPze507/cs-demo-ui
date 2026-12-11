@@ -336,6 +336,12 @@ class Voices {
     setTimeoutFree(out, lp, 0.5);
   }
 
+  combo(t: number, count: number): void {
+    const pitch = [523, 659, 784, 988, 1047][Math.min(5, count) - 1];
+    this.blip(t, this.master, "sine", pitch, 0.12, 0.14);
+    this.blip(t + 0.06, this.master, "sine", pitch * 1.5, 0.07, 0.16);
+  }
+
   radio(t: number): void {
     const out = this.gain(1);
     out.connect(this.master);
@@ -917,6 +923,11 @@ class Engine implements AudioEngine {
   beep(): void {
     const t = this.now();
     if (t !== null) this.v?.beep(t);
+  }
+
+  combo(count: number): void {
+    const t = this.now();
+    if (t !== null) this.v?.combo(t, count);
   }
 
   radio(): void {

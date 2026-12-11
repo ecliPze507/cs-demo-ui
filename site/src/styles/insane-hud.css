@@ -948,7 +948,9 @@ button.hint:focus-visible .cs-key {
 
 .round-defuse {
   position: absolute;
-  top: 82px;
+  top: 72px;
+  padding: 8px 12px;
+  background: var(--cs-glass-strong);
   left: 50%;
   transform: translateX(-50%);
   display: flex;
@@ -967,7 +969,7 @@ button.hint:focus-visible .cs-key {
 
 .round-defuse i {
   width: 22px;
-  height: 3px;
+  height: 5px;
   background: rgb(255 255 255 / 0.22);
 }
 
@@ -1304,5 +1306,161 @@ button.hint:focus-visible .cs-key {
   .round-hurt,
   .round-verdict {
     animation-duration: 0.01s;
+  }
+}
+
+/* Round menus leave the courtyard visible on the right. */
+.round-hud[data-live="false"] > :not(section) {
+  visibility: hidden;
+}
+
+.round-radar {
+  position: absolute;
+  top: 20px;
+  left: 22px;
+  width: clamp(90px, 12vw, 168px);
+  pointer-events: none;
+}
+
+.round-hud .round-brief,
+.round-hud .round-over {
+  overflow-y: auto;
+  justify-content: safe center;
+  padding-block: 36px 72px;
+  box-sizing: border-box;
+}
+
+.round-hud .round-lobby {
+  align-items: flex-start;
+  padding-inline: 8vw;
+  text-align: left;
+  background: linear-gradient(90deg, #060910fa, #0b1019ed 31%, #0c101979 55%, transparent 85%);
+}
+
+.round-menu {
+  width: min(400px, 100%);
+  font-family: var(--cs-font);
+}
+
+.round-map,
+.round-record,
+.round-menu summary {
+  margin: 0;
+  color: var(--cs-warn);
+  font: 700 13px/1.4 var(--cs-font);
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+}
+
+.round-menu h1 {
+  margin: 6px 0 22px;
+  font: 700 clamp(42px, 7vw, 78px)/1 var(--cs-font);
+  color: white;
+  text-transform: uppercase;
+  letter-spacing: -0.035em;
+}
+
+.round-modes {
+  display: flex;
+  gap: 3px;
+  margin-bottom: 20px;
+}
+
+.round-modes button {
+  flex: 1;
+  background: #222b38db;
+  border: none;
+  border-bottom: 3px solid transparent;
+  color: #ccd6e5;
+  font: 700 15px/1 var(--cs-font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 14px 0;
+}
+
+.round-modes button:hover {
+  background: #384254;
+}
+
+.round-modes button[aria-pressed="true"] {
+  background: #f2b33d26;
+  border-color: var(--cs-warn);
+  color: #ffce75;
+}
+
+.round-guide {
+  font: 500 16px/1.5 var(--cs-font);
+  color: #c1ccda;
+  margin: 12px 0;
+}
+
+.round-record {
+  color: var(--cs-dim);
+  border-top: 1px solid var(--cs-line-strong);
+  padding-top: 16px;
+  margin: 20px 0;
+}
+
+.round-record b {
+  color: white;
+}
+
+.round-menu summary {
+  color: #bac3cd;
+  margin-top: 22px;
+  letter-spacing: 0.1em;
+}
+
+.round-menu .cs-btn-ghost {
+  margin-left: 12px;
+}
+
+.round-hud .round-sens {
+  grid-template-columns: auto minmax(70px, 220px) 64px;
+  max-width: 100%;
+}
+
+@media (max-width: 760px) {
+  .round-hud .round-lobby {
+    background: #080e19db;
+    align-items: center;
+    padding-inline: 5vw;
+  }
+
+  .round-radar {
+    left: 6px;
+    top: 90px;
+  }
+
+  .round-stats {
+    gap: 0 12px;
+  }
+}
+
+.round-hit {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 40px;
+  transform: translate(-50%, -50%);
+  stroke: var(--cs-ok);
+  stroke-width: 2.5;
+  filter: drop-shadow(0 1px 2px black);
+  pointer-events: none;
+  animation: hit-confirm 280ms ease-out both;
+}
+
+@keyframes hit-confirm {
+  65% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .round-defuse i.on {
+    animation: combo-step 350ms ease-out;
+  }
+
+  @keyframes combo-step {
+    from { transform: scaleY(3); background: white; }
   }
 }

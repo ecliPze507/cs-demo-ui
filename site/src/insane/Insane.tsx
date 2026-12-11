@@ -122,6 +122,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
   const [boom, setBoom] = useState(false);
   const [flash, setFlash] = useState(0);
   const [scroll, setScroll] = useState(0);
+  const [roundLoaded, setRoundLoaded] = useState(false);
   const [webgl, setWebgl] = useState(true);
   const [lost, setLost] = useState(false);
   const [hidden, setHidden] = useState(() => document.hidden);
@@ -193,6 +194,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
       },
       beep: () => audio.current?.beep(),
     });
+    if (new URLSearchParams(location.search).get("challenge") === "rush") game.current.mode = "rush";
     const saved = Number(local.get(SENSITIVITY_KEY));
     game.current.sensitivity = saved > 0 ? saved : DEFAULT_SENSITIVITY;
   }
@@ -263,7 +265,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
             if (!hit) return;
             g.enemyFire(true);
             setHurt((n) => n + 1);
-            pushFeed({ who: "CUTOUT", team: "t", what: `HIT YOU · -${HIT_DAMAGE}`, color: BAD });
+            pushFeed({ who: "CUTOUT", team: "t", what: g.mode === "rush" ? "HIT · COMBO RESET" : `HIT YOU · -${HIT_DAMAGE}`, color: BAD });
           },
           onCard: (id) => {
             audio.current?.click();
@@ -276,6 +278,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
           },
         });
         scene.current = handle;
+        if (ROUND) setRoundLoaded(true);
         handle.setStage(stageRef.current);
         onResize();
         window.addEventListener("resize", onResize);
@@ -527,6 +530,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
   const [ammo, setAmmo] = useState(MAG);
   const ammoRef = useRef(MAG);
   const [reloading, setReloading] = useState(false);
+  const reloadTimer = useRef(0);
   const reloadingRef = useRef(false);
 
   const reload = useCallback(() => {
@@ -534,7 +538,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
     reloadingRef.current = true;
     setReloading(true);
     audio.current?.click();
-    window.setTimeout(() => {
+    reloadTimer.current = window.setTimeout(() => {
       ammoRef.current = MAG;
       setAmmo(MAG);
       reloadingRef.current = false;
@@ -614,17 +618,22 @@ function Live({ onPlain }: { onPlain: () => void }) {
 
   const startRound = useCallback(() => {
     const g = game.current;
-    if (!g) return;
+    if (!g || !scene.current) return;
     void unlock();
     audio.current?.radio();
     setFeed([]);
     setHurt(0);
+    setPaused(false);
+    window.clearTimeout(reloadTimer.current);
+    reloadingRef.current = false;
+    setReloading(false);
     setVerdict(null);
     ammoRef.current = MAG;
     setAmmo(MAG);
+    if (g.status === "live") scene.current?.setRound("off");
     g.setSolids(scene.current?.roundSolids() ?? []);
     g.start();
-    scene.current?.setRound("live");
+    scene.current?.setRound("live", g.mode === "rush");
     captureMouse();
   }, [unlock, captureMouse]);
 
@@ -657,6 +666,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
       const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
       last = now;
       const at = g.frame(dt);
+      if (g.status === "live") g.track(scene.current?.roundTarget() ?? null);
       pointerSpeed.current = g.speed;
       // Before the first round the camera flies in to the spawn; from then on it is the player's eye.
       if (g.status !== "ready") scene.current?.setView(at.x, at.z, g.yaw, g.pitch);
@@ -676,7 +686,9 @@ function Live({ onPlain }: { onPlain: () => void }) {
       if (k) g.keys[k] = true;
       // Space and the arrows would scroll the page under the round.
       if (g.aiming && /^(Space|Arrow|Page)/.test(e.code)) e.preventDefault();
-      const onButton = (e.target as HTMLElement | null)?.closest("button, a") != null;
+      const target = e.target as HTMLElement | null;
+      const onButton = target?.closest("button, a, summary") != null && !target.closest(".round-modes");
+      if (e.key === "Enter" && target?.closest(".round-modes")) e.preventDefault();
       if (e.key === "Enter" && !onButton && g.status !== "live") startRound();
       if (e.key === "Enter" && !onButton && g.paused) captureMouse();
       // Without pointer lock the browser doesn't take Esc: pause here.
@@ -731,7 +743,8 @@ function Live({ onPlain }: { onPlain: () => void }) {
   const round = useCallback(() => {
     const sp = spray.current;
     if (!sp) return;
-    if (reloadingRef.current || window.scrollY > window.innerHeight * 0.6 || stageRef.current !== "reveal") {
+    const inactive = ROUND && (!game.current?.aiming || game.current.status !== "live");
+    if (inactive || reloadingRef.current || window.scrollY > window.innerHeight * 0.6 || stageRef.current !== "reveal") {
       stopSpray();
       return;
     }
@@ -767,8 +780,17 @@ function Live({ onPlain }: { onPlain: () => void }) {
       if (result?.kind === "enemy")
         pushFeed({ who: "YOU", team: "ct", what: result.head ? "CUTOUT · HEADSHOT" : "CUTOUT", color: "#f2f2f2", own: true });
       if (n === 0) {
-        game.current.firstShot(result?.kind === "enemy", result?.head === true);
-        setVerdict({ id: ++ids.current, text: accurate ? "ACCURATE" : `MOVING · ${Math.round(speed)} u/s`, ok: accurate });
+        const g = game.current;
+        const before = g.score;
+        const chain = g.streak;
+        const hit = result?.kind === "enemy";
+        g.firstShot(hit, result?.head === true);
+        if (hit && accurate) audio.current?.combo(g.streak);
+        const text = !accurate ? `MOVING · ${Math.round(speed)} u/s`
+          : !hit ? "MISS"
+          : g.mode === "rush" ? `+${g.score - before} · ${g.streak} IN A ROW`
+          : "ACCURATE";
+        setVerdict({ id: ++ids.current, text: chain && !g.streak ? text + " · RESET" : text, ok: accurate && hit });
       } else if (result?.kind === "enemy") game.current.sprayKill(result.head === true);
     }
     if (result?.screen === "sheet") pushFeed(SHEET_FEED);
@@ -1063,7 +1085,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
       <div
         className={`insane-hero${hovered ? " is-card" : ""}`}
         onPointerDown={shoot}
-        aria-hidden={intro ? undefined : "true"}
+        aria-hidden={intro || ROUND ? undefined : "true"}
       >
         {intro && (
           <section className="intro" aria-live="polite">
@@ -1131,6 +1153,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
         {!intro && ROUND && game.current && (
           <RoundHud
             game={game.current}
+            waiting={!webgl ? "WebGL unavailable" : !roundLoaded ? "Loading courtyard…" : null}
             version={roundVersion}
             feed={feedList}
             hurt={hurt}

@@ -765,8 +765,11 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       view.yaw = yaw;
       view.pitch = pitch;
     },
-    setRound(state: "live" | "paused" | "off") {
-      round?.setState(state);
+    roundTarget() {
+      return round?.target() ?? null;
+    },
+    setRound(state: "live" | "paused" | "off", rush?: boolean) {
+      round?.setState(state, rush);
     },
     roundSolids(): Rect[] {
       if (!round) return [];
