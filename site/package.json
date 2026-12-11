@@ -9,6 +9,7 @@
     "check": "astro check",
     "check:movement": "node scripts/check-movement.mjs",
     "check:round": "node --experimental-transform-types scripts/check-round.mjs",
+    "check:landing": "node scripts/check-landing.mjs",
     "check:memory": "astro build && node scripts/check-memory.mjs",
     "build:report": "node ../tools/webreport/build.mjs"
   },

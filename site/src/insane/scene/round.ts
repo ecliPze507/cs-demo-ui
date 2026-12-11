@@ -229,7 +229,7 @@ export function createRound(blockers: THREE.Object3D[], onFire: (from: THREE.Vec
 
   function pickSpot(eye: THREE.Vector3): number {
     const free = cutouts
-      .map((c, i) => i)
+      .map((_, i) => i)
       .filter((i) => i !== last && cutouts[i].root.getWorldPosition(spot).setY(eye.y).distanceTo(eye) >= NEAREST);
     return free.length ? free[Math.floor(Math.random() * free.length)] : -1;
   }

@@ -46,12 +46,20 @@ html.insane-live .static-hero {
   display: block;
 }
 
+/* Frames from the same scene, shown until WebGL paints or when it is unavailable. */
+.static-hero,
+.insane-canvas,
 .insane-fallback {
-  background:
-    radial-gradient(ellipse at 50% 35%, #3b1d5e 0%, transparent 55%),
-    radial-gradient(ellipse at 20% 80%, #5a1a2c 0%, transparent 50%),
-    radial-gradient(ellipse at 80% 70%, #0f3b3a 0%, transparent 50%),
-    #07060d;
+  background: #07060d url("/courtyard.webp") 67% center / cover no-repeat;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .static-hero,
+  .insane-canvas,
+  .insane-fallback {
+    background-image: url("/courtyard-tall.webp");
+    background-position: center 26%;
+  }
 }
 
 .insane-grain,
@@ -159,29 +167,8 @@ html:has(body.insane-body) {
 
 .static-hero {
   position: relative;
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
-  padding: 0 20px;
-  text-align: center;
-}
-
-.static-hero h1 {
-  margin: 0;
-  max-width: 14em;
-  font: 700 clamp(34px, 5vw, 64px)/1.05 var(--cs-font);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.static-brand {
-  margin: 0;
-  font: 700 13px/1 "Saira Semi Condensed", sans-serif;
-  letter-spacing: 0.4em;
-  color: var(--ok);
+  height: 100svh;
+  overflow: hidden;
 }
 
 /* Intro */
@@ -242,7 +229,7 @@ html:has(body.insane-body) {
   text-shadow: 0 1px 4px #000;
 }
 
-/* The accept box: CS2's match-ready button with its draining timer. */
+/* The accept box: CS2-style match-ready button. */
 .accept {
   display: flex;
   flex-direction: column;
@@ -258,19 +245,6 @@ html:has(body.insane-body) {
   width: 100%;
   height: 60px;
   font-size: 20px;
-}
-
-.accept-timer {
-  height: 3px;
-  margin-top: 8px;
-  background: var(--cs-go-hover);
-  transform-origin: left;
-  animation: drain 20s linear infinite;
-}
-
-@keyframes drain {
-  from { transform: scaleX(1); }
-  to { transform: scaleX(0); }
 }
 
 /* Strafe */
@@ -1289,7 +1263,6 @@ button.hint:focus-visible .cs-key {
 
 @media (prefers-reduced-motion: reduce) {
   .insane-grain,
-  .accept-timer,
   .clock .bomb,
   .chaos .insane-canvas,
   .chaos .hud-title,
@@ -1463,4 +1436,20 @@ button.hint:focus-visible .cs-key {
   @keyframes combo-step {
     from { transform: scaleY(3); background: white; }
   }
+}
+
+@media (min-width: 761px) {
+  .insane-root:has(.round-lobby) .corner-left {
+    left: auto;
+    right: 24px;
+  }
+}
+@media (max-height: 600px) {
+  .round-hud .round-lobby { padding-block: 18px 54px; }
+  .round-menu h1 { font-size: 42px; margin-bottom: 12px; }
+  .round-modes { margin-bottom: 10px; }
+  .round-modes button { padding: 10px 0; }
+  .round-menu .round-rules, .round-guide { margin: 8px 0; font-size: 14px; line-height: 1.4; }
+  .round-record { margin: 12px 0; padding-top: 10px; }
+  .round-menu summary { margin-top: 12px; }
 }

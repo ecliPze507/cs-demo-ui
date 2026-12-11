@@ -1,4 +1,4 @@
-// The insane homepage's 3D scene: a night desert courtyard with a throne of CRT monitors, a planted bomb, fire,
+// The insane homepage's 3D scene: a rooftop courtyard with a throne of CRT monitors, a planted bomb, fire,
 // smoke and tracers, KSCERATO's real speed trace as a neon ribbon, one floating card per section, and for Jeff the
 // Eiffel Tower far behind and a baguette.
 import { CAPTURE } from "./scene/capture"; // first: it seeds Math.random in capture mode
@@ -51,16 +51,15 @@ const dampSum = (x: number, target: number, rate: number, dt: number) =>
 const KICK_IN = 30;
 
 const POSES: Record<Stage, Pose> = {
-  dark: { pos: V(0, 7.5, 82), look: V(0, 12.5, 0), fov: 40, rate: 1.2 },
+  dark: { pos: V(-5.5, 6, 43), look: V(0, 12.4, 0), fov: 48, rate: 1.2 },
   strafe: { pos: V(0, 9.5, 54), look: V(0, 12.5, 0), fov: 42, rate: 0.9 },
   stop: { pos: V(0, 9.5, 54), look: V(0, 12.5, 0), fov: 42, rate: 0.9 },
   fire: { pos: V(0, 9.5, 54), look: V(0, 12.5, 0), fov: 42, rate: 0.9 },
   reveal: { pos: V(0, 9, 39), look: V(0, 13.5, 0), fov: 50, rate: 1.1 },
 };
 
-// Round mode, before the first round: the camera flies to the spawn and looks level at the throne, where the
-// first-person view starts. The fov is CS2's 90 degrees across at 16:9.
-const ROUND_POSE: Pose = { pos: V(EYE.x, EYE.y, EYE.z), look: V(EYE.x, EYE.y, 0), fov: 58.7, rate: 0.8 };
+// Keep the lens centred and the playable field of view fixed from the first input frame.
+const ROUND_FOV = 58.7;
 
 // Where the trace and crosshair sit in the intro, and in the reveal sky.
 const TRACE_INTRO = { pos: V(0, 7.6, 24), rotY: -0.16, scale: 1 };
@@ -76,7 +75,7 @@ const STOP_INDEX = (() => {
 })();
 
 const FOG_DARK = new THREE.Color(0x06141c);
-const FOG_REVEAL = new THREE.Color(0x1d0b2c);
+const FOG_REVEAL = new THREE.Color(0x152340);
 
 export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): SceneHandle {
   const reduced = opts.reducedMotion;
@@ -151,9 +150,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
 
   const post = createPost(renderer, scene, camera);
   const fu = post.final;
-  fu.uGrain.value = reduced ? 0.035 : 0.075;
-  fu.uScan.value = 0.1;
-  fu.uVig.value = 0.85;
+  fu.uGrain.value = reduced ? 0.018 : 0.032;
+  fu.uScan.value = 0.045;
+  fu.uVig.value = 0.62;
   fu.uBarrel.value = 0.08;
 
   // State.
@@ -168,9 +167,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   let chaosOn = false;
   let noclip = false;
   const e = {
-    reveal: 0,
-    power: 0,
-    staticAmt: 1,
+    menu: 1,
+    reveal: 1,
+    power: 1,
+    staticAmt: 0,
     tension: 0,
     timeScale: 1,
     traceAlpha: 0,
@@ -374,9 +374,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     // Stage targets.
     const isIntro = stage === "strafe" || stage === "stop" || stage === "fire";
     const t = {
-      reveal: stage === "reveal" ? 1 : 0,
-      power: stage === "dark" ? 0 : stage === "strafe" ? clamp(st / 1.5, 0, 1) : 1,
-      staticAmt: stage === "reveal" ? 0 : 1,
+      reveal: isIntro ? 0 : 1,
+      power: stage === "strafe" ? clamp(st / 1.5, 0, 1) : 1,
+      staticAmt: isIntro ? 1 : 0,
       tension: isIntro ? 1 : 0,
       timeScale: stage === "stop" ? 0.025 : 1,
       traceAlpha: stage === "dark" ? 0 : stage === "reveal" ? 0.85 : 1,
@@ -385,6 +385,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       shot: stage === "fire" || stage === "reveal" ? 1 : 0,
       layout: stage === "reveal" ? 1 : 0,
     };
+    const lobby = round && !view.on;
+    e.menu = view.on ? 0 : damp(e.menu, stage === "dark" || lobby ? 1 : 0, R(4), dt);
     e.reveal = damp(e.reveal, t.reveal, R(stage === "reveal" ? 2.2 : 3), dt);
     e.power = stage === "strafe" && !reduced ? Math.max(e.power, t.power) : damp(e.power, t.power, R(4), dt);
     e.staticAmt = damp(e.staticAmt, t.staticAmt, R(3), dt);
@@ -448,7 +450,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     root.position.y = -scroll * 7;
 
     // Camera.
-    const pose = round && stage === "reveal" ? ROUND_POSE : POSES[stage];
+    const pose = lobby ? POSES.dark : POSES[stage];
     const fps = round !== null && view.on && !noclip;
     if (fps) {
       // The player's eye. Footsteps bob it a little; a shot's kick pitches it up and back, like CS's view punch.
@@ -502,9 +504,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       tmp.copy(camPos);
       tmp2.copy(camLook);
       // Round mode moves the eye only by the player's keys, and a little by footsteps.
-      const motion = (reduced ? 0.3 : 1) * (round ? 0.15 : 1);
+      const motion = (reduced ? 0 : 1) * (round ? 0.15 : 1);
       // Slow orbit in the reveal.
-      const orbit = Math.sin(realTime * 0.07) * 0.2 * e.reveal * motion;
+      const orbit = Math.sin(realTime * 0.07) * 0.2 * e.reveal * (1 - e.menu) * motion;
       tmp.sub(tmp2).applyAxisAngle(THREE.Object3D.DEFAULT_UP, orbit).add(tmp2);
       // Parallax.
       parE.set(damp(parE.x, par.x, 2.5, dt), damp(parE.y, par.y, 2.5, dt));
@@ -537,9 +539,24 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       camera.lookAt(tmp2);
       camera.rotateZ(roll);
     }
-    if (reduced) fov = damp(fov, pose.fov, R(pose.rate * 1.5), dt);
+    // Shift the lens rather than the objects, keeping the tower upright and picking in camera space.
+    const portrait = camera.aspect <= 1;
+    const shiftX = portrait ? 0 : -0.17 * cssW;
+    const shiftY = portrait ? 0.245 * cssH : 0;
+    if (e.menu > 0.0001) {
+      const offsetX = shiftX * e.menu;
+      const offsetY = shiftY * e.menu;
+      const crop = camera.view;
+      if (!crop?.enabled || crop.offsetX !== offsetX || crop.offsetY !== offsetY || crop.width !== cssW || crop.height !== cssH)
+        camera.setViewOffset(cssW, cssH, offsetX, offsetY, cssW, cssH);
+    } else if (camera.view?.enabled) camera.clearViewOffset();
+    const targetFov = pose.fov + (portrait ? 32 : Math.max(0, 1.55 - camera.aspect) * 24) * e.menu;
+    if (fps) {
+      fov = ROUND_FOV;
+      fovVel = 0;
+    } else if (reduced) fov = damp(fov, targetFov, R(pose.rate * 1.5), dt);
     else {
-      spring(fov, fovVel, pose.fov - kick * 3, pose.rate * 1.5 * SPRING, dt);
+      spring(fov, fovVel, targetFov - kick * 3, pose.rate * 1.5 * SPRING, dt);
       fov = sp.x;
       fovVel = sp.v;
     }
@@ -655,6 +672,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       stage = next;
       stageAt = realTime;
       if (next === "strafe") {
+        e.power = 0;
         matchedHead = 0;
         if (prev === "dark") trace.head = 0;
       }
@@ -769,6 +787,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       return round?.target() ?? null;
     },
     setRound(state: "live" | "paused" | "off", rush?: boolean) {
+      if (state === "off") view.on = false;
       round?.setState(state, rush);
     },
     roundSolids(): Rect[] {

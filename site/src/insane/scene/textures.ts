@@ -508,13 +508,23 @@ function paintMetalCrate(ctx: Ctx, s: number) {
   ctx.fillText("THIS SIDE UP", s / 2, 250);
 }
 
-/** Desert sand, tiled over the ground. */
-export function sand(): THREE.CanvasTexture {
+/** Staggered paving blocks, tiled across the courtyard. */
+export function paving(): THREE.CanvasTexture {
   const s = 512;
   const [c, ctx] = canvas2d(s, s);
   const r = rng(3);
-  ctx.fillStyle = "#8a6f4c";
+  ctx.fillStyle = "#242831";
   ctx.fillRect(0, 0, s, s);
+  for (let row = 0; row < 16; row++) {
+    for (let col = -1; col < 8; col++) {
+      const tone = 76 + 28 * r();
+      const x = col * 64 + (row % 2) * 32;
+      ctx.fillStyle = `rgb(${tone},${tone + 3},${tone + 12})`;
+      ctx.fillRect(x, row * 32, 63, 31);
+      ctx.fillStyle = "#c5e1ef55";
+      ctx.fillRect(x, row * 32, 62, 1);
+    }
+  }
   // Everything wraps at the edges, so the tile repeats without seams.
   for (let i = 0; i < 9000; i++) {
     const v = r();

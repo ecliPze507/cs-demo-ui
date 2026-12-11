@@ -76,8 +76,9 @@ export interface SceneHandle {
   setNoclip(on: boolean): void;
   /** Round mode: the player's eye, in u on the ground plane, yaw and pitch in radians (yaw 0 faces the throne). */
   setView(x: number, z: number, yaw: number, pitch: number): void;
-  /** Round mode: cutouts pop up, freeze, or all go down. */
+  /** The active cutout in courtyard coordinates, or null between appearances. */
   roundTarget(): { x: number; z: number } | null;
+  /** Round mode: cutouts pop up, freeze, or all go down. */
   setRound(state: "live" | "paused" | "off", rush?: boolean): void;
   /** Round mode: ground plans of what the player walks into, in scene units. */
   roundSolids(): { x0: number; x1: number; z0: number; z1: number }[];

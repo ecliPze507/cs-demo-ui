@@ -5,10 +5,11 @@ import { BAD, CARDS, GOLD, OK, WARN } from "./contract";
 import type { AudioEngine, CardDef, SceneHandle, Stage } from "./contract";
 import Console from "./Console";
 import Crosshair from "./Crosshair";
-import { MEANING, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
+import { NAME, VIDEO, VIDEO_BY } from "../lib/credits";
 import { local, session } from "../lib/storage";
 import { DEFAULT_SENSITIVITY, HIT_DAMAGE, MAX_SENSITIVITY, MIN_SENSITIVITY, RoundGame } from "./round/game";
 import type { FirstShot } from "./round/game";
+import Landing from "./Landing";
 import RoundHud from "./round/RoundHud";
 
 const RELEASES = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
@@ -236,7 +237,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
   }, []);
   useEffect(() => audio.current?.setAway(away), [away]);
 
-  // A lost WebGL context: the gradient while three.js waits for it, the plain hero if it doesn't come back.
+  // A lost WebGL context: the poster while three.js waits for it, the plain hero if it doesn't come back.
   useEffect(() => {
     if (!lost || hidden) return;
     const t = setTimeout(onPlain, CONTEXT_WAIT_MS);
@@ -292,9 +293,9 @@ function Live({ onPlain }: { onPlain: () => void }) {
     };
   }, []);
 
-  // The page stays put during the intro, and in round mode: a scroll would sink and dim the scene under the round.
+  // Keep the demo sequence and round still. The opening menu can scroll straight to the guide.
   useEffect(() => {
-    const still = stage !== "reveal" || ROUND;
+    const still = (stage !== "dark" && stage !== "reveal") || ROUND;
     document.documentElement.classList.toggle("insane-intro", still);
     if (still) window.scrollTo(0, 0);
   }, [stage]);
@@ -321,7 +322,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
 
   // Step 1 → 2: counter-strafe. KSCERATO's real trace plays until he is under the limit.
   const strafe = useCallback(() => {
-    if (stageRef.current !== "dark") return;
+    if (stageRef.current !== "dark" || window.scrollY > window.innerHeight * 0.6) return;
     void unlock();
     audio.current?.radio();
     audio.current?.click();
@@ -668,8 +669,8 @@ function Live({ onPlain }: { onPlain: () => void }) {
       const at = g.frame(dt);
       if (g.status === "live") g.track(scene.current?.roundTarget() ?? null);
       pointerSpeed.current = g.speed;
-      // Before the first round the camera flies in to the spawn; from then on it is the player's eye.
-      if (g.status !== "ready") scene.current?.setView(at.x, at.z, g.yaw, g.pitch);
+      // The lobby and results use the wide courtyard camera.
+      if (g.status === "live") scene.current?.setView(at.x, at.z, g.yaw, g.pitch);
       scene.current?.setSpeed(g.speed);
       audio.current?.steps(g.speed);
     };
@@ -703,7 +704,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
     };
     let lastMove = 0;
     const onLook = (e: MouseEvent) => {
-      if (!g.aiming || g.paused || g.status === "ready") return;
+      if (!g.aiming || g.paused || g.status !== "live") return;
       // Without raw input, pointer lock now and then reports a jump of half the window in one event, out of nowhere.
       // A real flick builds up over a few events, so a big one right after a small one is the jump. Raw counts pass.
       const move = Math.max(Math.abs(e.movementX), Math.abs(e.movementY));
@@ -1053,7 +1054,11 @@ function Live({ onPlain }: { onPlain: () => void }) {
   const intro = stage !== "reveal";
   const armed = planted && !reduced.current;
   const hudFade = Math.max(0, 1 - scroll * 1.8);
-  const fade = (el: HTMLElement | null, value: number) => el?.style.setProperty("--fade", String(value));
+  const fade = (el: HTMLElement | null, value: number) => {
+    if (!el) return;
+    el.style.setProperty("--fade", String(value));
+    el.inert = value === 0;
+  };
   const feedList = (
     <ol className="hud-feed" aria-hidden="true">
       {feed.map((f) => (
@@ -1069,7 +1074,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
   return (
     <div className={`insane-root stage-${stage}${chaos ? " chaos" : ""}`}>
       <canvas ref={canvasRef} className="insane-canvas" aria-hidden="true" />
-      {(!webgl || lost) && <div className="insane-fallback" />}
+      {(!webgl || lost) && <div className="insane-fallback" aria-hidden="true" />}
       <div className="insane-grain" aria-hidden="true" />
       <div className="insane-scan" aria-hidden="true" />
 
@@ -1085,24 +1090,11 @@ function Live({ onPlain }: { onPlain: () => void }) {
       <div
         className={`insane-hero${hovered ? " is-card" : ""}`}
         onPointerDown={shoot}
-        aria-hidden={intro || ROUND ? undefined : "true"}
       >
         {intro && (
           <section className="intro" aria-live="polite">
             {stage === "dark" && (
-              <div className="intro-step" key="dark">
-                <p className="cs-eyebrow">Radio · Enemy spotted</p>
-                <h1 className="intro-title">Do you hit your shots?</h1>
-                <div className="accept">
-                  <button className="cs-btn accept-btn" onClick={strafe} autoFocus>
-                    Counter-strafe
-                  </button>
-                  <i className="accept-timer" aria-hidden="true" />
-                </div>
-                <p className="intro-hint">
-                  or press <span className="cs-key">A</span> then <span className="cs-key">D</span>
-                </p>
-              </div>
+              <Landing onDemo={strafe} play={webgl ? ROUND_URL : undefined} download={RELEASES} />
             )}
             {stage === "strafe" && (
               <div className="intro-step strafing" key="strafe">
@@ -1177,7 +1169,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
         )}
 
         {!intro && !ROUND && (
-          <div className="hud" ref={(el) => fade(el, hudFade)}>
+          <div className="hud reveal-hud" ref={(el) => fade(el, hudFade)}>
             <div className="hud-brand">
               <b>{NAME}</b>
               <span className="hud-money">$0</span>
@@ -1202,14 +1194,12 @@ function Live({ onPlain }: { onPlain: () => void }) {
             {feedList}
 
             <div className="hud-center">
-              <p className="cs-eyebrow">
-                {NAME} · {MEANING}
-              </p>
-              <h1 className="hud-title">See whether your shots were accurate.</h1>
-              <p className="hud-sub">
-                A panel for CS2 demos, as seen in <a href={VIDEO}>{VIDEO_BY}'s video</a>. It shows if the player was
-                slow enough to shoot.
-              </p>
+              <div>
+                <h1 className="hud-title">Were you still moving?</h1>
+                <p className="hud-sub">
+                  {NAME} checks your speed in CS2 demos. As seen in <a href={VIDEO}>{VIDEO_BY}’s video</a>.
+                </p>
+              </div>
               <p className="hud-cta">
                 <a className="cs-btn" href={RELEASES}>
                   Download for Windows
@@ -1218,7 +1208,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
                   Play a round
                 </a>
                 <a className="cs-btn-ghost" href="#download">
-                  Scroll <span aria-hidden="true">↓</span>
+                  Learn more <span aria-hidden="true">↓</span>
                 </a>
               </p>
             </div>
@@ -1249,13 +1239,13 @@ function Live({ onPlain }: { onPlain: () => void }) {
         </div>
       ))}
 
-      <div className="corner corner-left" data-no-shoot ref={(el) => fade(el, intro ? 1 : hudFade)}>
+      <div className="corner corner-left" data-no-shoot ref={(el) => fade(el, hudFade)}>
         <button className="hint" onClick={() => setConsoleOpen(true)}>
           <span className="cs-key">`</span>Console
         </button>
         <button className="hint" onClick={toggleSound}>
           <span className="cs-key">M</span>
-          {sound === "waiting" ? "Sound: waiting for a click" : sound === "on" ? "Sound on" : "Sound off"}
+          {sound === "waiting" ? "Enable sound" : sound === "on" ? "Sound on" : "Sound off"}
         </button>
       </div>
 
@@ -1271,8 +1261,8 @@ function Live({ onPlain }: { onPlain: () => void }) {
       )}
 
       {intro && (
-        <button className="hint skip" onClick={skip}>
-          <span className="cs-key">Esc</span>Skip
+        <button className="hint skip" onClick={skip} ref={(el) => fade(el, hudFade)}>
+          <span className="cs-key">Esc</span>{stage === "dark" ? "Explore courtyard" : "Skip"}
         </button>
       )}
 
