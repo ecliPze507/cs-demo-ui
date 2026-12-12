@@ -1,7 +1,7 @@
 ---
-// A page under the homepage, in the homepage's own look: CS2's Panorama menus (cs2.css, insane.css) on the dark the
-// homepage's sections end on, with a bar on top and the homepage's footer. pages.css adds what only these pages have.
-// In the homepage's order (src/pages/index.astro): insane.css relies on cs2.css coming after it.
+// A plain page, the homepage included, in insane mode's look: CS2's Panorama menus (cs2.css, insane.css) on the dark
+// insane mode's sections end on, with a bar on top and insane mode's footer. pages.css adds what only these pages have.
+// In insane mode's order (src/pages/insane.astro): insane.css relies on cs2.css coming after it.
 import "../styles/global.css";
 import "../styles/insane.css";
 import "../styles/cs2.css";
@@ -12,11 +12,9 @@ import Footer from "./Footer.astro";
 interface Props {
   title: string;
   description?: string;
-  /** Where "Try it" in the bar goes, when this page has the game. */
-  tryHref?: string;
 }
 
-const { title, description, tryHref } = Astro.props;
+const { title, description } = Astro.props;
 ---
 
 <!doctype html>
@@ -37,11 +35,11 @@ const { title, description, tryHref } = Astro.props;
     <a href="#main" class="pg-skip">Skip to content</a>
     <div class="ins pg">
       <span class="ins-grain" aria-hidden="true"></span>
-      <Bar tryHref={tryHref} />
+      <Bar />
       <main id="main">
         <slot />
       </main>
-      <Footer download />
+      <Footer />
     </div>
   </body>
 </html>

@@ -99,11 +99,21 @@ body.pg-body {
   background: rgb(255 255 255 / 0.1);
   color: #fff;
 }
-.pg .pg-dl {
-  align-self: center;
+/* The way into insane mode, where CS2's bar has its play button. */
+.pg .pg-mode {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 0 auto;
+  font: 600 13px/1 var(--cs-font);
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--cs-dim);
+}
+.pg .pg-mode .cs-btn-ghost {
   height: 40px;
-  margin-left: auto;
-  padding: 0 22px;
+  padding: 0 18px;
   font-size: 14px;
 }
 
@@ -138,6 +148,118 @@ body.pg-body {
     letter-spacing: 0.06em;
   }
   .pg::before { background-position: 64% center; }
+  .pg .pg-mode span { display: none; }
+}
+
+/* ---------- the homepage ---------- */
+
+/* The three ways in: number, what it's for, the way in, a line under each. */
+.pg .hm-ways {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pg .hm-ways li {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 240px;
+  align-items: center;
+  gap: 16px 24px;
+  padding: 28px 0;
+  border-bottom: 1px solid var(--cs-line);
+}
+.pg .hm-ways .cs-key {
+  align-self: start;
+  min-width: 32px;
+  height: 32px;
+  font-size: 15px;
+}
+.pg .hm-ways h2 {
+  margin: 0 0 8px;
+  font: 700 clamp(22px, 2.4vw, 30px) / 1.1 var(--cs-font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #fff;
+}
+.pg .hm-ways p {
+  max-width: 40em;
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.55;
+}
+.pg .hm-ways :is(.cs-btn, .cs-btn-ghost) {
+  width: 100%;
+  padding-inline: 16px;
+}
+
+.pg .hm-h3 {
+  margin: 0 0 8px;
+  padding-left: 10px;
+  border-left: 2px solid #fff;
+  font: 700 clamp(20px, 2vw, 24px) / 1.15 var(--cs-font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #fff;
+}
+.pg .hm-safe {
+  margin-top: clamp(48px, 7vw, 88px);
+  scroll-margin-top: 24px;
+}
+.pg .hm-list li {
+  font-size: 16px;
+  line-height: 1.6;
+}
+.pg .hm-list b {
+  color: #fff;
+}
+.pg .hm-checks {
+  max-width: 50em;
+}
+
+/* Text to copy: the AI prompt and the check, with a copy button in the corner. */
+.pg .hm-code {
+  position: relative;
+  margin: 12px 0;
+}
+.pg .hm-code pre {
+  margin: 0;
+  padding: 14px 96px 14px 16px;
+  overflow-x: auto;
+  border: 1px solid var(--cs-line);
+  border-radius: 2px;
+  background: var(--cs-glass);
+  font: 13px/1.6 var(--font-mono);
+  white-space: pre-wrap;
+  color: var(--cs-text);
+}
+.pg .hm-code .cs-btn-ghost {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+}
+
+.pg .hm-get {
+  margin-top: clamp(40px, 5vw, 56px);
+}
+.pg .hm-fine {
+  max-width: 44em;
+  margin: 14px 0 0;
+  font-size: 14px;
+  color: var(--cs-dim);
+}
+
+@media (max-width: 759px) {
+  .pg .hm-ways li {
+    grid-template-columns: 32px minmax(0, 1fr);
+  }
+  .pg .hm-ways li > :last-child {
+    grid-column: 2;
+    justify-self: start;
+    width: auto;
+    min-width: 200px;
+  }
 }
 
 /* ---------- the page head ---------- */

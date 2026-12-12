@@ -3,7 +3,7 @@
 import { Image } from "astro:assets";
 import { NAME } from "../lib/credits";
 import Head from "./Head.astro";
-import { RELEASES } from "./site";
+import { DOWNLOAD } from "./site";
 import ShotTiming from "../components/ShotTiming";
 import { LIMIT, MAX_SPEED } from "../lib/trace";
 import panelParts from "../../../docs/images/how-to-use/panel-parts.png";
@@ -14,7 +14,7 @@ const limitPct = Math.round((LIMIT / MAX_SPEED) * 100); // 34
 
 const steps = [
   "Start Steam.",
-  `Open <a href="${RELEASES}"><code>cs-demo-ui.exe</code></a> and drop a <code>.dem</code> on it.`,
+  `Open <a href="${DOWNLOAD}"><code>cs-demo-ui.exe</code></a> and drop a <code>.dem</code> on it.`,
   "Close CS2 when done. The panel is removed.",
 ];
 const notes = [
@@ -53,7 +53,7 @@ const controls = [
   <Head as="h1" id="title" title="Guide">
     <p class="sh-sub">A free panel for CS2 and CS:GO demos: was the player slow enough to shoot accurately?</p>
     <p class="pg-acts">
-      <a href={RELEASES} class="cs-btn">Download for Windows</a>
+      <a href={DOWNLOAD} class="cs-btn">Download for Windows</a>
       <a href="/guide/full/" class="cs-btn-ghost">Full guide</a>
     </p>
   </Head>

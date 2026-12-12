@@ -5,11 +5,11 @@ import type { ReactNode } from "react";
 import { LIMIT, MAX_SPEED, RED_FRACTION, accurateSpeed, judge, speedAt, timingText } from "../../lib/trace";
 import { local } from "../../lib/storage";
 import { NAME } from "../../lib/credits";
+import { DOWNLOAD, INSANE } from "../../panorama/site";
 import { BAD, OK, WARN } from "../contract";
 import { MAX_MULTIPLIER, BOMB_SECONDS, MAX_SENSITIVITY, MIN_SENSITIVITY, RECENT, STREAK_TO_DEFUSE } from "./game";
 import type { RoundGame, Summary } from "./game";
 
-const RELEASES = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
 const PRO = judge(0); // KSCERATO's shot, as in the intro
 const GRAPH_W = 240;
 const GRAPH_H = 56;
@@ -274,7 +274,7 @@ export default function RoundHud({
             or press <span className="cs-key">Enter</span>
           </p>
           <p className="hud-cta">
-            <a className="cs-btn-ghost" href="/">
+            <a className="cs-btn-ghost" href={INSANE}>
               Cancel round
             </a>
           </p>
@@ -304,7 +304,7 @@ export default function RoundHud({
             <button className="cs-btn" onClick={onStart} disabled={!!waiting} autoFocus>
               {waiting ?? <>Start round <span className="cs-key">Enter</span></>}
             </button>
-            <a className="cs-btn-ghost" href="/">Home</a>
+            <a className="cs-btn-ghost" href={INSANE}>Home</a>
             <details>
               <summary>Mouse settings</summary>
               <Mouse value={game.sensitivity} raw={raw} rawWanted={rawWanted} onChange={onSensitivity} onRaw={onRaw} />
@@ -361,10 +361,10 @@ export default function RoundHud({
             <button className="cs-btn-ghost" onClick={() => void copy(summary)}>
               {copied ? "Copied" : "Copy result"}
             </button>
-            <a className="cs-btn-ghost" href={RELEASES}>
+            <a className="cs-btn-ghost" href={DOWNLOAD}>
               Download the panel
             </a>
-            <a className="cs-btn-ghost" href="/">
+            <a className="cs-btn-ghost" href={INSANE}>
               Home
             </a>
           </p>
@@ -376,11 +376,11 @@ export default function RoundHud({
 
 function resultText(s: Summary): string {
   if (s.ending === "finished")
-    return `${NAME} Score Rush · ${s.score} pts · Best combo ${s.longest} · ${location.origin}/?mode=round&challenge=rush`;
+    return `${NAME} Score Rush · ${s.score} pts · Best combo ${s.longest} · ${location.origin}${INSANE}?mode=round&challenge=rush`;
   const how =
     s.ending === "defused" ? `Bomb defused in ${s.seconds} s` : s.ending === "dead" ? "Died" : "The bomb exploded";
   const best = s.best === null ? "" : `, closest stopped ${s.best} ms before (KSCERATO: ${timingText(PRO)})`;
-  return `${NAME} round: ${how}. ${s.accurate} of ${s.firstShots} first shots accurate${best}. ${location.origin}/?mode=round`;
+  return `${NAME} round: ${how}. ${s.accurate} of ${s.firstShots} first shots accurate${best}. ${location.origin}${INSANE}?mode=round`;
 }
 
 function Bomb() {

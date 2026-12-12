@@ -2,6 +2,7 @@
 // Graph: one-shots and beds -> master gain -> compressor -> speakers. Beds go through an ambient bus that big hits duck,
 // and gunshots and impacts also feed a small two-tap echo so they bounce off walls.
 
+import { DEFAULT_VOLUME } from "./contract";
 import type { AudioEngine, Stage } from "./contract";
 
 type LayerName = "wind" | "drone" | "tension" | "ring" | "groove";
@@ -699,7 +700,7 @@ class Engine implements AudioEngine {
   /** Rhythmic events before this time were due while away: they are passed over, not played late. */
   private skipBefore = 0;
   private isMuted = false;
-  volume = 1;
+  private level = DEFAULT_VOLUME;
   private stage: Stage | null = null;
   private pending: Stage | null = null;
   private readonly layers = new Map<LayerName, Layer>();
@@ -720,6 +721,16 @@ class Engine implements AudioEngine {
     return this.isMuted;
   }
 
+  get volume(): number {
+    return this.level;
+  }
+
+  set volume(v: number) {
+    this.level = v;
+    if (!this.ctx || !this.master || this.isMuted) return;
+    rampTo(this.master.gain, MASTER * v, this.ctx.currentTime, 0.05);
+  }
+
   unlock(): Promise<void> {
     if (this.disposed) return Promise.resolve();
     if (!this.unlocking) this.unlocking = this.start();
@@ -737,7 +748,7 @@ class Engine implements AudioEngine {
     comp.release.value = 0.2;
     comp.connect(ctx.destination);
     const master = ctx.createGain();
-    master.gain.value = this.isMuted ? 0 : MASTER * this.volume;
+    master.gain.value = this.isMuted ? 0 : MASTER * this.level;
     master.connect(comp);
     const amb = ctx.createGain();
     const awayGain = ctx.createGain();
@@ -826,7 +837,7 @@ class Engine implements AudioEngine {
   setMuted(muted: boolean): void {
     this.isMuted = muted;
     if (!this.ctx || !this.master) return;
-    rampTo(this.master.gain, muted ? 0 : MASTER * this.volume, this.ctx.currentTime, 0.08);
+    rampTo(this.master.gain, muted ? 0 : MASTER * this.level, this.ctx.currentTime, 0.08);
   }
 
   ambient(stage: Stage): void {

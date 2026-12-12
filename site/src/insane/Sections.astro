@@ -6,6 +6,7 @@ import ShotTiming from "../components/ShotTiming";
 import Head from "../panorama/Head.astro";
 import Footer from "../panorama/Footer.astro";
 import { NAME } from "../lib/credits";
+import { DOWNLOAD } from "../panorama/site";
 import "../styles/global.css";
 import "../styles/cs2.css";
 import "../styles/insane.css";
@@ -18,7 +19,6 @@ import panelMenu from "../../../docs/images/how-to-use/panel-menu.png";
 import windowReady from "../assets/launcher/ready.png";
 import windowDone from "../assets/launcher/done.png";
 
-const releases = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
 
 const examples = [
   { src: panelMoving, alt: "Panel showing MOVING at 152 u/s", caption: "Still moving.", tone: "warn", tag: "MOVING" },
@@ -51,7 +51,7 @@ const examples = [
 
       <div class="pnl setup" data-reveal>
         <div id="start" class="start">
-          <a href={releases} class="cs-btn" data-sfx="hover">Download for Windows</a>
+          <a href={DOWNLOAD} class="cs-btn" data-sfx="hover">Download for Windows</a>
           <ol class="start-steps">
             <li class="step">
               <span class="cs-key step-n">1</span>

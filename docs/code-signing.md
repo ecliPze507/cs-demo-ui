@@ -20,7 +20,7 @@ Releases aren't code-signed yet, so Windows SmartScreen may warn the first time 
   gh attestation verify server.dll -R kauffinger/cs-demo-ui
   gh attestation verify hud-launcher.exe -R kauffinger/cs-demo-ui
   gh attestation verify hud-history.exe -R kauffinger/cs-demo-ui
-  gh attestation verify cs-demo-ui-1.0.0-windows-x64.zip -R kauffinger/cs-demo-ui
+  gh attestation verify cs-demo-ui-windows-x64.zip -R kauffinger/cs-demo-ui
   ```
 
   The SBOM (third-party code inside) is attested to the binaries too: add `--predicate-type https://cyclonedx.org/bom`.

@@ -2,13 +2,15 @@
 .SYNOPSIS
   Packages a release from out\launcher-Release, built by tools\build.ps1 -Version <version>:
 
-    dist\cs-demo-ui-<version>-windows-x64.zip   cs-demo-ui.exe, hud-launcher.exe, server.dll, hud-csgo.dll,
-                                                hud-history.exe, README.txt, THIRD-PARTY-NOTICES.md, LICENSE
+    dist\cs-demo-ui-windows-x64.zip             cs-demo-ui.exe, hud-launcher.exe, server.dll, hud-csgo.dll,
+                                                hud-history.exe, README.txt, THIRD-PARTY-NOTICES.md, LICENSE, in a
+                                                cs-demo-ui-<version>-windows-x64 folder
     dist\cs-demo-ui-<version>-symbols.zip       the PDBs
     dist\cs-demo-ui-<version>.cdx.json          CycloneDX SBOM
     dist\SHA256SUMS.txt
 
-  and the release notes at -NotesPath. The same binaries always give the same zip.
+  and the release notes at -NotesPath. The same binaries always give the same zip. The program's zip has the same name
+  in every release, so .../releases/latest/download/cs-demo-ui-windows-x64.zip is always the latest (the site's link).
 
 .EXAMPLE
   powershell -NoProfile -File tools\package_release.ps1 -Version 0.1.0-rc.1
@@ -89,7 +91,8 @@ $readme = $readme.Replace('{VERSION}', $Version).Replace("{ATTESTATION}`n", $che
 [IO.File]::WriteAllText((Join-Path $stage 'README.txt'), $readme, (New-Object Text.UTF8Encoding($false)))
 
 $name = "cs-demo-ui-$Version"
-New-Zip (Join-Path $Out "$name-windows-x64.zip") "$name-windows-x64" @{
+$programZip = 'cs-demo-ui-windows-x64.zip'
+New-Zip (Join-Path $Out $programZip) "$name-windows-x64" @{
     'cs-demo-ui.exe'         = $window
     'hud-launcher.exe'       = $exe
     'server.dll'             = $dll
@@ -121,7 +124,7 @@ $weapons = [regex]::Match((Get-Content (Join-Path $root 'plugin\cs2-server-plugi
 if (-not $weapons) { throw 'hud_weapon_speeds.generated.h has no kHudWeaponDataSource' }
 
 $notes = @(
-    "Unzip **$name-windows-x64.zip**, start Steam, and open ``cs-demo-ui.exe``, or drag a ``.dem`` file onto it. It removes the plugin when the game closes. CS:GO demos play in CS:GO Legacy. ``README.txt`` inside has the details."
+    "Unzip **$programZip**, start Steam, and open ``cs-demo-ui.exe``, or drag a ``.dem`` file onto it. It removes the plugin when the game closes. CS:GO demos play in CS:GO Legacy. ``README.txt`` inside has the details."
     ''
     '### Files'
     ''

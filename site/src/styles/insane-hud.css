@@ -587,6 +587,57 @@ button.hint:focus-visible .cs-key {
   box-shadow: 0 0 0 2px #fff;
 }
 
+/* Volume, as CS2's settings sliders: a thin line, white up to the value, and a small square handle. */
+.volume {
+  --fill: 10%;
+  width: 96px;
+  height: 22px;
+  margin: 0;
+  background: none;
+  appearance: none;
+  cursor: pointer;
+}
+.volume::-webkit-slider-runnable-track {
+  height: 2px;
+  background: linear-gradient(90deg, #fff var(--fill), rgb(255 255 255 / 0.3) var(--fill));
+}
+.volume::-webkit-slider-thumb {
+  width: 8px;
+  height: 14px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 1px;
+  background: #fff;
+  box-shadow: 0 1px 4px #000;
+  appearance: none;
+}
+.volume::-moz-range-track {
+  height: 2px;
+  background: rgb(255 255 255 / 0.3);
+}
+.volume::-moz-range-progress {
+  height: 2px;
+  background: #fff;
+}
+.volume::-moz-range-thumb {
+  width: 8px;
+  height: 14px;
+  border: 0;
+  border-radius: 1px;
+  background: #fff;
+  box-shadow: 0 1px 4px #000;
+}
+.volume:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 4px;
+}
+/* No room beside the other corner's hints on a phone, which has volume buttons. */
+@media (max-width: 760px) {
+  .volume {
+    display: none;
+  }
+}
+
 .hint-shoot {
   position: absolute;
   right: 24px;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import { BUTTONS, FIRST, KEYS, LIMIT, MAX_SPEED, TICK_MS, accurateSpeed, judge, speedAt, timingText } from "../lib/trace";
-import { BAD, CARDS, GOLD, OK, WARN } from "./contract";
+import { BAD, CARDS, DEFAULT_VOLUME, GOLD, OK, WARN } from "./contract";
 import type { AudioEngine, CardDef, SceneHandle, Stage } from "./contract";
 import Console, { commandHelp } from "./Console";
 import Crosshair from "./Crosshair";
@@ -11,8 +11,8 @@ import { DEFAULT_SENSITIVITY, HIT_DAMAGE, MAX_SENSITIVITY, MIN_SENSITIVITY, Roun
 import type { FirstShot } from "./round/game";
 import Landing from "./Landing";
 import RoundHud from "./round/RoundHud";
+import { DOWNLOAD, INSANE } from "../panorama/site";
 
-const RELEASES = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
 const SHOT_TICK = 195303; // KSCERATO's shot, FURIA vs NaVi, Nuke, round 22 (trace.ts)
 const SHOT = judge(0); // stopped 31 ms before
 const STOP_TICK = SHOT.from; // the first tick of the accurate stretch
@@ -35,8 +35,9 @@ const RECOIL: [number, number][] = [
 ];
 // ?mode=round: play a round instead of the homepage's hero.
 const ROUND = typeof location !== "undefined" && new URLSearchParams(location.search).get("mode") === "round";
-const ROUND_URL = "/?mode=round";
+const ROUND_URL = `${INSANE}?mode=round`;
 const SENSITIVITY_KEY = "cope-sensitivity";
+const VOLUME_KEY = "cope-volume";
 const RAW_KEY = "cope-raw-input";
 // Chrome's raw input on macOS reports a small fraction of the movement, so there it starts off.
 const MAC = typeof navigator !== "undefined" && /^Mac/.test(navigator.platform);
@@ -106,6 +107,12 @@ function Live({ onPlain }: { onPlain: () => void }) {
   const stageRef = useRef<Stage>(stage);
   const [tick, setTick] = useState(FIRST);
   const [sound, setSound] = useState<"waiting" | "on" | "off">("waiting");
+  // The visitor's last volume above 0, or the default. 0 is a mute, which keeps it.
+  const [volume, setVolume] = useState(() => {
+    const saved = Number(local.get(VOLUME_KEY));
+    return saved > 0 && saved <= 1 ? saved : DEFAULT_VOLUME;
+  });
+  const volumeRef = useRef(volume);
   const [consoleOpen, setConsoleOpen] = useState(false);
   const consoleOpenRef = useRef(false);
   consoleOpenRef.current = consoleOpen;
@@ -223,6 +230,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
     import("./audio").then(({ createAudio }) => {
       if (!alive) return;
       audio.current = createAudio();
+      audio.current.volume = volumeRef.current;
       audio.current.setAway(awayRef.current);
     });
     return () => {
@@ -952,6 +960,24 @@ function Live({ onPlain }: { onPlain: () => void }) {
   };
   toggleSoundRef.current = toggleSound;
 
+  // The slider and the volume command: above 0 sets the volume and unmutes, 0 mutes.
+  const changeVolume = useCallback(
+    (v: number) => {
+      const a = audio.current;
+      if (!a) return;
+      if (v > 0) {
+        volumeRef.current = v;
+        setVolume(v);
+        local.set(VOLUME_KEY, String(v));
+        a.volume = v;
+        void unlock();
+      }
+      a.setMuted(v === 0);
+      setSound(v === 0 ? "off" : "on");
+    },
+    [unlock],
+  );
+
   const runCommand = useCallback(
     (cmd: string): string[] => {
       const [name, ...args] = cmd.trim().split(/\s+/);
@@ -1008,12 +1034,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
           if (!arg) return [`volume ${engine.muted ? 0 : engine.volume}`];
           const v = Number(arg);
           if (!(v >= 0 && v <= 1)) return ["Usage: volume <0-1>"];
-          if (v > 0) {
-            void unlock();
-            engine.volume = v;
-          }
-          engine.setMuted(v === 0);
-          setSound(v ? "on" : "off");
+          changeVolume(v);
           return [`volume ${v}`];
         }
         case "bomb":
@@ -1052,8 +1073,8 @@ function Live({ onPlain }: { onPlain: () => void }) {
           setSound("on");
           return ["Sound on."];
         case "download":
-          window.open(RELEASES, "_blank", "noopener");
-          return ["Opening the latest release."];
+          location.assign(DOWNLOAD);
+          return ["Downloading the latest release."];
         case "play":
         case "round":
           location.href = ROUND_URL;
@@ -1100,7 +1121,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
           return ["You died."];
         case "quit":
         case "disconnect":
-          if (ROUND) location.href = "/";
+          if (ROUND) location.href = INSANE;
           setNoclip(false);
           setConsoleOpen(false);
           return ["Disconnected."];
@@ -1116,7 +1137,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
           return [`Unknown command: ${name}`];
       }
     },
-    [noclip, chaos, setStage, unlock, postureCheck, startRound, changeSensitivity],
+    [noclip, chaos, setStage, unlock, postureCheck, startRound, changeSensitivity, changeVolume],
   );
 
   const liveSpeed = speedAt(tick);
@@ -1171,7 +1192,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
         {intro && (
           <section className="intro" aria-live="polite">
             {stage === "dark" && (
-              <Landing onDemo={strafe} play={webgl ? ROUND_URL : undefined} download={RELEASES} />
+              <Landing onDemo={strafe} play={webgl ? ROUND_URL : undefined} download={DOWNLOAD} />
             )}
             {stage === "strafe" && (
               <div className="intro-step strafing" key="strafe">
@@ -1283,7 +1304,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
                 </p>
               </div>
               <p className="hud-cta">
-                <a className="cs-btn" href={RELEASES}>
+                <a className="cs-btn" href={DOWNLOAD}>
                   Download for Windows
                 </a>
                 <a className="cs-btn-ghost" href={ROUND_URL}>
@@ -1327,6 +1348,18 @@ function Live({ onPlain }: { onPlain: () => void }) {
           <span className="cs-key">M</span>
           {sound === "waiting" ? "Enable sound" : sound === "on" ? "Sound on" : "Sound off"}
         </button>
+        <input
+          className="volume"
+          type="range"
+          min={0}
+          max={1}
+          step={0.01}
+          value={sound === "off" ? 0 : volume}
+          onChange={(e) => changeVolume(Number(e.target.value))}
+          aria-label="Volume"
+          aria-valuetext={`${Math.round((sound === "off" ? 0 : volume) * 100)}%`}
+          ref={(el) => el?.style.setProperty("--fill", `${(sound === "off" ? 0 : volume) * 100}%`)}
+        />
       </div>
 
       {posture && (

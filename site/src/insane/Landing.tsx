@@ -17,6 +17,7 @@ export default function Landing({ onDemo, play, download }: Props) {
           <span>{MEANING}</span>
         </div>
         <nav aria-label="Demo tools">
+          <a href="/">Plain mode</a>
           <a href="/guide/">Guide</a>
           <a href="/report/">Demo report</a>
         </nav>
@@ -32,12 +33,10 @@ export default function Landing({ onDemo, play, download }: Props) {
         <div className="hud-cta landing-actions">
           <a className="cs-btn" href={download}>Download for Windows</a>
           <a className="cs-btn-ghost" href={play ?? "#download"}>{play ? "Play a round" : "Explore COPE"}</a>
-          {onDemo ? (
+          {onDemo && (
             <button className="cs-btn-ghost" onClick={onDemo} title="Watch the counter-strafe demo (A then D)">
               Counter-strafe
             </button>
-          ) : (
-            <a className="cs-btn-ghost" href="/plain/">Plain page</a>
           )}
         </div>
       </div>

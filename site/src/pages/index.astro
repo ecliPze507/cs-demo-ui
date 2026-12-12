@@ -1,43 +1,166 @@
 ---
-import "../styles/global.css";
-import "../styles/insane.css";
-import "../styles/cs2.css";
-import "../styles/insane-hud.css";
-import "@fontsource/saira-stencil-one/latin.css";
-import Insane from "../insane/Insane";
-import Sections from "../insane/Sections.astro";
-import Landing from "../insane/Landing";
-import { NAME, VIDEO_BY } from "../lib/credits";
+// The homepage, kept plain for people coming from the video: three ways to check their shots, the easiest first, and
+// what to know before downloading COPE. Insane mode is at /insane/.
+import { Image } from "astro:assets";
+import Page from "../panorama/Page.astro";
+import Head from "../panorama/Head.astro";
+import { MAP, MAP_NAME, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
+import { DOWNLOAD, GITHUB, RELEASES, ZIP } from "../panorama/site";
+import demoWithPanel from "../../../docs/images/how-to-use/demo-with-panel.jpg";
 
-const title = `${NAME}: see whether your shots were accurate`;
-const description = `${NAME}, the tool from ${VIDEO_BY}'s video. A free panel for CS2 and CS:GO demos: was the player slow enough to shoot accurately?`;
-const releases = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
+const repo = GITHUB.replace("https://github.com/", "");
+const howBuilt = `${GITHUB}/blob/main/docs/code-signing.md`;
+const prompt = `Before I run it, check the open-source program COPE (cs-demo-ui): ${GITHUB}
+Read its code and how its releases are built, then tell me:
+- Is it safe to run? What does it change on my PC and in CS2?
+- Does it connect to the internet?
+- Could it get my Steam account banned?
+- How do I check that the zip I downloaded from its releases page was built from this code?`;
+const verify = `gh attestation verify ${ZIP} -R ${repo}`;
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title>
-    <meta name="description" content={description} />
-    <meta name="theme-color" content="#07060d" />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preload" href="/fonts/SairaSemiCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin />
-  </head>
-  <body class="insane-body">
-    <Insane client:only="react" />
+<Page
+  title={`${NAME}: check whether your shots were accurate`}
+  description={`${NAME}, the tool from ${VIDEO_BY}'s video: did you stop moving before you fired? Check a demo in your browser, practise on his map in CS2, or replay demos with the COPE program.`}
+>
+  <div class="ins-wrap pg-top">
+    <Head as="h1" id="title" title="Check your shots">
+      <p class="sh-sub">
+        The tool from <a href={VIDEO}>{VIDEO_BY}'s video</a>: did you stop moving before you fired? Three ways to
+        find out. Start with the first.
+      </p>
+    </Head>
 
-    <!-- Reserve exactly the live viewport, even while JavaScript and shaders load. -->
-    <div class="static-hero">
-      <Landing download={releases} />
+    <ol class="hm-ways">
+      <li>
+        <span class="cs-key" aria-hidden="true">1</span>
+        <div>
+          <h2>Check a demo in your browser</h2>
+          <p>
+            To check your shots, with nothing to download and no strings attached. Drop a CS2 demo on the page: it's
+            read on your PC and never uploaded.
+          </p>
+        </div>
+        <a href="/report/" class="cs-btn">Check a demo</a>
+      </li>
+      <li>
+        <span class="cs-key" aria-hidden="true">2</span>
+        <div>
+          <h2>Practise on {MAP_NAME}</h2>
+          <p>
+            To see how you move, what goes wrong and how to do better. Move around on {VIDEO_BY}'s map in CS2, from
+            the Steam Workshop.
+          </p>
+        </div>
+        <a href={MAP} class="cs-btn-ghost">Get the map</a>
+      </li>
+      <li>
+        <span class="cs-key" aria-hidden="true">3</span>
+        <div>
+          <h2>Replay demos with {NAME}</h2>
+          <p>
+            Only if you really want to dig into your demos: a Windows program that replays them in CS2 with a panel
+            on every shot. Windows will warn you about it.
+          </p>
+        </div>
+        <a href="#cope" class="cs-btn-ghost">Read this first</a>
+      </li>
+    </ol>
+  </div>
+
+  <section id="cope" class="ins-sec" aria-labelledby="cope-title">
+    <div class="ins-wrap">
+      <Head n={3} id="cope-title" title={`${NAME} for Windows`}>
+        <p class="sh-sub">Replays your demos in CS2 with a panel: speed, keys and timing of every shot, duel by duel.</p>
+      </Head>
+
+      <div class="split pg-split">
+        <div>
+          <h3 class="hm-h3">Before you download</h3>
+          <ul class="pg-list hm-list">
+            <li>
+              <b>Windows will warn you.</b> {NAME} isn't code-signed yet, so its first start shows “Windows protected
+              your PC”. Click More info, then Run anyway. With Smart App Control on, Windows blocks it outright, and
+              only turning Smart App Control off gets past that. We don't ask you to: check a demo in your browser
+              instead.
+            </li>
+            <li>
+              <b>CS2 runs with VAC off.</b> CS2 only loads add-ons like this panel in its <code>-insecure</code> mode,
+              so that's how {NAME} starts it. You can't join matchmaking until you close CS2 and start it from Steam
+              again.
+            </li>
+            <li>
+              <b>No guarantees.</b> {NAME} is free and open source under the MIT licence, and comes as is. We did our
+              best to make it safe: it only plays demos, connects to nothing, and removes its panel when CS2 closes.
+              We're not out to hack you. But we can't guarantee anything, not even that your account won't be banned.
+              Don't take our word for it: check.
+            </li>
+          </ul>
+        </div>
+        <div class="pnl shot">
+          <div class="pnl-bar" aria-hidden="true"><span class="pnl-title">CS2</span><span>Demo playback</span></div>
+          <Image
+            src={demoWithPanel}
+            widths={[600, 1000]}
+            sizes="(min-width: 900px) 540px, 100vw"
+            alt="CS2 playing a demo, with the COPE panel at the right edge of the screen"
+          />
+        </div>
+      </div>
+
+      <h3 id="safe" class="hm-h3 hm-safe">Check it yourself</h3>
+      <ol class="pg-list hm-list hm-checks">
+        <li>
+          <b>Read the code.</b> All of it is <a href={GITHUB}>on GitHub</a>: the program, and how each release is built.
+        </li>
+        <li>
+          <b>Ask an AI to check it.</b> Paste this into the AI you use:
+          <div class="hm-code">
+            <pre id="ai-prompt">{prompt}</pre>
+            <button type="button" class="cs-btn-ghost" data-copy="ai-prompt" hidden>Copy</button>
+          </div>
+        </li>
+        <li>
+          <b>Check your download.</b> GitHub builds every release from the public code, not on our PC. To confirm
+          your zip is that build, install the <a href="https://cli.github.com">GitHub CLI</a> and run this in the
+          zip's folder:
+          <div class="hm-code">
+            <pre id="verify">{verify}</pre>
+            <button type="button" class="cs-btn-ghost" data-copy="verify" hidden>Copy</button>
+          </div>
+          Each release page also lists the commit it was built from and the SHA-256 of every file.{" "}
+          <a href={howBuilt}>How releases are built</a>
+        </li>
+      </ol>
+
+      <p class="pg-acts hm-get">
+        <a href={DOWNLOAD} class="cs-btn">Download for Windows</a>
+        <a href={RELEASES} class="cs-btn-ghost">GitHub releases</a>
+        <a href="/guide/" class="cs-btn-ghost">Setup guide</a>
+      </p>
+      <p class="hm-fine">The latest release, free · Windows · CS2 and CS:GO demos. Download it only from here or GitHub: a copy from anywhere else may not be ours.</p>
     </div>
+  </section>
+</Page>
 
-    <main id="main" class="insane-main">
-      <Sections />
-    </main>
-  </body>
-</html>
+<script>
+  // Copy buttons, for pages with JavaScript: without it, the text is there to select.
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+    button.hidden = false;
+    let reset = 0;
+    button.addEventListener("click", async () => {
+      const pre = document.getElementById(button.dataset.copy ?? "");
+      if (!pre) return;
+      try {
+        await navigator.clipboard.writeText(pre.textContent ?? "");
+        button.textContent = "Copied";
+      } catch {
+        // No clipboard access: select the text for Ctrl+C.
+        getSelection()?.selectAllChildren(pre);
+        button.textContent = "Ctrl+C";
+      }
+      clearTimeout(reset);
+      reset = window.setTimeout(() => (button.textContent = "Copy"), 2000);
+    });
+  }
+</script>

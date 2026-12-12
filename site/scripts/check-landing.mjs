@@ -25,14 +25,14 @@ try {
         };
       });
     }
-    await page.goto(origin + "/?capture");
+    await page.goto(origin + "/insane/?capture");
     const landing = page.locator(mode === "static" ? ".static-hero .landing" : ".intro .landing");
     await landing.waitFor();
     if (mode === "fallback") await page.waitForSelector(".insane-fallback");
     if (mode === "webgl") {
       await page.waitForFunction(() => window.__cap);
       await page.evaluate(() => window.__cap.ready);
-      assert.equal(await landing.locator(".landing-actions a.cs-btn-ghost").getAttribute("href"), "/?mode=round");
+      assert.equal(await landing.locator(".landing-actions a.cs-btn-ghost").getAttribute("href"), "/insane/?mode=round");
       assert.equal(await landing.locator(".landing-actions a.cs-btn").count(), 1);
       assert.equal(await landing.locator(".landing-sections a").count(), 6);
       await page.setViewportSize({ width: 1366, height: 768 });
@@ -132,7 +132,7 @@ try {
       await page.waitForFunction(() => window.scrollY > 100);
       console.log("Keyboard intro and section navigation passed");
       await page.setViewportSize({ width: 680, height: 480 });
-      await page.goto(origin + "/?capture&mode=round");
+      await page.goto(origin + "/insane/?capture&mode=round");
       await page.waitForFunction(() => window.__cap);
       await page.getByRole("button", { name: /Score Rush/ }).focus();
       await page.keyboard.press("Enter");

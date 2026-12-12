@@ -13,7 +13,7 @@ const commands = [
   "sv_cheats [0|1]    toggle scene chaos",
   "demo_gototick N    speed at tick 195213-195315",
   "csdm_ui            open the panel",
-  "download           open releases",
+  "download           the latest release",
   "bomb               plant again",
   "rush_b             toggle chaos",
   "cope               check an excuse",
