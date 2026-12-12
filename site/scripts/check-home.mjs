@@ -24,14 +24,23 @@ try {
     const panel = page.locator("#cope");
     const download = page.locator("#download-zip");
     const sums = page.locator("#download-sums");
-    assert.deepEqual(await page.locator("main a:visible").evaluateAll(links =>
-      links.filter(a => a.closest(".hm-launch, .hm-ways")).map(a => a.getAttribute("href"))), [
-      "#cope", "/report/", "https://steamcommunity.com/sharedfiles/filedetails/?id=3854129104",
+    const actions = page.locator(".hm-launch a, .hm-ways a");
+    assert.deepEqual(await actions.evaluateAll(links => links.map(a => a.getAttribute("href"))), [
+      "#cope", "https://steamcommunity.com/sharedfiles/filedetails/?id=3854129104", "/report/",
     ]);
+    assert.equal(await page.locator('a[href="/report/"]').count(), 1);
+    for (const width of [320, 390, 768, 1366]) {
+      await page.setViewportSize({ width, height: 800 });
+      const positions = await actions.evaluateAll(links => links.map(a => a.getBoundingClientRect()));
+      const [app, map, checker] = positions;
+      assert(app.bottom <= map.top && map.bottom <= checker.top, `Action order at ${width}px`);
+      assert(positions.every(r => r.width > 0 && r.left >= 0 && r.right <= width));
+    }
     assert.equal(await page.locator('a[href="/insane/"]').count(), 1);
     assert.equal(await panel.isVisible(), false);
     await start.press("Enter");
     await panel.waitFor({ state: "visible" });
+    if (javaScriptEnabled) await download.waitFor({ state: "visible" });
     const before = await panel.innerText();
     for (const warning of ["unsigned", "VAC is off", "no guarantee against a ban"]) {
       assert(before.includes(warning));
