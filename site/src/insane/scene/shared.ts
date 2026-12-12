@@ -3,7 +3,7 @@ import * as THREE from "three";
 
 /** Values every part reads each frame. */
 export interface Frame {
-  /** Scene time in seconds; slows down when the stop freezes everything. */
+  /** Scene time in seconds. */
   time: number;
   dt: number;
   realTime: number;
@@ -14,10 +14,6 @@ export interface Frame {
   landing: number;
   /** Fraction of monitors powered on. */
   power: number;
-  /** 1 shows static on every screen. */
-  staticAmt: number;
-  /** How busy the intro sky is (tracers far away). */
-  tension: number;
   chaos: number;
   reduced: boolean;
   camera: THREE.PerspectiveCamera;

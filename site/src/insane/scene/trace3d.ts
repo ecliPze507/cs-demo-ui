@@ -190,7 +190,7 @@ void main() {
 `;
 
 const RIBBON_FRAG = /* glsl */ `
-uniform float uHead, uGreen, uLimit, uMax, uAlpha, uGain, uCore, uGlow;
+uniform float uHead, uLimit, uMax, uAlpha, uGain, uCore, uGlow;
 uniform float uX0, uDX, uKY;
 uniform vec4 uSpeed[${Math.ceil(N / 4)}];
 varying vec2 vPos;
@@ -228,7 +228,7 @@ void main() {
   vec3 red = vec3(1.0, 0.1, 0.05);
   vec3 green = vec3(0.42, 1.0, 0.18);
   vec3 hot = mix(amber, red, smoothstep(uLimit + 40.0, uMax, speed));
-  vec3 col = mix(green, hot, over * (1.0 - uGreen));
+  vec3 col = mix(green, hot, over);
   float head = exp(-(uHead - idx) * 0.35);
   // Core: solid to about half its width, then soft; never under a pixel.
   float w = max(uCore, 0.75 * px);
@@ -261,7 +261,7 @@ void main() {
 
 // The fill under the curve, in the trace's colour, fading out toward the baseline.
 const FILL_FRAG = /* glsl */ `
-uniform float uHead, uGreen, uLimit, uMax, uAlpha;
+uniform float uHead, uLimit, uMax, uAlpha;
 varying float vIdx;
 varying float vSpeed;
 varying float vSide;
@@ -274,7 +274,7 @@ void main() {
   vec3 red = vec3(1.0, 0.1, 0.05);
   vec3 green = vec3(0.42, 1.0, 0.18);
   vec3 hot = mix(amber, red, smoothstep(uLimit + 40.0, uMax, vSpeed));
-  vec3 col = mix(green, hot, over * (1.0 - uGreen));
+  vec3 col = mix(green, hot, over);
   float head = exp(-(uHead - vIdx) * 0.35);
   // Soft at the start, behind the head and toward the baseline, so it never reads as a box.
   float edge = smoothstep(0.0, 6.0, vIdx) * smoothstep(0.0, 8.0, uHead - vIdx) * smoothstep(0.0, 3.0, vY);
@@ -290,7 +290,7 @@ export interface Trace3D {
   /** Head of the drawn trace, an index into SPEED (fractional). */
   head: number;
   /** `layout`: 0 in the intro, 1 in the reveal sky. */
-  update(o: { green: number; alpha: number; shot: number; crossShow: number; crossSpin: number; layout: number }): void;
+  update(o: { alpha: number; shot: number; crossShow: number; crossSpin: number; layout: number }): void;
   /** Local position of the trace at a fractional index. */
   pointAt(idx: number, out: THREE.Vector3): THREE.Vector3;
   refresh(): void;
@@ -351,7 +351,6 @@ export function createTrace3D(): Trace3D {
   for (let i = 0; i < N; i += 4) speeds.push(new THREE.Vector4(SPEED[i], SPEED[i + 1] ?? 0, SPEED[i + 2] ?? 0, SPEED[i + 3] ?? 0));
   const shared = {
     uHead: { value: 0 },
-    uGreen: { value: 0 },
     uLimit: { value: LIMIT },
     uMax: { value: MAX_SPEED },
     uAlpha: { value: 1 },
@@ -383,7 +382,7 @@ export function createTrace3D(): Trace3D {
     new THREE.ShaderMaterial({
       vertexShader: FILL_VERT,
       fragmentShader: FILL_FRAG,
-      uniforms: { ...fogUniforms(), uHead: shared.uHead, uGreen: shared.uGreen, uAlpha: shared.uAlpha, uLimit: shared.uLimit, uMax: shared.uMax },
+      uniforms: { ...fogUniforms(), uHead: shared.uHead, uAlpha: shared.uAlpha, uLimit: shared.uLimit, uMax: shared.uMax },
       blending: THREE.AdditiveBlending,
       transparent: true,
       depthWrite: false,
@@ -534,7 +533,6 @@ export function createTrace3D(): Trace3D {
     },
     update(o) {
       shared.uHead.value = api.head;
-      shared.uGreen.value = o.green;
       shared.uAlpha.value = o.alpha;
       group.visible = o.alpha > 0.002;
       limitMat.uniforms.opacity.value = o.alpha;
@@ -548,7 +546,7 @@ export function createTrace3D(): Trace3D {
       api.pointAt(api.head, tmp);
       headDot.position.copy(tmp);
       const s = SPEED[Math.min(N - 1, Math.round(api.head))];
-      const hot = s >= LIMIT && o.green < 0.5;
+      const hot = s >= LIMIT;
       headMat.color.setRGB(hot ? 3 : 1.2, hot ? 1.6 : 3, hot ? 0.4 : 0.6);
       headMat.opacity = o.alpha * Math.min(1, api.head);
       cross.visible = o.crossShow > 0.002;

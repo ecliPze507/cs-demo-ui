@@ -547,8 +547,8 @@ export function createFx(reduced: boolean, round: boolean): Fx {
       smokeMat.uniforms.uTime.value = f.time;
       smokeMat.uniforms.uLight.value = lerp(0.12, 0.6, f.reveal) + flash * 0.1;
 
-      // Tracers: a few far away in the intro, many in the reveal, none with reduced motion.
-      const rate = f.reduced || round ? 0 : f.reveal > 0.5 ? 5 : f.tension * 2.5;
+      // Sky tracers are off during a round and with reduced motion.
+      const rate = f.reduced || round ? 0 : 5;
       skyTimer -= f.dt * rate;
       while (skyTimer < 0) {
         const late = clamp(f.dt + skyTimer / rate, 0, f.dt);

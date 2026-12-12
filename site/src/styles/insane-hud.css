@@ -117,17 +117,11 @@ html.insane-live .static-hero {
 
 /* Flashes */
 
-.insane-flash,
 .insane-boom {
   position: fixed;
   inset: 0;
   z-index: 60;
   pointer-events: none;
-}
-
-.insane-flash {
-  background: radial-gradient(circle at 50% 42%, #fff 0%, #fff8e0 30%, rgb(255 230 170 / 0.9) 60%, rgb(255 200 120 / 0.6));
-  animation: whiteout 2.6s cubic-bezier(0.2, 0.7, 0.2, 1) forwards;
 }
 
 @keyframes whiteout {
@@ -184,29 +178,6 @@ html:has(body.insane-body) {
   text-align: center;
 }
 
-.intro-step {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  animation: stepIn 0.9s cubic-bezier(0.2, 0.7, 0.2, 1) both;
-}
-
-@keyframes stepIn {
-  0% { opacity: 0; transform: translateY(14px); }
-  100% { opacity: 1; transform: none; }
-}
-
-/* Small grey label over a title, as on CS2's menus. */
-.cs-eyebrow {
-  margin: 0 0 14px;
-  padding: 6px 12px;
-  background: rgb(0 0 0 / 0.55);
-  font: 600 13px/1 var(--cs-font);
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: #c9ced4;
-}
-
 .intro-title,
 .hud-title {
   margin: 0;
@@ -229,7 +200,6 @@ html:has(body.insane-body) {
   text-shadow: 0 1px 4px #000;
 }
 
-/* The accept box: CS2-style match-ready button. */
 .accept {
   display: flex;
   flex-direction: column;
@@ -240,62 +210,15 @@ html:has(body.insane-body) {
   padding: 10px;
 }
 
-/* With .cs-btn, so it holds wherever cs2.css lands in the page's CSS. */
 .cs-btn.accept-btn {
   width: 100%;
   height: 60px;
   font-size: 20px;
 }
 
-/* Strafe */
-
-.speedo {
-  margin: 0;
-  font: 700 clamp(72px, 12vw, 176px)/0.95 var(--cs-font);
-  letter-spacing: 0.01em;
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 3px 0 rgb(0 0 0 / 0.5);
-  transition: color 0.08s;
-}
-
-.speedo small {
-  margin-left: 0.12em;
-  font-size: 0.16em;
-  letter-spacing: 0.14em;
-}
-
 .tone-ok { color: var(--cs-ok); }
 .tone-warn { color: var(--cs-warn); }
 .tone-bad { color: var(--cs-bad); }
-
-.strafing .speedo.tone-bad,
-.strafing .speedo.tone-warn {
-  animation: jitter 0.09s steps(2) infinite;
-}
-
-@keyframes jitter {
-  0% { transform: translate(1px, -1px); }
-  50% { transform: translate(-2px, 1px); }
-  100% { transform: translate(1px, 2px); }
-}
-
-.keys {
-  display: flex;
-  gap: 6px;
-  margin: 12px 0 0;
-}
-
-.keys .cs-key {
-  min-width: 38px;
-  height: 38px;
-  font-size: 18px;
-  transition: background 0.06s, color 0.06s;
-}
-
-.keys .cs-key.down {
-  background: #fff;
-  color: #111;
-}
 
 /* Round-end banner: a band across the screen in the verdict colour, as CS2 announces the winner. */
 
@@ -936,8 +859,8 @@ button.hint:focus-visible .cs-key {
   to { filter: hue-rotate(360deg) saturate(2); }
 }
 
-.chaos .hud-title,
-.chaos .intro-title {
+.chaos .intro-title,
+.chaos .hud-title {
   animation: chaosSpin 2.4s linear infinite;
 }
 
@@ -1312,12 +1235,10 @@ button.hint:focus-visible .cs-key {
   .clock .bomb,
   .chaos .insane-canvas,
   .chaos .hud-title,
-  .chaos .intro-title,
   .chaos-banner {
     animation: none;
   }
 
-  .intro-step,
   .hud,
   .round-end,
   .round-brief,

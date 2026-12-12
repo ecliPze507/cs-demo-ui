@@ -94,7 +94,7 @@ void main() {
 
 const SCREEN_FRAG = /* glsl */ `
 uniform sampler2D uAtlas;
-uniform float uTime, uStatic, uBright, uReveal, uBoot;
+uniform float uTime, uBright, uReveal, uBoot;
 varying vec2 vUv;
 flat varying float vTile;
 flat varying float vSeed;
@@ -180,7 +180,7 @@ void main() {
   float n = hash12(floor(uv * vec2(140.0, 100.0)) + floor(uTime * 24.0) * 17.0 + vSeed * 311.0);
   vec3 stat = vec3(0.25, 1.0, 0.45) * (n * n) * 1.6;
   float glitch = step(0.975, hash12(vec2(vSeed * 91.0, floor(uTime * 2.5 + vSeed * 7.0))));
-  float s = max(uStatic, max(glitch, step(${TILE_STATIC}.0 - 0.5, tile)));
+  float s = max(glitch, step(${TILE_STATIC}.0 - 0.5, tile));
   vec3 lit = mix(content, stat, s);
   // The beige set boots with the reveal: a white line that opens into the picture.
   if (abs(tile - ${TILE_COPE}.0) < 0.5) {
@@ -414,7 +414,6 @@ export function createTower(props: Props): Tower {
       uAtlas: { value: atlas },
       uTime: { value: 0 },
       uPower: { value: 0 },
-      uStatic: { value: 1 },
       uBright: { value: 1 },
       uReveal: { value: 0 },
       uBoot: { value: -1 },
@@ -724,7 +723,6 @@ export function createTower(props: Props): Tower {
       const u = screenMat.uniforms;
       u.uTime.value = f.time;
       u.uPower.value = f.power;
-      u.uStatic.value = f.staticAmt;
       u.uReveal.value = f.reveal;
       u.uBoot.value = bootAt < 0 ? -1 : clock - bootAt;
       u.uBright.value = 0.55 + 0.45 * f.reveal;

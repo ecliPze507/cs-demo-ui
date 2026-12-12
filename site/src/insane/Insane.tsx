@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
-import { BUTTONS, FIRST, KEYS, LIMIT, MAX_SPEED, TICK_MS, accurateSpeed, judge, speedAt, timingText } from "../lib/trace";
+import { BUTTONS, FIRST, KEYS, LIMIT, MAX_SPEED, accurateSpeed, judge, speedAt, timingText } from "../lib/trace";
 import { BAD, CARDS, DEFAULT_VOLUME, GOLD, OK, WARN } from "./contract";
 import type { AudioEngine, CardDef, SceneHandle, Stage } from "./contract";
 import Console, { commandHelp } from "./Console";
@@ -13,10 +13,8 @@ import Landing from "./Landing";
 import RoundHud from "./round/RoundHud";
 import { DOWNLOAD, INSANE } from "../panorama/site";
 
-const SHOT_TICK = 195303; // KSCERATO's shot, FURIA vs NaVi, Nuke, round 22 (trace.ts)
 const SHOT = judge(0); // stopped 31 ms before
-const STOP_TICK = SHOT.from; // the first tick of the accurate stretch
-const PLAYBACK = 1.6; // the strafe plays 1.6x slower than real time
+const SHOT_TICK = 195303; // KSCERATO's shot, FURIA vs NaVi, Nuke, round 22 (trace.ts)
 const BOMB_SECONDS = 40;
 const BEEP_FROM = 10000; // ms left when the beeping starts
 const ROUND_MS = 100; // 600 rounds a minute
@@ -80,11 +78,6 @@ const SHEET_FEED: Omit<Feed, "id"> = { who: "ME IF I HAVE TO FILL ANOTHER SHEET"
 const ANSWER_FEED: Omit<Feed, "id"> = { who: "PANEL", team: "ct", what: `? = ${timingText(SHOT)}`, color: OK };
 const STREAK_FEED: Omit<Feed, "id"> = { who: "COPE", team: "ct", what: `${STREAK} ACCURATE IN A ROW`, color: OK };
 
-const keysAt = (tick: number) => {
-  const b = BUTTONS[tick - FIRST] ?? 0;
-  return KEYS.filter(([, bit]) => (b & bit) !== 0).map(([k]) => k);
-};
-
 function releaseMouse() {
   if (document.pointerLockElement) document.exitPointerLock();
 }
@@ -102,10 +95,9 @@ export default function Insane() {
 
 function Live({ onPlain }: { onPlain: () => void }) {
   const reduced = useRef(prefersReducedMotion());
-  // "dark" is the fully interactive Paris menu. The counter-strafe demo is optional.
+  // "dark" is the fully interactive Paris menu.
   const [stage, setStageState] = useState<Stage>(() => ROUND || session.get("csdu-intro") === "seen" ? "reveal" : "dark");
   const stageRef = useRef<Stage>(stage);
-  const [tick, setTick] = useState(FIRST);
   const [sound, setSound] = useState<"waiting" | "on" | "off">("waiting");
   // The visitor's last volume above 0, or the default. 0 is a mute, which keeps it.
   const [volume, setVolume] = useState(() => {
@@ -129,7 +121,6 @@ function Live({ onPlain }: { onPlain: () => void }) {
   const [planted, setPlanted] = useState(true);
   const [plants, setPlants] = useState(0);
   const [boom, setBoom] = useState(false);
-  const [flash, setFlash] = useState(0);
   const [scroll, setScroll] = useState(0);
   const [roundLoaded, setRoundLoaded] = useState(false);
   const [webgl, setWebgl] = useState(true);
@@ -145,7 +136,6 @@ function Live({ onPlain }: { onPlain: () => void }) {
   const audio = useRef<AudioEngine | null>(null);
   const pointerSpeed = useRef(0); // in "u/s", from the crosshair
   const hoveredRef = useRef<CardDef["id"] | null>(null);
-  const strafeKeys = useRef<{ key: string; at: number } | null>(null);
   const konami = useRef<string[]>([]);
   const ids = useRef(0);
   const baguetteAt = useRef(0);
@@ -302,9 +292,9 @@ function Live({ onPlain }: { onPlain: () => void }) {
     };
   }, []);
 
-  // Keep the demo sequence and round still. The opening menu can scroll straight to the guide.
+  // Keep the round still. The opening menu can scroll straight to the guide.
   useEffect(() => {
-    const still = (stage !== "dark" && stage !== "reveal") || ROUND || noclip;
+    const still = ROUND || noclip;
     document.documentElement.classList.toggle("insane-intro", still);
     if (still) window.scrollTo(0, 0);
   }, [stage, noclip]);
@@ -355,57 +345,13 @@ function Live({ onPlain }: { onPlain: () => void }) {
     };
   }, [noclip, consoleOpen]);
 
-  // Step 1 → 2: counter-strafe. KSCERATO's real trace plays until he is under the limit.
-  const strafe = useCallback(() => {
-    if (stageRef.current !== "dark" || window.scrollY > window.innerHeight * 0.6) return;
-    void unlock();
-    audio.current?.radio();
-    audio.current?.click();
-    setStage("strafe");
-  }, [setStage, unlock]);
-
-  useEffect(() => {
-    if (stage !== "strafe") return;
-    let raf = 0;
-    const start = performance.now();
-    const step = (now: number) => {
-      const t = Math.min(STOP_TICK, FIRST + Math.max(0, Math.floor((now - start) / (TICK_MS * PLAYBACK))));
-      const speed = speedAt(t);
-      setTick(t);
-      scene.current?.setSpeed(speed);
-      audio.current?.steps(speed);
-      if (t >= STOP_TICK) {
-        audio.current?.steps(0);
-        setStage("stop");
-        return;
-      }
-      raf = requestAnimationFrame(step);
-    };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [stage, setStage]);
-
-  // Step 3: fire.
-  const fire = useCallback(() => {
-    if (stageRef.current !== "stop") return;
-    void unlock();
-    setTick(0);
-    scene.current?.setSpeed(speedAt(0));
-    scene.current?.fire();
-    audio.current?.gunshot();
-    window.setTimeout(() => audio.current?.slam(), 120);
-    if (!reduced.current) setFlash((f) => f + 1);
-    setStage("fire");
-    window.setTimeout(() => setStage("reveal"), 2600);
-  }, [setStage, unlock]);
-
   const skip = useCallback(() => {
     void unlock();
     audio.current?.click();
     setStage("reveal");
   }, [setStage, unlock]);
 
-  // Keyboard: A then D strafes, space fires, Esc skips, ` opens the console, and the code.
+  // Escape opens the reveal; ` opens the console, and the code.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "`" || e.key === "~" || e.key === "^") {
@@ -433,20 +379,11 @@ function Live({ onPlain }: { onPlain: () => void }) {
       const s = stageRef.current;
       const k = e.key.toLowerCase();
       if (k === "m") toggleSoundRef.current();
-      if (s === "dark" && (k === "a" || k === "d")) {
-        const prev = strafeKeys.current;
-        if (prev && prev.key !== k && performance.now() - prev.at < 600) strafe();
-        strafeKeys.current = { key: k, at: performance.now() };
-      }
-      if (s === "stop" && (e.key === " " || e.key === "Enter")) {
-        e.preventDefault();
-        fire();
-      }
       if (s !== "reveal" && e.key === "Escape") skip();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [consoleOpen, fire, skip, strafe, unlock]);
+  }, [consoleOpen, skip, unlock]);
 
   // Pointer → scene parallax.
   useEffect(() => {
@@ -788,8 +725,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
   }, []);
 
   const canShoot = useCallback(() => {
-    const stage = stageRef.current;
-    return (stage === "dark" || stage === "reveal") && !consoleOpenRef.current && !flying.current;
+    return !consoleOpenRef.current && !flying.current;
   }, []);
 
   const round = useCallback(() => {
@@ -1000,7 +936,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
           if (!Number.isInteger(n)) return ["Usage: demo_gototick <tick>"];
           if (t < FIRST || t > FIRST + 102) return [`Tick ${n} is outside this clip (195213-195315).`];
           const speed = speedAt(t);
-          const keys = keysAt(t).join("") || "-";
+          const keys = KEYS.filter(([, bit]) => (BUTTONS[t - FIRST] & bit) !== 0).map(([key]) => key).join("") || "-";
           return [
             `Tick ${n}: ${speed.toFixed(1)} u/s, keys ${keys}, ${speed < LIMIT ? "ACCURATE" : "MOVING"} (limit ${LIMIT} u/s)`,
           ];
@@ -1023,7 +959,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
         case "noclip": {
           if (arg && arg !== "0" && arg !== "1") return ["Usage: noclip [0|1]"];
           const on = arg ? arg === "1" : !noclip;
-          if (on && (!scene.current || (stageRef.current !== "reveal" && stageRef.current !== "dark"))) return ["Wait for the 3D scene."];
+          if (on && !scene.current) return ["Wait for the 3D scene."];
           setNoclip(on);
           if (on) setConsoleOpen(false);
           return [on ? "noclip ON" : "noclip OFF"];
@@ -1115,7 +1051,6 @@ function Live({ onPlain }: { onPlain: () => void }) {
           setConsoleOpen(false);
           window.scrollTo(0, 0);
           setScore({ hit: 0, shots: 0 });
-          setTick(FIRST);
           session.remove("csdu-intro");
           setStage("dark");
           return ["You died."];
@@ -1140,8 +1075,6 @@ function Live({ onPlain }: { onPlain: () => void }) {
     [noclip, chaos, setStage, unlock, postureCheck, startRound, changeSensitivity, changeVolume],
   );
 
-  const liveSpeed = speedAt(tick);
-  const tone = liveSpeed < LIMIT ? "ok" : liveSpeed >= MAX_SPEED * 0.95 ? "bad" : "warn";
   const intro = stage !== "reveal";
   const armed = planted && !reduced.current;
   const hudFade = Math.max(0, 1 - scroll * 1.8);
@@ -1179,7 +1112,6 @@ function Live({ onPlain }: { onPlain: () => void }) {
         <i />
       </div>
 
-      {flash > 0 && <div key={flash} className="insane-flash" aria-hidden="true" />}
       {boom && <div className="insane-boom" aria-hidden="true" />}
 
       {/* The hero catches shots in both courtyard views. */}
@@ -1191,52 +1123,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
       >
         {intro && (
           <section className="intro" aria-live="polite">
-            {stage === "dark" && (
-              <Landing onDemo={strafe} play={webgl ? ROUND_URL : undefined} download={DOWNLOAD} />
-            )}
-            {stage === "strafe" && (
-              <div className="intro-step strafing" key="strafe">
-                <p className="cs-eyebrow">KSCERATO · Nuke · tick {SHOT_TICK + tick}</p>
-                <p className={`speedo tone-${tone}`}>
-                  {liveSpeed.toFixed(1)}
-                  <small>u/s</small>
-                </p>
-                <p className="keys">
-                  {KEYS.map(([k]) => (
-                    <span key={k} className={`cs-key${keysAt(tick).includes(k) ? " down" : ""}`}>
-                      {k}
-                    </span>
-                  ))}
-                </p>
-                <p className="intro-hint">Accurate under {LIMIT} u/s</p>
-              </div>
-            )}
-            {stage === "stop" && (
-              <div className="intro-step" key="stop">
-                <p className="cs-eyebrow">
-                  {speedAt(STOP_TICK).toFixed(1)} u/s · under {LIMIT}
-                </p>
-                <h1 className="intro-title">
-                  <span className="tone-ok">Stopped</span>
-                </h1>
-                <div className="accept">
-                  <button className="cs-btn accept-btn" onClick={fire} autoFocus>
-                    Fire
-                  </button>
-                </div>
-                <p className="intro-hint">
-                  or press <span className="cs-key">Space</span>
-                </p>
-              </div>
-            )}
-            {stage === "fire" && (
-              <div className="round-end ok" key="fire">
-                <p className="round-end-title">Accurate</p>
-                <p className="round-end-line">
-                  {timingText(SHOT)} · {speedAt(0).toFixed(1)} u/s
-                </p>
-              </div>
-            )}
+            <Landing play={webgl ? ROUND_URL : undefined} download={DOWNLOAD} />
           </section>
         )}
 
@@ -1375,7 +1262,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
 
       {intro && !noclip && (
         <button className="hint skip" onClick={skip} ref={(el) => fade(el, hudFade)}>
-          <span className="cs-key">Esc</span>{stage === "dark" ? "Explore courtyard" : "Skip"}
+          <span className="cs-key">Esc</span>Explore courtyard
         </button>
       )}
 
