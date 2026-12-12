@@ -34,6 +34,8 @@ export interface Shot {
   round_clock: string;
   in_match: number;
   verdict: "accurate" | "moving" | "in_air" | "unknown" | "borderline" | "recovering";
+  keys: "counter_strafing" | "holding" | "gliding" | "other" | "unknown";
+  shots: number;
   until_accurate: number;
   in_duel: number;
   bad: number;
@@ -44,7 +46,18 @@ export interface Shot {
 }
 
 export interface PlayerReport {
-  summary: { first_shots: number; judged: number; accurate: number; tagged: number };
+  summary: {
+    first_shots: number;
+    judged: number;
+    accurate: number;
+    tagged: number;
+    too_early: number;
+    median_too_early_ms: number;
+    kept_moving: number;
+    moving_other: number;
+    in_air: number;
+    recovering: number;
+  };
   percent: number | null;
   lines: string[];
   breakdown: string;

@@ -12,6 +12,7 @@
     "check:round": "node --experimental-transform-types scripts/check-round.mjs",
     "check:models": "node scripts/check-models.mjs",
     "check:landing": "node scripts/check-landing.mjs",
+    "check:report": "node scripts/check-report.mjs",
     "check:memory": "astro build && node scripts/check-memory.mjs",
     "build:report": "node ../tools/webreport/build.mjs"
   },
