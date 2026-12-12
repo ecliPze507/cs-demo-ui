@@ -213,6 +213,7 @@ body.pg-body {
 }
 .pg .hm-checks {
   max-width: 50em;
+  overflow-wrap: anywhere;
 }
 
 /* Text to copy: the AI prompt and the check, with a copy button in the corner. */
@@ -240,15 +241,10 @@ body.pg-body {
   font-size: 12px;
 }
 
-.pg .hm-get {
-  margin-top: clamp(40px, 5vw, 56px);
-}
-.pg .hm-fine {
-  max-width: 44em;
-  margin: 14px 0 0;
-  font-size: 14px;
-  color: var(--cs-dim);
-}
+.pg .pg-acts.hm-get { margin: 14px 0; align-items: center; gap: 16px; }
+
+.pg .hm-checks summary { cursor: pointer; margin: 10px 0; color: #fff; }
+.pg .hm-code button[hidden] { display: none; }
 
 @media (max-width: 759px) {
   .pg .hm-ways li {

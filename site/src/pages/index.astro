@@ -11,23 +11,22 @@ import demoWithPanel from "../../../docs/images/how-to-use/demo-with-panel.jpg";
 const repo = GITHUB.replace("https://github.com/", "");
 const howBuilt = `${GITHUB}/blob/main/docs/code-signing.md`;
 const prompt = `Before I run it, check the open-source program COPE (cs-demo-ui): ${GITHUB}
-Read its code and how its releases are built, then tell me:
-- Is it safe to run? What does it change on my PC and in CS2?
-- Does it connect to the internet?
-- Could it get my Steam account banned?
-- How do I check that the zip I downloaded from its releases page was built from this code?`;
+Review the release commit and build workflow. Cite the files you inspected and say what you couldn't verify.
+What files does it change, what network connections does it make, and how does it start CS2?
+Explain the risks and how to verify the downloaded zip. Don't assume the program is safe.`;
+const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -ExpandProperty Hash`;
 const verify = `gh attestation verify ${ZIP} -R ${repo}`;
 ---
 
 <Page
   title={`${NAME}: check whether your shots were accurate`}
-  description={`${NAME}, the tool from ${VIDEO_BY}'s video: did you stop moving before you fired? Check a demo in your browser, practise on his map in CS2, or replay demos with the COPE program.`}
+  description={`${NAME}, the tool from ${VIDEO_BY}'s video: did you stop moving before you fired? Check your first shots in the browser or practise on his map. Download COPE only for in-game replay.`}
 >
   <div class="ins-wrap pg-top">
-    <Head as="h1" id="title" title="Check your shots">
+    <Head as="h1" id="title" title="Did you stop in time?">
       <p class="sh-sub">
-        The tool from <a href={VIDEO}>{VIDEO_BY}'s video</a>: did you stop moving before you fired? Three ways to
-        find out. Start with the first.
+        Here from <a href={VIDEO}>Jeff’s video</a>? Check a demo or practise without {NAME}.
+        Only download it for the in-game replay panel.
       </p>
     </Head>
 
@@ -35,10 +34,10 @@ const verify = `gh attestation verify ${ZIP} -R ${repo}`;
       <li>
         <span class="cs-key" aria-hidden="true">1</span>
         <div>
-          <h2>Check a demo in your browser</h2>
+          <h2>Have a CS2 demo?</h2>
           <p>
-            To check your shots, with nothing to download and no strings attached. Drop a CS2 demo on the page: it's
-            read on your PC and never uploaded.
+            Open the browser report, drop in your <code>.dem</code> and select your name. See your first-shot timing
+            in milliseconds. Your file stays on your device.
           </p>
         </div>
         <a href="/report/" class="cs-btn">Check a demo</a>
@@ -46,24 +45,24 @@ const verify = `gh attestation verify ${ZIP} -R ${repo}`;
       <li>
         <span class="cs-key" aria-hidden="true">2</span>
         <div>
-          <h2>Practise on {MAP_NAME}</h2>
+          <h2>Want to practise?</h2>
           <p>
-            To see how you move, what goes wrong and how to do better. Move around on {VIDEO_BY}'s map in CS2, from
-            the Steam Workshop.
+            No demo needed. Subscribe to {MAP_NAME} on Steam Workshop, then open it in CS2 under Play → Workshop Maps.
+            Practise stopping before you shoot.
           </p>
         </div>
-        <a href={MAP} class="cs-btn-ghost">Get the map</a>
+        <a href={MAP} class="cs-btn-ghost">Get {MAP_NAME}</a>
       </li>
       <li>
         <span class="cs-key" aria-hidden="true">3</span>
         <div>
-          <h2>Replay demos with {NAME}</h2>
+          <h2>Want the panel from the video?</h2>
           <p>
-            Only if you really want to dig into your demos: a Windows program that replays them in CS2 with a panel
-            on every shot. Windows will warn you about it.
+            {NAME} for Windows lets you pause a replay in CS2 and compare your keys, speed and shot timing.
+            If you just want your first-shot results, the browser report is enough.
           </p>
         </div>
-        <a href="#cope" class="cs-btn-ghost">Read this first</a>
+        <a href="#cope" class="cs-btn-ghost">Check requirements</a>
       </li>
     </ol>
   </div>
@@ -71,7 +70,8 @@ const verify = `gh attestation verify ${ZIP} -R ${repo}`;
   <section id="cope" class="ins-sec" aria-labelledby="cope-title">
     <div class="ins-wrap">
       <Head n={3} id="cope-title" title={`${NAME} for Windows`}>
-        <p class="sh-sub">Replays your demos in CS2 with a panel: speed, keys and timing of every shot, duel by duel.</p>
+        <p class="sh-sub">For demo playback only. You’ll need 64-bit Windows, CS2 installed through Steam,
+          Steam running and signed in, and an unpacked <code>.dem</code> file.</p>
       </Head>
 
       <div class="split pg-split">
@@ -79,21 +79,16 @@ const verify = `gh attestation verify ${ZIP} -R ${repo}`;
           <h3 class="hm-h3">Before you download</h3>
           <ul class="pg-list hm-list">
             <li>
-              <b>Windows will warn you.</b> {NAME} isn't code-signed yet, so its first start shows “Windows protected
-              your PC”. Click More info, then Run anyway. With Smart App Control on, Windows blocks it outright, and
-              only turning Smart App Control off gets past that. We don't ask you to: check a demo in your browser
-              instead.
+              <b>Windows may warn you.</b> {NAME} is unsigned. If Smart App Control blocks it, leave protection on
+              and <a href="/report/">use the browser report</a>.
             </li>
             <li>
-              <b>CS2 runs with VAC off.</b> CS2 only loads add-ons like this panel in its <code>-insecure</code> mode,
-              so that's how {NAME} starts it. You can't join matchmaking until you close CS2 and start it from Steam
-              again.
+              <b>VAC is off during playback.</b> {NAME} starts CS2 with <code>-insecure</code> to load the panel.
+              You can’t join matchmaking or VAC-secured servers in that session. Close CS2 and reopen it from Steam to play.
             </li>
             <li>
-              <b>No guarantees.</b> {NAME} is free and open source under the MIT licence, and comes as is. We did our
-              best to make it safe: it only plays demos, connects to nothing, and removes its panel when CS2 closes.
-              We're not out to hack you. But we can't guarantee anything, not even that your account won't be banned.
-              Don't take our word for it: check.
+              <b>There’s no guarantee against a ban.</b> The launcher installs the panel and removes it when CS2 closes.
+              If you’re uncomfortable with that risk, skip the download.
             </li>
           </ul>
         </div>
@@ -108,37 +103,53 @@ const verify = `gh attestation verify ${ZIP} -R ${repo}`;
         </div>
       </div>
 
-      <h3 id="safe" class="hm-h3 hm-safe">Check it yourself</h3>
+      <h3 id="safe" class="hm-h3 hm-safe">How to check COPE before running it</h3>
       <ol class="pg-list hm-list hm-checks">
         <li>
-          <b>Read the code.</b> All of it is <a href={GITHUB}>on GitHub</a>: the program, and how each release is built.
+          <b>Check the source.</b> Review the <a href={GITHUB}>public code</a> and
+          <a href={howBuilt}> how releases are built</a>. Only get the zip from this site or the project’s GitHub releases.
+          <details>
+            <summary>Optional · Ask AI to explain the code</summary>
+            AI can miss problems. Check its references before trusting its answer.
+            <div class="hm-code">
+              <pre id="ai-prompt">{prompt}</pre>
+              <button type="button" class="cs-btn-ghost" data-copy="ai-prompt" hidden>Copy</button>
+            </div>
+          </details>
         </li>
         <li>
-          <b>Ask an AI to check it.</b> Paste this into the AI you use:
-          <div class="hm-code">
-            <pre id="ai-prompt">{prompt}</pre>
-            <button type="button" class="cs-btn-ghost" data-copy="ai-prompt" hidden>Copy</button>
-          </div>
+          <b>Save the zip. Leave it unopened.</b> Get <code>SHA256SUMS.txt</code> from the same
+          <a href={RELEASES}> GitHub release</a>. You’ll use it to check the file before extracting it.
+          <p class="pg-acts hm-get">
+            <a href={DOWNLOAD} class="cs-btn-ghost">Download Windows zip</a>
+            <a href="/report/">Use the browser instead</a>
+          </p>
         </li>
         <li>
-          <b>Check your download.</b> GitHub builds every release from the public code, not on our PC. To confirm
-          your zip is that build, install the <a href="https://cli.github.com">GitHub CLI</a> and run this in the
-          zip's folder:
+          <b>Compare the checksum.</b> Open PowerShell in the folder containing the zip and run:
           <div class="hm-code">
-            <pre id="verify">{verify}</pre>
-            <button type="button" class="cs-btn-ghost" data-copy="verify" hidden>Copy</button>
+            <pre id="checksum">{checksum}</pre>
+            <button type="button" class="cs-btn-ghost" data-copy="checksum" hidden>Copy</button>
           </div>
-          Each release page also lists the commit it was built from and the SHA-256 of every file.{" "}
-          <a href={howBuilt}>How releases are built</a>
+          Compare all 64 characters with the line for <code>{ZIP}</code> in <code>SHA256SUMS.txt</code>.
+          Uppercase and lowercase are equivalent. <b>If you can’t confirm a match, don’t run it.</b>
+          A match confirms you have the published file. It doesn’t guarantee safety.
+          <details>
+            <summary>Optional · Verify the build with GitHub CLI</summary>
+            If the release notes list an attestation, run this with the <a href="https://cli.github.com">GitHub CLI</a>
+            in the same folder to check which repository built the zip. Stop if verification fails.
+            <div class="hm-code">
+              <pre id="verify">{verify}</pre>
+              <button type="button" class="cs-btn-ghost" data-copy="verify" hidden>Copy</button>
+            </div>
+          </details>
+        </li>
+        <li>
+          <b>Only if it matches and you trust the release,</b> choose Extract All, keep the files together and
+          drop your demo onto <code>cs-demo-ui.exe</code>. Follow the <a href="/guide/">illustrated setup guide</a>
+          to read the panel.
         </li>
       </ol>
-
-      <p class="pg-acts hm-get">
-        <a href={DOWNLOAD} class="cs-btn">Download for Windows</a>
-        <a href={RELEASES} class="cs-btn-ghost">GitHub releases</a>
-        <a href="/guide/" class="cs-btn-ghost">Setup guide</a>
-      </p>
-      <p class="hm-fine">The latest release, free · Windows · CS2 and CS:GO demos. Download it only from here or GitHub: a copy from anywhere else may not be ours.</p>
     </div>
   </section>
 </Page>
