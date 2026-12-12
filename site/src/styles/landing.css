@@ -47,6 +47,14 @@
 }
 
 .landing-header a { padding-block: 10px; }
+
+.menu-ammo {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
 .landing-header a:hover, .landing-header a:focus-visible { text-decoration: underline; text-underline-offset: 6px; }
 
 .landing-copy {
@@ -81,7 +89,7 @@
 .landing-sections a { padding: 12px; }
 
 @media (max-width: 760px) {
-  .landing-brand span { display: none; }
+  .landing-brand span, .stage-dark .menu-ammo { display: none; }
   .landing-header { padding-inline: 8px; font-size: 11px; }
   .landing-brand b { font-size: 22px; }
   .landing-copy .hud-sub { font-size: 14px; max-width: 30em; }

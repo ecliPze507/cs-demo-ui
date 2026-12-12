@@ -553,7 +553,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
     };
   }, [stage, planted, plants]);
 
-  // Shooting in the reveal. Holding the button sprays: 600 rounds a minute, 30 to a magazine, each round kicked
+  // Shooting in the menu, reveal and rounds. Holding the button sprays: 600 rounds a minute, 30 to a magazine, each round kicked
   // further along the recoil pattern, and wide while the mouse moves. Only a burst's first round is judged, as the
   // panel judges first shots.
   const spray = useRef<{ timer: number; round: number } | null>(null);
@@ -779,11 +779,16 @@ function Live({ onPlain }: { onPlain: () => void }) {
     spray.current = null;
   }, []);
 
+  const canShoot = useCallback(() => {
+    const stage = stageRef.current;
+    return (stage === "dark" || stage === "reveal") && !consoleOpenRef.current && !flying.current;
+  }, []);
+
   const round = useCallback(() => {
     const sp = spray.current;
     if (!sp) return;
     const inactive = ROUND && (!game.current?.aiming || game.current.status !== "live");
-    if (inactive || reloadingRef.current || window.scrollY > window.innerHeight * 0.6 || stageRef.current !== "reveal") {
+    if (inactive || reloadingRef.current || window.scrollY > window.innerHeight * 0.6 || !canShoot()) {
       stopSpray();
       return;
     }
@@ -860,7 +865,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
     };
     setHoles((h) => [...h, hole].slice(-40));
     window.setTimeout(() => setHoles((h) => h.filter((o) => o.id !== hole.id)), 4500);
-  }, [reload, stopSpray, pushFeed]);
+  }, [canShoot, reload, stopSpray, pushFeed]);
 
   const startSpray = useCallback(() => {
     sprayed.current = true;
@@ -889,9 +894,9 @@ function Live({ onPlain }: { onPlain: () => void }) {
   }, [verdict]);
 
   const shoot = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (ROUND || stageRef.current !== "reveal" || e.button !== 0) return;
-    if (hoveredRef.current) return; // the scene opens the card
+    if (ROUND || !scene.current || lost || !canShoot() || e.button !== 0) return;
     if ((e.target as HTMLElement).closest("a, button, input, [data-no-shoot]")) return;
+    if (scene.current.cardAt(e.clientX, e.clientY)) return;
     void unlock();
     if (reloadingRef.current) return;
     aim.current = { x: e.clientX, y: e.clientY };
@@ -915,7 +920,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
       e.stopPropagation();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === "r" && stageRef.current === "reveal" && !consoleOpenRef.current) reload();
+      if (e.key.toLowerCase() === "r" && canShoot() && !e.ctrlKey && !e.metaKey) reload();
     };
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerup", onUp);
@@ -932,7 +937,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
       window.removeEventListener("click", onClick, true);
       window.removeEventListener("keydown", onKey);
     };
-  }, [reload, stopSpray]);
+  }, [canShoot, reload, stopSpray]);
 
   const toggleSoundRef = useRef(() => {});
   const toggleSound = () => {
@@ -1124,6 +1129,11 @@ function Live({ onPlain }: { onPlain: () => void }) {
     el.style.setProperty("--fade", String(value));
     el.inert = value === 0;
   };
+  const ammoCount = (
+    <span className={`ammo${ammo <= 5 ? " low" : ""}`}>
+      {reloading ? "Reloading" : <><b>{ammo}</b> / {MAG}</>}
+    </span>
+  );
   const feedList = (
     <ol className="hud-feed" aria-hidden="true">
       {feed.map((f) => (
@@ -1151,10 +1161,12 @@ function Live({ onPlain }: { onPlain: () => void }) {
       {flash > 0 && <div key={flash} className="insane-flash" aria-hidden="true" />}
       {boom && <div className="insane-boom" aria-hidden="true" />}
 
-      {/* The hero layer: catches shots in the reveal. */}
+      {/* The hero catches shots in both courtyard views. */}
       <div
         className={`insane-hero${noclip ? " in-flight" : ""}${hovered ? " is-card" : ""}`}
-        onPointerDown={shoot}
+        onPointerDown={(e) => { if (e.pointerType !== "touch") shoot(e); }}
+        // A scroll cancels the touch pointer, so only a completed tap fires.
+        onPointerUp={(e) => { if (e.pointerType === "touch") shoot(e); }}
       >
         {intro && (
           <section className="intro" aria-live="polite">
@@ -1207,6 +1219,13 @@ function Live({ onPlain }: { onPlain: () => void }) {
           </section>
         )}
 
+        {stage === "dark" && ammo < MAG && (
+          <p className="hint menu-ammo" data-no-shoot>
+            <span className="cs-key">R</span>Reload
+            {ammoCount}
+          </p>
+        )}
+
         {!intro && ROUND && game.current && (
           <RoundHud
             game={game.current}
@@ -1225,9 +1244,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
             ammo={
               <p className="hint hint-shoot" data-no-shoot>
                 <span className="cs-key">R</span>Reload
-                <span className={`ammo${ammo <= 5 ? " low" : ""}`}>
-                  {reloading ? "Reloading" : <><b>{ammo}</b> / {MAG}</>}
-                </span>
+                {ammoCount}
               </p>
             }
           />
@@ -1281,9 +1298,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
             <p className="hint hint-shoot" data-no-shoot>
               <span className="cs-key">Mouse 1</span>
               {score.shots === 0 ? "Hold to spray. Stop the mouse first." : `${score.hit} of ${score.shots} first shots accurate`}
-              <span className={`ammo${ammo <= 5 ? " low" : ""}`}>
-                {reloading ? "Reloading" : <><b>{ammo}</b> / {MAG}</>}
-              </span>
+              {ammoCount}
             </p>
           </div>
         )}

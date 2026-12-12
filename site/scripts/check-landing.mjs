@@ -88,6 +88,27 @@ try {
     }
     console.log(mode, sizes.length, "sizes checked");
     if (mode === "webgl") {
+      // Capture mode freezes hover. Even without a hover frame, pressing a card must not shoot.
+      const [card, tower] = await page.evaluate(() => {
+        const c = window.__cap;
+        return [c.cardNdc(0), c.monitorNdc()].map(({ x, y }) => [(1 + x) * innerWidth / 2, (1 - y) * innerHeight / 2]);
+      });
+      const ammo = page.locator(".menu-ammo");
+      await page.mouse.click(...card);
+      assert.equal(await ammo.count(), 0, "Card press fired");
+      await landing.locator(".landing-actions button").dispatchEvent("pointerdown", { button: 0 });
+      assert.equal(await ammo.count(), 0, "Button press fired");
+      await page.mouse.click(...tower);
+      assert.equal(await ammo.locator("b").textContent(), "29");
+      await page.mouse.down();
+      await page.waitForFunction(() => Number(document.querySelector(".menu-ammo b")?.textContent) < 28);
+      await page.mouse.up();
+      await page.keyboard.press("r");
+      await page.getByText("Reloading").waitFor();
+      await ammo.waitFor({ state: "detached" });
+      assert.ok(await landing.isVisible());
+      console.log("Menu shooting, hold, reload and card protection passed");
+
       // Free flight shares A, D and Escape with the optional counter-strafe demo.
       await page.keyboard.press("Backquote");
       await page.getByLabel("Command").fill("noclip 1");

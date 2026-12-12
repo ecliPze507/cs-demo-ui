@@ -219,23 +219,26 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     if (target.closest("a, button, input, [data-no-shoot]")) return false;
     return window.scrollY < window.innerHeight * 0.6;
   };
-  const toNdc = (ev: PointerEvent | MouseEvent) => {
+  const toNdc = (clientX: number, clientY: number) => {
     const rect = canvas.getBoundingClientRect();
     const w = rect.width || window.innerWidth;
     const h = rect.height || window.innerHeight;
-    ray.set(((ev.clientX - rect.left) / w) * 2 - 1, -((ev.clientY - rect.top) / h) * 2 + 1);
+    ray.set(((clientX - rect.left) / w) * 2 - 1, -((clientY - rect.top) / h) * 2 + 1);
     par.copy(ray);
     unwarp(ray);
   };
   const onMove = (ev: PointerEvent) => {
-    toNdc(ev);
+    toNdc(ev.clientX, ev.clientY);
     rayOk = eligible(ev.target);
     if (!rayOk) setHover(null);
   };
+  const cardAt = (clientX: number, clientY: number) => {
+    toNdc(clientX, clientY);
+    return pick();
+  };
   const onClick = (ev: MouseEvent) => {
-    toNdc(ev);
     if (!eligible(ev.target)) return;
-    const id = pick();
+    const id = cardAt(ev.clientX, ev.clientY);
     if (id) opts.onCard(id);
   };
   const onLeave = () => {
@@ -677,6 +680,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   wake();
 
   const handle: SceneHandle = {
+    cardAt,
     setStage(next: Stage) {
       if (next === stage) return;
       const prev = stage;

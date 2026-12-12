@@ -223,6 +223,7 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
   return {
     setStage: none,
     setPointer: none,
+    cardAt: ctx.handle.cardAt,
     setSpeed: none,
     fire: none,
     shoot: () => null,

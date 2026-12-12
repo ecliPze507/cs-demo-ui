@@ -63,6 +63,8 @@ export interface FlightInput {
 
 export interface SceneHandle {
   setStage(stage: Stage): void;
+  /** Check the click itself, even before the next hover frame or on a touchscreen. */
+  cardAt(clientX: number, clientY: number): CardDef["id"] | null;
   /** Pointer in normalized device coordinates, -1..1, y up. */
   setPointer(x: number, y: number): void;
   /** Speed (u/s) shown during "stop": the camera and trace react to it. */
