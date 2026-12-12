@@ -18,6 +18,8 @@ export const WARN = "#f2b33d";
 export const BAD = "#ef4b3f";
 export const INK = "#f2f2f2";
 export const GOLD = "#ffc21a";
+/** Insane mode's volume until the visitor picks one: quiet, for a page that may start playing sound. */
+export const DEFAULT_VOLUME = 0.1;
 
 export const CARDS: CardDef[] = [
   { id: "download", title: "DOWNLOAD", line: "Free. Windows.", glyph: "arrow", color: GOLD },
@@ -100,6 +102,7 @@ export interface AudioEngine {
   /** Must be called from a user gesture. Resolves when sound can play. */
   unlock(): Promise<void>;
   readonly unlocked: boolean;
+  /** 0-1. Muting keeps it, for unmuting. */
   volume: number;
   setMuted(muted: boolean): void;
   readonly muted: boolean;

@@ -1,0 +1,97 @@
+<div id="zip-check" hidden>
+  Select both files to check them here. Nothing is uploaded or extracted.
+  <label>Windows ZIP <input type="file" accept=".zip" id="archive" /></label>
+  <label>Checksum file (SHA256SUMS.txt) <input type="file" accept=".txt" id="sums" /></label>
+  <output for="archive sums" aria-live="polite"></output>
+</div>
+
+<style>
+  #zip-check {
+    margin: 14px 0;
+    padding: 16px;
+    background: var(--cs-glass);
+    border: 1px solid var(--cs-line);
+  }
+  label, output:not(:empty) {
+    display: block;
+    margin-top: 14px;
+    font-weight: 600;
+    color: white;
+  }
+  input {
+    display: block;
+    margin-top: 4px;
+    width: 100%;
+    font: inherit;
+    color: var(--cs-text);
+  }
+  input::file-selector-button {
+    cursor: pointer;
+    padding: 8px 12px;
+    color: #e8eef8;
+    border: 1px solid var(--cs-line-strong);
+    background: #222934;
+    border-radius: 3px;
+    margin-right: 10px;
+    font: inherit;
+  }
+  output[data-state="match"] { color: #87e9af; }
+  output[data-state="error"] { color: #ffb59d; }
+</style>
+
+<script>
+  const panel = document.querySelector<HTMLElement>("#zip-check")!;
+  const archive = panel.querySelector<HTMLInputElement>("#archive")!;
+  const sums = panel.querySelector<HTMLInputElement>("#sums")!;
+  const result = panel.querySelector("output")!;
+  let revision = 0;
+
+  async function check() {
+    // A previous digest may finish after either file has been replaced.
+    const current = ++revision;
+    function show(message: string, state = "") {
+      if (current !== revision) return;
+      result.dataset.state = state;
+      result.textContent = message;
+    }
+
+    const zip = archive.files?.[0];
+    const list = sums.files?.[0];
+    if (!zip && !list) return show("");
+    if (!zip || !list) return show(zip ? "Choose SHA256SUMS.txt to finish." : "Choose the Windows ZIP.");
+    if (!zip.name.toLowerCase().endsWith(".zip") || !zip.size || zip.size > 256 * 1024 * 1024) {
+      return show("Choose the unopened COPE ZIP (up to 256 MB). For larger files use PowerShell below.", "error");
+    }
+
+    const invalid = "Can’t find a unique checksum for the Windows ZIP. Get SHA256SUMS.txt from the official release. Don’t run the ZIP.";
+    if (list.size > 1024 * 1024) return show(invalid, "error");
+    show("Checking the ZIP…");
+    try {
+      // Older releases include the version. Never accept a symbols zip or an ambiguous manifest.
+      const windows = /^cs-demo-ui(?:-\d+\.\d+\.\d+)?-windows-x64\.zip$/;
+      const entries = (await list.text()).split(/\r?\n/)
+        .map(line => line.split(/\s+/))
+        .filter(parts => windows.test(parts[1]));
+      const [hash] = entries[0] ?? [];
+      if (entries.length !== 1 || entries[0].length !== 2 || !/^[a-f0-9]{64}$/i.test(hash)) {
+        return show(invalid, "error");
+      }
+      if (current !== revision) return;
+      const digest = await crypto.subtle.digest("SHA-256", await zip.arrayBuffer());
+      const actual = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+      if (actual === hash.toLowerCase()) {
+        show("Match. The ZIP matches the selected checksum file. This doesn’t guarantee the app is safe.", "match");
+      } else {
+        show("No match. Don’t run this ZIP. Download both files again from the same official release.", "error");
+      }
+    } catch {
+      show("Couldn’t check these files. Don’t run the ZIP. Try again or use PowerShell below.", "error");
+    }
+  }
+
+  if (window.crypto?.subtle) {
+    panel.hidden = false;
+    panel.addEventListener("change", check);
+    window.addEventListener("pageshow", check);
+  }
+</script>

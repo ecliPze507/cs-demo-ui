@@ -1,6 +1,6 @@
-// Measures what insane mode (/ and /?mode=round) holds on to: WebGL objects and bytes, three.js's counts, JS heap
-// after GC, DOM nodes, listeners, Web Audio nodes, timers, animation frames, and the RSS and CPU time of Chromium's
-// renderer and GPU processes. Each scenario repeats a cycle (20 by default) and samples after every one; a counter
+// Measures what insane mode (/insane/, with or without ?mode=round) holds on to: WebGL objects and bytes, three.js's
+// counts, JS heap after GC, DOM nodes, listeners, Web Audio nodes, timers, animation frames, and the RSS and CPU time
+// of Chromium's renderer and GPU processes. Each scenario repeats a cycle (20 by default) and samples after every one; a counter
 // that doesn't return to its first sample is a leak. Runs against the built site (astro preview), not the dev server.
 //
 //   npm run check:memory                                  build, then every scenario
@@ -10,7 +10,7 @@
 //   node scripts/check-memory.mjs --table .memory/main .memory/fix                    before/after, Markdown
 //   node scripts/check-memory.mjs --brief --table .memory/main .memory/fix            one row per scenario
 //
-// Scenarios: the cycles below, then bfcache (links between / and round mode, then back; raw CDP, as Playwright turns
+// Scenarios: the cycles below, then bfcache (links between /insane/ and round mode, then back; raw CDP, as Playwright turns
 // the back/forward cache off), visibility (a hidden tab, raw CDP), idle (60 s windows), context (WebGL context
 // lost, then restored or not), dispose, budget (WebGL bytes at 1920x1080 and 2560x1440), soak (--soak-steps fixed
 // steps in capture mode) and frames (seeded capture frames). --canvas-depth off gives every WebGL canvas no depth
@@ -56,6 +56,7 @@ const Y = (f) => Math.round(H * f);
 const OUT = resolve(opt.out ?? join(SITE, ".memory", new Date().toISOString().replace(/[:.]/g, "-")));
 const HOOKS = `(${hooks})()`;
 const NO_POSTURE = "sessionStorage.setItem('cope-posture', 'done')";
+const INSANE = "/insane"; // insane mode's page; the homepage is the plain one
 const MB = (b) => (b / 1048576).toFixed(1);
 
 // ---- the server
@@ -405,7 +406,7 @@ const SCENARIOS = {
     settle: 3000,
   },
   navigate: {
-    note: "reveal with sound, go to /plain/ and back (history), until the scene and sound run again: a new document each time",
+    note: "reveal with sound, go to the plain homepage and back (history), until the scene and sound run again: a new document each time",
     path: "/",
     navigates: true,
     seed: [NO_POSTURE],
@@ -414,7 +415,7 @@ const SCENARIOS = {
       await soundOn(page);
     },
     async cycle(page) {
-      await page.goto(page.url().replace(/\/(\?.*)?$/, "/plain/"), { waitUntil: "commit" });
+      await page.goto(new URL("/", page.url()).href, { waitUntil: "commit" });
       await sleep(2000);
       await page.goBack({ waitUntil: "commit" });
       await until(page, () => document.documentElement.classList.contains("insane-live"));
@@ -726,7 +727,7 @@ async function runBfcache(base, hops = 8) {
     await sleep(3000);
     await row("start");
     for (let i = 1; i <= hops; i++) {
-      await evaluate(tab, `location.href = ${JSON.stringify(i % 2 ? "/?mode=round" : "/")}`);
+      await evaluate(tab, `location.href = ${JSON.stringify(i % 2 ? "/insane/?mode=round" : "/insane/")}`);
       await sleep(1000);
       await drawn();
       await sleep(3000);
@@ -1140,7 +1141,7 @@ console.log(`Results in ${OUT}`);
 
 async function runOne(name) {
   if (SCENARIOS[name]) {
-    const { rows, diff } = await runScenario(context, server.url, browser.proc.pid, name);
+    const { rows, diff } = await runScenario(context, server.url + INSANE, browser.proc.pid, name);
     report.scenarios[name] = { rows, heapDiff: diff };
     const s = summarize(name, rows);
     summary += s.text + "\n";
@@ -1151,7 +1152,7 @@ async function runOne(name) {
     }
     console.log(s.text);
   } else if (name === "bfcache") {
-    const r = await runBfcache(server.url);
+    const r = await runBfcache(server.url + INSANE);
     report.scenarios.bfcache = r;
     summary += `\n## back/forward cache (raw CDP): links / → round → / …, then history.back()\n`;
     summary += ["step", "at", "documents", "GPU process MB", "all processes MB", "page WebGL MB", "from the cache"].join("\t") + "\n";
@@ -1160,7 +1161,7 @@ async function runOne(name) {
     summary += `frames drawn in 2 s after history.back(): ${r.framesAfterBack}; not restored from the cache: ${JSON.stringify(r.notRestored)}\n`;
     summary += `screenshot after history.back(): ${join(OUT, "bfcache-back.png")}\n`;
   } else if (name === "visibility") {
-    const r = await runHidden(server.url);
+    const r = await runHidden(server.url + INSANE);
     report.scenarios.visibility = r;
     summary += `\n## hidden tab (raw CDP)\n`;
     for (const [k, v] of Object.entries(r.idle)) summary += `${k}: ${JSON.stringify(v)}\n`;
@@ -1169,30 +1170,30 @@ async function runOne(name) {
       summary += summarize("visibility", r.cycles).text + "\n";
     }
   } else if (name === "idle") {
-    const r = await runIdle(context, server.url, browser.proc.pid);
+    const r = await runIdle(context, server.url + INSANE, browser.proc.pid);
     report.scenarios.idle = r;
     summary += `\n## idle 60 s\n` + Object.entries(r).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join("\n") + "\n";
   } else if (name === "context") {
-    const r = await runContextLoss(context, server.url);
+    const r = await runContextLoss(context, server.url + INSANE);
     report.scenarios.context = r;
     summary += `\n## context loss\n` + Object.entries(r).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join("\n") + "\n";
   } else if (name === "dispose") {
-    const r = await runDispose(context, server.url, browser.proc.pid);
+    const r = await runDispose(context, server.url + INSANE, browser.proc.pid);
     report.scenarios.dispose = r;
     summary += `\n## dispose() in capture mode\n${JSON.stringify(r)}\n`;
   } else if (name === "budget") {
-    const r = await runBudget(context, server.url);
+    const r = await runBudget(context, server.url + INSANE);
     report.scenarios.budget = r;
     summary += `\n## GPU memory the page asks for (bytes), reveal with shots, capture mode\n`;
     summary += ["window", "dpr", "pixel ratio", "textures", "render targets", "drawing buffer", "buffers", "total"].join("\t") + "\n";
     for (const x of r) summary += [x.window, x.dpr, x.pixelRatio, x.textures, x.renderTargets, x.drawingBufferBytes, x.buffers, x.total].join("\t") + "\n";
   } else if (name === "soak") {
-    const rows = await runSoak(context, server.url, browser.proc.pid);
+    const rows = await runSoak(context, server.url + INSANE, browser.proc.pid);
     report.scenarios.soak = rows;
     SCENARIOS.soak = { note: `capture mode, ${opt["soak-steps"]} fixed 1/60 s steps, a frame drawn every 60` };
     summary += summarize("soak", rows).text + "\n";
   } else if (name === "frames") {
-    await runFrames(context, server.url);
+    await runFrames(context, server.url + INSANE);
     summary += `\n## frames: saved in ${join(OUT, "frames")}\n`;
   } else throw new Error(`Unknown scenario ${name}; known: ${ALL.join(", ")}`);
 }

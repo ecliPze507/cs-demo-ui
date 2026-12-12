@@ -1,43 +1,223 @@
 ---
-import "../styles/global.css";
-import "../styles/insane.css";
-import "../styles/cs2.css";
-import "../styles/insane-hud.css";
-import "@fontsource/saira-stencil-one/latin.css";
-import Insane from "../insane/Insane";
-import Sections from "../insane/Sections.astro";
-import Landing from "../insane/Landing";
-import { NAME, VIDEO_BY } from "../lib/credits";
+// Lead with the report and the map. Only the replay panel requires the Windows app.
+import { Image } from "astro:assets";
+import ZipCheck from "../components/ZipCheck.astro";
+import Page from "../panorama/Page.astro";
+import { MAP, MAP_NAME, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
+import { GITHUB, RELEASES, ZIP } from "../panorama/site";
+import demoWithPanel from "../../../docs/images/how-to-use/demo-with-panel.jpg";
 
-const title = `${NAME}: see whether your shots were accurate`;
-const description = `${NAME}, the tool from ${VIDEO_BY}'s video. A free panel for CS2 and CS:GO demos: was the player slow enough to shoot accurately?`;
-const releases = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
+const repo = GITHUB.replace("https://github.com/", "");
+const howBuilt = `${GITHUB}/blob/main/docs/code-signing.md`;
+const prompt = `Before I run it, check the open-source program COPE (cs-demo-ui): ${GITHUB}
+Review the release commit and build workflow. Cite the files you inspected and say what you couldn't verify.
+What files does it change, what network connections does it make, and how does it start CS2?
+Explain the risks and how to verify the downloaded zip. Don't assume the program is safe.`;
+const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -ExpandProperty Hash`;
+const verify = `gh attestation verify ${ZIP} -R ${repo}`;
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title>
-    <meta name="description" content={description} />
-    <meta name="theme-color" content="#07060d" />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preload" href="/fonts/SairaSemiCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin />
-  </head>
-  <body class="insane-body">
-    <Insane client:only="react" />
+<Page
+  title={`${NAME}: check whether your shots were accurate`}
+  description={`${NAME}, the tool from ${VIDEO_BY}'s video: did you stop moving before you fired? Check your first shots in the browser or practise on his map. Download COPE only for in-game replay.`}
+>
+  <div class="ins-wrap hm-home">
+    <header class="hm-intro">
+      <div>
+        <p class="hm-label">CS2 &nbsp; / &nbsp; Counter-strafing</p>
+        <h1 class="sh-title">Did you stop <em>in time?</em></h1>
+        <p class="sh-sub">Here from <a href={VIDEO}>Jeff’s video</a>? Check a demo or practise on his map without installing {NAME}.</p>
+      </div>
+      <figure class="hm-example">
+        <figcaption><span class="hm-label">Example shot</span><strong>94 ms too early</strong></figcaption>
+        <svg viewBox="0 0 400 112" aria-hidden="true">
+          <defs>
+            <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+              <path d="M20 0H0V20" fill="none" stroke="#b5d4fb" stroke-opacity=".16"/>
+            </pattern>
+            <linearGradient id="speed" x2="0" y2="1">
+              <stop stop-color="#98b9db" stop-opacity=".24"/><stop offset="1" stop-color="#98b9db" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <rect y="0" width="400" height="100" fill="url(#grid)"/>
+          <path d="M0 26 L36 22 68 23 90 19 124 22 151 30 180 43 240 72 269 87 285 92 316 92 358 83 400 63 V100 H0Z" fill="url(#speed)"/>
+          <path d="M0 26 L36 22 68 23 90 19 124 22 151 30 180 43 240 72 269 87 285 92 316 92 358 83 400 63" fill="none" stroke="#bdcee2" stroke-width="2.5"/>
+          <path d="M0 72H400" stroke="#a3e35b" stroke-dasharray="4 5" opacity=".65"/>
+          <path d="M151 30V96" stroke="#ffc367"/><path d="M240 72V96" stroke="#a3e35b"/>
+          <circle cx="151" cy="30" r="6" fill="#ffc367" stroke="#191d23" stroke-width="2"/>
+          <circle cx="240" cy="72" r="6" fill="#a3e35b" stroke="#191d23" stroke-width="2"/>
+          <g font-size="12" font-weight="600" text-anchor="middle">
+            <text x="151" y="109" fill="#ffc367">Fired</text>
+            <text x="240" y="109" fill="#a3e35b">Slow enough</text>
+          </g>
+        </svg>
+        <p>You fired 94 ms before you were slow enough.</p>
+      </figure>
+    </header>
 
-    <!-- Reserve exactly the live viewport, even while JavaScript and shaders load. -->
-    <div class="static-hero">
-      <Landing download={releases} />
-    </div>
+    <ul class="hm-ways" aria-label="Ways to start without the Windows app">
+      <li>
+        <div class="hm-label">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9H22M6 16l4-4 3 3 4-3"/></svg>
+          Browser report
+        </div>
+        <h2>Check your first shots</h2>
+        <p>Open a CS2 demo (<code>.dem</code>) and pick your name to see if you fired too early. Your file stays on your device.</p>
+        <a href="/report/" class="cs-btn">Check a demo <span aria-hidden="true">→</span></a>
+      </li>
+      <li>
+        <div class="hm-label">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 0v7m0 10v7M0 12h7m10 0h7"/><circle cx="12" cy="12" r="1"/></svg>
+          Steam Workshop
+        </div>
+        <h2>Practise without a demo</h2>
+        <p>Subscribe to Jeff’s map, then open it in CS2 under <b>Play → Workshop Maps</b>. Practise stopping before you shoot.</p>
+        <a href={MAP} class="cs-btn-ghost">Get {MAP_NAME} <span aria-hidden="true" class="hm-external">→</span></a>
+      </li>
+    </ul>
 
-    <main id="main" class="insane-main">
-      <Sections />
-    </main>
-  </body>
-</html>
+    <details class="hm-windows">
+      <summary>
+        <span>
+          <strong>{NAME} for Windows <small>Optional</small></strong>
+          Only install this if you want the replay panel from Jeff’s video, with keys, speed and shot timing.
+        </span>
+        <span class="hm-disclosure">
+          Requirements &amp; setup
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
+        </span>
+      </summary>
+
+      <section id="cope" aria-labelledby="cope-title">
+        <h2 id="cope-title">Before you download</h2>
+        <div class="split pg-split">
+          <ul class="hm-risks">
+            <li>
+              <b>For demo playback only</b>
+              You need 64-bit Windows, CS2 installed through Steam, Steam running and signed in, and an unpacked <code>.dem</code> file.
+            </li>
+            <li>
+              <b>Windows may block the app</b>
+              {NAME} is unsigned. If Smart App Control blocks it, leave protection on and <a href="/report/">use the browser report</a>.
+            </li>
+            <li>
+              <b>VAC is off during playback</b>
+              {NAME} starts CS2 with <code>-insecure</code> to load the panel. You can’t join matchmaking or VAC-secured servers.
+              To play again, close CS2 and restart it from Steam.
+            </li>
+            <li>
+              <b>There’s no guarantee against a ban</b>
+              The launcher installs the panel and removes it when CS2 closes. If you’re unsure, skip the download.
+            </li>
+          </ul>
+          <figure class="hm-replay">
+            <Image
+              src={demoWithPanel}
+              widths={[600, 1000]}
+              sizes="(min-width: 900px) 540px, 100vw"
+              alt="CS2 replay with the COPE panel showing player speed and shots on the right"
+            />
+            <figcaption>If you only need first-shot timing, the <a href="/report/">browser report</a> is enough.</figcaption>
+          </figure>
+        </div>
+
+        <h2 id="safe">Download and check the Windows app</h2>
+        <ol class="hm-checks">
+          <li>
+            <h3>Review the source</h3>
+            <div>
+              Check the <a href={GITHUB}>public code</a> and <a href={howBuilt}>how releases are built</a>.
+              Only use files from the project’s GitHub release.
+              <details>
+                <summary>Optional · Ask AI to explain the code</summary>
+                AI can miss problems. Check its references before trusting its answer.
+                <div class="hm-code">
+                  <pre id="ai-prompt">{prompt}</pre>
+                  <button type="button" class="cs-btn-ghost" data-copy="ai-prompt" hidden>Copy</button>
+                </div>
+              </details>
+            </div>
+          </li>
+          <li>
+            <h3>Save both files</h3>
+            <div>
+              Save these two files from the same release under <b>Assets</b>. Leave the ZIP unopened.
+              <ul class="hm-files">
+                <li>The program ending in <code>-windows-x64.zip</code></li>
+                <li>The checksum file <code>SHA256SUMS.txt</code></li>
+              </ul>
+              <p class="hm-get">
+                <a href={RELEASES} class="cs-btn-ghost" target="_blank" rel="noopener">Open GitHub release <span aria-hidden="true" class="hm-external">→</span></a>
+                <span>Opens in a new tab. Come back here to check the ZIP.</span>
+              </p>
+            </div>
+          </li>
+          <li>
+            <h3>Check the ZIP</h3>
+            <div>
+              <b>If you can’t confirm a match, don’t run the app.</b>
+              <ZipCheck />
+              <details>
+                <summary>Check manually with PowerShell</summary>
+                Open PowerShell in the ZIP’s folder. Replace <code>{ZIP}</code> in the command with your actual filename if it differs.
+                <div class="hm-code">
+                  <pre id="checksum">{checksum}</pre>
+                  <button type="button" class="cs-btn-ghost" data-copy="checksum" hidden>Copy</button>
+                </div>
+                Compare all 64 characters with the line for the Windows ZIP in <code>SHA256SUMS.txt</code>.
+                Ignore letter case. A match doesn’t guarantee safety.
+              </details>
+              <details>
+                <summary>Optional · Verify the build with GitHub CLI</summary>
+                If the release notes list an attestation, run this with the <a href="https://cli.github.com">GitHub CLI</a>
+                in the same folder, using your actual ZIP filename, to check which repository built the ZIP. Stop if verification fails.
+                <div class="hm-code">
+                  <pre id="verify">{verify}</pre>
+                  <button type="button" class="cs-btn-ghost" data-copy="verify" hidden>Copy</button>
+                </div>
+              </details>
+            </div>
+          </li>
+          <li>
+            <h3>Open your demo</h3>
+            <div>
+              Only continue if the files match and you trust the release.
+              Right-click the ZIP and choose <b>Extract All</b>. Keep the files together.
+              Drop your <code>.dem</code> onto <code>cs-demo-ui.exe</code>. <a href="/guide/">See the illustrated guide</a>.
+            </div>
+          </li>
+        </ol>
+      </section>
+    </details>
+  </div>
+</Page>
+
+<script>
+  // Keep the summary and the first checks together when opening near the bottom of the screen.
+  const setup = document.querySelector<HTMLDetailsElement>(".hm-windows")!;
+  setup.addEventListener("toggle", () => {
+    if (setup.open && setup.getBoundingClientRect().top > innerHeight / 2) {
+      setup.scrollIntoView({ block: "start" });
+    }
+  });
+
+  // Copy buttons, for pages with JavaScript: without it, the text is there to select.
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {
+    button.hidden = false;
+    let reset = 0;
+    button.addEventListener("click", async () => {
+      const pre = document.getElementById(button.dataset.copy ?? "");
+      if (!pre) return;
+      try {
+        await navigator.clipboard.writeText(pre.textContent ?? "");
+        button.textContent = "Copied";
+      } catch {
+        // No clipboard access: select the text for Ctrl+C.
+        getSelection()?.selectAllChildren(pre);
+        button.textContent = "Ctrl+C";
+      }
+      clearTimeout(reset);
+      reset = window.setTimeout(() => (button.textContent = "Copy"), 2000);
+    });
+  }
+</script>

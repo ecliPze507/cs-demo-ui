@@ -16,7 +16,7 @@ Free and open source, for Windows. Plays CS2 demos, and old CS:GO demos too.
 
 ## Watch a demo
 
-1. Download `cs-demo-ui-<version>-windows-x64.zip` from the [releases page](https://github.com/kauffinger/cs-demo-ui/releases/latest).
+1. Download [`cs-demo-ui-windows-x64.zip`](https://github.com/kauffinger/cs-demo-ui/releases/latest/download/cs-demo-ui-windows-x64.zip), the latest release. Older ones: [releases page](https://github.com/kauffinger/cs-demo-ui/releases).
 2. Right-click the zip, choose **Extract All**, and pick a folder, e.g. `C:\cs-demo-ui`. Keep the files together in that folder.
 3. Start Steam.
 4. Open `cs-demo-ui.exe` and drop your `.dem` file on its window, or click **Open demo…**. Dragging the demo onto `cs-demo-ui.exe` works too.

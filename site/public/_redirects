@@ -1,0 +1,3 @@
+# The plain page is the homepage now.
+/plain / 301
+/plain/ / 301

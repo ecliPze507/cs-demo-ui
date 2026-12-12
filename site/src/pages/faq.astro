@@ -1,14 +1,14 @@
 ---
 import Page from "../panorama/Page.astro";
 import Head from "../panorama/Head.astro";
-import { GITHUB, RELEASES } from "../panorama/site";
+import { DOWNLOAD, GITHUB } from "../panorama/site";
 import { AUTHOR, AUTHOR_GITHUB, AUTHOR_X, CSDM, VIDEO, VIDEO_BY, WRONG_VERDICT } from "../lib/credits";
 
 // Answers are trusted HTML.
 const faq = [
   {
     q: "Is COPE out?",
-    a: `Yes. It's free, under the MIT licence, for Windows: <a href="${RELEASES}">download it</a>. The download and the program are called cs-demo-ui.`,
+    a: `Yes. It's free, under the MIT licence, for Windows: <a href="${DOWNLOAD}">download it</a>. The download and the program are called cs-demo-ui.`,
   },
   {
     q: `Is this the tool from ${VIDEO_BY}'s video?`,
@@ -45,6 +45,10 @@ const faq = [
   {
     q: "Can I see the code?",
     a: `Yes, on <a href="${GITHUB}">GitHub</a>, under the MIT licence. Each release lists the SHA-256 of every download. The window's ⋯ menu, <b>About</b>, prints the hashes of the files it runs.`,
+  },
+  {
+    q: "Is it safe?",
+    a: `We did our best, but there are no guarantees. The code is public, and GitHub builds every release from it: <a href="/#safe">check it yourself</a>, or have an AI check it for you.`,
   },
   { q: "Mac or Linux?", a: "No, Windows only." },
   {

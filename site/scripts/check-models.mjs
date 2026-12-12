@@ -18,7 +18,7 @@ try {
     page.on("console", (message) => {
       if (message.type() === "error") errors.push(message.text());
     });
-    await page.goto(origin + "/?capture" + (round ? "&mode=round" : ""));
+    await page.goto(origin + "/insane/?capture" + (round ? "&mode=round" : ""));
     await page.waitForFunction(() => window.__cap);
     await page.evaluate(() => window.__cap.ready);
     for (const view of round ? ["lobby", "round", "street"] : ["menu", "reveal"]) {

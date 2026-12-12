@@ -102,7 +102,7 @@ jobs:
         with:
           sbom-path: dist/cs-demo-ui-${{ steps.version.outputs.version }}.cdx.json
           subject-path: |
-            dist/cs-demo-ui-${{ steps.version.outputs.version }}-windows-x64.zip
+            dist/cs-demo-ui-windows-x64.zip
             a/out/plugin-hud-Release/server.dll
             a/out/csgo-plugin-Release/hud-csgo.dll
             a/out/launcher-Release/hud-launcher.exe
