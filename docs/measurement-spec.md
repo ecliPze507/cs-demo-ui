@@ -144,7 +144,7 @@ What each panel value means, its source, check and tolerance. How the checks run
 
 ### 12. Shot timing
 
-- **Means:** accurate shot: how long the player had been accurate when they fired. Moving shot: how long until they became accurate. Whole ticks × tick length (15.6 ms at 64 ticks), from `HudShotTracker` ([`hud_shots.cpp`](../plugin/cs2-server-plugin/hud_shots.cpp)). Each tick is judged by its own limit.
+- **Means:** accurate shot: how long the player had been accurate when they fired. Moving shot: how long until they became accurate. Whole ticks × tick length (15.6 ms at 64 ticks), from `HudShotTracker` ([`hud_shots.cpp`](../plugin/cs2-server-plugin/hud_shots.cpp)). Each tick is judged by its own limit while the gun is in hand; once the player holds another item, by the gun's limit of the tick before the shot (finding 73).
 - **Shown:** only in the shot row (`HudFormatShotTiming`, G10), first, large, in the verdict's colour. It replaces the verdict word when it says it ("stopped …", "… too early", "no stop within 0.5 s"); IN AIR keeps its word.
 - **Tolerance:** exact, in ticks. "shot timing" and "timing text" check the log's `burst_tick`, `timing_ticks` and `timing_text` against ticks worked out from the reference's own shot tick, speed, limit and ground flag, and a text formatted from them in Python (finding 13). The cause ("landed …") is checked against the reference's own events.
 - **"tagged":** an accurate shot whose accurate stretch began on a tick the player was hit (16): "tagged 47 ms before", pink. Checked by "hit stop" (`burst_by_hit` against whether the reference's stretch starts on a drop of its modifier) and "timing text".

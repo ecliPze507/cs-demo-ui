@@ -7,6 +7,7 @@ import { glow, smokePuff } from "./textures";
 
 export interface Fx extends Part {
   group: THREE.Group;
+  drums: THREE.InstancedMesh;
   /** A tracer from `from` toward `to`. */
   shoot(from: THREE.Vector3, to: THREE.Vector3): void;
   /** Lightning flash for the sky, 0..1. */
@@ -301,7 +302,7 @@ function drumGeometry() {
   return geo;
 }
 
-export function createFx(reduced: boolean): Fx {
+export function createFx(reduced: boolean, round: boolean): Fx {
   const group = new THREE.Group();
   const r = rng(99);
   const scale = reduced ? 0.5 : 1;
@@ -510,6 +511,7 @@ export function createFx(reduced: boolean): Fx {
   let flash = 0;
   const fx: Fx = {
     group,
+    drums,
     get flash() {
       return flash;
     },
@@ -546,7 +548,7 @@ export function createFx(reduced: boolean): Fx {
       smokeMat.uniforms.uLight.value = lerp(0.12, 0.6, f.reveal) + flash * 0.1;
 
       // Tracers: a few far away in the intro, many in the reveal, none with reduced motion.
-      const rate = f.reduced ? 0 : f.reveal > 0.5 ? 5 : f.tension * 2.5;
+      const rate = f.reduced || round ? 0 : f.reveal > 0.5 ? 5 : f.tension * 2.5;
       skyTimer -= f.dt * rate;
       while (skyTimer < 0) {
         const late = clamp(f.dt + skyTimer / rate, 0, f.dt);
@@ -581,7 +583,7 @@ export function createFx(reduced: boolean): Fx {
       if (tracerMesh.instanceColor) tracerMesh.instanceColor.needsUpdate = true;
 
       // Lightning and flashbangs only in the reveal, never with reduced motion.
-      if (!f.reduced && f.reveal > 0.6) {
+      if (!round && !f.reduced && f.reveal > 0.6) {
         boltTimer -= f.realDt;
         if (boltTimer <= 0) {
           boltTimer = 2.5 + r() * 4.5;

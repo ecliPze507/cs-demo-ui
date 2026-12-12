@@ -38,9 +38,10 @@ export interface Tower extends Part {
   breakMonitor(hit: MonitorHit, time: number): { fresh: boolean; screen: Screen | null };
   /** "DATA IS SEXY" blinks on a working set for a few seconds. False if none is left. */
   dataIsSexy(): boolean;
-  /** Round mode: what blocks a line of sight or a round, the crates. */
+  /** Round mode: cover and the breakable monitors, which also stop shots. */
   solids: THREE.Object3D[];
-  /** Round mode: ground plans of the crates and the voxel word, to walk into. */
+  monitors: THREE.Object3D[];
+  /** Round mode: ground plans of the crates, low monitors and voxel word, to walk into. */
   footprints(): Rect[];
 }
 
@@ -508,6 +509,11 @@ export function createTower(props: Props): Tower {
   group.add(word);
   const wordUniforms = { ...fogUniforms(), uTime: { value: 0 }, uGlow: { value: 0 } };
   const wordMat = new THREE.ShaderMaterial({ vertexShader: WORD_VERT, fragmentShader: WORD_FRAG, uniforms: wordUniforms, fog: true });
+  // Treat the sign as one piece of cover, including the gaps between letters.
+  // Raycasting thousands of voxels for each sight check is expensive.
+  const sign = new THREE.Mesh(box, bodyMat);
+  sign.visible = false;
+  word.add(sign);
   let wordMesh: THREE.InstancedMesh | null = null;
   const buildWord = () => {
     if (wordMesh) {
@@ -549,6 +555,9 @@ export function createTower(props: Props): Tower {
       cells.set([w, h, x], 3 * i);
     });
     geo.setAttribute("aCells", new THREE.InstancedBufferAttribute(cells, 3));
+    mesh.computeBoundingBox();
+    mesh.boundingBox!.getCenter(sign.position);
+    mesh.boundingBox!.getSize(sign.scale);
     word.add(mesh);
     wordMesh = mesh;
   };
@@ -584,28 +593,27 @@ export function createTower(props: Props): Tower {
   let bootAt = -1;
   let data: { index: number; tile: number; until: number } | null = null;
 
-  // Every crate's ground plan, stacked ones too: their rotations are small, so the unrotated square will do.
-  const crateRects: Rect[] = [...wood, ...metal].map((m) => {
-    const p = new THREE.Vector3();
-    const sc = new THREE.Vector3();
-    m.decompose(p, new THREE.Quaternion(), sc);
-    return { x0: p.x - sc.x / 2, x1: p.x + sc.x / 2, z0: p.z - sc.z / 2, z1: p.z + sc.z / 2 };
-  });
-  const wordBox = new THREE.Box3();
+  // Keep the walkable space and spawn clearance aligned with rotated crates and low CRTs.
+  const footprint = (b: THREE.Box3): Rect => ({ x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z });
+  box.computeBoundingBox();
+  bodyGeo.computeBoundingBox();
+  const rects = [...wood, ...metal].map((m) => footprint(box.boundingBox!.clone().applyMatrix4(m)));
+  for (const { m } of mons) {
+    const bounds = bodyGeo.boundingBox!.clone().applyMatrix4(m);
+    if (bounds.min.y < 2.85) rects.push(footprint(bounds));
+  }
+  const monitors = [screens, bodies, copeBody];
 
   return {
     group,
     led: ledWorld,
-    solids: [woodMesh, metalMesh],
+    solids: [woodMesh, metalMesh, sign],
+    monitors,
     footprints() {
-      const rects = [...crateRects];
-      // The word is built once the fonts load.
-      wordBox.setFromObject(word);
-      if (!wordBox.isEmpty()) rects.push({ x0: wordBox.min.x, x1: wordBox.max.x, z0: wordBox.min.z, z1: wordBox.max.z });
-      return rects;
+      return [...rects, footprint(new THREE.Box3().setFromObject(sign))];
     },
     hitTest(raycaster) {
-      const hit = raycaster.intersectObjects([screens, bodies, copeBody], false)[0];
+      const hit = raycaster.intersectObjects(monitors, false)[0];
       const index = hit?.object === copeBody ? cope : hit?.instanceId;
       if (!hit || index === undefined) return null;
       const normal = new THREE.Vector3(0, 0, 1);

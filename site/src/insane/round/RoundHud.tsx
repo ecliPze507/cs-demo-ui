@@ -273,6 +273,11 @@ export default function RoundHud({
           <p className="intro-hint">
             or press <span className="cs-key">Enter</span>
           </p>
+          <p className="hud-cta">
+            <a className="cs-btn-ghost" href="/">
+              Cancel round
+            </a>
+          </p>
           <Mouse value={game.sensitivity} raw={raw} rawWanted={rawWanted} onChange={onSensitivity} onRaw={onRaw} />
         </section>
       )}
@@ -294,7 +299,7 @@ export default function RoundHud({
                 ? "Accurate first-shot hits earn 100 points, or 150 for a headshot. Chain hits for up to 5×. Miss, fire on the move or take a hit and the combo resets."
                 : `Land ${STREAK_TO_DEFUSE} accurate first-shot kills to defuse the bomb. A first shot on the move resets your progress. Use the crates for cover.`}
             </p>
-            <p className="round-guide">Use <span className="cs-key">WASD</span> to peek around the crate. Follow the orange dot on the radar. Stop, then click. <span className="cs-key">Esc</span> pauses.</p>
+            <p className="round-guide">Use <span className="cs-key">WASD</span> to peek. Stop, then click. Take cover when the arrow turns red. <span className="cs-key">Esc</span> pauses.</p>
             <p className="round-record">Personal best　<b>{record ? record + (rush ? " pts" : " s") : "—"}</b></p>
             <button className="cs-btn" onClick={onStart} disabled={!!waiting} autoFocus>
               {waiting ?? <>Start round <span className="cs-key">Enter</span></>}

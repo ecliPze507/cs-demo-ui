@@ -252,8 +252,13 @@ class HudShotTracker {
     bool isAccurateSinceKnown_ = false;
     bool isAccurateSinceHit_ = false;
     bool isPreviousTickUnknown_ = false;
-    void AddShots(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead,
-                  bool isLimitUnknown, uint16_t itemDef, int weaponMode, const HudShotGame* game);
+    uint16_t heldItemDef_ = 0;
+    uint16_t heldBeforeItemDef_ = 0;
+    // The gun the latest burst was fired with, and the limit its stop is timed by once the player holds another item.
+    uint16_t burstItemDef_ = 0;
+    float burstLimit_ = 0.f;
+    void AddShots(int tick, float speed, float threshold, float limitBefore, HudShotVerdict verdict, int shots,
+                  bool isTickRead, bool isLimitUnknown, uint16_t itemDef, int weaponMode, const HudShotGame* game);
 };
 
 constexpr int kHudLandedSlackTicks = 2;

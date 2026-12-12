@@ -88,6 +88,16 @@ try {
     }
     console.log(mode, sizes.length, "sizes checked");
     if (mode === "webgl") {
+      // Free flight shares A, D and Escape with the optional counter-strafe demo.
+      await page.keyboard.press("Backquote");
+      await page.getByLabel("Command").fill("noclip 1");
+      await page.keyboard.press("Enter");
+      await page.locator(".flight").waitFor();
+      await page.keyboard.press("a");
+      await page.keyboard.press("d");
+      await page.keyboard.press("Escape");
+      await page.locator(".flight").waitFor({ state: "detached" });
+      assert.ok(await landing.isVisible(), "Leaving noclip must return to the menu");
       await landing.locator(".landing-sections a").first().focus();
       await page.keyboard.press("Tab");
       assert.equal(await page.locator(":focus").getAttribute("href"), "#start");

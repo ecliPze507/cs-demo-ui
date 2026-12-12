@@ -14,6 +14,7 @@ export interface Demo {
   last_tick: number;
   tick_interval: number;
   shot_records: boolean;
+  speeds_unavailable: boolean;
   players: DemoPlayer[];
   most_first_shots: number;
 }
@@ -43,8 +44,8 @@ export interface Shot {
 }
 
 export interface PlayerReport {
-  summary: { first_shots: number; accurate: number; tagged: number };
-  percent: number;
+  summary: { first_shots: number; judged: number; accurate: number; tagged: number };
+  percent: number | null;
   lines: string[];
   breakdown: string;
   practise: string;

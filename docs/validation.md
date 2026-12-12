@@ -248,6 +248,8 @@ Test runs that aren't a finding's proof.
 | [69](#69-what-the-victims-screen-showed-of-the-killer) | What the victim's screen showed of the killer | Added | `hud_kills.h` |
 | [70](#70-on-cs2-14197-the-check-not-the-panel-fell-a-tick-behind) | The check, not the panel, a tick behind on 1.41.9.7 | Fixed | `tools/check_player_clock.py` |
 | [71](#71-the-report-page-reads-a-demo-in-the-browser) | The report page reads a demo in the browser and shows what the native tools do | Added | `tools/webreport` |
+| [72](#72-demo-report-scores-missing-speeds-and-the-duel-gun) | Demo report: scores, missing speeds and the duel gun | Fixed | `hud_shot_index.cpp`, `summary.cpp` |
+| [73](#73-after-a-switch-the-stop-is-timed-by-the-gun) | After a switch, the stop is timed by the gun | Fixed | `hud_shots.cpp` |
 
 ### 1. Keys ran 4 ticks ahead of the speed
 
@@ -1240,3 +1242,39 @@ Added, 10 Dec 2026 (branch `claude/web-report`). Proven against the native tools
   (`default-src 'self'`) allows none.
 - **Not covered:** Firefox, Safari, a real phone; a build on macOS; Chromium's memory on Windows (`check.mjs`
   measures it on Linux only).
+
+### 72. Demo report: scores, missing speeds and the duel gun
+
+Fixed, 12 Dec 2026. Three faults in the demo report and the launcher's summary, found in a code review. Proof: the
+report's JSON before and after on the 15 demos of the corpus (protocols 14174 to 14195) and G2 vs NaVi Mirage and
+Ancient (14069); run data `m4\codex-review` (`run.ps1` reads the demos, `compare.py` compares).
+
+- **Missing speeds.** The two G2 vs NaVi demos hold no usable speeds: 71 and 64 first shots fell on ticks without one
+  and were dropped, and all 356 MOVING first shots read 0 u/s, so each showed "16 ms too early". The report and the
+  summary now withhold scores, graphs and timings when a live player fires on a match tick without a speed, or has a
+  MOVING shot but never moves. On the 15 corpus demos no player trips it.
+- **Scores.** The panel's tally leaves AT LIMIT and UNKNOWN out of its totals; the report and the summary counted them
+  as misses. Now they leave them out too, also when pooling `progress.csv`, whose `first_shots` keeps the raw count.
+  One score in the 15 matches changed: karrigan on NaVi vs Falcons Mirage, 27/54 (50%) to 27/53 (51%), for tick
+  120582 exactly at the limit. The other 149 stayed the same.
+- **Duel gun.** The duel filter took the item held on the shot's tick: on the tick the shooter dies the hand is empty,
+  and a quick switch shows the next item. The index now takes the gun from the shot record. 20 in-match first shots
+  got their gun back; five of them, fired on the tick the shooter died, now count, for 952 duel shots by the rule of
+  [finding 66](#66---visits-only-the-bad-shots-in-duels). The panel's ◁ ▷ and the kill sheet read the same index.
+
+### 73. After a switch, the stop is timed by the gun
+
+Fixed, 12 Dec 2026. A moving shot's timing judged each later tick by the limit of the item in hand. After a switch
+that is the new item's: a Five-SeveN's for an AK's shot, or none at all for a knife, a grenade or the C4, so a player
+who pulled a knife and stopped still read "no stop within 0.5 s". Now `HudShotTracker` times the stop by the gun's
+limit of the tick before the shot once the player holds another item, as the shot report already did, and the
+reference ([`compare_reference.py`](../tools/compare_reference.py)) takes the same rule. The CS2 and CS:GO panels,
+the report, the launcher's summary and the kill sheet all share the tracker.
+
+- **Offline, 15 corpus demos:** of 3,494 in-match MOVING and IN AIR first shots, 8 changed: 7 from "no stop within
+  0.5 s" to a stop, and an AK shot from "31 ms too early" to "no stop within 0.5 s" (a Five-SeveN drawn 2 ticks
+  after it). Against the reference 1 of the 8 matched before, all 8 now. All 3,206 timings the reference can read
+  match it exactly; 4 have no reading. Run data `m4\codex-review` (`ref_check.py`, the report's JSON per build).
+- **In game:** six segments of five matchmaking and FACEIT demos, each the round of a changed shot, spectating its
+  shooter (`m4\codex-review\game`). The panel showed the new timing on all six. Every check passed: 24 of 24 shot
+  timings and their texts exactly as the reference's, 104 shot verdicts, 23,249 ticks of speed.

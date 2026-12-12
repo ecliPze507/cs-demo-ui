@@ -191,6 +191,44 @@ TEST_CASE("Tracker: a player who keeps moving gets 'no stop within 0.5 s'") {
     CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudKeptMoving);
 }
 
+TEST_CASE("Tracker: after a switch the stop is timed by the gun's limit, not the new item's or a knife's none") {
+    // An AK's moving shot on 11, then from 12 a Glock (a higher limit) or a knife (none). 78 u/s is over the AK's.
+    for (uint16_t other : {(uint16_t)4, (uint16_t)507}) {
+        bool hasLimit = other == 4;
+        float limit = hasLimit ? 81.6f : 0.f;
+        HudRecoveryInput ak;
+        ak.itemDef = 7;
+        ak.heldItemDef = 7;
+        HudRecoveryInput switched = ak;
+        switched.heldItemDef = other;
+        HudShotTracker tracker;
+        for (int tick = 1; tick <= 10; tick++) {
+            tracker.Update(tick, 200.f, 73.1f, true, 1, 0, {true, 73.1f}, false, ak);
+        }
+        tracker.Update(11, 200.f, 73.1f, true, 1, 1, {true, 73.1f}, false, ak);
+        tracker.Update(12, 78.f, limit, hasLimit, 1, 0, {hasLimit, limit}, false, switched);
+        CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudTimingPending);
+        tracker.Update(13, 50.f, limit, hasLimit, 1, 0, {hasLimit, limit}, false, switched);
+        CHECK(tracker.LatestBurst().ticksUntilAccurate == 2);
+    }
+}
+
+TEST_CASE("Tracker: with the gun back in hand, each tick's own limit again") {
+    HudRecoveryInput awp;
+    awp.itemDef = 9;
+    awp.heldItemDef = 9;
+    HudRecoveryInput knife = awp;
+    knife.heldItemDef = 507;
+    HudShotTracker tracker;
+    tracker.Update(1, 120.f, 34.f, true, 1, 0, {true, 34.f}, false, awp);
+    tracker.Update(2, 120.f, 34.f, true, 1, 1, {true, 34.f}, false, awp);
+    tracker.Update(3, 60.f, 0.f, false, 1, 0, {false, 0.f}, false, knife);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == kHudTimingPending);
+    // Unscoped, the AWP's own limit is 68: 60 u/s is under it.
+    tracker.Update(4, 60.f, 68.f, true, 1, 0, {true, 68.f}, false, awp);
+    CHECK(tracker.LatestBurst().ticksUntilAccurate == 2);
+}
+
 TEST_CASE("Tracker: at 128 ticks, a CS:GO demo's rate, the windows keep their length in time") {
     CHECK(HudScaledTicks(kHudLateStopTicks, kHudDefaultTickInterval) == kHudLateStopTicks);
     CHECK(HudScaledTicks(kHudLateStopTicks, 0.f) == kHudLateStopTicks);

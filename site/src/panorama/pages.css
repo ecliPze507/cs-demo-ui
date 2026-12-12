@@ -8,10 +8,28 @@ body.pg-body {
   background: #090a0c;
 }
 
-/* The homepage's sections end on #090a0c over its night scene; here the night is a glow at the top. */
+/* A still of the intro scene keeps reading pages free of WebGL. */
 .ins.pg {
   min-height: 100vh;
-  background: linear-gradient(180deg, rgb(19 20 27) 0, rgb(9 10 12) 640px);
+  background: #090a0c;
+}
+
+.pg::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: clamp(440px, 42vw, 680px);
+  z-index: -1;
+  background: url("/skyline.webp") right center / cover no-repeat;
+  filter: brightness(3.2);
+  mask-image: linear-gradient(to bottom, #000 48%, transparent 98%);
+}
+.pg::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(100deg, #090a0cef, transparent 90%);
 }
 
 .pg-skip {
@@ -77,7 +95,7 @@ body.pg-body {
 }
 /* The page you're on: white, with the bar under it, as CS2 marks its open tab. */
 .pg .pg-nav a[aria-current="page"] {
-  border-bottom-color: #fff;
+  border-bottom-color: var(--cs-money);
   background: rgb(255 255 255 / 0.1);
   color: #fff;
 }
@@ -106,6 +124,20 @@ body.pg-body {
   .pg .pg-nav a {
     height: 44px;
   }
+}
+
+@media (max-width: 480px) {
+  .pg .pg-nav {
+    justify-content: space-between;
+    margin-inline: -6px;
+    flex-basis: calc(100% + 12px);
+  }
+  .pg .pg-nav a {
+    padding-inline: 5px;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+  }
+  .pg::before { background-position: 64% center; }
 }
 
 /* ---------- the page head ---------- */

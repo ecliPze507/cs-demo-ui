@@ -260,6 +260,7 @@ TEST_CASE("launcher summary: the panel's verdicts counted, warmup left out, how 
 
     DemoSummary s = SummarizeBursts(bursts, 1.f / 64.f);
     CHECK(s.firstShots == 14);
+    CHECK(s.JudgedShots() == 13);
     CHECK(s.accurate == 6);
     CHECK(s.recovering == 1);
     CHECK(s.unknown == 0);
@@ -278,12 +279,12 @@ TEST_CASE("launcher summary: the panel's verdicts counted, warmup left out, how 
     std::vector<std::string> lines = FormatSummary(s);
     REQUIRE(lines.size() == 2);
     CHECK(lines[1] ==
-          "  14 first shots: 6 accurate (43%), 1 of them tagged, 3 too early (median 63 ms), 1 kept "
-          "moving, 1 in the air, 1 still recovering from a landing, draw or scope, 1 at the limit, 1 moving with no "
-          "stop seen");
+          "  13 first shots: 6 accurate (46%), 1 of them tagged, 3 too early (median 63 ms), 1 kept "
+          "moving, 1 in the air, 1 still recovering from a landing, draw or scope, 1 at the limit (excluded), "
+          "1 moving with timing unavailable");
     CHECK(SummaryBreakdown(s) ==
           "3 too early (median 63 ms), 1 kept moving, 1 in the air, 1 still recovering from a landing, draw or "
-          "scope, 1 at the limit, 1 moving with no stop seen");
+          "scope, 1 at the limit (excluded), 1 moving with timing unavailable");
     CHECK(PractiseLine(s) ==
           "One thing to practise: 3 of your 5 moving first shots went mid counter-strafe, a median 63 "
           "ms too early. Wait a moment longer before you fire.");
@@ -295,7 +296,7 @@ TEST_CASE("launcher summary: the panel's verdicts counted, warmup left out, how 
     WindowScore score;
     REQUIRE(ParseScore(ScoreText(s, pooled), &score));
     CHECK(score.accurate == 6);
-    CHECK(score.firstShots == 14);
+    CHECK(score.firstShots == 13);
     CHECK(score.tagged == 1);
     CHECK(score.pooledAccurate == 123);
     CHECK(score.pooledFirstShots == 212);
@@ -304,6 +305,24 @@ TEST_CASE("launcher summary: the panel's verdicts counted, warmup left out, how 
     REQUIRE(ParseScore(ScoreText(s, PooledProgress(), "b1t the 2nd"), &score));
     CHECK(score.owner == "b1t the 2nd's");
     CHECK(score.pooledDemos == 0);
+}
+
+TEST_CASE("launcher summary: unjudged shots stay in the CSV but out of scores and pooled progress") {
+    DemoSummary none = SummarizeBursts({Burst(HudShotVerdict::Borderline), Burst(HudShotVerdict::Unknown)}, 1.f / 64.f);
+    CHECK(none.JudgedShots() == 0);
+    CHECK(FormatSummary(none).empty());
+    DemoSummary s = none;
+    s.firstShots = 55;
+    s.accurate = 27;
+    CHECK(s.JudgedShots() == 53);
+    CHECK(ScorePercent(s.accurate, s.JudgedShots()) == 51);
+    std::string csv = ProgressCsvHeader() + ProgressCsvRow("today", "a.dem", "map", 1, s) +
+                      ProgressCsvRow("today", "b.dem", "map", 1, none);
+    CHECK(csv.find(",55,27,") != std::string::npos);
+    PooledProgress pooled = PoolProgress(csv, 1, "c.dem", 1);
+    CHECK(pooled.demos == 1);
+    CHECK(pooled.firstShots == 53);
+    CHECK(pooled.accurate == 27);
 }
 
 TEST_CASE("launcher summary: what to practise needs a few shots of one kind") {

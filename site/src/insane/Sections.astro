@@ -1,8 +1,9 @@
 ---
-// The insane homepage below the hero: buy menu, try it, the panel, review, after, footer, drawn in CS2's own
+// The insane homepage below the hero: setup, try it, the panel, review, after, footer, drawn in CS2's own
 // Panorama look (cs2.css). Ids match CARDS in contract.ts. No inline styles (CSP): the script sets custom properties.
 import { Image } from "astro:assets";
 import ShotTiming from "../components/ShotTiming";
+import Head from "../panorama/Head.astro";
 import Footer from "../panorama/Footer.astro";
 import { NAME } from "../lib/credits";
 import "../styles/global.css";
@@ -18,20 +19,6 @@ import windowReady from "../assets/launcher/ready.png";
 import windowDone from "../assets/launcher/done.png";
 
 const releases = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
-
-const categories = ["PISTOLS", "MID-TIER", "RIFLES", "GEAR", "GRENADES"];
-const activeCategory = "GEAR";
-
-const jokes = [
-  { key: "2", name: "Aimbot", tag: "LOCKED" },
-  { key: "3", name: "Excuses", tag: "SOLD OUT" },
-  { key: "4", name: "Better ping", tag: "SOLD OUT" },
-  { key: "5", name: "New mouse", tag: "WON'T HELP" },
-  { key: "6", name: "Luck", tag: "SOLD OUT" },
-  { key: "7", name: "Croissant", tag: "SOLD OUT" },
-  { key: "8", name: "Feelings", tag: "NOT DATA" },
-  { key: "9", name: "Gaming chair", tag: "SIT UP STRAIGHT" },
-];
 
 const examples = [
   { src: panelMoving, alt: "Panel showing MOVING at 152 u/s", caption: "Still moving.", tone: "warn", tag: "MOVING" },
@@ -58,115 +45,33 @@ const examples = [
   <!-- 01 DOWNLOAD + START -->
   <section id="download" class="ins-sec" aria-labelledby="download-title">
     <div class="ins-wrap">
-      <header class="sh" data-n="01" data-reveal>
-        <p class="sh-radio"><span class="sh-ch">01 · DOWNLOAD</span><span class="sh-say">RADIO: GO, GO, GO</span></p>
-        <h2 id="download-title" class="sh-title">BUY MENU</h2>
+      <Head n={1} id="download-title" title="Get started">
         <p class="sh-sub">Free · CS2 and CS:GO</p>
-      </header>
+      </Head>
 
-      <div class="pnl buy" data-reveal>
-        <div class="pnl-bar buy-bar">
-          <span class="pnl-title">BUY MENU</span>
-          <span class="buy-bar-cash">CASH <b>$0</b></span>
-          <span class="buy-bar-hint" aria-hidden="true"><span class="cs-key">1</span> BUY</span>
-        </div>
-
-        <div class="buy-body">
-          <ul class="buy-cats" aria-hidden="true">
-            {
-              categories.map((c, i) => (
-                <li class={c === activeCategory ? "is-on" : undefined}>
-                  <span class="buy-cat-key">{i + 1}</span>
-                  {c}
-                </li>
-              ))
-            }
-          </ul>
-
-          <ul class="buy-grid">
-            <li class="tile tile-hero">
-              <a href={releases} class="tile-link" data-sfx="hover">
-                <span class="tile-key">1</span>
-                <span class="tile-name">{NAME}</span>
-                <span class="tile-sub">cs-demo-ui · Windows</span>
-                <svg class="tile-art" viewBox="0 0 240 120" aria-hidden="true">
-                  <path class="art-lim" d="M8 78H232" />
-                  <path
-                    class="art-trace"
-                    d="M8 22C40 20 58 24 74 46S96 98 112 98 128 92 140 94 156 100 168 98 190 96 200 70 222 26 232 22"
-                  />
-                  <g class="art-xhair">
-                    <path d="M150 74V86M150 110V122M132 98H144M156 98H168" />
-                    <circle cx="150" cy="98" r="2.5" />
-                  </g>
-                </svg>
-                <span class="tile-cta">Download for Windows</span>
-                <span class="tile-price">$0</span>
-              </a>
-            </li>
-            {
-              jokes.map((j) => (
-                <li class="tile tile-out">
-                  <span class="tile-key">{j.key}</span>
-                  <span class="tile-name">{j.name}</span>
-                  <svg class="tile-lock" viewBox="0 0 16 16" aria-hidden="true">
-                    <path d="M4.5 7V5a3.5 3.5 0 0 1 7 0v2M3 7h10v7H3Z" />
-                  </svg>
-                  <span class="tile-tag">{j.tag}</span>
-                </li>
-              ))
-            }
-          </ul>
-
-          <div class="buy-preview">
-            <p class="buy-pick" aria-hidden="true">
-              <span class="buy-pick-name">{NAME}</span>
-              <span class="buy-pick-sub">Selected</span>
-            </p>
-            <div class="buy-shot">
-              <Image
-                src={windowReady}
-                widths={[560, 1120]}
-                sizes="(min-width: 1024px) 400px, 100vw"
-                alt="The COPE window: drop a demo here, and the recent demos below"
-              />
-            </div>
-            <dl class="buy-stats">
-              <div><dt>PRICE</dt><dd class="money">$0</dd></div>
-              <div><dt>FOR</dt><dd>Windows</dd></div>
-              <div><dt>DEMOS</dt><dd>CS2 and CS:GO</dd></div>
-              <div><dt>LICENCE</dt><dd>MIT</dd></div>
-            </dl>
-            <a href={releases} class="cs-btn buy-btn" data-sfx="hover">Download for Windows</a>
-          </div>
-        </div>
-
+      <div class="pnl setup" data-reveal>
         <div id="start" class="start">
-          <p class="start-head">
-            <span class="start-title">START</span>
-            <span class="start-say">RADIO: FOLLOW ME</span>
-          </p>
+          <a href={releases} class="cs-btn" data-sfx="hover">Download for Windows</a>
           <ol class="start-steps">
             <li class="step">
               <span class="cs-key step-n">1</span>
-              <span class="step-t"><a href={releases}>Download</a> and unzip.</span>
-              <span class="step-p">$0</span>
+              <span class="step-t">Unzip the download.</span>
             </li>
             <li class="step">
               <span class="cs-key step-n">2</span>
               <span class="step-t">Open <code>cs-demo-ui.exe</code>.</span>
-              <span class="step-p">$0</span>
             </li>
             <li class="step">
               <span class="cs-key step-n">3</span>
-              <span class="step-t">Drop a demo on it.</span>
-              <span class="step-p">$0</span>
+              <span class="step-t">Drop a demo into the window.</span>
             </li>
           </ol>
           <p class="start-note">
-            CS2 opens with the panel. VAC is off until you close it. If Windows warns: More info, Run anyway.
+            CS2 opens with the panel. VAC is off until you close it. <a href="/guide/">Setup guide →</a>
           </p>
         </div>
+        <Image src={windowReady} widths={[560, 1120]} sizes="(min-width: 900px) 500px, 100vw"
+          alt="The COPE window with the demo drop area and recent demos" />
       </div>
     </div>
   </section>
@@ -176,11 +81,9 @@ const examples = [
   <!-- 02 TRY IT -->
   <section id="timing" class="ins-sec" aria-labelledby="timing-title">
     <div class="ins-wrap">
-      <header class="sh" data-n="02" data-reveal>
-        <p class="sh-radio"><span class="sh-ch">02 · TRY IT</span><span class="sh-say">RADIO: COVER ME</span></p>
-        <h2 id="timing-title" class="sh-title">TRY IT</h2>
+      <Head n={2} id="timing-title" title="Try the timing">
         <p class="sh-sub">KSCERATO's counter-strafe from a pro match. Drag to fire earlier or later.</p>
-      </header>
+      </Head>
 
       <div class="pnl crt" data-reveal>
         <div class="pnl-bar" aria-hidden="true">
@@ -206,14 +109,12 @@ const examples = [
   <!-- 03 THE PANEL -->
   <section id="panel" class="ins-sec" aria-labelledby="panel-title">
     <div class="ins-wrap">
-      <header class="sh" data-n="03" data-reveal>
-        <p class="sh-radio"><span class="sh-ch">03 · THE PANEL</span><span class="sh-say">RADIO: ENEMY SPOTTED</span></p>
-        <h2 id="panel-title" class="sh-title">THE PANEL</h2>
+      <Head n={3} id="panel-title" title="Read the panel">
         <p class="sh-sub">
           <span class="verdict-word text-ok">ACCURATE</span>, <span class="verdict-word text-warn">MOVING</span> or{" "}
           <span class="verdict-word text-bad">IN AIR</span>, and how each shot was timed.
         </p>
-      </header>
+      </Head>
 
       <ul class="insp-row">
         {
@@ -248,27 +149,22 @@ const examples = [
   <section id="review" class="ins-sec" aria-labelledby="review-title">
     <div class="ins-wrap split">
       <div>
-        <header class="sh" data-n="04" data-reveal>
-          <p class="sh-radio"><span class="sh-ch">04 · REVIEW</span><span class="sh-say">RADIO: REPORT IN</span></p>
-          <h2 id="review-title" class="sh-title">REVIEW</h2>
-        </header>
+        <Head n={4} id="review-title" title="Review a duel">
+        </Head>
         <ul class="kf" data-reveal>
           <li>
-            <span class="kf-who" aria-hidden="true">YOU</span>
             <svg class="kf-ico" viewBox="0 0 24 24" aria-hidden="true">
               <circle cx="12" cy="12" r="6.5" /><path d="M12 1.5V7M12 17V22.5M1.5 12H7M17 12H22.5" />
             </svg>
             <span class="kf-what">Jump to every kill, or every bad shot in a duel.</span>
           </li>
           <li>
-            <span class="kf-who" aria-hidden="true">YOU</span>
             <svg class="kf-ico" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M10 5 3 12l7 7M21 5l-7 7 7 7" />
             </svg>
             <span class="kf-what">Step back, forward, or one tick.</span>
           </li>
           <li>
-            <span class="kf-who" aria-hidden="true">YOU</span>
             <svg class="kf-ico" viewBox="0 0 24 24" aria-hidden="true">
               <path d="M3 3.5H21V20.5H3ZM3 9H21M3 14.5H21M9.5 3.5V20.5" />
             </svg>
@@ -294,13 +190,11 @@ const examples = [
   <section id="after" class="ins-sec" aria-labelledby="after-title">
     <div class="ins-wrap split">
       <div>
-        <header class="sh" data-n="05" data-reveal>
-          <p class="sh-radio"><span class="sh-ch">05 · AFTER</span><span class="sh-say">RADIO: SECTOR CLEAR</span></p>
-          <h2 id="after-title" class="sh-title">AFTER</h2>
-          <p class="sh-sub">Close CS2. The panel is removed and you see your first-shot accuracy.</p>
-        </header>
+        <Head n={5} id="after-title" title="First-shot accuracy">
+          <p class="sh-sub">Close CS2 to remove the panel and see your score.</p>
+        </Head>
         <p class="score" data-reveal>
-          <span class="score-label">first shots accurate in this demo</span>
+          <span class="score-label">accurate first shots · example</span>
           <span class="score-big"><span data-count="31">31</span><span class="score-of">/46</span></span>
         </p>
       </div>

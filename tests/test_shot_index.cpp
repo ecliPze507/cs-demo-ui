@@ -82,6 +82,54 @@ TEST_CASE("burst index: each burst's first shot with the shot row's verdict and 
     CHECK(HudIsBadShot(bursts[2].verdict));
 }
 
+TEST_CASE("burst index: speed coverage distinguishes stationary shots from missing or contradictory data") {
+    HudBurstIndexer index;
+    index.Add(Ak(0.f), 1);
+    index.Add(Ak(0.f, 1), 2);
+    CHECK(index.HasReliableSpeeds());
+    HudFileRecord missing = Ak(0.f, 1);
+    missing.hasVelocity = false;
+    missing.isInMatch = false;
+    index.Add(missing, 3);
+    CHECK(index.HasReliableSpeeds());
+    missing.isInMatch = true;
+    index.Add(missing, 4);
+    index.Add(Ak(200.f), 5);
+    CHECK_FALSE(index.HasReliableSpeeds());
+
+    HudBurstIndexer zeros;
+    HudFileShot shot;
+    shot.itemDef = 7;
+    shot.record.hasExtra = true;
+    shot.record.inaccuracyMove = 0.1f;
+    shot.record.inaccuracy = 0.11f;
+    zeros.Add(Ak(0.f), 1);
+    zeros.Add(Ak(0.f, 1), 2, &shot);
+    CHECK_FALSE(zeros.HasReliableSpeeds());
+    zeros.Add(Ak(100.f), 3);
+    CHECK(zeros.HasReliableSpeeds());
+}
+
+TEST_CASE("burst index: the firing item survives death and same-tick switches") {
+    HudFileShot shot;
+    shot.itemDef = 7;
+    shot.record.hasExtra = true;
+    shot.record.inaccuracyMove = 0.1f;
+    shot.record.inaccuracy = 0.11f;
+    for (bool died : {false, true}) {
+        HudBurstIndexer index;
+        index.Add(Ak(180.f), 1);
+        HudFileRecord at = Ak(180.f, 1);
+        at.isAlive = !died;
+        at.itemDef = died ? 0 : 44;
+        shot.isShooterDying = died;
+        index.Add(at, 2, &shot);
+        REQUIRE(index.Bursts().size() == 1);
+        CHECK(index.Bursts()[0].itemDef == 7);
+        CHECK(index.Bursts()[0].verdict == HudShotVerdict::Moving);
+    }
+}
+
 TEST_CASE("burst index: the same bursts as a live tracker given the same frames") {
     HudBurstIndexer indexer;
     HudShotTracker live;

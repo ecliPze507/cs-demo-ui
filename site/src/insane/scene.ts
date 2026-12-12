@@ -3,17 +3,16 @@
 // Eiffel Tower far behind and a baguette.
 import { CAPTURE } from "./scene/capture"; // first: it seeds Math.random in capture mode
 import * as THREE from "three";
-import type { CardDef, SceneHandle, SceneOptions, Stage } from "./contract";
+import type { CardDef, FlightInput, SceneHandle, SceneOptions, Stage } from "./contract";
 import { LIMIT, MAX_SPEED, SPEED } from "../lib/trace";
 import { installCapture } from "./scene/capture-api";
 import { createCards } from "./scene/cards";
 import { createDebris } from "./scene/debris";
 import { createEnvironment } from "./scene/environment";
-import { createFx } from "./scene/fx";
+import { createFx, FIRES } from "./scene/fx";
 import { createParis } from "./scene/paris";
 import { createProps } from "./scene/props";
 import { createPost } from "./scene/post";
-import { FIRES } from "./scene/fx";
 import { EYE, UNIT, createRound } from "./scene/round";
 import type { Rect } from "./scene/tower";
 import type { Frame } from "./scene/shared";
@@ -106,7 +105,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   const props = createProps();
   const tower = createTower(props);
   root.add(tower.group);
-  const fx = createFx(reduced);
+  const fx = createFx(reduced, !!opts.round);
   root.add(fx.group);
   const debris = createDebris(reduced);
   root.add(debris.group);
@@ -116,15 +115,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   if (cards) root.add(cards.group);
   const paris = createParis();
   root.add(paris.group);
-  // Round mode: a cutout's round flies past the eye, or into it.
-  const enemyFrom = new THREE.Vector3();
   const round = opts.round
-    ? createRound(props, tower.solids, (from, hit) => {
-        enemyFrom.copy(from);
-        const to = camera.position.clone();
-        to.x += (hit ? 0.25 : 1.2) * (Math.random() < 0.5 ? -1 : 1);
-        to.y += hit ? -0.3 : (Math.random() - 0.3) * 1.2;
-        fx.shoot(enemyFrom, to);
+    ? createRound(props, tower, [...env.walls, fx.drums], (from, to, hit) => {
+        fx.shoot(from, to);
         opts.onEnemyFire?.(hit);
       })
     : null;
@@ -169,7 +162,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   let disposed = false;
   let scroll = 0;
   let chaosOn = false;
-  let noclip = false;
+  let noclip: FlightInput | null = null;
   const e = {
     menu: 1,
     reveal: 1,
@@ -451,8 +444,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     const fogD = e.power >= 1 ? 0.0105 : lerp(0.0125, 0.0105, e.power);
     fog.density = lerp(fogD, 0.0062, e.reveal);
 
-    // Chaos: everything spins.
-    root.rotation.y += chaosDt * 0.9 * (reduced ? 0.2 : 1);
+    // Keep the round aligned with its collision map, even during chaos.
+    if (!round) root.rotation.y += chaosDt * 0.9 * (reduced ? 0.2 : 1);
     if (e.chaos < 0.01 && !chaosOn) root.rotation.y = damp(root.rotation.y, Math.round(root.rotation.y / (Math.PI * 2)) * Math.PI * 2, 2, dt);
     root.position.y = -scroll * 7;
 
@@ -469,15 +462,24 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       camVel.set(0, 0, 0);
       lookVel.set(0, 0, 0);
     } else if (noclip) {
-      nc.yaw -= par.x * 1.3 * dt;
-      nc.pitch = damp(nc.pitch, par.y * 0.7, 3, dt);
-      tmp.set(0, 0, -1).applyEuler(ncEuler.set(nc.pitch, nc.yaw, 0, "YXZ"));
-      nc.pos.addScaledVector(tmp, (reduced ? 3 : 8) * dt);
+      const { keys, dx, dy } = noclip;
+      noclip.dx = noclip.dy = 0;
+      const held = (code: string) => Number(keys.has(code));
+      nc.yaw += (held("ArrowLeft") - held("ArrowRight")) * dt * 1.8 - dx * 0.004;
+      const tilt = (held("ArrowUp") - held("ArrowDown")) * dt * 1.8 - dy * 0.004;
+      nc.pitch = clamp(nc.pitch + tilt, -1.55, 1.55);
+      ncEuler.set(nc.pitch, nc.yaw, 0, "YXZ");
+      tmp.set(0, 0, -1).applyEuler(ncEuler);
+      const side = held("KeyD") - held("KeyA");
+      const up = held("Space") - held("KeyQ");
+      tmp2.set(Math.cos(nc.yaw) * side, up, -Math.sin(nc.yaw) * side);
+      tmp2.addScaledVector(tmp, held("KeyW") - held("KeyS")).clampLength(0, 1);
+      nc.pos.addScaledVector(tmp2, (keys.has("ShiftLeft") ? 34 : 12) * dt);
       nc.pos.x = clamp(nc.pos.x, -48, 48);
       nc.pos.z = clamp(nc.pos.z, -42, 90);
       nc.pos.y = clamp(nc.pos.y, 1.5, 60);
       camera.position.copy(nc.pos);
-      camera.quaternion.setFromEuler(ncEuler.set(nc.pitch, nc.yaw, Math.sin(realTime * 0.7) * 0.03, "YXZ"));
+      camera.quaternion.setFromEuler(ncEuler);
       camPos.copy(nc.pos);
       camLook.copy(nc.pos).add(tmp.multiplyScalar(20));
       camVel.set(0, 0, 0);
@@ -745,7 +747,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
           debris.burst(rh.point, rh.normal, 0.15);
           return { kind: "cover", screen: null };
         }
-        round?.kill(rh.index);
+        round?.kill();
         debris.burst(rh.point, rh.normal, rh.head ? 1 : 0.35);
         return { kind: "enemy", screen: null, head: rh.head };
       }
@@ -774,10 +776,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     sparkle() {
       paris.sparkle();
     },
-    setNoclip(on: boolean) {
-      if (on === noclip) return;
-      noclip = on;
-      if (on) {
+    setNoclip(input) {
+      if (input === noclip) return;
+      noclip = input;
+      if (input) {
         nc.pos.copy(camera.position);
         const eul = new THREE.Euler().setFromQuaternion(camera.quaternion, "YXZ");
         nc.yaw = eul.y;
@@ -800,9 +802,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       round?.setState(state, rush);
     },
     roundSolids(): Rect[] {
-      if (!round) return [];
-      const fires = FIRES.map(([x, z, r]) => ({ x0: x - r, x1: x + r, z0: z - r, z1: z + r }));
-      return [...round.footprints(), ...tower.footprints(), ...fires];
+      return round?.footprints() ?? [];
     },
     setScroll(progress: number) {
       scroll = clamp(progress, 0, 1);

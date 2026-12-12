@@ -22,6 +22,9 @@ struct DemoSummary {
     int gliding = 0;
     int counterStrafing = 0;
     int medianCounterStrafingMs = -1;
+
+    // Keep the raw count for progress.csv, including rows written by older versions.
+    int JudgedShots() const { return firstShots - atLimit - unknown; }
 };
 
 DemoSummary SummarizeBursts(const std::vector<HudIndexedBurst>& bursts, float tickInterval);

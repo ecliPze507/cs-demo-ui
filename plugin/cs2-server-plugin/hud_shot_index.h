@@ -33,6 +33,7 @@ class HudBurstIndexer {
    public:
     void Add(const HudFileRecord& record, int tick, const HudFileShot* shot = nullptr);
     const std::vector<HudIndexedBurst>& Bursts() const { return bursts_; }
+    bool HasReliableSpeeds() const { return !missingShotSpeed_ && (hasMovement_ || !hasMovingShot_); }
     void SetTickInterval(float tickInterval) {
         tracker_.SetTickInterval(tickInterval);
         tickInterval_ = tickInterval;
@@ -51,6 +52,9 @@ class HudBurstIndexer {
     int previousTick_ = 0;
     int pawn_ = -1;
     bool isLatestOpen_ = false;
+    bool missingShotSpeed_ = false;
+    bool hasMovement_ = false;
+    bool hasMovingShot_ = false;
     std::vector<HudIndexedBurst> bursts_;
     struct Recent {
         int tick = -1;
@@ -61,7 +65,8 @@ class HudBurstIndexer {
     void FillContext(HudIndexedBurst* burst, int tick) const;
 };
 
-bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndexedBurst>* out);
+bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndexedBurst>* out,
+                    bool* reliableSpeeds = nullptr);
 
 int HudPreviousBadShot(const std::vector<int>& demoTicks, int tick, int landed);
 int HudNextBadShot(const std::vector<int>& demoTicks, int tick, int landed);
