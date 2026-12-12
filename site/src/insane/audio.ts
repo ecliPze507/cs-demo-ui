@@ -693,6 +693,7 @@ class Engine implements AudioEngine {
   /** Rhythmic events before this time were due while away: they are passed over, not played late. */
   private skipBefore = 0;
   private isMuted = false;
+  volume = 1;
   private stage: Stage | null = null;
   private pending: Stage | null = null;
   private readonly layers = new Map<LayerName, Layer>();
@@ -730,7 +731,7 @@ class Engine implements AudioEngine {
     comp.release.value = 0.2;
     comp.connect(ctx.destination);
     const master = ctx.createGain();
-    master.gain.value = this.isMuted ? 0 : MASTER;
+    master.gain.value = this.isMuted ? 0 : MASTER * this.volume;
     master.connect(comp);
     const amb = ctx.createGain();
     const awayGain = ctx.createGain();
@@ -819,7 +820,7 @@ class Engine implements AudioEngine {
   setMuted(muted: boolean): void {
     this.isMuted = muted;
     if (!this.ctx || !this.master) return;
-    rampTo(this.master.gain, muted ? 0 : MASTER, this.ctx.currentTime, 0.08);
+    rampTo(this.master.gain, muted ? 0 : MASTER * this.volume, this.ctx.currentTime, 0.08);
   }
 
   ambient(stage: Stage): void {

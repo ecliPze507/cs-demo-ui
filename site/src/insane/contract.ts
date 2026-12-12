@@ -55,6 +55,12 @@ export interface Shot {
   head?: boolean;
 }
 
+export interface FlightInput {
+  keys: Set<string>;
+  dx: number;
+  dy: number;
+}
+
 export interface SceneHandle {
   setStage(stage: Stage): void;
   /** Pointer in normalized device coordinates, -1..1, y up. */
@@ -72,8 +78,8 @@ export interface SceneHandle {
   sparkle(): void;
   /** Easter egg: everything spins and the colours go wrong. */
   setChaos(on: boolean): void;
-  /** Console command: free camera that drifts with the pointer. */
-  setNoclip(on: boolean): void;
+  /** Console command: manual free camera. Pass null to restore the normal view. */
+  setNoclip(input: FlightInput | null): void;
   /** Round mode: the player's eye, in u on the ground plane, yaw and pitch in radians (yaw 0 faces the throne). */
   setView(x: number, z: number, yaw: number, pitch: number): void;
   /** Round mode: cutouts pop up, freeze, or all go down. */
@@ -90,6 +96,7 @@ export interface AudioEngine {
   /** Must be called from a user gesture. Resolves when sound can play. */
   unlock(): Promise<void>;
   readonly unlocked: boolean;
+  volume: number;
   setMuted(muted: boolean): void;
   readonly muted: boolean;
   /** The tab is hidden or the scene scrolled away: the context sleeps and nothing is scheduled. UI sounds still

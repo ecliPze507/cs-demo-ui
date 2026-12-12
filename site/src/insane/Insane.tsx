@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { BUTTONS, FIRST, KEYS, LIMIT, MAX_SPEED, TICK_MS, accurateSpeed, judge, speedAt, timingText } from "../lib/trace";
 import { BAD, CARDS, GOLD, OK, WARN } from "./contract";
 import type { AudioEngine, CardDef, SceneHandle, Stage } from "./contract";
-import Console from "./Console";
+import Console, { commandHelp } from "./Console";
 import Crosshair from "./Crosshair";
 import { MEANING, NAME } from "../lib/credits";
 import { local, session } from "../lib/storage";
@@ -109,6 +109,9 @@ function Live({ onPlain }: { onPlain: () => void }) {
   consoleOpenRef.current = consoleOpen;
   const [chaos, setChaos] = useState(false);
   const [noclip, setNoclip] = useState(false);
+  const flying = useRef(false);
+  flying.current = noclip;
+  const flight = useRef({ keys: new Set<string>(), dx: 0, dy: 0 });
   const [hovered, setHovered] = useState<CardDef["id"] | null>(null);
   const [holes, setHoles] = useState<Hole[]>([]);
   const [score, setScore] = useState({ hit: 0, shots: 0 });
@@ -287,10 +290,10 @@ function Live({ onPlain }: { onPlain: () => void }) {
 
   // The page stays put during the intro, and in round mode: a scroll would sink and dim the scene under the round.
   useEffect(() => {
-    const still = stage !== "reveal" || ROUND;
+    const still = stage !== "reveal" || ROUND || noclip;
     document.documentElement.classList.toggle("insane-intro", still);
     if (still) window.scrollTo(0, 0);
-  }, [stage]);
+  }, [stage, noclip]);
 
   useEffect(() => {
     document.documentElement.classList.add("insane-live");
@@ -310,7 +313,34 @@ function Live({ onPlain }: { onPlain: () => void }) {
   }, []);
 
   useEffect(() => scene.current?.setChaos(chaos), [chaos]);
-  useEffect(() => scene.current?.setNoclip(noclip), [noclip]);
+  useEffect(() => scene.current?.setNoclip(noclip ? flight.current : null), [noclip]);
+
+  useEffect(() => {
+    if (!noclip || consoleOpen) return;
+    const input = flight.current;
+    const release = () => {
+      input.keys.clear();
+      input.dx = input.dy = 0;
+    };
+    const down = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setNoclip(false);
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^(Key[WASDQ]|Space|ShiftLeft|Arrow(Up|Down|Left|Right))$/.test(e.code)) {
+        e.preventDefault();
+        input.keys.add(e.code);
+      }
+    };
+    const up = (e: KeyboardEvent) => input.keys.delete(e.code);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", release);
+    return () => {
+      release();
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", release);
+    };
+  }, [noclip, consoleOpen]);
 
   // Step 1 → 2: counter-strafe. KSCERATO's real trace plays until he is under the limit.
   const strafe = useCallback(() => {
@@ -608,7 +638,12 @@ function Live({ onPlain }: { onPlain: () => void }) {
     local.set(SENSITIVITY_KEY, String(v));
   }, []);
 
+  const restartTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(restartTimer.current), []);
+
   const startRound = useCallback(() => {
+    window.clearTimeout(restartTimer.current);
+    setNoclip(false);
     const g = game.current;
     if (!g) return;
     void unlock();
@@ -667,7 +702,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
     // WASD by position on the keyboard, as CS binds them.
     const KEYS_BY_CODE: Record<string, keyof RoundGame["keys"]> = { KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d" };
     const onDown = (e: KeyboardEvent) => {
-      if (typing(e)) return;
+      if (typing(e) || flying.current) return;
       const k = KEYS_BY_CODE[e.code];
       if (k) g.keys[k] = true;
       // Space and the arrows would scroll the page under the round.
@@ -890,24 +925,11 @@ function Live({ onPlain }: { onPlain: () => void }) {
         case "":
           return [];
         case "help":
-          return [
-            "csdm_ui            open the panel",
-            "play               play a round",
-            "sensitivity N      mouse, as in CS2 (round mode)",
-            "demo_gototick N    KSCERATO's speed at tick N (195213-195315)",
-            "sv_cheats 1        you know what this does",
-            "noclip             fly",
-            "bomb               plant it again",
-            "rush_b             do it",
-            "snd_mute / snd_unmute",
-            "download           get it",
-            "cope               check an excuse",
-            "paris              make it sparkle",
-            "posture_check",
-            "kill               start over",
-            "clear, quit",
-          ];
+        case "find":
+        case "cmdlist":
+          return commandHelp(arg);
         case "csdm_ui":
+          setNoclip(false);
           window.setTimeout(() => document.getElementById("panel")?.scrollIntoView({ behavior: "smooth" }), 250);
           setConsoleOpen(false);
           return ["Opening the panel."];
@@ -923,6 +945,8 @@ function Live({ onPlain }: { onPlain: () => void }) {
           ];
         }
         case "sv_cheats":
+          if (!arg) return [`sv_cheats ${Number(chaos)}`];
+          if (arg !== "1" && arg !== "0") return ["Usage: sv_cheats <0|1>"];
           if (arg === "1") {
             setChaos(true);
             audio.current?.flashbang();
@@ -935,9 +959,28 @@ function Live({ onPlain }: { onPlain: () => void }) {
           setChaos((c) => !c);
           audio.current?.slam();
           return ["Cyka. Everyone B."];
-        case "noclip":
-          setNoclip((n) => !n);
-          return [noclip ? "noclip OFF" : "noclip ON"];
+        case "noclip": {
+          if (arg && arg !== "0" && arg !== "1") return ["Usage: noclip [0|1]"];
+          const on = arg ? arg === "1" : !noclip;
+          if (on && (!scene.current || stageRef.current !== "reveal")) return ["Wait for the 3D scene."];
+          setNoclip(on);
+          if (on) setConsoleOpen(false);
+          return [on ? "noclip ON" : "noclip OFF"];
+        }
+        case "volume": {
+          const engine = audio.current;
+          if (!engine) return ["Audio is loading."];
+          if (!arg) return [`volume ${engine.muted ? 0 : engine.volume}`];
+          const v = Number(arg);
+          if (!(v >= 0 && v <= 1)) return ["Usage: volume <0-1>"];
+          if (v > 0) {
+            void unlock();
+            engine.volume = v;
+          }
+          engine.setMuted(v === 0);
+          setSound(v ? "on" : "off");
+          return [`volume ${v}`];
+        }
         case "bomb":
           setBomb(BOMB_SECONDS);
           setPlanted(true);
@@ -991,7 +1034,23 @@ function Live({ onPlain }: { onPlain: () => void }) {
           changeSensitivity(v);
           return [`sensitivity ${v}`];
         }
+        case "mp_restartgame": {
+          if (!ROUND) return ["Only in a round: play"];
+          const delay = Number(arg);
+          if (!arg || !Number.isInteger(delay) || delay < 0 || delay > 60)
+            return ["Usage: mp_restartgame <0-60>"];
+          window.clearTimeout(restartTimer.current);
+          if (!delay) return ["Restart cancelled."];
+          setConsoleOpen(false);
+          setNoclip(false);
+          restartTimer.current = window.setTimeout(() => {
+            setConsoleOpen(false);
+            startRound();
+          }, delay * 1000);
+          return [`Restart in ${delay}s.`];
+        }
         case "kill":
+          setNoclip(false);
           if (ROUND) {
             setConsoleOpen(false);
             startRound();
@@ -1005,7 +1064,10 @@ function Live({ onPlain }: { onPlain: () => void }) {
           return ["You died."];
         case "quit":
         case "disconnect":
-          return ["Nice try."];
+          if (ROUND) location.href = "/";
+          setNoclip(false);
+          setConsoleOpen(false);
+          return ["Disconnected."];
         case "connect":
           return ["This is a website."];
         case "echo":
@@ -1018,7 +1080,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
           return [`Unknown command: ${name}`];
       }
     },
-    [noclip, setStage, unlock, postureCheck, startRound, changeSensitivity],
+    [noclip, chaos, setStage, unlock, postureCheck, startRound, changeSensitivity],
   );
 
   const liveSpeed = speedAt(tick);
@@ -1056,7 +1118,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
 
       {/* The hero layer: catches shots in the reveal. */}
       <div
-        className={`insane-hero${hovered ? " is-card" : ""}`}
+        className={`insane-hero${noclip ? " in-flight" : ""}${hovered ? " is-card" : ""}`}
         onPointerDown={shoot}
       >
         {intro && (
@@ -1128,7 +1190,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
             version={roundVersion}
             feed={feedList}
             hurt={hurt}
-            paused={paused}
+            paused={paused && !consoleOpen && !noclip}
             verdict={verdict}
             onStart={startRound}
             onResume={captureMouse}
@@ -1248,8 +1310,20 @@ function Live({ onPlain }: { onPlain: () => void }) {
 
       {chaos && <p className="chaos-banner" aria-hidden="true">RUSH B · RUSH B · RUSH B · RUSH B · RUSH B · RUSH B ·</p>}
 
+      {noclip && (
+        <div className="flight" data-no-shoot onPointerMove={(e) => {
+          if (consoleOpen || !(e.buttons & 1)) return;
+          flight.current.dx += e.movementX;
+          flight.current.dy += e.movementY;
+        }}>
+          <div className="flight-hint hint">
+            <b>NOCLIP</b> WASD move · Drag or arrows to look · Space up · Q down · Shift boost
+            <button className="cs-key" onClick={() => setNoclip(false)}>Esc · Exit</button>
+          </div>
+        </div>
+      )}
       <Crosshair speedRef={pointerSpeed} hot={hovered !== null} keys={ROUND} centered={ROUND && aiming && !paused} />
-      {consoleOpen && <Console onCommand={runCommand} onClose={() => setConsoleOpen(false)} onKey={() => audio.current?.key()} />}
+      <Console open={consoleOpen} onCommand={runCommand} onClose={() => setConsoleOpen(false)} onKey={() => audio.current?.key()} />
     </div>
   );
 }

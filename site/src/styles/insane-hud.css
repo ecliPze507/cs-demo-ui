@@ -1306,3 +1306,57 @@ button.hint:focus-visible .cs-key {
     animation-duration: 0.01s;
   }
 }
+
+.console-matches {
+  position: absolute;
+  top: 100%;
+  width: 100%;
+  background: #101216;
+  border: 1px solid #3a3f46;
+}
+
+.console-matches button {
+  display: block;
+  width: 100%;
+  padding: 5px 12px;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: pre-wrap;
+  background: none;
+  border: 0;
+}
+
+.console-matches button:is(:first-child, :hover, :focus-visible) {
+  background: #273128;
+  color: var(--ok);
+}
+
+.insane-hero.in-flight {
+  visibility: hidden;
+}
+
+.flight {
+  position: fixed;
+  inset: 0;
+  z-index: 45;
+  touch-action: none;
+  user-select: none;
+}
+
+.flight .flight-hint {
+  position: absolute;
+  bottom: 4rem;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 95vw;
+  padding: 10px 14px;
+  background: rgb(10 12 16 / 90%);
+  white-space: normal;
+  pointer-events: auto;
+}
+
+.flight-hint b {
+  color: var(--ok);
+}
