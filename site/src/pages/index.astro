@@ -2,10 +2,11 @@
 // The homepage, kept plain for people coming from the video: three ways to check their shots, the easiest first, and
 // what to know before downloading COPE. Insane mode is at /insane/.
 import { Image } from "astro:assets";
+import ZipCheck from "../components/ZipCheck.astro";
 import Page from "../panorama/Page.astro";
 import Head from "../panorama/Head.astro";
 import { MAP, MAP_NAME, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
-import { DOWNLOAD, GITHUB, RELEASES, ZIP } from "../panorama/site";
+import { GITHUB, RELEASES, ZIP } from "../panorama/site";
 import demoWithPanel from "../../../docs/images/how-to-use/demo-with-panel.jpg";
 
 const repo = GITHUB.replace("https://github.com/", "");
@@ -118,26 +119,30 @@ const verify = `gh attestation verify ${ZIP} -R ${repo}`;
           </details>
         </li>
         <li>
-          <b>Save the zip. Leave it unopened.</b> Get <code>SHA256SUMS.txt</code> from the same
-          <a href={RELEASES}> GitHub release</a>. You’ll use it to check the file before extracting it.
+          <b>Save the zip. Leave it unopened.</b> Under Assets, save the file ending in
+          <code>-windows-x64.zip</code> and <code>SHA256SUMS.txt</code> from the same release. Skip the symbols zip.
           <p class="pg-acts hm-get">
-            <a href={DOWNLOAD} class="cs-btn-ghost">Download Windows zip</a>
-            <a href="/report/">Use the browser instead</a>
+            <a href={RELEASES} class="cs-btn-ghost">Open GitHub release</a>
+            <a href="/report/">Use the browser report instead</a>
           </p>
         </li>
         <li>
-          <b>Compare the checksum.</b> Open PowerShell in the folder containing the zip and run:
-          <div class="hm-code">
-            <pre id="checksum">{checksum}</pre>
-            <button type="button" class="cs-btn-ghost" data-copy="checksum" hidden>Copy</button>
-          </div>
-          Compare all 64 characters with the line for <code>{ZIP}</code> in <code>SHA256SUMS.txt</code>.
-          Uppercase and lowercase are equivalent. <b>If you can’t confirm a match, don’t run it.</b>
-          A match confirms you have the published file. It doesn’t guarantee safety.
+          <b>Check the zip before extracting it.</b> If you can’t confirm a match, don’t run it.
+          <ZipCheck />
+          <details>
+            <summary>Check manually with PowerShell</summary>
+            Open PowerShell in the zip’s folder. Replace <code>{ZIP}</code> in the command with your actual filename if it differs.
+            <div class="hm-code">
+              <pre id="checksum">{checksum}</pre>
+              <button type="button" class="cs-btn-ghost" data-copy="checksum" hidden>Copy</button>
+            </div>
+            Compare all 64 characters with the line for the Windows zip in <code>SHA256SUMS.txt</code>.
+            Ignore letter case. A match doesn’t guarantee safety.
+          </details>
           <details>
             <summary>Optional · Verify the build with GitHub CLI</summary>
             If the release notes list an attestation, run this with the <a href="https://cli.github.com">GitHub CLI</a>
-            in the same folder to check which repository built the zip. Stop if verification fails.
+            in the same folder, using your actual zip filename, to check which repository built the zip. Stop if verification fails.
             <div class="hm-code">
               <pre id="verify">{verify}</pre>
               <button type="button" class="cs-btn-ghost" data-copy="verify" hidden>Copy</button>
