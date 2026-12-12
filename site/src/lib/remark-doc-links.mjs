@@ -6,6 +6,8 @@ export const DOC_PAGES = { "how-to-use.md": "/guide/full/", "validation.md": "/v
 const REPO = "https://github.com/kauffinger/cs-demo-ui/blob/main/";
 
 function rewrite(url) {
+  // The full guide shares the homepage's pre-download explanation.
+  if (url === "https://github.com/kauffinger/cs-demo-ui/releases/latest/download/cs-demo-ui-windows-x64.zip") return "/#cope";
   if (/^[a-z][a-z0-9+.-]*:/i.test(url) || url.startsWith("#") || url.startsWith("/")) return url;
   const [file, hash] = url.split("#");
   const repoPath = path.posix.normalize(path.posix.join("docs", file));

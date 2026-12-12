@@ -1,12 +1,13 @@
 ---
-// Lead with the report and the map. Only the replay panel requires the Windows app.
 import { Image } from "astro:assets";
 import ZipCheck from "../components/ZipCheck.astro";
 import Page from "../panorama/Page.astro";
-import { MAP, MAP_NAME, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
-import { GITHUB, RELEASES, ZIP } from "../panorama/site";
+import ArenaTile from "../components/ArenaTile.astro";
+import { NAME, VIDEO, VIDEO_BY } from "../lib/credits";
+import { GITHUB, RELEASE_API, ZIP } from "../panorama/site";
 import demoWithPanel from "../../../docs/images/how-to-use/demo-with-panel.jpg";
 
+Astro.csp?.insertDirective(`connect-src 'self' ${RELEASE_API}`);
 const repo = GITHUB.replace("https://github.com/", "");
 const howBuilt = `${GITHUB}/blob/main/docs/code-signing.md`;
 const prompt = `Before I run it, check the open-source program COPE (cs-demo-ui): ${GITHUB}
@@ -22,11 +23,20 @@ const verify = `gh attestation verify ${ZIP} -R ${repo}`;
   description={`${NAME}, the tool from ${VIDEO_BY}'s video: did you stop moving before you fired? Check your first shots in the browser or practise on his map. Download COPE only for in-game replay.`}
 >
   <div class="ins-wrap hm-home">
-    <header class="hm-intro">
+    <header class="hm-intro" id="start">
       <div>
         <p class="hm-label">CS2 &nbsp; / &nbsp; Counter-strafing</p>
         <h1 class="sh-title">Did you stop <em>in time?</em></h1>
-        <p class="sh-sub">Here from <a href={VIDEO}>Jeff’s video</a>? Check a demo or practise on his map without installing {NAME}.</p>
+        <p class="sh-sub">Replay a CS2 demo with the panel from <a href={VIDEO}>Jeff’s video</a>. See your keys, speed and shot timing together.</p>
+        <div class="hm-launch">
+          <a class="cs-btn" href="#cope" aria-controls="cope">
+            <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M10 1v12m-5-5 5 5 5-5M2 13v5h16v-5"/>
+            </svg>
+            Download {NAME}
+          </a>
+          <span>Free · Windows 64-bit</span>
+        </div>
       </div>
       <figure class="hm-example">
         <figcaption><span class="hm-label">Example shot</span><strong>94 ms too early</strong></figcaption>
@@ -55,151 +65,126 @@ const verify = `gh attestation verify ${ZIP} -R ${repo}`;
       </figure>
     </header>
 
+    <section id="cope" aria-labelledby="cope-title" tabindex="-1">
+      <div class="hm-heading">
+        <h2 id="cope-title">Before you download</h2>
+        <a href="#start" aria-label="Close download instructions">Close ×</a>
+      </div>
+      <p class="hm-alternative">Just checking your first shots? <a href="/report/">Use the browser report</a> without installing anything.</p>
+      <div class="split pg-split">
+        <ul class="hm-risks">
+          <li>
+            <b>For demo playback only</b>
+            You need 64-bit Windows, CS2 installed through Steam, Steam running and signed in, and an unpacked <code>.dem</code> file.
+          </li>
+          <li>
+            <b>Windows may block the app</b>
+            {NAME} is unsigned. If Smart App Control blocks it, leave protection on and <a href="/report/">use the browser report</a>.
+          </li>
+          <li>
+            <b>VAC is off during playback</b>
+            {NAME} starts CS2 with <code>-insecure</code> to load the panel. You can’t join matchmaking or VAC-secured servers.
+            To play again, close CS2 and restart it from Steam.
+          </li>
+          <li>
+            <b>There’s no guarantee against a ban</b>
+            The launcher installs the panel and removes it when CS2 closes. If you’re unsure, skip the download.
+          </li>
+        </ul>
+        <figure class="hm-replay">
+          <Image
+            src={demoWithPanel}
+            widths={[600, 1000]}
+            sizes="(min-width: 900px) 540px, 100vw"
+            alt="CS2 replay with the COPE panel showing player speed and shots on the right"
+          />
+        </figure>
+      </div>
+
+      <div class="hm-confirm">
+        <div>
+          <b>Leave the ZIP unopened until you check it.</b>
+          <p>Review the <a href={GITHUB} target="_blank" rel="noopener">source code</a> and <a href={howBuilt} target="_blank" rel="noopener">build process</a> if you’re unsure.</p>
+        </div>
+        <a id="download-zip" class="cs-btn" role="link" aria-disabled="true" download hidden>Download available in 10s</a>
+        <noscript>Enable JavaScript to start the 10-second download countdown.</noscript>
+        <span class="sr-only" role="status" id="download-status"></span>
+      </div>
+
+      <p id="private-release" hidden>GitHub isn’t showing a public release. You may need repository access to download these files.</p>
+      <h2 id="safe">Check the ZIP before you run COPE</h2>
+      <ol class="hm-checks">
+        <li>
+          <h3>Verify the download</h3>
+          <div>
+            Save <a id="download-sums" download>SHA256SUMS.txt</a> from the same release as the ZIP. <b>If you can’t confirm a match, don’t run the app.</b>
+            <ZipCheck />
+            <details>
+              <summary>Check manually with PowerShell</summary>
+              Open PowerShell in the ZIP’s folder. Replace <code>{ZIP}</code> in the command with your actual filename if it differs.
+              <div class="hm-code">
+                <pre id="checksum">{checksum}</pre>
+                <button type="button" class="cs-btn-ghost" data-copy="checksum" hidden>Copy</button>
+              </div>
+              Compare all 64 characters with the line for the Windows ZIP in <code>SHA256SUMS.txt</code>.
+              Ignore letter case. A match doesn’t guarantee safety.
+            </details>
+            <details>
+              <summary>Optional · Ask AI to explain the code</summary>
+              AI can miss problems. Check its references before trusting its answer.
+              <div class="hm-code">
+                <pre id="ai-prompt">{prompt}</pre>
+                <button type="button" class="cs-btn-ghost" data-copy="ai-prompt" hidden>Copy</button>
+              </div>
+            </details>
+            <details>
+              <summary>Optional · Verify the build with GitHub CLI</summary>
+              If the release notes list an attestation, run this with the <a href="https://cli.github.com">GitHub CLI</a>
+              in the same folder, using your actual ZIP filename, to check which repository built the ZIP. Stop if verification fails.
+              <div class="hm-code">
+                <pre id="verify">{verify}</pre>
+                <button type="button" class="cs-btn-ghost" data-copy="verify" hidden>Copy</button>
+              </div>
+            </details>
+          </div>
+        </li>
+        <li>
+          <h3>Open your demo</h3>
+          <div>
+            Only continue if the files match and you trust the release.
+            Right-click the ZIP and choose <b>Extract All</b>. Keep the files together.
+            Drop your <code>.dem</code> onto <code>cs-demo-ui.exe</code>. <a href="/guide/">See the illustrated guide</a>.
+          </div>
+        </li>
+      </ol>
+    </section>
+
+    <h2 class="hm-more">Without the Windows app</h2>
     <ul class="hm-ways" aria-label="Ways to start without the Windows app">
       <li>
         <div class="hm-label">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9H22M6 16l4-4 3 3 4-3"/></svg>
           Browser report
         </div>
-        <h2>Check your first shots</h2>
-        <p>Open a CS2 demo (<code>.dem</code>) and pick your name to see if you fired too early. Your file stays on your device.</p>
-        <a href="/report/" class="cs-btn">Check a demo <span aria-hidden="true">→</span></a>
+        <h3>Check your first shots</h3>
+        <p>Open your <code>.dem</code> file and select your name to see if you fired too early. Your demo stays on your device.</p>
+        <a href="/report/" class="cs-btn-ghost">Check a demo <span aria-hidden="true">→</span></a>
       </li>
       <li>
         <div class="hm-label">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 0v7m0 10v7M0 12h7m10 0h7"/><circle cx="12" cy="12" r="1"/></svg>
           Steam Workshop
         </div>
-        <h2>Practise without a demo</h2>
-        <p>Subscribe to Jeff’s map, then open it in CS2 under <b>Play → Workshop Maps</b>. Practise stopping before you shoot.</p>
-        <a href={MAP} class="cs-btn-ghost">Get {MAP_NAME} <span aria-hidden="true" class="hm-external">→</span></a>
+        <h3>Practise without a demo</h3>
+        <p>Subscribe on Steam, then open Jeff’s map in CS2 under <b>Play → Workshop Maps</b>.</p>
+        <ArenaTile />
       </li>
     </ul>
-
-    <details class="hm-windows">
-      <summary>
-        <span>
-          <strong>{NAME} for Windows <small>Optional</small></strong>
-          Only install this if you want the replay panel from Jeff’s video, with keys, speed and shot timing.
-        </span>
-        <span class="hm-disclosure">
-          Requirements &amp; setup
-          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 6 5 5 5-5" fill="none" stroke="currentColor" stroke-width="2"/></svg>
-        </span>
-      </summary>
-
-      <section id="cope" aria-labelledby="cope-title">
-        <h2 id="cope-title">Before you download</h2>
-        <div class="split pg-split">
-          <ul class="hm-risks">
-            <li>
-              <b>For demo playback only</b>
-              You need 64-bit Windows, CS2 installed through Steam, Steam running and signed in, and an unpacked <code>.dem</code> file.
-            </li>
-            <li>
-              <b>Windows may block the app</b>
-              {NAME} is unsigned. If Smart App Control blocks it, leave protection on and <a href="/report/">use the browser report</a>.
-            </li>
-            <li>
-              <b>VAC is off during playback</b>
-              {NAME} starts CS2 with <code>-insecure</code> to load the panel. You can’t join matchmaking or VAC-secured servers.
-              To play again, close CS2 and restart it from Steam.
-            </li>
-            <li>
-              <b>There’s no guarantee against a ban</b>
-              The launcher installs the panel and removes it when CS2 closes. If you’re unsure, skip the download.
-            </li>
-          </ul>
-          <figure class="hm-replay">
-            <Image
-              src={demoWithPanel}
-              widths={[600, 1000]}
-              sizes="(min-width: 900px) 540px, 100vw"
-              alt="CS2 replay with the COPE panel showing player speed and shots on the right"
-            />
-            <figcaption>If you only need first-shot timing, the <a href="/report/">browser report</a> is enough.</figcaption>
-          </figure>
-        </div>
-
-        <h2 id="safe">Download and check the Windows app</h2>
-        <ol class="hm-checks">
-          <li>
-            <h3>Review the source</h3>
-            <div>
-              Check the <a href={GITHUB}>public code</a> and <a href={howBuilt}>how releases are built</a>.
-              Only use files from the project’s GitHub release.
-              <details>
-                <summary>Optional · Ask AI to explain the code</summary>
-                AI can miss problems. Check its references before trusting its answer.
-                <div class="hm-code">
-                  <pre id="ai-prompt">{prompt}</pre>
-                  <button type="button" class="cs-btn-ghost" data-copy="ai-prompt" hidden>Copy</button>
-                </div>
-              </details>
-            </div>
-          </li>
-          <li>
-            <h3>Save both files</h3>
-            <div>
-              Save these two files from the same release under <b>Assets</b>. Leave the ZIP unopened.
-              <ul class="hm-files">
-                <li>The program ending in <code>-windows-x64.zip</code></li>
-                <li>The checksum file <code>SHA256SUMS.txt</code></li>
-              </ul>
-              <p class="hm-get">
-                <a href={RELEASES} class="cs-btn-ghost" target="_blank" rel="noopener">Open GitHub release <span aria-hidden="true" class="hm-external">→</span></a>
-                <span>Opens in a new tab. Come back here to check the ZIP.</span>
-              </p>
-            </div>
-          </li>
-          <li>
-            <h3>Check the ZIP</h3>
-            <div>
-              <b>If you can’t confirm a match, don’t run the app.</b>
-              <ZipCheck />
-              <details>
-                <summary>Check manually with PowerShell</summary>
-                Open PowerShell in the ZIP’s folder. Replace <code>{ZIP}</code> in the command with your actual filename if it differs.
-                <div class="hm-code">
-                  <pre id="checksum">{checksum}</pre>
-                  <button type="button" class="cs-btn-ghost" data-copy="checksum" hidden>Copy</button>
-                </div>
-                Compare all 64 characters with the line for the Windows ZIP in <code>SHA256SUMS.txt</code>.
-                Ignore letter case. A match doesn’t guarantee safety.
-              </details>
-              <details>
-                <summary>Optional · Verify the build with GitHub CLI</summary>
-                If the release notes list an attestation, run this with the <a href="https://cli.github.com">GitHub CLI</a>
-                in the same folder, using your actual ZIP filename, to check which repository built the ZIP. Stop if verification fails.
-                <div class="hm-code">
-                  <pre id="verify">{verify}</pre>
-                  <button type="button" class="cs-btn-ghost" data-copy="verify" hidden>Copy</button>
-                </div>
-              </details>
-            </div>
-          </li>
-          <li>
-            <h3>Open your demo</h3>
-            <div>
-              Only continue if the files match and you trust the release.
-              Right-click the ZIP and choose <b>Extract All</b>. Keep the files together.
-              Drop your <code>.dem</code> onto <code>cs-demo-ui.exe</code>. <a href="/guide/">See the illustrated guide</a>.
-            </div>
-          </li>
-        </ol>
-      </section>
-    </details>
   </div>
 </Page>
 
 <script>
-  // Keep the summary and the first checks together when opening near the bottom of the screen.
-  const setup = document.querySelector<HTMLDetailsElement>(".hm-windows")!;
-  setup.addEventListener("toggle", () => {
-    if (setup.open && setup.getBoundingClientRect().top > innerHeight / 2) {
-      setup.scrollIntoView({ block: "start" });
-    }
-  });
+  import "../lib/download";
 
   // Copy buttons, for pages with JavaScript: without it, the text is there to select.
   for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy]")) {

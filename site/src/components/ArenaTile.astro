@@ -1,0 +1,60 @@
+---
+import { MAP, MAP_NAME } from "../lib/credits";
+---
+
+<a href={MAP} class="arena">
+  <svg class="map" viewBox="0 0 96 64" aria-hidden="true">
+    <defs>
+      <linearGradient id="arena-sky" x2="0" y2="1">
+        <stop stop-color="#46739b"/><stop offset="1" stop-color="#ffce88"/>
+      </linearGradient>
+    </defs>
+    <path fill="url(#arena-sky)" d="M0 0h96v64H0z"/>
+    <circle cx="68" cy="17" r="9" fill="#ffe5ae"/>
+    <path fill="#667480" d="M0 28 21 9l21 17 10-6 15 9 23-22 6 8v22H0z"/>
+    <path fill="#d2a268" d="M0 30h96v34H0z"/>
+    <path fill="none" stroke="#996d45" d="M0 43h96M0 53h96M0 62l48-32 48 32M48 33v31"/>
+    <path fill="#9e613c" d="M0 8l26 10v26L0 58zm96 3L73 21v19l23 13z"/>
+    <path fill="#edb576" d="M26 18h14v26H26zm33 3h14v19H59z"/>
+    <path fill="#845639" d="M28 34a5 5 0 0 1 10 0v10H28z"/>
+    <path fill="#453e39" d="M10 40h13v13H10zm56-7h10v10H66z"/>
+    <path fill="none" stroke="#ffc467" stroke-width="2" d="M60 26h12M15 44h3m1 0h3"/>
+    <path stroke="#fff" stroke-width="1.5" d="M48 25v5m0 4v5m-7-7h5m4 0h5"/>
+  </svg>
+  <span><b>{MAP_NAME}</b>Workshop map</span>
+  <strong>View on Steam <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+    <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="2"/>
+  </svg></strong>
+</a>
+
+<style>
+  .arena {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    gap: 14px;
+    padding: 8px;
+    background: #0c1118;
+    border: 1px solid var(--cs-line-strong);
+    color: var(--cs-text);
+    text-decoration: none;
+  }
+  .arena:is(:hover, :focus-visible) { background: #1b2532; border-color: var(--cs-ct-name); }
+  .map { width: 78px; flex: none; }
+  span { font-size: 13px; color: #b6c8dd; }
+  b { display: block; font: 700 20px/1.2 var(--cs-font); color: white; }
+  strong {
+    margin: 0 8px 0 auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font: 600 15px/1.1 var(--cs-font);
+    letter-spacing: .06em;
+    text-transform: uppercase;
+  }
+  @media (max-width: 425px), (min-width: 760px) and (max-width: 955px) {
+    .arena { gap: 10px; }
+    .map { width: 62px; }
+    strong { font-size: 0; gap: 0; }
+  }
+</style>
