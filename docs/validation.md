@@ -249,6 +249,7 @@ Test runs that aren't a finding's proof.
 | [70](#70-on-cs2-14197-the-check-not-the-panel-fell-a-tick-behind) | The check, not the panel, a tick behind on 1.41.9.7 | Fixed | `tools/check_player_clock.py` |
 | [71](#71-the-report-page-reads-a-demo-in-the-browser) | The report page reads a demo in the browser and shows what the native tools do | Added | `tools/webreport` |
 | [72](#72-demo-report-scores-missing-speeds-and-the-duel-gun) | Demo report: scores, missing speeds and the duel gun | Fixed | `hud_shot_index.cpp`, `summary.cpp` |
+| [73](#73-after-a-switch-the-stop-is-timed-by-the-gun) | After a switch, the stop is timed by the gun | Fixed | `hud_shots.cpp` |
 
 ### 1. Keys ran 4 ticks ahead of the speed
 
@@ -1260,3 +1261,20 @@ Ancient (14069); run data `m4\codex-review` (`run.ps1` reads the demos, `compare
   and a quick switch shows the next item. The index now takes the gun from the shot record. 20 in-match first shots
   got their gun back; five of them, fired on the tick the shooter died, now count, for 952 duel shots by the rule of
   [finding 66](#66---visits-only-the-bad-shots-in-duels). The panel's ◁ ▷ and the kill sheet read the same index.
+
+### 73. After a switch, the stop is timed by the gun
+
+Fixed, 12 Dec 2026. A moving shot's timing judged each later tick by the limit of the item in hand. After a switch
+that is the new item's: a Five-SeveN's for an AK's shot, or none at all for a knife, a grenade or the C4, so a player
+who pulled a knife and stopped still read "no stop within 0.5 s". Now `HudShotTracker` times the stop by the gun's
+limit of the tick before the shot once the player holds another item, as the shot report already did, and the
+reference ([`compare_reference.py`](../tools/compare_reference.py)) takes the same rule. The CS2 and CS:GO panels,
+the report, the launcher's summary and the kill sheet all share the tracker.
+
+- **Offline, 15 corpus demos:** of 3,494 in-match MOVING and IN AIR first shots, 8 changed: 7 from "no stop within
+  0.5 s" to a stop, and an AK shot from "31 ms too early" to "no stop within 0.5 s" (a Five-SeveN drawn 2 ticks
+  after it). Against the reference 1 of the 8 matched before, all 8 now. All 3,206 timings the reference can read
+  match it exactly; 4 have no reading. Run data `m4\codex-review` (`ref_check.py`, the report's JSON per build).
+- **In game:** six segments of five matchmaking and FACEIT demos, each the round of a changed shot, spectating its
+  shooter (`m4\codex-review\game`). The panel showed the new timing on all six. Every check passed: 24 of 24 shot
+  timings and their texts exactly as the reference's, 104 shot verdicts, 23,249 ticks of speed.

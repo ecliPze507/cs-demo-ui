@@ -584,12 +584,13 @@ class SlowedTest(unittest.TestCase):
 class TimingAndGlideTest(unittest.TestCase):
     LIMITS = {("7", "0", False): 73.1}
 
-    def reference(self, speeds, steamid=STEAMID, airborne=(), modifiers=None):
+    def reference(self, speeds, steamid=STEAMID, airborne=(), modifiers=None, weapons=None):
         from types import SimpleNamespace
         modifiers = modifiers or {}
-        rows = {(steamid, t): SimpleNamespace(alive=True, speed=v, weapon_def="7", weapon_mode="0", scoped=False,
-                                              airborne=t in airborne, buttons=0, modifier=modifiers.get(t, 1.0),
-                                              ducking=False)
+        weapons = weapons or {}
+        rows = {(steamid, t): SimpleNamespace(alive=True, speed=v, weapon_def=weapons.get(t, "7"), weapon_mode="0",
+                                              scoped=False, airborne=t in airborne, buttons=0,
+                                              modifier=modifiers.get(t, 1.0), ducking=False)
                 for t, v in speeds.items()}
         return compare_reference.Reference(rows)
 
@@ -682,6 +683,20 @@ class TimingAndGlideTest(unittest.TestCase):
         self.assertEqual((tallies["shot timing"].total, tallies["shot timing"].ok), (2, 2))
         self.assertEqual((tallies["timing text"].total, tallies["timing text"].ok), (2, 1))
         self.assertIn("expected 'no stop within 0.5 s'", mismatches["timing text"][0])
+
+    def test_after_a_switch_the_stop_is_timed_by_the_guns_limit(self):
+        # An AK's moving shot on 140. 78 u/s from 145 is under a Glock's limit, over the AK's: the AK's stop is 155.
+        speeds = {t: 200.0 if t < 145 else 78.0 if t < 155 else 10.0 for t in range(0, 300)}
+        limits = {**self.LIMITS, ("4", "0", False): 81.6}
+        timing = compare_reference.reference_timing
+        self.assertEqual(timing(self.reference(speeds), STEAMID, 140, "moving", limits), 15)
+        glock = self.reference(speeds, weapons={t: "4" for t in range(142, 300)})
+        self.assertEqual(timing(glock, STEAMID, 140, "moving", limits), 15)
+        knife = self.reference(speeds, weapons={t: "507" for t in range(142, 300)})
+        self.assertEqual(timing(knife, STEAMID, 140, "moving", limits), 15)
+        # The gun is the tick before's: a Glock drawn on the shot's own tick doesn't change it.
+        quick = self.reference(speeds, weapons={t: "4" for t in range(140, 300)})
+        self.assertEqual(timing(quick, STEAMID, 140, "moving", limits), 15)
 
     def test_a_shot_whose_verdict_differs_or_still_pending_isnt_timed(self):
         reference = self.reference({t: (200.0 if t < 150 else 10.0) for t in range(0, 300)})
