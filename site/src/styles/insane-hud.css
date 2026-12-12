@@ -1237,11 +1237,6 @@ button.hint:focus-visible .cs-key {
     display: none;
   }
 
-  .scorebar {
-    top: auto;
-    bottom: calc(9vh + 300px);
-  }
-
   .scorebar .team {
     min-width: 58px;
   }

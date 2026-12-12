@@ -724,8 +724,10 @@ function Live({ onPlain }: { onPlain: () => void }) {
       // Space and the arrows would scroll the page under the round.
       if (g.aiming && /^(Space|Arrow|Page)/.test(e.code)) e.preventDefault();
       const target = e.target as HTMLElement | null;
-      const onButton = target?.closest("button, a, summary") != null && !target.closest(".round-modes");
-      if (e.key === "Enter" && target?.closest(".round-modes")) e.preventDefault();
+      // Enter selects a focused challenge first. On the active challenge it starts the round.
+      const selected = target?.closest('.round-modes button[aria-pressed="true"]');
+      const onButton = target?.closest("button, a, summary") != null && !selected;
+      if (e.key === "Enter" && selected) e.preventDefault();
       if (e.key === "Enter" && !onButton && g.status !== "live") startRound();
       if (e.key === "Enter" && !onButton && g.paused) captureMouse();
       // Without pointer lock the browser doesn't take Esc: pause here.

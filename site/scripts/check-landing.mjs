@@ -110,6 +110,19 @@ try {
       await page.locator('.reveal-hud a[href="#download"]').click();
       await page.waitForFunction(() => window.scrollY > 100);
       console.log("Keyboard intro and section navigation passed");
+      await page.setViewportSize({ width: 680, height: 480 });
+      await page.goto(origin + "/?capture&mode=round");
+      await page.waitForFunction(() => window.__cap);
+      await page.getByRole("button", { name: /Score Rush/ }).focus();
+      await page.keyboard.press("Enter");
+      assert.equal(await page.locator("#round-title").textContent(), "Score Rush");
+      await page.keyboard.press("Enter");
+      await page.locator('.round-hud[data-live="true"]').waitFor();
+      assert.equal(await page.locator(".scorebar .team.t span").textContent(), "Points");
+      const score = await page.locator(".round-hud .scorebar").boundingBox();
+      const combo = await page.locator(".round-defuse").boundingBox();
+      assert.ok(score.y + score.height <= combo.y, "Combo obscures the score");
+      console.log("Score Rush keyboard selection and compact HUD passed");
     }
     await page.close();
   }
