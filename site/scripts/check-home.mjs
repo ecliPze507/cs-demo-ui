@@ -3,38 +3,61 @@ import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
+const home = process.argv[2] ?? "http://localhost:4321/";
+const api = "https://api.github.com/repos/kauffinger/cs-demo-ui/releases/latest";
+const releases = "https://github.com/kauffinger/cs-demo-ui/releases";
+const zipName = "cs-demo-ui-windows-x64.zip";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
   for (const javaScriptEnabled of [true, false]) {
     const page = await browser.newPage({ javaScriptEnabled, reducedMotion: "reduce" });
-    const home = process.argv[2] ?? "http://localhost:4321/";
+    if (javaScriptEnabled) {
+      await page.clock.install();
+      await page.clock.pauseAt(new Date(Date.now() + 3000));
+    }
+    await page.route(api, route => route.fulfill({ json: {
+      tag_name: "v2.0.0", assets: [{ name: zipName }, { name: "SHA256SUMS.txt" }],
+    }}));
     await page.goto(home);
     await page.evaluate(() => document.fonts.ready);
-    const choices = page.locator(".hm-ways a");
-    assert.deepEqual(await choices.evaluateAll(links => links.map(a => a.getAttribute("href"))), [
-      "/report/", "https://steamcommunity.com/sharedfiles/filedetails/?id=3854129104",
+    const start = page.locator(".hm-launch a");
+    const panel = page.locator("#cope");
+    const download = page.locator("#download-zip");
+    const sums = page.locator("#download-sums");
+    assert.deepEqual(await page.locator("main a:visible").evaluateAll(links =>
+      links.filter(a => a.closest(".hm-launch, .hm-ways")).map(a => a.getAttribute("href"))), [
+      "#cope", "/report/", "https://steamcommunity.com/sharedfiles/filedetails/?id=3854129104",
     ]);
-    assert.equal(await page.locator("main .cs-btn").getAttribute("href"), "/report/");
     assert.equal(await page.locator('a[href="/insane/"]').count(), 1);
-    // Both no-install options should be apparent before the Windows instructions.
-    const setup = page.locator(".hm-windows > summary");
-    for (const [width, height] of [[390, 844], [1280, 800]]) {
-      await page.setViewportSize({ width, height });
-      const bottom = await choices.last().evaluate(a => a.getBoundingClientRect().bottom);
-      assert(bottom <= height, `Practice link below viewport at ${width}px`);
+    assert.equal(await panel.isVisible(), false);
+    await start.press("Enter");
+    await panel.waitFor({ state: "visible" });
+    const before = await panel.innerText();
+    for (const warning of ["unsigned", "VAC is off", "no guarantee against a ban"]) {
+      assert(before.includes(warning));
+      if (javaScriptEnabled) assert(before.indexOf(warning) < before.indexOf(await download.innerText()));
     }
-    const download = page.locator('.hm-get a[href$="/releases/latest"]');
-    assert.equal(await download.count(), 1);
-    assert.equal(await download.isVisible(), false);
-    await setup.press("Enter");
-    await download.waitFor({ state: "visible" });
-    assert.equal(await download.getAttribute("target"), "_blank");
-    const before = await page.locator("#cope").innerText();
-    for (const warning of ["unsigned", "VAC is off", "SHA256SUMS.txt"]) {
-      assert(before.includes(warning) && before.indexOf(warning) < before.indexOf(await download.innerText()));
-    }
+    assert.equal(await download.getAttribute("href"), null);
     assert.equal(await page.locator("#zip-check").isVisible(), javaScriptEnabled);
-    if (javaScriptEnabled) await checkZip(page);
+    if (javaScriptEnabled) {
+      await page.locator("#download-sums[href]").waitFor();
+      await page.clock.runFor(9999);
+      assert.equal(await download.getAttribute("href"), null);
+      assert.equal(await download.getAttribute("aria-disabled"), "true");
+      await page.clock.runFor(1);
+      const base = releases + "/download/v2.0.0/";
+      assert.equal(await download.getAttribute("href"), base + zipName);
+      assert.equal(await sums.getAttribute("href"), base + "SHA256SUMS.txt");
+      assert.equal(await download.innerText(), "I understand, download anyway");
+      await page.route(base + zipName, route => route.fulfill({
+        headers: { "Content-Disposition": "attachment; filename=" + zipName },
+        contentType: "application/zip", body: Buffer.from("504b0506" + "00".repeat(18), "hex"),
+      }));
+      const [file] = await Promise.all([page.waitForEvent("download"), download.press("Enter")]);
+      assert.equal(file.url(), base + zipName);
+      assert.equal(page.url(), home + "#cope");
+      await checkZip(page);
+    }
     for (const summary of await page.locator("#cope summary").all()) await summary.press("Enter");
     assert.match(await page.locator("#checksum").innerText(), /Get-FileHash.*cs-demo-ui-windows-x64.zip/);
     assert.equal(await page.locator("[data-copy=checksum]").isVisible(), javaScriptEnabled);
@@ -42,14 +65,19 @@ try {
       await page.setViewportSize({ width, height: 800 });
       assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), String(width));
     }
-    await setup.press("Space");
-    assert.equal(await download.isVisible(), false);
-    // Links from the FAQ and older bookmarks should reveal the correct nested section.
-    for (const hash of ["#safe", "#cope"]) {
-      await page.goto(home + hash);
-      await page.locator(hash).waitFor({ state: "visible" });
-      assert(await download.isVisible());
-      await setup.press("Enter");
+    await page.locator('.hm-heading a').press("Enter");
+    await panel.waitFor({state:"hidden"});
+    if (javaScriptEnabled) {
+      await page.locator('#download-zip:not([href])').waitFor({ state: "attached" });
+      await page.route(api, route => route.fulfill({ status: 404, json: {} }));
+    }
+    await page.goto(home + "#safe");
+    await panel.waitFor({ state: "visible" });
+    if (javaScriptEnabled) {
+      await page.locator('#private-release').waitFor();
+      assert.equal(await download.getAttribute("href"), null);
+      await page.clock.runFor(10000);
+      assert.equal(await download.getAttribute("href"), releases + "/download/v1.14.1/cs-demo-ui-1.14.1-windows-x64.zip");
     }
     console.log("Homepage passed, JavaScript enabled:", javaScriptEnabled);
     await page.close();
