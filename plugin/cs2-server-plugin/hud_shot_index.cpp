@@ -134,15 +134,7 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
         FillContext(&bursts_.back(), summary.tick);
         isLatestOpen_ = true;
     }
-    HudIndexedBurst& burst = bursts_.back();
-    // Once the player switches, a later crossing measures the new item's limit. Keep a stop already seen.
-    bool lostTiming = !isNew && burst.ticksUntilAccurate == kHudTimingUnknown;
-    bool switched = (isNew || burst.ticksUntilAccurate == kHudTimingPending) && record.itemDef != burst.itemDef;
-    static_cast<HudBurst&>(burst) = summary;
-    if ((lostTiming || switched) &&
-        (burst.verdict == HudShotVerdict::Moving || burst.verdict == HudShotVerdict::InAir)) {
-        burst.ticksUntilAccurate = kHudTimingUnknown;
-    }
+    static_cast<HudBurst&>(bursts_.back()) = summary;
 }
 
 bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndexedBurst>* out, bool* reliableSpeeds) {

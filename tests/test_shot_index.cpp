@@ -127,23 +127,6 @@ TEST_CASE("burst index: the firing item survives death and same-tick switches") 
         REQUIRE(index.Bursts().size() == 1);
         CHECK(index.Bursts()[0].itemDef == 7);
         CHECK(index.Bursts()[0].verdict == HudShotVerdict::Moving);
-        CHECK(index.Bursts()[0].ticksUntilAccurate == kHudTimingUnknown);
-    }
-}
-
-TEST_CASE("burst index: switching before a stop loses its timing, switching afterwards keeps it") {
-    for (bool stopped : {false, true}) {
-        HudBurstIndexer index;
-        index.Add(Ak(200.f, 1), 1);
-        index.Add(Ak(stopped ? 0.f : 180.f), 2);
-        HudFileRecord other = Ak(0.f);
-        other.itemDef = 4;
-        index.Add(other, 3);
-        for (int tick = 4; tick <= 40; ++tick) {
-            index.Add(Ak(0.f), tick);
-        }
-        REQUIRE(index.Bursts().size() == 1);
-        CHECK(index.Bursts()[0].ticksUntilAccurate == (stopped ? 1 : kHudTimingUnknown));
     }
 }
 
