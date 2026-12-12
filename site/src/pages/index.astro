@@ -23,54 +23,72 @@ const verify = `gh attestation verify ${ZIP} -R ${repo}`;
   title={`${NAME}: check whether your shots were accurate`}
   description={`${NAME}, the tool from ${VIDEO_BY}'s video: did you stop moving before you fired? Check your first shots in the browser or practise on his map. Download COPE only for in-game replay.`}
 >
-  <div class="ins-wrap pg-top">
-    <Head as="h1" id="title" title="Did you stop in time?">
-      <p class="sh-sub">
-        Here from <a href={VIDEO}>Jeff’s video</a>? Check a demo or practise without {NAME}.
-        Only download it for the in-game replay panel.
-      </p>
-    </Head>
+  <div class="ins-wrap hm-home">
+    <header class="hm-intro">
+      <div>
+        <p class="hm-label">CS2 &nbsp; / &nbsp; Counter-strafing</p>
+        <h1 class="sh-title">Did you stop <em>in time?</em></h1>
+        <p class="sh-sub">Here from <a href={VIDEO}>Jeff’s video</a>? Check a demo or practise on his map without installing {NAME}.</p>
+      </div>
+      <figure class="hm-example">
+        <figcaption><span class="hm-label">Example · Speed</span><strong>94 ms too early</strong></figcaption>
+        <svg viewBox="0 0 400 112" aria-hidden="true">
+          <defs>
+            <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+              <path d="M20 0H0V20" fill="none" stroke="#b5d4fb" stroke-opacity=".16"/>
+            </pattern>
+            <linearGradient id="speed" x2="0" y2="1">
+              <stop stop-color="#98b9db" stop-opacity=".24"/><stop offset="1" stop-color="#98b9db" stop-opacity="0"/>
+            </linearGradient>
+          </defs>
+          <rect y="0" width="400" height="100" fill="url(#grid)"/>
+          <path d="M0 26 L36 22 68 23 90 19 124 22 151 30 180 43 240 72 269 87 285 92 316 92 358 83 400 63 V100 H0Z" fill="url(#speed)"/>
+          <path d="M0 26 L36 22 68 23 90 19 124 22 151 30 180 43 240 72 269 87 285 92 316 92 358 83 400 63" fill="none" stroke="#bdcee2" stroke-width="2.5"/>
+          <path d="M0 72H400" stroke="#a3e35b" stroke-dasharray="4 5" opacity=".65"/>
+          <path d="M151 30V96" stroke="#ffc367"/><path d="M240 72V96" stroke="#a3e35b"/>
+          <circle cx="151" cy="30" r="6" fill="#ffc367" stroke="#191d23" stroke-width="2"/>
+          <circle cx="240" cy="72" r="6" fill="#a3e35b" stroke="#191d23" stroke-width="2"/>
+          <g font-size="12" font-weight="600" text-anchor="middle">
+            <text x="151" y="109" fill="#ffc367">Fired</text>
+            <text x="240" y="109" fill="#a3e35b">Slow enough</text>
+          </g>
+        </svg>
+        <p>You fired 94 ms before you were slow enough.</p>
+      </figure>
+    </header>
 
-    <ol class="hm-ways">
+    <ul class="hm-ways">
       <li>
-        <span class="cs-key" aria-hidden="true">1</span>
-        <div>
-          <h2>Have a CS2 demo?</h2>
-          <p>
-            Open the browser report, drop in your <code>.dem</code> and select your name. See your first-shot timing
-            in milliseconds. Your file stays on your device.
-          </p>
+        <div class="hm-label">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9H22M6 16l4-4 3 3 4-3"/></svg>
+          Browser report
         </div>
-        <a href="/report/" class="cs-btn">Check a demo</a>
+        <h2>Have a CS2 demo?</h2>
+        <p>Drop in your <code>.dem</code> and select your name for first-shot timing in milliseconds. Your file stays on your device.</p>
+        <a href="/report/" class="cs-btn">Check a demo <span aria-hidden="true">→</span></a>
       </li>
       <li>
-        <span class="cs-key" aria-hidden="true">2</span>
-        <div>
-          <h2>Want to practise?</h2>
-          <p>
-            No demo needed. Subscribe to {MAP_NAME} on Steam Workshop, then open it in CS2 under Play → Workshop Maps.
-            Practise stopping before you shoot.
-          </p>
+        <div class="hm-label">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 0v7m0 10v7M0 12h7m10 0h7"/><circle cx="12" cy="12" r="1"/></svg>
+          Steam Workshop
         </div>
-        <a href={MAP} class="cs-btn-ghost">Get {MAP_NAME}</a>
+        <h2>Want to practise?</h2>
+        <p>No demo needed. Subscribe to Jeff’s map, then open it in CS2 under Play → Workshop Maps.</p>
+        <a href={MAP} class="cs-btn-ghost">Get {MAP_NAME} <span aria-hidden="true" class="hm-external">→</span></a>
       </li>
       <li>
-        <span class="cs-key" aria-hidden="true">3</span>
         <div>
           <h2>Want the panel from the video?</h2>
-          <p>
-            {NAME} for Windows lets you pause a replay in CS2 and compare your keys, speed and shot timing.
-            If you just want your first-shot results, the browser report is enough.
-          </p>
+          <p>Only get {NAME} for Windows to review keys, speed and shot timing during a CS2 replay.</p>
         </div>
-        <a href="#cope" class="cs-btn-ghost">Check requirements</a>
+        <a href="#cope">Check requirements <span aria-hidden="true">↓</span></a>
       </li>
-    </ol>
+    </ul>
   </div>
 
   <section id="cope" class="ins-sec" aria-labelledby="cope-title">
     <div class="ins-wrap">
-      <Head n={3} id="cope-title" title={`${NAME} for Windows`}>
+      <Head id="cope-title" title={`${NAME} for Windows`}>
         <p class="sh-sub">For demo playback only. You’ll need 64-bit Windows, CS2 installed through Steam,
           Steam running and signed in, and an unpacked <code>.dem</code> file.</p>
       </Head>
