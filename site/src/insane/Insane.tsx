@@ -5,7 +5,7 @@ import { BAD, CARDS, GOLD, OK, WARN } from "./contract";
 import type { AudioEngine, CardDef, SceneHandle, Stage } from "./contract";
 import Console from "./Console";
 import Crosshair from "./Crosshair";
-import { MEANING, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
+import { MEANING, NAME } from "../lib/credits";
 import { local, session } from "../lib/storage";
 import { DEFAULT_SENSITIVITY, HIT_DAMAGE, MAX_SENSITIVITY, MIN_SENSITIVITY, RoundGame } from "./round/game";
 import type { FirstShot } from "./round/game";
@@ -1184,8 +1184,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
               </p>
               <h1 className="hud-title">See whether your shots were accurate.</h1>
               <p className="hud-sub">
-                A panel for CS2 demos, as seen in <a href={VIDEO}>{VIDEO_BY}'s video</a>. It shows if the player was
-                slow enough to shoot.
+                Replay CS2 and CS:GO demos to see if you slowed down before firing.
               </p>
               <p className="hud-cta">
                 <a className="cs-btn" href={RELEASES}>
@@ -1195,7 +1194,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
                   Play a round
                 </a>
                 <a className="cs-btn-ghost" href="#download">
-                  Scroll <span aria-hidden="true">↓</span>
+                  Setup <span aria-hidden="true">↓</span>
                 </a>
               </p>
             </div>

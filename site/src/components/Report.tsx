@@ -195,10 +195,6 @@ function Player({ report, demo }: { report: PlayerReport; demo: Demo }) {
       )}
 
       <header className="sh rep-head" data-n="01">
-        <p className="sh-radio" aria-hidden="true">
-          <span className="sh-ch">01 · Bad first shots</span>
-          <span className="sh-say">Radio: Need backup</span>
-        </p>
         <h2 id="bad" className="sh-title">
           Bad first shots
         </h2>

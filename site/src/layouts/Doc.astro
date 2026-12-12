@@ -3,7 +3,6 @@
 import { getEntry, render } from "astro:content";
 import Page from "../panorama/Page.astro";
 import Head from "../panorama/Head.astro";
-import { MEANING, NAME } from "../lib/credits";
 
 interface Props {
   id: string;
@@ -22,7 +21,7 @@ const source = `https://github.com/kauffinger/cs-demo-ui/blob/main/docs/${id}.md
 
 <Page title={`${title} · COPE`} description={description}>
   <article class="ins-wrap pg-top" aria-labelledby="title">
-    <Head as="h1" id="title" title={band} channel={`${NAME} · ${MEANING}`} say="Report in" />
+    <Head as="h1" id="title" title={band} />
     <div class="pg-md">
       <Content />
       <p class="pg-md-src">Source: <a href={source}>docs/{id}.md</a></p>

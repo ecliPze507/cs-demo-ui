@@ -6,7 +6,7 @@ import "../styles/insane-hud.css";
 import "@fontsource/saira-stencil-one/latin.css";
 import Insane from "../insane/Insane";
 import Sections from "../insane/Sections.astro";
-import { MEANING, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
+import { MEANING, NAME, VIDEO_BY } from "../lib/credits";
 
 const title = `${NAME}: see whether your shots were accurate`;
 const description = `${NAME}, the tool from ${VIDEO_BY}'s video. A free panel for CS2 and CS:GO demos: was the player slow enough to shoot accurately?`;
@@ -34,7 +34,7 @@ const releases = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
     <header class="static-hero">
       <p class="static-brand">{NAME} · {MEANING}</p>
       <h1>See whether your shots were accurate.</h1>
-      <p>A panel for CS2 demos, as seen in <a href={VIDEO}>{VIDEO_BY}'s video</a>. It shows if the player was slow enough to shoot.</p>
+      <p>Replay CS2 and CS:GO demos to see if you slowed down before firing.</p>
       <p><a href={releases}>Download for Windows</a> · <a href="/plain/">Plain page</a></p>
     </header>
 
