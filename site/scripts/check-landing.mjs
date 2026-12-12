@@ -32,32 +32,9 @@ try {
     if (mode === "webgl") {
       await page.waitForFunction(() => window.__cap);
       await page.evaluate(() => window.__cap.ready);
-      assert.equal(await landing.locator(".landing-actions a").getAttribute("href"), "/?mode=round");
-    }
-    for (const [width, height] of sizes) {
-      await page.setViewportSize({ width, height });
-      const issues = await landing.evaluate(async (root) => {
-        await document.fonts.ready;
-        const rect = (selector) => root.querySelector(selector).getBoundingClientRect();
-        const bad = [];
-        const kicker = rect(".landing-kicker");
-        const top = kicker.height ? kicker.top : rect("h1").top;
-        if (rect("header").bottom > top) bad.push("header overlaps copy");
-        if (rect(".landing-actions").bottom > innerHeight - 46) bad.push("actions overlap footer");
-        if (document.documentElement.scrollWidth > innerWidth) bad.push("horizontal overflow");
-        for (const el of root.querySelectorAll("a,button,h1")) {
-          const r = el.getBoundingClientRect();
-          if (!r.width) continue;
-          if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) bad.push(el.innerText);
-          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-          if (el.matches("a,button") && !el.contains(hit)) bad.push("obscured " + el.innerText);
-        }
-        return bad;
-      });
-      if (issues.length) errors.push({ mode, width, height, issues });
-    }
-    console.log(mode, sizes.length, "sizes checked");
-    if (mode === "webgl") {
+      assert.equal(await landing.locator(".landing-actions a.cs-btn-ghost").getAttribute("href"), "/?mode=round");
+      assert.equal(await landing.locator(".landing-actions a.cs-btn").count(), 1);
+      assert.equal(await landing.locator(".landing-sections a").count(), 6);
       await page.setViewportSize({ width: 1366, height: 768 });
       await page.waitForFunction(() => window.__cap.info().drawingBuffer[0] === 1366);
       const stats = await page.evaluate(() => {
@@ -68,6 +45,53 @@ try {
       });
       console.log("Opening scene", stats.scene, "texture bytes", stats.textureBytes);
       assert.ok(stats.scene.calls > 0);
+    }
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      if (mode === "webgl") {
+        await page.waitForFunction(() => window.__cap.info().drawingBuffer[0] === innerWidth);
+      }
+      const issues = await landing.evaluate(async (root) => {
+        await document.fonts.ready;
+        const rect = (selector) => root.querySelector(selector).getBoundingClientRect();
+        const bad = [];
+        const top = rect("h1").top;
+        if (rect("header").bottom > top) bad.push("header overlaps copy");
+        if (rect(".landing-actions").bottom > innerHeight - 46) bad.push("actions overlap footer");
+        if (document.documentElement.scrollWidth > innerWidth) bad.push("horizontal overflow");
+        for (const el of root.querySelectorAll("header a, .landing-actions > *, h1")) {
+          const r = el.getBoundingClientRect();
+          if (!r.width) continue;
+          if (r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight) bad.push(el.innerText);
+          const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+          if (el.matches("a,button") && !el.contains(hit)) bad.push("obscured " + el.innerText);
+        }
+        if (window.__cap) {
+          const cap = window.__cap;
+          cap.pointer(0, 0);
+          cap.step(4);
+          const links = [...root.querySelectorAll(".landing-sections a")];
+          const centers = links.map((_, i) => cap.cardNdc(i));
+          centers.forEach(({ x, y }, i) => {
+            const id = links[i].hash.slice(1);
+            const hit = document.elementFromPoint((1 + x) * innerWidth / 2, (1 - y) * innerHeight / 2);
+            if (!hit?.closest(".insane-hero") || hit.closest("a,button,input,[data-no-shoot]"))
+              bad.push("obscured card " + id);
+            cap.pointer(x, y);
+            if (cap.pick() !== id || !document.getElementById(id)) bad.push("wrong card destination " + id);
+          });
+          cap.pointer(0, 0);
+        }
+        return bad;
+      });
+      if (issues.length) errors.push({ mode, width, height, issues });
+    }
+    console.log(mode, sizes.length, "sizes checked");
+    if (mode === "webgl") {
+      await landing.locator(".landing-sections a").first().focus();
+      await page.keyboard.press("Tab");
+      assert.equal(await page.locator(":focus").getAttribute("href"), "#start");
+      await landing.locator(".landing-actions a.cs-btn").focus();
       await page.keyboard.press("a");
       await page.keyboard.press("d");
       await page.locator(".stage-stop").waitFor();

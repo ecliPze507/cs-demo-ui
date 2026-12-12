@@ -51,12 +51,14 @@ const dampSum = (x: number, target: number, rate: number, dt: number) =>
 const KICK_IN = 30;
 
 const POSES: Record<Stage, Pose> = {
-  dark: { pos: V(-5.5, 6, 43), look: V(0, 12.4, 0), fov: 48, rate: 1.2 },
+  dark: { pos: V(0, 8, 44), look: V(0, 13, 0), fov: 52, rate: 1.2 },
   strafe: { pos: V(0, 9.5, 54), look: V(0, 12.5, 0), fov: 42, rate: 0.9 },
   stop: { pos: V(0, 9.5, 54), look: V(0, 12.5, 0), fov: 42, rate: 0.9 },
   fire: { pos: V(0, 9.5, 54), look: V(0, 12.5, 0), fov: 42, rate: 0.9 },
   reveal: { pos: V(0, 9, 39), look: V(0, 13.5, 0), fov: 50, rate: 1.1 },
 };
+
+const LOBBY: Pose = { pos: V(-5.5, 6, 43), look: V(0, 12.4, 0), fov: 48, rate: 1.2 };
 
 // Keep the lens centred and the playable field of view fixed from the first input frame.
 const ROUND_FOV = 58.7;
@@ -191,11 +193,12 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   let lastSpeedAt = -10;
   let whiteAt = -10; // only the intro's shot whites out the screen
   let crossSpin = 0;
-  const camPos = POSES.dark.pos.clone();
-  const camLook = POSES.dark.look.clone();
+  const opening = round ? LOBBY : POSES.dark;
+  const camPos = opening.pos.clone();
+  const camLook = opening.look.clone();
   const camVel = new THREE.Vector3();
   const lookVel = new THREE.Vector3();
-  let fov = POSES.dark.fov;
+  let fov = opening.fov;
   let fovVel = 0;
   let kickIn = 0;
   let kickSeen = 0;
@@ -304,7 +307,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   }
 
   function pick(): CardDef["id"] | null {
-    if (round || e.appear < 0.6 || scroll > 0.6) return null;
+    if (round || (stage !== "dark" && stage !== "reveal") || e.appear < 0.6 || scroll > 0.6) return null;
     raycaster.setFromCamera(ray, camera);
     const hit = raycaster.intersectObjects(cards.meshes, false)[0];
     return hit ? (hit.object.userData.id as CardDef["id"]) : null;
@@ -341,6 +344,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     dt: 0,
     realTime: 0,
     realDt: 0,
+    landing: 0,
     reveal: 0,
     power: 0,
     staticAmt: 1,
@@ -402,7 +406,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     e.layout = damp(e.layout, t.layout, R(1.6), dt);
     const chaosDt = dampSum(e.chaos, chaosOn ? 1 : 0, 2.5, dt);
     e.chaos = damp(e.chaos, chaosOn ? 1 : 0, 2.5, dt);
-    e.appear = stage === "reveal" ? Math.min(1, e.appear + dt / (reduced ? 0.6 : 1.8)) : damp(e.appear, 0, 6, dt);
+    e.appear = isIntro || round ? damp(e.appear, 0, 6, dt)
+      : reduced ? 1 : Math.min(1, e.appear + dt / (stage === "dark" ? 1.05 : 1.8));
     e.speed = damp(e.speed, isIntro || stage === "dark" || round ? speedTarget : 0, 10, dt);
 
     simTime += sdt;
@@ -450,7 +455,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     root.position.y = -scroll * 7;
 
     // Camera.
-    const pose = lobby ? POSES.dark : POSES[stage];
+    const pose = lobby ? LOBBY : POSES[stage];
     const fps = round !== null && view.on && !noclip;
     if (fps) {
       // The player's eye. Footsteps bob it a little; a shot's kick pitches it up and back, like CS's view punch.
@@ -541,8 +546,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     }
     // Shift the lens rather than the objects, keeping the tower upright and picking in camera space.
     const portrait = camera.aspect <= 1;
-    const shiftX = portrait ? 0 : -0.17 * cssW;
-    const shiftY = portrait ? 0.245 * cssH : 0;
+    const shiftX = round && !portrait ? -0.17 * cssW : 0;
+    const shiftY = (round ? (portrait ? 0.245 : 0) : (portrait ? 0.14 : 0.10)) * cssH;
     if (e.menu > 0.0001) {
       const offsetX = shiftX * e.menu;
       const offsetY = shiftY * e.menu;
@@ -550,7 +555,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       if (!crop?.enabled || crop.offsetX !== offsetX || crop.offsetY !== offsetY || crop.width !== cssW || crop.height !== cssH)
         camera.setViewOffset(cssW, cssH, offsetX, offsetY, cssW, cssH);
     } else if (camera.view?.enabled) camera.clearViewOffset();
-    const targetFov = pose.fov + (portrait ? 32 : Math.max(0, 1.55 - camera.aspect) * 24) * e.menu;
+    const widen = round ? (portrait ? 32 : Math.max(0, 1.55 - camera.aspect) * 24) : (portrait ? 22 : 0);
+    const targetFov = pose.fov + widen * e.menu;
     if (fps) {
       fov = ROUND_FOV;
       fovVel = 0;
@@ -578,6 +584,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     frame.realTime = realTime;
     frame.realDt = dt;
     frame.reveal = e.reveal;
+    frame.landing = round ? 0 : e.menu;
     frame.power = e.power;
     frame.staticAmt = e.staticAmt;
     frame.tension = e.tension;
@@ -589,7 +596,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     debris.update(frame);
     paris.update(frame);
     round?.update(frame);
-    cards.update({ time: simTime, dt, appear: e.appear, chaos: e.chaos, reduced, hovered, camera });
+    cards.update({ time: simTime, dt, menu: frame.landing, appear: e.appear, chaos: e.chaos, reduced, hovered, camera });
 
     // Hover.
     const can = rayOk && window.scrollY < window.innerHeight * 0.6 && !noclip;
@@ -846,6 +853,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     composer: post.composer,
     step,
     render: () => post.render(),
+    pick,
     pointer(x, y) {
       par.set(x, y);
       unwarp(ray.set(x, y));

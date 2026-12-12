@@ -10,6 +10,8 @@ export interface Frame {
   realDt: number;
   /** 0 intro, 1 the full reveal. */
   reveal: number;
+  /** The opening card menu fades away during the demo. */
+  landing: number;
   /** Fraction of monitors powered on. */
   power: number;
   /** 1 shows static on every screen. */

@@ -50,7 +50,7 @@ html.insane-live .static-hero {
 .static-hero,
 .insane-canvas,
 .insane-fallback {
-  background: #07060d url("/courtyard.webp") 67% center / cover no-repeat;
+  background: #07060d url("/courtyard.webp") center / cover no-repeat;
 }
 
 @media (max-aspect-ratio: 1/1) {

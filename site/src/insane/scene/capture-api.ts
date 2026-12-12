@@ -18,6 +18,7 @@ export interface CaptureCtx {
   render(): void;
   /** Sets the pointer for parallax and card hover, in screen normalized device coordinates. */
   pointer(x: number, y: number): void;
+  pick(): string | null;
   /** Screen to scene coordinates (the final pass's barrel), in place. */
   unwarp(v: THREE.Vector2): THREE.Vector2;
   ready: Promise<void>;
@@ -201,6 +202,7 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
       }
       return null;
     },
+    pick: ctx.pick,
     cardNdc(i: number) {
       return ndc(ctx.cards[i]);
     },

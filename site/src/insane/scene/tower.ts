@@ -695,9 +695,12 @@ export function createTower(): Tower {
       u.uBoot.value = bootAt < 0 ? -1 : clock - bootAt;
       u.uBright.value = 0.55 + 0.45 * f.reveal;
       copeMat.emissiveIntensity = f.reveal;
+      // Save the verdict for the reveal, clear of the lower menu cards.
+      word.visible = wordGlow.visible = f.landing < 0.999;
+      word.scale.setScalar(1 - f.landing);
       wordUniforms.uTime.value = f.time;
       wordUniforms.uGlow.value = f.reveal * 0.85;
-      (wordGlow.material as THREE.MeshBasicMaterial).opacity = f.reveal * 0.55;
+      (wordGlow.material as THREE.MeshBasicMaterial).opacity = f.reveal * 0.55 * (1 - f.landing);
       screenLight.intensity = f.power * (6 + 30 * f.reveal);
       // The LED: a short blink each second, a gentle pulse for reduced motion.
       const phase = (f.realTime % 1.0) / 1.0;
