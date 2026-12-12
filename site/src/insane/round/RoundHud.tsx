@@ -234,6 +234,11 @@ export default function RoundHud({
           <p className="intro-hint">
             or press <span className="cs-key">Enter</span>
           </p>
+          <p className="hud-cta">
+            <a className="cs-btn-ghost" href="/">
+              Cancel round
+            </a>
+          </p>
           <Mouse value={game.sensitivity} raw={raw} rawWanted={rawWanted} onChange={onSensitivity} onRaw={onRaw} />
         </section>
       )}

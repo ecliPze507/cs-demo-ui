@@ -100,10 +100,7 @@ export default function Insane() {
 
 function Live({ onPlain }: { onPlain: () => void }) {
   const reduced = useRef(prefersReducedMotion());
-  const startRevealed = useRef(
-    ROUND || reduced.current || location.hash.length > 1 || session.get("csdu-intro") === "seen",
-  );
-  const [stage, setStageState] = useState<Stage>(startRevealed.current ? "reveal" : "dark");
+  const [stage, setStageState] = useState<Stage>("reveal");
   const stageRef = useRef<Stage>(stage);
   const [tick, setTick] = useState(FIRST);
   const [sound, setSound] = useState<"waiting" | "on" | "off">("waiting");
@@ -202,7 +199,6 @@ function Live({ onPlain }: { onPlain: () => void }) {
     setStageState(next);
     scene.current?.setStage(next);
     audio.current?.ambient(next);
-    if (next === "reveal") session.set("csdu-intro", "seen");
   }, []);
 
   // Sound: created at once, unlocked by the first gesture.
@@ -1001,7 +997,6 @@ function Live({ onPlain }: { onPlain: () => void }) {
             startRound();
             return ["You died. New round."];
           }
-          session.remove("csdu-intro");
           setConsoleOpen(false);
           window.scrollTo(0, 0);
           setScore({ hit: 0, shots: 0 });
@@ -1063,7 +1058,6 @@ function Live({ onPlain }: { onPlain: () => void }) {
       <div
         className={`insane-hero${hovered ? " is-card" : ""}`}
         onPointerDown={shoot}
-        aria-hidden={intro ? undefined : "true"}
       >
         {intro && (
           <section className="intro" aria-live="polite">

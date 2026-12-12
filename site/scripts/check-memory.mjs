@@ -699,7 +699,7 @@ async function runBfcache(base, hops = 8) {
     await tab.send("Performance.enable");
     tab.on("Page.backForwardCacheNotUsed", (p) => notRestored.push(p.notRestoredExplanations.map((e) => e.reason)));
     await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: HOOKS });
-    await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: `${NO_POSTURE}; sessionStorage.setItem('csdu-intro', 'seen')` });
+    await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: NO_POSTURE });
     await tab.send("Page.addScriptToEvaluateOnNewDocument", {
       source: "addEventListener('pageshow', (e) => { if (e.persisted) window.__fromCache = (window.__fromCache || 0) + 1; })",
     });
