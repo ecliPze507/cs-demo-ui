@@ -6,12 +6,13 @@ import { MEANING, NAME } from "../lib/credits";
 import "../panorama/report.css";
 ---
 
-<Page title="Demo report · COPE" description="Drop a CS2 demo: how many of your first shots were accurate, and how early each bad one was.">
+<Page title="Demo report · COPE" description="Check first-shot accuracy and movement timing in a CS2 demo.">
   <section class="ins-wrap pg-top pg-end rep" aria-labelledby="title">
     <Head as="h1" id="title" title="Demo report" channel={`${NAME} · ${MEANING}`} say="Enemy spotted">
-      <p class="sh-sub">How many of a player's first shots were accurate, and how early each bad one was.</p>
+      <p class="sh-sub">See how often a player's first shot was accurate and how early they fired while moving.</p>
       <p class="rep-note">
-        Each shot is judged by the game's own record of it in the demo, by <a href="/validation/">the panel's rules</a>.
+        We check movement and recovery on the first shot of each burst. Shots we can't judge don't affect the score.
+        <a href="/validation/">How it's checked</a>
       </p>
     </Head>
     <Report client:only="react" />

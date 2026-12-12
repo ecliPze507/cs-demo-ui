@@ -248,6 +248,7 @@ Test runs that aren't a finding's proof.
 | [69](#69-what-the-victims-screen-showed-of-the-killer) | What the victim's screen showed of the killer | Added | `hud_kills.h` |
 | [70](#70-on-cs2-14197-the-check-not-the-panel-fell-a-tick-behind) | The check, not the panel, a tick behind on 1.41.9.7 | Fixed | `tools/check_player_clock.py` |
 | [71](#71-the-report-page-reads-a-demo-in-the-browser) | The report page reads a demo in the browser and shows what the native tools do | Added | `tools/webreport` |
+| [72](#72-demo-report-scores-and-shot-timings) | Demo report scores, missing movement data and shot timings | Fixed | `hud_shot_index.cpp`, `summary.cpp` |
 
 ### 1. Keys ran 4 ticks ahead of the speed
 
@@ -1240,3 +1241,28 @@ Added, 10 Dec 2026 (branch `claude/web-report`). Proven against the native tools
   (`default-src 'self'`) allows none.
 - **Not covered:** Firefox, Safari, a real phone; a build on macOS; Chromium's memory on Windows (`check.mjs`
   measures it on Linux only).
+
+### 72. Demo report scores and shot timings
+
+The score measures movement and recovery on the first shot of each burst. A shot can be accurate by this measure
+and miss. The check compares recorded ticks and cannot establish the exact instant within a tick.
+
+- **Verdicts.** On five matchmaking, five FACEIT and five pro demos (protocols 14174 to 14195), all 9,630
+  in-match first shots matched the reference verdict, with no missing burst starts. We matched players and ticks
+  from the [shot index](../plugin/cs2-server-plugin/hud_shot_index.cpp) to the [reference reader](../tools/reference)
+  and used [the Python check](../tools/compare_reference.py) to group shots and judge them separately.
+  Both readers use demoinfocs and the same game data. This was an offline check.
+- **Missing speeds.** Two more demos, G2 vs NaVi Mirage and Ancient (14069), lost 71 and 64 first shots.
+  All 356 first shots marked MOVING showed zero speed. The report now withholds scores and graphs if a live
+  player lacks speed at a match shot, or has a MOVING verdict but no movement in their match data.
+  A stationary player with no evidence of movement still gets a score.
+- **Scores.** AT LIMIT and UNKNOWN stay out of the denominator, including when pooling saved results. On
+  NaVi vs Falcons Mirage, tick 120582 was exactly at the limit. Excluding it changed karrigan's score from
+  27/54 (50%) to 27/53 (51%). The other 149 player scores in the 15 matches stayed the same.
+- **Duels.** The active item had changed or disappeared on 20 first shots in those matches. Using the firing
+  item from the shot record restored five shots on the tick the player died. The filter now includes all 952
+  qualifying shots by the two-second rule in [finding 66](#66---visits-only-the-bad-shots-in-duels).
+- **Timing.** If the player switched items before a stop, the next speed limit could belong to the new item.
+  The report now says “Timing unavailable” in place of 200 such timings. Of 3,010 remaining MOVING and IN AIR
+  timings, 3,006 matched the reference exactly and four lacked a reference reading. This check covers the
+  time to reach an accurate speed or the half-second timeout. It excludes recovery causes and missing timings.

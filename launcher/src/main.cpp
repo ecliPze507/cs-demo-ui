@@ -919,11 +919,20 @@ void SaySummary(const std::wstring& historyFile, const FollowChoice& follow, con
         name = file.PlayerName(row);
     }
     std::vector<HudIndexedBurst> bursts;
-    if (!HudIndexBursts(file, row, &bursts)) {
+    bool reliableSpeeds = false;
+    if (!HudIndexBursts(file, row, &bursts, &reliableSpeeds)) {
         Say("No summary of " + SummaryOwner(name) + " shots: the whole demo wasn't read.");
         return;
     }
+    if (!reliableSpeeds) {
+        Say("Score unavailable. This demo lacks reliable movement data.");
+        return;
+    }
     DemoSummary summary = SummarizeBursts(bursts, file.TickInterval());
+    if (summary.firstShots > 0 && summary.JudgedShots() == 0) {
+        Say("Score unavailable. No first shots could be judged.");
+        return;
+    }
     std::vector<std::string> lines = FormatSummary(summary, name);
     if (lines.empty()) {
         Say(follow.isYou ? std::string("No first shots of yours in this demo's match.")

@@ -144,6 +144,10 @@ What each panel value means, its source, check and tolerance. How the checks run
 
 ### 12. Shot timing
 
+The demo report shows “Timing unavailable” if the player switches items before the stop can be measured,
+or if the recording ends or loses the player before the timing is known. A switch after a measured stop keeps
+that timing. See [finding 72](validation.md#72-demo-report-scores-and-shot-timings).
+
 - **Means:** accurate shot: how long the player had been accurate when they fired. Moving shot: how long until they became accurate. Whole ticks × tick length (15.6 ms at 64 ticks), from `HudShotTracker` ([`hud_shots.cpp`](../plugin/cs2-server-plugin/hud_shots.cpp)). Each tick is judged by its own limit.
 - **Shown:** only in the shot row (`HudFormatShotTiming`, G10), first, large, in the verdict's colour. It replaces the verdict word when it says it ("stopped …", "… too early", "no stop within 0.5 s"); IN AIR keeps its word.
 - **Tolerance:** exact, in ticks. "shot timing" and "timing text" check the log's `burst_tick`, `timing_ticks` and `timing_text` against ticks worked out from the reference's own shot tick, speed, limit and ground flag, and a text formatted from them in Python (finding 13). The cause ("landed …") is checked against the reference's own events.
