@@ -173,12 +173,13 @@ body.pg-body {
 
 /* ---------- the homepage ---------- */
 
+.pg .hm-home { --hm-inset: clamp(18px, 2.4vw, 32px); }
 .pg .hm-intro {
   display: grid;
   grid-template-columns: 1.24fr 1fr;
   align-items: center;
   gap: 6%;
-  padding: clamp(36px, 4vw, 60px) 0;
+  padding: clamp(32px, 3.5vw, 54px) 0;
 }
 .pg .hm-label {
   display: flex;
@@ -192,7 +193,7 @@ body.pg-body {
 }
 .pg .hm-intro .sh-title {
   margin-top: 16px;
-  font-size: clamp(52px, 6vw, 78px);
+  font-size: clamp(48px, 5.6vw, 74px);
   letter-spacing: .015em;
 }
 .pg .hm-intro em {
@@ -232,7 +233,7 @@ body.pg-body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  padding: clamp(22px, 2.5vw, 34px);
+  padding: var(--hm-inset);
   border: 1px solid var(--cs-line);
   border-radius: 6px;
   background: #12161d;
@@ -244,14 +245,12 @@ body.pg-body {
 .pg .hm-ways li:first-child .hm-label { color: var(--cs-ok); }
 .pg .hm-label svg { width: 21px; fill: none; stroke: currentColor; stroke-width: 1.7; }
 .pg .hm-ways h2 {
-  margin: 16px 0 8px;
-  font: 700 clamp(26px, 2.6vw, 34px)/1.1 var(--cs-font);
-  letter-spacing: .025em;
-  text-transform: uppercase;
+  margin: 12px 0 6px;
+  font: 700 clamp(26px, 2.5vw, 32px)/1.15 var(--cs-font);
   color: #fff;
 }
 .pg .hm-ways p {
-  margin: 0 0 22px;
+  margin: 0 0 18px;
   font-size: 16px;
   line-height: 1.55;
 }
@@ -265,75 +264,129 @@ body.pg-body {
 }
 .pg .hm-ways .cs-btn:is(:hover, :focus-visible) { background: #c1fb7e; }
 .pg .hm-ways a:focus-visible { outline: 2px solid white; outline-offset: 4px; }
-.pg .hm-ways li:last-child {
-  grid-column: 1 / -1;
-  flex-direction: row;
-  align-items: center;
+
+/* The app is a separate decision. Its instructions and release link stay together. */
+.pg .hm-windows {
+  margin: 20px 0 40px;
+  scroll-margin-top: 16px;
+  font-size: 16px;
+  line-height: 1.55;
+}
+.pg .hm-windows > summary {
+  display: flex;
   justify-content: space-between;
-  gap: 20px;
-  padding-block: 22px;
-  background: transparent;
+  align-items: center;
+  gap: 16px;
+  padding: 18px var(--hm-inset);
+  border: 1px solid var(--cs-line);
+  border-radius: 6px;
+  cursor: pointer;
+  list-style: none;
 }
-.pg .hm-ways li:last-child h2 { font-size: 22px; margin: 0 0 6px; }
-.pg .hm-ways li:last-child p { margin: 0; max-width: 44em; }
-.pg .hm-ways li:last-child a { margin: 0; white-space: nowrap; }
-.pg #cope { padding-top: clamp(56px, 7vw, 96px); }
-.pg #cope .sh-title { font-size: clamp(36px, 4vw, 52px); }
-.pg #cope .sh { margin-bottom: 32px; }
-.pg #cope .hm-checks {
+.pg .hm-windows > summary::-webkit-details-marker { display: none; }
+.pg .hm-windows > summary:is(:hover, :focus-visible) {
+  background: var(--cs-glass);
+  border-color: var(--cs-line-strong);
+}
+.pg .hm-windows strong {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  margin-bottom: 4px;
+  font: 700 22px/1.2 var(--cs-font);
+}
+.pg .hm-windows small {
+  font: 600 13px/1.2 var(--cs-font);
+  color: #b6c8dd;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+}
+.pg .hm-disclosure {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: white;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.pg .hm-disclosure svg { width: 16px; }
+.pg .hm-windows[open] .hm-disclosure svg { transform: rotate(180deg); }
+.pg #cope { padding: 0 var(--hm-inset); }
+.pg #cope h2 {
+  margin: 0 0 20px;
+  padding-top: 40px;
+  font: 700 clamp(26px, 2.4vw, 32px)/1.15 var(--cs-font);
+}
+.pg .hm-risks, .pg .hm-checks, .pg .hm-replay { margin: 0; padding: 0; }
+.pg .hm-risks li + li { margin-top: 16px; }
+.pg .hm-risks b { display: block; margin-bottom: 2px; }
+.pg .hm-replay img { width: 100%; border-radius: 4px; }
+.pg .hm-replay figcaption { margin-top: 12px; font-size: 15px; }
+.pg .hm-checks {
   counter-reset: step;
-  max-width: 54em;
+  overflow-wrap: anywhere;
 }
-.pg #cope .hm-checks > li {
-  position: relative;
-  padding: 22px 0 22px 44px;
+.pg .hm-checks > li {
+  display: grid;
+  grid-template-columns: minmax(220px, 30%) minmax(0, 1fr);
+  gap: 8px 24px;
+  padding: 24px 0;
+  border-top: 1px solid var(--cs-line);
 }
-.pg #cope .hm-checks > li::before {
+.pg .hm-checks h3 {
+  display: flex;
+  gap: 14px;
+  margin: 0;
+  font: 600 21px/1.25 var(--cs-font);
+}
+.pg .hm-checks h3::before {
   counter-increment: step;
   content: counter(step, decimal-leading-zero);
-  position: absolute;
-  left: 0;
   color: var(--cs-ct-name);
-  font: 600 19px/1.35 var(--cs-font);
 }
+.pg .hm-files { margin: 10px 0 16px; padding-left: 20px; list-style: disc; }
+.pg .hm-files li::marker { color: var(--cs-ct-name); }
+.pg .hm-get { margin: 0; }
+.pg .hm-get .cs-btn-ghost { height: 46px; padding-inline: 16px; }
+.pg .hm-get > span { display: block; margin-top: 8px; font-size: 14px; color: #b1b8c2; }
+.pg .hm-checks summary {
+  cursor: pointer;
+  color: #c3d6ec;
+  padding: 8px 0;
+  font-size: 15px;
+}
+.pg .hm-checks summary:is(:hover, :focus-visible) { color: white; }
+.pg .hm-checks details[open] summary { margin-bottom: 6px; }
+
+/* Keep secondary navigation visually distinct from the main choices. */
+.pg:has(.hm-home) .ft-nav { padding-top: 14px; margin-bottom: 8px; gap: 0 24px; }
+.pg:has(.hm-home) .ft-nav a {
+  padding: 0;
+  color: #b4bbc5;
+  border: 0;
+  background: none;
+  font-size: 13px;
+}
+.pg:has(.hm-home) .ft-nav a:is(:hover, :focus-visible) { color: white; text-decoration: underline; }
+.pg:has(.hm-home) .ft-legal { color: var(--cs-dim); padding: 0; border: 0; max-width: none; }
+.pg:has(.hm-home) .ft-legal a { color: #bbc3ce; }
+
 @media (max-width: 759px) {
-  .pg .hm-intro { display: block; padding: 24px 0 20px; }
+  .pg .hm-intro { display: block; padding: 24px 0; }
   .pg .hm-intro .sh-title { font-size: clamp(34px, 9.5vw, 58px); margin-top: 10px; }
   .pg .hm-intro em { display: inline-block; }
-  .pg .hm-example { padding: 0; margin-top: 16px; background: none; border: 0; }
-  .pg .hm-example svg, .pg .hm-example figcaption { display: none; }
-  .pg .hm-example p { padding-left: 12px; border-left: 2px solid #ffc367; }
-  .pg .hm-example p::before { content: "Example · "; color: #ffc367; }
+  .pg .hm-example { display: none; }
   .pg .hm-ways { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .pg .hm-ways li:last-child { flex-direction: column; align-items: flex-start; gap: 10px; }
-  .pg .hm-ways li:last-child a { padding-block: 8px; }
-  .pg .hm-ways :is(.cs-btn, .cs-btn-ghost) { width: 100%; padding-inline: 8px; }
-  .pg #cope .hm-checks > li { padding-left: 0; }
-  .pg #cope .hm-checks > li::before { position: static; margin-right: 8px; }
-}
-
-.pg .hm-h3 {
-  margin: 0 0 8px;
-  padding-left: 10px;
-  border-left: 2px solid #fff;
-  font: 700 clamp(20px, 2vw, 24px) / 1.15 var(--cs-font);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #fff;
-}
-.pg .hm-safe {
-  margin-top: clamp(48px, 7vw, 88px);
-  scroll-margin-top: 24px;
-}
-.pg .hm-list li {
-  font-size: 16px;
-  line-height: 1.6;
-}
-.pg .hm-list b {
-  color: #fff;
-}
-.pg .hm-checks {
-  overflow-wrap: anywhere;
+  .pg .hm-ways h2 { margin-top: 10px; }
+  .pg .hm-ways p { margin-bottom: 16px; }
+  .pg .hm-ways :is(.cs-btn, .cs-btn-ghost) { width: 100%; padding-inline: 8px; height: 46px; }
+  .pg .hm-windows { margin: 14px 0 28px; }
+  .pg .hm-windows > summary { flex-direction: column; align-items: stretch; }
+  .pg .hm-disclosure { justify-content: space-between; white-space: normal; }
+  .pg #cope { padding: 0; }
+  .pg #cope h2 { padding-top: 30px; }
+  .pg .hm-checks > li { grid-template-columns: minmax(0, 1fr); padding: 18px 0; }
 }
 
 /* Text to copy: the AI prompt and the check, with a copy button in the corner. */
@@ -361,9 +414,6 @@ body.pg-body {
   font-size: 12px;
 }
 
-.pg .pg-acts.hm-get { margin: 14px 0; align-items: center; gap: 16px; }
-
-.pg .hm-checks summary { cursor: pointer; margin: 10px 0; color: #fff; }
 .pg .hm-code button[hidden] { display: none; }
 
 /* ---------- the page head ---------- */
