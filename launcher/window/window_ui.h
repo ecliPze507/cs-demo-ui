@@ -64,6 +64,8 @@ enum class UiAction {
     OpenKillSheet,
     OpenRecordings,
     CopyLog,
+    OpenYouTube,
+    OpenX,
 };
 
 struct UiResult {

@@ -61,6 +61,7 @@
   <ItemGroup>
     <ClCompile Include="hud_preview.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_panel.cpp" />
+    <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_credit.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_speed_history.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\hud_panel_layout.cpp" />

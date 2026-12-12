@@ -184,7 +184,7 @@ static float TextWidth(ImFont* font, float size, const char* text) {
     return width;
 }
 
-static bool Link(const char* label, bool isMain = false, float size = kBody) {
+static bool Link(const char* label, bool isMain = false, float size = kBody, ImU32 rest = kSoft) {
     ImGui::PushFont(g_semiBold, size);
     ImVec2 textSize = ImGui::CalcTextSize(label);
     ImVec2 at = ImGui::GetCursorScreenPos();
@@ -194,7 +194,7 @@ static bool Link(const char* label, bool isMain = false, float size = kBody) {
     if (isHovered) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     }
-    ImU32 color = isMain || isHovered ? kInk : kSoft;
+    ImU32 color = isMain || isHovered ? kInk : rest;
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->AddText(at, color, label);
     if (isMain || isHovered) {
@@ -413,8 +413,21 @@ static void DrawChecks(const WindowUi& ui, float right) {
     Drawn("checks", text);
 }
 
+static void DrawCredits(UiResult* result) {
+    if (Link("HOUNGOUNGAGNE on YouTube", false, kSmall, kMuted)) {
+        result->action = UiAction::OpenYouTube;
+    }
+    ImGui::SameLine(0.f, Px(18.f));
+    if (Link("kauffinger on X", false, kSmall, kMuted)) {
+        result->action = UiAction::OpenX;
+    }
+    ImGui::SameLine();
+}
+
 static void DrawReady(WindowUi* ui, UiResult* result) {
-    DrawMenu(result, LineRight());
+    float right = LineRight();
+    DrawCredits(result);
+    DrawMenu(result, right);
     ImGui::Dummy(ImVec2(0.f, Px(6.f)));
 
     ImVec2 at = ImGui::GetCursorScreenPos();

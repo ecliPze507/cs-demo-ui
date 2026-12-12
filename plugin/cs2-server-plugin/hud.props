@@ -52,6 +52,7 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_speed_history.cpp" />
     <ClCompile Include="hud_panel_layout.cpp" />
     <ClCompile Include="hud_panel.cpp" />
+    <ClCompile Include="hud_credit.cpp" />
     <ClCompile Include="hud_overlay.cpp" />
     <ClCompile Include="hud_fonts.cpp" />
     <ResourceCompile Include="hud_fonts.rc" />

@@ -18,8 +18,8 @@ IMGUI = HUD / "deps" / "imgui"
 
 # The panel's files that need nothing from CS2.
 HUD_SOURCES = [
-    "hud_panel.cpp", "hud_panel_model.cpp", "hud_panel_layout.cpp", "hud_speed_history.cpp", "hud_shots.cpp",
-    "hud_weapon.cpp", "hud_settings.cpp", "hud_fonts.cpp", "hud_recovery.cpp", "hud_game_shot.cpp",
+    "hud_panel.cpp", "hud_credit.cpp", "hud_panel_model.cpp", "hud_panel_layout.cpp", "hud_speed_history.cpp",
+    "hud_shots.cpp", "hud_weapon.cpp", "hud_settings.cpp", "hud_fonts.cpp", "hud_recovery.cpp", "hud_game_shot.cpp",
     "hud_fire_bullets.cpp", "hud_hits.cpp",
 ]
 

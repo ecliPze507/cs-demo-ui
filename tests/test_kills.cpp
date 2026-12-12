@@ -277,7 +277,7 @@ TEST_CASE("kill sheet: next to the demo, named after it") {
     CHECK(KillSheetPathFor(L"match.dem") == L"match.kills.xlsx");
 }
 
-TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line ending left of it") {
+TEST_CASE("panel menu: ≡ at the top right, its rows under it, the credit last, the top line ending left of it") {
     HudPanelOptions options;
     HudPanelGeometry closed = HudPanelGeometryFor(options);
     CHECK(closed.menuToggle.x1 == closed.right);
@@ -322,6 +322,11 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
           HudControl::MenuStepBadShots);
     CHECK(HudControlAt(open, first.x0 + 2.f, firstY) == HudControl::MenuArea);
     CHECK(HudControlAt(open, open.menu.x0 + 2.f, open.menu.y1 - 2.f) == HudControl::MenuArea);
+
+    const HudRect& credit = open.menuCredit;
+    CHECK(credit.y0 == doctest::Approx(open.menuRows[kHudMenuRows - 1].y1));
+    CHECK(credit.y1 <= open.menu.y1);
+    CHECK(HudControlAt(open, (credit.x0 + credit.x1) * 0.5f, (credit.y0 + credit.y1) * 0.5f) == HudControl::MenuArea);
 }
 
 float FromRight(const HudButtonsPanelGeometry& g, float x) { return g.width - x; }
