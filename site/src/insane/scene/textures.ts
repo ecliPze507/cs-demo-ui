@@ -386,8 +386,52 @@ export function monitorAtlas(): THREE.CanvasTexture {
   return tex(c);
 }
 
+// Two halves of one monochrome moulding map. The material tints it for each set.
+export function crtCase(): THREE.CanvasTexture {
+  const [canvas, g] = canvas2d(512, 256);
+  const shade = g.createLinearGradient(0, 0, 0, 256);
+  shade.addColorStop(0, "#fafafa");
+  shade.addColorStop(0.3, "#ddd");
+  shade.addColorStop(1, "#929292");
+  g.fillStyle = shade;
+  g.fillRect(0, 0, 512, 256);
+  g.fillStyle = "#fff";
+  g.fillRect(2, 1, 252, 4);
+  g.fillStyle = "#454545";
+  g.fillRect(0, 251, 256, 5);
+  // Raised lower lip, recessed glass and a row of switches.
+  for (const [y, color] of [[15, "#fff"], [11, "#292929"], [16, "#545454"]] as const) {
+    g.fillStyle = color;
+    g.beginPath();
+    g.roundRect(13, y, 230, y === 15 ? 226 : 220, 14);
+    g.fill();
+  }
+  g.fillStyle = "#191919";
+  for (let x = 26; x < 82; x += 5) g.fillRect(x, 237, 3, 10);
+  for (let x = 166; x < 212; x += 13) g.fillRect(x, 238, 9, 8);
+  g.fillStyle = "#e7efd7";
+  g.fillRect(219, 238, 12, 7);
+  // Vents and a stamped service plate on the sides and rear.
+  g.fillStyle = "#363636";
+  for (let y = 28; y < 91; y += 9) {
+    for (let x = 280; x < 480; x += 53) g.fillRect(x, y, 47, 5);
+  }
+  g.fillRect(282, 169, 92, 48);
+  g.fillStyle = "#ccc";
+  for (let x = 289; x < 367; x += 5) g.fillRect(x, 177, 2 + x % 3, 15);
+  g.fillRect(289, 199, 48, 5);
+  return tex(canvas);
+}
+
+export function crateMaterials() {
+  return {
+    wood: new THREE.MeshLambertMaterial({ map: woodCrate(), color: 0xffe6ca }),
+    metal: new THREE.MeshLambertMaterial({ map: metalCrate(), color: 0xe3f0ff }),
+  };
+}
+
 /** Wooden crate: planks, a frame, a stencil marking. */
-export function woodCrate(): THREE.CanvasTexture {
+function woodCrate(): THREE.CanvasTexture {
   const s = 512;
   const [c, ctx] = canvas2d(s, s);
   return repaintWithFonts(c, () => paintWoodCrate(ctx, s));
@@ -415,7 +459,7 @@ function paintWoodCrate(ctx: Ctx, s: number) {
     ctx.fillRect(0, y, s, 3);
   }
   const frame = 46;
-  ctx.fillStyle = "#4e331c";
+  ctx.fillStyle = "#885231";
   ctx.fillRect(0, 0, s, frame);
   ctx.fillRect(0, s - frame, s, frame);
   ctx.fillRect(0, 0, frame, s);
@@ -423,30 +467,51 @@ function paintWoodCrate(ctx: Ctx, s: number) {
   ctx.save();
   ctx.translate(s / 2, s / 2);
   ctx.rotate(Math.PI / 4);
-  ctx.fillRect(-s * 0.68, -frame / 2, s * 1.36, frame);
+  ctx.fillStyle = "#2f1e12";
+  ctx.fillRect(-s * 0.64, -frame / 2, s * 1.28, frame + 8);
+  ctx.fillStyle = "#a36a42";
+  ctx.fillRect(-s * 0.64, -frame / 2, s * 1.28, frame);
+  ctx.fillStyle = "#dea473";
+  ctx.fillRect(-s * 0.64, -frame / 2, s * 1.28, 4);
   ctx.restore();
   ctx.strokeStyle = "rgba(0,0,0,0.6)";
   ctx.lineWidth = 3;
   ctx.strokeRect(frame, frame, s - frame * 2, s - frame * 2);
-  ctx.fillStyle = "#222";
+  ctx.strokeStyle = "#ca9462";
+  ctx.strokeRect(4, 4, s - 8, s - 8);
+  // Folded corner guards and recessed fasteners.
   for (const [nx, ny] of [
     [23, 23],
     [s - 23, 23],
     [23, s - 23],
     [s - 23, s - 23],
   ]) {
+    ctx.save();
+    ctx.translate(nx, ny);
+    ctx.scale(nx < s / 2 ? 1 : -1, ny < s / 2 ? 1 : -1);
+    ctx.fillStyle = "#52545a";
+    ctx.fillRect(-20, -20, 98, 36);
+    ctx.fillRect(-20, -20, 36, 98);
+    ctx.fillStyle = "#989c93";
+    ctx.fillRect(-20, -20, 98, 4);
+    ctx.fillRect(-20, -20, 4, 98);
+    ctx.fillStyle = "#17191e";
+    ctx.fillRect(55, -4, 8, 8);
+    ctx.fillRect(-4, 55, 8, 8);
+    ctx.restore();
+    ctx.fillStyle = "#17191e";
     ctx.beginPath();
-    ctx.arc(nx, ny, 6, 0, Math.PI * 2);
+    ctx.arc(nx, ny, 8, 0, Math.PI * 2);
     ctx.fill();
   }
-  ctx.font = `64px ${FONT_STENCIL}`;
-  ctx.fillStyle = "rgba(20,14,8,0.55)";
+  ctx.font = `46px ${FONT_STENCIL}`;
+  ctx.fillStyle = "rgba(255,215,155,0.78)";
   ctx.textAlign = "center";
-  ctx.fillText("FRAGILE", s / 2, s / 2 + 108);
+  ctx.fillText("FRAGILE", 179, 405);
 }
 
 /** Painted metal crate with hazard stripes and rivets. */
-export function metalCrate(): THREE.CanvasTexture {
+function metalCrate(): THREE.CanvasTexture {
   const s = 512;
   const [c, ctx] = canvas2d(s, s);
   return repaintWithFonts(c, () => paintMetalCrate(ctx, s));
@@ -454,7 +519,7 @@ export function metalCrate(): THREE.CanvasTexture {
 
 function paintMetalCrate(ctx: Ctx, s: number) {
   const r = rng(11);
-  ctx.fillStyle = "#3d4a4f";
+  ctx.fillStyle = "#536773";
   ctx.fillRect(0, 0, s, s);
   for (let x = 0; x < s; x += 32) {
     const g = ctx.createLinearGradient(x, 0, x + 32, 0);
@@ -484,6 +549,10 @@ function paintMetalCrate(ctx: Ctx, s: number) {
     ctx.fill();
   }
   ctx.restore();
+  // Reinforced edges catch the sky. The inset steel plate casts its own shadow.
+  ctx.strokeStyle = "#a3b1b5";
+  ctx.lineWidth = 6;
+  ctx.strokeRect(28, 28, s - 56, s - 56);
   ctx.strokeStyle = "#1d2427";
   ctx.lineWidth = 18;
   ctx.strokeRect(9, 9, s - 18, s - 18);
@@ -500,21 +569,51 @@ function paintMetalCrate(ctx: Ctx, s: number) {
       ctx.fill();
     }
   }
-  ctx.font = `58px ${FONT_STENCIL}`;
-  ctx.fillStyle = "rgba(225,225,215,0.7)";
+  ctx.fillStyle = "#18202a";
+  ctx.fillRect(106, 115, 300, 204);
+  ctx.fillStyle = "#495860";
+  ctx.fillRect(106, 108, 300, 198);
+  ctx.fillStyle = "#aabfc4";
+  ctx.fillRect(106, 108, 300, 6);
+  ctx.fillStyle = "#28363e";
+  ctx.fillRect(110, 211, 292, 4);
+  for (const x of [125, 380]) for (const y of [125, 282]) ctx.fillRect(x, y, 8, 8);
+  ctx.fillStyle = "#f4b334";
+  for (const x of [84, 392]) {
+    ctx.fillRect(x + 12, 370, 16, 43);
+    ctx.beginPath();
+    ctx.moveTo(x, 375);
+    ctx.lineTo(x + 20, 349);
+    ctx.lineTo(x + 40, 375);
+    ctx.fill();
+  }
+  ctx.font = `64px ${FONT_STENCIL}`;
+  ctx.fillStyle = "#f8f2d8";
   ctx.textAlign = "center";
   ctx.fillText("CARGO", s / 2, 190);
   ctx.font = `600 26px ${FONT_HEAD}`;
-  ctx.fillText("THIS SIDE UP", s / 2, 250);
+  ctx.fillText("THIS SIDE UP", s / 2, 268);
+  ctx.fillStyle = "#131a24";
+  for (let x = 154; x < 356; x += 7) ctx.fillRect(x, 358, 2 + Math.floor(r() * 5), 46);
 }
 
-/** Desert sand, tiled over the ground. */
-export function sand(): THREE.CanvasTexture {
+/** Staggered paving blocks, tiled across the courtyard. */
+export function paving(): THREE.CanvasTexture {
   const s = 512;
   const [c, ctx] = canvas2d(s, s);
   const r = rng(3);
-  ctx.fillStyle = "#8a6f4c";
+  ctx.fillStyle = "#242831";
   ctx.fillRect(0, 0, s, s);
+  for (let row = 0; row < 16; row++) {
+    for (let col = -1; col < 8; col++) {
+      const tone = 76 + 28 * r();
+      const x = col * 64 + (row % 2) * 32;
+      ctx.fillStyle = `rgb(${tone},${tone + 3},${tone + 12})`;
+      ctx.fillRect(x, row * 32, 63, 31);
+      ctx.fillStyle = "#c5e1ef55";
+      ctx.fillRect(x, row * 32, 62, 1);
+    }
+  }
   // Everything wraps at the edges, so the tile repeats without seams.
   for (let i = 0; i < 9000; i++) {
     const v = r();
@@ -557,7 +656,11 @@ export function sandstone(): THREE.CanvasTexture {
     for (let x = -off; x < s; x += 96) {
       const tone = 100 + r() * 40;
       ctx.fillStyle = `rgb(${tone + 25},${tone},${tone - 30})`;
-      ctx.fillRect(x + 3, row * bh + 3, 90, bh - 6);
+      ctx.fillRect(x + 2, row * bh + 2, 92, bh - 4);
+      ctx.fillStyle = "rgba(255,224,182,0.32)";
+      ctx.fillRect(x + 2, row * bh + 2, 92, 3);
+      ctx.fillStyle = "rgba(22,13,16,0.45)";
+      ctx.fillRect(x + 2, (row + 1) * bh - 6, 92, 6);
       for (let k = 0; k < 30; k++) {
         ctx.fillStyle = `rgba(30,20,10,${r() * 0.2})`;
         ctx.fillRect(x + 3 + r() * 88, row * bh + 3 + r() * (bh - 8), 2 + r() * 4, 2 + r() * 3);
@@ -730,8 +833,8 @@ export function label(text: string, w = 512, h = 96, size = 54): THREE.CanvasTex
 
 export const CARD_W = 400;
 export const CARD_H = 520;
-/** Cards are painted at twice their layout size so the text stays sharp when a card lifts toward the camera. */
-const CARD_SCALE = 2;
+/** 500 × 650 covers a lifted card at 1440p and the renderer’s 1.5 pixel ratio. */
+const CARD_SCALE = 1.25;
 /** The cards' white: linear 0.67, under the bloom threshold, so the title and the item don't blur. */
 const CARD_WHITE = "#d6d6d6";
 

@@ -2,13 +2,12 @@
 import Page from "../panorama/Page.astro";
 import Head from "../panorama/Head.astro";
 import Report from "../components/Report.tsx";
-import { MEANING, NAME } from "../lib/credits";
 import "../panorama/report.css";
 ---
 
 <Page title="Demo report · COPE" description="Drop a CS2 demo: how many of your first shots were accurate, and how early each bad one was.">
   <section class="ins-wrap pg-top pg-end rep" aria-labelledby="title">
-    <Head as="h1" id="title" title="Demo report" channel={`${NAME} · ${MEANING}`} say="Enemy spotted">
+    <Head as="h1" id="title" title="Demo report">
       <p class="sh-sub">How many of a player's first shots were accurate, and how early each bad one was.</p>
       <p class="rep-note">
         Each shot is judged by the game's own record of it in the demo, by <a href="/validation/">the panel's rules</a>.

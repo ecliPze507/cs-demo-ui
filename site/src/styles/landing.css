@@ -1,0 +1,147 @@
+/* The courtyard is the menu. Leave its middle open to the floating cards. */
+.stage-dark .insane-bars { display: none; }
+.stage-dark .intro { padding: 0; }
+.stage-dark .skip { opacity: var(--fade, 1); }
+.insane-scan { opacity: 0.06; }
+.insane-grain { opacity: 0.045; }
+
+.landing {
+  position: absolute;
+  inset: 0;
+  color: var(--cs-text);
+  font-family: var(--cs-font);
+  text-align: center;
+  background: linear-gradient(180deg, #050911a6, transparent 17%, transparent 52%, #070b13c9 74%, #05080ff2);
+}
+
+.landing-header,
+.landing-brand,
+.landing-header nav {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.landing-header {
+  position: absolute;
+  inset: 0 3vw auto;
+  height: clamp(56px, 10svh, 90px);
+  justify-content: space-between;
+  border-bottom: 1px solid var(--cs-line);
+  text-shadow: 0 1px 5px #000;
+  letter-spacing: 0.14em;
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+
+.landing-brand b {
+  font: 700 28px/1 var(--cs-font);
+  color: white;
+}
+
+.landing-brand span {
+  padding-left: 18px;
+  border-left: 1px solid var(--cs-line-strong);
+  color: var(--cs-text);
+}
+
+.landing-header a { padding-block: 10px; }
+
+.menu-ammo {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.landing-header a:hover, .landing-header a:focus-visible { text-decoration: underline; text-underline-offset: 6px; }
+
+.landing-copy {
+  position: absolute;
+  bottom: max(64px, 9svh);
+  width: 100%;
+  padding: 0 12px;
+}
+
+.landing-copy .hud-title, .landing-copy .hud-sub { margin-inline: auto; }
+.landing-copy .hud-sub { margin-top: 8px; }
+.landing-actions { margin-top: clamp(12px, 2.5svh, 24px); }
+
+/* Keyboard and screen reader access to the six destinations in the scene. */
+.landing-sections:not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.landing-sections:focus-within {
+  position: absolute;
+  z-index: 1;
+  inset: 14% 5% auto;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  background: var(--cs-glass-strong);
+}
+.landing-sections a { padding: 12px; }
+
+@media (max-width: 760px) {
+  .landing-brand span, .stage-dark .menu-ammo { display: none; }
+  .landing-header { padding-inline: 8px; font-size: 11px; }
+  .landing-brand b { font-size: 22px; }
+  .landing-copy .hud-sub { font-size: 14px; max-width: 30em; }
+  .landing-actions > :is(a,button) { height: 42px; padding-inline: 12px; font-size: 13px; }
+  .stage-dark .corner .hint:first-child { display: none; }
+  .stage-dark .hint { font-size: 10px; }
+}
+
+@media (max-width: 520px) {
+  .landing-actions { margin-inline: auto; max-width: 340px; gap: 7px; }
+  .landing-actions .cs-btn { width: 100%; }
+  .landing-actions .cs-btn-ghost { flex: 1; padding-inline: 4px; white-space: nowrap; }
+  .landing-copy { bottom: 58px; }
+  .landing-copy .hud-title { font-size: 7.6vw; }
+}
+
+@media (max-height: 680px) {
+  .landing-copy .hud-sub { display: none; }
+  .landing-copy { bottom: 56px; }
+  .landing-actions > :is(a,button) { height: 38px; }
+}
+@media (max-height: 470px) {
+  .landing-header { height: 40px; }
+  .landing-header a { padding-block: 6px; }
+  .landing-copy .hud-title { position: absolute; clip-path: inset(50%); }
+  .landing-actions { margin-top: 0; }
+  .landing-copy { bottom: 46px; }
+  .landing-actions > :is(a,button) { height: 34px; padding-inline: 7px; font-size: 12px; }
+  .stage-dark .corner, .stage-dark .skip { bottom: 5px; }
+}
+
+@media (min-width: 960px) {
+  .reveal-hud .hud-center {
+    flex-direction: row;
+    justify-content: space-between;
+    bottom: 8vh;
+    padding: 0 3vw;
+    text-align: left;
+  }
+  .reveal-hud .hud-title { font-size: clamp(25px, 2.5vw, 44px); }
+  .reveal-hud .hud-sub { margin-top: 4px; max-width: 35vw; font-size: 15px; }
+  .reveal-hud .hud-cta { margin-top: 0; }
+  .reveal-hud .hud-cta a { padding-inline: 1.4vw; }
+}
+@media (max-width: 959px) {
+  .reveal-hud .scorebar { top: 16px; bottom: auto; }
+  .reveal-hud .hud-brand { display: none; }
+  .reveal-hud .hud-center { bottom: max(66px, 8svh); }
+  .reveal-hud .hud-cta { margin-top: 12px; }
+  .reveal-hud .hud-cta a { padding-inline: 12px; font-size: 14px; height: 44px; }
+  .reveal-hud .hud-sub { margin-top: 6px; }
+}
+@media (max-width: 959px) and (max-height: 580px) {
+  .reveal-hud .hud-sub, .reveal-hud .hud-title, .reveal-hud .hint-shoot { display: none; }
+}

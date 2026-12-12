@@ -160,6 +160,7 @@ export function createDebris(reduced: boolean): Debris {
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     fog: true,
   });
   const shardMesh = new THREE.InstancedMesh(tri, shardMat, SHARDS);
@@ -176,6 +177,7 @@ export function createDebris(reduced: boolean): Debris {
     vertexColors: true,
     transparent: true,
     side: THREE.DoubleSide,
+    forceSinglePass: true,
     fog: true,
   });
   const crumbMesh = new THREE.InstancedMesh(tri, crumbMat, CRUMBS);

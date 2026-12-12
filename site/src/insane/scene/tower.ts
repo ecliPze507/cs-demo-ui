@@ -1,5 +1,6 @@
 // The throne: crates, a tower of CRT monitors, the planted bomb on its seat, and the voxel word at its foot.
 import * as THREE from "three";
+import { crtBox, type Props } from "./props";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { Screen } from "../contract";
 import type { Frame, Part } from "./shared";
@@ -19,10 +20,8 @@ import {
   TILE_H,
   bombPanel,
   glow,
-  metalCrate,
   monitorAtlas,
   paintMonitorAtlas,
-  woodCrate,
   wordMask,
 } from "./textures";
 
@@ -39,9 +38,10 @@ export interface Tower extends Part {
   breakMonitor(hit: MonitorHit, time: number): { fresh: boolean; screen: Screen | null };
   /** "DATA IS SEXY" blinks on a working set for a few seconds. False if none is left. */
   dataIsSexy(): boolean;
-  /** Round mode: what blocks a line of sight or a round, the crates. */
+  /** Round mode: cover and the breakable monitors, which also stop shots. */
   solids: THREE.Object3D[];
-  /** Round mode: ground plans of the crates and the voxel word, to walk into. */
+  monitors: THREE.Object3D[];
+  /** Round mode: ground plans of the crates, low monitors and voxel word, to walk into. */
   footprints(): Rect[];
 }
 
@@ -200,21 +200,24 @@ void main() {
   vec3 off = vec3(0.012, 0.016, 0.018) + vec3(0.03, 0.03, 0.04) * smoothstep(0.2, 1.0, uv.y) * (1.0 - uv.x);
   vec3 outC = mix(off, lit * uBright, vOn) * edge;
   if (vBreak.x >= 0.0) outC = broken(uv, c, max(0.0, uTime - vBreak.x), lit * uBright) * edge;
+  // A cool reflection along the glass shoulder, clear of the picture centre.
+  float rim = smoothstep(0.52, 1.0, dot(c, c));
+  outC += vec3(0.055, 0.082, 0.11) * rim * edge * smoothstep(0.35, 0.9, uv.y);
   gl_FragColor = vec4(outC, 1.0);
   #include <fog_fragment>
 }
 `;
 
 const WORD_VERT = /* glsl */ `
-attribute float aCol;
+attribute vec3 aCells;
 varying vec3 vN;
 varying vec2 vUv;
 varying float vCol;
 #include <fog_pars_vertex>
 void main() {
   vN = normal;
-  vUv = uv;
-  vCol = aCol;
+  vUv = uv * aCells.xy;
+  vCol = aCells.z;
   vec4 p = vec4(position, 1.0);
   #ifdef USE_INSTANCING
   p = instanceMatrix * p;
@@ -234,14 +237,15 @@ varying float vCol;
 void main() {
   vec3 green = vec3(0.5, 1.0, 0.22);
   float front = step(0.5, vN.z);
-  vec2 e = min(vUv, 1.0 - vUv);
+  vec2 cellUv = fract(vUv);
+  vec2 e = min(cellUv, 1.0 - cellUv);
   // The dark edge of each cell, never thinner than a pixel (and fainter when widened); where the cells are too small
   // for it, its average, so the grid doesn't beat into a moire.
   float fw = max(fwidth(vUv.x), fwidth(vUv.y));
   float lw = max(0.14, fw);
   float cell = 1.0 - (1.0 - smoothstep(0.0, lw, min(e.x, e.y))) * (0.14 / lw);
   cell = mix(cell, 0.74, smoothstep(0.3, 0.45, fw));
-  float sweep = smoothstep(0.9, 1.0, sin(vCol * 0.06 - uTime * 2.2) * 0.5 + 0.5);
+  float sweep = smoothstep(0.9, 1.0, sin((vCol + floor(vUv.x)) * 0.06 - uTime * 2.2) * 0.5 + 0.5);
   vec3 face = green * (0.5 + sweep * 0.9) * (0.2 + 0.8 * cell);
   vec3 side = green * 0.12 + vec3(0.02);
   vec3 col = mix(side, face, front) * uGlow + vec3(0.01) * (1.0 - uGlow);
@@ -250,7 +254,7 @@ void main() {
 }
 `;
 
-export function createTower(): Tower {
+export function createTower(props: Props): Tower {
   const group = new THREE.Group();
   const r = rng(42);
   const v = new THREE.Vector3();
@@ -265,6 +269,7 @@ export function createTower(): Tower {
   const wood: THREE.Matrix4[] = [];
   const metal: THREE.Matrix4[] = [];
   const crate = (x: number, y: number, z: number, size: number, ry: number) => {
+    if (y === 0) props.shade(x, z, size);
     (r() < 0.32 ? metal : wood).push(mat(x, y + size / 2, z, 0, ry, 0, size));
   };
   for (let i = 0; i < 7; i++) for (let k = 0; k < 3; k++) crate((i - 3) * (CR + 0.06), 0, (k - 1) * (CR + 0.06), CR, (r() - 0.5) * 0.12);
@@ -295,9 +300,9 @@ export function createTower(): Tower {
     if (r() < 0.7) crate(x + size + 0.1, 0, z + (r() - 0.5), size, r());
   }
   const box = new THREE.BoxGeometry(1, 1, 1);
-  const woodMesh = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ map: woodCrate(), color: 0xd0c0b0 }), wood.length);
+  const woodMesh = new THREE.InstancedMesh(box, props.crates.wood, wood.length);
   wood.forEach((m, i) => woodMesh.setMatrixAt(i, m));
-  const metalMesh = new THREE.InstancedMesh(box, new THREE.MeshLambertMaterial({ map: metalCrate(), color: 0xc0c8cc }), metal.length);
+  const metalMesh = new THREE.InstancedMesh(box, props.crates.metal, metal.length);
   metal.forEach((m, i) => metalMesh.setMatrixAt(i, m));
   group.add(woodMesh, metalMesh);
 
@@ -351,6 +356,7 @@ export function createTower(): Tower {
     const x = Math.sin(a) * rad;
     const z = Math.cos(a) * rad * 0.7 - 1;
     if (Math.abs(x) < 13 && z > 2) continue;
+    props.shade(x, z, MW);
     const tipped = r() < 0.3;
     mon(x, tipped ? 1.2 : 1.0, z, a + Math.PI + (r() - 0.5), tipped ? (r() - 0.5) * 1.2 : 0, tipped ? -0.5 : 0, r() < 0.25 ? 2 : r());
     if (r() < 0.4) mon(x + (r() - 0.5) * 0.4, 1.0 + MH, z, a + Math.PI + (r() - 0.5) * 0.6, 0, 0);
@@ -359,13 +365,13 @@ export function createTower(): Tower {
   mons[cope].tile = TILE_COPE;
   mons[question].tile = TILE_QUESTION;
   mons[sheet].tile = TILE_SHEET;
-  const front = new THREE.BoxGeometry(MW, 2.0, 0.5);
-  const tail = new THREE.BoxGeometry(1.8, 1.5, 1.5);
+  const front = crtBox(MW, 2.0, 0.5);
+  const tail = crtBox(1.8, 1.5, 1.5, true);
   tail.translate(0, -0.05, -0.95);
   const bodyGeo = mergeGeometries([front, tail]);
-  const bodyMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+  const bodyMat = new THREE.MeshLambertMaterial({ map: props.casing });
   const bodies = new THREE.InstancedMesh(bodyGeo, bodyMat, mons.length);
-  const tones = [0x2a2b2f, 0x3a3833, 0x8d8472, 0x1d1e22, 0x6f6a5e];
+  const tones = [0x454954, 0x524f48, 0xb8ab94, 0x292c33, 0x988f7e];
   const c = new THREE.Color();
   mons.forEach((mo, i) => {
     bodies.setMatrixAt(i, mo.m);
@@ -374,7 +380,7 @@ export function createTower(): Tower {
   group.add(bodies);
   // The beige set: its own case, lit a little from inside so the green light doesn't drown it, and only once the
   // scene is up. Its instance among the others is hidden: a case just around it z-fought with the screen.
-  const copeMat = new THREE.MeshLambertMaterial({ color: 0xb8ab88, emissive: 0x857a5c, emissiveIntensity: 0 });
+  const copeMat = new THREE.MeshLambertMaterial({ map: props.casing, emissiveMap: props.casing, color: 0xb8ab88, emissive: 0x857a5c, emissiveIntensity: 0 });
   const copeBody = new THREE.Mesh(bodyGeo, copeMat);
   copeBody.matrixAutoUpdate = false;
   group.add(copeBody);
@@ -421,8 +427,8 @@ export function createTower(): Tower {
 
   // A beret on the beige set. It falls off when the set is shot.
   const beret = new THREE.Group();
-  const beretMat = new THREE.MeshBasicMaterial({ color: 0x1a1c26 });
-  const crown = new THREE.Mesh(new THREE.SphereGeometry(1.05, 24, 12), beretMat);
+  const beretMat = new THREE.MeshLambertMaterial({ color: 0x35384b, emissive: 0x070810 });
+  const crown = new THREE.Mesh(new THREE.SphereGeometry(1.05, 16, 8), beretMat);
   crown.scale.set(1, 0.34, 1);
   const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.24, 8), beretMat);
   stalk.position.y = 0.44;
@@ -503,26 +509,55 @@ export function createTower(): Tower {
   group.add(word);
   const wordUniforms = { ...fogUniforms(), uTime: { value: 0 }, uGlow: { value: 0 } };
   const wordMat = new THREE.ShaderMaterial({ vertexShader: WORD_VERT, fragmentShader: WORD_FRAG, uniforms: wordUniforms, fog: true });
+  // Treat the sign as one piece of cover, including the gaps between letters.
+  // Raycasting thousands of voxels for each sight check is expensive.
+  const sign = new THREE.Mesh(box, bodyMat);
+  sign.visible = false;
+  word.add(sign);
   let wordMesh: THREE.InstancedMesh | null = null;
   const buildWord = () => {
     if (wordMesh) {
       word.remove(wordMesh);
       wordMesh.geometry.dispose();
+      wordMesh.dispose();
     }
     const mask = wordMask("ACCURATE", 30);
-    const cells: [number, number][] = [];
-    for (let y = 0; y < mask.h; y++) for (let x = 0; x < mask.w; x++) if (mask.on(x, y)) cells.push([x, y]);
+    // Pack adjacent cells into rectangular prisms. The shader draws the grid and
+    // sweeps across the original columns, including at the joins between runs.
+    const runs: { x: number; y: number; w: number; h: number }[] = [];
+    const previous = new Map<number, typeof runs[number]>();
+    for (let y = 0; y < mask.h; y++) {
+      for (let x = 0; x < mask.w;) {
+        if (!mask.on(x, y)) {
+          x++;
+          continue;
+        }
+        const start = x;
+        while (x < mask.w && mask.on(x, y)) x++;
+        const w = x - start;
+        const above = previous.get(start);
+        if (above && above.y + above.h === y && above.w === w) above.h++;
+        else {
+          const run = { x: start, y, w, h: 1 };
+          runs.push(run);
+          previous.set(start, run);
+        }
+      }
+    }
     const VS = 0.115;
-    // Cells overlap a little: sub-pixel gaps between them shimmered. The shader draws the grid.
-    const geo = new THREE.BoxGeometry(VS * 1.02, VS * 1.02, 0.7);
-    const cols = new Float32Array(cells.length);
-    const mesh = new THREE.InstancedMesh(geo, wordMat, cells.length);
-    const ox = (mask.w * VS) / 2;
-    cells.forEach(([x, y], i) => {
-      mesh.setMatrixAt(i, mat(x * VS - ox, (mask.h - y) * VS, 0, 0, 0, 0, 1));
-      cols[i] = x;
+    const geo = new THREE.BoxGeometry(1, 1, 0.7);
+    const cells = new Float32Array(runs.length * 3);
+    const mesh = new THREE.InstancedMesh(geo, wordMat, runs.length);
+    runs.forEach(({ x, y, w, h }, i) => {
+      const cx = x + (w - 1) / 2 - mask.w / 2;
+      const cy = mask.h - y - (h - 1) / 2;
+      mesh.setMatrixAt(i, mat(cx * VS, cy * VS, 0, 0, 0, 0, (w + 0.02) * VS, (h + 0.02) * VS, 1));
+      cells.set([w, h, x], 3 * i);
     });
-    geo.setAttribute("aCol", new THREE.InstancedBufferAttribute(cols, 1));
+    geo.setAttribute("aCells", new THREE.InstancedBufferAttribute(cells, 3));
+    mesh.computeBoundingBox();
+    mesh.boundingBox!.getCenter(sign.position);
+    mesh.boundingBox!.getSize(sign.scale);
     word.add(mesh);
     wordMesh = mesh;
   };
@@ -558,28 +593,27 @@ export function createTower(): Tower {
   let bootAt = -1;
   let data: { index: number; tile: number; until: number } | null = null;
 
-  // Every crate's ground plan, stacked ones too: their rotations are small, so the unrotated square will do.
-  const crateRects: Rect[] = [...wood, ...metal].map((m) => {
-    const p = new THREE.Vector3();
-    const sc = new THREE.Vector3();
-    m.decompose(p, new THREE.Quaternion(), sc);
-    return { x0: p.x - sc.x / 2, x1: p.x + sc.x / 2, z0: p.z - sc.z / 2, z1: p.z + sc.z / 2 };
-  });
-  const wordBox = new THREE.Box3();
+  // Keep the walkable space and spawn clearance aligned with rotated crates and low CRTs.
+  const footprint = (b: THREE.Box3): Rect => ({ x0: b.min.x, x1: b.max.x, z0: b.min.z, z1: b.max.z });
+  box.computeBoundingBox();
+  bodyGeo.computeBoundingBox();
+  const rects = [...wood, ...metal].map((m) => footprint(box.boundingBox!.clone().applyMatrix4(m)));
+  for (const { m } of mons) {
+    const bounds = bodyGeo.boundingBox!.clone().applyMatrix4(m);
+    if (bounds.min.y < 2.85) rects.push(footprint(bounds));
+  }
+  const monitors = [screens, bodies, copeBody];
 
   return {
     group,
     led: ledWorld,
-    solids: [woodMesh, metalMesh],
+    solids: [woodMesh, metalMesh, sign],
+    monitors,
     footprints() {
-      const rects = [...crateRects];
-      // The word is built once the fonts load.
-      wordBox.setFromObject(word);
-      if (!wordBox.isEmpty()) rects.push({ x0: wordBox.min.x, x1: wordBox.max.x, z0: wordBox.min.z, z1: wordBox.max.z });
-      return rects;
+      return [...rects, footprint(new THREE.Box3().setFromObject(sign))];
     },
     hitTest(raycaster) {
-      const hit = raycaster.intersectObjects([screens, bodies, copeBody], false)[0];
+      const hit = raycaster.intersectObjects(monitors, false)[0];
       const index = hit?.object === copeBody ? cope : hit?.instanceId;
       if (!hit || index === undefined) return null;
       const normal = new THREE.Vector3(0, 0, 1);
@@ -695,9 +729,12 @@ export function createTower(): Tower {
       u.uBoot.value = bootAt < 0 ? -1 : clock - bootAt;
       u.uBright.value = 0.55 + 0.45 * f.reveal;
       copeMat.emissiveIntensity = f.reveal;
+      // Save the verdict for the reveal, clear of the lower menu cards.
+      word.visible = wordGlow.visible = f.landing < 0.999;
+      word.scale.setScalar(1 - f.landing);
       wordUniforms.uTime.value = f.time;
       wordUniforms.uGlow.value = f.reveal * 0.85;
-      (wordGlow.material as THREE.MeshBasicMaterial).opacity = f.reveal * 0.55;
+      (wordGlow.material as THREE.MeshBasicMaterial).opacity = f.reveal * 0.55 * (1 - f.landing);
       screenLight.intensity = f.power * (6 + 30 * f.reveal);
       // The LED: a short blink each second, a gentle pulse for reduced motion.
       const phase = (f.realTime % 1.0) / 1.0;

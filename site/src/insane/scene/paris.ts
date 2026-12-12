@@ -217,7 +217,11 @@ function crustTexture(): THREE.CanvasTexture {
     ctx.beginPath();
     ctx.ellipse(6, 4, 62, 60, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = "#f7e4b4";
+    const crumb = ctx.createLinearGradient(-24, -45, 28, 48);
+    crumb.addColorStop(0, "#b36b25");
+    crumb.addColorStop(0.5, "#fff0c1");
+    crumb.addColorStop(1, "#edac50");
+    ctx.fillStyle = crumb;
     ctx.beginPath();
     ctx.ellipse(0, 0, 54, 46, 0, 0, Math.PI * 2);
     ctx.fill();
@@ -311,7 +315,7 @@ export function createParis(): Paris {
   // The baguette, left lying along the top of the throne's left arm.
   const R = 0.34;
   const LEN = 4.8;
-  const geo = new THREE.CapsuleGeometry(R, LEN - 2 * R, 8, 20);
+  const geo = new THREE.CapsuleGeometry(R, LEN - 2 * R, 4, 12);
   const p = geo.attributes.position as THREE.BufferAttribute;
   for (let i = 0; i < p.count; i++) {
     // Pointed ends.

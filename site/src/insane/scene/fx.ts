@@ -7,6 +7,7 @@ import { glow, smokePuff } from "./textures";
 
 export interface Fx extends Part {
   group: THREE.Group;
+  drums: THREE.InstancedMesh;
   /** A tracer from `from` toward `to`. */
   shoot(from: THREE.Vector3, to: THREE.Vector3): void;
   /** Lightning flash for the sky, 0..1. */
@@ -50,7 +51,7 @@ void main() {
     float life = fract(t * (0.5 + aSeed.y * 0.7) + s);
     float a = s * 6.2831;
     float sp = 1.5 + aSeed.z * 3.5;
-    p = vec3(cos(a) * sp * life, (8.0 + aSeed.w * 14.0) * life - 6.0 * life * life, sin(a) * sp * life);
+    p += vec3(cos(a) * sp * life, (8.0 + aSeed.w * 14.0) * life - 6.0 * life * life, sin(a) * sp * life);
     p.x += sin(t * 3.0 + s * 9.0) * 0.4 * life;
     vAlpha = (1.0 - life) * smoothstep(0.0, 0.05, life);
     vColor = mix(vec3(2.4, 1.7, 0.7), vec3(1.6, 0.4, 0.08), life);
@@ -68,7 +69,7 @@ void main() {
     float life = fract(t * (0.75 + aSeed.y * 0.5) + s);
     float a = s * 6.2831 + t * 0.6;
     float rad = (0.15 + aSeed.z * 0.9) * (1.0 - life * 0.6);
-    p = vec3(cos(a) * rad, life * (6.0 + aSeed.w * 7.0), sin(a) * rad);
+    p += vec3(cos(a) * rad, life * (6.0 + aSeed.w * 7.0), sin(a) * rad);
     p.x += sin(t * 2.3 + s * 12.0 + life * 5.0) * 0.6 * life;
     p.z += cos(t * 1.9 + s * 7.0 + life * 4.0) * 0.4 * life;
     vAlpha = smoothstep(0.0, 0.12, life) * (1.0 - life) * 0.13;
@@ -281,7 +282,27 @@ export const FIRES: [number, number, number][] = [
   [16, -30, 0.99],
 ];
 
-export function createFx(reduced: boolean): Fx {
+// Rolled lip and steel bands. Bake the warm rim into the profile, shared by every drum.
+function drumGeometry() {
+  const profile = [
+    [1.08, 0, 0x241d22], [1.08, 0.09, 0x855047], [1.02, 0.12, 0x42282a],
+    [1.02, 0.51, 0x582e22], [1.09, 0.54, 0x241d22], [1.09, 0.62, 0xa86a45],
+    [1.02, 0.65, 0x562b23], [1.02, 1.14, 0x793725], [1.09, 1.17, 0x281e22],
+    [1.09, 1.25, 0xbd8050], [1.02, 1.28, 0x633125], [1.02, 1.68, 0x7d4230],
+    [1.1, 1.7, 0x291e1a], [1.1, 1.8, 0xffb354], [0, 1.8, 0xff7c18],
+  ];
+  const geo = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 14);
+  const colors = new THREE.BufferAttribute(new Float32Array(geo.attributes.position.count * 3), 3);
+  const palette = profile.map(([, , color]) => new THREE.Color(color));
+  for (let i = 0; i < colors.count; i++) {
+    const c = palette[i % palette.length];
+    colors.setXYZ(i, c.r, c.g, c.b);
+  }
+  geo.setAttribute("color", colors);
+  return geo;
+}
+
+export function createFx(reduced: boolean, round: boolean): Fx {
   const group = new THREE.Group();
   const r = rng(99);
   const scale = reduced ? 0.5 : 1;
@@ -291,65 +312,61 @@ export function createFx(reduced: boolean): Fx {
   const bokeh = points(Math.round(60 * scale), new THREE.Vector3(60, 22, 26), 4, r, new THREE.Vector3(0, 0, 22));
   group.add(embers, dust, bokeh);
 
-  // Fire columns: an oil drum with a burning cylinder, sparks and a ground glow.
+  // One cloud per particle kind. Each point stores its emitter in position.
+  function fireCloud(kind: number, near: number, far: number, height: number) {
+    const counts = FIRES.map((_, i) => Math.round((i < 2 ? near : far) * scale));
+    const cloud = points(counts.reduce((sum, n) => sum + n, 0), new THREE.Vector3(), kind, r);
+    const pos = cloud.geometry.getAttribute("position");
+    let offset = 0;
+    FIRES.forEach(([x, z, radius], i) => {
+      for (let j = 0; j < counts[i]; j++) pos.setXYZ(offset++, x, height * radius / 1.1, z);
+    });
+    return cloud;
+  }
+  const sparks = [fireCloud(3, 200, 140, 1.7), fireCloud(2, 260, 120, 2)];
   const fireMats: THREE.ShaderMaterial[] = [];
-  const sparks: THREE.Points[] = [];
   const glowTex = glow();
-  const groundGlowMats: THREE.MeshBasicMaterial[] = [];
-  const drumMat = new THREE.MeshLambertMaterial({ color: 0x3a2418 });
-  const firePositions = FIRES.map(([x, z]) => new THREE.Vector3(x, 0, z));
-  firePositions.forEach((fp, idx) => {
-    const big = idx < 2;
-    const k = big ? 1 : 0.9;
-    const drum = new THREE.Mesh(new THREE.CylinderGeometry(1.1 * k, 1.1 * k, 1.8 * k, 18), drumMat);
-    drum.position.set(fp.x, 0.9 * k, fp.z);
-    group.add(drum);
-    const fl = points(Math.round((big ? 200 : 140) * scale), new THREE.Vector3(1, 1, 1), 3, r);
-    fl.position.set(fp.x, 1.7 * k, fp.z);
-    group.add(fl);
-    sparks.push(fl);
-    for (let layer = 0; layer < 1; layer++) {
-      const h = (big ? 12 : 14) * (layer ? 0.75 : 1);
-      const geo = new THREE.CylinderGeometry(0.3 * k, (layer ? 0.8 : 0.95) * k, h, 28, 1, true);
-      geo.translate(0, h / 2, 0);
-      const mat = new THREE.ShaderMaterial({
-        vertexShader: FIRE_VERT,
-        fragmentShader: FIRE_FRAG,
-        uniforms: {
-          ...fogUniforms(),
-          uTime: { value: 0 },
-          uOn: { value: 0 },
-          uSeed: { value: r() * 10 },
-          uSpeed: { value: layer ? 2.6 : 1.9 },
-        },
-        blending: THREE.AdditiveBlending,
-        transparent: true,
-        depthWrite: false,
-        side: THREE.FrontSide,
-        fog: true,
-      });
-      fireMats.push(mat);
-      const m = new THREE.Mesh(geo, mat);
-      m.position.set(fp.x, 1.6 * k, fp.z);
-      group.add(m);
-    }
-    const sp = points(Math.round((big ? 260 : 120) * scale), new THREE.Vector3(1, 1, 1), 2, r);
-    sp.position.set(fp.x, 2 * k, fp.z);
-    group.add(sp);
-    sparks.push(sp);
-    const gm = new THREE.MeshBasicMaterial({
-      map: glowTex,
-      color: new THREE.Color(0.9, 0.28, 0.07),
+  const groundGlow = new THREE.MeshBasicMaterial({
+    map: glowTex,
+    color: new THREE.Color(0.9, 0.28, 0.07),
+    blending: THREE.AdditiveBlending,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0,
+  });
+  const pools = new THREE.InstancedMesh(new THREE.PlaneGeometry(16, 16).rotateX(-Math.PI / 2), groundGlow, FIRES.length);
+  const drums = new THREE.InstancedMesh(drumGeometry(), new THREE.MeshLambertMaterial({ vertexColors: true }), FIRES.length);
+  group.add(...sparks, drums, pools);
+  FIRES.forEach(([x, z, radius], idx) => {
+    const k = radius / 1.1;
+    const transform = new THREE.Matrix4().makeScale(k, k, k);
+    drums.setMatrixAt(idx, transform.setPosition(x, 0, z));
+    pools.setMatrixAt(idx, transform.setPosition(x, 0.06, z));
+
+    // Cull the expensive noise cones individually.
+    const h = idx < 2 ? 12 : 14;
+    const geo = new THREE.CylinderGeometry(0.3 * k, 0.95 * k, h, 18, 1, true);
+    geo.translate(0, h / 2, 0);
+    const mat = new THREE.ShaderMaterial({
+      vertexShader: FIRE_VERT,
+      fragmentShader: FIRE_FRAG,
+      uniforms: {
+        ...fogUniforms(),
+        uTime: { value: 0 },
+        uOn: { value: 0 },
+        uSeed: { value: r() * 10 },
+        uSpeed: { value: 1.9 },
+      },
       blending: THREE.AdditiveBlending,
       transparent: true,
       depthWrite: false,
-      opacity: 0,
+      side: THREE.FrontSide,
+      fog: true,
     });
-    groundGlowMats.push(gm);
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(16 * k, 16 * k), gm);
-    g.rotation.x = -Math.PI / 2;
-    g.position.set(fp.x, 0.06, fp.z);
-    group.add(g);
+    fireMats.push(mat);
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(x, 1.6 * k, z);
+    group.add(m);
   });
 
   // Smoke clouds: instanced billboards.
@@ -494,6 +511,7 @@ export function createFx(reduced: boolean): Fx {
   let flash = 0;
   const fx: Fx = {
     group,
+    drums,
     get flash() {
       return flash;
     },
@@ -525,12 +543,12 @@ export function createFx(reduced: boolean): Fx {
         mat.uniforms.uTime.value = f.time;
         mat.uniforms.uOn.value = f.reveal;
       }
-      for (const gm of groundGlowMats) gm.opacity = f.reveal * (0.7 + (f.reduced ? 0 : 0.15 * Math.sin(f.time * 13)));
+      groundGlow.opacity = f.reveal * (0.7 + (f.reduced ? 0 : 0.15 * Math.sin(f.time * 13)));
       smokeMat.uniforms.uTime.value = f.time;
       smokeMat.uniforms.uLight.value = lerp(0.12, 0.6, f.reveal) + flash * 0.1;
 
       // Tracers: a few far away in the intro, many in the reveal, none with reduced motion.
-      const rate = f.reduced ? 0 : f.reveal > 0.5 ? 5 : f.tension * 2.5;
+      const rate = f.reduced || round ? 0 : f.reveal > 0.5 ? 5 : f.tension * 2.5;
       skyTimer -= f.dt * rate;
       while (skyTimer < 0) {
         const late = clamp(f.dt + skyTimer / rate, 0, f.dt);
@@ -565,7 +583,7 @@ export function createFx(reduced: boolean): Fx {
       if (tracerMesh.instanceColor) tracerMesh.instanceColor.needsUpdate = true;
 
       // Lightning and flashbangs only in the reveal, never with reduced motion.
-      if (!f.reduced && f.reveal > 0.6) {
+      if (!round && !f.reduced && f.reveal > 0.6) {
         boltTimer -= f.realDt;
         if (boltTimer <= 0) {
           boltTimer = 2.5 + r() * 4.5;

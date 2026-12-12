@@ -1,4 +1,4 @@
-// The floating cards of the reveal: one per section, bobbing around the throne; hover lifts one toward the camera.
+// The floating menu cards: one per section, bobbing around the throne; hover lifts one toward the camera.
 import * as THREE from "three";
 import type { CardDef } from "../contract";
 import { CARD_H, CARD_W, cardTexture, glow, paintCard, rarityColor } from "./textures";
@@ -8,7 +8,7 @@ import { damp, smooth } from "./util";
 export interface Cards {
   group: THREE.Group;
   meshes: THREE.Mesh[];
-  update(o: { time: number; dt: number; appear: number; chaos: number; reduced: boolean; hovered: string | null; camera: THREE.Camera }): void;
+  update(o: { time: number; dt: number; menu: number; appear: number; chaos: number; reduced: boolean; hovered: string | null; camera: THREE.PerspectiveCamera }): void;
   refresh(): void;
 }
 
@@ -29,15 +29,12 @@ function sharpen(mat: THREE.MeshBasicMaterial) {
   mat.customProgramCacheKey = () => "card-sharp";
 }
 
-/** Slots around the throne, left to right: x, y, z. The middle stays clear for the tower. */
-const SLOTS: [number, number, number][] = [
-  [-17, 15.5, 5],
-  [-12.5, 9.5, 9],
-  [-10, 21, 4],
-  [10, 21, 4],
-  [12.5, 9.5, 9],
-  [17, 15.5, 5],
-];
+// Two arcs around the tower. Each column has a different depth so the cards move
+// against each other as the camera follows the pointer.
+const SLOTS = [
+  [-0.35, 0, 20], [-0.225, -1, 23], [-0.20, 1, 26],
+  [0.20, 1, 26], [0.225, -1, 23], [0.35, 0, 20],
+] as const;
 
 export function createCards(defs: CardDef[]): Cards {
   const group = new THREE.Group();
@@ -48,7 +45,7 @@ export function createCards(defs: CardDef[]): Cards {
   const meshes: THREE.Mesh[] = [];
   const state = defs.map((def, i) => {
     const tex = cardTexture(def, i);
-    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: true });
+    const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
     sharpen(mat);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.userData.id = def.id;
@@ -72,7 +69,7 @@ export function createCards(defs: CardDef[]): Cards {
     group.add(holder);
     meshes.push(mesh);
     const slot = SLOTS[i % SLOTS.length];
-    return { def, i, tex, mat, glowMat, frameMat, holder, mesh, slot: new THREE.Vector3(...slot), hover: 0, accent };
+    return { def, i, tex, mat, glowMat, frameMat, holder, mesh, slot, hover: 0, accent };
   });
 
   const look = new THREE.Quaternion();
@@ -99,15 +96,28 @@ export function createCards(defs: CardDef[]): Cards {
     update(o) {
       orbit += o.dt * o.chaos * 1.6;
       o.camera.getWorldPosition(camPos);
+      const aspect = o.camera.aspect;
+      const narrow = aspect <= 1;
+      const at = o.menu;
+      const fov = THREE.MathUtils.degToRad(o.camera.fov);
+      const height = 2 * Math.tan(fov / 2);
+      const scale = narrow ? Math.min(0.137, aspect * 0.29) : Math.min(0.202, aspect * 0.15);
       for (const s of state) {
         const target = o.hovered === s.def.id ? 1 : 0;
         s.hover = damp(s.hover, target, 10, o.dt);
-        const appear = smooth((o.appear - 0.15 - s.i * 0.09) / 0.55);
+        const appear = smooth((o.appear - 0.15 - s.i * 0.09) / 0.4);
         const t = o.time;
-        const k = o.reduced ? 0.35 : 1;
-        pos.copy(s.slot);
-        pos.x += Math.sin(t * 0.31 + s.i * 1.9) * 0.6 * k;
-        pos.y += Math.sin(t * 0.8 + s.i * 1.3) * 0.45 * k;
+        const k = o.reduced ? 0 : narrow ? 0.45 : 1;
+        // Place the arcs in the camera frustum, in front of the courtyard lettering.
+        // Leave the lens offset intact and let the scene sway a little behind them.
+        const [column, row, depth] = s.slot;
+        const span = depth * height;
+        const x = narrow ? Math.sign(column) * (row === 0 ? 0.325 : 0.29) : column;
+        const y = row * (narrow ? 0.165 : 0.155) + (narrow ? 0.105 : 0.045) * (1 - at);
+        pos.set(x * span * Math.min(aspect, 2), y * span, -depth);
+        pos.x += (Math.sin(t * 0.31 + s.i * 1.9) * 0.012 - camPos.x * 0.002) * span * k;
+        pos.y += Math.sin(t * 0.8 + s.i * 1.3) * span * 0.01 * k;
+        pos.applyMatrix4(o.camera.matrixWorld);
         if (o.chaos > 0.001) {
           const a = Math.atan2(pos.x, pos.z) + orbit * (1 + s.i * 0.15);
           const rad = 15;
@@ -119,14 +129,14 @@ export function createCards(defs: CardDef[]): Cards {
         pos.lerp(camPos, s.hover * 0.12);
         s.holder.position.copy(pos);
         // Facing: angled outward, square to the camera when hovered.
-        e.set(Math.sin(t * 0.5 + s.i) * 0.06 * k, -pos.x * 0.028 + Math.sin(t * 0.4 + s.i * 2.1) * 0.22 * k, Math.sin(t * 0.6 + s.i) * 0.05 * k);
+        e.set(Math.sin(t * 0.5 + s.i) * 0.06 * k, -x * 1.1 + Math.sin(t * 0.4 + s.i * 2.1) * 0.22 * k, Math.sin(t * 0.6 + s.i) * 0.05 * k);
         baseQ.setFromEuler(e);
         m.lookAt(camPos, pos, up);
         look.setFromRotationMatrix(m);
         if (o.chaos > 0.001) baseQ.multiply(spin.setFromAxisAngle(up, orbit * 3 * o.chaos));
         s.holder.quaternion.copy(baseQ).slerp(look, s.hover);
         const sc = Math.max(0.001, appear * (1 + s.hover * 0.28));
-        s.holder.scale.setScalar(sc);
+        s.holder.scale.setScalar(sc * span * scale / CH);
         s.holder.visible = appear > 0.001;
         const pulse = 0.5 + 0.5 * Math.sin(t * 2 + s.i);
         s.glowMat.opacity = appear * (0.28 + 0.1 * pulse + s.hover * 0.45);

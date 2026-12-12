@@ -1,10 +1,10 @@
 ---
 // The guide: how to watch a demo, how to read the panel, its speed limit, the homepage's game, and the controls.
 import { Image } from "astro:assets";
+import { NAME } from "../lib/credits";
 import Head from "./Head.astro";
 import { RELEASES } from "./site";
 import ShotTiming from "../components/ShotTiming";
-import { MEANING, NAME } from "../lib/credits";
 import { LIMIT, MAX_SPEED } from "../lib/trace";
 import panelParts from "../../../docs/images/how-to-use/panel-parts.png";
 import panelControls from "../../../docs/images/how-to-use/panel-controls.png";
@@ -50,7 +50,7 @@ const controls = [
 ---
 
 <div class="ins-wrap pg-top">
-  <Head as="h1" id="title" title="Guide" channel={`${NAME} · ${MEANING}`} say="Follow me">
+  <Head as="h1" id="title" title="Guide">
     <p class="sh-sub">A free panel for CS2 and CS:GO demos: was the player slow enough to shoot accurately?</p>
     <p class="pg-acts">
       <a href={RELEASES} class="cs-btn">Download for Windows</a>
@@ -62,7 +62,7 @@ const controls = [
 <!-- 01 WATCH -->
 <section class="ins-sec" aria-labelledby="watch">
   <div class="ins-wrap">
-    <Head n={1} id="watch" title="Watch a demo" say="Go, go, go" />
+    <Head n={1} id="watch" title="Watch a demo" />
     <div class="split pg-split">
       <div class="pnl">
         <div class="pnl-bar" aria-hidden="true"><span class="pnl-title">Start</span><span>3 steps</span></div>
@@ -92,7 +92,7 @@ const controls = [
 <!-- 02 READ -->
 <section class="ins-sec" aria-labelledby="read">
   <div class="ins-wrap">
-    <Head n={2} id="read" title="Read the panel" say="Enemy spotted" />
+    <Head n={2} id="read" title="Read the panel" />
     <div class="split">
       <div class="pnl shot">
         <div class="pnl-bar" aria-hidden="true"><span class="pnl-title">Panel</span><span>5 parts</span></div>
@@ -117,7 +117,7 @@ const controls = [
 <!-- 03 THE LIMIT: the rule, then the panel's words for it. -->
 <section class="ins-sec" aria-labelledby="limit">
   <div class="ins-wrap">
-    <Head n={3} id="limit" title="Speed limit" say="Hold this position">
+    <Head n={3} id="limit" title="Speed limit">
       <p class="sh-sub">
         The AK-47 tops out at {MAX_SPEED} u/s and shoots straight under {limit}, {limitPct}% of it.
       </p>
@@ -166,7 +166,7 @@ const controls = [
 <!-- 04 TRY IT: the homepage's game, on his real strafe. -->
 <section id="try" class="ins-sec" aria-labelledby="try-title">
   <div class="ins-wrap">
-    <Head n={4} id="try-title" title="Try it" say="Cover me">
+    <Head n={4} id="try-title" title="Try it">
       <p class="sh-sub">KSCERATO's counter-strafe from a pro match. Drag to fire earlier or later.</p>
     </Head>
     <div class="pnl crt">
@@ -193,7 +193,7 @@ const controls = [
 <!-- 05 CONTROLS, then the full guide -->
 <section class="ins-sec" aria-labelledby="controls">
   <div class="ins-wrap">
-    <Head n={5} id="controls" title="Controls" say="Report in">
+    <Head n={5} id="controls" title="Controls">
       <p class="sh-sub">Open CS2's demo controls and point at the panel. Drag it to move it.</p>
     </Head>
     <div class="split">

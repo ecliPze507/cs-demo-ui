@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { LIMIT, MAX_SPEED, RED_FRACTION, accurateSpeed, judge, speedAt, timingText } from "../../lib/trace";
+import { local } from "../../lib/storage";
 import { NAME } from "../../lib/credits";
 import { BAD, OK, WARN } from "../contract";
-import { MAX_SENSITIVITY, MIN_SENSITIVITY, RECENT, STREAK_TO_DEFUSE } from "./game";
+import { MAX_MULTIPLIER, BOMB_SECONDS, MAX_SENSITIVITY, MIN_SENSITIVITY, RECENT, STREAK_TO_DEFUSE } from "./game";
 import type { RoundGame, Summary } from "./game";
 
 const RELEASES = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
@@ -16,6 +17,7 @@ const GRAPH_TOP = 240; // u/s at the top of the graph
 
 interface Props {
   game: RoundGame;
+  waiting: string | null;
   /** Bumped by the game whenever health, streak, clock or status change. */
   version: number;
   feed: ReactNode;
@@ -92,6 +94,7 @@ function Mouse({ value, raw, rawWanted, onChange, onRaw }: MouseProps) {
 
 export default function RoundHud({
   game,
+  waiting,
   version,
   feed,
   ammo,
@@ -105,6 +108,11 @@ export default function RoundHud({
   rawWanted,
   onRaw,
 }: Props) {
+  const rush = game.mode === "rush";
+  const recordKey = "csdu-best-" + game.mode;
+  const [record, setRecord] = useState(() => Number(local.get(recordKey)) || 0);
+  const [newBest, setNewBest] = useState(false);
+  const dot = useRef<SVGCircleElement>(null);
   const graph = useRef<HTMLCanvasElement>(null);
   const speedText = useRef<HTMLElement>(null);
   const word = useRef<HTMLElement>(null);
@@ -122,6 +130,13 @@ export default function RoundHud({
     let raf = 0;
     const draw = () => {
       raf = requestAnimationFrame(draw);
+      if (dot.current) {
+        const { x, y, visible } = game.radar;
+        const scale = 43 / Math.max(48, Math.hypot(x, y));
+        dot.current.style.opacity = visible ? "1" : "0";
+        dot.current.setAttribute("cx", String(x * scale));
+        dot.current.setAttribute("cy", String(y * scale));
+      }
       const s = game.recent;
       ctx.setTransform(pr, 0, 0, pr, 0, 0);
       ctx.clearRect(0, 0, GRAPH_W, GRAPH_H);
@@ -154,7 +169,17 @@ export default function RoundHud({
     return () => cancelAnimationFrame(raf);
   }, [game]);
 
-  useEffect(() => setCopied(false), [game.status]);
+  useEffect(() => {
+    setCopied(false);
+    setNewBest(false);
+    const previous = Number(local.get(recordKey)) || 0;
+    const value = rush ? game.score : Math.round(game.time * 10) / 10;
+    if (game.status === "won" && value > 0 && (!previous || (rush ? value > previous : value < previous))) {
+      setRecord(value);
+      setNewBest(true);
+      local.set(recordKey, String(value));
+    } else setRecord(previous);
+  }, [game, game.status, recordKey, rush]);
 
   const live = game.status === "live";
   const summary = game.status === "won" || game.status === "lost" ? game.summary() : null;
@@ -170,25 +195,33 @@ export default function RoundHud({
   };
 
   return (
-    <div className="hud round-hud">
+    <div className="hud round-hud" data-live={live && !paused}>
+      <svg className="round-radar" viewBox="-52 -52 104 104" aria-label="Cutout radar">
+        <circle r="49" fill="#070e19cc" stroke="#ffffff55" />
+        <path d="M0 0 -33 -36 A49 49 0 0 1 33 -36Z" fill="#b5dbff26" />
+        <circle r="25" fill="none" stroke="#ffffff35" />
+        <path d="M-49 0H49 M0 -49V49" stroke="#ffffff35" />
+        <path d="M0 -5 4 4 0 2 -4 4Z" fill="white" />
+        <circle ref={dot} r="3.5" fill="#ffb332" stroke="#fff1bc" opacity="0" />
+      </svg>
       <div className="scorebar" data-no-shoot>
         <div className="team ct">
           <b>{game.kills}</b>
           <span>Kills</span>
         </div>
         <div className={`clock planted${live && game.seconds <= 10 ? " hot" : ""}`}>
-          <Bomb />
+          {!rush && <Bomb />}
           <span>{`0:${String(game.seconds).padStart(2, "0")}`}</span>
         </div>
         <div className="team t">
-          <b>{game.moving}</b>
-          <span>Moving</span>
+          <b>{rush ? game.score : game.moving}</b>
+          <span>{rush ? "Points" : "Moving"}</span>
         </div>
       </div>
 
       <div className="round-defuse" data-no-shoot>
-        <span>Defuse</span>
-        {Array.from({ length: STREAK_TO_DEFUSE }, (_, i) => (
+        <span>{rush ? `Combo ×${Math.max(1, Math.min(MAX_MULTIPLIER, game.streak))}` : "Defuse"}</span>
+        {Array.from({ length: rush ? MAX_MULTIPLIER : STREAK_TO_DEFUSE }, (_, i) => (
           <i key={i} className={i < game.streak ? "on" : ""} />
         ))}
       </div>
@@ -204,16 +237,22 @@ export default function RoundHud({
         </p>
       </div>
 
-      <div className="round-hp" data-no-shoot>
+      {!rush && <div className="round-hp" data-no-shoot>
         <svg viewBox="0 0 20 20" aria-hidden="true">
           <path d="M7 2h6v5h5v6h-5v5H7v-5H2V7h5z" fill="currentColor" />
         </svg>
         <b className={game.hp <= 30 ? "low" : ""}>{game.hp}</b>
-      </div>
+      </div>}
 
       {ammo}
 
       {hurt > 0 && <div key={hurt} className="round-hurt" aria-hidden="true" />}
+
+      {verdict?.ok && live && (
+        <svg key={verdict.id} className="round-hit" viewBox="-20 -20 40 40" aria-hidden="true">
+          <path d="M-17 -17L-9 -9 M17 -17L9 -9 M-17 17L-9 9 M17 17L9 9" />
+        </svg>
+      )}
 
       {verdict && (
         <p key={verdict.id} className={`round-verdict ${verdict.ok ? "tone-ok" : "tone-warn"}`} aria-hidden="true">
@@ -234,59 +273,60 @@ export default function RoundHud({
           <p className="intro-hint">
             or press <span className="cs-key">Enter</span>
           </p>
+          <p className="hud-cta">
+            <a className="cs-btn-ghost" href="/">
+              Cancel round
+            </a>
+          </p>
           <Mouse value={game.sensitivity} raw={raw} rawWanted={rawWanted} onChange={onSensitivity} onRaw={onRaw} />
         </section>
       )}
 
       {game.status === "ready" && (
-        <section className="round-brief" data-no-shoot aria-labelledby="round-title">
-          <p className="cs-eyebrow">Radio · The bomb has been planted</p>
-          <h1 id="round-title" className="intro-title">
-            Defuse it
-          </h1>
-          <p className="round-rules">
-            {STREAK_TO_DEFUSE} accurate first-shot kills in a row defuse the bomb. A first shot on the move resets the
-            count.
-          </p>
-          <p className="round-rules">
-            Move with <span className="cs-key">W</span> <span className="cs-key">A</span>{" "}
-            <span className="cs-key">S</span> <span className="cs-key">D</span>, aim with the mouse. Peek, stop, then
-            shoot. Crates take their fire.
-          </p>
-          <div className="accept">
-            <button className="cs-btn accept-btn" onClick={onStart} autoFocus>
-              Start round
+        <section className="round-brief round-lobby" data-no-shoot aria-labelledby="round-title">
+          <div className="round-menu">
+            <p className="round-map">Paris &nbsp; / &nbsp; Courtyard &nbsp; · &nbsp; {BOMB_SECONDS} s</p>
+            <h1 id="round-title">{rush ? "Score Rush" : "Defuse"}</h1>
+            <div className="round-modes" role="group" aria-label="Challenge">
+              {(["defuse", "rush"] as const).map((mode) => (
+                <button key={mode} aria-pressed={game.mode === mode} onClick={() => game.select(mode)}>
+                  {mode === "defuse" ? "01　Defuse" : "02　Score Rush"}
+                </button>
+              ))}
+            </div>
+            <p className="round-rules">
+              {rush
+                ? "Accurate first-shot hits earn 100 points, or 150 for a headshot. Chain hits for up to 5×. Miss, fire on the move or take a hit and the combo resets."
+                : `Land ${STREAK_TO_DEFUSE} accurate first-shot kills to defuse the bomb. A first shot on the move resets your progress. Use the crates for cover.`}
+            </p>
+            <p className="round-guide">Use <span className="cs-key">WASD</span> to peek. Stop, then click. Take cover when the arrow turns red. <span className="cs-key">Esc</span> pauses.</p>
+            <p className="round-record">Personal best　<b>{record ? record + (rush ? " pts" : " s") : "—"}</b></p>
+            <button className="cs-btn" onClick={onStart} disabled={!!waiting} autoFocus>
+              {waiting ?? <>Start round <span className="cs-key">Enter</span></>}
             </button>
+            <a className="cs-btn-ghost" href="/">Home</a>
+            <details>
+              <summary>Mouse settings</summary>
+              <Mouse value={game.sensitivity} raw={raw} rawWanted={rawWanted} onChange={onSensitivity} onRaw={onRaw} />
+            </details>
+            <p className="round-touch">Needs a keyboard and a mouse.</p>
           </div>
-          <p className="intro-hint">
-            or press <span className="cs-key">Enter</span>
-          </p>
-          <Mouse value={game.sensitivity} raw={raw} rawWanted={rawWanted} onChange={onSensitivity} onRaw={onRaw} />
-          <p className="round-note">
-            CS2's ground movement at 64 tick. Each first shot judged by the panel's rule. <span className="cs-key">Esc</span>{" "}
-            pauses.
-          </p>
-          <p className="round-touch">Needs a keyboard and a mouse.</p>
-          <p className="hud-cta">
-            <a className="cs-btn-ghost" href="/">
-              Home
-            </a>
-          </p>
         </section>
       )}
 
       {summary && (
         <section className="round-over" data-no-shoot aria-labelledby="round-over-title">
-          <div className={`round-end ${summary.ending === "defused" ? "ok" : "bad"}`}>
+          <div className={`round-end ${rush || summary.ending === "defused" ? "ok" : "bad"}`}>
             <p id="round-over-title" className="round-end-title">
-              {summary.ending === "defused" ? "Bomb defused" : summary.ending === "dead" ? "You died" : "Bomb exploded"}
+              {rush ? `${summary.score} pts` : summary.ending === "defused" ? "Bomb defused" : summary.ending === "dead" ? "You died" : "Bomb exploded"}
             </p>
             <p className="round-end-line">
-              {summary.ending === "defused" ? "Counter-terrorists win · MVP: you" : "Terrorists win"}
+              {newBest ? "New personal best" : rush ? "Score Rush complete" : summary.ending === "defused" ? "Counter-terrorists win" : "Terrorists win"}
+              {record > 0 && !newBest && ` · Best ${record}${rush ? " pts" : " s"}`}
             </p>
           </div>
           <dl className="round-stats">
-            <dt>First shots accurate</dt>
+            <dt>First shots under {LIMIT} u/s</dt>
             <dd>
               {summary.accurate} of {summary.firstShots}
             </dd>
@@ -308,8 +348,8 @@ export default function RoundHud({
               {summary.kills}
               {summary.heads > 0 && <small>{summary.heads} in the head</small>}
             </dd>
-            <dt>Health left</dt>
-            <dd>{summary.hp}</dd>
+            <dt>{rush ? "Longest combo" : "Health left"}</dt>
+            <dd>{rush ? summary.longest : summary.hp}</dd>
             <dt>Time</dt>
             <dd>{summary.seconds} s</dd>
           </dl>
@@ -317,6 +357,7 @@ export default function RoundHud({
             <button className="cs-btn" onClick={onStart} autoFocus>
               Play again
             </button>
+            <button className="cs-btn-ghost" onClick={() => game.select(game.mode)}>Change mode</button>
             <button className="cs-btn-ghost" onClick={() => void copy(summary)}>
               {copied ? "Copied" : "Copy result"}
             </button>
@@ -334,6 +375,8 @@ export default function RoundHud({
 }
 
 function resultText(s: Summary): string {
+  if (s.ending === "finished")
+    return `${NAME} Score Rush · ${s.score} pts · Best combo ${s.longest} · ${location.origin}/?mode=round&challenge=rush`;
   const how =
     s.ending === "defused" ? `Bomb defused in ${s.seconds} s` : s.ending === "dead" ? "Died" : "The bomb exploded";
   const best = s.best === null ? "" : `, closest stopped ${s.best} ms before (KSCERATO: ${timingText(PRO)})`;

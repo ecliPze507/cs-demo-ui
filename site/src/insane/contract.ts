@@ -55,8 +55,16 @@ export interface Shot {
   head?: boolean;
 }
 
+export interface FlightInput {
+  keys: Set<string>;
+  dx: number;
+  dy: number;
+}
+
 export interface SceneHandle {
   setStage(stage: Stage): void;
+  /** Check the click itself, even before the next hover frame or on a touchscreen. */
+  cardAt(clientX: number, clientY: number): CardDef["id"] | null;
   /** Pointer in normalized device coordinates, -1..1, y up. */
   setPointer(x: number, y: number): void;
   /** Speed (u/s) shown during "stop": the camera and trace react to it. */
@@ -72,12 +80,14 @@ export interface SceneHandle {
   sparkle(): void;
   /** Easter egg: everything spins and the colours go wrong. */
   setChaos(on: boolean): void;
-  /** Console command: free camera that drifts with the pointer. */
-  setNoclip(on: boolean): void;
+  /** Console command: manual free camera. Pass null to restore the normal view. */
+  setNoclip(input: FlightInput | null): void;
   /** Round mode: the player's eye, in u on the ground plane, yaw and pitch in radians (yaw 0 faces the throne). */
   setView(x: number, z: number, yaw: number, pitch: number): void;
+  /** The active cutout in courtyard coordinates, or null between appearances. */
+  roundTarget(): { x: number; z: number } | null;
   /** Round mode: cutouts pop up, freeze, or all go down. */
-  setRound(state: "live" | "paused" | "off"): void;
+  setRound(state: "live" | "paused" | "off", rush?: boolean): void;
   /** Round mode: ground plans of what the player walks into, in scene units. */
   roundSolids(): { x0: number; x1: number; z0: number; z1: number }[];
   /** 0..1, how far the page has scrolled past the hero; the scene dims and sinks. */
@@ -90,6 +100,7 @@ export interface AudioEngine {
   /** Must be called from a user gesture. Resolves when sound can play. */
   unlock(): Promise<void>;
   readonly unlocked: boolean;
+  volume: number;
   setMuted(muted: boolean): void;
   readonly muted: boolean;
   /** The tab is hidden or the scene scrolled away: the context sleeps and nothing is scheduled. UI sounds still
@@ -106,6 +117,7 @@ export interface AudioEngine {
   slam(): void;
   /** The planted-bomb beep. */
   beep(): void;
+  combo(count: number): void;
   /** Radio squelch before a line of text. */
   radio(): void;
   hover(): void;

@@ -3,12 +3,13 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { BUTTONS, FIRST, KEYS, LIMIT, MAX_SPEED, TICK_MS, accurateSpeed, judge, speedAt, timingText } from "../lib/trace";
 import { BAD, CARDS, GOLD, OK, WARN } from "./contract";
 import type { AudioEngine, CardDef, SceneHandle, Stage } from "./contract";
-import Console from "./Console";
+import Console, { commandHelp } from "./Console";
 import Crosshair from "./Crosshair";
-import { MEANING, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
+import { NAME, VIDEO, VIDEO_BY } from "../lib/credits";
 import { local, session } from "../lib/storage";
 import { DEFAULT_SENSITIVITY, HIT_DAMAGE, MAX_SENSITIVITY, MIN_SENSITIVITY, RoundGame } from "./round/game";
 import type { FirstShot } from "./round/game";
+import Landing from "./Landing";
 import RoundHud from "./round/RoundHud";
 
 const RELEASES = "https://github.com/kauffinger/cs-demo-ui/releases/latest";
@@ -100,10 +101,8 @@ export default function Insane() {
 
 function Live({ onPlain }: { onPlain: () => void }) {
   const reduced = useRef(prefersReducedMotion());
-  const startRevealed = useRef(
-    ROUND || reduced.current || location.hash.length > 1 || session.get("csdu-intro") === "seen",
-  );
-  const [stage, setStageState] = useState<Stage>(startRevealed.current ? "reveal" : "dark");
+  // "dark" is the fully interactive Paris menu. The counter-strafe demo is optional.
+  const [stage, setStageState] = useState<Stage>(() => ROUND || session.get("csdu-intro") === "seen" ? "reveal" : "dark");
   const stageRef = useRef<Stage>(stage);
   const [tick, setTick] = useState(FIRST);
   const [sound, setSound] = useState<"waiting" | "on" | "off">("waiting");
@@ -112,6 +111,9 @@ function Live({ onPlain }: { onPlain: () => void }) {
   consoleOpenRef.current = consoleOpen;
   const [chaos, setChaos] = useState(false);
   const [noclip, setNoclip] = useState(false);
+  const flying = useRef(false);
+  flying.current = noclip;
+  const flight = useRef({ keys: new Set<string>(), dx: 0, dy: 0 });
   const [hovered, setHovered] = useState<CardDef["id"] | null>(null);
   const [holes, setHoles] = useState<Hole[]>([]);
   const [score, setScore] = useState({ hit: 0, shots: 0 });
@@ -122,6 +124,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
   const [boom, setBoom] = useState(false);
   const [flash, setFlash] = useState(0);
   const [scroll, setScroll] = useState(0);
+  const [roundLoaded, setRoundLoaded] = useState(false);
   const [webgl, setWebgl] = useState(true);
   const [lost, setLost] = useState(false);
   const [hidden, setHidden] = useState(() => document.hidden);
@@ -193,16 +196,17 @@ function Live({ onPlain }: { onPlain: () => void }) {
       },
       beep: () => audio.current?.beep(),
     });
+    if (new URLSearchParams(location.search).get("challenge") === "rush") game.current.mode = "rush";
     const saved = Number(local.get(SENSITIVITY_KEY));
     game.current.sensitivity = saved > 0 ? saved : DEFAULT_SENSITIVITY;
   }
 
   const setStage = useCallback((next: Stage) => {
+    if (next === "reveal" && !ROUND) session.set("csdu-intro", "seen");
     stageRef.current = next;
     setStageState(next);
     scene.current?.setStage(next);
     audio.current?.ambient(next);
-    if (next === "reveal") session.set("csdu-intro", "seen");
   }, []);
 
   // Sound: created at once, unlocked by the first gesture.
@@ -234,7 +238,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
   }, []);
   useEffect(() => audio.current?.setAway(away), [away]);
 
-  // A lost WebGL context: the gradient while three.js waits for it, the plain hero if it doesn't come back.
+  // A lost WebGL context: the poster while three.js waits for it, the plain hero if it doesn't come back.
   useEffect(() => {
     if (!lost || hidden) return;
     const t = setTimeout(onPlain, CONTEXT_WAIT_MS);
@@ -263,7 +267,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
             if (!hit) return;
             g.enemyFire(true);
             setHurt((n) => n + 1);
-            pushFeed({ who: "CUTOUT", team: "t", what: `HIT YOU · -${HIT_DAMAGE}`, color: BAD });
+            pushFeed({ who: "CUTOUT", team: "t", what: g.mode === "rush" ? "HIT · COMBO RESET" : `HIT YOU · -${HIT_DAMAGE}`, color: BAD });
           },
           onCard: (id) => {
             audio.current?.click();
@@ -276,6 +280,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
           },
         });
         scene.current = handle;
+        if (ROUND) setRoundLoaded(true);
         handle.setStage(stageRef.current);
         onResize();
         window.addEventListener("resize", onResize);
@@ -289,12 +294,12 @@ function Live({ onPlain }: { onPlain: () => void }) {
     };
   }, []);
 
-  // The page stays put during the intro, and in round mode: a scroll would sink and dim the scene under the round.
+  // Keep the demo sequence and round still. The opening menu can scroll straight to the guide.
   useEffect(() => {
-    const still = stage !== "reveal" || ROUND;
+    const still = (stage !== "dark" && stage !== "reveal") || ROUND || noclip;
     document.documentElement.classList.toggle("insane-intro", still);
     if (still) window.scrollTo(0, 0);
-  }, [stage]);
+  }, [stage, noclip]);
 
   useEffect(() => {
     document.documentElement.classList.add("insane-live");
@@ -314,11 +319,37 @@ function Live({ onPlain }: { onPlain: () => void }) {
   }, []);
 
   useEffect(() => scene.current?.setChaos(chaos), [chaos]);
-  useEffect(() => scene.current?.setNoclip(noclip), [noclip]);
+  useEffect(() => scene.current?.setNoclip(noclip ? flight.current : null), [noclip]);
+
+  useEffect(() => {
+    if (!noclip || consoleOpen) return;
+    const input = flight.current;
+    const release = () => {
+      input.keys.clear();
+      input.dx = input.dy = 0;
+    };
+    const down = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (/^(Key[WASDQ]|Space|ShiftLeft|Arrow(Up|Down|Left|Right))$/.test(e.code)) {
+        e.preventDefault();
+        input.keys.add(e.code);
+      }
+    };
+    const up = (e: KeyboardEvent) => input.keys.delete(e.code);
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", release);
+    return () => {
+      release();
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", release);
+    };
+  }, [noclip, consoleOpen]);
 
   // Step 1 → 2: counter-strafe. KSCERATO's real trace plays until he is under the limit.
   const strafe = useCallback(() => {
-    if (stageRef.current !== "dark") return;
+    if (stageRef.current !== "dark" || window.scrollY > window.innerHeight * 0.6) return;
     void unlock();
     audio.current?.radio();
     audio.current?.click();
@@ -376,6 +407,10 @@ function Live({ onPlain }: { onPlain: () => void }) {
         return;
       }
       if (consoleOpen) return;
+      if (flying.current) {
+        if (e.key === "Escape") setNoclip(false);
+        return;
+      }
       const target = e.target as HTMLElement | null;
       if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
 
@@ -518,7 +553,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
     };
   }, [stage, planted, plants]);
 
-  // Shooting in the reveal. Holding the button sprays: 600 rounds a minute, 30 to a magazine, each round kicked
+  // Shooting in the menu, reveal and rounds. Holding the button sprays: 600 rounds a minute, 30 to a magazine, each round kicked
   // further along the recoil pattern, and wide while the mouse moves. Only a burst's first round is judged, as the
   // panel judges first shots.
   const spray = useRef<{ timer: number; round: number } | null>(null);
@@ -527,6 +562,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
   const [ammo, setAmmo] = useState(MAG);
   const ammoRef = useRef(MAG);
   const [reloading, setReloading] = useState(false);
+  const reloadTimer = useRef(0);
   const reloadingRef = useRef(false);
 
   const reload = useCallback(() => {
@@ -534,7 +570,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
     reloadingRef.current = true;
     setReloading(true);
     audio.current?.click();
-    window.setTimeout(() => {
+    reloadTimer.current = window.setTimeout(() => {
       ammoRef.current = MAG;
       setAmmo(MAG);
       reloadingRef.current = false;
@@ -612,19 +648,29 @@ function Live({ onPlain }: { onPlain: () => void }) {
     local.set(SENSITIVITY_KEY, String(v));
   }, []);
 
+  const restartTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(restartTimer.current), []);
+
   const startRound = useCallback(() => {
+    window.clearTimeout(restartTimer.current);
+    setNoclip(false);
     const g = game.current;
-    if (!g) return;
+    if (!g || !scene.current) return;
     void unlock();
     audio.current?.radio();
     setFeed([]);
     setHurt(0);
+    setPaused(false);
+    window.clearTimeout(reloadTimer.current);
+    reloadingRef.current = false;
+    setReloading(false);
     setVerdict(null);
     ammoRef.current = MAG;
     setAmmo(MAG);
+    if (g.status === "live") scene.current?.setRound("off");
     g.setSolids(scene.current?.roundSolids() ?? []);
     g.start();
-    scene.current?.setRound("live");
+    scene.current?.setRound("live", g.mode === "rush");
     captureMouse();
   }, [unlock, captureMouse]);
 
@@ -657,9 +703,10 @@ function Live({ onPlain }: { onPlain: () => void }) {
       const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000);
       last = now;
       const at = g.frame(dt);
+      if (g.status === "live") g.track(scene.current?.roundTarget() ?? null);
       pointerSpeed.current = g.speed;
-      // Before the first round the camera flies in to the spawn; from then on it is the player's eye.
-      if (g.status !== "ready") scene.current?.setView(at.x, at.z, g.yaw, g.pitch);
+      // The lobby and results use the wide courtyard camera.
+      if (g.status === "live") scene.current?.setView(at.x, at.z, g.yaw, g.pitch);
       scene.current?.setSpeed(g.speed);
       audio.current?.steps(g.speed);
     };
@@ -671,12 +718,16 @@ function Live({ onPlain }: { onPlain: () => void }) {
     // WASD by position on the keyboard, as CS binds them.
     const KEYS_BY_CODE: Record<string, keyof RoundGame["keys"]> = { KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d" };
     const onDown = (e: KeyboardEvent) => {
-      if (typing(e)) return;
+      if (typing(e) || flying.current) return;
       const k = KEYS_BY_CODE[e.code];
       if (k) g.keys[k] = true;
       // Space and the arrows would scroll the page under the round.
       if (g.aiming && /^(Space|Arrow|Page)/.test(e.code)) e.preventDefault();
-      const onButton = (e.target as HTMLElement | null)?.closest("button, a") != null;
+      const target = e.target as HTMLElement | null;
+      // Enter selects a focused challenge first. On the active challenge it starts the round.
+      const selected = target?.closest('.round-modes button[aria-pressed="true"]');
+      const onButton = target?.closest("button, a, summary") != null && !selected;
+      if (e.key === "Enter" && selected) e.preventDefault();
       if (e.key === "Enter" && !onButton && g.status !== "live") startRound();
       if (e.key === "Enter" && !onButton && g.paused) captureMouse();
       // Without pointer lock the browser doesn't take Esc: pause here.
@@ -691,7 +742,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
     };
     let lastMove = 0;
     const onLook = (e: MouseEvent) => {
-      if (!g.aiming || g.paused || g.status === "ready") return;
+      if (!g.aiming || g.paused || g.status !== "live") return;
       // Without raw input, pointer lock now and then reports a jump of half the window in one event, out of nowhere.
       // A real flick builds up over a few events, so a big one right after a small one is the jump. Raw counts pass.
       const move = Math.max(Math.abs(e.movementX), Math.abs(e.movementY));
@@ -728,10 +779,16 @@ function Live({ onPlain }: { onPlain: () => void }) {
     spray.current = null;
   }, []);
 
+  const canShoot = useCallback(() => {
+    const stage = stageRef.current;
+    return (stage === "dark" || stage === "reveal") && !consoleOpenRef.current && !flying.current;
+  }, []);
+
   const round = useCallback(() => {
     const sp = spray.current;
     if (!sp) return;
-    if (reloadingRef.current || window.scrollY > window.innerHeight * 0.6 || stageRef.current !== "reveal") {
+    const inactive = ROUND && (!game.current?.aiming || game.current.status !== "live");
+    if (inactive || reloadingRef.current || window.scrollY > window.innerHeight * 0.6 || !canShoot()) {
       stopSpray();
       return;
     }
@@ -767,8 +824,17 @@ function Live({ onPlain }: { onPlain: () => void }) {
       if (result?.kind === "enemy")
         pushFeed({ who: "YOU", team: "ct", what: result.head ? "CUTOUT · HEADSHOT" : "CUTOUT", color: "#f2f2f2", own: true });
       if (n === 0) {
-        game.current.firstShot(result?.kind === "enemy", result?.head === true);
-        setVerdict({ id: ++ids.current, text: accurate ? "ACCURATE" : `MOVING · ${Math.round(speed)} u/s`, ok: accurate });
+        const g = game.current;
+        const before = g.score;
+        const chain = g.streak;
+        const hit = result?.kind === "enemy";
+        g.firstShot(hit, result?.head === true);
+        if (hit && accurate) audio.current?.combo(g.streak);
+        const text = !accurate ? `MOVING · ${Math.round(speed)} u/s`
+          : !hit ? "MISS"
+          : g.mode === "rush" ? `+${g.score - before} · ${g.streak} IN A ROW`
+          : "ACCURATE";
+        setVerdict({ id: ++ids.current, text: chain && !g.streak ? text + " · RESET" : text, ok: accurate && hit });
       } else if (result?.kind === "enemy") game.current.sprayKill(result.head === true);
     }
     if (result?.screen === "sheet") pushFeed(SHEET_FEED);
@@ -799,7 +865,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
     };
     setHoles((h) => [...h, hole].slice(-40));
     window.setTimeout(() => setHoles((h) => h.filter((o) => o.id !== hole.id)), 4500);
-  }, [reload, stopSpray, pushFeed]);
+  }, [canShoot, reload, stopSpray, pushFeed]);
 
   const startSpray = useCallback(() => {
     sprayed.current = true;
@@ -828,9 +894,9 @@ function Live({ onPlain }: { onPlain: () => void }) {
   }, [verdict]);
 
   const shoot = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (ROUND || stageRef.current !== "reveal" || e.button !== 0) return;
-    if (hoveredRef.current) return; // the scene opens the card
+    if (ROUND || !scene.current || lost || !canShoot() || e.button !== 0) return;
     if ((e.target as HTMLElement).closest("a, button, input, [data-no-shoot]")) return;
+    if (scene.current.cardAt(e.clientX, e.clientY)) return;
     void unlock();
     if (reloadingRef.current) return;
     aim.current = { x: e.clientX, y: e.clientY };
@@ -854,7 +920,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
       e.stopPropagation();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === "r" && stageRef.current === "reveal" && !consoleOpenRef.current) reload();
+      if (e.key.toLowerCase() === "r" && canShoot() && !e.ctrlKey && !e.metaKey) reload();
     };
     window.addEventListener("pointermove", onMove, { passive: true });
     window.addEventListener("pointerup", onUp);
@@ -871,7 +937,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
       window.removeEventListener("click", onClick, true);
       window.removeEventListener("keydown", onKey);
     };
-  }, [reload, stopSpray]);
+  }, [canShoot, reload, stopSpray]);
 
   const toggleSoundRef = useRef(() => {});
   const toggleSound = () => {
@@ -894,24 +960,11 @@ function Live({ onPlain }: { onPlain: () => void }) {
         case "":
           return [];
         case "help":
-          return [
-            "csdm_ui            open the panel",
-            "play               play a round",
-            "sensitivity N      mouse, as in CS2 (round mode)",
-            "demo_gototick N    KSCERATO's speed at tick N (195213-195315)",
-            "sv_cheats 1        you know what this does",
-            "noclip             fly",
-            "bomb               plant it again",
-            "rush_b             do it",
-            "snd_mute / snd_unmute",
-            "download           get it",
-            "cope               check an excuse",
-            "paris              make it sparkle",
-            "posture_check",
-            "kill               start over",
-            "clear, quit",
-          ];
+        case "find":
+        case "cmdlist":
+          return commandHelp(arg);
         case "csdm_ui":
+          setNoclip(false);
           window.setTimeout(() => document.getElementById("panel")?.scrollIntoView({ behavior: "smooth" }), 250);
           setConsoleOpen(false);
           return ["Opening the panel."];
@@ -927,6 +980,8 @@ function Live({ onPlain }: { onPlain: () => void }) {
           ];
         }
         case "sv_cheats":
+          if (!arg) return [`sv_cheats ${Number(chaos)}`];
+          if (arg !== "1" && arg !== "0") return ["Usage: sv_cheats <0|1>"];
           if (arg === "1") {
             setChaos(true);
             audio.current?.flashbang();
@@ -939,9 +994,28 @@ function Live({ onPlain }: { onPlain: () => void }) {
           setChaos((c) => !c);
           audio.current?.slam();
           return ["Cyka. Everyone B."];
-        case "noclip":
-          setNoclip((n) => !n);
-          return [noclip ? "noclip OFF" : "noclip ON"];
+        case "noclip": {
+          if (arg && arg !== "0" && arg !== "1") return ["Usage: noclip [0|1]"];
+          const on = arg ? arg === "1" : !noclip;
+          if (on && (!scene.current || (stageRef.current !== "reveal" && stageRef.current !== "dark"))) return ["Wait for the 3D scene."];
+          setNoclip(on);
+          if (on) setConsoleOpen(false);
+          return [on ? "noclip ON" : "noclip OFF"];
+        }
+        case "volume": {
+          const engine = audio.current;
+          if (!engine) return ["Audio is loading."];
+          if (!arg) return [`volume ${engine.muted ? 0 : engine.volume}`];
+          const v = Number(arg);
+          if (!(v >= 0 && v <= 1)) return ["Usage: volume <0-1>"];
+          if (v > 0) {
+            void unlock();
+            engine.volume = v;
+          }
+          engine.setMuted(v === 0);
+          setSound(v ? "on" : "off");
+          return [`volume ${v}`];
+        }
         case "bomb":
           setBomb(BOMB_SECONDS);
           setPlanted(true);
@@ -995,22 +1069,41 @@ function Live({ onPlain }: { onPlain: () => void }) {
           changeSensitivity(v);
           return [`sensitivity ${v}`];
         }
+        case "mp_restartgame": {
+          if (!ROUND) return ["Only in a round: play"];
+          const delay = Number(arg);
+          if (!arg || !Number.isInteger(delay) || delay < 0 || delay > 60)
+            return ["Usage: mp_restartgame <0-60>"];
+          window.clearTimeout(restartTimer.current);
+          if (!delay) return ["Restart cancelled."];
+          setConsoleOpen(false);
+          setNoclip(false);
+          restartTimer.current = window.setTimeout(() => {
+            setConsoleOpen(false);
+            startRound();
+          }, delay * 1000);
+          return [`Restart in ${delay}s.`];
+        }
         case "kill":
+          setNoclip(false);
           if (ROUND) {
             setConsoleOpen(false);
             startRound();
             return ["You died. New round."];
           }
-          session.remove("csdu-intro");
           setConsoleOpen(false);
           window.scrollTo(0, 0);
           setScore({ hit: 0, shots: 0 });
           setTick(FIRST);
+          session.remove("csdu-intro");
           setStage("dark");
           return ["You died."];
         case "quit":
         case "disconnect":
-          return ["Nice try."];
+          if (ROUND) location.href = "/";
+          setNoclip(false);
+          setConsoleOpen(false);
+          return ["Disconnected."];
         case "connect":
           return ["This is a website."];
         case "echo":
@@ -1023,7 +1116,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
           return [`Unknown command: ${name}`];
       }
     },
-    [noclip, setStage, unlock, postureCheck, startRound, changeSensitivity],
+    [noclip, chaos, setStage, unlock, postureCheck, startRound, changeSensitivity],
   );
 
   const liveSpeed = speedAt(tick);
@@ -1031,7 +1124,16 @@ function Live({ onPlain }: { onPlain: () => void }) {
   const intro = stage !== "reveal";
   const armed = planted && !reduced.current;
   const hudFade = Math.max(0, 1 - scroll * 1.8);
-  const fade = (el: HTMLElement | null, value: number) => el?.style.setProperty("--fade", String(value));
+  const fade = (el: HTMLElement | null, value: number) => {
+    if (!el) return;
+    el.style.setProperty("--fade", String(value));
+    el.inert = value === 0;
+  };
+  const ammoCount = (
+    <span className={`ammo${ammo <= 5 ? " low" : ""}`}>
+      {reloading ? "Reloading" : <><b>{ammo}</b> / {MAG}</>}
+    </span>
+  );
   const feedList = (
     <ol className="hud-feed" aria-hidden="true">
       {feed.map((f) => (
@@ -1047,7 +1149,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
   return (
     <div className={`insane-root stage-${stage}${chaos ? " chaos" : ""}`}>
       <canvas ref={canvasRef} className="insane-canvas" aria-hidden="true" />
-      {(!webgl || lost) && <div className="insane-fallback" />}
+      {(!webgl || lost) && <div className="insane-fallback" aria-hidden="true" />}
       <div className="insane-grain" aria-hidden="true" />
       <div className="insane-scan" aria-hidden="true" />
 
@@ -1059,28 +1161,17 @@ function Live({ onPlain }: { onPlain: () => void }) {
       {flash > 0 && <div key={flash} className="insane-flash" aria-hidden="true" />}
       {boom && <div className="insane-boom" aria-hidden="true" />}
 
-      {/* The hero layer: catches shots in the reveal. */}
+      {/* The hero catches shots in both courtyard views. */}
       <div
-        className={`insane-hero${hovered ? " is-card" : ""}`}
-        onPointerDown={shoot}
-        aria-hidden={intro ? undefined : "true"}
+        className={`insane-hero${noclip ? " in-flight" : ""}${hovered ? " is-card" : ""}`}
+        onPointerDown={(e) => { if (e.pointerType !== "touch") shoot(e); }}
+        // A scroll cancels the touch pointer, so only a completed tap fires.
+        onPointerUp={(e) => { if (e.pointerType === "touch") shoot(e); }}
       >
         {intro && (
           <section className="intro" aria-live="polite">
             {stage === "dark" && (
-              <div className="intro-step" key="dark">
-                <p className="cs-eyebrow">Radio · Enemy spotted</p>
-                <h1 className="intro-title">Do you hit your shots?</h1>
-                <div className="accept">
-                  <button className="cs-btn accept-btn" onClick={strafe} autoFocus>
-                    Counter-strafe
-                  </button>
-                  <i className="accept-timer" aria-hidden="true" />
-                </div>
-                <p className="intro-hint">
-                  or press <span className="cs-key">A</span> then <span className="cs-key">D</span>
-                </p>
-              </div>
+              <Landing onDemo={strafe} play={webgl ? ROUND_URL : undefined} download={RELEASES} />
             )}
             {stage === "strafe" && (
               <div className="intro-step strafing" key="strafe">
@@ -1128,13 +1219,21 @@ function Live({ onPlain }: { onPlain: () => void }) {
           </section>
         )}
 
+        {stage === "dark" && ammo < MAG && (
+          <p className="hint menu-ammo" data-no-shoot>
+            <span className="cs-key">R</span>Reload
+            {ammoCount}
+          </p>
+        )}
+
         {!intro && ROUND && game.current && (
           <RoundHud
             game={game.current}
+            waiting={!webgl ? "WebGL unavailable" : !roundLoaded ? "Loading courtyard…" : null}
             version={roundVersion}
             feed={feedList}
             hurt={hurt}
-            paused={paused}
+            paused={paused && !consoleOpen && !noclip}
             verdict={verdict}
             onStart={startRound}
             onResume={captureMouse}
@@ -1145,16 +1244,14 @@ function Live({ onPlain }: { onPlain: () => void }) {
             ammo={
               <p className="hint hint-shoot" data-no-shoot>
                 <span className="cs-key">R</span>Reload
-                <span className={`ammo${ammo <= 5 ? " low" : ""}`}>
-                  {reloading ? "Reloading" : <><b>{ammo}</b> / {MAG}</>}
-                </span>
+                {ammoCount}
               </p>
             }
           />
         )}
 
         {!intro && !ROUND && (
-          <div className="hud" ref={(el) => fade(el, hudFade)}>
+          <div className="hud reveal-hud" ref={(el) => fade(el, hudFade)}>
             <div className="hud-brand">
               <b>{NAME}</b>
               <span className="hud-money">$0</span>
@@ -1179,14 +1276,12 @@ function Live({ onPlain }: { onPlain: () => void }) {
             {feedList}
 
             <div className="hud-center">
-              <p className="cs-eyebrow">
-                {NAME} · {MEANING}
-              </p>
-              <h1 className="hud-title">See whether your shots were accurate.</h1>
-              <p className="hud-sub">
-                A panel for CS2 demos, as seen in <a href={VIDEO}>{VIDEO_BY}'s video</a>. It shows if the player was
-                slow enough to shoot.
-              </p>
+              <div>
+                <h1 className="hud-title">Were you still moving?</h1>
+                <p className="hud-sub">
+                  {NAME} checks your speed in CS2 demos. As seen in <a href={VIDEO}>{VIDEO_BY}’s video</a>.
+                </p>
+              </div>
               <p className="hud-cta">
                 <a className="cs-btn" href={RELEASES}>
                   Download for Windows
@@ -1195,7 +1290,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
                   Play a round
                 </a>
                 <a className="cs-btn-ghost" href="#download">
-                  Scroll <span aria-hidden="true">↓</span>
+                  Setup <span aria-hidden="true">↓</span>
                 </a>
               </p>
             </div>
@@ -1203,9 +1298,7 @@ function Live({ onPlain }: { onPlain: () => void }) {
             <p className="hint hint-shoot" data-no-shoot>
               <span className="cs-key">Mouse 1</span>
               {score.shots === 0 ? "Hold to spray. Stop the mouse first." : `${score.hit} of ${score.shots} first shots accurate`}
-              <span className={`ammo${ammo <= 5 ? " low" : ""}`}>
-                {reloading ? "Reloading" : <><b>{ammo}</b> / {MAG}</>}
-              </span>
+              {ammoCount}
             </p>
           </div>
         )}
@@ -1226,13 +1319,13 @@ function Live({ onPlain }: { onPlain: () => void }) {
         </div>
       ))}
 
-      <div className="corner corner-left" data-no-shoot ref={(el) => fade(el, intro ? 1 : hudFade)}>
+      <div className="corner corner-left" data-no-shoot ref={(el) => fade(el, hudFade)}>
         <button className="hint" onClick={() => setConsoleOpen(true)}>
           <span className="cs-key">`</span>Console
         </button>
         <button className="hint" onClick={toggleSound}>
           <span className="cs-key">M</span>
-          {sound === "waiting" ? "Sound: waiting for a click" : sound === "on" ? "Sound on" : "Sound off"}
+          {sound === "waiting" ? "Enable sound" : sound === "on" ? "Sound on" : "Sound off"}
         </button>
       </div>
 
@@ -1247,16 +1340,28 @@ function Live({ onPlain }: { onPlain: () => void }) {
         </div>
       )}
 
-      {intro && (
-        <button className="hint skip" onClick={skip}>
-          <span className="cs-key">Esc</span>Skip
+      {intro && !noclip && (
+        <button className="hint skip" onClick={skip} ref={(el) => fade(el, hudFade)}>
+          <span className="cs-key">Esc</span>{stage === "dark" ? "Explore courtyard" : "Skip"}
         </button>
       )}
 
       {chaos && <p className="chaos-banner" aria-hidden="true">RUSH B · RUSH B · RUSH B · RUSH B · RUSH B · RUSH B ·</p>}
 
+      {noclip && (
+        <div className="flight" data-no-shoot onPointerMove={(e) => {
+          if (consoleOpen || !(e.buttons & 1)) return;
+          flight.current.dx += e.movementX;
+          flight.current.dy += e.movementY;
+        }}>
+          <div className="flight-hint hint">
+            <b>NOCLIP</b> WASD move · Drag or arrows to look · Space up · Q down · Shift boost
+            <button className="cs-key" onClick={() => setNoclip(false)}>Esc · Exit</button>
+          </div>
+        </div>
+      )}
       <Crosshair speedRef={pointerSpeed} hot={hovered !== null} keys={ROUND} centered={ROUND && aiming && !paused} />
-      {consoleOpen && <Console onCommand={runCommand} onClose={() => setConsoleOpen(false)} onKey={() => audio.current?.key()} />}
+      <Console open={consoleOpen} onCommand={runCommand} onClose={() => setConsoleOpen(false)} onKey={() => audio.current?.key()} />
     </div>
   );
 }

@@ -21,8 +21,10 @@ export const MAX_SENSITIVITY = 10;
 const SPAWN: Vec2 = { x: EYE.x / UNIT, z: EYE.z / UNIT };
 const PITCH_LIMIT = (89 * Math.PI) / 180;
 
+export type Mode = "defuse" | "rush";
+export const MAX_MULTIPLIER = 5;
 export type Status = "ready" | "live" | "won" | "lost";
-export type Ending = "defused" | "dead" | "exploded";
+export type Ending = "defused" | "dead" | "exploded" | "finished";
 
 export interface FirstShot {
   /** Index into `speeds`: the tick the shot went on. */
@@ -35,6 +37,8 @@ export interface FirstShot {
 }
 
 export interface Summary {
+  score: number;
+  longest: number;
   ending: Ending;
   seconds: number;
   hp: number;
@@ -58,6 +62,11 @@ export interface GameEvents {
 }
 
 export class RoundGame {
+  mode: Mode = "defuse";
+  score = 0;
+  longest = 0;
+  /** Active cutout relative to the player, in scene units. */
+  radar = { x: 0, y: 0, visible: false };
   status: Status = "ready";
   ending: Ending | null = null;
   hp = MAX_HP;
@@ -106,6 +115,17 @@ export class RoundGame {
     }));
   }
 
+  track(target: Vec2 | null) {
+    this.radar.visible = !!target;
+    if (!target) return;
+    const dx = target.x - this.view.x * UNIT;
+    const dz = target.z - this.view.z * UNIT;
+    const cos = Math.cos(this.yaw);
+    const sin = Math.sin(this.yaw);
+    this.radar.x = dx * cos - dz * sin;
+    this.radar.y = dx * sin + dz * cos;
+  }
+
   /** Mouse counts. */
   look(dx: number, dy: number) {
     const k = ((DEG_PER_COUNT * this.sensitivity) / 180) * Math.PI;
@@ -123,9 +143,19 @@ export class RoundGame {
     return Math.ceil(this.bombLeft);
   }
 
+  select(mode: Mode) {
+    if (this.status === "live") return;
+    this.mode = mode;
+    this.status = "ready";
+    this.on.changed();
+  }
+
   start() {
     this.status = "live";
     this.ending = null;
+    this.score = this.longest = this.acc = 0;
+    this.recent.length = 0;
+    this.radar.visible = false;
     this.hp = MAX_HP;
     this.streak = 0;
     this.kills = 0;
@@ -166,7 +196,7 @@ export class RoundGame {
         this.shownSeconds = this.seconds;
         this.on.changed();
       }
-      if (this.bombLeft <= 0) this.end("exploded");
+      if (this.bombLeft <= 0) this.end(this.mode === "rush" ? "finished" : "exploded");
     }
     const f = this.acc / TICK;
     this.view.x = this.prev.x + (this.pos.x - this.prev.x) * f;
@@ -226,11 +256,15 @@ export class RoundGame {
     this.shots.push(shot);
     if (kill) this.addKill(head);
     // Whether it was accurate is known at once; only the timing of a moving shot waits for the stop.
-    if (!accurateSpeed(shot.speed)) this.streak = 0;
-    else if (kill) this.streak++;
+    if (!accurateSpeed(shot.speed) || (this.mode === "rush" && !kill)) this.streak = 0;
+    else if (kill) {
+      this.streak++;
+      this.longest = Math.max(this.longest, this.streak);
+      if (this.mode === "rush") this.score += (head ? 150 : 100) * Math.min(this.streak, MAX_MULTIPLIER);
+    }
     this.judge(shot);
     this.on.changed();
-    if (this.streak >= STREAK_TO_DEFUSE) this.end("defused");
+    if (this.mode === "defuse" && this.streak >= STREAK_TO_DEFUSE) this.end("defused");
     return shot;
   }
 
@@ -248,6 +282,11 @@ export class RoundGame {
 
   enemyFire(hit: boolean) {
     if (this.status !== "live" || !hit) return;
+    if (this.mode === "rush") {
+      this.streak = 0;
+      this.on.changed();
+      return;
+    }
     this.hp = Math.max(0, this.hp - HIT_DAMAGE);
     this.on.changed();
     if (this.hp <= 0) this.end("dead");
@@ -255,7 +294,7 @@ export class RoundGame {
 
   private end(ending: Ending) {
     if (this.status !== "live") return;
-    this.status = ending === "defused" ? "won" : "lost";
+    this.status = ending === "defused" || ending === "finished" ? "won" : "lost";
     this.ending = ending;
     // Shots still waiting are judged on what there is.
     for (const s of this.shots) if (!s.judgement) this.judge(s);
@@ -268,6 +307,8 @@ export class RoundGame {
     const accurate = judged.filter((s) => s.judgement!.accurate);
     const early = judged.filter((s) => !s.judgement!.accurate && s.judgement!.ticks >= 0);
     return {
+      score: this.score,
+      longest: this.longest,
       ending: this.ending ?? "exploded",
       seconds: Math.round(this.time * 10) / 10,
       hp: this.hp,

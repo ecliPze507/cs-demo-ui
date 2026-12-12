@@ -1,13 +1,15 @@
-// The night desert courtyard: sky, sand, walls, distant buildings and the lights.
+// The dusk courtyard: sky, paving, walls, distant buildings and the lights.
 import * as THREE from "three";
 import type { Frame, Part } from "./shared";
 import { fogUniforms } from "./shared";
 import { rng, GLSL_NOISE, lerp } from "./util";
-import { sand, sandstone } from "./textures";
+import { paving, sandstone } from "./textures";
 import { clearOfEiffel } from "./paris";
+import { createQuarter } from "./quarter";
 
 export interface Environment extends Part {
   group: THREE.Group;
+  walls: THREE.Object3D[];
   sky: THREE.ShaderMaterial;
   fireLights: THREE.PointLight[];
   /** Lightning flash on the sky, 0..1; set by the effects. */
@@ -33,22 +35,23 @@ void main() {
   float h = d.y;
   // Night intro: navy and teal haze.
   vec3 darkC = mix(uFogColor * 1.6, uFogColor * 0.35, smoothstep(-0.05, 0.6, h));
-  // Reveal: magenta horizon, violet, deep blue zenith.
-  vec3 hor = vec3(0.75, 0.04, 0.32);
-  vec3 mid = vec3(0.16, 0.025, 0.32);
-  vec3 zen = vec3(0.005, 0.008, 0.06);
-  vec3 col = mix(hor, mid, smoothstep(0.0, 0.22, h));
-  col = mix(col, zen, smoothstep(0.18, 0.75, h));
+  // Sunset through the haze above the roofs.
+  vec3 hor = vec3(1.3, 0.26, 0.105);
+  vec3 mid = vec3(0.055, 0.19, 0.32);
+  vec3 zen = vec3(0.005, 0.013, 0.065);
+  vec3 col = mix(hor, mid, smoothstep(0.02, 0.29, h));
+  col = mix(col, zen, smoothstep(0.22, 0.72, h));
   col += vec3(1.0, 0.3, 0.08) * exp(-max(h, 0.0) * 30.0) * 0.5;
   // Clouds on a plane above.
   vec2 cuv = d.xz / (max(h, 0.0) + 0.12) * 1.4;
+  cuv.y *= 1.75;
   cuv += vec2(uTime * 0.012, uTime * 0.004);
   float n = fbm(cuv);
   float n2 = fbm(cuv * 2.3 + 4.0);
   float cloud = smoothstep(0.45, 0.85, n * 0.75 + n2 * 0.35);
   float band = smoothstep(0.0, 0.08, h) * (1.0 - smoothstep(0.35, 0.8, h));
-  vec3 cloudLit = mix(vec3(0.9, 0.12, 0.5), vec3(0.15, 0.25, 0.9), smoothstep(0.05, 0.4, h));
-  vec3 cloudCol = mix(vec3(0.03, 0.01, 0.06), cloudLit, smoothstep(0.5, 0.95, n2));
+  vec3 cloudLit = mix(vec3(1.0, 0.32, 0.15), vec3(0.11, 0.41, 0.59), smoothstep(0.05, 0.4, h));
+  vec3 cloudCol = mix(vec3(0.013, 0.027, 0.07), cloudLit, smoothstep(0.5, 0.95, n2));
   col = mix(col, cloudCol, cloud * band * 0.85);
   col += vec3(0.6, 0.65, 1.0) * uFlash * (cloud * band * 0.7 + 0.03);
   // Stars.
@@ -58,16 +61,14 @@ void main() {
   float star = step(0.965, st) * smoothstep(0.16, 0.02, length(sf)) * smoothstep(0.08, 0.3, h) * (1.0 - cloud * band);
   star *= 0.5 + 0.5 * sin(uTime * (2.0 + st * 6.0) + st * 40.0);
   col += vec3(star) * 0.9;
-  // A big moon.
-  vec3 md = normalize(vec3(-0.42, 0.42, -0.8));
-  float m = dot(d, md);
-  float disc = smoothstep(0.9975, 0.9979, m);
-  if (disc > 0.0) {
-    float craters = fbm(d.xy * 90.0) * 0.35;
-    col = mix(col, vec3(1.0, 0.86, 0.95) * (0.62 - craters * 0.5), disc);
-  }
-  col += vec3(1.0, 0.4, 0.8) * pow(max(m, 0.0), 220.0) * 0.35;
-  col += vec3(0.6, 0.3, 1.0) * pow(max(m, 0.0), 18.0) * 0.12;
+  // The moon sits behind the crown, with a warm limb and thin wisps crossing its face.
+  vec3 md = normalize(vec3(0.11, 0.36, -1.0));
+  float radius = length(d - md) / 0.16;
+  float disc = 1.0 - smoothstep(0.991, 1.002, radius);
+  vec3 moon = mix(vec3(1.0, 0.20, 0.055), vec3(0.92, 0.63, 0.33), smoothstep(0.19, 0.52, h));
+  float relief = disc > 0.0 ? fbm(d.xy * 34.0) : 0.0;
+  col = mix(col, moon * (1.18 - relief * 0.62), disc * (1.0 - 0.55 * cloud));
+  col += vec3(1.0, 0.43, 0.13) * (0.16 * exp(-abs(radius - 1.0) * 5.0) + 0.12 * exp(-radius));
   vec3 outC = mix(darkC, col, uReveal);
   // Below the horizon fades to the fog.
   outC = mix(outC, uFogColor, smoothstep(0.02, -0.12, h));
@@ -136,18 +137,47 @@ export function createEnvironment(scene: THREE.Scene): Environment {
     depthWrite: false,
     fog: false,
   });
-  const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 24), sky);
-  skyMesh.renderOrder = -10;
+  const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(600, 24, 12), sky);
+  // Draw at far depth after the opaque world so covered pixels skip the sky shader.
+  skyMesh.renderOrder = 10;
   skyMesh.frustumCulled = false;
   scene.add(skyMesh);
 
-  // Sand.
-  const sandTex = sand();
-  sandTex.repeat.set(36, 36);
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(500, 500),
-    new THREE.MeshLambertMaterial({ map: sandTex, color: 0x9a8a78 }),
-  );
+  // Broken glints on wet stones. Approximate each lamp as a vertical streak along
+  // its bearing from the eye, so it tracks the viewer without a reflection pass.
+  const tiles = paving();
+  tiles.repeat.set(36, 36);
+  const pavement = new THREE.MeshLambertMaterial({ map: tiles, color: 0x7d8ca6 });
+  const wet = { value: 0 };
+  pavement.onBeforeCompile = (shader) => {
+    shader.uniforms.uWet = wet;
+    shader.vertexShader = "varying vec3 vGround;\n" + shader.vertexShader.replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\n vGround = (modelMatrix * vec4(position, 1.0)).xyz;",
+    );
+    shader.fragmentShader = /* glsl */ `
+      varying vec3 vGround;
+      uniform float uWet;
+      float gleam(vec2 source, vec2 ray, float width) {
+        vec2 delta = source - vGround.xz;
+        float offset = dot(delta, vec2(ray.y, -ray.x)) / width;
+        return smoothstep(0.0, 3.0, dot(delta, ray)) / (1.0 + offset * offset);
+      }
+    ` + shader.fragmentShader.replace("#include <opaque_fragment>", /* glsl */ `
+      vec2 eye = vGround.xz - cameraPosition.xz;
+      vec2 ray = eye / max(length(eye), 0.001);
+      float rough = texture2D(map, vMapUv * vec2(0.43, 2.8)).r;
+      float slick = smoothstep(0.035, 0.13, rough) * smoothstep(0.02, 0.12, diffuseColor.b);
+      float width = 0.4 + rough * 7.0;
+      float fires = gleam(vec2(-30., -6.), ray, width) + gleam(vec2(30., -6.), ray, width);
+      float lamps = gleam(vec2(-22., -44.), ray, width) + gleam(vec2(22., -44.), ray, width);
+      vec3 glint = vec3(1., 0.25, 0.05) * fires + vec3(0.08, 0.46, 0.72) * lamps;
+      glint += vec3(0.19, 0.52, 0.065) * gleam(vec2(0., 8.), ray, 5.);
+      outgoingLight += uWet * glint * slick * smoothstep(1., 14., length(eye)) * 0.48;
+      #include <opaque_fragment>
+    `);
+  };
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(500, 500), pavement);
   ground.rotation.x = -Math.PI / 2;
   group.add(ground);
 
@@ -215,7 +245,7 @@ export function createEnvironment(scene: THREE.Scene): Environment {
     domes.setMatrixAt(i, clear ? m4(x, y, z, rad, rad * 1.1, rad) : m4(x, y, z, 0, 0, 0));
     if (clear) blocks.push(m4(x, y / 2, z, rad * 2, y, rad * 2));
   }
-  group.add(domes);
+  group.add(domes, createQuarter());
   const wallMesh = new THREE.InstancedMesh(box, wallMat, blocks.length);
   blocks.forEach((m, i) => wallMesh.setMatrixAt(i, m));
   group.add(wallMesh);
@@ -235,21 +265,21 @@ export function createEnvironment(scene: THREE.Scene): Environment {
   group.add(towers);
 
   // Lights.
-  const hemi = new THREE.HemisphereLight(0x6a4aa8, 0x1a0e08, 0.25);
+  const hemi = new THREE.HemisphereLight(0x7ea7e5, 0x38283a, 0.25);
   group.add(hemi);
-  const moon = new THREE.DirectionalLight(0x9a8cff, 0.2);
+  const moon = new THREE.DirectionalLight(0x8ddfff, 0.2);
   moon.position.set(40, 50, -60);
   group.add(moon);
-  const magenta = new THREE.DirectionalLight(0xff3a9a, 0);
-  magenta.position.set(-30, 12, -50);
-  group.add(magenta);
+  const sunset = new THREE.DirectionalLight(0xff8850, 0);
+  sunset.position.set(-30, 12, -50);
+  group.add(sunset);
   const fireLights = [-1, 1].map((s) => {
     const l = new THREE.PointLight(0xff7a2a, 0, 70, 1.2);
     l.position.set(s * 30, 9, -6);
     group.add(l);
     return l;
   });
-  const front = new THREE.PointLight(0xb04aff, 0, 60, 1.2);
+  const front = new THREE.PointLight(0x60baff, 0, 60, 1.2);
   front.position.set(0, 16, 30);
   group.add(front);
 
@@ -258,15 +288,15 @@ export function createEnvironment(scene: THREE.Scene): Environment {
   beamGeo.translate(0, -140, 0);
   beamGeo.rotateX(Math.PI);
   const beams = [
-    { x: -80, z: -150, c: new THREE.Color(0.25, 0.9, 0.2), ph: 0 },
-    { x: -24, z: -150, c: new THREE.Color(0.9, 0.2, 0.7), ph: 1.7 },
+    { x: -80, z: -150, c: new THREE.Color(0.3, 0.76, 1.0), ph: 0 },
+    { x: -24, z: -150, c: new THREE.Color(1.0, 0.52, 0.3), ph: 1.7 },
     { x: 24, z: -150, c: new THREE.Color(0.5, 0.55, 1.0), ph: 3.1 },
-    { x: 66, z: -150, c: new THREE.Color(0.25, 0.9, 0.2), ph: 4.4 },
+    { x: 66, z: -150, c: new THREE.Color(0.3, 0.76, 1.0), ph: 4.4 },
   ].map((b) => {
     const mat = new THREE.ShaderMaterial({
       vertexShader: BEAM_VERT,
       fragmentShader: BEAM_FRAG,
-      uniforms: { ...fogUniforms(), uColor: { value: b.c.multiplyScalar(0.22) }, uOn: { value: 0 } },
+      uniforms: { ...fogUniforms(), uColor: { value: b.c.multiplyScalar(0.11) }, uOn: { value: 0 } },
       blending: THREE.AdditiveBlending,
       transparent: true,
       depthWrite: false,
@@ -281,6 +311,7 @@ export function createEnvironment(scene: THREE.Scene): Environment {
 
   return {
     group,
+    walls: [wallMesh, holeMesh],
     sky,
     fireLights,
     flash,
@@ -288,6 +319,7 @@ export function createEnvironment(scene: THREE.Scene): Environment {
       // Real time, not the slowed sim time: the slow motion's sum drifts with frame rate, and nothing here moves
       // while it runs (the beams, stars, clouds and fire light all wait for the reveal).
       const t = f.realTime;
+      wet.value = f.reveal;
       sky.uniforms.uTime.value = t;
       const sweep = f.reduced ? 0.1 : 0.35;
       for (const b of beams) {
@@ -298,8 +330,8 @@ export function createEnvironment(scene: THREE.Scene): Environment {
       sky.uniforms.uReveal.value = f.reveal;
       hemi.intensity = lerp(0.35, 0.7, f.reveal) + flash.value * 0.3;
       moon.intensity = lerp(0.15, 1.3, f.reveal) + flash.value * 1.0;
-      magenta.intensity = lerp(0, 1.6, f.reveal);
-      front.intensity = lerp(0, 22, f.reveal);
+      sunset.intensity = lerp(0, 1.6, f.reveal);
+      front.intensity = lerp(0, 54, f.reveal);
       fireLights.forEach((l, i) => {
         const flick = f.reduced ? 1 : 0.8 + 0.2 * Math.sin(t * 17 + i * 3) * Math.sin(t * 7.3 + i);
         l.intensity = f.reveal * 90 * flick;

@@ -18,6 +18,7 @@ export interface CaptureCtx {
   render(): void;
   /** Sets the pointer for parallax and card hover, in screen normalized device coordinates. */
   pointer(x: number, y: number): void;
+  pick(): string | null;
   /** Screen to scene coordinates (the final pass's barrel), in place. */
   unwarp(v: THREE.Vector2): THREE.Vector2;
   ready: Promise<void>;
@@ -108,6 +109,8 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
     // A task later, so every texture's own repaint after the fonts load has run too.
     ready: ctx.ready.then(() => new Promise<void>((r) => setTimeout(r, 50))),
     stage,
+    setRound: ctx.handle.setRound,
+    setView: ctx.handle.setView,
     /** Steps `seconds` of time at `dt`, playing the strafe's speeds as Insane.tsx does and stopping at its end. */
     step(seconds: number, dt = 1 / 60) {
       const n = Math.max(0, Math.round(seconds / dt));
@@ -201,6 +204,7 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
       }
       return null;
     },
+    pick: ctx.pick,
     cardNdc(i: number) {
       return ndc(ctx.cards[i]);
     },
@@ -219,6 +223,7 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
   return {
     setStage: none,
     setPointer: none,
+    cardAt: ctx.handle.cardAt,
     setSpeed: none,
     fire: none,
     shoot: () => null,
@@ -228,6 +233,7 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
     setNoclip: none,
     setScroll: none,
     setView: none,
+    roundTarget: () => null,
     setRound: none,
     roundSolids: () => [],
     resize: (w, h) => ctx.handle.resize(w, h),
