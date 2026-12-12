@@ -12,7 +12,6 @@ import { createEnvironment } from "./scene/environment";
 import { createFx } from "./scene/fx";
 import { createParis } from "./scene/paris";
 import { createPost } from "./scene/post";
-import { FIRES } from "./scene/fx";
 import { EYE, UNIT, createRound } from "./scene/round";
 import type { Rect } from "./scene/tower";
 import type { Frame } from "./scene/shared";
@@ -103,7 +102,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   root.add(env.group);
   const tower = createTower();
   root.add(tower.group);
-  const fx = createFx(reduced);
+  const fx = createFx(reduced, !!opts.round);
   root.add(fx.group);
   const debris = createDebris(reduced);
   root.add(debris.group);
@@ -113,15 +112,9 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   root.add(cards.group);
   const paris = createParis();
   root.add(paris.group);
-  // Round mode: a cutout's round flies past the eye, or into it.
-  const enemyFrom = new THREE.Vector3();
   const round = opts.round
-    ? createRound(tower.solids, (from, hit) => {
-        enemyFrom.copy(from);
-        const to = camera.position.clone();
-        to.x += (hit ? 0.25 : 1.2) * (Math.random() < 0.5 ? -1 : 1);
-        to.y += hit ? -0.3 : (Math.random() - 0.3) * 1.2;
-        fx.shoot(enemyFrom, to);
+    ? createRound(tower, [...env.walls, ...fx.drums], (from, to, hit) => {
+        fx.shoot(from, to);
         opts.onEnemyFire?.(hit);
       })
     : null;
@@ -442,8 +435,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     const fogD = e.power >= 1 ? 0.0105 : lerp(0.0125, 0.0105, e.power);
     fog.density = lerp(fogD, 0.0062, e.reveal);
 
-    // Chaos: everything spins.
-    root.rotation.y += chaosDt * 0.9 * (reduced ? 0.2 : 1);
+    // Keep the round aligned with its collision map, even during chaos.
+    if (!round) root.rotation.y += chaosDt * 0.9 * (reduced ? 0.2 : 1);
     if (e.chaos < 0.01 && !chaosOn) root.rotation.y = damp(root.rotation.y, Math.round(root.rotation.y / (Math.PI * 2)) * Math.PI * 2, 2, dt);
     root.position.y = -scroll * 7;
 
@@ -727,7 +720,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
           debris.burst(rh.point, rh.normal, 0.15);
           return { kind: "cover", screen: null };
         }
-        round?.kill(rh.index);
+        round?.kill();
         debris.burst(rh.point, rh.normal, rh.head ? 1 : 0.35);
         return { kind: "enemy", screen: null, head: rh.head };
       }
@@ -778,9 +771,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       round?.setState(state);
     },
     roundSolids(): Rect[] {
-      if (!round) return [];
-      const fires = FIRES.map(([x, z, r]) => ({ x0: x - r, x1: x + r, z0: z - r, z1: z + r }));
-      return [...round.footprints(), ...tower.footprints(), ...fires];
+      return round?.footprints() ?? [];
     },
     setScroll(progress: number) {
       scroll = clamp(progress, 0, 1);

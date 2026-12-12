@@ -8,6 +8,7 @@ import { clearOfEiffel } from "./paris";
 
 export interface Environment extends Part {
   group: THREE.Group;
+  walls: THREE.Object3D[];
   sky: THREE.ShaderMaterial;
   fireLights: THREE.PointLight[];
   /** Lightning flash on the sky, 0..1; set by the effects. */
@@ -281,6 +282,7 @@ export function createEnvironment(scene: THREE.Scene): Environment {
 
   return {
     group,
+    walls: [wallMesh, holeMesh],
     sky,
     fireLights,
     flash,

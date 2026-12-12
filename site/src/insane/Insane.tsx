@@ -276,6 +276,12 @@ function Live({ onPlain }: { onPlain: () => void }) {
         });
         scene.current = handle;
         handle.setStage(stageRef.current);
+        // A fast start can beat the dynamic scene import.
+        if (game.current?.status === "live") {
+          game.current.setSolids(handle.roundSolids());
+          handle.setRound("live");
+          if (game.current.paused) handle.setRound("paused");
+        }
         onResize();
         window.addEventListener("resize", onResize);
       })
@@ -655,6 +661,8 @@ function Live({ onPlain }: { onPlain: () => void }) {
     setAmmo(MAG);
     g.setSolids(scene.current?.roundSolids() ?? []);
     g.start();
+    // A console restart can happen while a target is still up or paused.
+    scene.current?.setRound("off");
     scene.current?.setRound("live");
     captureMouse();
   }, [unlock, captureMouse]);

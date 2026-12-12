@@ -7,6 +7,7 @@ import { glow, smokePuff } from "./textures";
 
 export interface Fx extends Part {
   group: THREE.Group;
+  drums: THREE.Object3D[];
   /** A tracer from `from` toward `to`. */
   shoot(from: THREE.Vector3, to: THREE.Vector3): void;
   /** Lightning flash for the sky, 0..1. */
@@ -281,7 +282,7 @@ export const FIRES: [number, number, number][] = [
   [16, -30, 0.99],
 ];
 
-export function createFx(reduced: boolean): Fx {
+export function createFx(reduced: boolean, round: boolean): Fx {
   const group = new THREE.Group();
   const r = rng(99);
   const scale = reduced ? 0.5 : 1;
@@ -296,6 +297,7 @@ export function createFx(reduced: boolean): Fx {
   const sparks: THREE.Points[] = [];
   const glowTex = glow();
   const groundGlowMats: THREE.MeshBasicMaterial[] = [];
+  const drums: THREE.Mesh[] = [];
   const drumMat = new THREE.MeshLambertMaterial({ color: 0x3a2418 });
   const firePositions = FIRES.map(([x, z]) => new THREE.Vector3(x, 0, z));
   firePositions.forEach((fp, idx) => {
@@ -304,6 +306,7 @@ export function createFx(reduced: boolean): Fx {
     const drum = new THREE.Mesh(new THREE.CylinderGeometry(1.1 * k, 1.1 * k, 1.8 * k, 18), drumMat);
     drum.position.set(fp.x, 0.9 * k, fp.z);
     group.add(drum);
+    drums.push(drum);
     const fl = points(Math.round((big ? 200 : 140) * scale), new THREE.Vector3(1, 1, 1), 3, r);
     fl.position.set(fp.x, 1.7 * k, fp.z);
     group.add(fl);
@@ -494,6 +497,7 @@ export function createFx(reduced: boolean): Fx {
   let flash = 0;
   const fx: Fx = {
     group,
+    drums,
     get flash() {
       return flash;
     },
@@ -530,7 +534,7 @@ export function createFx(reduced: boolean): Fx {
       smokeMat.uniforms.uLight.value = lerp(0.12, 0.6, f.reveal) + flash * 0.1;
 
       // Tracers: a few far away in the intro, many in the reveal, none with reduced motion.
-      const rate = f.reduced ? 0 : f.reveal > 0.5 ? 5 : f.tension * 2.5;
+      const rate = f.reduced || round ? 0 : f.reveal > 0.5 ? 5 : f.tension * 2.5;
       skyTimer -= f.dt * rate;
       while (skyTimer < 0) {
         const late = clamp(f.dt + skyTimer / rate, 0, f.dt);
@@ -565,7 +569,7 @@ export function createFx(reduced: boolean): Fx {
       if (tracerMesh.instanceColor) tracerMesh.instanceColor.needsUpdate = true;
 
       // Lightning and flashbangs only in the reveal, never with reduced motion.
-      if (!f.reduced && f.reveal > 0.6) {
+      if (!round && !f.reduced && f.reveal > 0.6) {
         boltTimer -= f.realDt;
         if (boltTimer <= 0) {
           boltTimer = 2.5 + r() * 4.5;

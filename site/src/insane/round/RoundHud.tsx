@@ -256,7 +256,7 @@ export default function RoundHud({
           <p className="round-rules">
             Move with <span className="cs-key">W</span> <span className="cs-key">A</span>{" "}
             <span className="cs-key">S</span> <span className="cs-key">D</span>, aim with the mouse. Peek, stop, then
-            shoot. Crates take their fire.
+            shoot. Take cover when the arrow turns red.
           </p>
           <div className="accept">
             <button className="cs-btn accept-btn" onClick={onStart} autoFocus>
