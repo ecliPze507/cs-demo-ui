@@ -2,10 +2,10 @@
 // courtyard, one at a time. A cutout fires once it and the player have seen each other for its reaction time: it is
 // on the player's screen and no crate is between them. One behind the player's back holds its fire.
 import * as THREE from "three";
+import { crtBox, type Props } from "./props";
 import type { Frame, Part } from "./shared";
 import type { Rect } from "./tower";
-import { metalCrate, woodCrate } from "./textures";
-import { canvas2d } from "./util";
+import { canvas2d, rng } from "./util";
 
 /** Scene units per CS unit: a crate is 64 u. */
 export const UNIT = 1 / 25;
@@ -76,8 +76,12 @@ interface Cutout {
 
 function bodyTexture(): THREE.CanvasTexture {
   const [c, g] = canvas2d(256, 400);
-  g.fillStyle = "#3b3a2c";
-  g.strokeStyle = "#a89a72";
+  const paint = g.createLinearGradient(0, 0, 0, 400);
+  paint.addColorStop(0, "#a56132");
+  paint.addColorStop(0.5, "#754126");
+  paint.addColorStop(1, "#372626");
+  g.fillStyle = paint;
+  g.strokeStyle = "#f8dfa1";
   g.lineWidth = 6;
   g.lineJoin = "round";
   // Shoulders, torso, legs apart, and a rifle held across.
@@ -100,15 +104,34 @@ function bodyTexture(): THREE.CanvasTexture {
   g.closePath();
   g.fill();
   g.stroke();
+  // Printed plywood with a cream edge, grain and double registration rings.
+  g.save();
+  g.clip();
+  const random = rng(12);
+  for (let i = 0; i < 160; i++) {
+    g.fillStyle = i % 2 ? "#27130e33" : "#ffd79c33";
+    g.fillRect(random() * 256, random() * 400, 1 + random() * 3, 12 + random() * 58);
+  }
+  g.fillStyle = "#ffe4a3";
+  g.fillRect(44, 58, 31, 16);
+  g.fillRect(181, 58, 31, 16);
+  g.fillRect(64, 190, 130, 10);
+  g.restore();
   g.fillStyle = "#16150f";
   g.fillRect(20, 112, 216, 18);
   g.fillRect(150, 128, 18, 34);
   g.fillRect(96, 128, 14, 26);
   // A target ring on the chest.
-  g.strokeStyle = "rgba(239, 75, 63, 0.75)";
-  g.lineWidth = 5;
+  g.strokeStyle = "#ffdfad";
+  g.lineWidth = 9;
+  g.fillStyle = "#de3828";
   g.beginPath();
-  g.arc(128, 76, 26, 0, Math.PI * 2);
+  g.arc(128, 76, 35, 0, Math.PI * 2);
+  g.fill();
+  g.stroke();
+  g.lineWidth = 6;
+  g.beginPath();
+  g.arc(128, 76, 15, 0, Math.PI * 2);
   g.stroke();
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
@@ -121,7 +144,14 @@ function screenTexture(dead: boolean): THREE.CanvasTexture {
   g.fillStyle = dead ? "#050505" : "#2a0606";
   g.fillRect(0, 0, 128, 96);
   if (!dead) {
-    g.fillStyle = "#ff5040";
+    const glass = g.createRadialGradient(64, 47, 5, 64, 47, 72);
+    glass.addColorStop(0, "#89211c");
+    glass.addColorStop(1, "#10070b");
+    g.fillStyle = glass;
+    g.fillRect(0, 0, 128, 96);
+    g.shadowColor = "#ff3015";
+    g.shadowBlur = 9;
+    g.fillStyle = "#ff9575";
     // Two slanted eyes and a flat mouth.
     g.beginPath();
     g.moveTo(26, 30);
@@ -136,6 +166,7 @@ function screenTexture(dead: boolean): THREE.CanvasTexture {
     g.lineTo(102, 42);
     g.fill();
     g.fillRect(40, 66, 48, 7);
+    g.shadowBlur = 0;
     g.fillStyle = "rgba(255, 255, 255, 0.06)";
     for (let y = 0; y < 96; y += 4) g.fillRect(0, y, 128, 1);
   } else {
@@ -158,20 +189,21 @@ function screenTexture(dead: boolean): THREE.CanvasTexture {
 }
 
 /** `blockers`: what else stops a round or a line of sight, the throne's crates. */
-export function createRound(blockers: THREE.Object3D[], onFire: (from: THREE.Vector3, hit: boolean) => void): RoundPart {
+export function createRound(props: Props, blockers: THREE.Object3D[], onFire: (from: THREE.Vector3, hit: boolean) => void): RoundPart {
   const group = new THREE.Group();
 
   // Cover: a wooden crate with a metal one on top, in front of the eye, the metal one taller than the eye.
   const box = new THREE.BoxGeometry(1, 1, 1);
-  const wood = new THREE.Mesh(box, new THREE.MeshLambertMaterial({ map: woodCrate(), color: 0xd0c0b0 }));
+  const wood = new THREE.Mesh(box, props.crates.wood);
   wood.scale.setScalar(2);
   wood.position.set(0, 1, EYE.z - 5.5);
-  const metal = new THREE.Mesh(box, new THREE.MeshLambertMaterial({ map: metalCrate(), color: 0xc0c8cc }));
+  const metal = new THREE.Mesh(box, props.crates.metal);
   metal.scale.setScalar(1.6);
   metal.position.set(0.1, 2.8, EYE.z - 5.6);
   metal.rotation.y = 0.08;
   const cover = [wood, metal];
   group.add(wood, metal);
+  props.shade(wood.position.x, wood.position.z, wood.scale.x);
   // A dim warm light over the player's shoulder: the scene's lights are all far off or above.
   const lamp = new THREE.PointLight(0xffc890, 60, 40, 1.6);
   lamp.position.set(-2, 5, EYE.z + 2);
@@ -180,8 +212,8 @@ export function createRound(blockers: THREE.Object3D[], onFire: (from: THREE.Vec
   const bodyGeo = new THREE.PlaneGeometry(1.3, 2.03);
   bodyGeo.translate(0, 1.015, 0);
   const bodyMat = new THREE.MeshLambertMaterial({ map: bodyTexture(), alphaTest: 0.5, side: THREE.DoubleSide });
-  const headGeo = new THREE.BoxGeometry(1.0, 0.8, 0.85);
-  const headMat = new THREE.MeshLambertMaterial({ color: 0xb9ae94 });
+  const headGeo = crtBox(1, 0.8, 0.85);
+  const headMat = new THREE.MeshLambertMaterial({ map: props.casing, color: 0xe9dfbd });
   const screenGeo = new THREE.PlaneGeometry(0.78, 0.58);
   const liveScreen = new THREE.MeshBasicMaterial({ map: screenTexture(false), color: new THREE.Color(1.6, 1.6, 1.6) });
   const deadScreen = new THREE.MeshBasicMaterial({ map: screenTexture(true) });
@@ -300,13 +332,12 @@ export function createRound(blockers: THREE.Object3D[], onFire: (from: THREE.Vec
       lamp.position.set(eye.x - 2, eye.y + 2.5, eye.z + 2);
       let active = false;
       for (const c of cutouts) {
+        if (c.state === "down") continue;
         c.t += dt;
         // Face the player.
         c.root.rotation.y = Math.atan2(eye.x - c.root.position.x, eye.z - c.root.position.z);
         let up = 0;
         switch (c.state) {
-          case "down":
-            break;
           case "rising":
             up = Math.min(1, c.t / RISE);
             if (c.t >= RISE) {

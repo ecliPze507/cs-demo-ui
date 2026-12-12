@@ -11,6 +11,7 @@ import { createDebris } from "./scene/debris";
 import { createEnvironment } from "./scene/environment";
 import { createFx } from "./scene/fx";
 import { createParis } from "./scene/paris";
+import { createProps } from "./scene/props";
 import { createPost } from "./scene/post";
 import { FIRES } from "./scene/fx";
 import { EYE, UNIT, createRound } from "./scene/round";
@@ -102,7 +103,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   scene.add(root);
   const env = createEnvironment(scene);
   root.add(env.group);
-  const tower = createTower();
+  const props = createProps();
+  const tower = createTower(props);
   root.add(tower.group);
   const fx = createFx(reduced);
   root.add(fx.group);
@@ -110,14 +112,14 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   root.add(debris.group);
   const trace = createTrace3D();
   root.add(trace.group, trace.cross);
-  const cards = createCards(opts.cards);
-  root.add(cards.group);
+  const cards = opts.round ? null : createCards(opts.cards);
+  if (cards) root.add(cards.group);
   const paris = createParis();
   root.add(paris.group);
   // Round mode: a cutout's round flies past the eye, or into it.
   const enemyFrom = new THREE.Vector3();
   const round = opts.round
-    ? createRound(tower.solids, (from, hit) => {
+    ? createRound(props, tower.solids, (from, hit) => {
         enemyFrom.copy(from);
         const to = camera.position.clone();
         to.x += (hit ? 0.25 : 1.2) * (Math.random() < 0.5 ? -1 : 1);
@@ -126,10 +128,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
         opts.onEnemyFire?.(hit);
       })
     : null;
-  if (round) {
-    root.add(round.group);
-    cards.group.visible = false;
-  }
+  if (round) root.add(round.group);
+  // All grounded props share one soft, static contact layer.
+  for (const [x, z, radius] of FIRES) props.shade(x, z, 2 * radius);
+  env.group.add(props.contactShadows());
   // Round mode's first-person view, from the game once a round has begun: u and radians.
   const view = { on: false, x: 0, z: 0, yaw: 0, pitch: 0 };
 
@@ -307,7 +309,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   }
 
   function pick(): CardDef["id"] | null {
-    if (round || (stage !== "dark" && stage !== "reveal") || e.appear < 0.6 || scroll > 0.6) return null;
+    if (!cards || (stage !== "dark" && stage !== "reveal") || e.appear < 0.6 || scroll > 0.6) return null;
     raycaster.setFromCamera(ray, camera);
     const hit = raycaster.intersectObjects(cards.meshes, false)[0];
     return hit ? (hit.object.userData.id as CardDef["id"]) : null;
@@ -335,7 +337,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   const ready = fontsReady().then(() => {
     if (disposed) return;
     tower.refresh();
-    cards.refresh();
+    cards?.refresh();
     trace.refresh();
   });
 
@@ -596,7 +598,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     debris.update(frame);
     paris.update(frame);
     round?.update(frame);
-    cards.update({ time: simTime, dt, menu: frame.landing, appear: e.appear, chaos: e.chaos, reduced, hovered, camera });
+    cards?.update({ time: simTime, dt, menu: frame.landing, appear: e.appear, chaos: e.chaos, reduced, hovered, camera });
 
     // Hover.
     const can = rayOk && window.scrollY < window.innerHeight * 0.6 && !noclip;
@@ -866,10 +868,10 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       tower: [tower.group],
       fx: [fx.group, flashSprite],
       debris: [debris.group],
-      trace: [trace.group, trace.cross, cards.group],
+      trace: [trace.group, trace.cross, ...(cards ? [cards.group] : [])],
       paris: [paris.group],
     },
-    cards: cards.meshes,
+    cards: cards?.meshes ?? [],
     baguette: paris.baguette,
     hitsTower: (r) => tower.hitTest(r) !== null,
   });

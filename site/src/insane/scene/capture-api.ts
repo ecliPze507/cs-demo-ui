@@ -109,6 +109,8 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
     // A task later, so every texture's own repaint after the fonts load has run too.
     ready: ctx.ready.then(() => new Promise<void>((r) => setTimeout(r, 50))),
     stage,
+    setRound: ctx.handle.setRound,
+    setView: ctx.handle.setView,
     /** Steps `seconds` of time at `dt`, playing the strafe's speeds as Insane.tsx does and stopping at its end. */
     step(seconds: number, dt = 1 / 60) {
       const n = Math.max(0, Math.round(seconds / dt));

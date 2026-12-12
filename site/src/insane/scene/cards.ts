@@ -45,7 +45,7 @@ export function createCards(defs: CardDef[]): Cards {
   const meshes: THREE.Mesh[] = [];
   const state = defs.map((def, i) => {
     const tex = cardTexture(def, i);
-    const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, side: THREE.DoubleSide, depthWrite: true });
+    const mat = new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide });
     sharpen(mat);
     const mesh = new THREE.Mesh(geo, mat);
     mesh.userData.id = def.id;

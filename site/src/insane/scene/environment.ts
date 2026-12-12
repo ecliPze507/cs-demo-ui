@@ -136,8 +136,9 @@ export function createEnvironment(scene: THREE.Scene): Environment {
     depthWrite: false,
     fog: false,
   });
-  const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(600, 48, 24), sky);
-  skyMesh.renderOrder = -10;
+  const skyMesh = new THREE.Mesh(new THREE.SphereGeometry(600, 24, 12), sky);
+  // Draw at far depth after the opaque world so covered pixels skip the sky shader.
+  skyMesh.renderOrder = 10;
   skyMesh.frustumCulled = false;
   scene.add(skyMesh);
 
