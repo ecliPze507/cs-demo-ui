@@ -1045,6 +1045,11 @@ def is_reference_accurate(ref, limits):
     return not ref.airborne and speed_accuracy(ref.speed, limit) == "accurate"
 
 
+def held_item(ref):
+    """HudRecoveryInput::heldItemDef: none while dead or empty-handed."""
+    return None if ref is None or not ref.alive or ref.weapon_def in ("", "0") else ref.weapon_def
+
+
 def reference_timing(reference, steamid, tick, verdict, limits):
     """The shot row's ticks, by hud_shots.cpp's rules."""
     if verdict == "accurate":
@@ -1057,8 +1062,18 @@ def reference_timing(reference, steamid, tick, verdict, limits):
                 return tick - t
             t -= 1
         return None
+    # Once the player holds another item, the stop is timed by the gun's limit of the tick before (HudShotTracker).
+    before = reference.get(steamid, tick - 1)
+    gun = held_item(before) or held_item(reference.get(steamid, tick))
+    gun_limit = reference_limit(before, limits)
     for u in range(tick + 1, tick + LATE_STOP_TICKS + 1):
-        state = is_reference_accurate(reference.get(steamid, u), limits)
+        ref = reference.get(steamid, u)
+        held = held_item(ref)
+        if gun and held and held != gun:
+            state = None if ref.airborne is None or gun_limit is None else (
+                not ref.airborne and speed_accuracy(ref.speed, gun_limit) == "accurate")
+        else:
+            state = is_reference_accurate(ref, limits)
         if state is None:
             return None
         if state:

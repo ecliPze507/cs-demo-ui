@@ -182,13 +182,13 @@ std::string PractiseLine(const DemoSummary& s, const std::string& name) {
 
 std::vector<std::string> FormatSummary(const DemoSummary& s, const std::string& name) {
     std::vector<std::string> lines;
-    if (s.firstShots == 0) {
+    if (s.JudgedShots() <= 0) {
         return lines;
     }
     std::string owner = name.empty() ? "Your" : SummaryOwner(name);
     lines.push_back(owner + " first shots in this demo (each burst's first, warmup left out):");
-    std::string counts = "  " + std::to_string(s.firstShots) + " first shots: " + std::to_string(s.accurate) +
-                         " accurate (" + std::to_string(Percent(s.accurate, s.firstShots)) + "%)";
+    std::string counts = "  " + std::to_string(s.JudgedShots()) + " first shots: " + std::to_string(s.accurate) +
+                         " accurate (" + std::to_string(Percent(s.accurate, s.JudgedShots())) + "%)";
     if (s.tagged > 0) {
         counts += ", " + std::to_string(s.tagged) + " of them tagged";
     }
@@ -206,20 +206,20 @@ std::string SummaryBreakdown(const DemoSummary& s) {
         text += ", " + std::to_string(s.recovering) + " still recovering from a landing, draw or scope";
     }
     if (s.atLimit > 0) {
-        text += ", " + std::to_string(s.atLimit) + " at the limit";
+        text += ", " + std::to_string(s.atLimit) + " at the limit (excluded)";
     }
     if (s.movingOther > 0) {
-        text += ", " + std::to_string(s.movingOther) + " moving with no stop seen";
+        text += ", " + std::to_string(s.movingOther) + " moving with timing unavailable";
     }
     if (s.unknown > 0) {
-        text += ", " + std::to_string(s.unknown) + " unknown";
+        text += ", " + std::to_string(s.unknown) + " unknown (excluded)";
     }
     return text;
 }
 
 std::string ScoreText(const DemoSummary& s, const PooledProgress& pooled, const std::string& name) {
     char numbers[96];
-    snprintf(numbers, sizeof(numbers), "%d %d %d %d %d %d ", s.accurate, s.firstShots, s.tagged, pooled.accurate,
+    snprintf(numbers, sizeof(numbers), "%d %d %d %d %d %d ", s.accurate, s.JudgedShots(), s.tagged, pooled.accurate,
              pooled.firstShots, pooled.demos);
     return numbers + SummaryOwner(name);
 }
@@ -269,6 +269,8 @@ std::string ProgressCsvWith(const std::string& csvText, const std::string& row, 
 PooledProgress PoolProgress(const std::string& csvText, uint64_t steamId, const std::string& demo, int last) {
     const size_t firstShots = CountColumn(&DemoSummary::firstShots);
     const size_t accurate = CountColumn(&DemoSummary::accurate);
+    const size_t atLimit = CountColumn(&DemoSummary::atLimit);
+    const size_t unknown = CountColumn(&DemoSummary::unknown);
     std::vector<std::vector<std::string>> rows;
     std::stringstream stream(csvText);
     std::string line;
@@ -291,9 +293,17 @@ PooledProgress PoolProgress(const std::string& csvText, uint64_t steamId, const 
             continue;
         }
         seen.push_back(rows[i][kDemoColumn]);
+        auto count = [&](size_t column) { return column < rows[i].size() ? atoi(rows[i][column].c_str()) : 0; };
+        DemoSummary s;
+        s.firstShots = count(firstShots);
+        s.atLimit = count(atLimit);
+        s.unknown = count(unknown);
+        if (s.JudgedShots() <= 0) {
+            continue;
+        }
         pooled.demos++;
-        pooled.firstShots += atoi(rows[i][firstShots].c_str());
-        pooled.accurate += atoi(rows[i][accurate].c_str());
+        pooled.firstShots += s.JudgedShots();
+        pooled.accurate += count(accurate);
     }
     return pooled;
 }

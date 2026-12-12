@@ -67,6 +67,11 @@ void HudBurstIndexer::Restart() {
 }
 
 void HudBurstIndexer::Add(const HudFileRecord& record, int tick, const HudFileShot* shot) {
+    // Older recordings can omit velocity or report zero throughout a moving player's match.
+    if (record.isInMatch && record.isPresent && record.isAlive) {
+        missingShotSpeed_ |= record.shots > 0 && !record.hasVelocity;
+        hasMovement_ |= record.hasVelocity && (record.vx != 0.f || record.vy != 0.f);
+    }
     if (!record.isPresent || (record.isAlive && !record.hasVelocity)) {
         return;
     }
@@ -122,15 +127,17 @@ void HudBurstIndexer::AddJudged(const HudFileRecord& record, int tick, const Hud
     bool isNew = !isLatestOpen_ || bursts_.back().tick != summary.tick;
     if (isNew) {
         bursts_.push_back(HudIndexedBurst());
-        bursts_.back().itemDef = record.itemDef;
+        // The entity update can already show a different item or an empty hand on the death tick.
+        bursts_.back().itemDef = hasGame && shot->itemDef != 0 ? shot->itemDef : record.itemDef;
         bursts_.back().isInMatch = record.isInMatch;
+        hasMovingShot_ |= record.isInMatch && summary.verdict == HudShotVerdict::Moving;
         FillContext(&bursts_.back(), summary.tick);
         isLatestOpen_ = true;
     }
     static_cast<HudBurst&>(bursts_.back()) = summary;
 }
 
-bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndexedBurst>* out) {
+bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndexedBurst>* out, bool* reliableSpeeds) {
     out->clear();
     if (!file.IsOpen() || player < 0 || player >= file.PlayerCount()) {
         return false;
@@ -153,6 +160,9 @@ bool HudIndexBursts(const HudHistoryFile& file, int player, std::vector<HudIndex
         }
     }
     *out = indexer.Bursts();
+    if (reliableSpeeds != nullptr) {
+        *reliableSpeeds = indexer.HasReliableSpeeds();
+    }
     return true;
 }
 

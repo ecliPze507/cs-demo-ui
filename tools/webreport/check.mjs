@@ -267,14 +267,27 @@ async function inBrowser(native) {
 // What the page draws for each player against the native JSON.
 async function comparePage(page, report) {
   const text = async (name) => ((await page.$(`[data-report="${name}"]`)) ? (await page.textContent(`[data-report="${name}"]`)).trim() : "");
-  const chosen = Number(await page.inputValue('[data-report="player"]').catch(() => -1));
+  const player = await page.$('[data-report="player"]');
+  const chosen = player ? Number(await player.inputValue()) : -1;
   compare("default player: the most first shots", chosen === report.demo.most_first_shots);
+  if (report.demo.speeds_unavailable) {
+    compare(
+      "unreliable speeds: warning instead of scores and shots",
+      !!(await text("speeds-unavailable")) && !player && !(await page.$('[data-report="percent"], [data-report="shot"]')),
+    );
+    return;
+  }
   let shots = 0;
   let different = [];
   for (let i = 0; i < report.players.length; i++) {
     const want = report.players[i];
-    if (!want || want.lines.length === 0) continue;
+    if (!want || want.summary.first_shots === 0) continue;
     await page.selectOption('[data-report="player"]', String(i));
+    if (want.percent === null) {
+      await page.waitForSelector('[data-report="unjudged"]');
+      compare("unjudged shots: no percentage", !(await page.$('[data-report="percent"]')));
+      continue;
+    }
     await page.waitForFunction((percent) => document.querySelector('[data-report="percent"]')?.textContent === percent, `${want.percent}%`, { timeout: 10000 }).catch(() => {});
     const tagged = want.summary.tagged > 0 ? `, ${want.summary.tagged} of them tagged` : "";
     const drawn = {
@@ -289,15 +302,22 @@ async function comparePage(page, report) {
     const words = { moving: "MOVING", recovering: "RECOVERING", in_air: "IN AIR" };
     const wanted = {
       percent: `${want.percent}%`,
-      score: `${want.summary.accurate} of ${want.summary.first_shots} first shots accurate${tagged}`,
+      score: `${want.summary.accurate} of ${want.summary.judged} first shots accurate${tagged}`,
       breakdown: `${want.breakdown}.`,
       practise: want.practise,
       shots: want.shots.filter((s) => s.bad && s.in_match).map((s) => [s.tick, words[s.verdict], s.timing].join("|")),
     };
     shots += wanted.shots.length;
-    if (JSON.stringify(drawn) !== JSON.stringify(wanted)) different.push(report.demo.players[i].name);
+    const filter = page.locator('.rep-filter input[type="checkbox"]');
+    await filter.check();
+    const duelTicks = await page.$$eval('[data-report="shot"]', (rows) => rows.map((row) => Number(row.dataset.tick)));
+    const expectedTicks = want.shots.filter((s) => s.bad && s.in_match && s.in_duel).map((s) => s.tick);
+    await filter.uncheck();
+    if (JSON.stringify(drawn) !== JSON.stringify(wanted) || JSON.stringify(duelTicks) !== JSON.stringify(expectedTicks)) {
+      different.push(report.demo.players[i].name);
+    }
   }
-  compare(`page: score, breakdown, practise line and ${shots} bad shots of every player`, different.length === 0, different.join(", "));
+  compare(`page: scores, breakdowns, practice advice, ${shots} bad shots and duel filter`, different.length === 0, different.join(", "));
 }
 
 // ---- main ----

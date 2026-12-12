@@ -94,11 +94,12 @@ void AddGraph(std::string* out, const HudHistoryFile& file, int player, int tick
 
 void AddSummary(std::string* out, const DemoSummary& s) {
     Add(out,
-        "{\"first_shots\":%d,\"accurate\":%d,\"tagged\":%d,\"too_early\":%d,\"median_too_early_ms\":%d,"
+        "{\"first_shots\":%d,\"judged\":%d,\"accurate\":%d,\"tagged\":%d,\"too_early\":%d,\"median_too_early_ms\":%d,"
         "\"kept_moving\":%d,\"moving_other\":%d,\"in_air\":%d,\"recovering\":%d,\"at_limit\":%d,\"unknown\":%d,"
         "\"holding\":%d,\"gliding\":%d,\"counter_strafing\":%d,\"median_counter_strafing_ms\":%d}",
-        s.firstShots, s.accurate, s.tagged, s.tooEarly, s.medianTooEarlyMs, s.keptMoving, s.movingOther, s.inAir,
-        s.recovering, s.atLimit, s.unknown, s.holding, s.gliding, s.counterStrafing, s.medianCounterStrafingMs);
+        s.firstShots, s.JudgedShots(), s.accurate, s.tagged, s.tooEarly, s.medianTooEarlyMs, s.keptMoving,
+        s.movingOther, s.inAir, s.recovering, s.atLimit, s.unknown, s.holding, s.gliding, s.counterStrafing,
+        s.medianCounterStrafingMs);
 }
 
 // A round as its kills show it. Each kill holds its round's number and the seconds since its freeze time ended.
@@ -208,10 +209,13 @@ std::string ReportDemoJson(const HudHistoryFile& file) {
         file.FirstTick(), file.LastTick(), (double)file.TickInterval(), file.HasShotTable() ? "true" : "false");
     int most = -1;
     int mostShots = 0;
+    bool speedsUnavailable = false;
     std::vector<HudIndexedBurst> bursts;
     for (int player = 0; player < file.PlayerCount(); player++) {
         int firstShots = -1;
-        if (HudIndexBursts(file, player, &bursts)) {
+        bool reliableSpeeds = false;
+        if (HudIndexBursts(file, player, &bursts, &reliableSpeeds)) {
+            speedsUnavailable |= !reliableSpeeds;
             firstShots = SummarizeBursts(bursts, file.TickInterval()).firstShots;
         }
         if (firstShots > mostShots) {
@@ -223,7 +227,9 @@ std::string ReportDemoJson(const HudHistoryFile& file) {
         AddString(&out, file.PlayerName(player));
         Add(&out, ",\"first_shots\":%d}", firstShots);
     }
-    Add(&out, "],\"most_first_shots\":%d}", most);
+    // Keep the index for diagnostics, but never select a player from an incomplete demo.
+    Add(&out, "],\"most_first_shots\":%d,\"speeds_unavailable\":%s}", speedsUnavailable ? -1 : most,
+        speedsUnavailable ? "true" : "false");
     return out;
 }
 
@@ -240,7 +246,11 @@ std::string ReportPlayerJson(const HudHistoryFile& file, int player) {
 
     std::string out = "{\"summary\":";
     AddSummary(&out, summary);
-    Add(&out, ",\"percent\":%d", ScorePercent(summary.accurate, summary.firstShots));
+    if (summary.JudgedShots() > 0) {
+        Add(&out, ",\"percent\":%d", ScorePercent(summary.accurate, summary.JudgedShots()));
+    } else {
+        out += ",\"percent\":null";
+    }
     out += ",\"lines\":[";
     std::vector<std::string> lines = FormatSummary(summary, name);
     for (size_t i = 0; i < lines.size(); i++) {
@@ -275,7 +285,7 @@ std::string ReportPlayerJson(const HudHistoryFile& file, int player) {
         Add(&out, "\"in_duel\":%d,\"bad\":%d,\"keys\":\"%s\",\"speed\":%.1f,\"line\":%.1f,\"timing\":",
             std::binary_search(duel.begin(), duel.end(), b.tick) ? 1 : 0, isBad ? 1 : 0, KeysName(b.keys),
             (double)b.speed, (double)b.threshold);
-        AddString(&out, timing);
+        AddString(&out, isBad && timing[0] == '\0' ? "Timing unavailable" : timing);
         if (isBad && b.isInMatch) {
             out += ",\"graph\":";
             AddGraph(&out, file, player, b.tick);

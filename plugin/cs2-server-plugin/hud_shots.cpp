@@ -132,16 +132,23 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
             isAccurateSinceHit_ = isHit;
         }
         isPreviousTickUnknown_ = isGroundUnknown;
+        heldBeforeItemDef_ = heldItemDef_;
+        heldItemDef_ = recovery.heldItemDef;
 
         if (latestBurst_.hasShot && latestBurst_.verdict != HudShotVerdict::Accurate &&
             latestBurst_.verdict != HudShotVerdict::Recovering &&
             latestBurst_.ticksUntilAccurate == kHudTimingPending) {
+            // Another item's limit, or a knife's none, says nothing about the gun: time the stop by the gun's.
+            bool isOtherItem = burstItemDef_ != 0 && heldItemDef_ != 0 && heldItemDef_ != burstItemDef_;
+            bool isStopped =
+                isOtherItem ? isOnGround > 0 && HudSpeedAccuracyFor(speed, burstLimit_) == HudSpeedAccuracy::Accurate
+                            : isAccurate;
             // Past 0.5 s first: CS:GO demos with a snapshot every other tick can skip the tick at 0.5 s.
             if (tick - latestBurst_.tick > HudScaledTicks(kHudLateStopTicks, tickInterval_)) {
                 latestBurst_.ticksUntilAccurate = kHudKeptMoving;
-            } else if (isGroundUnknown) {
+            } else if (isOtherItem ? isOnGround < 0 : isGroundUnknown) {
                 latestBurst_.ticksUntilAccurate = kHudTimingUnknown;
-            } else if (isAccurate) {
+            } else if (isStopped) {
                 latestBurst_.ticksUntilAccurate = tick - latestBurst_.tick;
             }
         }
@@ -155,14 +162,14 @@ void HudShotTracker::Update(int tick, float speed, float threshold, bool hasThre
         game != nullptr && game->hasThreshold && !shotLimit.isUnknown ? game->threshold : shotLimit.threshold;
     HudShotVerdict verdict =
         shotLimit.isUnknown ? HudShotVerdict::Unknown : HudShotVerdictFor(speed, shotThreshold, isOnGround);
-    AddShots(tick, speed, shotThreshold, verdict, shots, true, shotLimit.isUnknown, recovery.itemDef,
-             recovery.weaponMode, game);
+    AddShots(tick, speed, shotThreshold, shotLimit.threshold, verdict, shots, true, shotLimit.isUnknown,
+             recovery.itemDef, recovery.weaponMode, game);
 }
 
 void HudShotTracker::AddShot(int tick, float speed, float threshold, HudShotVerdict verdict, int shots, bool isTickRead,
                              uint16_t itemDef, int weaponMode, const HudShotGame* game) {
     if (shots > 0) {
-        AddShots(tick, speed, threshold, verdict, shots, isTickRead, false, itemDef, weaponMode, game);
+        AddShots(tick, speed, threshold, threshold, verdict, shots, isTickRead, false, itemDef, weaponMode, game);
     }
 }
 
@@ -220,8 +227,8 @@ HudJudgedShot HudJudgeBurstShot(HudRecoveryClock& clock, int tick, HudShotVerdic
     return judged;
 }
 
-void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVerdict verdict, int shots,
-                              bool isTickRead, bool isLimitUnknown, uint16_t itemDef, int weaponMode,
+void HudShotTracker::AddShots(int tick, float speed, float threshold, float limitBefore, HudShotVerdict verdict,
+                              int shots, bool isTickRead, bool isLimitUnknown, uint16_t itemDef, int weaponMode,
                               const HudShotGame* game) {
     const HudWeapon* weapon = itemDef != 0 ? FindHudWeapon(itemDef) : nullptr;
     HudBurstStart start;
@@ -255,6 +262,9 @@ void HudShotTracker::AddShots(int tick, float speed, float threshold, HudShotVer
         }
         bursts_[index] = latestBurst_;
     }
+    // The tick before's item and limit: the gun can be gone on the shot's own tick (switch, death, dropped scope).
+    burstItemDef_ = heldBeforeItemDef_ != 0 ? heldBeforeItemDef_ : heldItemDef_;
+    burstLimit_ = limitBefore;
     latestBurst_ = HudBurst();
     static_cast<HudJudgedShot&>(latestBurst_) = lastAdded_;
     latestBurst_.hasShot = true;

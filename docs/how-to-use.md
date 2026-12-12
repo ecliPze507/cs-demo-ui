@@ -33,6 +33,7 @@ CS2's demo controls at the bottom of the screen pause, change speed and pick the
 - **Free camera:** with no player on screen the panel is hidden. Move the cursor to its place to bring it out, e.g. to move it.
 - **Pause** keeps the graph. A pause in slow motion (0.1x, 0.25x, 0.5x) resumes at that speed, not at 1x; for 1x, pick 1x on the speed bar while the demo plays.
 - **When CS2 closes,** the window sums up the followed player's first shots in the whole demo (warmup left out), names the most common habit behind the moving ones as one thing to practise (when at least 3 share it), and adds a row to `%LOCALAPPDATA%\cs-demo-ui\progress.csv` (watching the same demo again replaces it). Judge a player over several demos, as the summary does: one demo's 40 or 50 first shots swing by about 14 points.
+- **Scores** exclude shots marked AT LIMIT or UNKNOWN. The CSV keeps the total and the excluded counts. The demo report withholds scores when movement data is unreliable.
 
 ## CS:GO demos
 

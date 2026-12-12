@@ -163,13 +163,16 @@ function Player({ report, demo }: { report: PlayerReport; demo: Demo }) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  if (report.lines.length === 0) {
+  if (report.summary.first_shots === 0) {
     return <p className="rep-none rep-gap">No first shots of this player in the demo's match.</p>;
+  }
+  if (report.percent === null) {
+    return <p className="rep-none rep-gap" data-report="unjudged">Score unavailable. None of this player's first shots could be judged.</p>;
   }
   const bad = report.shots.filter((shot) => shot.bad === 1 && shot.in_match === 1);
   const inDuels = bad.filter((shot) => shot.in_duel === 1).length;
   const shown = duelsOnly ? bad.filter((shot) => shot.in_duel === 1) : bad;
-  const { accurate, first_shots: firstShots, tagged } = report.summary;
+  const { accurate, judged, tagged } = report.summary;
   return (
     <>
       <div className="rep-score">
@@ -178,7 +181,7 @@ function Player({ report, demo }: { report: PlayerReport; demo: Demo }) {
         </p>
         <div className="rep-sum">
           <p className="rep-of" data-report="score">
-            {accurate} of {firstShots} first shots accurate{tagged > 0 ? `, ${tagged} of them tagged` : ""}
+            {accurate} of {judged} first shots accurate{tagged > 0 ? `, ${tagged} of them tagged` : ""}
           </p>
           <p className="rep-split" data-report="breakdown">
             {report.breakdown}.
@@ -355,13 +358,17 @@ export default function Report() {
             {state.name} · {demo.map} · read in {state.seconds.toFixed(1)} s
           </p>
           {state.isCutShort && <p className="rep-aside">The demo ends abruptly. This covers what's in it.</p>}
-          {!demo.shot_records && <p className="rep-aside">This demo holds no shot records, so each shot is judged by the player's speed.</p>}
-          {demo.most_first_shots < 0 ? (
+          {demo.speeds_unavailable ? (
+            <p className="rep-none rep-gap" data-report="speeds-unavailable">
+              This demo lacks reliable movement data, so we can't show a score or shot timings. This can happen with older recordings.
+            </p>
+          ) : demo.most_first_shots < 0 ? (
             <p className="rep-none rep-gap" data-report="empty">
-              No first shots found in this demo's match. Demos recorded before 28 July 2025 don't hold the players' speeds.
+              No first shots found in this demo's match.
             </p>
           ) : (
             <>
+              {!demo.shot_records && <p className="rep-aside">This demo holds no shot records, so each shot is judged by the player's speed.</p>}
               <div className="rep-pick">
                 <label className="rep-field">
                   <span className="rep-k">Player</span>
