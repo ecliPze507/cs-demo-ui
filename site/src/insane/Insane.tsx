@@ -707,7 +707,7 @@ function Live({ mode, onLost }: { mode: Mode; onLost: () => void }) {
           const speed = speedAt(t);
           const keys = KEYS.filter(([, bit]) => (BUTTONS[t - FIRST] & bit) !== 0).map(([key]) => key).join("") || "-";
           return [
-            `Tick ${n}: ${speed.toFixed(1)} u/s, keys ${keys}, ${speed < LIMIT ? "ACCURATE" : "MOVING"} (limit ${LIMIT} u/s)`,
+            `Tick ${n}: ${speed.toFixed(1)} u/s, keys ${keys}, ${accurateSpeed(speed) ? "ACCURATE" : "MOVING"} (limit ${Math.round(LIMIT)} u/s)`,
           ];
         }
         case "sv_cheats":
@@ -724,7 +724,7 @@ function Live({ mode, onLost }: { mode: Mode; onLost: () => void }) {
         case "rush":
           setChaos((c) => !c);
           audio.current?.slam();
-          return ["Cyka. Everyone B."];
+          return ["Rush B. Everyone B."];
         case "noclip": {
           if (arg && arg !== "0" && arg !== "1") return ["Usage: noclip [0|1]"];
           const on = arg ? arg === "1" : !noclip;

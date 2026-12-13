@@ -1,12 +1,12 @@
 ---
 import { NAME } from "../lib/credits";
-import { GITHUB, PLAY } from "./site";
+import { CHECKER, GITHUB, PLAY } from "./site";
 
 const here = Astro.url.pathname;
 const links = [
   { href: "/guide/", label: "Guide" },
   { href: "/faq/", label: "FAQ" },
-  ...(here === "/" ? [] : [{ href: "/report/", label: "Demo report" }]),
+  { href: CHECKER, label: "Online demo checker" },
   { href: GITHUB, label: "GitHub" },
 ];
 ---

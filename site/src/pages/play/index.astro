@@ -5,6 +5,9 @@ import "../../styles/cs2.css";
 import "@fontsource/saira-stencil-one/latin.css";
 import { NAME } from "../../lib/credits";
 import { GAMES } from "../../panorama/site";
+import Social from "../../panorama/Social.astro";
+
+const description = "Play Defuse or Score Rush in the COPE courtyard with a keyboard and mouse.";
 ---
 
 <!doctype html>
@@ -13,7 +16,9 @@ import { GAMES } from "../../panorama/site";
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Play online · {NAME}</title>
-    <meta name="description" content="Play Defuse or Score Rush in the COPE courtyard with a keyboard and mouse." />
+    <meta name="description" content={description} />
+    <meta name="theme-color" content="#07060d" />
+    <Social title={`Play online · ${NAME}`} description={description} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/fonts/SairaSemiCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin />
   </head>

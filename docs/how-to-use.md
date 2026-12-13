@@ -12,6 +12,7 @@ You need Windows, CS2 installed through Steam, Steam running and signed in, and 
 
 1. Download [`cs-demo-ui-windows-x64.zip`](https://github.com/kauffinger/cs-demo-ui/releases/latest/download/cs-demo-ui-windows-x64.zip), the latest release. Older ones: [releases page](https://github.com/kauffinger/cs-demo-ui/releases).
 2. Unzip it anywhere, e.g. `C:\Tools\cs-demo-ui`, and keep its files together.
+3. The first time, Windows may say it "protected your PC", because the files aren't code-signed: click **More info**, then **Run anyway**. Smart App Control blocks them outright ([If something goes wrong](#if-something-goes-wrong)).
 
 Nothing goes into CS2 by hand: cs-demo-ui adds the HUD when a demo starts and removes it when CS2 closes.
 
@@ -81,7 +82,7 @@ The line below: speed at the shot, "1st of 4" or "single shot", and how long ago
 
 ### Good to know
 
-- **AT LIMIT** (yellow, "may be inaccurate"): speed within 0.05 u/s of the limit, too close for the demo to tell. Full-speed crouch-walking lands here. Shots are judged by the game's own record of each shot, so only a shot without one reads AT LIMIT ([finding 42](validation.md)).
+- **AT LIMIT** (yellow, "may be inaccurate"): speed within 0.05 u/s of the limit, too close for the demo to tell. Full-speed crouch-walking lands here. Shots are judged by the game's own record of each shot, so only a shot without one reads AT LIMIT ([finding 42](validation.md#42-shots-are-judged-by-the-games-record-and-a-bursts-first-shot-must-have-recovered)).
 - **UNKNOWN** (grey): after a CS2 update the panel may not read whether the player is on the ground, or whether a gun is scoped. Shots then aren't judged: "can't tell if in the air", "can't tell if scoped".
 - **After a CS2 update** the panel says what it can't show instead of showing a wrong number, e.g. "can't show hits" on the top line, or "this CS2 needs a newer cs-demo-ui". The window says the same. Look for a newer cs-demo-ui.
 - **Knives, grenades and the Zeus** have no accuracy limit: speed only, the bar up to 250 u/s.

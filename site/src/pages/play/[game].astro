@@ -7,15 +7,16 @@ import "@fontsource/saira-stencil-one/latin.css";
 import Insane from "../../insane/Insane";
 import { NAME } from "../../lib/credits";
 import { GAMES, PLAY } from "../../panorama/site";
+import Social from "../../panorama/Social.astro";
 
 export function getStaticPaths() {
-  return Object.values(GAMES).map(({ mode, slug, title }) => ({
+  return Object.values(GAMES).map(({ mode, slug, title, description }) => ({
     params: { game: slug },
-    props: { mode, title },
+    props: { mode, title, description },
   }));
 }
 
-const { mode, title } = Astro.props;
+const { mode, title, description } = Astro.props;
 ---
 
 <!doctype html>
@@ -24,9 +25,9 @@ const { mode, title } = Astro.props;
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title} · {NAME}</title>
+    <meta name="description" content={description} />
     <meta name="theme-color" content="#07060d" />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content={title} />
+    <Social title={`${title} · ${NAME}`} description={description} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/fonts/SairaSemiCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin />
   </head>

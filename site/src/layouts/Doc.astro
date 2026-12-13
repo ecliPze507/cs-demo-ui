@@ -6,7 +6,7 @@ import Head from "../panorama/Head.astro";
 
 interface Props {
   id: string;
-  /** The page's own title, in place of the doc's long first heading. */
+  /** The page's own title, in place of the doc's first heading. */
   band: string;
   description: string;
 }
@@ -14,14 +14,15 @@ interface Props {
 const { id, band, description } = Astro.props;
 const entry = await getEntry("docs", id);
 if (!entry) throw new Error(`docs/${id}.md is missing`);
-const { Content, headings } = await render(entry);
-const title = headings.find((h) => h.depth === 1)?.text ?? id;
+const { Content } = await render(entry);
 const source = `https://github.com/kauffinger/cs-demo-ui/blob/main/docs/${id}.md`;
 ---
 
-<Page title={`${title} · COPE`} description={description}>
+<Page title={`${band} · COPE`} description={description}>
   <article class="ins-wrap pg-top" aria-labelledby="title">
-    <Head as="h1" id="title" title={band} />
+    <Head as="h1" id="title" title={band}>
+      <slot />
+    </Head>
     <div class="pg-md">
       <Content />
       <p class="pg-md-src">Source: <a href={source}>docs/{id}.md</a></p>

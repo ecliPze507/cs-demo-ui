@@ -1,8 +1,14 @@
 ---
+import { getEntry } from "astro:content";
 import Page from "../panorama/Page.astro";
 import Head from "../panorama/Head.astro";
 import { DOWNLOAD, GITHUB } from "../panorama/site";
 import { AUTHOR, AUTHOR_GITHUB, AUTHOR_X, CSDM, VIDEO, VIDEO_BY, WRONG_VERDICT } from "../lib/credits";
+import { status } from "../lib/findings";
+
+const validation = await getEntry("docs", "validation");
+if (!validation?.body) throw new Error("docs/validation.md is missing");
+const run = status(validation.body);
 
 // Answers are trusted HTML.
 const faq = [
@@ -31,16 +37,17 @@ const faq = [
     a: "Partly. A demo is the server's record of the match, and COPE shows a player's speed, keys and shots as the server had them. Your screen showed other players a little later, by your latency. So “he was running on my screen” and “he stopped in time” can both be true. The demo records how late: step through the kills, pick VICTIM, and COPE shows the killer's speed when they fired next to their speed on the victim's screen. It can't show the model's animation, which no demo records.",
   },
   {
+    id: "accurate",
     q: "When is a shot accurate?",
-    a: "When the player is on the ground, under 34% of their weapon's top speed (73 u/s with an AK-47), and the gun has recovered from a jump, a draw or a scope. Each shot is judged by the game's own record of it, stored in the demo.",
+    a: "When the player is on the ground, under 34% of their weapon's top speed (73 u/s with an AK-47), and the gun has recovered from a landing, a draw or a scope. Each shot is judged by the game's own record of it, stored in the demo.",
   },
   {
     q: "What does TAGGED mean?",
-    a: "A hit slows the player who takes it. That can bring them under the limit without a counter-strafe of their own. The panel shows TAGGED in pink while it lasts, and how far they're slowed: “slowed to 31%” of their top speed. It wears off within 2 s. On CS:GO demos the panel marks the hit, but doesn't show TAGGED yet.",
+    a: "A hit slows the player who takes it. That can bring them under the limit without a counter-strafe of their own. The panel shows TAGGED in pink while it lasts, and how far they're slowed: “slowed to 31%” of their top speed. It wears off within 2 s.",
   },
   {
     q: "Can I trust the numbers?",
-    a: `Every number on the panel is compared, tick by tick, with a separate demo reader: 15 demos, 217,102 ticks, all passing. Each mistake found along the way is a numbered finding, with its proof: <a href="/validation/">how it's checked</a>.`,
+    a: `The panel's speed, limit, state, keys and shot verdicts are compared, tick by tick, with a separate demo reader: ${run.demos} demos, ${run.ticks} ticks, all passing on ${run.date}. Each mistake found along the way is a numbered finding, with its proof: <a href="/validation/">how it's checked</a>.`,
   },
   {
     q: "Can I see the code?",
@@ -53,7 +60,7 @@ const faq = [
   { q: "Mac or Linux?", a: "No, Windows only." },
   {
     q: "Windows blocks it. What now?",
-    a: "The files aren't code-signed yet. If Windows says it “protected your PC”: More info, then Run anyway. Smart App Control blocks them for good: until they're signed, COPE doesn't run on a PC with it on.",
+    a: "COPE isn't code-signed, so Windows may say it “protected your PC”: click <b>More info</b>, then <b>Run anyway</b>. Smart App Control blocks it outright: COPE can't run on a PC with it on.",
   },
   {
     q: "The panel got a shot wrong. What now?",
@@ -72,7 +79,7 @@ const faq = [
     <dl class="pg-faq">
       {
         faq.map((f) => (
-          <div>
+          <div id={f.id}>
             <dt>{f.q}</dt>
             <dd set:html={f.a} />
           </div>

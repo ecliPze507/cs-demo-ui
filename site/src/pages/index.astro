@@ -4,7 +4,7 @@ import ZipCheck from "../components/ZipCheck.astro";
 import Page from "../panorama/Page.astro";
 import ArenaTile from "../components/ArenaTile.astro";
 import { MAP_NAME, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
-import { GITHUB, RELEASE_API, ZIP } from "../panorama/site";
+import { CHECKER, GITHUB, RELEASE_API, ZIP } from "../panorama/site";
 import demoWithPanel from "../../../docs/images/how-to-use/demo-with-panel.jpg";
 
 Astro.csp?.insertDirective(`connect-src 'self' ${RELEASE_API}`);
@@ -25,7 +25,7 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
       <div>
         <p class="hm-label">{NAME} &nbsp; / &nbsp; CS2 replay panel</p>
         <h1 class="sh-title">Did you stop <em>in time?</em></h1>
-        <p class="sh-sub">Replay your CS2 matches with {NAME}, the panel from <a href={VIDEO}>Jeff’s video</a>. See your keys, speed and shot timing together.</p>
+        <p class="sh-sub">Replay your CS2 matches with {NAME}, the panel from <a href={VIDEO}>{VIDEO_BY}’s video</a>. See your keys, speed and shot timing together.</p>
         <div class="hm-launch">
           <a class="cs-btn" href="#cope" aria-controls="cope">
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -75,8 +75,9 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
             You need 64-bit Windows, CS2 installed through Steam, Steam running and signed in, and an unpacked <code>.dem</code> file.
           </li>
           <li>
-            <b>Windows may block the app</b>
-            {NAME} is unsigned. If Smart App Control blocks it, leave protection on and skip the installation.
+            <b>Windows may warn you</b>
+            {NAME} isn’t code-signed, so Windows may say it “protected your PC”. Click <strong>More info</strong>, then <strong>Run anyway</strong>.
+            Smart App Control blocks it outright: {NAME} can’t run on a PC with it on.
           </li>
           <li>
             <b>VAC is off during playback</b>
@@ -151,7 +152,7 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
       <ArenaTile />
       <div class="hm-checker">
         <span class="hm-label">Preview</span>
-        <a href="/report/">Try the demo checker <span aria-hidden="true">→</span></a>
+        <a href={CHECKER}>Try the online demo checker <span aria-hidden="true">→</span></a>
         <span>Check first-shot timing in your browser. Your <code>.dem</code> stays on your device.</span>
       </div>
     </div>

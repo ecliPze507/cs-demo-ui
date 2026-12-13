@@ -28,7 +28,7 @@
 .rep-over * { pointer-events: none; }
 
 /* Choose a demo */
-.rep-start { margin: 3vw auto 0; max-width: 1020px; }
+.rep-start { margin: 3vw 0 0; max-width: 1020px; }
 .rep-start h1 { font-size: clamp(44px, 6vw, 80px); margin: 12px 0; }
 .rep-start h1 + p { font-size: clamp(16px, 1.5vw, 19px); color: #cbd1d9; }
 .rep-drop, .rep-panels, .rep-inspector { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; }

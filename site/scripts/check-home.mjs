@@ -28,7 +28,7 @@ try {
     assert.deepEqual(await actions.evaluateAll(links => links.map(a => a.getAttribute("href"))), [
       "#cope", "https://steamcommunity.com/sharedfiles/filedetails/?id=3854129104", "/report/",
     ]);
-    assert.equal(await page.locator('a[href="/report/"]').count(), 1);
+    assert.equal(await page.locator('main a[href="/report/"]').count(), 1);
     for (const width of [320, 390, 768, 1366]) {
       await page.setViewportSize({ width, height: 800 });
       const positions = await actions.evaluateAll(links => links.map(a => a.getBoundingClientRect()));
@@ -45,7 +45,7 @@ try {
     assert.equal(await page.locator(".pg-bar").evaluate(bar => bar.getBoundingClientRect().top), 0,
       "Scrolling back to the top after opening Download COPE should reveal the whole navigation bar");
     const before = await panel.innerText();
-    for (const warning of ["unsigned", "VAC is off", "no guarantee against a ban"]) {
+    for (const warning of ["code-signed", "Run anyway", "VAC is off", "no guarantee against a ban"]) {
       assert(before.includes(warning));
       if (javaScriptEnabled) assert(before.indexOf(warning) < before.indexOf(await download.innerText()));
     }

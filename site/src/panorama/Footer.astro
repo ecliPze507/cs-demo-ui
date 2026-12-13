@@ -1,12 +1,12 @@
 ---
 // The end of every page: the site's pages, the credits.
 import { AUTHOR, AUTHOR_GITHUB, AUTHOR_X, CSDM, VIDEO, VIDEO_BY } from "../lib/credits";
-import { GITHUB } from "./site";
+import { CHECKER, GITHUB } from "./site";
 
 const links = [
   { href: "/guide/", label: "Guide" },
   { href: "/faq/", label: "FAQ" },
-  ...(Astro.url.pathname === "/" ? [] : [{ href: "/report/", label: "Demo report" }]),
+  { href: CHECKER, label: "Online demo checker" },
   { href: "/validation/", label: "How it's checked" },
   { href: GITHUB, label: "GitHub" },
 ];

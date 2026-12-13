@@ -7,12 +7,13 @@ export const ZIP = "cs-demo-ui-windows-x64.zip";
 export const DOWNLOAD = "/#cope";
 export const RELEASE_API = "https://api.github.com/repos/kauffinger/cs-demo-ui/releases/latest";
 
+export const CHECKER = "/report/";
 export const PLAY = "/play/";
-function game<T extends string>(mode: T, title: string, slug: string) {
-  return { mode, title, slug, href: PLAY + slug + "/" };
+function game<T extends string>(mode: T, title: string, slug: string, description: string) {
+  return { mode, title, slug, description, href: PLAY + slug + "/" };
 }
 
 export const GAMES = {
-  defuse: game("defuse", "Defuse", "defuse"),
-  rush: game("rush", "Score Rush", "score-rush"),
+  defuse: game("defuse", "Defuse", "defuse", "Defuse the bomb with a run of accurate first-shot kills. In your browser, with a keyboard and mouse."),
+  rush: game("rush", "Score Rush", "score-rush", "Chain accurate first-shot kills for points. In your browser, with a keyboard and mouse."),
 } as const;

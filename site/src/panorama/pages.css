@@ -664,6 +664,9 @@ body.pg-body {
   text-transform: uppercase;
   color: var(--cs-dim);
 }
+.pg .pg-find-s.is-open {
+  color: var(--cs-warn);
+}
 .pg .pg-find-foot {
   display: flex;
   flex-wrap: wrap;
