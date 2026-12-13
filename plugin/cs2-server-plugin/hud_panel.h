@@ -65,6 +65,33 @@ struct HudButtonsPanelLayout {
 HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, const HudPanelLayout& mainPanel,
                                           ImVec2 displaySize);
 
+struct HudControlPanelStyle {
+    float fractionX;
+    float fractionY;
+    bool isPlaced;
+    bool isHighlighted;
+    float backgroundOpacity;
+    float scale;
+    bool hasCursor = false;
+    float cursorX = 0.f;
+    float cursorY = 0.f;
+    HudControl activeControl = HudControl::None;
+    bool isPaused = false;
+    float timeScale = 1.f;
+    bool isXrayOn = true;
+};
+
+struct HudControlPanelLayout {
+    ImVec2 position;
+    ImVec2 size;
+    bool isDrawn = false;
+    float scale = 1.f;
+    float bodyTop = 0.f;
+    HudControlPanelGeometry geometry;
+};
+
+HudControlPanelLayout DrawHudControlPanel(const HudControlPanelStyle& style, ImVec2 displaySize);
+
 struct HudKeysPanelStyle {
     float fractionX;
     float fractionY;

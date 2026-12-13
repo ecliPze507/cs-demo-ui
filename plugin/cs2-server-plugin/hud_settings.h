@@ -21,14 +21,15 @@ enum class HudToggle : uint8_t {
     ShotInfo,
     AllTicks,
     Latency,
+    ControlPanel,
 };
-constexpr int kHudToggleCount = (int)HudToggle::Latency + 1;
+constexpr int kHudToggleCount = (int)HudToggle::ControlPanel + 1;
 
 struct HudToggleSetting {
     const char* name;
     bool isOnByDefault;
     const char* help;
-    const char* label;
+    const char* menuLabel;
     const char* controlName;
     const char* previewFlag;
 };
@@ -77,6 +78,10 @@ inline constexpr HudToggleSetting kHudToggles[] = {
      "Shows the player's latency at the top left of the screen: how far ahead of the server their client ran, from "
      "their own commands. 0 to hide it.",
      "Latency", "menu_latency", "--latency"},
+    {"hud_control_panel", false,
+     "Pops the button strip out of the HUD panel into a control panel of its own (playback, speed, X-ray, killer "
+     "POV), 0 to put it back.",
+     nullptr, "control_panel_toggle", "--control-panel"},
 };
 static_assert(sizeof(kHudToggles) / sizeof(kHudToggles[0]) == kHudToggleCount, "one entry per HudToggle");
 
@@ -88,6 +93,14 @@ inline constexpr char kHudGraphSecondsSetting[] = "hud_graph_seconds";
 inline constexpr char kHudStepsSetting[] = "hud_steps";
 inline constexpr char kHudKeysPositionSetting[] = "hud_keys_pos";
 inline constexpr char kHudButtonsPositionSetting[] = "hud_buttons_pos";
+inline constexpr char kHudControlPanelPositionSetting[] = "hud_control_pos";
+inline constexpr char kHudKillerPovSecondsSetting[] = "hud_killer_pov_seconds";
+
+constexpr float kHudKillerPovDefaultSeconds = 5.f;
+constexpr float kHudKillerPovMinSeconds = 1.f;
+constexpr float kHudKillerPovMaxSeconds = 30.f;
+float HudKillerPovSeconds();
+void HudSetKillerPovSeconds(float seconds);
 
 constexpr float kHudGraphMinSeconds = 2.f;
 constexpr float kHudGraphMaxSeconds = 10.f;
@@ -106,3 +119,6 @@ bool HudGetKeysPanelRightMiddle(float* fractionX, float* fractionY);
 
 void HudSetButtonsPanelRightMiddle(float fractionX, float fractionY);
 bool HudGetButtonsPanelRightMiddle(float* fractionX, float* fractionY);
+
+void HudSetControlPanelRightMiddle(float fractionX, float fractionY);
+bool HudGetControlPanelRightMiddle(float* fractionX, float* fractionY);

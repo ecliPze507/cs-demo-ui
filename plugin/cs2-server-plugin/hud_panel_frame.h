@@ -64,6 +64,7 @@ struct HudPanelFrame {
     float killerThreshold = 0.f;
     int landedShotTick = -1;
     HudKillSheetState killSheet = HudKillSheetState::Unavailable;
+    bool isKillerPovReady = false;
 };
 
 struct HudPanelReading {

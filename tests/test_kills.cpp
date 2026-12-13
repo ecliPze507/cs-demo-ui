@@ -277,7 +277,7 @@ TEST_CASE("kill sheet: next to the demo, named after it") {
     CHECK(KillSheetPathFor(L"match.dem") == L"match.kills.xlsx");
 }
 
-TEST_CASE("panel menu: ≡ at the top right, its rows under it, the credit last, the top line ending left of it") {
+TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line ending left of it") {
     HudPanelOptions options;
     HudPanelGeometry closed = HudPanelGeometryFor(options);
     CHECK(closed.menuToggle.x1 == closed.right);
@@ -322,11 +322,6 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the credit last,
           HudControl::MenuStepBadShots);
     CHECK(HudControlAt(open, first.x0 + 2.f, firstY) == HudControl::MenuArea);
     CHECK(HudControlAt(open, open.menu.x0 + 2.f, open.menu.y1 - 2.f) == HudControl::MenuArea);
-
-    const HudRect& credit = open.menuCredit;
-    CHECK(credit.y0 == doctest::Approx(open.menuRows[kHudMenuRows - 1].y1));
-    CHECK(credit.y1 <= open.menu.y1);
-    CHECK(HudControlAt(open, (credit.x0 + credit.x1) * 0.5f, (credit.y0 + credit.y1) * 0.5f) == HudControl::MenuArea);
 }
 
 float FromRight(const HudButtonsPanelGeometry& g, float x) { return g.width - x; }
@@ -613,4 +608,64 @@ TEST_CASE("victim's view: its line sits above the kill line, and only with one")
     options.hasKillLine = false;
     CHECK(HudButtonsPanelGeometryFor(options).seenLine.IsEmpty());
     CHECK(HudButtonsPanelGeometryFor(options).AboveHeight() == kill.AboveHeight() - kHudKillLineHeight);
+}
+
+static HudFileKill RoundKill(int tick, int killer, int victim, int round) {
+    HudFileKill kill = Kill(tick, killer, victim);
+    kill.round = round;
+    return kill;
+}
+
+static std::vector<HudKillStop> KillStopsOf(const std::vector<HudFileKill>& kills) {
+    std::vector<HudKillStop> stops;
+    for (const HudFileKill& kill : kills) {
+        if (HudIsReviewedKill(kill)) {
+            HudKillStop stop;
+            stop.kill = kill;
+            stop.killer = kill.killer;
+            stop.victim = kill.victim;
+            stops.push_back(stop);
+        }
+    }
+    return stops;
+}
+
+TEST_CASE("killer POV: 5 s before the death by default, paused a second after it, kept within the demo") {
+    HudLanding landing = HudKillerPovLandingFor(1000, kHudKillerPovDefaultSeconds, kTick);
+    CHECK(landing.seekTick == 1000 - 320);
+    CHECK(landing.pauseTick == 1064);
+    CHECK(HudKillerPovLandingFor(100, 5.f, kTick).seekTick == 0);
+    CHECK(HudKillerPovLandingFor(2000, 10.f, 1.f / 128.f).seekTick == 2000 - 1280);
+}
+
+TEST_CASE("killer POV: the death this round of the player on screen, or of the one watched before") {
+    std::vector<HudFileKill> kills = {RoundKill(100, 1, 2, 1), RoundKill(200, 3, 4, 1), RoundKill(900, 2, 4, 2),
+                                      RoundKill(950, 5, 6, 2)};
+    std::vector<HudKillStop> stops = KillStopsOf(kills);
+    CHECK(HudKillerPovDeath(kills, stops, 4, false, -1, 199) == -1);
+    CHECK(HudKillerPovDeath(kills, stops, 4, false, -1, 300) == 1);
+    CHECK(HudKillerPovDeath(kills, stops, 4, false, 6, 960) == 2);
+    CHECK(HudKillerPovDeath(kills, stops, 7, false, -1, 5000) == -1);
+    CHECK(HudKillerPovDeath(kills, stops, 9, false, 4, 960) == -1);
+    CHECK(HudKillerPovDeath(kills, stops, 4, true, -1, 960) == -1);
+    CHECK(HudKillerPovDeath(kills, stops, 2, true, 4, 920) == 2);
+    CHECK(HudKillerPovDeath(kills, stops, -1, false, 4, 920) == 2);
+    CHECK(HudKillerPovDeath(kills, stops, 3, true, 4, 960) == 2);
+    CHECK(HudKillerPovDeath(kills, stops, 3, true, 2, 960) == -1);
+    CHECK(HudKillerPovDeath(kills, stops, 4, true, 4, 960) == -1);
+    CHECK(HudKillerPovDeath(kills, stops, 1, true, 6, 940) == -1);
+}
+
+TEST_CASE("killer POV: none for a death by the world or their own hand, nor an earlier round's kill") {
+    for (int killer : {-1, 4}) {
+        CAPTURE(killer);
+        std::vector<HudFileKill> kills = {RoundKill(100, 2, 4, 1), RoundKill(850, 1, 3, 2),
+                                          RoundKill(900, killer, 4, 2)};
+        std::vector<HudKillStop> stops = KillStopsOf(kills);
+        REQUIRE(stops.size() == 2);
+        CHECK(HudKillerPovDeath(kills, stops, 4, false, -1, 950) == -1);
+        CHECK(HudKillerPovDeath(kills, stops, 1, true, 4, 950) == -1);
+        CHECK(HudKillerPovDeath(kills, stops, 4, false, -1, 860) == -1);
+        CHECK(HudKillerPovDeath(kills, stops, 1, true, 3, 950) == 1);
+    }
 }

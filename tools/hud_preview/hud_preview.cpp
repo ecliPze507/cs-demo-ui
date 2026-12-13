@@ -202,6 +202,7 @@ struct Publisher {
     std::string killLine[4];
     bool isVictimView = false;
     HudKillSheetState killSheet = HudKillSheetState::Unavailable;
+    bool isKillerPovReady = true;
     HudPanelFrame frame;
     HudShotTracker tracker;
     int lastTick = -1;
@@ -237,6 +238,7 @@ struct Publisher {
         frame.hasKillLine = hasKillLine;
         frame.isVictimView = isVictimView;
         frame.killSheet = killSheet;
+        frame.isKillerPovReady = isKillerPovReady;
         snprintf(frame.killLineLeft, sizeof(frame.killLineLeft), "%s", killLine[0].c_str());
         snprintf(frame.killerName, sizeof(frame.killerName), "%s", killLine[1].c_str());
         snprintf(frame.victimName, sizeof(frame.victimName), "%s", killLine[2].c_str());
@@ -609,6 +611,13 @@ int main(int argc, char** argv) {
     std::vector<int> connectedTicks;
     int hitPunchMs = -1;
     HudKillSheetState killSheet = HudKillSheetState::Unavailable;
+    bool isControlPlaced = false;
+    bool isControlHovered = false;
+    float controlFractionX = 0.5f, controlFractionY = 0.8f;
+    bool isControlPaused = false;
+    float controlTimeScale = 1.f;
+    bool isXrayOn = true;
+    bool isKillerPovReady = true;
 
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
@@ -665,6 +674,19 @@ int main(int argc, char** argv) {
             sscanf_s(next().c_str(), "%f,%f", &buttonsFractionX, &buttonsFractionY);
         } else if (arg == "--buttons-hover")
             isButtonsHovered = true;
+        else if (arg == "--control-pos") {
+            isControlPlaced = true;
+            sscanf_s(next().c_str(), "%f,%f", &controlFractionX, &controlFractionY);
+        } else if (arg == "--control-hover")
+            isControlHovered = true;
+        else if (arg == "--control-paused")
+            isControlPaused = true;
+        else if (arg == "--control-timescale")
+            controlTimeScale = (float)atof(next().c_str());
+        else if (arg == "--xray")
+            isXrayOn = next() != "off";
+        else if (arg == "--killer-pov")
+            isKillerPovReady = next() != "off";
         else if (arg == "--kill-sheet") {
             std::string value = next();
             killSheet = value == "ready"     ? HudKillSheetState::Ready
@@ -776,6 +798,7 @@ int main(int argc, char** argv) {
     HudPanelLayout layout = {};
     HudKeysPanelLayout keysLayout = {};
     HudButtonsPanelLayout buttonsLayout = {};
+    HudControlPanelLayout controlLayout = {};
     auto renderFrame = [&](float dt) {
         io.DeltaTime = dt > 0.f ? dt : 1.f / 60.f;
         ImGui_ImplDX11_NewFrame();
@@ -800,7 +823,22 @@ int main(int argc, char** argv) {
         buttonsStyle.cursorX = cursorX;
         buttonsStyle.cursorY = cursorY;
         buttonsStyle.activeControl = activeControl;
-        buttonsLayout = DrawHudButtonsPanel(buttonsStyle, layout, io.DisplaySize);
+        bool isControlPanelOut = HudIsOn(HudToggle::ControlPanel);
+        buttonsLayout =
+            isControlPanelOut ? HudButtonsPanelLayout() : DrawHudButtonsPanel(buttonsStyle, layout, io.DisplaySize);
+        controlLayout = HudControlPanelLayout();
+        if (isControlPanelOut) {
+            HudControlPanelStyle controlStyle = {
+                controlFractionX, controlFractionY, isControlPlaced, isControlHovered, 0.63f, scale};
+            controlStyle.hasCursor = cursorX >= 0.f;
+            controlStyle.cursorX = cursorX;
+            controlStyle.cursorY = cursorY;
+            controlStyle.activeControl = activeControl;
+            controlStyle.isPaused = isControlPaused;
+            controlStyle.timeScale = controlTimeScale;
+            controlStyle.isXrayOn = isXrayOn;
+            controlLayout = DrawHudControlPanel(controlStyle, io.DisplaySize);
+        }
         HudKeysPanelStyle keysStyle = {keysFractionX, keysFractionY, !isKeysPlaced, isKeysHovered, scale};
         keysLayout = DrawHudKeysPanel(keysStyle, layout, io.DisplaySize);
         DrawHudPanelMenu(style, layout);
@@ -817,7 +855,10 @@ int main(int argc, char** argv) {
         float x0 = layout.position.x, y0 = layout.position.y;
         float x1 = layout.position.x + layout.size.x, y1 = layout.position.y + layout.size.y;
         ImVec2 buttonsSize = buttonsLayout.isDrawn ? buttonsLayout.size : ImVec2();
-        ImVec2 others[2][2] = {{keysLayout.position, keysLayout.size}, {buttonsLayout.position, buttonsSize}};
+        ImVec2 controlSize = controlLayout.isDrawn ? controlLayout.size : ImVec2();
+        ImVec2 others[3][2] = {{keysLayout.position, keysLayout.size},
+                               {buttonsLayout.position, buttonsSize},
+                               {controlLayout.position, controlSize}};
         for (const auto& other : others) {
             if (other[1].x > 0.f) {
                 x0 = (std::min)(x0, other[0].x);
@@ -860,6 +901,7 @@ int main(int argc, char** argv) {
     publisher.hasKillLine = hasKillLine;
     publisher.isVictimView = isVictimView;
     publisher.killSheet = killSheet;
+    publisher.isKillerPovReady = isKillerPovReady;
     for (int part = 0; part < 4; part++) {
         publisher.killLine[part] = killLine[part];
     }

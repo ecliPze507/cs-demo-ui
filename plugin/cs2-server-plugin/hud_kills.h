@@ -59,6 +59,10 @@ int HudPreviousKill(const std::vector<int>& killTicks, int tick, int landed);
 int HudKillPosition(const std::vector<int>& killTicks, int tick, int landed);
 bool HudKeepsLandedKill(const HudLanding& landing, int tick, bool isLanding);
 
+HudLanding HudKillerPovLandingFor(int killTick, float leadSeconds, float tickInterval);
+int HudKillerPovDeath(const std::vector<HudFileKill>& kills, const std::vector<HudKillStop>& stops, int watched,
+                      bool isWatchedAlive, int watchedBefore, int fileTick);
+
 void HudFormatRoundClock(const HudFileKill& kill, char* out, size_t size);
 // The parser names the M4A1-S "M4A1".
 std::string HudKillWeaponName(const HudFileKill& kill);

@@ -2,6 +2,7 @@
 
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <nlohmann/json.hpp>
 #include <utility>
 
@@ -9,6 +10,7 @@
 #include "hud_settings.h"
 #include "icvar.h"
 #include "log.h"
+#include "plugin.h"
 
 template <size_t I>
 static void OnToggleChanged(CConVar<bool>* convar, CSplitScreenSlot slot, const bool* newValue, const bool* oldValue) {
@@ -49,12 +51,24 @@ static CConVar<int32> hud_steps(kHudStepsSetting, FCVAR_RELEASE,
                                 "the demo.",
                                 0, true, 0, true, 1, OnHudStepsChanged);
 
+static void OnHudKillerPovSecondsChanged(CConVar<float>* convar, CSplitScreenSlot slot, const float* newValue,
+                                         const float* oldValue) {
+    HudSetKillerPovSeconds(*newValue);
+    Log("HUD killer POV: %.1f s before the death", HudKillerPovSeconds());
+}
+
+static CConVar<float> hud_killer_pov_seconds(kHudKillerPovSecondsSetting, FCVAR_RELEASE,
+                                             "How many seconds before the death KILLER POV in the control panel "
+                                             "goes back to, 1 to 30.",
+                                             kHudKillerPovDefaultSeconds, true, kHudKillerPovMinSeconds, true,
+                                             kHudKillerPovMaxSeconds, OnHudKillerPovSecondsChanged);
+
 static bool isMirroring = false;
 
 struct PanelPlace {
     CachedConVar convar;
     const char* panel;
-    const char* docked;
+    const char* home;
     void (*set)(float fractionX, float fractionY);
     bool (*get)(float* fractionX, float* fractionY);
     bool mirrorsDock;
@@ -64,7 +78,7 @@ struct PanelPlace {
 static PanelPlace places[] = {
     {{kHudKeysPositionSetting},
      "keys",
-     "under",
+     "docked under the main panel",
      HudSetKeysPanelRightMiddle,
      HudGetKeysPanelRightMiddle,
      false,
@@ -72,12 +86,20 @@ static PanelPlace places[] = {
      "right). -1 -1 (the default): docked under the main panel, following it."},
     {{kHudButtonsPositionSetting},
      "buttons",
-     "on",
+     "docked on the main panel",
      HudSetButtonsPanelRightMiddle,
      HudGetButtonsPanelRightMiddle,
      true,
      "Position of the HUD buttons panel (replay 2 s, the steps) as fractions of the screen size, \"x y\" from 0 0 "
      "(top left) to 1 1 (bottom right). -1 -1 (the default): on top of the main panel, following it."},
+    {{kHudControlPanelPositionSetting},
+     "control",
+     "at the bottom middle of the screen",
+     HudSetControlPanelRightMiddle,
+     HudGetControlPanelRightMiddle,
+     false,
+     "Position of the HUD control panel (hud_control_panel 1) as fractions of the screen size, \"x y\" from 0 0 (top "
+     "left) to 1 1 (bottom right). -1 -1 (the default): at the bottom middle of the screen."},
 };
 constexpr int kPlaceCount = (int)(sizeof(places) / sizeof(places[0]));
 
@@ -89,7 +111,7 @@ static void OnPlaceChanged(CConVar<Vector2D>* convar, CSplitScreenSlot slot, con
     }
     places[I].set(newValue->x, newValue->y);
     if (newValue->x < 0.f || newValue->y < 0.f) {
-        Log("HUD %s panel docked %s the main panel", places[I].panel, places[I].docked);
+        Log("HUD %s panel %s", places[I].panel, places[I].home);
     } else {
         Log("HUD %s panel moved to %.3f %.3f", places[I].panel, newValue->x, newValue->y);
     }
@@ -136,6 +158,7 @@ void HudWriteSettings(nlohmann::json* settings) {
     }
     s[kHudGraphSecondsSetting] = HudGraphSeconds();
     s[kHudStepsSetting] = (int)HudGetStepMode();
+    s[kHudKillerPovSecondsSetting] = HudKillerPovSeconds();
     for (const PanelPlace& place : places) {
         float x = 0.f;
         float y = 0.f;
@@ -176,6 +199,11 @@ void HudReadSettings(const nlohmann::json& settings) {
         CachedConVar convar = {kHudStepsSetting};
         WriteConVarInt(convar, steps->get<int32_t>());
     }
+    auto povSeconds = settings.find(kHudKillerPovSecondsSetting);
+    if (povSeconds != settings.end() && povSeconds->is_number()) {
+        CachedConVar convar = {kHudKillerPovSecondsSetting};
+        WriteConVarFloat(convar, povSeconds->get<float>());
+    }
 
     for (PanelPlace& place : places) {
         float x = 0.f;
@@ -187,3 +215,64 @@ void HudReadSettings(const nlohmann::json& settings) {
 }
 
 bool HudIsPanelHiddenInSettings() { return isPanelHiddenInSettings; }
+
+// Jeff's spectating setup, sent when a demo starts and undone when it stops: the camera stays on a dead player for a
+// minute, so the next round starts on them again, and cuts between players at once.
+struct SpectatingConVar {
+    CachedConVar convar;
+    float value;
+    float previous;
+    bool isChanged;
+};
+static SpectatingConVar spectatingConVars[] = {
+    {{"sv_cheats"}, 1.f, 0.f, false},
+    {{"cl_obs_interp_enable"}, 0.f, 0.f, false},
+    {{"spec_freeze_time"}, 60.f, 0.f, false},
+};
+
+static void QueueConVar(const char* name, float value) {
+    char command[64];
+    snprintf(command, sizeof(command), "%s %g", name, value);
+    QueueEngineCommand(command);
+}
+
+void HudSetSpectatingConVars() {
+    for (SpectatingConVar& setting : spectatingConVars) {
+        if (setting.isChanged) {
+            QueueConVar(setting.convar.name, setting.value);
+            continue;
+        }
+        bool isFound = ReadConVarFloat(setting.convar, &setting.previous);
+        setting.isChanged = isFound;
+        uint64 flags = isFound ? ConVarRefAbstract(setting.convar.ref).GetFlags() : 0;
+        QueueConVar(setting.convar.name, setting.value);
+        if (isFound) {
+            Log("HUD spectating: %s %g, was %g%s%s", setting.convar.name, setting.value, setting.previous,
+                (flags & FCVAR_ARCHIVE) != 0 ? ", saved by CS2" : "", (flags & FCVAR_CHEAT) != 0 ? ", cheat" : "");
+        } else {
+            Log("HUD spectating: %s %g, not found", setting.convar.name, setting.value);
+        }
+    }
+}
+
+void HudRestoreSpectatingConVarsAtQuit() {
+    for (SpectatingConVar& setting : spectatingConVars) {
+        if (setting.isChanged) {
+            setting.isChanged = false;
+            bool isWritten = WriteConVarFloat(setting.convar, setting.previous);
+            Log("HUD spectating: %s back to %g at quit%s", setting.convar.name, setting.previous,
+                isWritten ? "" : ", failed");
+        }
+    }
+}
+
+void HudRestoreSpectatingConVars() {
+    for (int i = (int)(sizeof(spectatingConVars) / sizeof(spectatingConVars[0])) - 1; i >= 0; i--) {
+        SpectatingConVar& setting = spectatingConVars[i];
+        if (setting.isChanged) {
+            setting.isChanged = false;
+            QueueConVar(setting.convar.name, setting.previous);
+            Log("HUD spectating: %s back to %g", setting.convar.name, setting.previous);
+        }
+    }
+}

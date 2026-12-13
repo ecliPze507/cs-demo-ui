@@ -21,6 +21,7 @@
 #include "plugin.h"
 #include "ui/overlay_font.h"
 #ifdef HUD_MINIMAL
+#include "hud_convars.h"
 #include "hud_fonts.h"
 #endif
 #include "ui/overlay_toasts.h"
@@ -277,6 +278,12 @@ static WNDPROC originalWindowProcedure = NULL;
 // Mouse input over a panel is kept from the game, otherwise clicking a panel also triggers whatever the click is bound
 // to, like switching to the next player. Raw input is swallowed too since that's how the game reads the mouse.
 static LRESULT CALLBACK NewWindowProcedure(HWND window, UINT message, WPARAM parameter, LPARAM longParameter) {
+#ifdef HUD_MINIMAL
+    // cs-demo-ui: CS2 saves its convars as the window closes, before the plugin's Shutdown runs.
+    if (message == WM_CLOSE) {
+        HudRestoreSpectatingConVarsAtQuit();
+    }
+#endif
     if (IsAnyPanelVisible()) {
         switch (message) {
             case WM_LBUTTONDOWN:

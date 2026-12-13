@@ -8,3 +8,7 @@ void HudReadSettings(const nlohmann::json& settings);
 void HudMirrorPanelPositions();
 
 bool HudIsPanelHiddenInSettings();
+
+void HudSetSpectatingConVars();
+void HudRestoreSpectatingConVars();
+void HudRestoreSpectatingConVarsAtQuit();
