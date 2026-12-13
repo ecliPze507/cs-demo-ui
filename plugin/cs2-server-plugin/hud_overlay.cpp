@@ -90,7 +90,7 @@ static Panel controlPanel;
 static std::atomic<float> displayWidth{0.f};
 static std::atomic<float> displayHeight{0.f};
 
-static bool DragTo(Panel& panel, float x, float y, float rowTop, float* fractionX, float* fractionY) {
+static bool DragTo(Panel& panel, float x, float y, float bodyTop, float* fractionX, float* fractionY) {
     float w = displayWidth;
     float h = displayHeight;
     if (w <= 0.f || h <= 0.f) {
@@ -100,7 +100,7 @@ static bool DragTo(Panel& panel, float x, float y, float rowTop, float* fraction
     float panelHeight = panel.height;
     x = ClampToRange(x - panel.grabX, 0.f, w - panelWidth);
     y = ClampToRange(y - panel.grabY, 0.f, h - panelHeight);
-    HudPlaceOf({x, y + rowTop, x + panelWidth, y + panelHeight}, w, h, fractionX, fractionY);
+    HudPlaceOf({x, y + bodyTop, x + panelWidth, y + panelHeight}, w, h, fractionX, fractionY);
     panel.hasMoved = true;
     return true;
 }
@@ -118,7 +118,7 @@ static float resizeRight = 0.f;
 static float markerPressX = 0.f;
 static float markerPressY = 0.f;
 static std::atomic<float> graphZoom{1.f};
-static std::atomic<float> draggedSpeed{1.f};
+static std::atomic<float> draggedTimeScale{1.f};
 static std::chrono::steady_clock::time_point lastSliderPress;
 static constexpr double kDoubleClickSeconds = 0.4;
 // The panels' places as last laid out, drawn or not. Used by the drawing thread only.
@@ -197,27 +197,27 @@ static HudControl ControlPanelControlAt(float x, float y) {
     return HudControlPanelControlAt(controlLayout.geometry, (x - controlLayout.position.x) / s, (y - bodyY) / s);
 }
 
-static float SpeedAt(float x) {
+static float SpeedSliderPresetAt(float x) {
     std::lock_guard<std::mutex> lock(layoutMutex);
     float s = controlLayout.scale;
     if (!controlLayout.isDrawn || s <= 0.f) {
         return 1.f;
     }
     float fraction = HudSpeedSliderFractionAt(controlLayout.geometry, (x - controlLayout.position.x) / s);
-    return HudSpeedAtSliderFraction(fraction);
+    return HudSpeedSliderPresetAt(fraction);
 }
 
-static void SetSpeed(float speed) {
+static void SetTimeScale(float timeScale) {
     PlaybackAction action = {};
     action.type = PLAYBACK_ACTION_SET_SPEED;
-    action.speed = speed;
+    action.speed = timeScale;
     ApplyPlaybackAction(action);
 }
 
-static void DragSpeedTo(float x) {
-    float speed = SpeedAt(x);
-    if (draggedSpeed.exchange(speed) != speed) {
-        SetSpeed(speed);
+static void DragSpeedSliderTo(float x) {
+    float timeScale = SpeedSliderPresetAt(x);
+    if (draggedTimeScale.exchange(timeScale) != timeScale) {
+        SetTimeScale(timeScale);
     }
 }
 
@@ -386,7 +386,7 @@ static void Press(HudControl control) {
             int index = 0;
             HudSpeedPresetOf(control, &index);
             Log("HUD: %s pressed", HudControlName(control));
-            SetSpeed(kHudSpeedPresets[index]);
+            SetTimeScale(kHudSpeedPresets[index]);
             break;
         }
         case HudControl::Xray: {
@@ -469,12 +469,12 @@ bool HudOverlayMouseDown(float x, float y) {
             lastSliderPress = isDouble ? std::chrono::steady_clock::time_point() : now;
             if (isDouble) {
                 Log("HUD: speed_slider double-clicked, back to 1x");
-                SetSpeed(1.f);
+                SetTimeScale(1.f);
                 return true;
             }
-            draggedSpeed = (float)playbackSpeed;
+            draggedTimeScale = (float)playbackSpeed;
             activeControl = control;
-            DragSpeedTo(x);
+            DragSpeedSliderTo(x);
             return true;
         }
         if (control != HudControl::None) {
@@ -540,12 +540,12 @@ bool HudOverlayMouseMove(float x, float y, bool isLeftButtonHeld) {
             buttonsPanel.isDragging = false;
             return false;
         }
-        float rowTop;
+        float bodyTop;
         {
             std::lock_guard<std::mutex> lock(layoutMutex);
-            rowTop = buttonsLayout.rowTop;
+            bodyTop = buttonsLayout.rowTop;
         }
-        if (DragTo(buttonsPanel, x, y, rowTop, &fractionX, &fractionY)) {
+        if (DragTo(buttonsPanel, x, y, bodyTop, &fractionX, &fractionY)) {
             buttonsPanel.Place(fractionX, fractionY);
         }
         return true;
@@ -563,7 +563,7 @@ bool HudOverlayMouseMove(float x, float y, bool isLeftButtonHeld) {
         if (active == HudControl::GraphResize) {
             ResizeGraph(x);
         } else if (active == HudControl::SpeedSlider) {
-            DragSpeedTo(x);
+            DragSpeedSliderTo(x);
         }
         return true;
     }
@@ -613,8 +613,8 @@ bool HudOverlayMouseUp(float x, float y) {
         return true;
     }
     if (active == HudControl::SpeedSlider) {
-        DragSpeedTo(x);
-        Log("HUD: speed_slider released at %gx", (float)draggedSpeed);
+        DragSpeedSliderTo(x);
+        Log("HUD: speed_slider released at %gx", (float)draggedTimeScale);
         return true;
     }
     if (active == HudControl::ShotMarker) {
@@ -681,13 +681,13 @@ bool HudOverlayIsMouseBusy(bool isOverlayOn) {
     return isOverlayOn && PanelUnderCursor() != PanelUnder::None;
 }
 
-static bool IsHighlighted(const Panel& panel, PanelUnder which, PanelUnder under, HudControl underButtons) {
+static bool IsHighlighted(const Panel& panel, PanelUnder which, PanelUnder under, HudControl hoveredControl) {
     if (panel.isDragging) {
         return true;
     }
     bool isIdle = !IsAnyPanelDragged() && (which == PanelUnder::Main || activeControl == HudControl::None);
     bool hasButtons = which == PanelUnder::Buttons || which == PanelUnder::Control;
-    return isIdle && under == which && (!hasButtons || underButtons == HudControl::None);
+    return isIdle && under == which && (!hasButtons || hoveredControl == HudControl::None);
 }
 
 void HudOverlayDrawFrame(float width, float height, bool isShown) {
@@ -715,9 +715,9 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
     float cursorY = 0.f;
     bool isMouseUsable = OverlayGetCursorPositionInWindow(&cursorX, &cursorY);
     PanelUnder under = isMouseUsable ? PanelAt(cursorX, cursorY) : PanelUnder::None;
-    HudControl underButtons = under == PanelUnder::Buttons   ? ButtonsControlAt(cursorX, cursorY)
-                              : under == PanelUnder::Control ? ControlPanelControlAt(cursorX, cursorY)
-                                                             : HudControl::None;
+    HudControl hoveredControl = under == PanelUnder::Buttons   ? ButtonsControlAt(cursorX, cursorY)
+                                : under == PanelUnder::Control ? ControlPanelControlAt(cursorX, cursorY)
+                                                               : HudControl::None;
     if (!isMouseUsable) {
         isMenuOpen = false;
     }
@@ -735,7 +735,7 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
     float fractionX = 0.f;
     float fractionY = 0.f;
     GetButtonsOverlayPosition(&fractionX, &fractionY);
-    HudPanelStyle style = {fractionX, fractionY, IsHighlighted(mainPanel, PanelUnder::Main, under, underButtons),
+    HudPanelStyle style = {fractionX, fractionY, IsHighlighted(mainPanel, PanelUnder::Main, under, hoveredControl),
                            GetOverlayBackgroundOpacity(), GetOverlayScale()};
     style.showsControls = showsControls;
     style.cursorX = cursorX;
@@ -752,7 +752,7 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
 
     HudButtonsPanelStyle buttonsStyle = {
         buttonsPanel.fractionX,        buttonsPanel.fractionY,
-        !buttonsPanel.isPlaced,        IsHighlighted(buttonsPanel, PanelUnder::Buttons, under, underButtons),
+        !buttonsPanel.isPlaced,        IsHighlighted(buttonsPanel, PanelUnder::Buttons, under, hoveredControl),
         GetOverlayBackgroundOpacity(), GetOverlayScale()};
     buttonsStyle.showsControls = showsControls;
     buttonsStyle.hasCursor = under == PanelUnder::Buttons;
@@ -771,22 +771,23 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
     if (isControlPanelOut) {
         HudControlPanelStyle controlStyle = {
             controlPanel.fractionX,        controlPanel.fractionY,
-            controlPanel.isPlaced,         IsHighlighted(controlPanel, PanelUnder::Control, under, underButtons),
+            controlPanel.isPlaced,         IsHighlighted(controlPanel, PanelUnder::Control, under, hoveredControl),
             GetOverlayBackgroundOpacity(), GetOverlayScale()};
         controlStyle.hasCursor = under == PanelUnder::Control;
         controlStyle.cursorX = cursorX;
         controlStyle.cursorY = cursorY;
         controlStyle.activeControl = activeControl;
         controlStyle.isPaused = isPlaybackPaused;
-        controlStyle.speed =
-            controlStyle.activeControl == HudControl::SpeedSlider ? (float)draggedSpeed : (float)playbackSpeed;
+        controlStyle.timeScale =
+            controlStyle.activeControl == HudControl::SpeedSlider ? (float)draggedTimeScale : (float)playbackSpeed;
         controlStyle.isXrayOn = isXrayEnabled;
         control = DrawHudControlPanel(controlStyle, displaySize);
     }
     controlPanel.Publish(control.position, control.isDrawn ? control.size : ImVec2());
 
     HudKeysPanelStyle keysStyle = {keysPanel.fractionX, keysPanel.fractionY, !keysPanel.isPlaced,
-                                   IsHighlighted(keysPanel, PanelUnder::Keys, under, underButtons), GetOverlayScale()};
+                                   IsHighlighted(keysPanel, PanelUnder::Keys, under, hoveredControl),
+                                   GetOverlayScale()};
     HudKeysPanelLayout keys = DrawHudKeysPanel(keysStyle, drawn, displaySize);
     keysPanel.Publish(keys.position, keys.size);
     {

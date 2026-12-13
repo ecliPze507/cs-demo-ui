@@ -77,7 +77,7 @@ struct HudControlPanelStyle {
     float cursorY = 0.f;
     HudControl activeControl = HudControl::None;
     bool isPaused = false;
-    float speed = 1.f;
+    float timeScale = 1.f;
     bool isXrayOn = true;
 };
 

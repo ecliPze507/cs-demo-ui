@@ -409,7 +409,7 @@ bool Connect(IAppSystem* appSystem, CreateInterfaceFn factoryFn) {
 void Shutdown(IAppSystem* appSystem) {
     isQuitting = true;
 #ifdef HUD_MINIMAL
-    HudRestoreDemoViewConVarsAtQuit();
+    HudRestoreSpectatingConVarsAtQuit();
 #endif
 
     SaveSettings();

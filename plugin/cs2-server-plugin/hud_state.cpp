@@ -1741,7 +1741,7 @@ static void UpdateHud() {
             historyAlignmentTick = -1;
             hasLoggedAlignmentFailure = false;
             HudReviewOnDemoStop();
-            HudRestoreDemoViewConVars();
+            HudRestoreSpectatingConVars();
             HudKeysReset();
             playerClock.Reset();
             fileFollower.Clear();
@@ -1776,7 +1776,7 @@ static void UpdateHud() {
         Log("HUD: demo started, tick interval %.5f s, %d ticks", demoTickInterval, demo->GetTotalDemoTicks());
         HudRunDevCommands();
         HudStartFollow();
-        HudSetDemoViewConVars();
+        HudSetSpectatingConVars();
     }
 
     snapshot.isPaused = demo->IsPlaybackPaused();

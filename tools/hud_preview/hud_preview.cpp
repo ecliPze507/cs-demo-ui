@@ -615,7 +615,7 @@ int main(int argc, char** argv) {
     bool isControlHovered = false;
     float controlFractionX = 0.5f, controlFractionY = 0.8f;
     bool isControlPaused = false;
-    float speed = 1.f;
+    float controlTimeScale = 1.f;
     bool isXrayOn = true;
     bool isKillerPovReady = true;
 
@@ -681,8 +681,8 @@ int main(int argc, char** argv) {
             isControlHovered = true;
         else if (arg == "--control-paused")
             isControlPaused = true;
-        else if (arg == "--speed")
-            speed = (float)atof(next().c_str());
+        else if (arg == "--control-timescale")
+            controlTimeScale = (float)atof(next().c_str());
         else if (arg == "--xray")
             isXrayOn = next() != "off";
         else if (arg == "--killer-pov")
@@ -835,7 +835,7 @@ int main(int argc, char** argv) {
             controlStyle.cursorY = cursorY;
             controlStyle.activeControl = activeControl;
             controlStyle.isPaused = isControlPaused;
-            controlStyle.speed = speed;
+            controlStyle.timeScale = controlTimeScale;
             controlStyle.isXrayOn = isXrayOn;
             controlLayout = DrawHudControlPanel(controlStyle, io.DisplaySize);
         }

@@ -514,7 +514,7 @@ TEST_CASE("Header: the credit at the left, the control panel button left of the 
     CHECK(HudControlAt(g, Middle(g.controlPanelToggle, true), Middle(g.controlPanelToggle, false)) ==
           HudControl::ControlPanelToggle);
     CHECK(std::string(HudControlName(HudControl::Credit)) == "credit");
-    CHECK(std::string(HudControlName(HudControl::ControlPanelToggle)) == "control_panel");
+    CHECK(std::string(HudControlName(HudControl::ControlPanelToggle)) == "control_panel_toggle");
 }
 
 TEST_CASE("Control panel: replay around play, tick arrows beside it, speed and view below, each control hit") {
@@ -581,32 +581,32 @@ TEST_CASE("Control panel: replay around play, tick arrows beside it, speed and v
 }
 
 TEST_CASE("Speed slider: 0.1x to 4x on a log scale, the presets only") {
-    CHECK(HudSpeedSliderFraction(0.1f) == doctest::Approx(0.f));
-    CHECK(HudSpeedSliderFraction(4.f) == doctest::Approx(1.f));
-    CHECK(HudSpeedSliderFraction(0.05f) == 0.f);
-    CHECK(HudSpeedSliderFraction(8.f) == 1.f);
-    CHECK(HudSpeedSliderFraction(1.f) == doctest::Approx(std::log(10.f) / std::log(40.f)));
+    CHECK(HudSpeedSliderFractionFor(0.1f) == doctest::Approx(0.f));
+    CHECK(HudSpeedSliderFractionFor(4.f) == doctest::Approx(1.f));
+    CHECK(HudSpeedSliderFractionFor(0.05f) == 0.f);
+    CHECK(HudSpeedSliderFractionFor(8.f) == 1.f);
+    CHECK(HudSpeedSliderFractionFor(1.f) == doctest::Approx(std::log(10.f) / std::log(40.f)));
     for (int i = 0; i < kHudSpeedPresetCount; i++) {
         float preset = kHudSpeedPresets[i];
         CAPTURE(preset);
-        float at = HudSpeedSliderFraction(preset);
-        CHECK(HudSpeedAtSliderFraction(at) == preset);
+        float at = HudSpeedSliderFractionFor(preset);
+        CHECK(HudSpeedSliderPresetAt(at) == preset);
         if (i + 1 < kHudSpeedPresetCount) {
-            float next = HudSpeedSliderFraction(kHudSpeedPresets[i + 1]);
-            CHECK(HudSpeedAtSliderFraction(at + (next - at) * 0.49f) == preset);
-            CHECK(HudSpeedAtSliderFraction(at + (next - at) * 0.51f) == kHudSpeedPresets[i + 1]);
+            float next = HudSpeedSliderFractionFor(kHudSpeedPresets[i + 1]);
+            CHECK(HudSpeedSliderPresetAt(at + (next - at) * 0.49f) == preset);
+            CHECK(HudSpeedSliderPresetAt(at + (next - at) * 0.51f) == kHudSpeedPresets[i + 1]);
         }
     }
-    CHECK(HudSpeedAtSliderFraction(-1.f) == 0.1f);
-    CHECK(HudSpeedAtSliderFraction(2.f) == 4.f);
-    CHECK(HudIsSpeed(0.999f, 1.f));
-    CHECK_FALSE(HudIsSpeed(1.1f, 1.f));
+    CHECK(HudSpeedSliderPresetAt(-1.f) == 0.1f);
+    CHECK(HudSpeedSliderPresetAt(2.f) == 4.f);
+    CHECK(HudIsSameTimeScale(0.999f, 1.f));
+    CHECK_FALSE(HudIsSameTimeScale(1.1f, 1.f));
     char text[16];
-    HudFormatSpeed(1.f, text, sizeof(text));
+    HudFormatTimeScale(1.f, text, sizeof(text));
     CHECK(std::string(text) == "1x");
-    HudFormatSpeed(0.1f, text, sizeof(text));
+    HudFormatTimeScale(0.1f, text, sizeof(text));
     CHECK(std::string(text) == "0.1x");
-    HudFormatSpeed(1.4000001f, text, sizeof(text));
+    HudFormatTimeScale(1.4000001f, text, sizeof(text));
     CHECK(std::string(text) == "1.4x");
 
     HudControlPanelGeometry g = HudControlPanelGeometryFor(HudControlPanelOptions());

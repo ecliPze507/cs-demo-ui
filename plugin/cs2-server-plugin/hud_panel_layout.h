@@ -71,10 +71,10 @@ inline constexpr float kHudSpeedPresets[] = {0.1f, 0.5f, 1.f, 2.f, 4.f};
 constexpr int kHudSpeedPresetCount = (int)(sizeof(kHudSpeedPresets) / sizeof(kHudSpeedPresets[0]));
 constexpr HudControl HudSpeedPresetControl(int index) { return (HudControl)((int)HudControl::SpeedPreset0 + index); }
 bool HudSpeedPresetOf(HudControl control, int* index);
-float HudSpeedSliderFraction(float speed);
-float HudSpeedAtSliderFraction(float fraction);
-bool HudIsSpeed(float speed, float preset);
-void HudFormatSpeed(float speed, char* out, size_t size);
+float HudSpeedSliderFractionFor(float timeScale);
+float HudSpeedSliderPresetAt(float fraction);
+bool HudIsSameTimeScale(float timeScale, float preset);
+void HudFormatTimeScale(float timeScale, char* out, size_t size);
 
 struct HudPanelOptions {
     float graphSeconds = kHudGraphMinSeconds;
@@ -230,7 +230,7 @@ HudControlPanelGeometry HudControlPanelGeometryFor(const HudControlPanelOptions&
 HudControl HudControlPanelControlAt(const HudControlPanelGeometry& geometry, float x, float y);
 float HudSpeedSliderFractionAt(const HudControlPanelGeometry& geometry, float x);
 // Where the control panel sits until it is moved: at the bottom middle, clear of CS2's demo toolbar.
-constexpr float kHudControlPanelHomeX = 0.5f;
+constexpr float kHudControlPanelHomeMiddle = 0.5f;
 constexpr float kHudControlPanelHomeBottom = 0.82f;
 HudRect HudControlPanelHome(float width, float height, float displayWidth, float displayHeight);
 HudControl HudButtonsPanelControlAt(const HudButtonsPanelGeometry& geometry, float x, float y);

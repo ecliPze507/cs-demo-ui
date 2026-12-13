@@ -430,7 +430,7 @@ float HudSpeedSliderFractionAt(const HudControlPanelGeometry& geometry, float x)
 }
 
 HudRect HudControlPanelHome(float width, float height, float displayWidth, float displayHeight) {
-    float x0 = Clamp(kHudControlPanelHomeX * displayWidth - width * 0.5f, 0.f, displayWidth - width);
+    float x0 = Clamp(kHudControlPanelHomeMiddle * displayWidth - width * 0.5f, 0.f, displayWidth - width);
     float y0 = Clamp(kHudControlPanelHomeBottom * displayHeight - height, 0.f, displayHeight - height);
     return {x0, y0, x0 + width, y0 + height};
 }
@@ -446,18 +446,18 @@ bool HudSpeedPresetOf(HudControl control, int* index) {
 
 static const float kSpeedSpan = std::log(kHudSpeedPresets[kHudSpeedPresetCount - 1] / kHudSpeedPresets[0]);
 
-float HudSpeedSliderFraction(float speed) {
+float HudSpeedSliderFractionFor(float speed) {
     if (!(speed > kHudSpeedPresets[0])) {
         return 0.f;
     }
     return Clamp(std::log(speed / kHudSpeedPresets[0]) / kSpeedSpan, 0.f, 1.f);
 }
 
-float HudSpeedAtSliderFraction(float fraction) {
+float HudSpeedSliderPresetAt(float fraction) {
     float nearest = kHudSpeedPresets[0];
     float nearestDistance = 2.f;
     for (float preset : kHudSpeedPresets) {
-        float distance = std::fabs(fraction - HudSpeedSliderFraction(preset));
+        float distance = std::fabs(fraction - HudSpeedSliderFractionFor(preset));
         if (distance < nearestDistance) {
             nearest = preset;
             nearestDistance = distance;
@@ -466,9 +466,9 @@ float HudSpeedAtSliderFraction(float fraction) {
     return nearest;
 }
 
-bool HudIsSpeed(float speed, float preset) { return std::fabs(speed - preset) <= preset * 0.01f; }
+bool HudIsSameTimeScale(float timeScale, float preset) { return std::fabs(timeScale - preset) <= preset * 0.01f; }
 
-void HudFormatSpeed(float speed, char* out, size_t size) {
+void HudFormatTimeScale(float speed, char* out, size_t size) {
     snprintf(out, size, "%gx", std::round(speed * 100.f) / 100.f);
 }
 
@@ -593,7 +593,7 @@ const char* HudControlName(HudControl control) {
         case HudControl::KillerPov:
             return "killer_pov";
         case HudControl::ControlPanelToggle:
-            return "control_panel";
+            return "control_panel_toggle";
         case HudControl::ControlPanelClose:
             return "control_panel_close";
         case HudControl::Credit:

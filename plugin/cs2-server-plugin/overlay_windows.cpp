@@ -281,7 +281,7 @@ static LRESULT CALLBACK NewWindowProcedure(HWND window, UINT message, WPARAM par
 #ifdef HUD_MINIMAL
     // cs-demo-ui: CS2 saves its convars as the window closes, before the plugin's Shutdown runs.
     if (message == WM_CLOSE) {
-        HudRestoreDemoViewConVarsAtQuit();
+        HudRestoreSpectatingConVarsAtQuit();
     }
 #endif
     if (IsAnyPanelVisible()) {

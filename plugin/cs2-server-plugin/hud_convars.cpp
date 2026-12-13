@@ -51,8 +51,8 @@ static CConVar<int32> hud_steps(kHudStepsSetting, FCVAR_RELEASE,
                                 "the demo.",
                                 0, true, 0, true, 1, OnHudStepsChanged);
 
-static void OnKillerPovSecondsChanged(CConVar<float>* convar, CSplitScreenSlot slot, const float* newValue,
-                                      const float* oldValue) {
+static void OnHudKillerPovSecondsChanged(CConVar<float>* convar, CSplitScreenSlot slot, const float* newValue,
+                                         const float* oldValue) {
     HudSetKillerPovSeconds(*newValue);
     Log("HUD killer POV: %.1f s before the death", HudKillerPovSeconds());
 }
@@ -61,14 +61,14 @@ static CConVar<float> hud_killer_pov_seconds(kHudKillerPovSecondsSetting, FCVAR_
                                              "How many seconds before the death KILLER POV in the control panel "
                                              "goes back to, 1 to 30.",
                                              kHudKillerPovDefaultSeconds, true, kHudKillerPovMinSeconds, true,
-                                             kHudKillerPovMaxSeconds, OnKillerPovSecondsChanged);
+                                             kHudKillerPovMaxSeconds, OnHudKillerPovSecondsChanged);
 
 static bool isMirroring = false;
 
 struct PanelPlace {
     CachedConVar convar;
     const char* panel;
-    const char* docked;
+    const char* home;
     void (*set)(float fractionX, float fractionY);
     bool (*get)(float* fractionX, float* fractionY);
     bool mirrorsDock;
@@ -111,7 +111,7 @@ static void OnPlaceChanged(CConVar<Vector2D>* convar, CSplitScreenSlot slot, con
     }
     places[I].set(newValue->x, newValue->y);
     if (newValue->x < 0.f || newValue->y < 0.f) {
-        Log("HUD %s panel %s", places[I].panel, places[I].docked);
+        Log("HUD %s panel %s", places[I].panel, places[I].home);
     } else {
         Log("HUD %s panel moved to %.3f %.3f", places[I].panel, newValue->x, newValue->y);
     }
@@ -218,16 +218,16 @@ bool HudIsPanelHiddenInSettings() { return isPanelHiddenInSettings; }
 
 // Jeff's spectating setup, sent when a demo starts and undone when it stops: the camera stays on a dead player for a
 // minute, so the next round starts on them again, and cuts between players at once.
-struct DemoViewConVar {
+struct SpectatingConVar {
     CachedConVar convar;
     float value;
     float previous;
-    bool isRestored;
+    bool isChanged;
 };
-static DemoViewConVar demoViewConVars[] = {
-    {{"sv_cheats"}, 1.f, 0.f, true},
-    {{"cl_obs_interp_enable"}, 0.f, 0.f, true},
-    {{"spec_freeze_time"}, 60.f, 0.f, true},
+static SpectatingConVar spectatingConVars[] = {
+    {{"sv_cheats"}, 1.f, 0.f, false},
+    {{"cl_obs_interp_enable"}, 0.f, 0.f, false},
+    {{"spec_freeze_time"}, 60.f, 0.f, false},
 };
 
 static void QueueConVar(const char* name, float value) {
@@ -236,42 +236,43 @@ static void QueueConVar(const char* name, float value) {
     QueueEngineCommand(command);
 }
 
-void HudSetDemoViewConVars() {
-    for (DemoViewConVar& view : demoViewConVars) {
-        if (!view.isRestored) {
-            QueueConVar(view.convar.name, view.value);
+void HudSetSpectatingConVars() {
+    for (SpectatingConVar& setting : spectatingConVars) {
+        if (setting.isChanged) {
+            QueueConVar(setting.convar.name, setting.value);
             continue;
         }
-        bool isFound = ReadConVarFloat(view.convar, &view.previous);
-        view.isRestored = !isFound;
-        uint64 flags = isFound ? ConVarRefAbstract(view.convar.ref).GetFlags() : 0;
-        QueueConVar(view.convar.name, view.value);
+        bool isFound = ReadConVarFloat(setting.convar, &setting.previous);
+        setting.isChanged = isFound;
+        uint64 flags = isFound ? ConVarRefAbstract(setting.convar.ref).GetFlags() : 0;
+        QueueConVar(setting.convar.name, setting.value);
         if (isFound) {
-            Log("HUD demo view: %s %g, was %g%s%s", view.convar.name, view.value, view.previous,
+            Log("HUD spectating: %s %g, was %g%s%s", setting.convar.name, setting.value, setting.previous,
                 (flags & FCVAR_ARCHIVE) != 0 ? ", saved by CS2" : "", (flags & FCVAR_CHEAT) != 0 ? ", cheat" : "");
         } else {
-            Log("HUD demo view: %s %g, not found", view.convar.name, view.value);
+            Log("HUD spectating: %s %g, not found", setting.convar.name, setting.value);
         }
     }
 }
 
-void HudRestoreDemoViewConVarsAtQuit() {
-    for (DemoViewConVar& view : demoViewConVars) {
-        if (!view.isRestored) {
-            view.isRestored = true;
-            bool isWritten = WriteConVarFloat(view.convar, view.previous);
-            Log("HUD demo view: %s back to %g at quit%s", view.convar.name, view.previous, isWritten ? "" : ", failed");
+void HudRestoreSpectatingConVarsAtQuit() {
+    for (SpectatingConVar& setting : spectatingConVars) {
+        if (setting.isChanged) {
+            setting.isChanged = false;
+            bool isWritten = WriteConVarFloat(setting.convar, setting.previous);
+            Log("HUD spectating: %s back to %g at quit%s", setting.convar.name, setting.previous,
+                isWritten ? "" : ", failed");
         }
     }
 }
 
-void HudRestoreDemoViewConVars() {
-    for (int i = (int)(sizeof(demoViewConVars) / sizeof(demoViewConVars[0])) - 1; i >= 0; i--) {
-        DemoViewConVar& view = demoViewConVars[i];
-        if (!view.isRestored) {
-            view.isRestored = true;
-            QueueConVar(view.convar.name, view.previous);
-            Log("HUD demo view: %s back to %g", view.convar.name, view.previous);
+void HudRestoreSpectatingConVars() {
+    for (int i = (int)(sizeof(spectatingConVars) / sizeof(spectatingConVars[0])) - 1; i >= 0; i--) {
+        SpectatingConVar& setting = spectatingConVars[i];
+        if (setting.isChanged) {
+            setting.isChanged = false;
+            QueueConVar(setting.convar.name, setting.previous);
+            Log("HUD spectating: %s back to %g", setting.convar.name, setting.previous);
         }
     }
 }

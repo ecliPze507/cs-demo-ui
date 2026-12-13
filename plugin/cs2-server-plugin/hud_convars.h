@@ -9,6 +9,6 @@ void HudMirrorPanelPositions();
 
 bool HudIsPanelHiddenInSettings();
 
-void HudSetDemoViewConVars();
-void HudRestoreDemoViewConVars();
-void HudRestoreDemoViewConVarsAtQuit();
+void HudSetSpectatingConVars();
+void HudRestoreSpectatingConVars();
+void HudRestoreSpectatingConVarsAtQuit();
