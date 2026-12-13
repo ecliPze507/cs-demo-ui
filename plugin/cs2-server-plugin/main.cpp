@@ -11,6 +11,7 @@
 #include "cdll_interfaces.h"
 #include "gameinfo.h"
 #ifdef HUD_MINIMAL
+#include "hud_convars.h"
 #include "hud_frame_hook.h"
 #include "hud_gameinfo.h"
 #endif
@@ -407,6 +408,9 @@ bool Connect(IAppSystem* appSystem, CreateInterfaceFn factoryFn) {
 
 void Shutdown(IAppSystem* appSystem) {
     isQuitting = true;
+#ifdef HUD_MINIMAL
+    HudRestoreDemoViewConVarsAtQuit();
+#endif
 
     SaveSettings();
     RemoveOverlay();

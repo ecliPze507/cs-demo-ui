@@ -45,6 +45,42 @@ HudLanding HudKillLandingFor(int fightStartTick, int killTick, float tickInterva
     return landing;
 }
 
+HudLanding HudKillerPovLandingFor(int killTick, float leadSeconds, float tickInterval) {
+    HudLanding landing;
+    int seek = killTick - Ticks(leadSeconds, tickInterval);
+    landing.seekTick = seek > 0 ? seek : 0;
+    landing.pauseTick = killTick + Ticks(kHudKillAfterSeconds, tickInterval);
+    return landing;
+}
+
+int HudKillerPovDeath(const std::vector<HudFileKill>& kills, const std::vector<HudKillStop>& stops, int watched,
+                      bool isWatchedAlive, int watchedBefore, int fileTick) {
+    int player = watched >= 0 && !isWatchedAlive ? watched : watchedBefore != watched ? watchedBefore : -1;
+    if (player < 0) {
+        return -1;
+    }
+    const HudFileKill* death = nullptr;
+    const HudFileKill* latest = nullptr;
+    for (const HudFileKill& kill : kills) {
+        if (kill.tick > fileTick) {
+            break;
+        }
+        latest = &kill;
+        if (kill.victim == player) {
+            death = &kill;
+        }
+    }
+    if (death == nullptr || death->round != latest->round || !HudIsReviewedKill(*death)) {
+        return -1;
+    }
+    for (size_t i = 0; i < stops.size(); i++) {
+        if (stops[i].kill.tick == death->tick && stops[i].victim == player) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
 bool HudIsReviewedKill(const HudFileKill& kill) {
     return (kill.flags & kHudKillInMatch) != 0 && kill.killer >= 0 && kill.killer != kill.victim;
 }

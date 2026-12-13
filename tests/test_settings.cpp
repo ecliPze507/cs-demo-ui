@@ -13,7 +13,7 @@ TEST_CASE("settings: each toggle has one row in the menu, and starts at its defa
         for (HudControl row : kHudMenu) {
             rows += row == HudToggleControl((HudToggle)i) ? 1 : 0;
         }
-        CHECK_MESSAGE(rows == 1, kHudToggles[i].name);
+        CHECK_MESSAGE(rows == ((HudToggle)i == HudToggle::ControlPanel ? 0 : 1), kHudToggles[i].name);
         CHECK(HudIsOn((HudToggle)i) == kHudToggles[i].isOnByDefault);
         HudToggle toggle = HudToggle::KeysPanel;
         CHECK(HudToggleOf(HudToggleControl((HudToggle)i), &toggle));
@@ -46,6 +46,7 @@ TEST_CASE("settings: kHudToggles is in HudToggle order") {
         {HudToggle::ShotInfo, "hud_shot_info"},
         {HudToggle::AllTicks, "hud_all_ticks"},
         {HudToggle::Latency, "hud_latency"},
+        {HudToggle::ControlPanel, "hud_control_panel"},
     };
     CHECK((int)(sizeof(names) / sizeof(names[0])) == kHudToggleCount);
     for (const auto& entry : names) {

@@ -43,39 +43,20 @@ TEST_CASE("Default layout is the original panel: 360 wide, 2 s across 128 ticks,
     CHECK(g.detailsBaseline == 276.f);
 }
 
-static HudPanelOptions Parts(bool header, bool speed, bool distance, bool tagged) {
+static HudPanelOptions Parts(bool speed, bool distance, bool tagged) {
     HudPanelOptions options;
-    options.showsHeader = header;
     options.showsSpeed = speed;
     options.showsDistance = distance;
     options.showsTagged = tagged;
     return options;
 }
 
-TEST_CASE("Parts off: without the top line the readout moves up, clear of the menu's ≡") {
-    HudPanelGeometry all = HudPanelGeometryFor(HudPanelOptions());
-    HudPanelGeometry g = HudPanelGeometryFor(Parts(false, true, true, true));
-    CHECK(g.wordBaseline == doctest::Approx(24.f));
-    CHECK(g.numberBaseline == doctest::Approx(46.f));
-    CHECK(g.barTop == doctest::Approx(66.f));
-    CHECK(all.height - g.height == doctest::Approx(16.f));
-    CHECK(g.numberBaseline - 10.f > g.menuToggle.y1);
-
-    HudPanelGeometry distance = HudPanelGeometryFor(Parts(false, false, true, false));
-    CHECK(distance.distanceBaseline - 10.f > distance.menuToggle.y1);
-    CHECK(distance.barTop < all.barTop);
-
-    HudPanelGeometry bare = HudPanelGeometryFor(Parts(false, false, false, false));
-    CHECK(bare.barTop == HudPanelGeometryFor(Parts(true, false, false, false)).barTop);
-    CHECK(bare.barTop >= bare.menuToggle.y1);
-}
-
 TEST_CASE("Parts off: every mix of the readout's parts closes up and keeps the graph's width") {
     HudPanelGeometry all = HudPanelGeometryFor(HudPanelOptions());
-    for (int mix = 0; mix < 16; mix++) {
-        bool header = (mix & 1) != 0, speed = (mix & 2) != 0, distance = (mix & 4) != 0, tagged = (mix & 8) != 0;
+    for (int mix = 0; mix < 8; mix++) {
+        bool speed = (mix & 1) != 0, distance = (mix & 2) != 0, tagged = (mix & 4) != 0;
         CAPTURE(mix);
-        HudPanelGeometry g = HudPanelGeometryFor(Parts(header, speed, distance, tagged));
+        HudPanelGeometry g = HudPanelGeometryFor(Parts(speed, distance, tagged));
         CHECK(g.height <= all.height);
         CHECK(g.width == all.width);
         CHECK(g.plotLeft == all.plotLeft);
@@ -85,23 +66,16 @@ TEST_CASE("Parts off: every mix of the readout's parts closes up and keeps the g
         if (speed) {
             CHECK(g.numberBaseline - 43.f >= 0.f);
         }
-        if (!header) {
-            CHECK(g.barTop >= g.menuToggle.y1);
-            if (speed) {
-                CHECK(g.numberBaseline - 10.f > g.menuToggle.y1);
-            } else if (distance) {
-                CHECK(g.distanceBaseline - 10.f > g.menuToggle.y1);
-            }
-        }
+        CHECK(g.wordBaseline == all.wordBaseline);
         if (distance) {
             CHECK(g.distanceBaseline >= g.wordBaseline);
             CHECK(g.distanceBaseline + 4.f < g.barTop - 4.f);
         }
     }
-    CHECK(HudPanelGeometryFor(Parts(true, false, true, false)).height < all.height);
-    CHECK(HudPanelGeometryFor(Parts(true, false, false, false)).height <
-          HudPanelGeometryFor(Parts(true, false, true, false)).height);
-    CHECK(HudPanelGeometryFor(Parts(true, false, false, true)).height == all.height);
+    CHECK(HudPanelGeometryFor(Parts(false, true, false)).height < all.height);
+    CHECK(HudPanelGeometryFor(Parts(false, false, false)).height <
+          HudPanelGeometryFor(Parts(false, true, false)).height);
+    CHECK(HudPanelGeometryFor(Parts(false, false, true)).height == all.height);
 }
 
 TEST_CASE("Parts off: the time axis and the shot row's lines close up") {
@@ -431,7 +405,7 @@ TEST_CASE("Item 5: replay buttons in one row, back on the left, forward on the r
         HudPanelGeometry g = Layout(seconds);
         CAPTURE(seconds);
         CHECK(HudControlAt(g, g.right - 20.f, 50.f) == HudControl::None);
-        CHECK(HudControlAt(g, g.plotLeft + 10.f, 14.f) == HudControl::None);
+        CHECK(HudControlAt(g, (g.headerLeft + g.headerRight) * 0.5f, 14.f) == HudControl::None);
     }
     HudPanelGeometry g = Layout(2.f);
     const HudRect* rects[] = {&g.menuToggle, &g.lanesToggle, &g.resizeHandle, &g.infoToggle};
@@ -526,4 +500,126 @@ TEST_CASE("Without a player the panel goes after half a second, unless its contr
     CHECK_FALSE(HudIsPanelShown(false, false, false, kHudNoPlayerHoldSeconds));
     CHECK(HudIsPanelShown(false, false, true, 10.f));
     CHECK(HudIsPanelShown(false, true, false, 10.f));
+}
+
+TEST_CASE("Header: the credit at the left, the control panel button left of the menu") {
+    HudPanelGeometry g = Layout(2.f);
+    CHECK(g.credit.x0 >= 0.f);
+    CHECK(g.credit.x1 < g.headerLeft);
+    CHECK(g.controlPanelToggle.x1 < g.menuToggle.x0);
+    CHECK(g.headerRight < g.controlPanelToggle.x0);
+    CHECK(g.headerLeft < g.headerRight);
+    CHECK(g.controlPanelToggle.y0 == g.menuToggle.y0);
+    CHECK(HudControlAt(g, Middle(g.credit, true), Middle(g.credit, false)) == HudControl::Credit);
+    CHECK(HudControlAt(g, Middle(g.controlPanelToggle, true), Middle(g.controlPanelToggle, false)) ==
+          HudControl::ControlPanelToggle);
+    CHECK(std::string(HudControlName(HudControl::Credit)) == "credit");
+    CHECK(std::string(HudControlName(HudControl::ControlPanelToggle)) == "control_panel");
+}
+
+TEST_CASE("Control panel: replay around play, tick arrows beside it, speed and view below, each control hit") {
+    HudControlPanelGeometry g = HudControlPanelGeometryFor(HudControlPanelOptions());
+    REQUIRE(g.width > 0.f);
+    CHECK(g.AboveHeight() == 0.f);
+    CHECK(g.strip.replayBack[2].x1 < g.strip.replayBack[1].x0);
+    CHECK(g.strip.replayBack[0].x1 < g.strip.previousTick.x0);
+    CHECK(g.strip.previousTick.x1 < g.playPause.x0);
+    CHECK(g.playPause.x1 < g.strip.nextTick.x0);
+    CHECK(g.strip.nextTick.x1 < g.strip.replayForward[0].x0);
+    CHECK(g.strip.replayForward[1].x1 < g.strip.replayForward[2].x0);
+    CHECK(Middle(g.playPause, true) == doctest::Approx(g.width * 0.5f));
+    CHECK(g.strip.tickLabel.IsEmpty());
+    CHECK(g.strip.stepLabel.IsEmpty());
+    CHECK(g.playPause.y1 < g.speedSlider.y0);
+    CHECK(g.speedSlider.y1 < g.speedPresets[0].y0);
+    CHECK(g.speedPresets[0].y1 < g.xray.y0);
+    CHECK(g.xray.x1 < g.killerPov.x0);
+    CHECK(g.killerPov.x1 - g.killerPov.x0 > 2.f * (g.xray.x1 - g.xray.x0));
+    CHECK(g.killerPov.y1 < g.height);
+
+    struct Expected {
+        const HudRect* rect;
+        HudControl control;
+    } expected[] = {
+        {&g.close, HudControl::ControlPanelClose},
+        {&g.playPause, HudControl::PlayPause},
+        {&g.strip.previousTick, HudControl::PreviousTick},
+        {&g.strip.nextTick, HudControl::NextTick},
+        {&g.strip.replayBack[2], HudControl::ReplayBack10},
+        {&g.strip.replayForward[1], HudControl::ReplayForward5},
+        {&g.speedSlider, HudControl::SpeedSlider},
+        {&g.xray, HudControl::Xray},
+        {&g.killerPov, HudControl::KillerPov},
+    };
+    for (const Expected& e : expected) {
+        CAPTURE(HudControlName(e.control));
+        CHECK(HudControlPanelControlAt(g, Middle(*e.rect, true), Middle(*e.rect, false)) == e.control);
+    }
+    for (int i = 0; i < kHudSpeedPresetCount; i++) {
+        CHECK(HudControlPanelControlAt(g, Middle(g.speedPresets[i], true), Middle(g.speedPresets[i], false)) ==
+              HudSpeedPresetControl(i));
+        int index = -1;
+        CHECK(HudSpeedPresetOf(HudSpeedPresetControl(i), &index));
+        CHECK(index == i);
+    }
+    CHECK(HudControlPanelControlAt(g, 2.f, g.height - 2.f) == HudControl::None);
+
+    HudControlPanelOptions options;
+    options.showsSteps = true;
+    options.hasKillLine = true;
+    options.hasSeenLine = true;
+    HudControlPanelGeometry full = HudControlPanelGeometryFor(options);
+    CHECK(full.height > g.height);
+    CHECK(full.playPause.y1 <= full.strip.previousStep.y0);
+    CHECK(full.strip.killLine.y1 == doctest::Approx(0.f));
+    CHECK(full.strip.seenLine.y1 == doctest::Approx(full.strip.killLine.y0));
+    CHECK(full.AboveHeight() == doctest::Approx(full.strip.killLineHeight + full.strip.seenLineHeight));
+    CHECK(HudControlPanelControlAt(full, Middle(full.strip.killerView, true), Middle(full.strip.killerView, false)) ==
+          HudControl::KillerView);
+    CHECK(HudControlPanelControlAt(full, Middle(full.strip.nextStep, true), Middle(full.strip.nextStep, false)) ==
+          HudControl::NextStep);
+}
+
+TEST_CASE("Speed slider: 0.1x to 4x on a log scale, the presets only") {
+    CHECK(HudSpeedSliderFraction(0.1f) == doctest::Approx(0.f));
+    CHECK(HudSpeedSliderFraction(4.f) == doctest::Approx(1.f));
+    CHECK(HudSpeedSliderFraction(0.05f) == 0.f);
+    CHECK(HudSpeedSliderFraction(8.f) == 1.f);
+    CHECK(HudSpeedSliderFraction(1.f) == doctest::Approx(std::log(10.f) / std::log(40.f)));
+    for (int i = 0; i < kHudSpeedPresetCount; i++) {
+        float preset = kHudSpeedPresets[i];
+        CAPTURE(preset);
+        float at = HudSpeedSliderFraction(preset);
+        CHECK(HudSpeedAtSliderFraction(at) == preset);
+        if (i + 1 < kHudSpeedPresetCount) {
+            float next = HudSpeedSliderFraction(kHudSpeedPresets[i + 1]);
+            CHECK(HudSpeedAtSliderFraction(at + (next - at) * 0.49f) == preset);
+            CHECK(HudSpeedAtSliderFraction(at + (next - at) * 0.51f) == kHudSpeedPresets[i + 1]);
+        }
+    }
+    CHECK(HudSpeedAtSliderFraction(-1.f) == 0.1f);
+    CHECK(HudSpeedAtSliderFraction(2.f) == 4.f);
+    CHECK(HudIsSpeed(0.999f, 1.f));
+    CHECK_FALSE(HudIsSpeed(1.1f, 1.f));
+    char text[16];
+    HudFormatSpeed(1.f, text, sizeof(text));
+    CHECK(std::string(text) == "1x");
+    HudFormatSpeed(0.1f, text, sizeof(text));
+    CHECK(std::string(text) == "0.1x");
+    HudFormatSpeed(1.4000001f, text, sizeof(text));
+    CHECK(std::string(text) == "1.4x");
+
+    HudControlPanelGeometry g = HudControlPanelGeometryFor(HudControlPanelOptions());
+    CHECK(HudSpeedSliderFractionAt(g, g.speedSlider.x0) == 0.f);
+    CHECK(HudSpeedSliderFractionAt(g, g.speedSlider.x1) == 1.f);
+    CHECK(HudSpeedSliderFractionAt(g, Middle(g.speedSlider, true)) == doctest::Approx(0.5f));
+}
+
+TEST_CASE("Control panel home: bottom middle of the screen, clear of the demo toolbar") {
+    HudRect home = HudControlPanelHome(360.f, 160.f, 1920.f, 1080.f);
+    CHECK(Middle(home, true) == doctest::Approx(960.f));
+    CHECK(home.y1 == doctest::Approx(1080.f * kHudControlPanelHomeBottom));
+    HudRect small = HudControlPanelHome(360.f, 160.f, 300.f, 100.f);
+    CHECK(small.x0 >= 0.f);
+    CHECK(small.y0 >= 0.f);
 }

@@ -364,7 +364,7 @@ TEST_CASE("history file: opens by a path outside the ANSI code page") {
 }
 #endif
 
-TEST_CASE("history file: version 6's kill table, read back as format.go writes it") {
+TEST_CASE("history file: version 6's kill table, read back in tick order as format.go writes it") {
     std::vector<TestPlayer> players = {{1, 2, "b1t", std::vector<HudFileRecord>(10)},
                                        {3, 4, "YEKINDAR", std::vector<HudFileRecord>(10)}};
     HudFileKill headshot;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #include "hud_input_bits.h"
@@ -34,6 +35,18 @@ enum class HudControl : uint8_t {
     ShotMarker,
     KillerView,
     VictimView,
+    PlayPause,
+    SpeedSlider,
+    SpeedPreset0,
+    SpeedPreset1,
+    SpeedPreset2,
+    SpeedPreset3,
+    SpeedPreset4,
+    Xray,
+    KillerPov,
+    ControlPanelToggle,
+    ControlPanelClose,
+    Credit,
     MenuToggle,
     MenuArea,
     MenuStepKills,
@@ -54,13 +67,21 @@ constexpr HudControl HudReplayControl(int row, bool isBack) {
 }
 float HudReplaySecondsOf(HudControl control);
 
+inline constexpr float kHudSpeedPresets[] = {0.1f, 0.5f, 1.f, 2.f, 4.f};
+constexpr int kHudSpeedPresetCount = (int)(sizeof(kHudSpeedPresets) / sizeof(kHudSpeedPresets[0]));
+constexpr HudControl HudSpeedPresetControl(int index) { return (HudControl)((int)HudControl::SpeedPreset0 + index); }
+bool HudSpeedPresetOf(HudControl control, int* index);
+float HudSpeedSliderFraction(float speed);
+float HudSpeedAtSliderFraction(float fraction);
+bool HudIsSpeed(float speed, float preset);
+void HudFormatSpeed(float speed, char* out, size_t size);
+
 struct HudPanelOptions {
     float graphSeconds = kHudGraphMinSeconds;
     float tickInterval = kHudDefaultTickInterval;
     bool showsLanes = true;
     bool isMenuOpen = false;
     float zoom = 1.f;
-    bool showsHeader = true;
     bool showsSpeed = true;
     bool showsDistance = true;
     bool showsTagged = true;
@@ -134,13 +155,15 @@ struct HudPanelGeometry {
     HudRect infoToggle;
     HudRect resizeHandle;
     HudRect graphArea;
+    float headerLeft = 0.f;
     float headerRight = 0.f;
+    HudRect credit;
+    HudRect controlPanelToggle;
     HudRect menuToggle;
     HudRect menu;
     HudRect menuRows[kHudMenuRows];
     HudRect menuStepKills;
     HudRect menuStepBadShots;
-    HudRect menuCredit;
 };
 
 struct HudButtonsPanelOptions {
@@ -177,6 +200,39 @@ struct HudButtonsPanelGeometry {
 };
 
 HudButtonsPanelGeometry HudButtonsPanelGeometryFor(const HudButtonsPanelOptions& options);
+
+struct HudControlPanelOptions {
+    bool showsSteps = false;
+    bool hasKillLine = false;
+    bool hasSeenLine = false;
+};
+
+struct HudControlPanelGeometry {
+    float width = 0.f;
+    float height = 0.f;
+    HudButtonsPanelGeometry strip;
+    HudRect close;
+    HudRect playPause;
+    float playbackLabelBaseline = 0.f;
+    float speedDivider = 0.f;
+    float speedLabelBaseline = 0.f;
+    HudRect speedSlider;
+    HudRect speedPresets[kHudSpeedPresetCount];
+    float viewDivider = 0.f;
+    float viewLabelBaseline = 0.f;
+    HudRect xray;
+    HudRect killerPov;
+
+    float AboveHeight() const { return strip.killLineHeight + strip.seenLineHeight; }
+};
+
+HudControlPanelGeometry HudControlPanelGeometryFor(const HudControlPanelOptions& options);
+HudControl HudControlPanelControlAt(const HudControlPanelGeometry& geometry, float x, float y);
+float HudSpeedSliderFractionAt(const HudControlPanelGeometry& geometry, float x);
+// Where the control panel sits until it is moved: at the bottom middle, clear of CS2's demo toolbar.
+constexpr float kHudControlPanelHomeX = 0.5f;
+constexpr float kHudControlPanelHomeBottom = 0.82f;
+HudRect HudControlPanelHome(float width, float height, float displayWidth, float displayHeight);
 HudControl HudButtonsPanelControlAt(const HudButtonsPanelGeometry& geometry, float x, float y);
 HudRect HudDockedButtonsRow(const HudRect& mainPanel, float width, float rowHeight, float lineHeight, float gap,
                             float displayWidth, float displayHeight);

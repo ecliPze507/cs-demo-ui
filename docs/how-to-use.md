@@ -101,7 +101,8 @@ The controls show only while the mouse cursor is on or near a panel, so they sta
   - **◁ TICK ▷:** one tick back or forward, paused on it. A step back takes a moment while CS2 replays up to the tick.
 - **B: KEYS** folds the key lanes away and back. **INFO** below it shows or folds the shot row. Both saved.
 - **C: the short bar on the left edge:** drag it left to stretch the graph up to 10 s. Saved.
-- **≡:** [the menu](#the-menu).
+- **≡:** [the menu](#the-menu). **The button left of it** pops the strip out into [the control panel](#the-control-panel).
+- **HOUNGOUNGAGNE** at the top left opens his YouTube channel.
 - **A shot on the graph:** point at it to see its burst in the shot row; click it to replay it.
 - **Mouse wheel over the graph:** zoom, down to 0.25 s across. Not saved.
 
@@ -110,6 +111,19 @@ The controls show only while the mouse cursor is on or near a panel, so they sta
 The keys panel follows the main panel until you drag it, then keeps its own place. To dock it again: `hud_keys_pos -1 -1` in the console, or remove the `"hud_keys_pos"` line from `csdm_settings.json` with CS2 closed. Places are saved.
 
 ![The keys panel dragged apart from the main panel](images/how-to-use/keys-moved.jpg)
+
+### The control panel
+
+![The control panel: playback, speed and view](images/how-to-use/control-panel.png)
+
+The button strip popped out, with more in it, always shown and free to move: drag it by an empty part. The button at its top right, or the one by ≡, puts it back. Its place is saved.
+
+- **PLAYBACK:** replay or skip 2, 5 or 10 s, ◁ ▷ one tick, and play/pause between them. The steps and the kill line show as on the strip.
+- **SPEED:** 0.1x, 0.5x, 1x, 2x or 4x: drag along the line, or click one under it. Double-click the line for 1x.
+- **X-RAY:** players through walls, on while lit.
+- **KILLER POV:** once the player on screen is dead, plays their death from 5 s before through the killer's eyes and pauses 1 s after it. **KILLER / VICTIM** above then switch eyes. If the camera has moved off the dead player, it takes the player watched before, if they died this round. Greyed: no death this round, a death by falling, the bomb or their own hand, or the demo isn't read yet.
+
+While a demo plays, the HUD sets `spec_freeze_time 60`: when the player on screen dies, the camera stays on them for a minute instead of moving to someone else, so the next round starts on them again. It also sets `cl_obs_interp_enable 0` (the camera cuts to another player instead of gliding) and `sv_cheats 1`, and puts all three back when the demo stops or CS2's window closes.
 
 ### The menu
 
@@ -157,6 +171,9 @@ Not in the menu:
 | `hud_graph_seconds` | graph length, 2 (default) to 10 | `hud_graph_seconds 6` |
 | `hud_keys_pos` | the keys panel's place once moved, as fractions of the screen from the top left | `hud_keys_pos 0.6 0.85` |
 | `hud_buttons_pos` | the button strip's place once moved (`-1 -1`: on top of the panel) | `hud_buttons_pos 0.6 0.9` |
+| `hud_control_panel` | the [control panel](#the-control-panel) instead of the strip | `hud_control_panel 1` |
+| `hud_control_pos` | the control panel's place once moved (`-1 -1`: bottom middle) | `hud_control_pos 0.6 0.9` |
+| `hud_killer_pov_seconds` | how far before the death KILLER POV starts, 1 to 30 (default 5) | `hud_killer_pov_seconds 8` |
 
 ## Review every kill
 
