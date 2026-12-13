@@ -19,34 +19,45 @@ const games = [
 ];
 
 try {
-  for (const javaScriptEnabled of [true, false]) {
-    const page = await browser.newPage({ javaScriptEnabled });
-    page.on("pageerror", e => errors.push(e.message));
-    await page.goto(origin + "/play/");
-    await page.evaluate(() => document.fonts.ready);
-    assert.equal(await page.locator("h1").textContent(), "Play online");
-    assert.equal(await page.locator("main a").count(), 2);
-    assert.equal(await page.locator("canvas, astro-island").count(), 0);
-    const cards = page.locator("main a");
-    assert.deepEqual(await cards.evaluateAll(links => links.map(a => a.pathname)), games.map(g => g.path));
-    for (const [width, height] of sizes) {
-      await page.setViewportSize({ width, height });
-      assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Overflow at " + width);
-      for (const card of await cards.all()) {
-        await card.click({ trial: true });
-        assert(await card.locator("img").evaluate(img => img.naturalWidth > 0));
-      }
-    }
-    console.log("Game cards checked at", sizes.length, "sizes with JavaScript", javaScriptEnabled);
-    await page.close();
-  }
-
-  const page = await browser.newPage({ viewport: { width: 680, height: 480 } });
+  const page = await browser.newPage({ viewport: { width: 680, height: 480 }, hasTouch: true });
   page.on("pageerror", e => errors.push(e.message));
+  await page.goto(origin + "/play/?capture");
+  await page.waitForFunction(() => window.__cap);
+  await page.evaluate(() => window.__cap.ready);
+  assert.equal(await page.locator("h1").textContent(), "Play online");
+  const links = page.locator("nav a");
+  assert.deepEqual(await links.evaluateAll(items => items.map(a => a.pathname)), games.map(g => g.path));
+
+  for (const [width, height] of sizes) {
+    await page.setViewportSize({ width, height });
+    await page.waitForFunction(() => window.__cap.info().drawingBuffer[0] === innerWidth);
+    const centers = await page.evaluate(() => {
+      const c = window.__cap;
+      c.step(0.5);
+      return [0, 1].map(i => {
+        const { x, y } = c.cardNdc(i);
+        return [(1 + x) * innerWidth / 2, (1 - y) * innerHeight / 2];
+      });
+    });
+    for (const [x, y] of centers) {
+      await page.mouse.move(x, y);
+      assert(await page.locator("canvas.over").count(), `Card missed at ${width} × ${height}`);
+      await page.mouse.move(width / 2, height / 2);
+      assert.equal(await page.locator("canvas.over").count(), 0);
+    }
+  }
+  console.log("Both 3D cards picked at", sizes.length, "sizes");
+  await page.setViewportSize({ width: 680, height: 480 });
   await page.goto(origin + "/insane/");
   await page.waitForURL(origin + "/play/");
-  for (const { title, path, counter, legacy } of games) {
-    await page.locator("main a").filter({ hasText: title }).press("Enter");
+  for (const [i, { title, path, counter, legacy }] of games.entries()) {
+    await page.locator("main.live canvas").waitFor();
+    await page.locator(".home").focus();
+    for (let tab = 0; tab <= i; tab++) await page.keyboard.press("Tab");
+    assert.equal(await page.locator(":focus").getAttribute("href"), path);
+    // Hit the meshes in the running courtyard. A tap has no preceding mouse move.
+    if (i === 0) await page.mouse.click(140, 240);
+    else await page.touchscreen.tap(540, 240);
     await page.waitForURL(origin + path);
     assert.equal(await page.locator("#round-title").textContent(), title);
     await page.locator(".round-menu .cs-btn:enabled").waitFor();
@@ -70,7 +81,9 @@ try {
       return type.startsWith("webgl") ? null : get.call(this, type, ...args);
     };
   });
-  await page.locator("main a").first().click();
+  await page.goto(origin + "/play/");
+  await page.getByText(/WebGL is unavailable/).waitFor();
+  await links.first().press("Enter");
   await page.getByText("WebGL unavailable").waitFor();
   await page.getByRole("link", { name: "Back to games" }).click();
   await page.waitForURL(origin + "/play/");

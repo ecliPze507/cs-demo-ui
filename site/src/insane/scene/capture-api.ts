@@ -20,6 +20,7 @@ export interface CaptureCtx {
   ready: Promise<void>;
   /** The objects each part draws. */
   layers: Record<string, THREE.Object3D[]>;
+  cards: THREE.Object3D[];
   baguette: THREE.Object3D;
   hitsTower(raycaster: THREE.Raycaster): boolean;
 }
@@ -182,6 +183,7 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
       }
       return null;
     },
+    cardNdc(i: number) { return ndc(ctx.cards[i]); },
     baguetteNdc() {
       return ndc(ctx.baguette);
     },
@@ -195,6 +197,8 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
   // The page's own calls are ignored: the script drives the scene.
   const none = () => {};
   return {
+    cardAt: ctx.handle.cardAt,
+    focusCard: ctx.handle.focusCard,
     setStage: none,
     setPointer: none,
     setSpeed: none,

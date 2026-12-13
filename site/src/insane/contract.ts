@@ -1,3 +1,5 @@
+import type { Mode } from "./round/game";
+
 export type Stage = "dark" | "reveal";
 
 export const OK = "#a3e35b";
@@ -38,6 +40,8 @@ export interface FlightInput {
 
 export interface SceneHandle {
   setStage(stage: Stage): void;
+  cardAt(x: number, y: number): Mode | null;
+  focusCard(mode: Mode | null): void;
   /** Pointer in normalized device coordinates, -1..1, y up. */
   setPointer(x: number, y: number): void;
   /** Muzzle flash, camera kick and tracer. */

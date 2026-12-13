@@ -6,6 +6,7 @@ import * as THREE from "three";
 import type { FlightInput, SceneHandle, SceneOptions, Stage } from "./contract";
 import { MAX_SPEED, SPEED } from "../lib/trace";
 import { installCapture } from "./scene/capture-api";
+import { createCards } from "./scene/cards";
 import { createDebris } from "./scene/debris";
 import { createEnvironment } from "./scene/environment";
 import { createFx, FIRES } from "./scene/fx";
@@ -98,6 +99,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   root.add(debris.group);
   const trace = createTrace3D();
   root.add(trace.group, trace.cross);
+  const cards = opts.round ? null : createCards();
+  if (cards) root.add(cards.group);
   const paris = createParis();
   root.add(paris.group);
   const round = opts.round
@@ -254,6 +257,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   const ready = fontsReady().then(() => {
     if (disposed) return;
     tower.refresh();
+    cards?.refresh();
     trace.refresh();
   });
 
@@ -486,6 +490,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     debris.update(frame);
     paris.update(frame);
     round?.update(frame);
+    cards?.update(camera, realTime, dt, reduced);
     // Post.
     fu.uTime.value = realTime;
     fu.uCA.value = 0.0015 + e.ca * 0.006 + e.chaos * 0.012;
@@ -554,6 +559,12 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   wake();
 
   const handle: SceneHandle = {
+    cardAt(x, y) {
+      if (!cards) return null;
+      raycaster.setFromCamera(unwarp(new THREE.Vector2(x, y)), camera);
+      return raycaster.intersectObjects(cards.meshes, false)[0]?.object.userData.mode ?? null;
+    },
+    focusCard(mode) { cards?.focus(mode); },
     setStage(next: Stage) {
       if (next === stage) return;
       stage = next;
@@ -720,6 +731,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       trace: [trace.group, trace.cross],
       paris: [paris.group],
     },
+    cards: cards?.meshes ?? [],
     baguette: paris.baguette,
     hitsTower: (r) => tower.hitTest(r) !== null,
   });
