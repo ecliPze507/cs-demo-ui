@@ -4,7 +4,7 @@ import ZipCheck from "../components/ZipCheck.astro";
 import Page from "../panorama/Page.astro";
 import ArenaTile from "../components/ArenaTile.astro";
 import { MAP_NAME, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
-import { CHECKER, GITHUB, RELEASE_API, ZIP } from "../panorama/site";
+import { CHECKER, GITHUB, RELEASE_API, RELEASES, ZIP } from "../panorama/site";
 import demoWithPanel from "../../../docs/images/how-to-use/demo-with-panel.jpg";
 
 Astro.csp?.insertDirective(`connect-src 'self' ${RELEASE_API}`);
@@ -86,7 +86,8 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
           </li>
           <li>
             <b>There’s no guarantee against a ban</b>
-            The launcher installs the panel and removes it when CS2 closes. If you’re unsure, skip the download.
+            The launcher installs the panel and removes it when CS2 closes.
+            If you’re unsure but still want to try COPE, use a separate PC you own and a different Steam account.
           </li>
         </ul>
         <figure class="hm-replay">
@@ -101,8 +102,8 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
 
       <div class="hm-confirm">
         <div>
-          <b>Leave the ZIP unopened until you check it.</b>
-          <p>Review the <a href={GITHUB} target="_blank" rel="noopener">source code</a> and <a href={howBuilt} target="_blank" rel="noopener">build process</a> if you’re unsure.</p>
+          <b>Only download COPE from this page or <a href={RELEASES} target="_blank" rel="noopener">COPE’s official GitHub releases</a>. Never download it anywhere else.</b>
+          <p>Review the <a href={GITHUB} target="_blank" rel="noopener">source code</a> and <a href={howBuilt} target="_blank" rel="noopener">build process</a> before you decide.</p>
         </div>
         <a id="download-zip" class="cs-btn" role="link" aria-disabled="true" download hidden>Download available in 10s</a>
         <noscript>Enable JavaScript to start the 10-second download countdown.</noscript>
@@ -110,22 +111,26 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
       </div>
 
       <p id="private-release" hidden>GitHub isn’t showing a public release. You may need repository access to download these files.</p>
-      <h2 id="safe">Check the ZIP before you run COPE</h2>
+      <h2 id="safe">After you download</h2>
       <ol class="hm-checks">
         <li>
-          <h3>Verify the download</h3>
+          <h3>Extract the ZIP</h3>
           <div>
-            Save <a id="download-sums" download>SHA256SUMS.txt</a> from the same release as the ZIP. <b>If you can’t confirm a match, don’t run the app.</b>
-            <ZipCheck />
+            Right-click the ZIP and choose <b>Extract All</b>. Keep the files together.
             <details>
-              <summary>Check manually with PowerShell</summary>
-              Open PowerShell in the ZIP’s folder. Replace <code>{ZIP}</code> in the command with your actual filename if it differs.
-              <div class="hm-code">
-                <pre id="checksum">{checksum}</pre>
-                <button type="button" class="cs-btn-ghost" data-copy="checksum" hidden>Copy</button>
-              </div>
-              Compare all 64 characters with the line for the Windows ZIP in <code>SHA256SUMS.txt</code>.
-              Ignore letter case. A match doesn’t guarantee safety.
+              <summary>Optional · Check the ZIP before extracting it</summary>
+              To check that your ZIP matches the release, save <a id="download-sums" download>SHA256SUMS.txt</a> from the same release. <b>If the files don’t match, don’t run the app.</b>
+              <ZipCheck />
+              <details>
+                <summary>Check manually with PowerShell</summary>
+                Open PowerShell in the ZIP’s folder. Replace <code>{ZIP}</code> in the command with your actual filename if it differs.
+                <div class="hm-code">
+                  <pre id="checksum">{checksum}</pre>
+                  <button type="button" class="cs-btn-ghost" data-copy="checksum" hidden>Copy</button>
+                </div>
+                Compare all 64 characters with the line for the Windows ZIP in <code>SHA256SUMS.txt</code>.
+                Ignore letter case. A match doesn’t guarantee safety.
+              </details>
             </details>
             <details>
               <summary>Optional · Ask AI to explain the code</summary>
@@ -140,9 +145,7 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
         <li>
           <h3>Open your demo</h3>
           <div>
-            Only continue if the files match and you trust the release.
-            Right-click the ZIP and choose <b>Extract All</b>. Keep the files together.
-            Drop your <code>.dem</code> onto <code>cs-demo-ui.exe</code>. <a href="/guide/">See the illustrated guide</a>.
+            In the extracted folder, drag your <code>.dem</code> file onto <code>cs-demo-ui.exe</code>. <a href="/guide/">See the illustrated guide</a>.
           </div>
         </li>
       </ol>

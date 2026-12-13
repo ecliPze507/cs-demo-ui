@@ -45,14 +45,22 @@ try {
     assert.equal(await page.locator(".pg-bar").evaluate(bar => bar.getBoundingClientRect().top), 0,
       "Scrolling back to the top after opening Download COPE should reveal the whole navigation bar");
     const before = await panel.innerText();
-    for (const warning of ["code-signed", "Run anyway", "VAC is off", "no guarantee against a ban"]) {
+    assert.equal(await panel.locator(".hm-confirm b a").getAttribute("href"), releases + "/latest");
+    for (const warning of [
+      "code-signed", "Run anyway", "VAC is off", "no guarantee against a ban",
+      "a separate PC you own and a different Steam account", "Never download it anywhere else",
+    ]) {
       assert(before.includes(warning));
       if (javaScriptEnabled) assert(before.indexOf(warning) < before.indexOf(await download.innerText()));
     }
     assert.equal(await download.getAttribute("href"), null);
-    assert.equal(await page.locator("#zip-check").isVisible(), javaScriptEnabled);
+    const verify = panel.getByText("Optional · Check the ZIP before extracting it");
+    assert(await verify.isVisible());
+    assert(before.includes("Extract All") && before.includes("cs-demo-ui.exe"));
+    assert.equal(await sums.isVisible(), false);
+    assert.equal(await page.locator("#zip-check").isVisible(), false);
     if (javaScriptEnabled) {
-      await page.locator("#download-sums[href]").waitFor();
+      await page.locator("#download-sums[href]").waitFor({ state: "attached" });
       await page.clock.runFor(9999);
       assert.equal(await download.getAttribute("href"), null);
       assert.equal(await download.getAttribute("aria-disabled"), "true");
@@ -68,9 +76,13 @@ try {
       const [file] = await Promise.all([page.waitForEvent("download"), download.press("Enter")]);
       assert.equal(file.url(), base + zipName);
       assert.equal(page.url(), home + "#cope");
-      await checkZip(page);
     }
-    for (const summary of await page.locator("#cope summary").all()) await summary.press("Enter");
+    await verify.press("Enter");
+    assert(await sums.isVisible());
+    assert.equal(await page.locator("#zip-check").isVisible(), javaScriptEnabled);
+    if (javaScriptEnabled) await checkZip(page);
+    await panel.getByText("Check manually with PowerShell").press("Enter");
+    await panel.getByText("Optional · Ask AI to explain the code").press("Enter");
     assert.match(await page.locator("#checksum").innerText(), /Get-FileHash.*cs-demo-ui-windows-x64.zip/);
     assert.equal(await page.locator("[data-copy=checksum]").isVisible(), javaScriptEnabled);
     for (const width of [320, 390, 768, 1366]) {

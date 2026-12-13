@@ -2,7 +2,7 @@
 import { getEntry } from "astro:content";
 import Page from "../panorama/Page.astro";
 import Head from "../panorama/Head.astro";
-import { DOWNLOAD, GITHUB } from "../panorama/site";
+import { DOWNLOAD, GITHUB, RELEASES } from "../panorama/site";
 import { AUTHOR, AUTHOR_GITHUB, AUTHOR_X, CSDM, VIDEO, VIDEO_BY, WRONG_VERDICT } from "../lib/credits";
 import { status } from "../lib/findings";
 
@@ -55,7 +55,7 @@ const faq = [
   },
   {
     q: "Is it safe?",
-    a: `We did our best, but there are no guarantees. The code is public, and GitHub builds every release from it: <a href="/#safe">check it yourself</a>, or have an AI check it for you.`,
+    a: `Only download COPE from <a href="${DOWNLOAD}">our download page</a> or <a href="${RELEASES}">COPE’s official GitHub releases</a>. Never download it anywhere else. COPE isn’t code-signed. The <a href="/#safe">optional ZIP check</a> can tell you whether your download matches the release, but it can’t guarantee the app is safe. If you’re unsure but still want to try COPE, use a separate PC you own and a different Steam account.`,
   },
   { q: "Mac or Linux?", a: "No, Windows only." },
   {

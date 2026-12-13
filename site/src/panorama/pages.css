@@ -296,26 +296,36 @@ body.pg-body {
   .pg .hm-confirm { align-items: flex-start; flex-direction: column; }
 }
 .pg .hm-checks {
-  counter-reset: step;
   overflow-wrap: anywhere;
 }
 .pg .hm-checks > li {
-  display: grid;
-  grid-template-columns: minmax(220px, 30%) minmax(0, 1fr);
-  gap: 8px 24px;
-  padding: 24px 0;
-  border-top: 1px solid var(--cs-line);
+  position: relative;
+  padding-left: 30px;
+}
+.pg .hm-checks > li:not(:last-child) { padding-bottom: 24px; }
+.pg .hm-checks > li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 13px;
+  height: 100%;
+  width: 2px;
+  background: var(--cs-ct-name);
+  opacity: .4;
 }
 .pg .hm-checks h3 {
-  display: flex;
-  gap: 14px;
-  margin: 0;
+  margin: 0 0 6px;
   font: 600 21px/1.25 var(--cs-font);
 }
 .pg .hm-checks h3::before {
-  counter-increment: step;
-  content: counter(step, decimal-leading-zero);
-  color: var(--cs-ct-name);
+  content: "";
+  position: absolute;
+  left: 2px;
+  top: 7px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--cs-ct-name);
 }
 .pg .hm-checks summary {
   cursor: pointer;
@@ -355,7 +365,6 @@ body.pg-body {
   .pg #cope { padding: 16px; }
   .pg .hm-heading { align-items: flex-start; }
   .pg .hm-heading a { padding-block: 0; }
-  .pg .hm-checks > li { grid-template-columns: minmax(0, 1fr); padding: 18px 0; }
 }
 
 @media (max-width: 450px) {
