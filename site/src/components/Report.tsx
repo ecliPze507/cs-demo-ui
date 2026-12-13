@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { DragEvent } from "react";
-import type { Demo, FromWorker, PlayerReport, Shot, ToWorker } from "../lib/report/types";
+import type { Demo, FromWorker, Graph, PlayerReport, Shot, ToWorker } from "../lib/report/types";
 
 import { compareShots, timingGroup, noStop, noTiming, groupName, movement, weaponName, windows, type Dimension } from "../lib/report/stats";
 
@@ -8,6 +8,8 @@ import { compareShots, timingGroup, noStop, noTiming, groupName, movement, weapo
 const INK = "#f2f2f2";
 const WARN = "#f2b33d";
 const BAD = "#ef4b3f";
+// Keeps chart text readable where it crosses a line.
+const HALO = { paintOrder: "stroke", stroke: "#0d1013", strokeWidth: 4, strokeLinejoin: "round" } as const;
 
 // The panel's words for a bad shot (hud_panel_model.cpp).
 const VERDICT: Record<string, [string, string]> = {
@@ -27,16 +29,30 @@ const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
 // As the panel's kill list writes it: "R7 1:23", "R7 bomb". Nothing when the kills don't prove the round.
 const roundOf = (shot: Shot) => (shot.round > 0 ? `R${shot.round}${shot.round_clock ? ` ${shot.round_clock}` : ""} · ` : "");
 
+// The shots the score counts, as compareShots counts them.
+const isJudged = (shot: Shot) => shot.in_match === 1 && shot.verdict !== "unknown" && shot.verdict !== "borderline";
+const toneOf = (shot: Shot) => (shot.verdict === "accurate" ? "ok" : shot.verdict === "moving" ? "warn" : "air");
 
-// Graph layout in CSS pixels: drawn at its real width, so its text keeps its size on a phone.
+// Charts are drawn at their box's width, so their text keeps its size on a phone.
+function useWidth<T extends HTMLElement>(max: number) {
+  const box = useRef<T>(null);
+  const [width, setWidth] = useState(max);
+  useEffect(() => {
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.min(max, Math.floor(entry.contentRect.width))));
+    if (box.current) observer.observe(box.current);
+    return () => observer.disconnect();
+  }, [max]);
+  return [box, width] as const;
+}
+
 const MAX_W = 780;
 // The ticks around a shot that report.cpp sends (kReportGraphTicksBefore and After). The axis always spans them, so
 // the shot sits at the same place in every graph, also where the demo starts or ends inside them.
 const BEFORE = 64;
 const AFTER = 40;
-const L = 34;
+const L = 50;
 const R = 10;
-const TOP = 12;
+const TOP = 14;
 const BASE = 112;
 const LANE_Y = 124;
 const LANE_STEP = 13;
@@ -52,18 +68,7 @@ const AXIS_Y = LANE_Y + LANES.length * LANE_STEP + 12;
 const H = AXIS_Y + 4;
 const label = "rep-lbl";
 
-function ShotGraph({ shot, demo, width: W }: { shot: Shot; demo: Demo; width: number }) {
-  const clip = useId().replace(/:/g, "");
-  const graph = shot.graph;
-  if (!graph) return null;
-  const count = graph.speed.length;
-  const last = graph.from + count - 1;
-  const top = Math.max(260, shot.line * 1.2, ...graph.speed.map((s) => s ?? 0));
-  const x = (tick: number) => L + ((tick - shot.tick + BEFORE) / (BEFORE + AFTER)) * (W - L - R);
-  const y = (speed: number) => BASE - (speed / top) * (BASE - TOP);
-  const tickWidth = (W - L - R) / (BEFORE + AFTER);
-  const ly = y(shot.line);
-
+function speedPath(graph: Graph, x: (tick: number) => number, y: (speed: number) => number) {
   let path = "";
   let isDrawing = false;
   graph.speed.forEach((speed, i) => {
@@ -74,6 +79,38 @@ function ShotGraph({ shot, demo, width: W }: { shot: Shot; demo: Demo; width: nu
     path += `${isDrawing ? "L" : "M"}${x(graph.from + i).toFixed(1)} ${y(speed).toFixed(1)}`;
     isDrawing = true;
   });
+  return path;
+}
+
+// The speed line is white under the limit and orange above it.
+function SpeedLine({ path, ly, width, height, strokeWidth }: { path: string; ly: number; width: number; height: number; strokeWidth: number }) {
+  const clip = useId().replace(/:/g, "");
+  return (
+    <>
+      <defs>
+        <clipPath id={`${clip}-under`}>
+          <rect x={0} y={ly} width={width} height={height - ly} />
+        </clipPath>
+        <clipPath id={`${clip}-over`}>
+          <rect x={0} y={0} width={width} height={ly} />
+        </clipPath>
+      </defs>
+      <path d={path} fill="none" stroke={INK} strokeWidth={strokeWidth} strokeLinejoin="round" clipPath={`url(#${clip}-under)`} />
+      <path d={path} fill="none" stroke={WARN} strokeWidth={strokeWidth} strokeLinejoin="round" clipPath={`url(#${clip}-over)`} />
+    </>
+  );
+}
+
+function ShotGraph({ shot, demo, width: W }: { shot: Shot; demo: Demo; width: number }) {
+  const graph = shot.graph;
+  if (!graph) return null;
+  const count = graph.speed.length;
+  const last = graph.from + count - 1;
+  const top = Math.max(260, shot.line * 1.2, ...graph.speed.map((s) => s ?? 0));
+  const x = (tick: number) => L + ((tick - shot.tick + BEFORE) / (BEFORE + AFTER)) * (W - L - R);
+  const y = (speed: number) => BASE - (speed / top) * (BASE - TOP);
+  const tickWidth = (W - L - R) / (BEFORE + AFTER);
+  const ly = y(shot.line);
 
   const lanes = LANES.map(([name, isOn], row) => {
     const bars: [number, number][] = [];
@@ -98,24 +135,16 @@ function ShotGraph({ shot, demo, width: W }: { shot: Shot; demo: Demo; width: nu
     [shot.tick + perHalfSecond, "+0.5 s"],
   ];
   const stop = shot.until_accurate > 0 ? shot.tick + shot.until_accurate : -1;
+  const early = /^\d+ ms/.exec(shot.timing)?.[0];
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} className="rep-svg" role="img" aria-label={`Speed around the shot: ${shot.timing || shot.verdict}`}>
-      <defs>
-        <clipPath id={`${clip}-under`}>
-          <rect x={0} y={ly} width={W} height={BASE + 4 - ly} />
-        </clipPath>
-        <clipPath id={`${clip}-over`}>
-          <rect x={0} y={0} width={W} height={ly} />
-        </clipPath>
-      </defs>
       <line x1={L} x2={W - R} y1={BASE} y2={BASE} stroke="rgba(255,255,255,0.12)" />
       <line x1={L} x2={W - R} y1={ly} y2={ly} stroke="rgba(255,255,255,0.45)" strokeDasharray="4 4" />
       <text x={L - 6} y={ly + 4} textAnchor="end" className={label}>
-        {Math.round(shot.line)}
+        {Math.round(shot.line)} u/s
       </text>
-      <path d={path} fill="none" stroke={INK} strokeWidth={1.8} strokeLinejoin="round" clipPath={`url(#${clip}-under)`} />
-      <path d={path} fill="none" stroke={WARN} strokeWidth={1.8} strokeLinejoin="round" clipPath={`url(#${clip}-over)`} />
+      <SpeedLine path={speedPath(graph, x, y)} ly={ly} width={W} height={BASE + 4} strokeWidth={1.8} />
       {lanes.map(({ name, top: laneTop, bars }) => (
         <g key={name}>
           <text x={L - 6} y={laneTop + LANE_H + 1} textAnchor="end" className={label}>
@@ -138,23 +167,138 @@ function ShotGraph({ shot, demo, width: W }: { shot: Shot; demo: Demo; width: nu
         shot
       </text>
       <line x1={sx} x2={sx} y1={TOP - 6} y2={LANE_Y + LANES.length * LANE_STEP - 4} stroke="rgba(255,255,255,0.3)" />
-      {stop > 0 && stop <= last && <line x1={sx} x2={x(stop)} y1={ly} y2={ly} stroke={WARN} strokeWidth={3} />}
+      {stop > 0 && stop <= last && (
+        <>
+          <line x1={sx} x2={x(stop)} y1={ly} y2={ly} stroke={WARN} strokeWidth={3} />
+          {early && (
+            <text x={(sx + x(stop)) / 2} y={ly + 15} textAnchor="middle" className={`${label} is-shot`} style={HALO}>
+              {early}
+            </text>
+          )}
+        </>
+      )}
       <g strokeLinecap="square">
         <path d={`M${sx - 5} ${sy - 5}L${sx + 5} ${sy + 5}M${sx + 5} ${sy - 5}L${sx - 5} ${sy + 5}`} stroke="#000" strokeOpacity={0.7} strokeWidth={5} />
         <path d={`M${sx - 5} ${sy - 5}L${sx + 5} ${sy + 5}M${sx + 5} ${sy - 5}L${sx - 5} ${sy + 5}`} stroke={shot.verdict === "in_air" ? BAD : WARN} strokeWidth={2.6} />
       </g>
+      <text x={sx + 10} y={sy - 8} className={`${label} is-shot`} style={HALO}>
+        {Math.round(shot.speed)} u/s
+      </text>
     </svg>
+  );
+}
+
+// A word-sized copy of the shot graph's speed line. Every row shares one scale, so rows compare at a glance.
+const SPARK_W = 120;
+const SPARK_H = 30;
+const SPARK_TOP = 260;
+
+function Spark({ shot }: { shot: Shot }) {
+  if (!shot.graph) return <span />;
+  const x = (tick: number) => ((tick - shot.tick + BEFORE) / (BEFORE + AFTER)) * SPARK_W;
+  const y = (speed: number) => SPARK_H - 1 - (Math.min(speed, SPARK_TOP) / SPARK_TOP) * (SPARK_H - 2);
+  const ly = y(shot.line);
+  const sx = x(shot.tick);
+  return (
+    <svg className="rep-spark" viewBox={`0 0 ${SPARK_W} ${SPARK_H}`} aria-hidden="true">
+      <line x1={0} x2={SPARK_W} y1={ly} y2={ly} stroke="rgba(255,255,255,0.4)" strokeDasharray="2 2" />
+      <line x1={sx} x2={sx} y1={0} y2={SPARK_H} stroke="rgba(255,255,255,0.22)" />
+      <SpeedLine path={speedPath(shot.graph, x, y)} ly={ly} width={SPARK_W} height={SPARK_H} strokeWidth={1.3} />
+      <circle cx={sx} cy={y(shot.speed)} r={2.2} fill={shot.verdict === "in_air" ? BAD : WARN} />
+    </svg>
+  );
+}
+
+// Every judged first shot in match order, ready above the line and not ready below, rounds apart.
+const STRIP_LEFT = 70;
+const STRIP_MID = 22;
+const STRIP_MARK = 15;
+
+function MatchStrip({ shots, pick }: { shots: Shot[]; pick: (shot: Shot) => void }) {
+  const [box, width] = useWidth<HTMLDivElement>(900);
+  const marks = shots.filter(isJudged).sort((a, b) => a.tick - b.tick);
+  const at: number[] = [];
+  let unit = 0;
+  marks.forEach((shot, i) => {
+    if (i > 0 && shot.round !== marks[i - 1].round) unit += 1;
+    at.push(unit);
+    unit += 1;
+  });
+  const step = Math.max(2, Math.min(9, (width - STRIP_LEFT - 24) / Math.max(unit, 1)));
+  const x = (i: number) => STRIP_LEFT + at[i] * step;
+  const mark = Math.max(1.5, step * 0.62);
+  // Round numbers at the first shot of a round, spaced out, the last round always.
+  const labels: [number, string][] = [];
+  const lastRound = marks.length ? marks[marks.length - 1].round : 0;
+  marks.forEach((shot, i) => {
+    if ((i > 0 && shot.round === marks[i - 1].round) || shot.round <= 0) return;
+    const gap = labels.length ? x(i) - labels[labels.length - 1][0] : Infinity;
+    if (shot.round === lastRound && gap < 34) labels.pop();
+    if (shot.round === lastRound || gap >= 56) labels.push([x(i), `R${shot.round}`]);
+  });
+  const ready = marks.filter((shot) => shot.verdict === "accurate").length;
+  const end = marks.length ? x(marks.length - 1) + mark : STRIP_LEFT;
+  return (
+    <div className="rep-strip" ref={box}>
+      <h2>First shots in match order</h2>
+      <svg width={width} height={STRIP_MID + STRIP_MARK + 18} role="img"
+        aria-label={`${ready} ready and ${marks.length - ready} not ready, in match order`}>
+        <text x={0} y={STRIP_MID - 5} className={label}>ready</text>
+        <text x={0} y={STRIP_MID + 13} className={label}>not ready</text>
+        <line x1={STRIP_LEFT - 3} x2={end + 3} y1={STRIP_MID} y2={STRIP_MID} stroke="rgba(255,255,255,0.18)" />
+        {marks.map((shot, i) => {
+          const isReady = shot.verdict === "accurate";
+          const [word] = VERDICT[shot.verdict] ?? ["Ready"];
+          return (
+            <g key={shot.tick} className={shot.bad ? "is-bad" : undefined} onClick={shot.bad ? () => pick(shot) : undefined}>
+              <title>{`${roundOf(shot)}${weaponName(shot.weapon)} · ${isReady ? "ready" : `${word.toLowerCase()}, ${shot.timing.toLowerCase()}`}`}</title>
+              <rect x={x(i) - (step - mark) / 2} y={STRIP_MID - STRIP_MARK - 2} width={step} height={2 * STRIP_MARK + 4} fill="transparent" />
+              <rect className={`rep-m is-${toneOf(shot)}`} x={x(i)} y={isReady ? STRIP_MID - 1 - STRIP_MARK : STRIP_MID + 1} width={mark} height={STRIP_MARK} />
+            </g>
+          );
+        })}
+        {labels.map(([lx, text]) => (
+          <text key={text} x={lx} y={STRIP_MID + STRIP_MARK + 15} className={label}>{text}</text>
+        ))}
+      </svg>
+    </div>
   );
 }
 
 type Filter = { by: Dimension | "Timing"; name: string };
 
+// A row of first shots: its name, a bar as long as its count with the verdicts in order, then the numbers.
+function Row({ name, parts, most, numbers, isSplit, onClick, label: aria }: {
+  name: string; parts: [number, string][]; most: number; numbers: [string, string]; isSplit?: boolean;
+  onClick: () => void; label: string;
+}) {
+  const total = parts.reduce((sum, [n]) => sum + n, 0);
+  const isDone = parts.every(([n, tone]) => tone === "ok" || n === 0);
+  return (
+    <button disabled={isDone} className={`rep-group${isSplit ? " is-split" : ""}`} aria-label={aria} onClick={onClick}>
+      <span>{name}</span>
+      <span className="rep-stack">
+        <span style={{ width: `${(100 * total) / most}%` }}>
+          {parts.filter(([n]) => n > 0).map(([n, tone]) => <i key={tone} className={`is-${tone}`} style={{ flexGrow: n }} />)}
+        </span>
+      </span>
+      <span>{numbers[0]}</span><span>{numbers[1]}</span><span>{!isDone && "›"}</span>
+    </button>
+  );
+}
+
 function Breakdown({ report, interval, review }: { report: PlayerReport; interval: number; review: (filter: Filter) => void }) {
   const [by, setBy] = useState<Dimension>("Movement");
   const groups = compareShots(report.shots, by);
-  const { too_early, kept_moving, moving_other } = report.summary;
+  const most = Math.max(...groups.map((group) => group.total));
+  const { too_early, median_too_early_ms, kept_moving, moving_other } = report.summary;
   const timings = report.shots.map((shot) => timingGroup(shot, interval));
-  const counts = windows.map((name) => timings.filter((bucket) => bucket === name).length);
+  const early: [string, string, number][] = [
+    ...windows.map((name): [string, string, number] => [name, name, timings.filter((bucket) => bucket === name).length]),
+    [noStop, "No stop by 0.5 s", kept_moving],
+    [noTiming, "No timing", moving_other],
+  ];
+  const mostEarly = Math.max(1, ...early.map(([, , n]) => n));
   return (
     <div className="rep-panels">
       <section className="rep-panel">
@@ -165,47 +309,27 @@ function Breakdown({ report, interval, review }: { report: PlayerReport; interva
           )}
         </div>
         <div className="rep-key">
-          <span>Ready</span><span>Moving</span><span>Air / recovery</span>
+          <span className="is-ok">Ready</span><span className="is-warn">Moving</span><span className="is-air">Air / recovery</span>
         </div>
         <div className="rep-groups" key={by}>
-          {groups.map(({ name, total, ready, moving }) => {
-            const percent = Math.round(100 * ready / total);
-            return (
-              <button key={name} disabled={ready === total} className="rep-group"
-                aria-label={`${name}, ${ready} of ${total} ready, ${moving} moving, ${total - ready - moving} in air or recovering${ready === total ? "" : ". Review shots"}`}
-                onClick={() => review({ by, name })}>
-                <span>{name}</span>
-                <span className="rep-stack">
-                  <i style={{ flexGrow: ready }} /><i style={{ flexGrow: moving }} /><i style={{ flexGrow: total - ready - moving }} />
-                </span>
-                <span>{ready}/{total}</span><b>{percent}%</b><span>{ready < total && "›"}</span>
-              </button>
-            );
-          })}
+          {groups.map(({ name, total, ready, moving }) => (
+            <Row key={name} name={name} most={most}
+              parts={[[ready, "ok"], [moving, "warn"], [total - ready - moving, "air"]]}
+              numbers={[`${ready}/${total}`, `${Math.round((100 * ready) / total)}%`]}
+              label={`${name}, ${ready} of ${total} ready, ${moving} moving, ${total - ready - moving} in air or recovering${ready === total ? "" : ". Review shots"}`}
+              onClick={() => review({ by, name })} />
+          ))}
         </div>
-        <p className="rep-muted">{by === "Movement" ? "Opposite key taps suggest a counter-strafe. " : ""}Select a row to review shots that weren’t ready.</p>
+        <p className="rep-muted">{by === "Movement" ? "Opposite key taps suggest a counter-strafe. " : ""}Bars are as long as the number of shots. Select a row to review shots that weren’t ready.</p>
       </section>
       <section className="rep-panel">
-        <h2>How early?</h2>
-        <p className="rep-muted">{too_early ? "Time from the first shot until speed dropped below the accuracy limit." : "No moving shots with a measurable stop."}</p>
-        {too_early > 0 && (
-          <div className="rep-hist">
-            {windows.map((name, i) => (
-              <button key={name} disabled={!counts[i]} onClick={() => review({ by: "Timing", name })} aria-label={`Review ${counts[i]} shots, ${name} early`}>
-                <b>{counts[i]}</b>
-                <span style={{ height: `${100 * counts[i] / Math.max(...counts)}px` }} />
-                <small>{name}</small>
-              </button>
-            ))}
-          </div>
-        )}
-        <div className="rep-extra">
-          <button disabled={!kept_moving} onClick={() => review({ by: "Timing", name: noStop })}>
-            <b>{kept_moving}</b> still moving after 0.5 s {kept_moving > 0 && "›"}
-          </button>
-          <button disabled={!moving_other} onClick={() => review({ by: "Timing", name: noTiming })}>
-            <b>{moving_other}</b> missing timing {moving_other > 0 && "›"}
-          </button>
+        <h2>How early? {too_early > 0 && <small>median {median_too_early_ms} ms</small>}</h2>
+        <p className="rep-muted">Time from the first shot until speed dropped below the accuracy limit, for each moving first shot.</p>
+        <div className="rep-groups">
+          {early.map(([name, text, n], i) => (
+            <Row key={name} name={text} most={mostEarly} parts={[[n, "warn"]]} numbers={["", String(n)]} isSplit={i === windows.length}
+              label={`Review ${n} shots: ${text}`} onClick={() => review({ by: "Timing", name })} />
+          ))}
         </div>
       </section>
     </div>
@@ -213,26 +337,15 @@ function Breakdown({ report, interval, review }: { report: PlayerReport; interva
 }
 
 function ShotDetail({ shot, demo }: { shot: Shot; demo: Demo }) {
-  const [width, setWidth] = useState(MAX_W);
-  const chart = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.min(MAX_W, Math.floor(entry.contentRect.width))));
-    if (chart.current) observer.observe(chart.current);
-    return () => observer.disconnect();
-  }, []);
+  const [chart, width] = useWidth<HTMLDivElement>(MAX_W);
   return (
     <div className="rep-graph" ref={chart}>
       <div className="rep-row">
         <h3>{roundOf(shot)}{weaponName(shot.weapon)}</h3>
         <span className="rep-k">Tick {shot.tick}{shot.in_duel === 1 && " · Duel"}</span>
       </div>
-      <p>{movement[shot.keys]} · {shot.timing}</p>
+      <p>{movement[shot.keys]} · {shot.timing} · {shot.shots === 1 ? "single shot" : `${shot.shots}-shot burst`}</p>
       {shot.graph && <ShotGraph shot={shot} demo={demo} width={width} />}
-      <div className="rep-scale">
-        <span>Speed at shot <b>{Math.round(shot.speed)} u/s</b></span>
-        <span>Limit <b>{Math.round(shot.line)} u/s</b></span>
-        <span>Burst <b>{shot.shots} {shot.shots === 1 ? "shot" : "shots"}</b></span>
-      </div>
     </div>
   );
 }
@@ -243,16 +356,29 @@ function Player({ report, demo }: { report: PlayerReport; demo: Demo }) {
   const [tick, setTick] = useState<number | null>(null);
   const review = useRef<HTMLElement>(null);
   const list = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    const row = list.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (list.current && row) list.current.scrollTop = row.offsetTop - (list.current.clientHeight - row.offsetHeight) / 2;
+  }, [tick, filter, duelsOnly]);
   function resetView() {
     setTick(null);
     list.current?.scrollTo(0, 0);
+  }
+  function show() {
+    review.current?.focus();
+    review.current?.scrollIntoView({ block: "start" });
   }
   function inspect(selection: Filter) {
     setFilter(selection);
     setDuelsOnly(false);
     resetView();
-    review.current?.focus();
-    review.current?.scrollIntoView({ block: "start" });
+    show();
+  }
+  function pick(shot: Shot) {
+    setFilter(null);
+    setDuelsOnly(false);
+    setTick(shot.tick);
+    show();
   }
   if (report.summary.first_shots === 0) {
     return <p className="rep-none">No first shots for this player in the match. Choose another player.</p>;
@@ -267,18 +393,17 @@ function Player({ report, demo }: { report: PlayerReport; demo: Demo }) {
     return (filter.by === "Timing" ? timingGroup(shot, demo.tick_interval) : groupName(shot, filter.by)) === filter.name;
   });
   const selected = shown.find((shot) => shot.tick === tick) ?? shown[0];
-  const { accurate, judged, tagged, first_shots, too_early, median_too_early_ms } = report.summary;
-  const counter = compareShots(report.shots, "Movement").find((g) => g.name === movement.counter_strafing);
+  const { accurate, judged, tagged, first_shots } = report.summary;
   const duels = bad.filter((shot) => shot.in_duel).length;
   return (
     <>
-      <div className="rep-metrics">
-        <div><h2>Ready at first shot</h2><strong data-report="percent">{report.percent}%</strong><p>{accurate} of {judged} judged bursts</p></div>
-        <div><h2>Counter-strafe</h2><strong>{counter ? Math.round(100 * counter.ready / counter.total) + "%" : "—"}</strong>
-          <p>{counter ? `${counter.ready} of ${counter.total} ready` : "None detected"}</p></div>
-        <div><h2>Fired early</h2><strong>{too_early ? <>{median_too_early_ms} <small>ms</small></> : "—"}</strong>
-          <p>{too_early ? `Median of ${too_early} timed ${too_early === 1 ? "shot" : "shots"}` : "No timed early shots"}</p></div>
-        <div><h2>Shots to review</h2><strong>{bad.length}</strong><p>{duels} in duels</p></div>
+      <div className="rep-score">
+        <div className="rep-hero">
+          <h2>Ready at first shot</h2>
+          <strong data-report="percent">{report.percent}%</strong>
+          <p>{accurate} of {judged} judged bursts</p>
+        </div>
+        <MatchStrip shots={report.shots} pick={pick} />
       </div>
       <div className="rep-context">
         <p>Ready means movement and recovery allowed an accurate shot. Whether the shot hit doesn’t count. {first_shots > judged && `${first_shots - judged} unjudged.`}</p>
@@ -295,9 +420,9 @@ function Player({ report, demo }: { report: PlayerReport; demo: Demo }) {
         <div className="rep-row rep-filter">
           <h2>Shot review <small>{shown.length} / {bad.length}</small></h2>
           {filter && <button aria-label={`Clear ${filter.name} filter`} className="rep-clear" onClick={() => { setFilter(null); resetView(); }}>{filter.name}{filter.by === "Timing" && windows.includes(filter.name) && " early"} ×</button>}
-          <label><input type="checkbox" checked={duelsOnly} onChange={(e) => { setDuelsOnly(e.target.checked); resetView(); }} /> Duels only</label>
+          <label><input type="checkbox" checked={duelsOnly} onChange={(e) => { setDuelsOnly(e.target.checked); resetView(); }} /> Duels only · {duels}</label>
         </div>
-        <p className="rep-muted">Duels include rifle or Deagle shots within 2 seconds before a kill or death.</p>
+        <p className="rep-muted">Duels include rifle or Deagle shots within 2 seconds before a kill or death. The line in each row is the speed around the shot, against the dashed accuracy limit.</p>
         {!selected && <p className="rep-none">{duelsOnly ? "No shots match. Turn off Duels only to see more." : "Every judged first shot was ready."}</p>}
         <div className="rep-inspector">
           <ol ref={list} className="rep-shots">
@@ -310,6 +435,7 @@ function Player({ report, demo }: { report: PlayerReport; demo: Demo }) {
                     <span className={tone} data-report="verdict">{word}</span>
                     <small>{movement[shot.keys]}</small>
                     <small data-report="timing">{shot.timing}</small>
+                    <Spark shot={shot} />
                   </button>
                 </li>
               );
