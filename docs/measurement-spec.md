@@ -34,17 +34,19 @@ What each panel value means, its source, check and tolerance. How the checks run
 | 6 | Distance ("12 under limit", "at the limit") | Consistency only: inputs checked by 3 to 5 |
 | 7 | Bar fill | **Not checked** (G11) |
 | 8 | Speed graph | Independent, drawing not checked |
-| 9 | Key lanes (W, A, S, D, WALK, DUCK) and the keyboard row | Independent |
+| 9 | Key lanes (W, A, S, D, WALK, DUCK) and the keys panel | Independent |
 | 10 | Shot markers | Independent |
 | 11 | Shot verdict (ACCURATE, MOVING, RECOVERING, IN AIR, AT LIMIT without a record, UNKNOWN) | Independent; the game's own terms (finding 40) |
 | 12 | Shot timing ("stopped 47 ms before", "tagged 47 ms before", "31 ms too early", "landed 120 ms before"), "punched 1.4° · clean in 60 ms" and its strip | Independent; 0.34 shared (G2) |
 | 13 | Shot details (speed at the shot, "1st of 4", "1.2 s ago") | **Not checked** |
-| 14 | First shots ("3/4 round · 21/30 demo", "partial", the 12 squares) | Independent; 0.34 and the recovery times shared (G2, G6) |
+| 14 | First shots (logged, no longer drawn) | Independent; 0.34 and the recovery times shared (G2, G6) |
 | 15 | Slow-motion glide (speed between two ticks) | Independent |
 | 16 | Hit marks (impact burst and pink drop on the graph), TAGGED "slowed to N%" | Independent; the HUD doesn't read the events |
 | 17 | A shot that did damage (its mark green) | Independent code, same game events |
 | 18 | A hit's aim punch time ("+42 ms" over its mark) | Independent reading; the model shared (finding 41) |
 | 19 | Latency ("latency 80 ms · 5.1 ticks", top left of the screen) | Independent reading, same demo field |
+| 20 | The killer's speeds in the VICTIM view ("fired at … · on screen …") | Two other parsers (finding 69) |
+| 21 | Bad shots (◁ BAD SHOT ▷) | A second implementation in Python (finding 66) |
 
 ## Each value
 
@@ -56,7 +58,7 @@ What each panel value means, its source, check and tolerance. How the checks run
 
 ### 2. Scoped
 
-- **Means:** scoped in on the tick shown. **Source:** the pawn's `m_bIsScoped`. **Tolerance:** 100% against the reference's scope flag (T4).
+- **Means:** scoped in on the tick shown. **Source:** the pawn's `m_bIsScoped`. **Checked:** logged against the reference's scope flag, for information (T4); the limit check covers it.
 
 ### 3. Limit
 
@@ -78,14 +80,14 @@ What each panel value means, its source, check and tolerance. How the checks run
   | --- | --- | --- |
   | ACCURATE | on the ground, under the limit | green |
   | AT LIMIT ("may be inaccurate") | within 0.05 u/s of the limit either way | yellow |
-  | MOVING | on the ground, above it | amber |
+  | MOVING | on the ground, above it | amber; red above 0.95 of max speed |
   | IN AIR | not on the ground | red |
   | SPEED | weapons without a limit (knife, grenades, C4, Zeus) | |
   | UNKNOWN | ground state unreadable (below) | grey |
 
 - **Source:** ground = `m_hGroundEntity` set. Speed rule: `HudSpeedAccuracyFor` ([`hud_weapon.h`](../plugin/cs2-server-plugin/hud_weapon.h)). The ±0.05 u/s band is the demo's precision (findings 10, 32, 33). Borderline shots get AT LIMIT, no timing, and stay out of the first-shot count.
 - **Tolerance:** at least 99.5% against the reference's speed, ground flag and own limit (3), ignoring 1 tick either side of a crossing, jump or landing.
-- **Unknown:** ground flag unreadable (e.g. a field a CS2 update renamed): UNKNOWN in grey, line "can't tell if in the air"; shots UNKNOWN, no timing, out of the first-shot count (G5). In-game check: `validate.ps1 -ForceGroundUnknown`.
+- **Unknown:** ground flag unreadable (e.g. a field a CS2 update renamed): UNKNOWN in grey, line "can't tell if in the air"; shots UNKNOWN, no timing, out of the first-shot count (G5). In-game check: `validate.ps1 -ForceGroundUnknown`. Scope unreadable for a gun with a scoped speed: "limit unknown", UNKNOWN, "can't tell if scoped" (finding 49).
 - **Open:** a player on a ladder has no ground entity, so should read IN AIR; not yet seen in a log (G7).
 
 ### 6. Distance to the limit
@@ -100,9 +102,9 @@ What each panel value means, its source, check and tolerance. How the checks run
 
 ### 7 and 8. Bar and graph
 
-- **Means:** speed as a share of the weapon's max speed, limit marked (no limit: scaled to 250 u/s); the graph shows the last 128 ticks, with shots on the curve. The numbers are checked (4), the drawing isn't (G11).
+- **Means:** speed as a share of the weapon's max speed, limit marked (no limit: scaled to 250 u/s); the graph shows the last 2 to 10 s (`hud_graph_seconds`, default 2 s, 128 ticks), with shots on the curve. The numbers are checked (4), the drawing isn't (G11).
 - **Zoom:** the mouse wheel over the graph shows fewer ticks across the same width (1.25 times a notch, down to 0.25 s), the newest at the right edge. It changes no value.
-- **Tick numbers:** under the graph, the tick shown at the right edge, and a line with its number at each tick dividing by 50, down to 5 when zoomed in (`HudGraphGridTicks`). "Show all ticks" draws a faint line at every tick. The numbers are the demo's ticks, as `demo_gototick` takes them; while the panel follows the player's clock, the player's tick.
+- **Tick numbers:** under the graph, the tick shown at the right edge, and a line with its number at each tick dividing by 50, closer when zoomed in (`HudGraphGridTicks`). "Every tick on the graph" draws a faint line at every tick. The numbers are the demo's ticks, as `demo_gototick` takes them; while the panel follows the player's clock, the player's tick.
 
 ### 9. Keys
 
@@ -114,7 +116,7 @@ What each panel value means, its source, check and tolerance. How the checks run
 ### 10. Shots
 
 - **Means:** each gun shot the spectated player fired, on its tick.
-- **Source:** the active weapon's `m_iClip1` going down, read after the network update ([`hud_shots.h`](../plugin/cs2-server-plugin/hud_shots.h)), plus any FireBullets record no magazine drop matched, once its tick has passed. Such a shot by a now dead shooter is taken as fired on the death tick, with the tick before's state, only if its tick was read; otherwise it gets no speed and is UNKNOWN (finding 67).
+- **Source:** the active weapon's `m_iClip1` going down, read after the network update ([`hud_shots.h`](../plugin/cs2-server-plugin/hud_shots.h)), plus any FireBullets record no magazine drop matched, 8 ticks after its tick (`kHudRecordOnlyDelayTicks`). Such a shot by a now dead shooter is taken as fired on the death tick, with the tick before's state, only if its tick was read; otherwise it gets no speed and is UNKNOWN (finding 67).
 - **Several shots in one network update** (fast playback; the weapon keeps only the newest `m_fLastShotTime`, finding 29): the fire interval is the weapon's next attack time minus its last shot time. Each earlier shot lies at most one interval per later shot before the newest, and at least one interval per shot up to it after the last shot counted before the update. Fire held from the earliest possible tick through the newest shot is a spray: exact. Else a single press on one possible tick settles the oldest. Else a shot keeps its possible ticks and the verdict they all give, else UNKNOWN. Not for burst fire (FAMAS, Glock) or the R8.
 - **Tolerance:** at least 99% found and 99% real, within 2 ticks, paired one to one, against `weapon_fire` events, which the HUD doesn't use (coverage: G8).
 - **Game records:** the reference, the history file and the shot report take shots from the game's records (finding 40): one `CMsgTEFireBullets` per trigger pull, on the tick its packet brings, the shooter from its pawn handle. That includes shots on the tick the shooter died and Glock burst bullets 2 and 3, and no empty-magazine clicks.
@@ -145,8 +147,8 @@ What each panel value means, its source, check and tolerance. How the checks run
 ### 12. Shot timing
 
 - **Means:** accurate shot: how long the player had been accurate when they fired. Moving shot: how long until they became accurate. Whole ticks × tick length (15.6 ms at 64 ticks), from `HudShotTracker` ([`hud_shots.cpp`](../plugin/cs2-server-plugin/hud_shots.cpp)). Each tick is judged by its own limit while the gun is in hand; once the player holds another item, by the gun's limit of the tick before the shot (finding 73).
-- **Shown:** only in the shot row (`HudFormatShotTiming`, G10), first, large, in the verdict's colour. It replaces the verdict word when it says it ("stopped …", "… too early", "no stop within 0.5 s"); IN AIR keeps its word.
-- **Tolerance:** exact, in ticks. "shot timing" and "timing text" check the log's `burst_tick`, `timing_ticks` and `timing_text` against ticks worked out from the reference's own shot tick, speed, limit and ground flag, and a text formatted from them in Python (finding 13). The cause ("landed …") is checked against the reference's own events.
+- **Shown:** only in the shot row (`HudFormatShotTiming`, G10), first, large, in the verdict's colour. It replaces the verdict word when it says it ("stopped …", "… too early", "no stop within 0.5 s"); IN AIR and RECOVERING keep their word. The row is folded away by default (`hud_shot_info`, INFO).
+- **Tolerance:** "shot timing": within 1 tick on at least 99% of bursts whose verdict agrees (the same-tick share is reported too); "timing text": 100%. They check the log's `burst_tick`, `timing_ticks` and `timing_text` against ticks worked out from the reference's own shot tick, speed, limit and ground flag, and a text formatted from them in Python (finding 13). The cause ("landed …") is checked against the reference's own events.
 - **"tagged":** an accurate shot whose accurate stretch began on a tick the player was hit (16): "tagged 47 ms before", pink. Checked by "hit stop" (`burst_by_hit` against whether the reference's stretch starts on a drop of its modifier) and "timing text".
 - **"punched" (Rule P):** "punched 1.4°" in pink on the details line when the hit punch moved the bullet further than the gun's cone, atan(inaccuracy + spread) of the record. The bullet moves by twice the punch (pitch and yaw) at the shot's attack time. It doesn't change the verdict.
   - Model (finding 41): each part (own recoil, hit punch) steps every half tick (1/128 s): × exp(−8/128), then shortened by 18/128° (to 0 if less is left), linear between steps. The own recoil also has a velocity, × exp(−4.5/128) a step; the hit punch has none. A part under 1/32° reads 0, as does a step past the model's end (3,000 half ticks) or not a number (finding 45).
@@ -159,7 +161,7 @@ What each panel value means, its source, check and tolerance. How the checks run
 
 ### 13. Shot details
 
-- **Means:** speed at the burst's first shot, shots in the burst, and how long ago. Not checked.
+- **Means:** speed at the burst's first shot ("~" before it when its tick wasn't read), shots in the burst ("1st of 4", "single shot"), and how long ago ("just now"). Not checked.
 - **Bursts** ([`hud_recovery.h`](../plugin/cs2-server-plugin/hud_recovery.h), finding 39): a shot starts a burst once the gun has recovered from the shot before, by CS2's recovery from the game's weapon data:
   - Firing inaccuracy falls by a factor of 10 every recovery time. Recovered: the ticks since the shot before, each counted as a share of its own recovery time, add up to one.
   - A tick's recovery time: standing or crouched (the tick's `FL_DUCKING`); between the gun's transition bullets it moves linearly to the final time, by the tick before's recoil index rounded down.
@@ -172,7 +174,7 @@ What each panel value means, its source, check and tolerance. How the checks run
 
 ### 14. First shots
 
-- **Means:** the spectated player's accurate first shots out of all their bursts: this round ("3/4 round"), the demo so far ("21/30 demo"), and the verdicts of their last 12 bursts, up to the tick shown. ACCURATE out of all first shots except UNKNOWN and AT LIMIT; RECOVERING counts against, like MOVING.
+- **Means:** the spectated player's accurate first shots out of all their bursts: this round, the demo so far, and the verdicts of their last 12 bursts, up to the tick shown. ACCURATE out of all first shots except UNKNOWN and AT LIMIT; RECOVERING counts against, like MOVING. No longer drawn on the panel: `hud-ticks.csv` logs it, and "first shots" checks it.
 - **Source:** [`hud_tally.h`](../plugin/cs2-server-plugin/hud_tally.h). Every player's shots are kept for the whole demo (the spectated one's from the shot row, the others' read at each network update): a player switch or a seek back keeps them, and a shot watched twice counts once. Rounds from `m_nRoundStartCount`.
 - **Bursts:** each shot carries whether it starts a burst, from a recovery clock per player fed at every network update. The first shot after a seek, a player switch or fast-forward goes by the shot kept before it: a new burst when that's further back than the gun's recovery. A burst counts only when that long before its first shot was watched (0.51 s for an AK-47).
 - **"partial":** part of the round up to the tick shown wasn't watched (a seek past it, fast-forward). Watching from the round's start or its freeze time is complete.
@@ -181,7 +183,7 @@ What each panel value means, its source, check and tolerance. How the checks run
 
 ### 15. Slow-motion glide
 
-- **Means:** below 0.5x, number, word and bar glide from the previous tick's speed to this one's, like the game's view; the word changes only between ticks on different sides of the limit.
+- **Means:** at 0.5x and below, number, word and bar glide from the previous tick's speed to this one's, like the game's view; the word changes only between ticks on different sides of the limit.
 - **Checked:** "glide" (G4): `hud-frames.csv` has a row per slow-motion frame with the drawn speed, word and line; every speed lies between the reference's speeds of the two ticks, and word and line follow from it.
 
 ### 16. Hit marks
@@ -191,7 +193,7 @@ What each panel value means, its source, check and tolerance. How the checks run
 - **Hit** (`HudHitDetector`): each reading goes with its own state's tick (the pawn's simulation time), as TrueView hands over states ahead and back. A hit is a reading more than 0.001 under the recovery line through the newest reading, and under the reading of the state before it. Readings on the line move nothing; readings above it, states from before the newest hit, are skipped. A modifier holding still under the line isn't a new cut: the line moves to it.
 - **Impact mark** (`HudHitImpactBack`, finding 59): on the tick after the hit's kick (18), which CS2 writes on the damage tick; a hit without a kick (arms, legs, a helmeted head) has its damage 2 ticks before the cut, so the mark goes on the tick before the cut.
 - **TAGGED's value** (`HudHitDetector::ModifierAt`, finding 53): from the newest accepted reading at or before the tick shown, carried on at the recovery rate, never past a later reading; a hit can also hold it still for a few ticks. With a hit after that reading, or no reading before, the line is taken back from the newest reading. The readings run up to 6 ticks ahead of the tick shown. While the panel follows the player's clock: the history file's modifier on that tick (version 8).
-- **Checked:** "hits real" and "hits found" (each HUD hit is a reference drop and vice versa, within a tick); "hit cause" (each has a `player_hurt` 0 to 3 ticks before, `tools/reference -hurts`); "slowed" (`shown_modifier` within 0.0002 of the reference's, within a tick; finding 53). After a seek the hits come from the history file's hit flag (version 2, finding 37).
+- **Checked:** "hits real" and "hits found" (each HUD hit is a reference drop and vice versa, within a tick); "hit impact" (the impact mark against `player_hurt`, at least 99%, finding 59); "hit cause" (each has a `player_hurt` 0 to 3 ticks before, `tools/reference -hurts`); "slowed" (`shown_modifier` within 0.0002 of the reference's, within a tick; finding 53). After a seek the hits come from the history file's hit flag (version 2, finding 37).
 
 ### 17. Shots that did damage
 
@@ -218,6 +220,12 @@ What each panel value means, its source, check and tolerance. How the checks run
 - **Source:** the shot is the killer's last by the kill's tick, at most a tick before it (`HudKillShotOf`). The screen's tick is the shot's tick minus the victim's latency (19) on it (`HudSeenTick`): a player's screen draws the others their latency behind the player's own time (finding 69). Both speeds are the history file's, the second between two ticks (`HudFileSpeedAt`). Red is over the killer's limit at the shot.
 - **Not shown:** kills without a shot (grenade, knife), and demos without latency.
 - **Checked:** the log's line against the demo read by two other parsers (finding 69).
+
+### 21. Bad shots
+
+- **Means:** with STEP THROUGH: BAD SHOTS, the strip's ◁ ▷ visits the player on screen's burst first shots that were MOVING, IN AIR or RECOVERING, fired in the match with a rifle or the Deagle, at most 2 s before a kill or death of that player by another player. Each jump plays the 1.5 s before the shot and pauses 0.5 s after it.
+- **Source:** the whole history file through the HUD's rules ([`hud_shot_index.h`](../plugin/cs2-server-plugin/hud_shot_index.h), [`hud_kills.h`](../plugin/cs2-server-plugin/hud_kills.h)); the gun is the shot record's, not the item in hand (finding 72).
+- **Checked:** the rule written again in Python on every CS2 corpus demo, agreeing on all 4,967 bad shots, and in game (finding 66).
 
 ## Gaps
 

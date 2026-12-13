@@ -30,19 +30,22 @@ Where a subtree pull can conflict; keep it current.
 |---|---|
 | `cs2-server-plugin.vcxproj` | One line: `<Import Project="hud.props" …/>` before `Microsoft.Cpp.targets` |
 | `main.cpp` | `#ifndef HUD_MINIMAL` around the commands CSDM forces on the player's settings: `demo_ui_mode 0` and `spec_usenumberkeys_nobinds 1` queued in `Connect`, `sv_cheats 1` at each playback start |
-| `main.cpp` | `HookFrameStageNotify` patches the wrapper from `HudFrameHook` (hud_frame_hook.cpp) into the slot instead of `NewFrameStageNotify` (`#else`: upstream's `PatchVTableEntry` line). The wrapper checks the frame stage (unhooks if implausible), then calls `NewFrameStageNotify`, `HudOnFrameStart` at the frame's start, and `HudOnNetworkUpdate` after a network update |
+| `main.cpp` | `HookFrameStageNotify` patches the wrapper from `HudFrameHook` (hud_frame_hook.cpp) into the slot instead of `NewFrameStageNotify` (`#else`: upstream's `PatchVTableEntry` line). The wrapper checks the frame stage (unhooks if implausible), then calls `NewFrameStageNotify`, `HudOnFrameStart` at the frame's start, `HudOnRenderStart` at `FRAME_RENDER_START`, and `HudOnNetworkUpdate` at `FRAME_NET_UPDATE_POSTDATAUPDATE_END` |
 | `main.cpp` | `Connect` calls `HudRemoveSessionLine` (hud_gameinfo.cpp) instead of `RestoreGameinfoFile`, and `AssertInsecureParameterIsPresent` calls it before quitting: only the launcher's line goes, and a leftover line can't load the plugin twice |
 | `schema.h` | Unguarded (a macro list can't hold `#ifdef`): `#include "hud_schema_fields.h"`, `HUD_SCHEMA_FIELDS(X)` last in `SCHEMA_FIELDS` (all HUD fields optional), `AreRequiredSchemaFieldsMissing()` declared |
-| `schema.cpp` | Unguarded: `ResolveSchemaFields` notes a schema found without a required field (`AreRequiredSchemaFieldsMissing`, for the panel's "this CS2 needs a newer cs-demo-ui"). Guarded: a field `HudIsFieldHidden` names (`HUD_DEV_HIDE_FIELD`, hud_dev.h, test runs only) counts as not found |
+| `schema.cpp` | Unguarded: `ResolveSchemaFields` notes a schema found without a required field (`AreRequiredSchemaFieldsMissing`, for the panel's "this CS2 needs a newer cs-demo-ui"). Guarded: a field `HudIsFieldHidden` names (the `HUD_DEV_HIDE_FIELD` environment variable, hud_dev.cpp, test runs only) counts as not found |
 | `player_controllers.cpp` | `SPECTATED_PLAYER_REFRESH_FRAMES` is 1 (8 upstream) |
-| `buttons_overlay.cpp` | The Windows `ButtonsOverlayDrawFrame` and mouse handlers hand over at their top to hud_overlay.cpp: the HUD's panels take the buttons panel's place, position (`csdm_buttons_overlay_pos`), scale and opacity. `ButtonsOverlayCancelDrag` also calls `HudOverlayCancelDrag` |
+| `buttons_overlay.cpp` | The Windows `ButtonsOverlayDrawFrame`, mouse handlers and `ButtonsOverlayIsMouseBusy` hand over at their top to hud_overlay.cpp: the HUD's panels take the buttons panel's place, position (`csdm_buttons_overlay_pos`), scale and opacity. `ButtonsOverlayCancelDrag` also calls `HudOverlayCancelDrag`. New `ButtonsOverlayHandleMouseWheel` (body guarded) calls `HudOverlayMouseWheel` |
+| `buttons_overlay.h` | Unguarded: declares `ButtonsOverlayHandleMouseWheel` |
 | `user_commands.cpp` | `HandleUserCommand` passes each decoded command to `HudKeysOnCommand` (hud_keys.cpp), which stores keys by the server tick they ran on, with the command's prediction offset (`MergeUserCmdPredictionOffset`, a copy of the walk to the buttons) |
 | `net_messages.cpp` | The unserialize hook also finds `CMsgTEFireBullets` (id 452) and passes each to `HudOnFireBulletsMessage` (hud_events.h). It installs when only that message is found (`#else`: upstream's `if` line); the log says whether it did |
 | `memory.cpp` | On Windows, `IsReadableMemory` probes under SEH (`hud_memory_probe.cpp`) instead of `VirtualQuery`, which cost ~1 ms per call in CS2 |
-| `overlay_windows.cpp` | `InitializeImGui` calls `HudLoadFonts` (hud_fonts.cpp) after `LoadOverlayFont`: the embedded Saira Semi Condensed faces. `WM_MOUSEWHEEL` goes to `ButtonsOverlayHandleMouseWheel` first (the graph's zoom) |
+| `overlay_windows.cpp` | `InitializeImGui` calls `HudLoadFonts` (hud_fonts.cpp) after `LoadOverlayFont`: the embedded Saira Semi Condensed faces. Unguarded: `WM_MOUSEWHEEL` goes to `ButtonsOverlayHandleMouseWheel` first (the graph's zoom) |
 | `settings.cpp` | `GetSettings` calls `HudWriteSettings`, and `ApplySettings` ends with `HudReadSettings` (hud_convars.cpp, hud_settings.h) |
 
 `plugin/LICENSE`: upstream's MIT licence, kept at upstream's root. The Linux `Makefile` doesn't build the HUD (no `HUD_MINIMAL`, no `hud_*` files).
+
+`csgo-plugin/` holds copies of upstream's CS:GO plugin files from `cdb45a82`, outside the subtree: a sync doesn't touch them ([csgo-plugin/README.md](csgo-plugin/README.md)).
 
 ## Release age
 

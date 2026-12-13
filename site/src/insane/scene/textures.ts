@@ -189,20 +189,20 @@ export function paintMonitorAtlas(c: HTMLCanvasElement) {
       ctx.fillStyle = OK;
       ctx.fillText(timingText(shot), x + 16, y + 228);
     },
-    // 2: MOVING 152 u/s (panel-moving.png).
+    // 2: MOVING 196 u/s (panel-moving.png).
     (x, y) => {
       header(ctx, x + 18, y + 46, false, "MOVING", 26);
       ctx.font = `700 104px ${FONT_HEAD}`;
       ctx.fillStyle = WARN;
       ctx.textAlign = "left";
-      ctx.fillText("152", x + 22, y + 160);
+      ctx.fillText("196", x + 22, y + 160);
       ctx.font = `600 24px ${FONT_HEAD}`;
       ctx.fillStyle = "#d6d6d6";
       ctx.fillText("U/S", x + 222, y + 160);
       ctx.fillStyle = "rgba(255,255,255,0.15)";
       ctx.fillRect(x + 22, y + 192, 276, 10);
       ctx.fillStyle = WARN;
-      ctx.fillRect(x + 22, y + 192, 186, 10);
+      ctx.fillRect(x + 22, y + 192, 240, 10);
     },
     // 3: 94 ms too early (panel-too-early.png).
     (x, y) => {
