@@ -10,7 +10,7 @@ const zipName = "cs-demo-ui-windows-x64.zip";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
   for (const javaScriptEnabled of [true, false]) {
-    const page = await browser.newPage({ javaScriptEnabled, reducedMotion: "reduce" });
+    const page = await browser.newPage({ javaScriptEnabled, reducedMotion: javaScriptEnabled ? "no-preference" : "reduce" });
     if (javaScriptEnabled) {
       await page.clock.install();
       await page.clock.pauseAt(new Date(Date.now() + 3000));
@@ -41,6 +41,9 @@ try {
     await start.press("Enter");
     await panel.waitFor({ state: "visible" });
     if (javaScriptEnabled) await download.waitFor({ state: "visible" });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    assert.equal(await page.locator(".pg-bar").evaluate(bar => bar.getBoundingClientRect().top), 0,
+      "Scrolling back to the top after opening Download COPE should reveal the whole navigation bar");
     const before = await panel.innerText();
     for (const warning of ["unsigned", "VAC is off", "no guarantee against a ban"]) {
       assert(before.includes(warning));

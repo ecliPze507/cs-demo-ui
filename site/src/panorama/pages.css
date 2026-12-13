@@ -11,6 +11,8 @@ body.pg-body {
 /* A still of the intro scene keeps reading pages free of WebGL. */
 .ins.pg {
   min-height: 100vh;
+  /* Clip the oversized grain without letting fragment links scroll this wrapper. */
+  overflow: clip;
   background: #090a0c;
 }
 
