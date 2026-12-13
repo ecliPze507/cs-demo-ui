@@ -26,7 +26,6 @@ enum class HudControl : uint8_t {
     ReplayBack10,
     ReplayForward10,
     LanesToggle,
-    InfoToggle,
     GraphResize,
     PreviousStep,
     NextStep,
@@ -48,9 +47,9 @@ enum class HudControl : uint8_t {
     Credit,
     MenuToggle,
     MenuArea,
+    MenuStepDuels,
     MenuStepKills,
     MenuStepBadShots,
-    MenuKillSheet,
     MenuFirstToggle,
 };
 constexpr int kHudControlCount = (int)HudControl::MenuFirstToggle + kHudToggleCount;
@@ -59,6 +58,12 @@ constexpr HudControl HudToggleControl(HudToggle toggle) {
     return (HudControl)((int)HudControl::MenuFirstToggle + (int)toggle);
 }
 bool HudToggleOf(HudControl control, HudToggle* toggle);
+
+// The menu's STEP THROUGH tabs, one per HudStepMode.
+constexpr HudControl HudStepTabControl(HudStepMode mode) {
+    return (HudControl)((int)HudControl::MenuStepDuels + (int)mode);
+}
+bool HudStepModeOf(HudControl control, HudStepMode* mode);
 
 bool HudReplayOf(HudControl control, int* row, bool* isBack);
 constexpr HudControl HudReplayControl(int row, bool isBack) {
@@ -86,9 +91,6 @@ struct HudPanelOptions {
     bool showsTagged = true;
     bool showsTickNumbers = true;
     bool showsShotInfo = true;
-    bool showsVerdict = true;
-    bool showsDetailsLine = true;
-    bool showsPunchStrip = true;
     float menuTopLimit = -1e9f;
     float menuBottomLimit = 1e9f;
     bool hasMenuTop = false;
@@ -96,9 +98,8 @@ struct HudPanelOptions {
 };
 
 inline constexpr HudControl kHudMenu[] = {
-    HudControl::MenuStepKills,
+    HudControl::MenuStepDuels,
     HudToggleControl(HudToggle::KillsOfPlayer),
-    HudControl::MenuKillSheet,
     HudToggleControl(HudToggle::ReplayButtons),
     HudToggleControl(HudToggle::WeaponLine),
     HudToggleControl(HudToggle::SpeedReadout),
@@ -108,18 +109,13 @@ inline constexpr HudControl kHudMenu[] = {
     HudToggleControl(HudToggle::KeyLanes),
     HudToggleControl(HudToggle::TickNumbers),
     HudToggleControl(HudToggle::AllTicks),
-    HudToggleControl(HudToggle::ShotInfo),
-    HudToggleControl(HudToggle::ShotVerdict),
-    HudToggleControl(HudToggle::ShotDetails),
-    HudToggleControl(HudToggle::PunchLine),
-    HudToggleControl(HudToggle::PunchStrip),
     HudToggleControl(HudToggle::KeysPanel),
     HudToggleControl(HudToggle::Latency),
 };
 constexpr int kHudMenuRows = (int)(sizeof(kHudMenu) / sizeof(kHudMenu[0]));
-constexpr int kHudMenuFirstPart = 3;
-static_assert(kHudMenu[0] == HudControl::MenuStepKills);
-static_assert(kHudMenu[kHudMenuFirstPart - 1] == HudControl::MenuKillSheet);
+constexpr int kHudMenuFirstPart = 2;
+static_assert(kHudMenu[0] == HudControl::MenuStepDuels);
+static_assert(kHudMenu[kHudMenuFirstPart - 1] == HudToggleControl(HudToggle::KillsOfPlayer));
 
 struct HudPanelGeometry {
     float width = 0.f;
@@ -161,8 +157,7 @@ struct HudPanelGeometry {
     HudRect menuToggle;
     HudRect menu;
     HudRect menuRows[kHudMenuRows];
-    HudRect menuStepKills;
-    HudRect menuStepBadShots;
+    HudRect menuStepTabs[kHudStepModeCount];
 };
 
 struct HudButtonsPanelOptions {

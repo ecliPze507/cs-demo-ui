@@ -6,12 +6,9 @@
 #include <vector>
 
 #include "history_test_file.h"
-#include "hud_kill_sheet.h"
 #include "hud_kills.h"
 #include "hud_panel_layout.h"
-#include "kill_sheet.h"
 #include "win.h"
-#include "xlsx.h"
 
 namespace {
 
@@ -26,15 +23,6 @@ HudFileKill Kill(int tick, int killer, int victim, uint16_t flags = kHudKillInMa
     kill.itemDef = itemDef;
     kill.weapon = itemDef == 7 ? "AK-47" : "";
     return kill;
-}
-
-uint32_t U32(const std::string& bytes, size_t at) {
-    return (uint32_t)(uint8_t)bytes[at] | (uint32_t)(uint8_t)bytes[at + 1] << 8 |
-           (uint32_t)(uint8_t)bytes[at + 2] << 16 | (uint32_t)(uint8_t)bytes[at + 3] << 24;
-}
-
-uint16_t U16(const std::string& bytes, size_t at) {
-    return (uint16_t)((uint8_t)bytes[at] | (uint8_t)bytes[at + 1] << 8);
 }
 
 }  // namespace
@@ -194,89 +182,6 @@ TEST_CASE("kill line: CS2's clock, the weapon's name and what sets the kill apar
     CHECK(std::string(right) == "AK-47 \xC2\xB7 HS");
 }
 
-TEST_CASE("kill sheet: the verdict's word, the panel's in lower case") {
-    CHECK(HudKillSheetWord(HudShotVerdict::Accurate) == "accurate");
-    CHECK(HudKillSheetWord(HudShotVerdict::Moving) == "moving");
-    CHECK(HudKillSheetWord(HudShotVerdict::InAir) == "in air");
-    CHECK(HudKillSheetWord(HudShotVerdict::Recovering) == "recovering");
-    CHECK(HudKillSheetWord(HudShotVerdict::Borderline) == "at limit");
-    CHECK(HudKillSheetWord(HudShotVerdict::Unknown) == "unknown");
-}
-
-TEST_CASE("xlsx: column names, escaping and the zip's CRC") {
-    CHECK(XlsxColumnName(0) == "A");
-    CHECK(XlsxColumnName(25) == "Z");
-    CHECK(XlsxColumnName(26) == "AA");
-    CHECK(XlsxColumnName(15) == "P");
-    CHECK(XlsxEscape("a<b & \"c\">") == "a&lt;b &amp; &quot;c&quot;&gt;");
-    CHECK(XlsxEscape(std::string("x\x01y\tz", 5)) == "xy\tz");
-    CHECK(XlsxEscape("s1mple \xC2\xB7 \xE2\x96\xB8") == "s1mple \xC2\xB7 \xE2\x96\xB8");
-    CHECK(XlsxCrc32("123456789") == 0xCBF43926u);
-    CHECK(XlsxCrc32("") == 0u);
-}
-
-TEST_CASE("xlsx: a stored zip with a central directory a reader finds every part in") {
-    std::string zip = XlsxZip({{"a.xml", "<a/>"}, {"dir/b.xml", "hello"}});
-    CHECK(U32(zip, 0) == 0x04034B50u);
-    CHECK(U16(zip, 8) == 0);
-    CHECK(U32(zip, 14) == XlsxCrc32("<a/>"));
-    CHECK(U32(zip, 18) == 4);
-    CHECK(zip.substr(30, 5) == "a.xml");
-    size_t end = zip.size() - 22;
-    CHECK(U32(zip, end) == 0x06054B50u);
-    CHECK(U16(zip, end + 10) == 2);
-    uint32_t directory = U32(zip, end + 16);
-    CHECK(U32(zip, directory) == 0x02014B50u);
-    CHECK(U32(zip, directory + 42) == 0);
-    size_t second = directory + 46 + 5;
-    CHECK(U32(zip, second) == 0x02014B50u);
-    CHECK(U32(zip, U32(zip, second + 42)) == 0x04034B50u);
-    CHECK(zip.substr(second + 46, 9) == "dir/b.xml");
-}
-
-TEST_CASE("xlsx: the sheet's XML: bold frozen header, filter, inline text, numbers and the answer list") {
-    XlsxSheet sheet;
-    sheet.name = "Kills";
-    sheet.header = {"#", "Killer", "Your call"};
-    sheet.widths = {5, 18, 12};
-    sheet.rows = {{XlsxNumber(1), XlsxText("b1t & co"), XlsxText("")}, {XlsxNumber(2.5), XlsxText(" x")}};
-    sheet.listColumn = 2;
-    sheet.listValues = {"accurate", "inaccurate", "unsure"};
-    std::vector<XlsxEntry> parts = XlsxParts(sheet);
-    std::string xml;
-    std::string workbook;
-    for (const XlsxEntry& part : parts) {
-        if (part.name == "xl/worksheets/sheet1.xml") {
-            xml = part.data;
-        }
-        if (part.name == "xl/workbook.xml") {
-            workbook = part.data;
-        }
-    }
-    REQUIRE(!xml.empty());
-    CHECK(xml.find("<c r=\"A1\" s=\"1\" t=\"inlineStr\"><is><t>#</t></is></c>") != std::string::npos);
-    CHECK(xml.find("state=\"frozen\"") != std::string::npos);
-    CHECK(xml.find("<c r=\"A2\"><v>1</v></c>") != std::string::npos);
-    CHECK(xml.find("<c r=\"A3\"><v>2.5</v></c>") != std::string::npos);
-    CHECK(xml.find("<t>b1t &amp; co</t>") != std::string::npos);
-    CHECK(xml.find("<t xml:space=\"preserve\"> x</t>") != std::string::npos);
-    CHECK(xml.find("C2\"") == std::string::npos);
-    CHECK(xml.find("<autoFilter ref=\"A1:C3\"/>") != std::string::npos);
-    CHECK(xml.find("sqref=\"C2:C1048576\"><formula1>\"accurate,inaccurate,unsure\"</formula1>") != std::string::npos);
-    CHECK(xml.find("<col min=\"2\" max=\"2\" width=\"18\" customWidth=\"1\"/>") != std::string::npos);
-    CHECK(workbook.find("<sheet name=\"Kills\"") != std::string::npos);
-    CHECK(workbook.find("'Kills'!$A$1:$C$3") != std::string::npos);
-    // The OOXML schema's order.
-    CHECK(xml.find("</sheetData>") < xml.find("<autoFilter"));
-    CHECK(xml.find("<autoFilter") < xml.find("<dataValidations"));
-}
-
-TEST_CASE("kill sheet: next to the demo, named after it") {
-    CHECK(KillSheetPathFor(L"C:\\demos\\faceit3.dem") == L"C:\\demos\\faceit3.kills.xlsx");
-    CHECK(KillSheetPathFor(L"C:\\demos.v2\\match") == L"C:\\demos.v2\\match.kills.xlsx");
-    CHECK(KillSheetPathFor(L"match.dem") == L"match.kills.xlsx");
-}
-
 TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line ending left of it") {
     HudPanelOptions options;
     HudPanelGeometry closed = HudPanelGeometryFor(options);
@@ -316,10 +221,13 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
     }
     const HudRect& first = open.menuRows[0];
     float firstY = (first.y0 + first.y1) * 0.5f;
-    CHECK(HudControlAt(open, (open.menuStepKills.x0 + open.menuStepKills.x1) * 0.5f, firstY) ==
-          HudControl::MenuStepKills);
-    CHECK(HudControlAt(open, (open.menuStepBadShots.x0 + open.menuStepBadShots.x1) * 0.5f, firstY) ==
-          HudControl::MenuStepBadShots);
+    for (int i = 0; i < kHudStepModeCount; i++) {
+        const HudRect& tab = open.menuStepTabs[i];
+        CHECK(tab.x0 > first.x0);
+        CHECK(tab.x1 <= first.x1);
+        CHECK(HudControlAt(open, (tab.x0 + tab.x1) * 0.5f, firstY) == HudStepTabControl((HudStepMode)i));
+    }
+    CHECK(open.menuStepTabs[0].x1 == open.menuStepTabs[1].x0);
     CHECK(HudControlAt(open, first.x0 + 2.f, firstY) == HudControl::MenuArea);
     CHECK(HudControlAt(open, open.menu.x0 + 2.f, open.menu.y1 - 2.f) == HudControl::MenuArea);
 }
@@ -419,7 +327,7 @@ TEST_CASE("kill line: above the steps, its two views at the right; the buttons s
     CHECK(HudButtonsPanelGeometryFor(options).killLine.IsEmpty());
     CHECK(std::string(HudControlName(HudControl::VictimView)) == "victim_view");
     CHECK(std::string(HudControlName(HudControl::MenuToggle)) == "menu");
-    CHECK(std::string(HudControlName(HudControl::MenuKillSheet)) == "menu_kill_sheet");
+    CHECK(std::string(HudControlName(HudControl::MenuStepDuels)) == "menu_step_duels");
 }
 
 TEST_CASE("buttons panel: docked on top of the main panel, right edges lined up, and back there when dropped near") {
@@ -441,72 +349,6 @@ TEST_CASE("buttons panel: docked on top of the main panel, right edges lined up,
     CHECK_FALSE(HudIsNearDock(1575.f, 370.f, 1560.f, 370.f, 1.f));
     CHECK(HudIsNearDock(1575.f, 370.f, 1560.f, 370.f, 1.5f));
     CHECK_FALSE(HudIsNearDock(1560.f, 300.f, 1560.f, 370.f, 1.f));
-}
-
-namespace {
-
-struct SheetFolder {
-    std::wstring base;
-    SheetFolder() {
-        static int counter = 0;
-        wchar_t temp[MAX_PATH] = {};
-        GetTempPathW(MAX_PATH, temp);
-        base = std::wstring(temp) + L"hud_tests_sheet_" + std::to_wstring(GetCurrentProcessId()) + L"_" +
-               std::to_wstring(counter++);
-        DeleteTree(base);
-        CreateDirectoryW(base.c_str(), nullptr);
-    }
-    ~SheetFolder() { DeleteTree(base); }
-};
-
-std::string Contents(const std::wstring& path) {
-    std::string bytes, error;
-    REQUIRE_MESSAGE(ReadFileBytes(path, &bytes, &error), error);
-    return bytes;
-}
-
-}  // namespace
-
-TEST_CASE("kill sheet file: written next to the demo, never over one that's there") {
-    SheetFolder folder;
-    std::wstring path = folder.base + L"\\match.kills.xlsx";
-    std::wstring fallback = folder.base + L"\\appdata\\cs-demo-ui\\sheets";
-    KillSheetWrite write = WriteKillSheetFile(path, fallback, "first");
-    CHECK(write.result == KillSheetResult::Written);
-    CHECK(write.path == path);
-    CHECK(Contents(path) == "first");
-    CHECK_FALSE(FileExists(path + L".partial"));
-    write = WriteKillSheetFile(path, fallback, "second");
-    CHECK(write.result == KillSheetResult::AlreadyThere);
-    CHECK(write.path == path);
-    CHECK(Contents(path) == "first");
-    CHECK_FALSE(DirectoryExists(fallback));
-}
-
-TEST_CASE("kill sheet file: where the demo's folder can't be written, in the fallback folder, made as needed") {
-    SheetFolder folder;
-    std::wstring blocker = folder.base + L"\\read-only";
-    std::string error;
-    REQUIRE(WriteFileAtomic(blocker, blocker + L".tmp", "x", &error));
-    std::wstring path = blocker + L"\\match.kills.xlsx";
-    std::wstring fallback = folder.base + L"\\appdata\\cs-demo-ui\\sheets";
-    KillSheetWrite write = WriteKillSheetFile(path, fallback, "sheet");
-    CHECK(write.result == KillSheetResult::WrittenToFallback);
-    CHECK(write.path == fallback + L"\\match.kills.xlsx");
-    CHECK(Contents(write.path) == "sheet");
-    write = WriteKillSheetFile(path, fallback, "again");
-    CHECK(write.result == KillSheetResult::AlreadyThere);
-    CHECK(Contents(fallback + L"\\match.kills.xlsx") == "sheet");
-    std::wstring nowhere = blocker + L"\\sheets";
-    write = WriteKillSheetFile(folder.base + L"\\read-only\\other.kills.xlsx", nowhere, "sheet");
-    CHECK(write.result == KillSheetResult::Failed);
-    CHECK(write.error.find("read-only\\other.kills.xlsx") != std::string::npos);
-    CHECK(write.error.find("read-only\\sheets") != std::string::npos);
-    write = WriteKillSheetFile(folder.base + L"\\read-only\\other.kills.xlsx", L"", "sheet");
-    CHECK(write.result == KillSheetResult::Failed);
-    CHECK(KillSheetFallbackFolder(L"C:\\Users\\a\\AppData\\Local\\cs-demo-ui") ==
-          L"C:\\Users\\a\\AppData\\Local\\cs-demo-ui\\sheets");
-    CHECK(KillSheetFallbackFolder(L"").empty());
 }
 
 TEST_CASE("the data folder: LOCALAPPDATA's cs-demo-ui, none without it") {
@@ -631,11 +473,12 @@ static std::vector<HudKillStop> KillStopsOf(const std::vector<HudFileKill>& kill
 }
 
 TEST_CASE("killer POV: 5 s before the death by default, paused a second after it, kept within the demo") {
-    HudLanding landing = HudKillerPovLandingFor(1000, kHudKillerPovDefaultSeconds, kTick);
+    HudLanding landing = HudLandingBefore(1000, kHudKillerPovDefaultSeconds, kTick);
     CHECK(landing.seekTick == 1000 - 320);
     CHECK(landing.pauseTick == 1064);
-    CHECK(HudKillerPovLandingFor(100, 5.f, kTick).seekTick == 0);
-    CHECK(HudKillerPovLandingFor(2000, 10.f, 1.f / 128.f).seekTick == 2000 - 1280);
+    CHECK(HudLandingBefore(100, 5.f, kTick).seekTick == 0);
+    CHECK(HudLandingBefore(2000, 10.f, 1.f / 128.f).seekTick == 2000 - 1280);
+    CHECK(HudLandingBefore(1000, kHudDuelLeadSeconds, kTick).seekTick == landing.seekTick);
 }
 
 TEST_CASE("killer POV: the death this round of the player on screen, or of the one watched before") {
@@ -668,4 +511,17 @@ TEST_CASE("killer POV: none for a death by the world or their own hand, nor an e
         CHECK(HudKillerPovDeath(kills, stops, 4, false, -1, 860) == -1);
         CHECK(HudKillerPovDeath(kills, stops, 1, true, 3, 950) == 1);
     }
+}
+
+TEST_CASE("duel steps: the player's kills and deaths; kill steps: everyone's, or the player's kills") {
+    std::vector<HudFileKill> kills = {RoundKill(100, 1, 2, 1), RoundKill(200, 3, 1, 1), RoundKill(900, 2, 4, 2),
+                                      RoundKill(950, 1, 3, 2), RoundKill(990, -1, 1, 2)};
+    std::vector<HudKillStop> stops = KillStopsOf(kills);
+    REQUIRE(stops.size() == 4);
+    CHECK(HudStepStops(stops, true, 1) == std::vector<int>{0, 1, 3});
+    CHECK(HudStepStops(stops, true, 4) == std::vector<int>{2});
+    CHECK(HudStepStops(stops, true, 7).empty());
+    CHECK(HudStepStops(stops, true, -1).empty());
+    CHECK(HudStepStops(stops, false, -1) == std::vector<int>{0, 1, 2, 3});
+    CHECK(HudStepStops(stops, false, 1) == std::vector<int>{0, 3});
 }

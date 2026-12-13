@@ -20,8 +20,9 @@ TEST_CASE("settings: each toggle with a menu label has one row in the menu, and 
         CHECK(toggle == (HudToggle)i);
     }
     HudToggle toggle = HudToggle::KeysPanel;
-    CHECK_FALSE(HudToggleOf(HudControl::MenuKillSheet, &toggle));
+    CHECK_FALSE(HudToggleOf(HudControl::MenuStepBadShots, &toggle));
     CHECK(std::string(HudControlName(HudToggleControl(HudToggle::KeysPanel))) == "menu_keys_panel");
+    CHECK(std::string(HudControlName(HudToggleControl(HudToggle::ShotInfo))) == "info_toggle");
 }
 
 TEST_CASE("settings: kHudToggles is in HudToggle order") {
@@ -34,15 +35,11 @@ TEST_CASE("settings: kHudToggles is in HudToggle order") {
         {HudToggle::KillsOfPlayer, "hud_kills_of_player"},
         {HudToggle::ReplayButtons, "hud_replay_buttons"},
         {HudToggle::HitMarks, "hud_hit_marks"},
-        {HudToggle::PunchLine, "hud_punch"},
-        {HudToggle::ShotDetails, "hud_shot_details"},
         {HudToggle::WeaponLine, "hud_weapon_line"},
         {HudToggle::SpeedReadout, "hud_speed_readout"},
         {HudToggle::LimitDistance, "hud_limit_distance"},
         {HudToggle::Tagged, "hud_tagged"},
         {HudToggle::TickNumbers, "hud_time_axis"},
-        {HudToggle::ShotVerdict, "hud_shot_verdict"},
-        {HudToggle::PunchStrip, "hud_punch_strip"},
         {HudToggle::ShotInfo, "hud_shot_info"},
         {HudToggle::AllTicks, "hud_all_ticks"},
         {HudToggle::Latency, "hud_latency"},
@@ -55,13 +52,23 @@ TEST_CASE("settings: kHudToggles is in HudToggle order") {
 }
 
 TEST_CASE("settings: the commands the panel's controls queue") {
-    CHECK(HudFlipCommand(HudToggle::PunchLine) == "hud_punch 0");
-    HudSetOn(HudToggle::PunchLine, false);
-    CHECK(HudFlipCommand(HudToggle::PunchLine) == "hud_punch 1");
-    HudSetOn(HudToggle::PunchLine, true);
+    CHECK(HudFlipCommand(HudToggle::HitMarks) == "hud_hit_marks 0");
+    HudSetOn(HudToggle::HitMarks, false);
+    CHECK(HudFlipCommand(HudToggle::HitMarks) == "hud_hit_marks 1");
+    HudSetOn(HudToggle::HitMarks, true);
     CHECK(HudFlipCommand(HudToggle::KillsOfPlayer) == "hud_kills_of_player 1");
     CHECK_FALSE(kHudToggles[(int)HudToggle::ShotInfo].isOnByDefault);
     CHECK(HudFlipCommand(HudToggle::ShotInfo) == "hud_shot_info 1");
+    CHECK(HudGetStepMode() == HudStepMode::Duels);
+    CHECK(HudStepsCommand(HudStepMode::Duels) == "hud_steps 0");
     CHECK(HudStepsCommand(HudStepMode::Kills) == "hud_steps 1");
-    CHECK(HudStepsCommand(HudStepMode::BadShots) == "hud_steps 0");
+    CHECK(HudStepsCommand(HudStepMode::BadShots) == "hud_steps 2");
+    for (int i = 0; i < kHudStepModeCount; i++) {
+        HudStepMode mode = HudStepMode::Kills;
+        CHECK(HudStepModeOf(HudStepTabControl((HudStepMode)i), &mode));
+        CHECK(mode == (HudStepMode)i);
+    }
+    HudStepMode mode = HudStepMode::Duels;
+    CHECK_FALSE(HudStepModeOf(HudControl::MenuFirstToggle, &mode));
+    CHECK_FALSE(HudStepModeOf(HudControl::MenuArea, &mode));
 }

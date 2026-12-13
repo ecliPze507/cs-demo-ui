@@ -5,7 +5,6 @@ Plays a CS2 or CS:GO demo with the cs-demo-ui HUD: installs the plugin for one s
 - `hud-launcher.ini` next to the launcher sets `game`, `csgo`, `player` and `recordings` ([`core/config.h`](core/config.h)); the command line wins.
 - `--player` reaches the plugin as `HUD_FOLLOW_PLAYER`. `auto` is the account in `HKCU\Software\Valve\Steam\ActiveProcess\ActiveUser`; `none` works as `off`; any case.
 - `--settings` is refused while CS2 runs, as CS2 rewrites the file then.
-- `--sheet` writes the same history file watching uses. Exit code 1 when a sheet couldn't be written.
 - One session at a time: a play or `--restore` takes the mutex `Local\cs-demo-ui-session` and refuses while another process holds it.
 
 ## What it does
@@ -13,7 +12,7 @@ Plays a CS2 or CS:GO demo with the cs-demo-ui HUD: installs the plugin for one s
 1. **Finds CS2** through the registry, `libraryfolders.vdf` (app 730) and `appmanifest_730.acf`.
 2. **Refuses to start** when it or Steam runs as administrator; CS2 runs or Steam doesn't; FACEIT or ESEA runs; the demo path has non-ASCII characters; `gameinfo.gi` has CS Demo Manager's plugin line; `server.dll` next to it isn't the build it was compiled with (SHA-256 built in).
 3. **Sweeps leftovers** in this CS2 folder and any folder an unfinished journal names. A folder it couldn't clean stops the start.
-4. **Repairs a demo CS2 would crash on** ([finding 57](../docs/validation.md)): `hud-history.exe -repair-to` writes a playable copy, with CS Demo Manager's side files, to `%LOCALAPPDATA%\cs-demo-ui\playable`, or next to the demo as `<demo>.playable.dem` if that path is non-ASCII. History, kill sheet and summary read the original. The copy goes when the session ends, or at the next start if left in `playable`.
+4. **Repairs a demo CS2 would crash on** ([finding 57](../docs/validation.md)): `hud-history.exe -repair-to` writes a playable copy, with CS Demo Manager's side files, to `%LOCALAPPDATA%\cs-demo-ui\playable`, or next to the demo as `<demo>.playable.dem` if that path is non-ASCII. History and summary read the original. The copy goes when the session ends, or at the next start if left in `playable`.
 5. **Installs,** each file through a temp file and a rename, journal first so a crash at any point leaves one for the next start:
    1. `%LOCALAPPDATA%\cs-demo-ui\sessions\<session>.journal`: the CS2 folder and `gameinfo.gi`'s hash before the session.
    2. `game\csgo\cs_demo_ui\bin\server.dll`, read back and checked.
@@ -52,7 +51,7 @@ A demo whose header says `HL2DEMO` with game folder `csgo` ([`core/demo_kind.h`]
 5. **Starts `csgo.exe` suspended** with `-insecure -novid +playdemo "<demo>"` and checks `-insecure` as for CS2. The plugin plays the demo once the main menu is up.
 6. **Restores:** the vdf, then the DLL (retried for 60 s), then `csgo\addons` if that's left empty.
 
-No history, playable copy, kill sheet, summary or `--player`: the panel shows the player being spectated. `--restore` sweeps CS:GO folders too. It leaves `hud_csgo.log` next to `csgo.exe`.
+No history, playable copy, summary or `--player`: the panel shows the player being spectated. `--restore` sweeps CS:GO folders too. It leaves `hud_csgo.log` next to `csgo.exe`.
 
 ## What it leaves
 
@@ -60,7 +59,6 @@ No history, playable copy, kill sheet, summary or `--player`: the panel shows th
 - `%LOCALAPPDATA%\cs-demo-ui\history`: the five newest history files (about 70 MB per hour of match); the next start removes older ones, and `.partial` files over an hour old.
 - `%LOCALAPPDATA%\cs-demo-ui\recent.txt` and `window.ini`: the window's recent demos and camera choice.
 - `%LOCALAPPDATA%\cs-demo-ui\progress.csv`: a row per demo and player. A rerun replaces its row. New counts go on as the last column, blank in older rows. A file it can't read is left alone.
-- `<demo>.kills.xlsx` next to the demo (in `%LOCALAPPDATA%\cs-demo-ui\sheets` if that folder can't be written), only when the panel's menu or `--sheet` asks, never over an existing one. The launcher names the place in `HUD_KILL_SHEET`. [Columns](../docs/how-to-use.md#review-every-kill); code: [`hud_kill_sheet.h`](../plugin/cs2-server-plugin/hud_kill_sheet.h).
 - `startmovie` recordings, moved out of the plugin folder to `Videos\cs-demo-ui` or `recordings` in `hud-launcher.ini`.
 - Per-tick logs (`hud-*.csv`) next to `cs2.exe`, only when turned on ([development.md](../docs/development.md#tools)).
 

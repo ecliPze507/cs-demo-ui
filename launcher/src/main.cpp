@@ -11,9 +11,7 @@
 #include "history_cache.h"
 #include "hud_contract.h"
 #include "hud_history_file.h"
-#include "hud_kill_sheet.h"
 #include "hud_shot_index.h"
-#include "kill_sheet.h"
 #include "player.h"
 #include "plugin_hash.generated.h"
 #include "session.h"
@@ -21,7 +19,6 @@
 #include "summary.h"
 #include "vdf.h"
 #include "win.h"
-#include "xlsx.h"
 
 namespace {
 
@@ -53,8 +50,7 @@ void SayToWindow(const char* kind, const std::string& text) {
     }
 }
 
-constexpr const char* kNoWholeDemo =
-    "No steps, kill sheet or summary this time, and the graph starts empty after a seek.";
+constexpr const char* kNoWholeDemo = "No steps or summary this time, and the graph starts empty after a seek.";
 
 std::string StartingLine(const char* game, const std::vector<std::wstring>& extra) {
     std::string line = std::string("Starting ") + game;
@@ -76,7 +72,6 @@ void PrintUsage() {
         "  hud-launcher <demo.dem> [--game <folder>] [--player auto|off|<SteamID64>] [-- <launch options>]\n"
         "  hud-launcher --restore [--game <CS2 folder>]\n"
         "  hud-launcher --settings [--game <CS2 folder>]\n"
-        "  hud-launcher --sheet <demo.dem> [<more.dem> ...]\n"
         "\n"
         "  <demo.dem>       The demo to play. You can also drag it onto hud-launcher.exe. A CS:GO demo plays in\n"
         "                   CS:GO Legacy.\n"
@@ -87,7 +82,6 @@ void PrintUsage() {
         "                   or a SteamID64. Default: \"player\" in hud-launcher.ini, else auto.\n"
         "  --restore        Only remove the HUD an earlier session left in the game, then exit.\n"
         "  --settings       Open the panel's settings file (csdm_settings.json) in Notepad. CS2 must be closed.\n"
-        "  --sheet          Save each demo's kill sheet (<demo>.kills.xlsx, next to it) without starting CS2.\n"
         "  --version        Print the SHA-256 of the plugins and hud-history.exe this launcher accepts.\n"
         "  --events         For cs-demo-ui.exe: each line tagged with its kind; stdin takes stop, yes and no.\n"
         "  --wait           Wait for Steam, for CS2 or CS:GO to close, or for FACEIT to close, instead of refusing.\n"
@@ -102,7 +96,7 @@ void PrintUsage() {
         "removed.");
 }
 
-enum class LauncherMode { Session, Restore, Settings, Sheet, Version, Help };
+enum class LauncherMode { Session, Restore, Settings, Version, Help };
 
 const struct {
     const wchar_t* flag;
@@ -111,7 +105,6 @@ const struct {
     {L"--help", LauncherMode::Help},       {L"-h", LauncherMode::Help},
     {L"/?", LauncherMode::Help},           {L"--version", LauncherMode::Version},
     {L"--restore", LauncherMode::Restore}, {L"--settings", LauncherMode::Settings},
-    {L"--sheet", LauncherMode::Sheet},
 };
 
 const LauncherMode* ModeOf(const std::wstring& argument) {
@@ -129,7 +122,6 @@ struct Options {
     std::wstring game;
     bool events = false;
     bool wait = false;
-    std::vector<std::wstring> moreDemos;
     bool hasPlayer = false;
     std::string player;
     std::vector<std::wstring> extra;
@@ -178,11 +170,9 @@ Options ParseOptions(int argc, wchar_t** argv) {
         } else if (options.demo.empty()) {
             options.demo = argument;
         } else {
-            options.moreDemos.push_back(argument);
+            options.error = "more than one demo given";
+            break;
         }
-    }
-    if (options.error.empty() && options.mode != LauncherMode::Sheet && !options.moreDemos.empty()) {
-        options.error = "more than one demo given";
     }
     return options;
 }
@@ -441,7 +431,6 @@ bool CheckCanStart(const GamePaths& paths, const std::wstring& demo, std::string
 struct PluginEnvironment {
     uint64_t followPlayer = 0;
     std::wstring historyFile;
-    std::wstring killSheet;
 };
 
 bool LaunchGame(const GamePaths& paths, const std::wstring& demo, const std::vector<std::wstring>& extra,
@@ -451,7 +440,6 @@ bool LaunchGame(const GamePaths& paths, const std::wstring& demo, const std::vec
     SetOrRemoveEnv(Widen(kHudEnvFollowPlayer),
                    plugin.followPlayer != 0 ? Widen(std::to_string(plugin.followPlayer)) : L"");
     SetOrRemoveEnv(Widen(kHudEnvHistoryFile), plugin.historyFile);
-    SetOrRemoveEnv(Widen(kHudEnvKillSheet), plugin.killSheet);
     DWORD code = 0;
     if (!StartProcess(paths.exe, commandLine, CREATE_SUSPENDED, paths.binFolder, process, &code)) {
         *error = "can't start CS2: " + ErrorText(code);
@@ -479,23 +467,6 @@ struct HistoryJob {
     HANDLE process = nullptr;
     ULONGLONG started = 0;
 };
-
-bool WriteKillSheet(const std::wstring& historyFile, const std::wstring& demo, const std::wstring& dataFolder) {
-    if (historyFile.empty() || !FileExists(historyFile)) {
-        return false;
-    }
-    HudHistoryFile file;
-    XlsxSheet sheet;
-    int kills = 0;
-    KillSheetWrite write;
-    if (!file.Open(historyFile.c_str(), &write.error)) {
-        write.error = "the history file " + write.error;
-    } else if (BuildKillSheet(file, &sheet, &kills, &write.error)) {
-        write = WriteKillSheetFile(KillSheetPathFor(demo), KillSheetFallbackFolder(dataFolder), XlsxWorkbook(sheet));
-    }
-    Say(KillSheetSentence(write.result, Narrow(write.path), kills, write.error));
-    return write.result != KillSheetResult::Failed;
-}
 
 HistoryJob StartHistory(const std::wstring& demo, const std::wstring& dataFolder) {
     std::wstring folder = ExecutableFolder();
@@ -976,40 +947,6 @@ void SaySummary(const std::wstring& historyFile, const FollowChoice& follow, con
     }
 }
 
-int WriteSheetsOnly(const std::vector<std::wstring>& demos, const std::wstring& dataFolder) {
-    int failed = 0;
-    for (const std::wstring& given : demos) {
-        if (IsStopRequested()) {
-            Say("Stopped.");
-            return 1;
-        }
-        std::wstring demo = FullPath(given);
-        if (!FileExists(demo)) {
-            Say("Error: " + Narrow(demo) + " isn't there.");
-            failed++;
-            continue;
-        }
-        HistoryJob job = StartHistory(demo, dataFolder);
-        if (job.process != nullptr) {
-            Say("Reading " + Narrow(demo) + ".");
-            HANDLE handles[2] = {g_stopRequested, job.process};
-            if (WaitForMultipleObjects(2, handles, FALSE, INFINITE) == WAIT_OBJECT_0) {
-                StopHistory(&job);
-                Say("Stopped.");
-                return 1;
-            }
-            int seconds = PollHistory(&job);
-            if (seconds >= 0) {
-                Say("Read in " + std::to_string(seconds) + " s.");
-            }
-        }
-        if (!WriteKillSheet(job.file, demo, dataFolder)) {
-            failed++;
-        }
-    }
-    return failed == 0 ? 0 : 1;
-}
-
 std::string ReadFileStart(const std::wstring& path, size_t bytes) {
     std::string start(bytes, '\0');
     HANDLE file = OpenShared(path);
@@ -1140,7 +1077,7 @@ int RunCsgo(const Options& options, const LauncherConfig& config, const SessionE
         SayAs(kEventRefused, "Error: hud-csgo.dll is missing next to hud-launcher.exe. Unzip cs-demo-ui again.");
         return 1;
     }
-    Say("In CS:GO the panel shows the player you spectate. No steps, kill sheet or summary yet.");
+    Say("In CS:GO the panel shows the player you spectate. No steps or summary yet.");
     if (IsStopRequested()) {
         Say("Stopped before CS:GO started.");
         return 1;
@@ -1203,8 +1140,7 @@ int Run(int argc, wchar_t** argv) {
         PrintUsage();
         return 0;
     }
-    bool needsDemo = options.mode == LauncherMode::Session || options.mode == LauncherMode::Sheet;
-    if (needsDemo && options.demo.empty()) {
+    if (options.mode == LauncherMode::Session && options.demo.empty()) {
         PrintUsage();
         return 1;
     }
@@ -1226,11 +1162,6 @@ int Run(int argc, wchar_t** argv) {
     if (dataFolder.empty()) {
         SayAs(kEventRefused, "Error: LOCALAPPDATA isn't set.");
         return 1;
-    }
-    if (options.mode == LauncherMode::Sheet) {
-        std::vector<std::wstring> demos = {options.demo};
-        demos.insert(demos.end(), options.moreDemos.begin(), options.moreDemos.end());
-        return WriteSheetsOnly(demos, dataFolder);
     }
     LauncherConfig config = ReadLauncherConfig();
     if (options.mode == LauncherMode::Settings) {
@@ -1386,7 +1317,6 @@ int Run(int argc, wchar_t** argv) {
     PluginEnvironment plugin;
     plugin.followPlayer = follow.steamId;
     plugin.historyFile = history.file;
-    plugin.killSheet = history.file.empty() ? L"" : KillSheetPathFor(demo);
     PluginLoadWatch load = WatchPluginLoad(paths.pluginDll);
     PROCESS_INFORMATION process = {};
     if (!LaunchGame(paths, playable.path.empty() ? demo : playable.path, options.extra, plugin, &process, &error)) {

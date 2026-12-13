@@ -13,7 +13,7 @@ The graph keeps each tick's first frame (`HudSpeedHistory::Store`), as the per-t
 
 The plugin turns the file's raw fields into speed, limit, colours and verdicts with its own code (`HudRecordFromFile`), so the HUD's rules stay in one place. A seek reads only the stretch it needs: 1,280 ticks of one player.
 
-These read the whole file with the HUD's shot rules ([`hud_shot_index.h`](../plugin/cs2-server-plugin/hud_shot_index.h)), leaving out what isn't in the match: the strip's ◁ ▷ with BAD SHOTS (bad shots of the player on screen in duels: rifle or Deagle, by the shot record's gun, 2 s before a kill or death by another player; findings 66, 72), the kill steps and the kill sheet, the launcher's summary when CS2 closes, and the site's report page (`rules.wasm`, finding 71). The plugin indexes the file on a background thread when the demo starts (0.4 to 0.8 s for a 60 MB file). The index matches the shot report (findings 39, 42).
+These read the whole file with the HUD's shot rules ([`hud_shot_index.h`](../plugin/cs2-server-plugin/hud_shot_index.h)), leaving out what isn't in the match: the strip's ◁ ▷ with BAD SHOTS (bad shots of the player on screen in duels: rifle or Deagle, by the shot record's gun, 2 s before a kill or death by another player; findings 66, 72), the duel and kill steps, the launcher's summary when CS2 closes, and the site's report page (`rules.wasm`, finding 71). The plugin indexes the file on a background thread when the demo starts (0.4 to 0.8 s for a 60 MB file). The index matches the shot report (findings 39, 42).
 
 The launcher keeps the files in `%LOCALAPPDATA%\cs-demo-ui\history` as `<demo name>-<hash>.hudhist`, the hash over the demo's path, size and date and the reader's SHA-256: the same demo reuses its file, a moved demo or a new release's reader writes a new one. The newest five are kept; `.partial` files over an hour old go.
 
@@ -129,7 +129,7 @@ Checked against an independent FireBullets extractor and `tools/reference -shots
 
 ### Kill table (version 6)
 
-After the shot table (or the records, without one): every `player_death`, for the panel's kill steps and the kill sheet ([`hud_kills.h`](../plugin/cs2-server-plugin/hud_kills.h), [`hud_kill_sheet.h`](../plugin/cs2-server-plugin/hud_kill_sheet.h)). Sorted by tick. The plugin finds where each fight started in the shot table: the killer's shots ending in the kill, no gap over 2 s, none over 10 s back, the last within 1 s of it.
+After the shot table (or the records, without one): every `player_death`, for the panel's duel and kill steps ([`hud_kills.h`](../plugin/cs2-server-plugin/hud_kills.h)). Sorted by tick. The plugin finds where each fight started in the shot table: the killer's shots ending in the kill, no gap over 2 s, none over 10 s back, the last within 1 s of it.
 
 | Offset | Type | Field |
 | --- | --- | --- |

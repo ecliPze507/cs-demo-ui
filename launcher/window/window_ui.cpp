@@ -747,12 +747,6 @@ UiResult DrawWindowUi(WindowUi* ui) {
                 result.action = UiAction::RetryCleanup;
             }
         }
-        if (ui->hasKillSheet) {
-            next("Kill sheet");
-            if (Link("Kill sheet")) {
-                result.action = UiAction::OpenKillSheet;
-            }
-        }
         if (session->hasRecordings) {
             next("Recordings");
             if (Link("Recordings")) {

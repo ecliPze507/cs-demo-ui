@@ -94,7 +94,6 @@
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_fields.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_shot_index.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_kills.cpp" />
-    <ClCompile Include="..\plugin\cs2-server-plugin\hud_kill_sheet.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_model.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_speed_history.cpp" />
     <ClCompile Include="..\plugin\cs2-server-plugin\hud_panel_layout.cpp" />
@@ -130,8 +129,6 @@
     <ClCompile Include="..\launcher\core\status.cpp" />
     <ClCompile Include="..\launcher\core\summary.cpp" />
     <ClCompile Include="..\shared\text.cpp" />
-    <ClCompile Include="..\shared\kill_sheet.cpp" />
-    <ClCompile Include="..\shared\xlsx.cpp" />
     <ClCompile Include="..\shared\win_files.cpp" />
     <ClCompile Include="..\launcher\src\csgo_session.cpp" />
     <ClCompile Include="..\launcher\src\session.cpp" />

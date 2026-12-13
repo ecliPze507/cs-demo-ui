@@ -4,7 +4,6 @@
 #include <vector>
 
 #include "events.h"
-#include "kill_sheet.h"
 
 class HudLogWatch {
    public:
@@ -20,14 +19,11 @@ class HudLogWatch {
     bool hasSaidInactive_ = false;
     bool hasSaidPlayers_ = false;
     bool hasSaidFields_ = false;
-    bool hasSaidBadShots_ = false;
     bool hasSaidKills_ = false;
     bool hasSaidFollowPresent_ = false;
     bool hasSaidFollowMissing_ = false;
     std::string followPlayer_;
 };
-
-std::string KillSheetSentence(KillSheetResult result, const std::string& path, int kills, const std::string& error);
 
 std::string Cs2PatchVersion(const std::string& steamInf);
 int CompareVersions(const std::string& a, const std::string& b);

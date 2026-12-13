@@ -9,15 +9,11 @@ enum class HudToggle : uint8_t {
     KillsOfPlayer,
     ReplayButtons,
     HitMarks,
-    PunchLine,
-    ShotDetails,
     WeaponLine,
     SpeedReadout,
     LimitDistance,
     Tagged,
     TickNumbers,
-    ShotVerdict,
-    PunchStrip,
     ShotInfo,
     AllTicks,
     Latency,
@@ -46,11 +42,6 @@ inline constexpr HudToggleSetting kHudToggles[] = {
     {"hud_hit_marks", true,
      "Marks hits on the HUD panel's graph (the pink drop, impact and aim punch time), 0 to hide them.",
      "Hit marks on the graph", "menu_hit_marks", "--hit-marks"},
-    {"hud_punch", true, "Shows a punched shot's \"punched 1.4 deg, clean in 60 ms\" in the HUD panel, 0 to hide it.",
-     "Aim punch line", "menu_punch", "--punch-line"},
-    {"hud_shot_details", true,
-     "Shows the shot row's details line (speed, burst, how long ago) in the HUD panel, 0 to hide it.",
-     "Shot details line", "menu_shot_details", "--shot-details"},
     {"hud_weapon_line", true,
      "Shows the weapon and its limit at the top of the HUD panel, 0 to hide them. What a CS2 update left unreadable "
      "still shows.",
@@ -63,15 +54,10 @@ inline constexpr HudToggleSetting kHudToggles[] = {
      "TAGGED while slowed", "menu_tagged", "--tagged"},
     {"hud_time_axis", true, "Shows the tick numbers under the HUD panel's graph, 0 to hide them.", "Tick numbers",
      "menu_time_axis", "--time-axis"},
-    {"hud_shot_verdict", true,
-     "Shows the shot row's verdict line (\"78 ms too early\") in the HUD panel, 0 to hide it.", "Shot timing line",
-     "menu_shot_verdict", "--shot-verdict"},
-    {"hud_punch_strip", true, "Shows a punched shot's strip along the bottom of the HUD panel, 0 to hide it.",
-     "Aim punch strip", "menu_punch_strip", "--punch-strip"},
     {"hud_shot_info", false,
-     "Shows the shot row under the HUD panel's graph (verdict, details, punch), 0 to fold it away. INFO left of it "
+     "Shows the shot row under the HUD panel's graph (verdict, details, punch), 0 to fold it away. INFO under KEYS "
      "flips it too.",
-     "Shot info", "menu_shot_info", "--shot-info"},
+     nullptr, "info_toggle", "--shot-info"},
     {"hud_all_ticks", false, "Draws a line at every tick of the HUD panel's graph, 0 for the numbered ones only.",
      "Every tick on the graph", "menu_all_ticks", "--all-ticks"},
     {"hud_latency", false,
@@ -109,7 +95,9 @@ float HudClampGraphSeconds(float seconds);
 float HudGraphSeconds();
 void HudSetGraphSeconds(float seconds);
 
-enum class HudStepMode : int { BadShots = 0, Kills = 1 };
+// hud_steps' values; 0 was BAD SHOTS before DUELS came, so a saved 0 now gives DUELS.
+enum class HudStepMode : int { Duels = 0, Kills = 1, BadShots = 2 };
+constexpr int kHudStepModeCount = 3;
 HudStepMode HudGetStepMode();
 void HudSetStepMode(HudStepMode mode);
 std::string HudStepsCommand(HudStepMode mode);

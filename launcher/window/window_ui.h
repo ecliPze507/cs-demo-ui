@@ -40,7 +40,6 @@ struct WindowUi {
     FollowMode follow = FollowMode::Auto;
     char player[32] = {};
     std::string note;
-    bool hasKillSheet = false;
     std::string about;
     bool isDetailsOpen = false;
     std::vector<UiItem>* drawn = nullptr;
@@ -61,7 +60,6 @@ enum class UiAction {
     CleanUp,
     OpenDataFolder,
     About,
-    OpenKillSheet,
     OpenRecordings,
     CopyLog,
     OpenYouTube,

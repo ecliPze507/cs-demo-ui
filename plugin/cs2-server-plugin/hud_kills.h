@@ -54,12 +54,18 @@ struct HudKillStop {
 
 std::vector<HudKillStop> HudKillStops(const HudHistoryFile& file, const std::vector<std::vector<int>>& shotTicks);
 
+// The stops ◁ ▷ visit. Duels: the player's kills and deaths, none without a player. Kills: everyone's, or the
+// player's own with a row.
+std::vector<int> HudStepStops(const std::vector<HudKillStop>& stops, bool isDuels, int row);
+
 int HudNextKill(const std::vector<int>& killTicks, int tick, int landed);
 int HudPreviousKill(const std::vector<int>& killTicks, int tick, int landed);
 int HudKillPosition(const std::vector<int>& killTicks, int tick, int landed);
 bool HudKeepsLandedKill(const HudLanding& landing, int tick, bool isLanding);
 
-HudLanding HudKillerPovLandingFor(int killTick, float leadSeconds, float tickInterval);
+// Plays from leadSeconds before the kill to 1 s after it: KILLER POV and the duel steps.
+HudLanding HudLandingBefore(int killTick, float leadSeconds, float tickInterval);
+constexpr float kHudDuelLeadSeconds = 5.f;
 int HudKillerPovDeath(const std::vector<HudFileKill>& kills, const std::vector<HudKillStop>& stops, int watched,
                       bool isWatchedAlive, int watchedBefore, int fileTick);
 
@@ -69,20 +75,6 @@ std::string HudKillWeaponName(const HudFileKill& kill);
 std::string HudKillNotes(const HudFileKill& kill);
 
 void HudFormatKillLine(const HudFileKill& kill, char* left, size_t leftSize, char* right, size_t rightSize);
-
-struct HudKillReview {
-    HudKillStop stop;
-    bool hasKillerShot = false;
-    HudIndexedBurst killerFirst;
-    int killerBursts = 0;
-    int killerShots = 0;
-    bool hasVictimShot = false;
-    bool didVictimShootFirst = false;
-    HudIndexedBurst victimFirst;
-};
-
-std::vector<HudKillReview> HudReviewKills(const HudHistoryFile& file, const std::vector<HudKillStop>& stops,
-                                          const std::vector<std::vector<HudIndexedBurst>>& bursts);
 
 struct HudFileReview {
     std::vector<std::vector<HudIndexedBurst>> bursts;

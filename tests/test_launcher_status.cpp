@@ -22,9 +22,13 @@ TEST_CASE("launcher status: the plugin's log lines, in any chunks, said once eac
 
     said = watch.Feed(
         "HUD: bad shots indexed in 312 ms: 216 in the file's 10 players\n"
+        "HUD: kills indexed: 177 to step through\n"
         "HUD: follow: player 76561198000000001 is in this demo (slot 3)\n");
     REQUIRE(said.size() == 2);
-    CHECK(said[0].text.find("\xE2\x97\x81 BAD SHOT \xE2\x96\xB7 above the panel now steps") == 0);
+    CHECK(said[0].text ==
+          "\xE2\x97\x81 DUEL \xE2\x96\xB7 above the panel now goes to each kill and death of the player on screen. "
+          "STEP THROUGH in the panel's menu (\xE2\x89\xA1) picks all 177 kills of the match, or the bad shots, "
+          "instead.");
     CHECK(said[0].kind == kEventStep);
     CHECK(said[1].text.find("The followed player is in this demo: the camera stays on them") == 0);
     CHECK(said[1].kind == kEventStep);
@@ -82,35 +86,6 @@ TEST_CASE("launcher status: what a CS2 update broke, by feature") {
     said = jumped.Feed("HUD: follow: player 76561198610730112 is in this demo (slot 9)\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0].text.find("The followed player has joined the demo after all") == 0);
-}
-
-TEST_CASE("launcher status: the kill sheet the panel's menu wrote, kept or couldn't write") {
-    HudLogWatch watch;
-    std::vector<EventLine> said = watch.Feed(
-        "HUD: writing the kill sheet: C:\\demos\\match.kills.xlsx\n"
-        "HUD: kill sheet written: C:\\demos\\match.kills.xlsx (177 kills)\n");
-    REQUIRE(said.size() == 1);
-    CHECK(said[0].text ==
-          "Kill sheet saved: C:\\demos\\match.kills.xlsx. Its 177 kills have the numbers "
-          "\xE2\x97\x81 KILL \xE2\x96\xB7 shows.");
-    CHECK(said[0].kind == kEventStep);
-    said = watch.Feed(
-        "HUD: kill sheet written: C:\\Users\\a\\AppData\\Local\\cs-demo-ui\\sheets\\match.kills.xlsx (177 kills; the "
-        "demo's folder can't be written)\n");
-    REQUIRE(said.size() == 1);
-    CHECK(said[0].text ==
-          "Kill sheet saved: C:\\Users\\a\\AppData\\Local\\cs-demo-ui\\sheets\\match.kills.xlsx. "
-          "Its 177 kills have the numbers \xE2\x97\x81 KILL \xE2\x96\xB7 shows.");
-    said = watch.Feed("HUD: kill sheet already there, kept as it is: C:\\demos\\match.kills.xlsx\n");
-    REQUIRE(said.size() == 1);
-    CHECK(said[0].text == "Kill sheet already saved: C:\\demos\\match.kills.xlsx. Delete or rename it for a new one.");
-    said = watch.Feed("HUD: kill sheet not written: can't create C:\\demos\\match.kills.xlsx.partial (error 5)\n");
-    REQUIRE(said.size() == 1);
-    CHECK(said[0].text == "Kill sheet not saved: can't create C:\\demos\\match.kills.xlsx.partial (error 5).");
-    CHECK(said[0].kind == kEventStep);
-    CHECK(KillSheetSentence(KillSheetResult::WrittenToFallback, "C:\\sheets\\match.kills.xlsx", 3, "") ==
-          "Kill sheet saved: C:\\sheets\\match.kills.xlsx. Its 3 kills have the numbers \xE2\x97\x81 KILL \xE2\x96\xB7 "
-          "shows.");
 }
 
 TEST_CASE("launcher status: the CS2 version against the one the release was checked on") {

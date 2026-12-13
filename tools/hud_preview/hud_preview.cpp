@@ -6,19 +6,18 @@
 //               [--keyboard on|off] [--lanes on|off] [--graph-seconds 2..10] [--zoom Z] [--controls] [--cursor X,Y]
 //               [--active replay_back|replay_forward_10|...|lanes_toggle|info_toggle|graph_resize|next_tick]
 //               [--keys-pos X,Y] [--keys-hover] [--bad-shots POS/COUNT|waiting] [--punch DEG,SHOT,CLEAN,GONE]
-//               [--steps kills|bad-shots] [--kill-line "LEFT|KILLER|VICTIM|RIGHT"] [--victim-view] [--menu]
-//               [--replay-buttons on|off] [--hit-marks on|off] [--punch-line on|off] [--shot-details on|off]
-//               [--weapon-line on|off] [--speed-readout on|off] [--limit-distance on|off] [--tagged on|off]
-//               [--time-axis on|off] [--shot-verdict on|off] [--punch-strip on|off] [--shot-info on|off]
+//               [--steps duels|kills|bad-shots] [--kill-line "LEFT|KILLER|VICTIM|RIGHT"] [--victim-view] [--menu]
+//               [--replay-buttons on|off] [--hit-marks on|off] [--weapon-line on|off] [--speed-readout on|off]
+//               [--limit-distance on|off] [--tagged on|off] [--time-axis on|off] [--shot-info on|off]
 //               [--kills-of-player on|off] [--buttons-pos X,Y] [--buttons-hover] [--connected TICK,TICK...]
-//               [--kill-sheet ready|writing|written|appdata|there|failed|off] [--hit-punch MS]
-//               [--all-ticks on|off] [--latency on|off]
+//               [--hit-punch MS] [--all-ticks on|off] [--latency on|off] [--killer-pov on|off]
+//               [--killer-pov-back NAME]
 //
 // --zoom: the graph zoomed Z times, as by the mouse wheel. --connected: these ticks' shots hurt an enemy, and
 // --hit-punch: every hit's aim punch time, for logs without shot_hits_enemy or hit_punch_ms.
-// --steps kills: the kill steps (hud_kills.h), --bad-shots giving their POS/COUNT. --kill-line: a kill landed on, with
-// --controls; " . " stands for the separator dot. --menu: the menu (≡) open; the on|off flags are its toggles,
-// --kill-sheet its Save kill sheet row (off: greyed out).
+// --steps: what the steps go through (hud_kills.h, default duels), --bad-shots giving their POS/COUNT. --kill-line: a
+// kill landed on, with --controls; " . " stands for the separator dot. --menu: the menu (≡) open; the on|off flags
+// are its toggles. --killer-pov-back: in the other player's eyes, KILLER POV reads BACK TO NAME.
 // --controls: the panel with the cursor out; --cursor: the cursor at that display pixel; --active: that control
 // pressed. --bad-shots: the bad-shot steps' "4/17", or waiting (not indexed or lined up yet). --punch: every shot
 // punched (Rule P, hud_game_shot.h) by DEG degrees, fired SHOT ms after the hit, clean at CLEAN ms, gone at GONE ms.
@@ -197,12 +196,12 @@ struct Publisher {
     HudShotGame punch;
     std::vector<int> connected;
     int hitPunchMs = -1;
-    bool isKillSteps = false;
+    bool isKillSteps = true;
     bool hasKillLine = false;
     std::string killLine[4];
     bool isVictimView = false;
-    HudKillSheetState killSheet = HudKillSheetState::Unavailable;
     bool isKillerPovReady = true;
+    std::string homeName;
     HudPanelFrame frame;
     HudShotTracker tracker;
     int lastTick = -1;
@@ -237,8 +236,9 @@ struct Publisher {
         frame.isKillSteps = isKillSteps;
         frame.hasKillLine = hasKillLine;
         frame.isVictimView = isVictimView;
-        frame.killSheet = killSheet;
-        frame.isKillerPovReady = isKillerPovReady;
+        frame.isKillerPovReady = isKillerPovReady || !homeName.empty();
+        frame.isKillerPovBack = !homeName.empty();
+        snprintf(frame.homeName, sizeof(frame.homeName), "%s", homeName.c_str());
         snprintf(frame.killLineLeft, sizeof(frame.killLineLeft), "%s", killLine[0].c_str());
         snprintf(frame.killerName, sizeof(frame.killerName), "%s", killLine[1].c_str());
         snprintf(frame.victimName, sizeof(frame.victimName), "%s", killLine[2].c_str());
@@ -537,13 +537,11 @@ int RenderWindowStates(const std::string& folder, float scale) {
     SetSampleRun(&session, 100);
     session.Finish(0);
     ui.phase = WindowPhase::Done;
-    ui.hasKillSheet = true;
     save("done");
 
     session = SessionView();
     session.Apply({kEventRefused, "Not starting: FACEIT is running. Close it first: its anti-cheat blocks the HUD."});
     session.Finish(1);
-    ui.hasKillSheet = false;
     save("refused");
 
     session = SessionView();
@@ -600,7 +598,7 @@ int main(int argc, char** argv) {
     int stepPosition = 0, stepCount = 0;
     bool hasPunchGame = false;
     HudShotGame punchGame;
-    bool isKillSteps = false;
+    bool isKillSteps = true;
     bool hasKillLine = false;
     std::string killLine[4];
     bool isVictimView = false;
@@ -610,7 +608,6 @@ int main(int argc, char** argv) {
     float graphZoom = 1.f;
     std::vector<int> connectedTicks;
     int hitPunchMs = -1;
-    HudKillSheetState killSheet = HudKillSheetState::Unavailable;
     bool isControlPlaced = false;
     bool isControlHovered = false;
     float controlFractionX = 0.5f, controlFractionY = 0.8f;
@@ -618,6 +615,7 @@ int main(int argc, char** argv) {
     float controlTimeScale = 1.f;
     bool isXrayOn = true;
     bool isKillerPovReady = true;
+    std::string homeName;
 
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
@@ -687,16 +685,9 @@ int main(int argc, char** argv) {
             isXrayOn = next() != "off";
         else if (arg == "--killer-pov")
             isKillerPovReady = next() != "off";
-        else if (arg == "--kill-sheet") {
-            std::string value = next();
-            killSheet = value == "ready"     ? HudKillSheetState::Ready
-                        : value == "writing" ? HudKillSheetState::Writing
-                        : value == "written" ? HudKillSheetState::Written
-                        : value == "appdata" ? HudKillSheetState::WrittenToFallback
-                        : value == "there"   ? HudKillSheetState::AlreadyThere
-                        : value == "failed"  ? HudKillSheetState::Failed
-                                             : HudKillSheetState::Unavailable;
-        } else if (arg == "--cursor") {
+        else if (arg == "--killer-pov-back")
+            homeName = next();
+        else if (arg == "--cursor") {
             showsControls = true;
             sscanf_s(next().c_str(), "%f,%f", &cursorX, &cursorY);
         } else if (arg == "--active") {
@@ -705,8 +696,12 @@ int main(int argc, char** argv) {
                 if (name == HudControlName((HudControl)control)) activeControl = (HudControl)control;
             }
         } else if (arg == "--steps") {
-            isKillSteps = next() == "kills";
-            HudSetStepMode(isKillSteps ? HudStepMode::Kills : HudStepMode::BadShots);
+            std::string value = next();
+            HudStepMode mode = value == "kills"       ? HudStepMode::Kills
+                               : value == "bad-shots" ? HudStepMode::BadShots
+                                                      : HudStepMode::Duels;
+            isKillSteps = mode != HudStepMode::BadShots;
+            HudSetStepMode(mode);
         } else if (arg == "--kill-line") {
             std::string value = next();
             for (int part = 0; part < 4; part++) {
@@ -900,8 +895,8 @@ int main(int argc, char** argv) {
     publisher.isKillSteps = isKillSteps;
     publisher.hasKillLine = hasKillLine;
     publisher.isVictimView = isVictimView;
-    publisher.killSheet = killSheet;
     publisher.isKillerPovReady = isKillerPovReady;
+    publisher.homeName = homeName;
     for (int part = 0; part < 4; part++) {
         publisher.killLine[part] = killLine[part];
     }

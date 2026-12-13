@@ -71,9 +71,6 @@ if exist *.lib del *.lib</Command>
     <ClCompile Include="hud_player_clock.cpp" />
     <ClCompile Include="hud_shot_index.cpp" />
     <ClCompile Include="hud_kills.cpp" />
-    <ClCompile Include="hud_kill_sheet.cpp" />
-    <ClCompile Include="..\..\shared\kill_sheet.cpp" />
-    <ClCompile Include="..\..\shared\xlsx.cpp" />
     <ClCompile Include="hud_follow.cpp" />
     <ClCompile Include="hud_review.cpp" />
     <ClCompile Include="hud_memory_probe.cpp" />

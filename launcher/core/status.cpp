@@ -83,30 +83,14 @@ std::vector<EventLine> HudLogWatch::SentencesFor(const std::string& line) {
             features += (features.empty() ? "" : ", ") + FeatureWords(Trim(word));
         }
         said.push_back({kEventWarning, "The panel can't show " + features + ": this CS2 needs a newer cs-demo-ui."});
-    } else if (Has(line, kHudLogBadShotsIndexed) && !hasSaidBadShots_) {
-        hasSaidBadShots_ = true;
-        said.push_back({kEventStep,
-                        "\xE2\x97\x81 BAD SHOT \xE2\x96\xB7 above the panel now steps through the moving shots of "
-                        "the player on screen in their duels."});
     } else if (Has(line, kHudLogKillsIndexed) && !hasSaidKills_) {
         hasSaidKills_ = true;
         long kills = strtol(After(line, kHudLogKillsIndexed).c_str(), nullptr, 10);
-        said.push_back({kEventStep, std::to_string(kills) +
-                                        " kills in the match: to step through them, pick STEP THROUGH: KILLS in the "
-                                        "panel's menu (\xE2\x89\xA1). Save kill sheet there lists them in a "
-                                        "spreadsheet."});
-    } else if (Has(line, kHudLogKillSheetWritten)) {
-        std::string rest = After(line, kHudLogKillSheetWritten);
-        size_t open = rest.rfind(" (");
-        std::string path = open == std::string::npos ? rest : rest.substr(0, open);
-        int kills = open == std::string::npos ? 0 : (int)strtol(rest.c_str() + open + 2, nullptr, 10);
-        said.push_back({kEventStep, KillSheetSentence(KillSheetResult::Written, path, kills, "")});
-    } else if (Has(line, kHudLogKillSheetKept)) {
-        said.push_back(
-            {kEventStep, KillSheetSentence(KillSheetResult::AlreadyThere, After(line, kHudLogKillSheetKept), 0, "")});
-    } else if (Has(line, kHudLogKillSheetFailed)) {
-        said.push_back(
-            {kEventStep, KillSheetSentence(KillSheetResult::Failed, "", 0, After(line, kHudLogKillSheetFailed))});
+        said.push_back({kEventStep,
+                        "\xE2\x97\x81 DUEL \xE2\x96\xB7 above the panel now goes to each kill and "
+                        "death of the player on screen. STEP THROUGH in the panel's menu "
+                        "(\xE2\x89\xA1) picks all " +
+                            std::to_string(kills) + " kills of the match, or the bad shots, instead."});
     } else if (Has(line, kHudLogFollowPlayer)) {
         FollowLine(line, &said);
     }
@@ -133,19 +117,6 @@ void HudLogWatch::FollowLine(const std::string& line, std::vector<EventLine>* sa
     } else if (Has(line, kHudLogFollowIsNotIn) && !hasSaidFollowPresent_ && !hasSaidFollowMissing_) {
         hasSaidFollowMissing_ = true;
         said->push_back({kEventWarning, "The followed player isn't in this demo: the camera is left to CS2."});
-    }
-}
-
-std::string KillSheetSentence(KillSheetResult result, const std::string& path, int kills, const std::string& error) {
-    switch (result) {
-        case KillSheetResult::Written:
-        case KillSheetResult::WrittenToFallback:
-            return "Kill sheet saved: " + path + ". Its " + std::to_string(kills) +
-                   " kills have the numbers \xE2\x97\x81 KILL \xE2\x96\xB7 shows.";
-        case KillSheetResult::AlreadyThere:
-            return "Kill sheet already saved: " + path + ". Delete or rename it for a new one.";
-        default:
-            return "Kill sheet not saved: " + error + ".";
     }
 }
 
