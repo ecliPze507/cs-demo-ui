@@ -1,43 +1,18 @@
-// The interfaces between the insane homepage's parts: the orchestrator (Insane.tsx), the 3D scene (scene.ts),
-// the synthesized sound (audio.ts) and the sections below the fold (Sections.tsx).
+import type { Mode } from "./round/game";
 
-/** The cinematic intro's steps, then the reveal. */
 export type Stage = "dark" | "reveal";
-
-/** A floating card in the reveal. Clicking it scrolls to the section with this id. */
-export interface CardDef {
-  id: "start" | "timing" | "panel" | "review" | "after" | "download";
-  title: string; // 1-2 words, upper case
-  line: string; // one short line under the title
-  glyph: "drop" | "graph" | "panel" | "step" | "check" | "arrow";
-  color: string; // hex accent
-}
 
 export const OK = "#a3e35b";
 export const WARN = "#f2b33d";
 export const BAD = "#ef4b3f";
 export const INK = "#f2f2f2";
 export const GOLD = "#ffc21a";
-/** Insane mode's volume until the visitor picks one: quiet, for a page that may start playing sound. */
+/** Game volume until the visitor picks one: quiet, for a page that may start playing sound. */
 export const DEFAULT_VOLUME = 0.1;
-
-export const CARDS: CardDef[] = [
-  { id: "download", title: "DOWNLOAD", line: "Free. Windows.", glyph: "arrow", color: GOLD },
-  { id: "start", title: "START", line: "Drop a demo on it.", glyph: "drop", color: INK },
-  { id: "timing", title: "TRY IT", line: "Fire earlier or later.", glyph: "graph", color: OK },
-  { id: "panel", title: "THE PANEL", line: "Accurate or not.", glyph: "panel", color: OK },
-  { id: "review", title: "REVIEW", line: "Every kill, every tick.", glyph: "step", color: WARN },
-  { id: "after", title: "AFTER", line: "Your first-shot score.", glyph: "check", color: OK },
-];
 
 export interface SceneOptions {
   reducedMotion: boolean;
-  cards: CardDef[];
-  /** Called when a reveal card is clicked. */
-  onCard: (id: CardDef["id"]) => void;
-  /** Called when the pointer enters or leaves a card (for hover sound and cursor). */
-  onHover: (id: CardDef["id"] | null) => void;
-  /** Round mode (?mode=round): no cards, a first-person eye, cutouts that pop up and fire back. */
+  /** Round mode: a first-person eye, cutouts that pop up and fire back. */
   round?: boolean;
   /** Round mode: a cutout fired at the player; `hit` if the round hit. */
   onEnemyFire?: (hit: boolean) => void;
@@ -65,8 +40,8 @@ export interface FlightInput {
 
 export interface SceneHandle {
   setStage(stage: Stage): void;
-  /** Check the click itself, even before the next hover frame or on a touchscreen. */
-  cardAt(clientX: number, clientY: number): CardDef["id"] | null;
+  cardAt(x: number, y: number): Mode | null;
+  focusCard(mode: Mode | null): void;
   /** Pointer in normalized device coordinates, -1..1, y up. */
   setPointer(x: number, y: number): void;
   /** Muzzle flash, camera kick and tracer. */

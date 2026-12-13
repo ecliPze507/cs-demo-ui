@@ -1,9 +1,9 @@
-// The insane homepage's 3D scene: a rooftop courtyard with a throne of CRT monitors, a planted bomb, fire,
-// smoke and tracers, KSCERATO's real speed trace as a neon ribbon, one floating card per section, and for Jeff the
+// The games’ 3D scene: a rooftop courtyard with a throne of CRT monitors, a planted bomb, fire,
+// smoke and tracers, KSCERATO's real speed trace as a neon ribbon, and for Jeff the
 // Eiffel Tower far behind and a baguette.
 import { CAPTURE } from "./scene/capture"; // first: it seeds Math.random in capture mode
 import * as THREE from "three";
-import type { CardDef, FlightInput, SceneHandle, SceneOptions, Stage } from "./contract";
+import type { FlightInput, SceneHandle, SceneOptions, Stage } from "./contract";
 import { MAX_SPEED, SPEED } from "../lib/trace";
 import { installCapture } from "./scene/capture-api";
 import { createCards } from "./scene/cards";
@@ -99,7 +99,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   root.add(debris.group);
   const trace = createTrace3D();
   root.add(trace.group, trace.cross);
-  const cards = opts.round ? null : createCards(opts.cards);
+  const cards = opts.round ? null : createCards();
   if (cards) root.add(cards.group);
   const paris = createParis();
   root.add(paris.group);
@@ -161,7 +161,6 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     flash: 0,
     ca: 0,
     hue: 0,
-    appear: 0,
   };
   let speedTarget = 0;
   let whiteAt = -10; // only the intro's shot whites out the screen
@@ -179,50 +178,8 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   const ncEuler = new THREE.Euler();
   const par = new THREE.Vector2();
   const parE = new THREE.Vector2();
-  const ray = new THREE.Vector2(9, 9);
-  let rayOk = false;
-  let hovered: CardDef["id"] | null = null;
   const raycaster = new THREE.Raycaster();
 
-  const setHover = (id: CardDef["id"] | null) => {
-    if (id === hovered) return;
-    hovered = id;
-    opts.onHover(id);
-  };
-
-  // Pointer: the canvas sits behind the page's overlay, so listen on window.
-  const eligible = (target: EventTarget | null) => {
-    if (!(target instanceof Element)) return false;
-    if (!target.closest(".insane-hero, canvas")) return false;
-    if (target.closest("a, button, input, [data-no-shoot]")) return false;
-    return window.scrollY < window.innerHeight * 0.6;
-  };
-  const toNdc = (clientX: number, clientY: number) => {
-    const rect = canvas.getBoundingClientRect();
-    const w = rect.width || window.innerWidth;
-    const h = rect.height || window.innerHeight;
-    ray.set(((clientX - rect.left) / w) * 2 - 1, -((clientY - rect.top) / h) * 2 + 1);
-    par.copy(ray);
-    unwarp(ray);
-  };
-  const onMove = (ev: PointerEvent) => {
-    toNdc(ev.clientX, ev.clientY);
-    rayOk = eligible(ev.target);
-    if (!rayOk) setHover(null);
-  };
-  const cardAt = (clientX: number, clientY: number) => {
-    toNdc(clientX, clientY);
-    return pick();
-  };
-  const onClick = (ev: MouseEvent) => {
-    if (!eligible(ev.target)) return;
-    const id = cardAt(ev.clientX, ev.clientY);
-    if (id) opts.onCard(id);
-  };
-  const onLeave = () => {
-    rayOk = false;
-    setHover(null);
-  };
   const onVisibility = () => (document.hidden ? stop() : wake());
   // A lost context (a GPU reset, or the driver taking its memory back) stops the frames. three.js asks for it back and
   // rebuilds its GL objects when it returns; then they start again.
@@ -269,10 +226,6 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   window.addEventListener("pagehide", onPageHide);
   window.addEventListener("pageshow", onPageShow);
   if (!CAPTURE) {
-    window.addEventListener("pointermove", onMove, { passive: true });
-    window.addEventListener("click", onClick);
-    document.documentElement.addEventListener("pointerleave", onLeave);
-    window.addEventListener("blur", onLeave);
     document.addEventListener("visibilitychange", onVisibility);
   }
 
@@ -280,13 +233,6 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
    *  from elsewhere. The same formula as post.ts's barrel. */
   function unwarp(v: THREE.Vector2) {
     return v.multiplyScalar(1 + fu.uBarrel.value * (v.lengthSq() - 2) * 0.5);
-  }
-
-  function pick(): CardDef["id"] | null {
-    if (!cards || e.appear < 0.6 || scroll > 0.6) return null;
-    raycaster.setFromCamera(ray, camera);
-    const hit = raycaster.intersectObjects(cards.meshes, false)[0];
-    return hit ? (hit.object.userData.id as CardDef["id"]) : null;
   }
 
   let cssW = 1;
@@ -363,8 +309,6 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     e.layout = damp(e.layout, t.layout, R(1.6), dt);
     const chaosDt = dampSum(e.chaos, chaosOn ? 1 : 0, 2.5, dt);
     e.chaos = damp(e.chaos, chaosOn ? 1 : 0, 2.5, dt);
-    e.appear = round ? damp(e.appear, 0, 6, dt)
-      : reduced ? 1 : Math.min(1, e.appear + dt / (stage === "dark" ? 1.05 : 1.8));
     e.speed = damp(e.speed, stage === "dark" || round ? speedTarget : 0, 10, dt);
 
 
@@ -546,12 +490,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     debris.update(frame);
     paris.update(frame);
     round?.update(frame);
-    cards?.update({ time: realTime, dt, menu: frame.landing, appear: e.appear, chaos: e.chaos, reduced, hovered, camera });
-
-    // Hover.
-    const can = rayOk && window.scrollY < window.innerHeight * 0.6 && !noclip;
-    setHover(can ? pick() : null);
-
+    cards?.update(camera, realTime, dt, reduced);
     // Post.
     fu.uTime.value = realTime;
     fu.uCA.value = 0.0015 + e.ca * 0.006 + e.chaos * 0.012;
@@ -620,7 +559,12 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   wake();
 
   const handle: SceneHandle = {
-    cardAt,
+    cardAt(x, y) {
+      if (!cards) return null;
+      raycaster.setFromCamera(unwarp(new THREE.Vector2(x, y)), camera);
+      return raycaster.intersectObjects(cards.meshes, false)[0]?.object.userData.mode ?? null;
+    },
+    focusCard(mode) { cards?.focus(mode); },
     setStage(next: Stage) {
       if (next === stage) return;
       stage = next;
@@ -633,7 +577,6 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       }
       if (next === "dark") {
         trace.head = 0;
-        e.appear = 0;
       }
     },
     setPointer(x: number, y: number) {
@@ -711,7 +654,6 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
         const eul = new THREE.Euler().setFromQuaternion(camera.quaternion, "YXZ");
         nc.yaw = eul.y;
         nc.pitch = eul.x;
-        setHover(null);
       }
     },
     setView(x: number, z: number, yaw: number, pitch: number) {
@@ -743,10 +685,6 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       if (disposed) return;
       disposed = true;
       stop();
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("click", onClick);
-      document.documentElement.removeEventListener("pointerleave", onLeave);
-      window.removeEventListener("blur", onLeave);
       document.removeEventListener("visibilitychange", onVisibility);
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", onRestored);
@@ -782,12 +720,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     composer: post.composer,
     step,
     render: () => post.render(),
-    pick,
-    pointer(x, y) {
-      par.set(x, y);
-      unwarp(ray.set(x, y));
-      rayOk = true;
-    },
+    pointer(x, y) { par.set(x, y); },
     unwarp: (v) => unwarp(v),
     ready,
     layers: {
@@ -795,7 +728,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
       tower: [tower.group],
       fx: [fx.group, flashSprite],
       debris: [debris.group],
-      trace: [trace.group, trace.cross, ...(cards ? [cards.group] : [])],
+      trace: [trace.group, trace.cross],
       paris: [paris.group],
     },
     cards: cards?.meshes ?? [],

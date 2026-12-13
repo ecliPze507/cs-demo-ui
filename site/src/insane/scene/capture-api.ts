@@ -13,9 +13,8 @@ export interface CaptureCtx {
   composer: { passes: object[]; renderTarget1: THREE.WebGLRenderTarget; renderTarget2: THREE.WebGLRenderTarget };
   step(dt: number): void;
   render(): void;
-  /** Sets the pointer for parallax and card hover, in screen normalized device coordinates. */
+  /** Sets the pointer for parallax, in screen normalized device coordinates. */
   pointer(x: number, y: number): void;
-  pick(): string | null;
   /** Screen to scene coordinates (the final pass's barrel), in place. */
   unwarp(v: THREE.Vector2): THREE.Vector2;
   ready: Promise<void>;
@@ -184,10 +183,7 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
       }
       return null;
     },
-    pick: ctx.pick,
-    cardNdc(i: number) {
-      return ndc(ctx.cards[i]);
-    },
+    cardNdc(i: number) { return ndc(ctx.cards[i]); },
     baguetteNdc() {
       return ndc(ctx.baguette);
     },
@@ -201,9 +197,10 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
   // The page's own calls are ignored: the script drives the scene.
   const none = () => {};
   return {
+    cardAt: ctx.handle.cardAt,
+    focusCard: ctx.handle.focusCard,
     setStage: none,
     setPointer: none,
-    cardAt: ctx.handle.cardAt,
     setSpeed: none,
     fire: none,
     shoot: () => null,

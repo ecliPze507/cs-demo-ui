@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { LIMIT, MAX_SPEED, RED_FRACTION, accurateSpeed, judge, speedAt, timingText } from "../../lib/trace";
 import { local } from "../../lib/storage";
 import { NAME } from "../../lib/credits";
-import { DOWNLOAD, INSANE } from "../../panorama/site";
+import { GAMES, PLAY } from "../../panorama/site";
 import { BAD, OK, WARN } from "../contract";
 import { MAX_MULTIPLIER, BOMB_SECONDS, MAX_SENSITIVITY, MIN_SENSITIVITY, RECENT, STREAK_TO_DEFUSE } from "./game";
 import type { RoundGame, Summary } from "./game";
@@ -274,7 +274,7 @@ export default function RoundHud({
             or press <span className="cs-key">Enter</span>
           </p>
           <p className="hud-cta">
-            <a className="cs-btn-ghost" href={INSANE}>
+            <a className="cs-btn-ghost" href={PLAY}>
               Cancel round
             </a>
           </p>
@@ -286,14 +286,7 @@ export default function RoundHud({
         <section className="round-brief round-lobby" data-no-shoot aria-labelledby="round-title">
           <div className="round-menu">
             <p className="round-map">Paris &nbsp; / &nbsp; Courtyard &nbsp; · &nbsp; {BOMB_SECONDS} s</p>
-            <h1 id="round-title">{rush ? "Score Rush" : "Defuse"}</h1>
-            <div className="round-modes" role="group" aria-label="Challenge">
-              {(["defuse", "rush"] as const).map((mode) => (
-                <button key={mode} aria-pressed={game.mode === mode} onClick={() => game.select(mode)}>
-                  {mode === "defuse" ? "01　Defuse" : "02　Score Rush"}
-                </button>
-              ))}
-            </div>
+            <h1 id="round-title">{GAMES[game.mode].title}</h1>
             <p className="round-rules">
               {rush
                 ? "Accurate first-shot hits earn 100 points, or 150 for a headshot. Chain hits for up to 5×. Miss, fire on the move or take a hit and the combo resets."
@@ -304,7 +297,7 @@ export default function RoundHud({
             <button className="cs-btn" onClick={onStart} disabled={!!waiting} autoFocus>
               {waiting ?? <>Start round <span className="cs-key">Enter</span></>}
             </button>
-            <a className="cs-btn-ghost" href={INSANE}>Home</a>
+            <a className="cs-btn-ghost" href={PLAY}>Back to games</a>
             <details>
               <summary>Mouse settings</summary>
               <Mouse value={game.sensitivity} raw={raw} rawWanted={rawWanted} onChange={onSensitivity} onRaw={onRaw} />
@@ -357,16 +350,10 @@ export default function RoundHud({
             <button className="cs-btn" onClick={onStart} autoFocus>
               Play again
             </button>
-            <button className="cs-btn-ghost" onClick={() => game.select(game.mode)}>Change mode</button>
+            <a className="cs-btn-ghost" href={PLAY}>Change game</a>
             <button className="cs-btn-ghost" onClick={() => void copy(summary)}>
               {copied ? "Copied" : "Copy result"}
             </button>
-            <a className="cs-btn-ghost" href={DOWNLOAD}>
-              Download the panel
-            </a>
-            <a className="cs-btn-ghost" href={INSANE}>
-              Home
-            </a>
           </p>
         </section>
       )}
@@ -376,11 +363,11 @@ export default function RoundHud({
 
 function resultText(s: Summary): string {
   if (s.ending === "finished")
-    return `${NAME} Score Rush · ${s.score} pts · Best combo ${s.longest} · ${location.origin}${INSANE}?mode=round&challenge=rush`;
+    return `${NAME} Score Rush · ${s.score} pts · Best combo ${s.longest} · ${location.origin}${GAMES.rush.href}`;
   const how =
     s.ending === "defused" ? `Bomb defused in ${s.seconds} s` : s.ending === "dead" ? "Died" : "The bomb exploded";
   const best = s.best === null ? "" : `, closest stopped ${s.best} ms before (KSCERATO: ${timingText(PRO)})`;
-  return `${NAME} round: ${how}. ${s.accurate} of ${s.firstShots} first shots accurate${best}. ${location.origin}${INSANE}?mode=round`;
+  return `${NAME} round: ${how}. ${s.accurate} of ${s.firstShots} first shots accurate${best}. ${location.origin}${GAMES.defuse.href}`;
 }
 
 function Bomb() {

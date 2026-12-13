@@ -3,7 +3,7 @@ import type { SubmitEvent } from "react";
 
 const commands = [
   "noclip [0|1]       toggle free flight",
-  "play               open round mode",
+  "play               choose a game",
   "mp_restartgame 1   restart the round in one second",
   "disconnect         leave the round",
   "sensitivity N      round mouse sensitivity",
@@ -12,9 +12,6 @@ const commands = [
   "snd_unmute         enable sound",
   "sv_cheats [0|1]    toggle scene chaos",
   "demo_gototick N    speed at tick 195213-195315",
-  "csdm_ui            open the panel",
-  "download           the latest release",
-  "bomb               plant again",
   "rush_b             toggle chaos",
   "cope               check an excuse",
   "paris              light up the tower",

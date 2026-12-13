@@ -36,7 +36,7 @@ try {
       assert(app.bottom <= map.top && map.bottom <= checker.top, `Action order at ${width}px`);
       assert(positions.every(r => r.width > 0 && r.left >= 0 && r.right <= width));
     }
-    assert.equal(await page.locator('a[href="/insane/"]').count(), 1);
+    assert.equal(await page.locator('a[href="/play/"]').count(), 1);
     assert.equal(await panel.isVisible(), false);
     await start.press("Enter");
     await panel.waitFor({ state: "visible" });

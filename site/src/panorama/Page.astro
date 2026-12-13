@@ -1,7 +1,4 @@
 ---
-// A plain page, the homepage included, in insane mode's look: CS2's Panorama menus (cs2.css, insane.css) on the dark
-// insane mode's sections end on, with a bar on top and insane mode's footer. pages.css adds what only these pages have.
-// In insane mode's order (src/pages/insane.astro): insane.css relies on cs2.css coming after it.
 import "../styles/global.css";
 import "../styles/insane.css";
 import "../styles/cs2.css";
@@ -12,9 +9,10 @@ import Footer from "./Footer.astro";
 interface Props {
   title: string;
   description?: string;
+  footer?: boolean;
 }
 
-const { title, description } = Astro.props;
+const { title, description, footer = true } = Astro.props;
 ---
 
 <!doctype html>
@@ -39,7 +37,7 @@ const { title, description } = Astro.props;
       <main id="main">
         <slot />
       </main>
-      <Footer />
+      {footer && <Footer />}
     </div>
   </body>
 </html>
