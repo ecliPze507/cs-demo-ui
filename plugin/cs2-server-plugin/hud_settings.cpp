@@ -14,7 +14,7 @@ static constexpr uint32_t DefaultToggles() {
 
 static std::atomic<uint32_t> toggles{DefaultToggles()};
 static std::atomic<float> graphSeconds{kHudGraphMinSeconds};
-static std::atomic<int> stepMode{(int)HudStepMode::BadShots};
+static std::atomic<int> stepMode{(int)HudStepMode::Duels};
 static std::atomic<float> killerPovSeconds{kHudKillerPovDefaultSeconds};
 
 bool HudIsOn(HudToggle toggle) { return (toggles & Bit(toggle)) != 0; }
@@ -55,5 +55,5 @@ void HudSetKillerPovSeconds(float seconds) {
 }
 
 std::string HudStepsCommand(HudStepMode mode) {
-    return std::string(kHudStepsSetting) + (mode == HudStepMode::Kills ? " 1" : " 0");
+    return std::string(kHudStepsSetting) + " " + std::to_string((int)mode);
 }

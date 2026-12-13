@@ -361,11 +361,6 @@ static void Press(HudControl control) {
                 HudIsOn(HudToggle::KeyLanes) ? "hiding" : "showing");
             QueueEngineCommand(HudFlipCommand(HudToggle::KeyLanes));
             break;
-        case HudControl::InfoToggle:
-            Log("HUD: %s pressed, %s the shot row", HudControlName(control),
-                HudIsOn(HudToggle::ShotInfo) ? "folding" : "showing");
-            QueueEngineCommand(HudFlipCommand(HudToggle::ShotInfo));
-            break;
         case HudControl::KillerView:
         case HudControl::VictimView:
             Log("HUD: %s pressed", HudControlName(control));
@@ -412,16 +407,12 @@ static void Press(HudControl control) {
             isMenuOpen = !isMenuOpen;
             Log("HUD: menu %s", isMenuOpen ? "opened" : "closed");
             break;
-        case HudControl::MenuKillSheet:
-            Log("HUD: %s pressed", HudControlName(control));
-            HudRequestKillSheet();
-            break;
         default: {
             HudToggle toggle = HudToggle::KeysPanel;
-            std::string command = control == HudControl::MenuStepKills      ? HudStepsCommand(HudStepMode::Kills)
-                                  : control == HudControl::MenuStepBadShots ? HudStepsCommand(HudStepMode::BadShots)
-                                  : HudToggleOf(control, &toggle)           ? HudFlipCommand(toggle)
-                                                                            : "";
+            HudStepMode mode = HudStepMode::Duels;
+            std::string command = HudStepModeOf(control, &mode)   ? HudStepsCommand(mode)
+                                  : HudToggleOf(control, &toggle) ? HudFlipCommand(toggle)
+                                                                  : "";
             if (!command.empty()) {
                 Log("HUD: %s pressed: %s", HudControlName(control), command.c_str());
                 QueueEngineCommand(command);

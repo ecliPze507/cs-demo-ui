@@ -78,7 +78,7 @@ TEST_CASE("Parts off: every mix of the readout's parts closes up and keeps the g
     CHECK(HudPanelGeometryFor(Parts(false, false, true)).height == all.height);
 }
 
-TEST_CASE("Parts off: the time axis and the shot row's lines close up") {
+TEST_CASE("Parts off: the time axis closes up") {
     HudPanelGeometry all = HudPanelGeometryFor(HudPanelOptions());
     HudPanelOptions options;
     options.showsTickNumbers = false;
@@ -88,22 +88,7 @@ TEST_CASE("Parts off: the time axis and the shot row's lines close up") {
     CHECK(all.height - noAxis.height == doctest::Approx(12.f));
     CHECK(noAxis.graphArea.y1 == doctest::Approx(noAxis.plotBottom + 3.f));
     CHECK(noAxis.graphArea.y1 < noAxis.verdictBaseline - 13.f);
-
-    options = HudPanelOptions();
-    options.showsVerdict = false;
-    HudPanelGeometry noVerdict = HudPanelGeometryFor(options);
-    CHECK(noVerdict.detailsBaseline == doctest::Approx(noVerdict.shotTop + 17.f));
-    CHECK(all.height - noVerdict.height == doctest::Approx(17.f));
-
-    options.showsDetailsLine = false;
-    CHECK(HudPanelGeometryFor(options).height == doctest::Approx(all.shotTop + 8.f));
-    options.showsPunchStrip = false;
-    CHECK(HudPanelGeometryFor(options).height == doctest::Approx(all.shotTop));
-
-    options = HudPanelOptions();
-    options.showsDetailsLine = false;
-    options.showsPunchStrip = false;
-    CHECK(HudPanelGeometryFor(options).height == doctest::Approx(all.verdictBaseline + 8.f));
+    CHECK(all.detailsBaseline == doctest::Approx(all.shotTop + 2.f * 17.f));
 }
 
 TEST_CASE("INFO folds the shot row away, its toggle under the graph's left; the panel keeps room for it") {
@@ -124,7 +109,8 @@ TEST_CASE("INFO folds the shot row away, its toggle under the graph's left; the 
         CHECK(g->infoToggle.x1 <= g->plotLeft);
         CHECK(g->infoToggle.y0 > g->plotBottom);
         CHECK(g->infoToggle.y1 <= g->height);
-        CHECK(HudControlAt(*g, Middle(g->infoToggle, true), Middle(g->infoToggle, false)) == HudControl::InfoToggle);
+        CHECK(HudControlAt(*g, Middle(g->infoToggle, true), Middle(g->infoToggle, false)) ==
+              HudToggleControl(HudToggle::ShotInfo));
         CHECK(g->infoToggle.y0 > g->lanesToggle.y1);
         CHECK(g->infoToggle.y0 > g->resizeHandle.y1);
     }
@@ -440,7 +426,7 @@ TEST_CASE("Control names for the logs") {
     CHECK(std::string(HudControlName(HudControl::ReplayForward5)) == "replay_forward_5");
     CHECK(std::string(HudControlName(HudControl::ReplayBack10)) == "replay_back_10");
     CHECK(std::string(HudControlName(HudControl::ReplayForward10)) == "replay_forward_10");
-    CHECK(std::string(HudControlName(HudControl::InfoToggle)) == "info_toggle");
+    CHECK(std::string(HudControlName(HudToggleControl(HudToggle::ShotInfo))) == "info_toggle");
     CHECK(std::string(HudControlName(HudControl::LanesToggle)) == "lanes_toggle");
     CHECK(std::string(HudControlName(HudControl::GraphResize)) == "graph_resize");
     CHECK(std::string(HudControlName(HudControl::None)) == "none");

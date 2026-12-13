@@ -47,12 +47,12 @@ constexpr float kStepsRowGap = 4.f;
 constexpr float kKillLinePanelWidth = kBaseWidth;
 constexpr float kMenuToggleWidth = 22.f;
 constexpr float kMenuToggleGap = 6.f;
-constexpr float kMenuWidth = 196.f;
+constexpr float kMenuWidth = 230.f;
 constexpr float kMenuTopGap = 2.f;
 constexpr float kMenuPadding = 4.f;
 constexpr float kMenuRowHeight = 19.f;
-constexpr float kMenuStepKillsWidth = 44.f;
-constexpr float kMenuStepBadShotsWidth = 70.f;
+// The STEP THROUGH tabs, in HudStepMode order: DUELS, KILLS, BAD SHOTS.
+constexpr float kMenuStepTabWidths[kHudStepModeCount] = {46.f, 44.f, 70.f};
 constexpr float kViewWidth = 42.f;
 constexpr float kViewHeight = 16.f;
 constexpr float kViewGap = 4.f;
@@ -179,13 +179,9 @@ HudPanelGeometry HudPanelGeometryFor(const HudPanelOptions& options) {
     g.tickNumbersBaseline = g.plotBottom + kAxisBelowPlot;
     g.shotTop = g.hasTickNumbers ? g.tickNumbersBaseline + kShotBelowAxis : g.plotBottom + kShotBelowPlot;
     g.hasShotInfo = options.showsShotInfo;
-    bool showsVerdict = g.hasShotInfo && options.showsVerdict;
-    bool showsDetailsLine = g.hasShotInfo && options.showsDetailsLine;
-    float lines = (showsVerdict ? 1.f : 0.f) + (showsDetailsLine ? 1.f : 0.f);
     g.verdictBaseline = g.shotTop + kShotLineHeight;
-    g.detailsBaseline = g.shotTop + (showsVerdict ? 2.f : 1.f) * kShotLineHeight;
-    bool hasShotRow = lines > 0.f || (g.hasShotInfo && options.showsPunchStrip);
-    g.height = g.shotTop + (hasShotRow ? lines * kShotLineHeight + kShotRowFoot : 0.f);
+    g.detailsBaseline = g.shotTop + 2.f * kShotLineHeight;
+    g.height = g.shotTop + (g.hasShotInfo ? 2.f * kShotLineHeight + kShotRowFoot : 0.f);
     g.infoToggle = {g.plotLeft - 40.f, g.plotBottom + kInfoToggleBelowPlot, g.plotLeft - 4.f,
                     g.plotBottom + kInfoToggleBelowPlot + kInfoToggleHeight};
     g.height = std::max(g.height, g.infoToggle.y1 + kInfoToggleFoot);
@@ -209,8 +205,10 @@ HudPanelGeometry HudPanelGeometryFor(const HudPanelOptions& options) {
         }
         const HudRect& first = g.menuRows[0];
         float right = first.x1 - kMenuPadding;
-        g.menuStepBadShots = {right - kMenuStepBadShotsWidth, first.y0, right, first.y1};
-        g.menuStepKills = {g.menuStepBadShots.x0 - kMenuStepKillsWidth, first.y0, g.menuStepBadShots.x0, first.y1};
+        for (int i = kHudStepModeCount - 1; i >= 0; i--) {
+            g.menuStepTabs[i] = {right - kMenuStepTabWidths[i], first.y0, right, first.y1};
+            right = g.menuStepTabs[i].x0;
+        }
     }
 
     g.lanesToggle = {g.plotLeft - 40.f, g.graphBottom - 13.f, g.plotLeft - 4.f, g.graphBottom + 1.f};
@@ -474,11 +472,10 @@ void HudFormatTimeScale(float speed, char* out, size_t size) {
 
 HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y) {
     if (geometry.menu.Contains(x, y)) {
-        if (geometry.menuStepKills.Contains(x, y)) {
-            return HudControl::MenuStepKills;
-        }
-        if (geometry.menuStepBadShots.Contains(x, y)) {
-            return HudControl::MenuStepBadShots;
+        for (int i = 0; i < kHudStepModeCount; i++) {
+            if (geometry.menuStepTabs[i].Contains(x, y)) {
+                return HudStepTabControl((HudStepMode)i);
+            }
         }
         for (int i = 1; i < kHudMenuRows; i++) {
             if (geometry.menuRows[i].Contains(x, y)) {
@@ -500,7 +497,7 @@ HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y) {
         return HudControl::LanesToggle;
     }
     if (geometry.infoToggle.Contains(x, y)) {
-        return HudControl::InfoToggle;
+        return HudToggleControl(HudToggle::ShotInfo);
     }
     if (geometry.resizeHandle.Contains(x, y)) {
         return HudControl::GraphResize;
@@ -514,6 +511,15 @@ bool HudToggleOf(HudControl control, HudToggle* toggle) {
         return false;
     }
     *toggle = (HudToggle)index;
+    return true;
+}
+
+bool HudStepModeOf(HudControl control, HudStepMode* mode) {
+    int index = (int)control - (int)HudControl::MenuStepDuels;
+    if (index < 0 || index >= kHudStepModeCount) {
+        return false;
+    }
+    *mode = (HudStepMode)index;
     return true;
 }
 
@@ -556,8 +562,6 @@ const char* HudControlName(HudControl control) {
             return "replay_forward_10";
         case HudControl::LanesToggle:
             return "lanes_toggle";
-        case HudControl::InfoToggle:
-            return "info_toggle";
         case HudControl::GraphResize:
             return "graph_resize";
         case HudControl::PreviousStep:
@@ -600,12 +604,12 @@ const char* HudControlName(HudControl control) {
             return "menu";
         case HudControl::MenuArea:
             return "menu_area";
+        case HudControl::MenuStepDuels:
+            return "menu_step_duels";
         case HudControl::MenuStepKills:
             return "menu_step_kills";
         case HudControl::MenuStepBadShots:
             return "menu_step_bad_shots";
-        case HudControl::MenuKillSheet:
-            return "menu_kill_sheet";
         default:
             return "none";
     }

@@ -14,7 +14,6 @@
 #include "imgui.h"
 #include "imgui_impl_dx11.h"
 #include "imgui_impl_win32.h"
-#include "kill_sheet.h"
 #include "recent.h"
 #include "win.h"
 #include "window_hash.generated.h"
@@ -375,7 +374,6 @@ static void StartSession(const std::wstring& demo) {
     g_ui.isDetailsOpen = false;
     g_ui.about.clear();
     g_ui.note.clear();
-    g_ui.hasKillSheet = false;
     g_session = SessionView();
     g_ui.session = &g_session;
     g_ui.phase = WindowPhase::Busy;
@@ -398,7 +396,6 @@ static void StartCleanup() {
     g_ui.about.clear();
     g_ui.note.clear();
     g_ui.mapName.clear();
-    g_ui.hasKillSheet = false;
     g_session = SessionView();
     g_ui.session = &g_session;
     g_ui.phase = WindowPhase::Busy;
@@ -441,7 +438,6 @@ static void OnChildEnded() {
         case Job::Cleanup: {
             g_session.Finish((int)code);
             g_ui.phase = WindowPhase::Done;
-            g_ui.hasKillSheet = job == Job::Session && FileExists(KillSheetPathFor(g_demo));
             if (GetForegroundWindow() != g_window) {
                 FLASHWINFO flash = {sizeof(flash), g_window, FLASHW_TRAY | FLASHW_TIMERNOFG, 0, 0};
                 FlashWindowEx(&flash);
@@ -620,9 +616,6 @@ static void Do(const UiResult& result) {
         }
         case UiAction::About:
             StartTool(Job::About, L"--version");
-            break;
-        case UiAction::OpenKillSheet:
-            OpenPath(KillSheetPathFor(g_demo));
             break;
         case UiAction::OpenRecordings:
             OpenPath(RecordingsFolder());

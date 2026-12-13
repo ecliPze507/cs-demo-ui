@@ -41,8 +41,6 @@ param(
     [string]$Dll = '',
     # The history file the plugin fills the graph from after a seek.
     [string]$HistoryFile = '',
-    # Where the panel's menu writes the kill sheet.
-    [string]$KillSheet = '',
     # Ticks to dump the whole graph on to hud-graph.csv, e.g. "129780:8,130300:8". -Csv only.
     [string]$GraphDumps = '',
     # Write hud-drawn.csv, a row per frame. -Csv only.
@@ -142,7 +140,6 @@ $hudEnv = [ordered]@{
     HUD_DEV_DRAWN                = if ($DrawnLog) { '1' } else { '' }
     HUD_FOLLOW_PLAYER            = $FollowPlayer
     HUD_HISTORY_FILE             = if ($HistoryFile) { (Resolve-Path $HistoryFile).Path } else { '' }
-    HUD_KILL_SHEET               = if ($KillSheet) { Get-FullPath $KillSheet } else { '' }
 }
 
 $results = @()

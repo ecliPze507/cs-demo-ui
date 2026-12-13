@@ -93,7 +93,6 @@
     <ClCompile Include="..\core\recent.cpp" />
     <ClCompile Include="..\core\window_model.cpp" />
     <ClCompile Include="..\src\win.cpp" />
-    <ClCompile Include="..\..\shared\kill_sheet.cpp" />
     <ClCompile Include="..\..\shared\text.cpp" />
     <ClCompile Include="..\..\shared\win_files.cpp" />
     <ClCompile Include="..\..\plugin\cs2-server-plugin\deps\imgui\imgui.cpp" />

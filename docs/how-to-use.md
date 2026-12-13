@@ -32,7 +32,7 @@ Nothing goes into CS2 by hand: cs-demo-ui adds the HUD when a demo starts and re
 In CS2, the demo controls at the bottom of the screen pause, change speed and pick the round and the player.
 
 - **Camera:** starts on the player picked in the window if they're in the demo, and comes back to them at the next round after they die, and after a seek. Picking a living player with CS2's controls, or jumping to someone's shot, follows them instead.
-- **Reading the whole demo:** cs-demo-ui reads the demo while CS2 starts (about 20 s for a long one). After that the graph shows the seconds before any seek or player switch, and the steps, kill sheet and score work.
+- **Reading the whole demo:** cs-demo-ui reads the demo while CS2 starts (about 20 s for a long one). After that the graph shows the seconds before any seek or player switch, and the steps and score work.
 - **TrueView:** cs-demo-ui turns on CS2's TrueView, which draws the followed player as they saw themselves, a few ticks ahead of the server. The panel follows that tick once the demo is read. To turn it off: [console version](#console-version).
 - **Free camera:** with no player on screen the panel is hidden. Move the cursor to its place to bring it back, e.g. to move it.
 - **Pause** keeps the graph. A pause in slow motion resumes at that speed; pick 1x on the speed bar for normal speed.
@@ -96,7 +96,7 @@ The controls show only while the mouse cursor is on or near a panel, so they sta
 ![The panel under the mouse, with its outline, and its controls marked A, B and C](images/how-to-use/panel-controls.png)
 
 - **A: the button strip.** Drag it by an empty part to put it elsewhere, e.g. near CS2's demo controls; drop it back on the panel to dock it again.
-  - **◁ BAD SHOT 3/10 ▷ or ◁ KILL 14/177 ▷:** the previous or next bad shot or kill, as picked under STEP THROUGH in [the menu](#the-menu). Greyed: the demo isn't read yet, or there's none that way.
+  - **◁ DUEL 3/12 ▷:** the previous or next [duel](#review-your-duels) of the player on screen. ◁ KILL ▷ or ◁ BAD SHOT ▷ instead when picked under STEP THROUGH in [the menu](#the-menu). Greyed: the demo isn't read yet, or there's none that way.
   - **Replay or skip 2, 5 or 10 s:** back on the left, forward on the right. A paused demo stays paused; a playing one plays on, at 1x if it was faster.
   - **◁ TICK ▷:** one tick back or forward, paused on it. A step back takes a moment while CS2 replays up to the tick.
 - **B: KEYS** folds the key lanes away and back. **INFO** below it shows or folds the shot row. Both saved.
@@ -121,21 +121,20 @@ The button strip popped out, with more in it, always shown and free to move: dra
 - **PLAYBACK:** replay or skip 2, 5 or 10 s, ◁ ▷ one tick, and play/pause between them. The steps and the kill line show as on the strip.
 - **SPEED:** 0.1x, 0.5x, 1x, 2x or 4x: drag along the line, or click one under it. Double-click the line for 1x.
 - **X-RAY:** players through walls, on while lit.
-- **KILLER POV:** once the player on screen is dead, plays their death from 5 s before through the killer's eyes and pauses 1 s after it. **KILLER / VICTIM** above then switch eyes. If the camera has moved off the dead player, it takes the player watched before, if they died this round. Greyed: no death this round, a death by falling, the bomb or their own hand, or the demo isn't read yet.
+- **KILLER POV:** once the player on screen is dead, plays their death from 5 s before through the killer's eyes, pauses 1 s after it, then goes back to 5 s before the death in the dead player's eyes, paused. Until then the button reads **BACK TO** and their name, to go back sooner. **KILLER / VICTIM** above switch eyes. If the camera has moved off the dead player, it takes the player watched before, if they died this round. Greyed: no death this round, a death by falling, the bomb or their own hand, or the demo isn't read yet.
 
 While a demo plays, the HUD sets `spec_freeze_time 60`: when the player on screen dies, the camera stays on them for a minute instead of moving to someone else, so the next round starts on them again. It also sets `cl_obs_interp_enable 0` (the camera cuts to another player instead of gliding) and `sv_cheats 1`, and puts all three back when the demo stops or CS2's window closes.
 
 ### The menu
 
-![The panel's menu: what the strip steps through, Save kill sheet, then a check by each part that's on](images/how-to-use/panel-menu.png)
+![The panel's menu: what the strip steps through, then a check by each part that's on](images/how-to-use/panel-menu.png)
 
-Click a row to switch it; a check means on. Choices are saved, and the panel closes up round a part turned off. The shot row's lines are greyed while Shot info is off.
+Click a row to switch it; a check means on. Choices are saved, and the panel closes up round a part turned off.
 
 | Row | Does | Setting |
 |---|---|---|
-| STEP THROUGH: KILLS / BAD SHOTS | what the strip's ◁ ▷ step through. KILLS: [Review every kill](#review-every-kill). BAD SHOTS: the player on screen's bursts whose first shot was moving, in the air or recovering, with a rifle or the Deagle, in the 2 s before they killed or died. Each jump plays the 1.5 s before the shot and pauses 0.5 s after it | `hud_steps` 1 / 0 (default) |
-| Only this player's kills | with KILLS, only the player on screen's; greyed with BAD SHOTS | `hud_kills_of_player` (off by default) |
-| Save kill sheet | saves the [kill sheet](#the-kill-sheet) | |
+| STEP THROUGH: DUELS / KILLS / BAD SHOTS | what the strip's ◁ ▷ step through. DUELS: [Review your duels](#review-your-duels). KILLS: [Review every kill](#review-every-kill). BAD SHOTS: the player on screen's bursts whose first shot was moving, in the air or recovering, with a rifle or the Deagle, in the 2 s before they killed or died. Each jump plays the 1.5 s before the shot and pauses 0.5 s after it | `hud_steps` 0 (default) / 1 / 2 |
+| Only this player's kills | with KILLS, only the player on screen's; greyed otherwise | `hud_kills_of_player` (off by default) |
 | Replay buttons | | `hud_replay_buttons` |
 | Weapon and limit | the top line | `hud_weapon_line` |
 | State and speed | ACCURATE… and the speed | `hud_speed_readout` |
@@ -145,11 +144,6 @@ Click a row to switch it; a check means on. Choices are saved, and the panel clo
 | Key lanes | as KEYS | `hud_key_lanes` |
 | Tick numbers | under the graph | `hud_time_axis` |
 | Every tick on the graph | a faint line at every tick of the graph; zoom in to tell them apart | `hud_all_ticks` (off by default) |
-| Shot info | the shot row, as INFO | `hud_shot_info` (off by default) |
-| Shot timing line | "94 ms too early" | `hud_shot_verdict` |
-| Shot details line | speed, burst, how long ago | `hud_shot_details` |
-| Aim punch line | "punched … · clean in … ms" | `hud_punch` |
-| Aim punch strip | | `hud_punch_strip` |
 | Keys panel | | `hud_keyboard` |
 | Latency | top left of the screen, "latency 29 ms · 1.9 ticks": how far ahead of the server the player's view ran. The scoreboard's ping is lower | `hud_latency` (off by default) |
 
@@ -161,19 +155,28 @@ Settings live in `csdm_settings.json` in `game\csgo\cfg` in your CS2 folder, e.g
 C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\cfg\csdm_settings.json
 ```
 
-With CS2 closed, **Panel settings** in the window's ⋯ menu opens it in Notepad. A switch reads `"hud_tagged": false,` in the file (`true`: on) and `hud_tagged 0` in the console (`1`: on); `hud_steps` takes 0 or 1 in both. Console commands work while you watch if CS2's developer console is enabled.
+With CS2 closed, **Panel settings** in the window's ⋯ menu opens it in Notepad. A switch reads `"hud_tagged": false,` in the file (`true`: on) and `hud_tagged 0` in the console (`1`: on); `hud_steps` takes 0, 1 or 2 in both. Console commands work while you watch if CS2's developer console is enabled.
 
 Not in the menu:
 
 | Setting | Does | Console example |
 |---|---|---|
 | `csdm_buttons_overlay` | both panels (`false` hides them) | `csdm_buttons_overlay 0` |
+| `hud_shot_info` | the [shot row](#the-shot-row), as INFO (off by default) | `hud_shot_info 1` |
 | `hud_graph_seconds` | graph length, 2 (default) to 10 | `hud_graph_seconds 6` |
 | `hud_keys_pos` | the keys panel's place once moved, as fractions of the screen from the top left | `hud_keys_pos 0.6 0.85` |
 | `hud_buttons_pos` | the button strip's place once moved (`-1 -1`: on top of the panel) | `hud_buttons_pos 0.6 0.9` |
 | `hud_control_panel` | the [control panel](#the-control-panel) instead of the strip | `hud_control_panel 1` |
 | `hud_control_pos` | the control panel's place once moved (`-1 -1`: bottom middle) | `hud_control_pos 0.6 0.9` |
 | `hud_killer_pov_seconds` | how far before the death KILLER POV starts, 1 to 30 (default 5) | `hud_killer_pov_seconds 8` |
+
+## Review your duels
+
+The button strip reads **◁ DUEL 3/12 ▷**: the 3rd of the 12 kills and deaths of the player on screen in the match (warmup, deaths by falling or the bomb, and suicides left out).
+
+- **▷** jumps to 5 s before the next one, in that player's eyes, plays at 1x and pauses 1 s after it. **◁** goes back one.
+- **The kill line** and **KILLER / VICTIM** show as for [every kill](#review-every-kill). In the other player's eyes the camera comes back at the end, to the start of the duel in the player's own eyes, paused. **BACK TO** in the [control panel](#the-control-panel) goes back sooner.
+- The steps stay on that player while the camera is in the other player's eyes.
 
 ## Review every kill
 
@@ -184,21 +187,6 @@ Pick **STEP THROUGH: KILLS** in the menu (≡). The button strip then reads **�
 - **KILLER / VICTIM** at its right replays the fight through the other player's eyes.
 - **In VICTIM,** a line above reads e.g. "fired at 36 u/s · on screen 155 u/s, 79 ms behind": the killer's speed when they fired, and as the victim's screen showed it, which ran the victim's latency (79 ms) behind. Red is over the gun's limit. Not for grenade or knife kills, or demos without latency.
 - **One player's kills** (donk's, say): turn on **Only this player's kills** while the camera is on them.
-
-### The kill sheet
-
-**Save kill sheet** in the menu saves `match.kills.xlsx` next to `match.dem`, one row per kill numbered like the steps, for Excel or Google Sheets. The menu row then says:
-
-- **SAVED**: **Kill sheet** in the window opens it.
-- **IN APPDATA**: the demo's folder can't be written to, so it's in `%LOCALAPPDATA%\cs-demo-ui\sheets`.
-- **ALREADY SAVED**: a sheet is never overwritten, so your notes stay. Delete or rename it for a fresh one.
-- **NOT SAVED**: Details in the window says why.
-
-Greyed: the demo isn't read yet, or has no kills.
-
-Columns: #, Round, Clock, Killer, Victim, Weapon, How (HS, wallbang…), Distance (m), Killer's first shot and its Timing, Killer's shots in the fight, Victim shot (first, back or no) and Victim's first shot, Tick, **Your call** (accurate, inaccurate or unsure) and **Notes**. Every column filters.
-
-Sheets for many demos without watching them: `--sheet` in the [console version](#console-version).
 
 ## Record a clip
 
@@ -217,7 +205,7 @@ The window removes the HUD ("CS2 is back to normal") and scores the followed pla
 
 Judge a player over several demos: one demo's 40 or 50 first shots can swing by 14 points. Each demo adds a row to `%LOCALAPPDATA%\cs-demo-ui\progress.csv`.
 
-**Watch again** plays the same demo, **Watch another** goes back to the start, **Kill sheet** opens the demo's [kill sheet](#the-kill-sheet) when one is next to it, and **Recordings** opens the `startmovie` recordings.
+**Watch again** plays the same demo, **Watch another** goes back to the start, and **Recordings** opens the `startmovie` recordings.
 
 ## CS:GO demos
 
@@ -231,7 +219,7 @@ CS:GO demos (HLTV, FACEIT) play in CS:GO with the same panel. Install **Counter-
   - A hit slows the player on the damage's own tick, so the impact mark sits there. No "+N ms" yet.
   - FACEIT's 128-tick demos record every second tick, so timing comes in steps of 16 ms.
   - About 1 shot in 10, from a gun picked up off the ground, has no recovery data: it can't show RECOVERING.
-- **Not yet:** replay buttons, the steps, the graph's seconds before a seek, the kill sheet and the score.
+- **Not yet:** replay buttons, the steps, the graph's seconds before a seek and the score.
 
 ## Console version
 
@@ -241,7 +229,6 @@ CS:GO demos (HLTV, FACEIT) play in CS:GO with the same panel. Install **Counter-
 |---|---|
 | `--player <SteamID64>`, `--player off` | the camera follows that player, or nobody (default: you) |
 | `--game "<folder>"` | plays in the CS2 or CS:GO in that folder |
-| `--sheet a.dem b.dem` | saves each demo's [kill sheet](#the-kill-sheet) without starting CS2, about 10 s a demo |
 | `--settings`, `--restore`, `--version` | the window's ⋯ menu: Panel settings, Remove the HUD from CS2, About |
 | `-- <launch options>` | passed on to CS2, e.g. `-- +cl_demo_predict 0` turns TrueView off |
 

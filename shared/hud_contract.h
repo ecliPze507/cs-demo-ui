@@ -2,7 +2,6 @@
 
 inline constexpr char kHudEnvFollowPlayer[] = "HUD_FOLLOW_PLAYER";
 inline constexpr char kHudEnvHistoryFile[] = "HUD_HISTORY_FILE";
-inline constexpr char kHudEnvKillSheet[] = "HUD_KILL_SHEET";
 inline constexpr char kHudEnvDevExec[] = "HUD_DEV_EXEC";
 
 inline constexpr char kHudDataFolder[] = "cs-demo-ui";
@@ -18,9 +17,6 @@ inline constexpr char kHudLogSchemaMissing[] = "Schema: some fields are missing"
 inline constexpr char kHudLogFieldsOff[] = "HUD fields: off: ";
 inline constexpr char kHudLogBadShotsIndexed[] = "HUD: bad shots indexed";
 inline constexpr char kHudLogKillsIndexed[] = "HUD: kills indexed: ";
-inline constexpr char kHudLogKillSheetWritten[] = "HUD: kill sheet written: ";
-inline constexpr char kHudLogKillSheetKept[] = "HUD: kill sheet already there, kept as it is: ";
-inline constexpr char kHudLogKillSheetFailed[] = "HUD: kill sheet not written: ";
 inline constexpr char kHudLogFollowPlayer[] = "HUD: follow: player ";
 inline constexpr char kHudLogFollowIsIn[] = " is in this demo";
 inline constexpr char kHudLogFollowIsNotIn[] = "isn't in this demo";

@@ -9,16 +9,6 @@
 
 enum class HudStepsState : uint8_t { NoFile, NotReady, Ready };
 
-enum class HudKillSheetState : uint8_t {
-    Unavailable,
-    Ready,
-    Writing,
-    Written,
-    WrittenToFallback,
-    AlreadyThere,
-    Failed
-};
-
 struct HudPanelFrame {
     bool hasPlayer = false;
     float speed = 0.f;
@@ -63,8 +53,10 @@ struct HudPanelFrame {
     bool hasKillerThreshold = false;
     float killerThreshold = 0.f;
     int landedShotTick = -1;
-    HudKillSheetState killSheet = HudKillSheetState::Unavailable;
     bool isKillerPovReady = false;
+    // In the other player's eyes after KILLER POV or a duel: the button takes the camera back to this player.
+    bool isKillerPovBack = false;
+    char homeName[48] = {};
 };
 
 struct HudPanelReading {
