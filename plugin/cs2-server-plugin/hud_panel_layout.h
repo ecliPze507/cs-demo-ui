@@ -44,7 +44,6 @@ enum class HudControl : uint8_t {
     SpeedPreset4,
     Xray,
     KillerPov,
-    ControlPanelToggle,
     ControlPanelClose,
     Credit,
     MenuToggle,

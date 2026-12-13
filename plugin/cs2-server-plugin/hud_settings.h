@@ -29,7 +29,7 @@ struct HudToggleSetting {
     const char* name;
     bool isOnByDefault;
     const char* help;
-    const char* label;
+    const char* menuLabel;
     const char* controlName;
     const char* previewFlag;
 };
@@ -81,7 +81,7 @@ inline constexpr HudToggleSetting kHudToggles[] = {
     {"hud_control_panel", false,
      "Pops the button strip out of the HUD panel into a control panel of its own (playback, speed, X-ray, killer "
      "POV), 0 to put it back.",
-     "Control panel", "menu_control_panel", "--control-panel"},
+     nullptr, "control_panel_toggle", "--control-panel"},
 };
 static_assert(sizeof(kHudToggles) / sizeof(kHudToggles[0]) == kHudToggleCount, "one entry per HudToggle");
 

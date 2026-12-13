@@ -1030,8 +1030,9 @@ static void DrawControlPanelToggle(ImDrawList* drawList, const HudPanelStyle& st
     const HudRect& r = g.p.controlPanelToggle;
     ImVec2 a = ImVec2(g.X(r.x0), g.Y(r.y0)), b = ImVec2(g.X(r.x1), g.Y(r.y1));
     bool isPoppedOut = HudIsOn(HudToggle::ControlPanel);
-    bool isHovered = hovered == HudControl::ControlPanelToggle;
-    bool isPressed = (isHovered && style.activeControl == HudControl::ControlPanelToggle) || isPoppedOut;
+    HudControl control = HudToggleControl(HudToggle::ControlPanel);
+    bool isHovered = hovered == control;
+    bool isPressed = (isHovered && style.activeControl == control) || isPoppedOut;
     DrawControlBox(drawList, a, b, isHovered, isPressed, s);
     DrawPopIcon(drawList, a, b, !isPoppedOut, isPressed ? Col(kKeyText) : Col(kInk, isHovered ? 1.f : kMuted), s);
 }
@@ -1106,7 +1107,7 @@ static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geo
             isUsable = false;
         }
         bool isAction = control == HudControl::MenuKillSheet;
-        const char* label = isAction ? "Save kill sheet" : kHudToggles[(int)toggle].label;
+        const char* label = isAction ? "Save kill sheet" : kHudToggles[(int)toggle].menuLabel;
         const char* status = nullptr;
         if (isAction) {
             isUsable = frame.killSheet != HudKillSheetState::Unavailable;

@@ -491,7 +491,7 @@ HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y) {
         return HudControl::MenuToggle;
     }
     if (geometry.controlPanelToggle.Contains(x, y)) {
-        return HudControl::ControlPanelToggle;
+        return HudToggleControl(HudToggle::ControlPanel);
     }
     if (geometry.credit.Contains(x, y)) {
         return HudControl::Credit;
@@ -592,8 +592,6 @@ const char* HudControlName(HudControl control) {
             return "xray";
         case HudControl::KillerPov:
             return "killer_pov";
-        case HudControl::ControlPanelToggle:
-            return "control_panel_toggle";
         case HudControl::ControlPanelClose:
             return "control_panel_close";
         case HudControl::Credit:

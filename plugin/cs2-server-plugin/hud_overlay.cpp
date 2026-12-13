@@ -400,10 +400,8 @@ static void Press(HudControl control) {
             Log("HUD: %s pressed", HudControlName(control));
             HudRequestKillerPov();
             break;
-        case HudControl::ControlPanelToggle:
         case HudControl::ControlPanelClose:
-            Log("HUD: %s pressed, %s the control panel", HudControlName(control),
-                HudIsOn(HudToggle::ControlPanel) ? "closing" : "opening");
+            Log("HUD: %s pressed", HudControlName(control));
             QueueEngineCommand(HudFlipCommand(HudToggle::ControlPanel));
             break;
         case HudControl::Credit:

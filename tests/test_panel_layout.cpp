@@ -512,9 +512,9 @@ TEST_CASE("Header: the credit at the left, the control panel button left of the 
     CHECK(g.controlPanelToggle.y0 == g.menuToggle.y0);
     CHECK(HudControlAt(g, Middle(g.credit, true), Middle(g.credit, false)) == HudControl::Credit);
     CHECK(HudControlAt(g, Middle(g.controlPanelToggle, true), Middle(g.controlPanelToggle, false)) ==
-          HudControl::ControlPanelToggle);
+          HudToggleControl(HudToggle::ControlPanel));
     CHECK(std::string(HudControlName(HudControl::Credit)) == "credit");
-    CHECK(std::string(HudControlName(HudControl::ControlPanelToggle)) == "control_panel_toggle");
+    CHECK(std::string(HudControlName(HudToggleControl(HudToggle::ControlPanel))) == "control_panel_toggle");
 }
 
 TEST_CASE("Control panel: replay around play, tick arrows beside it, speed and view below, each control hit") {
