@@ -4,7 +4,7 @@ See whether your shots were accurate. cs-demo-ui adds a panel to CS2 demos that 
 
 ![CS2 playing a demo, with the cs-demo-ui panel at the right edge of the screen](docs/images/how-to-use/demo-with-panel.jpg)
 
-Free and open source, for Windows. Plays CS2 demos, and old CS:GO demos too.
+Free and open source, for Windows. Plays CS2 demos, and old CS:GO demos too. On the web as COPE: [cope.run](https://cope.run).
 
 **[Download the latest version](https://github.com/kauffinger/cs-demo-ui/releases/latest)** · **[Full guide with screenshots](docs/how-to-use.md)**
 

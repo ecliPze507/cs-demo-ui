@@ -319,7 +319,7 @@ export default function RoundHud({
             </p>
           </div>
           <dl className="round-stats">
-            <dt>First shots under {LIMIT} u/s</dt>
+            <dt>First shots under {Math.round(LIMIT)} u/s</dt>
             <dd>
               {summary.accurate} of {summary.firstShots}
             </dd>

@@ -1,0 +1,25 @@
+---
+// The page's address and its link preview, for every page's head. The address comes from `site` in astro.config.mjs;
+// the image is public/og.jpg (scripts/og-image.mjs).
+import { NAME } from "../lib/credits";
+
+interface Props {
+  title: string;
+  description?: string;
+}
+
+const { title, description } = Astro.props;
+const url = new URL(Astro.url.pathname, Astro.site);
+---
+
+<link rel="canonical" href={url} />
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content={NAME} />
+<meta property="og:title" content={title} />
+{description && <meta property="og:description" content={description} />}
+<meta property="og:url" content={url} />
+<meta property="og:image" content={new URL("/og.jpg", Astro.site)} />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content={`${NAME}: did you stop in time? An example shot, 94 ms too early.`} />
+<meta name="twitter:card" content="summary_large_image" />

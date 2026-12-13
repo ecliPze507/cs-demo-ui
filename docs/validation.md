@@ -812,21 +812,21 @@ Added, 8 Nov 2026.
 - **Proof:** the plugin's code against `compare_reference.py`'s own model over four version 9 files: the same whole ms
   on 1,020 of 1,020 kicks. In game (`m4/change-requests`), FURIA vs NaVi Cache from tick 14200: live and after seeks,
   each hit reads the file's value.
-- **Open:** Jeff's local-server demo shows no player: its SourceTV controller has no pawn.
+- **Open:** HOUNGOUNGAGNE's local-server demo shows no player: its SourceTV controller has no pawn.
 
 ### 57. CS2 crashes after loading some demos, FACEIT's among them
 
 Worked around, 8 Nov 2026.
 
-- **Problem:** Jeff's FACEIT demo and faceit5 crash CS2 about 3 s after loading, and on a seek back into the first
-  minute, with or without the plugin: an access violation at client.dll+0xb0206b (CS2 1.41.9.6, `m4/faceit-crash`).
+- **Problem:** HOUNGOUNGAGNE's FACEIT demo and faceit5 crash CS2 about 3 s after loading, and on a seek back into the
+  first minute, with or without the plugin: an access violation at client.dll+0xb0206b (CS2 1.41.9.6, `m4/faceit-crash`).
 - **Cause:** their first packet adds an `instancebaseline` entry, so the first full packet carries the table, and
   CS2's skip or seek back to it starts from the tables saved after sign-on, which lack the entry. Copies without that
   table play. 2 of the 20 demos here have it.
 - **Fix:** the launcher plays a repaired copy: `hud-history.exe -repair-to` moves the full packet's `instancebaseline`
   into the saved tables ([`repair.go`](../tools/history/repair.go), [launcher/README.md](../launcher/README.md) step 4).
 - **Proof:** the copies equal their demo outside the two messages; the 18 other demos get no copy. Through the launcher
-  (`m4/faceit-crash/l7` to `l10`), no crash on Jeff's demo through 78 seeks back, or on faceit5 through 10.
+  (`m4/faceit-crash/l7` to `l10`), no crash on HOUNGOUNGAGNE's demo through 78 seeks back, or on faceit5 through 10.
 
 ### 58. CS2 1.41.9.7 crashed with the plugin
 
@@ -911,10 +911,10 @@ Added, 13 Nov 2026.
 
 Fixed, 13 Nov 2026.
 
-- **Problem:** Jeff's FACEIT demo (Dust II, protocol 14197, recorded on CS2 1.41.9.7) failed in `hud-history.exe`,
-  `tools/reference` and `tools/shotreport` on its first snapshot: "unable to find existing entity 154". Without the
-  file, TrueView kept drawing the player ahead while the panel stayed on the tick shown: a shot showed 4 ticks after its
-  muzzle flash, and a headshot stayed white.
+- **Problem:** HOUNGOUNGAGNE's FACEIT demo (Dust II, protocol 14197, recorded on CS2 1.41.9.7) failed in
+  `hud-history.exe`, `tools/reference` and `tools/shotreport` on its first snapshot: "unable to find existing entity
+  154". Without the file, TrueView kept drawing the player ahead while the panel stayed on the tick shown: a shot showed
+  4 ticks after its muzzle flash, and a headshot stayed white.
 - **Cause:** 1.41.9.7 sends 2,860 one-byte fields (`uint8`, `int8`, small enums) with a new encoder, `fixed8`: 8 raw
   bits where demoinfocs v6.0.0-rc.1 reads a varint. It is the only change in the demo's serializers against protocol
   14196.
@@ -928,7 +928,7 @@ Fixed, 13 Nov 2026.
   - In game (cs2-test, TrueView on): the file lines up (117 of 117 moving ticks) and the panel follows the player's
     clock. Redbull76's AK shot at 55850, 10.24 u/s, is a white dot, accurate by the game's record; his headshot at 55857
     and HStree's scoped SSG 08 headshot at 101885 are green dots.
-- **Open:** without the file, the panel drew 55850 as a cross on Jeff's screen. Not reproduced.
+- **Open:** without the file, the panel drew 55850 as a cross on HOUNGOUNGAGNE's screen. Not reproduced.
 
 ### 63. The CS:GO panel against the demo
 
@@ -1042,9 +1042,9 @@ Checked, 20 Nov 2026 (branch `spike/csgo`).
 
 Checked, 8 Dec 2026 (branch `feat/duel-shots`).
 
-- **Question:** Jeff never used ◁ ▷ through the bad shots: most of them are spam, someone running through a smoke.
-  His rule: only a gun one counter-strafes for (a rifle or the Deagle), and only in a duel, the 2 s up to a kill or
-  death of the shooter.
+- **Question:** HOUNGOUNGAGNE never used ◁ ▷ through the bad shots: most of them are spam, someone running through a
+  smoke. His rule: only a gun one counter-strafes for (a rifle or the Deagle), and only in a duel, the 2 s up to a kill
+  or death of the shooter.
 - **Method** (`m4/duel-shots`, `dump.ps1`, `count.py`): `hud_tests --index` on six history files, its new `in_duel`
   column from the same function the panel uses (`HudDuelBadShotTicks`). Kills as in KILLS mode: in the match, by a
   player, not one's own.
@@ -1054,7 +1054,7 @@ Checked, 8 Dec 2026 (branch `feat/duel-shots`).
   |---|---|---|---|---|---|
   | FURIA vs NaVi, Cache | 265 | 64 | 24% | 126 | 75 |
   | FURIA vs NaVi, Nuke | 445 | 92 | 21% | 294 | 59 |
-  | Jeff's FACEIT | 292 | 92 | 32% | 120 | 80 |
+  | HOUNGOUNGAGNE's FACEIT | 292 | 92 | 32% | 120 | 80 |
   | FACEIT 5 | 185 | 55 | 30% | 58 | 72 |
   | MM_2 | 243 | 68 | 28% | 120 | 55 |
   | demo_28 | 199 | 53 | 27% | 105 | 41 |

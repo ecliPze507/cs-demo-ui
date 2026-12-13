@@ -209,8 +209,8 @@ function Spark({ shot }: { shot: Shot }) {
   );
 }
 
-// Every judged first shot in match order, ready above the line and not ready below, rounds apart.
-const STRIP_LEFT = 70;
+// Every judged first shot in match order, accurate above the line and not accurate below, rounds apart.
+const STRIP_LEFT = 88;
 const STRIP_MID = 22;
 const STRIP_MARK = 15;
 
@@ -236,24 +236,24 @@ function MatchStrip({ shots, pick }: { shots: Shot[]; pick: (shot: Shot) => void
     if (shot.round === lastRound && gap < 34) labels.pop();
     if (shot.round === lastRound || gap >= 56) labels.push([x(i), `R${shot.round}`]);
   });
-  const ready = marks.filter((shot) => shot.verdict === "accurate").length;
+  const accurate = marks.filter((shot) => shot.verdict === "accurate").length;
   const end = marks.length ? x(marks.length - 1) + mark : STRIP_LEFT;
   return (
     <div className="rep-strip" ref={box}>
       <h2>First shots in match order</h2>
       <svg width={width} height={STRIP_MID + STRIP_MARK + 18} role="img"
-        aria-label={`${ready} ready and ${marks.length - ready} not ready, in match order`}>
-        <text x={0} y={STRIP_MID - 5} className={label}>ready</text>
-        <text x={0} y={STRIP_MID + 13} className={label}>not ready</text>
+        aria-label={`${accurate} accurate and ${marks.length - accurate} not accurate, in match order`}>
+        <text x={0} y={STRIP_MID - 5} className={label}>accurate</text>
+        <text x={0} y={STRIP_MID + 13} className={label}>not accurate</text>
         <line x1={STRIP_LEFT - 3} x2={end + 3} y1={STRIP_MID} y2={STRIP_MID} stroke="rgba(255,255,255,0.18)" />
         {marks.map((shot, i) => {
-          const isReady = shot.verdict === "accurate";
-          const [word] = VERDICT[shot.verdict] ?? ["Ready"];
+          const isAccurate = shot.verdict === "accurate";
+          const [word] = VERDICT[shot.verdict] ?? ["Accurate"];
           return (
             <g key={shot.tick} className={shot.bad ? "is-bad" : undefined} onClick={shot.bad ? () => pick(shot) : undefined}>
-              <title>{`${roundOf(shot)}${weaponName(shot.weapon)} · ${isReady ? "ready" : `${word.toLowerCase()}, ${shot.timing.toLowerCase()}`}`}</title>
+              <title>{`${roundOf(shot)}${weaponName(shot.weapon)} · ${isAccurate ? "accurate" : `${word.toLowerCase()}, ${shot.timing.toLowerCase()}`}`}</title>
               <rect x={x(i) - (step - mark) / 2} y={STRIP_MID - STRIP_MARK - 2} width={step} height={2 * STRIP_MARK + 4} fill="transparent" />
-              <rect className={`rep-m is-${toneOf(shot)}`} x={x(i)} y={isReady ? STRIP_MID - 1 - STRIP_MARK : STRIP_MID + 1} width={mark} height={STRIP_MARK} />
+              <rect className={`rep-m is-${toneOf(shot)}`} x={x(i)} y={isAccurate ? STRIP_MID - 1 - STRIP_MARK : STRIP_MID + 1} width={mark} height={STRIP_MARK} />
             </g>
           );
         })}
@@ -295,8 +295,8 @@ function Breakdown({ report, interval, review }: { report: PlayerReport; interva
   const timings = report.shots.map((shot) => timingGroup(shot, interval));
   const early: [string, string, number][] = [
     ...windows.map((name): [string, string, number] => [name, name, timings.filter((bucket) => bucket === name).length]),
-    [noStop, "No stop by 0.5 s", kept_moving],
-    [noTiming, "No timing", moving_other],
+    [noStop, noStop, kept_moving],
+    [noTiming, noTiming, moving_other],
   ];
   const mostEarly = Math.max(1, ...early.map(([, , n]) => n));
   return (
@@ -309,18 +309,18 @@ function Breakdown({ report, interval, review }: { report: PlayerReport; interva
           )}
         </div>
         <div className="rep-key">
-          <span className="is-ok">Ready</span><span className="is-warn">Moving</span><span className="is-air">Air / recovery</span>
+          <span className="is-ok">Accurate</span><span className="is-warn">Moving</span><span className="is-air">Air / recovery</span>
         </div>
         <div className="rep-groups" key={by}>
-          {groups.map(({ name, total, ready, moving }) => (
+          {groups.map(({ name, total, accurate, moving }) => (
             <Row key={name} name={name} most={most}
-              parts={[[ready, "ok"], [moving, "warn"], [total - ready - moving, "air"]]}
-              numbers={[`${ready}/${total}`, `${Math.round((100 * ready) / total)}%`]}
-              label={`${name}, ${ready} of ${total} ready, ${moving} moving, ${total - ready - moving} in air or recovering${ready === total ? "" : ". Review shots"}`}
+              parts={[[accurate, "ok"], [moving, "warn"], [total - accurate - moving, "air"]]}
+              numbers={[`${accurate}/${total}`, `${Math.round((100 * accurate) / total)}%`]}
+              label={`${name}, ${accurate} of ${total} accurate, ${moving} moving, ${total - accurate - moving} in air or recovering${accurate === total ? "" : ". Review shots"}`}
               onClick={() => review({ by, name })} />
           ))}
         </div>
-        <p className="rep-muted">{by === "Movement" ? "Opposite key taps suggest a counter-strafe. " : ""}Bars are as long as the number of shots. Select a row to review shots that weren’t ready.</p>
+        <p className="rep-muted">{by === "Movement" ? "Opposite key taps suggest a counter-strafe. " : ""}Bars are as long as the number of shots. Select a row to review shots that weren’t accurate.</p>
       </section>
       <section className="rep-panel">
         <h2>How early? {too_early > 0 && <small>median {median_too_early_ms} ms</small>}</h2>
@@ -399,17 +399,17 @@ function Player({ report, demo }: { report: PlayerReport; demo: Demo }) {
     <>
       <div className="rep-score">
         <div className="rep-hero">
-          <h2>Ready at first shot</h2>
+          <h2>Accurate first shots</h2>
           <strong data-report="percent">{report.percent}%</strong>
-          <p>{accurate} of {judged} judged bursts</p>
+          <p>{accurate} of {judged} judged first shots</p>
         </div>
         <MatchStrip shots={report.shots} pick={pick} />
       </div>
       <div className="rep-context">
-        <p>Ready means movement and recovery allowed an accurate shot. Whether the shot hit doesn’t count. {first_shots > judged && `${first_shots - judged} unjudged.`}</p>
+        <p>Accurate means on the ground, under the speed limit and recovered from any landing, draw or scope. Whether the shot hit doesn’t count. {first_shots > judged && `${first_shots - judged} unjudged.`}</p>
         <details>
           <summary>How it’s scored</summary>
-          <p>Only the first shot of each burst counts. Check the sample size before comparing percentages. Warmup, borderline speeds and unknown verdicts are excluded. {tagged > 0 && "Tagged means a hit slowed the player down."} <a href="/validation/">See the rules</a></p>
+          <p>Only the first shot of each burst counts. Check the sample size before comparing percentages. Warmup and shots marked AT LIMIT or UNKNOWN are left out. {tagged > 0 && "Tagged means a hit slowed the player down."} <a href="/faq/#accurate">When is a shot accurate?</a></p>
           <p data-report="score">{accurate} of {judged} first shots accurate{tagged > 0 ? `, ${tagged} of them tagged` : ""}</p>
           <p data-report="breakdown">{report.breakdown}.</p>
         </details>
@@ -423,7 +423,7 @@ function Player({ report, demo }: { report: PlayerReport; demo: Demo }) {
           <label><input type="checkbox" checked={duelsOnly} onChange={(e) => { setDuelsOnly(e.target.checked); resetView(); }} /> Duels only · {duels}</label>
         </div>
         <p className="rep-muted">Duels include rifle or Deagle shots within 2 seconds before a kill or death. The line in each row is the speed around the shot, against the dashed accuracy limit.</p>
-        {!selected && <p className="rep-none">{duelsOnly ? "No shots match. Turn off Duels only to see more." : "Every judged first shot was ready."}</p>}
+        {!selected && <p className="rep-none">{duelsOnly ? "No shots match. Turn off Duels only to see more." : "Every judged first shot was accurate."}</p>}
         <div className="rep-inspector">
           <ol ref={list} className="rep-shots">
             {shown.map((shot) => {
@@ -525,7 +525,7 @@ export default function Report() {
         onChange={(event) => { read(event.target.files?.[0]); event.target.value = ""; }} />
       {state.step !== "ready" && (
         <div className="rep-start">
-          <p className="rep-k">CS2 &nbsp; / &nbsp; Demo checker &nbsp; · &nbsp; Preview</p>
+          <p className="rep-k">CS2 &nbsp; / &nbsp; Online demo checker &nbsp; · &nbsp; Preview</p>
           <h1 id="title">How clean are your <em>strafes?</em></h1>
           <p>Check whether you slowed down in time for the first shot of each burst.</p>
           <div className="rep-drop">
@@ -556,7 +556,7 @@ export default function Report() {
             </div>
             <ol>
               <li><b>Find your name</b><p>Choose your player or paste your SteamID64.</p></li>
-              <li><b>Compare your stops</b><p>See how often you were ready by movement, weapon and round.</p></li>
+              <li><b>Compare your stops</b><p>See how often you were accurate by movement, weapon and round.</p></li>
               <li><b>Review early shots</b><p>Line up your keys and speed with the exact tick you fired.</p></li>
             </ol>
           </div>
@@ -570,7 +570,8 @@ export default function Report() {
         <div data-report="ready">
           <div className="rep-row rep-title">
             <div>
-              <h1 id="title">{demo.map.replace(/^de_/, "") || "CS2"} <em> / </em> Strafe report</h1>
+              <p className="rep-k">Online demo checker &nbsp; · &nbsp; Preview</p>
+              <h1 id="title">{demo.map.replace(/^de_/, "") || "CS2"}</h1>
               <p className="rep-muted" data-report="read">{state.name} · {demo.map} · read in {state.seconds.toFixed(1)} s</p>
             </div>
             <button type="button" onClick={() => input.current?.click()} className="cs-btn-ghost">Change demo</button>

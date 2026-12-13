@@ -5,6 +5,7 @@ import "../styles/cs2.css";
 import "./pages.css";
 import Bar from "./Bar.astro";
 import Footer from "./Footer.astro";
+import Social from "./Social.astro";
 
 interface Props {
   title: string;
@@ -23,9 +24,7 @@ const { title, description, footer = true } = Astro.props;
     <title>{title}</title>
     {description && <meta name="description" content={description} />}
     <meta name="theme-color" content="#090a0c" />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content={title} />
-    {description && <meta property="og:description" content={description} />}
+    <Social title={title} description={description} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/fonts/SairaSemiCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin />
   </head>

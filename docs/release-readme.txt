@@ -24,7 +24,7 @@ HUD from CS2" in the window's menu.
 
 The console version, hud-launcher.exe, works too: drag a demo onto it. Every
 option: hud-launcher --help
-Guide: https://github.com/kauffinger/cs-demo-ui/blob/main/docs/how-to-use.md
+Guide: https://cope.run/guide/
 
 CHECKING YOUR DOWNLOAD
 

@@ -1,6 +1,7 @@
 // Run with Node 24. No demo files, browser or WebAssembly build needed.
 import assert from "node:assert/strict";
-import { compareShots, noStop, noTiming, timingGroup } from "../src/lib/report/stats.ts";
+import fs from "node:fs";
+import { compareShots, displayNames, noStop, noTiming, timingGroup, weaponName } from "../src/lib/report/stats.ts";
 
 const first = {
   in_match: 1, round: 2, weapon: "weapon_ak47", verdict: "accurate",
@@ -13,7 +14,7 @@ const shots = [
   { ...first, round: 0, keys: "unknown", verdict: "recovering", weapon: "" },
 ];
 const groups = compareShots(shots, "Movement");
-assert.deepEqual(groups.map(({ name, ready, moving, total }) => [name, ready, moving, total]), [
+assert.deepEqual(groups.map(({ name, accurate, moving, total }) => [name, accurate, moving, total]), [
   ["Counter-strafe", 1, 1, 2], ["Key held", 0, 0, 1], ["No key data", 0, 0, 1],
 ]);
 assert.deepEqual(compareShots([], "Movement"), []);
@@ -26,3 +27,11 @@ for (const [ticks, expected] of [[-2, noStop], [-1, noTiming], [1, "1–30 ms"],
 }
 for (const shot of shots.filter((s) => s !== moving)) assert.equal(timingGroup(shot, 1 / 64), null);
 console.log("Report groups, exclusions, timing windows and unavailable data passed.");
+
+// Weapons are named as on the panel.
+const panel = fs.readFileSync(new URL("../../plugin/cs2-server-plugin/hud_panel_model.cpp", import.meta.url), "utf8");
+const table = panel.split("displayNames[] = {")[1].split("};")[0];
+assert.deepEqual(displayNames, Object.fromEntries(Array.from(table.matchAll(/\{"(weapon_\w+)", "([^"]+)"\}/g), (m) => [m[1], m[2]])));
+assert.equal(weaponName("weapon_knife_karambit"), "Knife");
+assert.equal(weaponName(""), "Unknown");
+console.log("Weapon names match the panel's.");

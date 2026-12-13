@@ -2,35 +2,41 @@
 import { getEntry } from "astro:content";
 import Page from "../../panorama/Page.astro";
 import Head from "../../panorama/Head.astro";
-import { findings } from "../../lib/findings";
+import { findings, status } from "../../lib/findings";
 import { WRONG_VERDICT } from "../../lib/credits";
 
 const entry = await getEntry("docs", "validation");
 if (!entry?.body) throw new Error("docs/validation.md is missing");
 const rows = findings(entry.body);
+const run = status(entry.body);
+const open = rows.filter((f) => f.open).length;
 const pad = (n: number) => String(n).padStart(2, "0");
 ---
 
-<Page title="How it's checked · COPE" description="The panel's numbers, compared tick by tick with a separate demo reader.">
+<Page title="How it's checked · COPE" description="How the panel's speed, limit, state, keys and shot verdicts are checked against a separate demo reader.">
   <div class="ins-wrap pg-top">
     <Head as="h1" id="title" title="How it's checked">
-      <p class="sh-sub">Every number on the panel is compared, tick by tick, with a separate demo reader.</p>
+      <p class="sh-sub">The panel's speed, limit, state, keys and shot verdicts are compared, tick by tick, with a separate demo reader.</p>
     </Head>
     <dl class="pg-facts">
       <div class="score">
-        <dt class="score-label">Demos: 5 HLTV, 5 matchmaking, 5 FACEIT</dt>
-        <dd class="score-big">15</dd>
+        <dt class="score-label">Demos: {run.sources}</dt>
+        <dd class="score-big">{run.demos}</dd>
       </div>
       <div class="score">
-        <dt class="score-label">Ticks. All pass.</dt>
-        <dd class="score-big">217,102</dd>
+        <dt class="score-label">Ticks, all passing on {run.date}</dt>
+        <dd class="score-big">{run.ticks}</dd>
       </div>
       <div class="score">
         <dt class="score-label">Findings so far, each with its numbers</dt>
         <dd class="score-big">{rows.length}</dd>
       </div>
     </dl>
-    <p class="pg-note">Shots are judged by the game's own record of each shot, stored in the demo.</p>
+    <p class="pg-note">
+      The full run was on {run.builds}. Later changes and newer CS2 builds were checked on parts of the same demos
+      (<a href="/validation/full/#status">status</a>). {open} findings still have an open issue, marked below. Shots are
+      judged by the game's own record of each shot, stored in the demo.
+    </p>
   </div>
 
   <section class="ins-sec" aria-labelledby="findings">
@@ -49,7 +55,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
                 <a href={`/validation/full/#${f.anchor}`}>
                   <span class="pg-find-n">{pad(f.number)}</span>
                   <span class="pg-find-t">{f.parts.map((part, i) => (i % 2 ? <code>{part}</code> : part))}</span>
-                  <span class="pg-find-s">{f.state}</span>
+                  <span class:list={["pg-find-s", { "is-open": f.open }]}>{f.open && f.state !== "Open" ? `${f.state} · open` : f.state}</span>
                 </a>
               </li>
             ))
