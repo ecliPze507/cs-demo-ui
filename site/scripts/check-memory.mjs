@@ -1,16 +1,16 @@
-// Measures what insane mode (/insane/, with or without ?mode=round) holds on to: WebGL objects and bytes, three.js's
+// Measures what the two games holds on to: WebGL objects and bytes, three.js's
 // counts, JS heap after GC, DOM nodes, listeners, Web Audio nodes, timers, animation frames, and the RSS and CPU time
 // of Chromium's renderer and GPU processes. Each scenario repeats a cycle (20 by default) and samples after every one; a counter
 // that doesn't return to its first sample is a leak. Runs against the built site (astro preview), not the dev server.
 //
 //   npm run check:memory                                  build, then every scenario
-//   npm run check:memory -- --scenarios intro,soak --cycles 5 --size 640x360
+//   npm run check:memory -- --scenarios round,soak --cycles 5 --size 640x360
 //   node scripts/check-memory.mjs --url http://127.0.0.1:4321 --scenarios frames --out .memory/fix
 //   node scripts/check-memory.mjs --compare .memory/main/frames .memory/fix/frames    pixel for pixel
 //   node scripts/check-memory.mjs --table .memory/main .memory/fix                    before/after, Markdown
 //   node scripts/check-memory.mjs --brief --table .memory/main .memory/fix            one row per scenario
 //
-// Scenarios: the cycles below, then bfcache (links between /insane/ and round mode, then back; raw CDP, as Playwright turns
+// Scenarios: the cycles below, then bfcache (links between Defuse and Score Rush, then back; raw CDP, as Playwright turns
 // the back/forward cache off), visibility (a hidden tab, raw CDP), idle (60 s windows), context (WebGL context
 // lost, then restored or not), dispose, budget (WebGL bytes at 1920x1080 and 2560x1440), soak (--soak-steps fixed
 // steps in capture mode) and frames (seeded capture frames). --canvas-depth off gives every WebGL canvas no depth
@@ -56,7 +56,7 @@ const Y = (f) => Math.round(H * f);
 const OUT = resolve(opt.out ?? join(SITE, ".memory", new Date().toISOString().replace(/[:.]/g, "-")));
 const HOOKS = `(${hooks})()`;
 const NO_POSTURE = "sessionStorage.setItem('cope-posture', 'done')";
-const INSANE = "/insane"; // insane mode's page; the homepage is the plain one
+const PLAY = "/play";
 const MB = (b) => (b / 1048576).toFixed(1);
 
 // ---- the server
@@ -128,12 +128,6 @@ async function openPage(context, url, { seed = [] } = {}) {
 const waitFrames = (page, n = 10) =>
   until(page, (k) => window.__h && window.__h.frames >= k, n, { timeout: 120000 });
 
-async function toReveal(page) {
-  if (await page.locator(".insane-root.stage-reveal").count()) return;
-  await page.keyboard.press("Escape");
-  await waitFor(page, ".insane-root.stage-reveal");
-}
-
 async function consoleRun(page, ...commands) {
   if (!(await page.locator(".console").count())) {
     await page.keyboard.press("Backquote");
@@ -171,17 +165,12 @@ async function consoleClose(page) {
 // Sound waits for a gesture in each document; M gives it one.
 async function soundOn(page) {
   const label = () => [...document.querySelectorAll(".corner .hint")].map((b) => b.textContent).join(" ");
-  if (!(await page.evaluate(label)).includes("waiting")) return;
+  if (!(await page.evaluate(label)).includes("Enable sound")) return;
   await page.keyboard.press("m");
   await until(page, `(${label})().includes("Sound on")`, undefined, { polling: 100 });
 }
 
 const KONAMI = ["ArrowUp", "ArrowUp", "ArrowDown", "ArrowDown", "ArrowLeft", "ArrowRight", "ArrowLeft", "ArrowRight", "b", "a"];
-
-async function bombGone(page, timeout = 60000) {
-  await waitFor(page, ".clock.planted", { state: "detached", timeout });
-  await sleep(4000); // the boom's 3.2 s overlay
-}
 
 async function wander(page, ms) {
   const end = Date.now() + ms;
@@ -214,30 +203,11 @@ async function settlePixelRatio(page) {
 // ---- scenarios: setup, then a cycle that ends where it started
 
 const SCENARIOS = {
-  intro: {
-    note: "dark, reveal, console kill back to dark",
-    path: "/",
-    startsDark: true,
+  chaos: {
+    note: "lobby: sv_cheats 1/0, the Konami code twice, noclip with the mouse moving",
+    path: "/defuse/",
     seed: [NO_POSTURE],
     async setup() {},
-    async cycle(page) {
-      await page.keyboard.press("Escape");
-      await waitFor(page, ".insane-root.stage-reveal", { timeout: 15000 });
-      await sleep(3000);
-      await consoleRun(page, "kill");
-      await page.locator(".intro .landing").waitFor();
-    },
-    settle: 6000,
-    snapshots: true,
-  },
-  chaos: {
-    note: "reveal: sv_cheats 1/0, the Konami code twice, noclip with the mouse moving",
-    path: "/",
-    seed: [NO_POSTURE],
-    async setup(page) {
-      await toReveal(page);
-      await bombGone(page);
-    },
     async cycle(page) {
       await consoleRun(page, "sv_cheats 1");
       await consoleClose(page);
@@ -257,62 +227,21 @@ const SCENARIOS = {
     settle: 6000,
   },
   console: {
-    note: "reveal: every console command that does something, bomb replanted each time",
-    path: "/",
+    note: "lobby: console commands",
+    path: "/defuse/",
     seed: [NO_POSTURE],
-    async setup(page) {
-      await toReveal(page);
-    },
+    async setup() {},
     async cycle(page) {
       await consoleRun(page, "help", "demo_gototick 195300", "cope", "paris", "data", "posture_check", "rush_b", "rush_b",
-        "sv_cheats 0", "echo hi", "snd_mute", "snd_unmute", "gg", "give awp", "bomb", "clear");
+        "sv_cheats 0", "echo hi", "snd_mute", "snd_unmute", "gg", "give awp", "clear");
       await consoleClose(page);
     },
     settle: 11000, // the radio line stays 9 s
   },
-  bomb: {
-    note: "reveal: console bomb, wait for it to go off",
-    path: "/",
-    seed: [NO_POSTURE],
-    async setup(page) {
-      await toReveal(page);
-      await bombGone(page);
-    },
-    async cycle(page) {
-      await consoleRun(page, "bomb");
-      await consoleClose(page);
-      await waitFor(page, ".clock.planted");
-      await bombGone(page);
-    },
-    settle: 3000,
-  },
-  spray: {
-    note: "reveal: a full magazine, reload, a short burst",
-    path: "/",
-    seed: [NO_POSTURE],
-    async setup(page) {
-      await toReveal(page);
-      await bombGone(page);
-    },
-    async cycle(page) {
-      await page.mouse.move(X(0.5), Y(0.42));
-      await page.mouse.down();
-      await sleep(3300);
-      await page.mouse.up();
-      await sleep(2700);
-      await page.mouse.move(X(0.41), Y(0.47));
-      await page.mouse.down();
-      await sleep(600);
-      await page.mouse.up();
-      await page.mouse.move(X(0.5), Y(0.5));
-    },
-    settle: 6000, // holes go after 4.5 s
-    snapshots: true,
-  },
   round: {
     note: "round mode: start, strafe and spray, console kill for a new round, then pause",
     // Enemies can end the round mid-cycle; a spray over the end screen would click its Home link.
-    path: "/?mode=round",
+    path: "/score-rush/",
     seed: [NO_POSTURE],
     async setup(page) {
       await waitFor(page, ".insane-root.stage-reveal");
@@ -345,13 +274,11 @@ const SCENARIOS = {
     snapshots: true,
   },
   resize: {
-    note: "reveal: window sizes 1920x1080, 800x600, 2560x1440, 1024x768, back to the start",
-    path: "/",
+    note: "lobby: window sizes 1920x1080, 800x600, 2560x1440, 1024x768, back to the start",
+    path: "/defuse/",
     seed: [NO_POSTURE],
     async setup(page) {
       await page.setViewportSize({ width: W, height: H });
-      await toReveal(page);
-      await bombGone(page);
     },
     async cycle(page) {
       for (const [w, h] of [[1920, 1080], [800, 600], [2560, 1440], [1024, 768], [W, H]]) {
@@ -362,13 +289,10 @@ const SCENARIOS = {
     settle: 3000,
   },
   dpr: {
-    note: "reveal: device pixel ratio 1.25, 1.5, 2, back to 1",
-    path: "/",
+    note: "lobby: device pixel ratio 1.25, 1.5, 2, back to 1",
+    path: "/defuse/",
     seed: [NO_POSTURE],
-    async setup(page) {
-      await toReveal(page);
-      await bombGone(page);
-    },
+    async setup() {},
     async cycle(_page, ctx) {
       for (const d of [1.25, 1.5, 2, 1]) {
         await ctx.cdp.send("Emulation.setDeviceMetricsOverride", { width: W, height: H, deviceScaleFactor: d, mobile: false });
@@ -377,29 +301,12 @@ const SCENARIOS = {
     },
     settle: 3000,
   },
-  scroll: {
-    note: "reveal: scroll two screens down, wait, back up",
-    path: "/",
-    seed: [NO_POSTURE],
-    async setup(page) {
-      await toReveal(page);
-      await bombGone(page);
-    },
-    async cycle(page) {
-      await page.evaluate(() => window.scrollTo(0, window.innerHeight * 2));
-      await sleep(3000);
-      await page.evaluate(() => window.scrollTo(0, 0));
-      await sleep(3000);
-    },
-    settle: 3000,
-  },
   navigate: {
-    note: "reveal with sound, go to the plain homepage and back (history), until the scene and sound run again: a new document each time",
-    path: "/",
+    note: "lobby with sound, go to the plain homepage and back (history), until the scene and sound run again: a new document each time",
+    path: "/defuse/",
     navigates: true,
     seed: [NO_POSTURE],
     async setup(page) {
-      await toReveal(page);
       await soundOn(page);
     },
     async cycle(page) {
@@ -408,7 +315,6 @@ const SCENARIOS = {
       await page.goBack({ waitUntil: "commit" });
       await until(page, () => document.documentElement.classList.contains("insane-live"));
       await waitFrames(page, 10);
-      await toReveal(page);
       await soundOn(page); // a new document needs a gesture of its own
       await sleep(3000);
     },
@@ -500,15 +406,7 @@ async function runScenario(context, base, root, name) {
   const { page, cdp, audio } = await openPage(context, base + s.path, { seed: s.seed });
   const ctx = { page, cdp, audio };
   await waitFrames(page, 10);
-  // The reveal is the heaviest stage: let adapt() settle there before anything is measured.
-  if (s.path === "/") {
-    await toReveal(page);
-    await settlePixelRatio(page);
-    if (s.startsDark) {
-      await consoleRun(page, "kill");
-      await page.locator(".intro .landing").waitFor();
-    }
-  } else await settlePixelRatio(page);
+  await settlePixelRatio(page);
   await s.setup(page, ctx);
   // Warm-up: one cycle, so first-use costs (shader compiles, lazily made objects) are out of the baseline.
   await s.cycle(page, ctx, 0);
@@ -580,18 +478,10 @@ async function idleWindow(cdp, audio, root, seconds) {
 
 async function runIdle(context, base, root) {
   const out = {};
-  for (const [label, path, prep] of [
-    ["reveal, visible", "/", async (p) => toReveal(p)],
-    ["reveal, scrolled away", "/", async (p) => {
-      await toReveal(p);
-      await p.evaluate(() => window.scrollTo(0, window.innerHeight * 2));
-    }],
-    ["round mode, visible, before the round", "/?mode=round", async () => {}],
-  ]) {
+  for (const [label, path] of [["Defuse lobby", "/defuse/"], ["Score Rush lobby", "/score-rush/"]]) {
     const { page, cdp, audio } = await openPage(context, base + path);
     await waitFrames(page, 10);
-    await page.mouse.click(5, 5); // a gesture, so sound is on
-    await prep(page);
+    await soundOn(page);
     await sleep(3000);
     out[label] = await idleWindow(cdp, audio, root, 60);
     console.log(`[idle] ${label}: ${JSON.stringify(out[label])}`);
@@ -630,11 +520,11 @@ async function runHidden(base) {
   const root = b.proc.pid;
   const out = { idle: {}, cycles: null };
   try {
-    for (const [label, path] of [["reveal", "/"], ["round mode", "/?mode=round"]]) {
+    for (const [label, path] of [["lobby", "/defuse/"], ["round mode", "/score-rush/"]]) {
       const { tab, audio } = await rawPage(cdp, base + path);
       await tab.send("Input.dispatchMouseEvent", { type: "mousePressed", x: 5, y: 5, button: "left", clickCount: 1 });
       await tab.send("Input.dispatchMouseEvent", { type: "mouseReleased", x: 5, y: 5, button: "left", clickCount: 1 });
-      if (path === "/") await key(tab, "Escape", "Escape", 27);
+      if (path === "/defuse/") await key(tab, "m", "KeyM", 77);
       else await key(tab, "Enter", "Enter", 13, "\r");
       await sleep(4000);
       out.idle[`${label}, visible`] = await idleWindow(tab, audio, root, 60);
@@ -647,7 +537,7 @@ async function runHidden(base) {
       await other.close();
       await tab.activate();
       await sleep(1500);
-      if (path === "/") {
+      if (path === "/defuse/") {
         // Hide and show, CYCLES times.
         const rows = [await sample(tab, audio, root)];
         for (let i = 1; i <= CYCLES; i++) {
@@ -672,7 +562,7 @@ async function runHidden(base) {
   return out;
 }
 
-// ---- the back/forward cache: Playwright turns it off, so raw CDP. Each link from / to round mode and back leaves the
+// ---- the back/forward cache: Playwright turns it off, so raw CDP. Each link from Defuse to Score Rush and back leaves the
 // page before in the cache, up to Chrome's limit; what it keeps shows in the GPU process.
 
 async function runBfcache(base, hops = 8) {
@@ -688,7 +578,7 @@ async function runBfcache(base, hops = 8) {
     await tab.send("Performance.enable");
     tab.on("Page.backForwardCacheNotUsed", (p) => notRestored.push(p.notRestoredExplanations.map((e) => e.reason)));
     await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: HOOKS });
-    await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: `${NO_POSTURE}; sessionStorage.setItem('csdu-intro', 'seen')` });
+    await tab.send("Page.addScriptToEvaluateOnNewDocument", { source: NO_POSTURE });
     await tab.send("Page.addScriptToEvaluateOnNewDocument", {
       source: "addEventListener('pageshow', (e) => { if (e.persisted) window.__fromCache = (window.__fromCache || 0) + 1; })",
     });
@@ -710,12 +600,12 @@ async function runBfcache(base, hops = 8) {
       console.log(`[bfcache] ${label}: ${r.at}, ${r.documents} documents, GPU process ${MB(r.gpuRss ?? 0)} MB, all ${MB(r.totalPss ?? 0)} MB`);
       rows.push(r);
     };
-    await tab.send("Page.navigate", { url: base + "/" });
+    await tab.send("Page.navigate", { url: base + "/defuse/" });
     await drawn();
     await sleep(3000);
     await row("start");
     for (let i = 1; i <= hops; i++) {
-      await evaluate(tab, `location.href = ${JSON.stringify(i % 2 ? "/insane/?mode=round" : "/insane/")}`);
+      await evaluate(tab, `location.href = ${JSON.stringify(i % 2 ? "/play/score-rush/" : "/play/defuse/")}`);
       await sleep(1000);
       await drawn();
       await sleep(3000);
@@ -775,13 +665,12 @@ async function runContextLoss(context, base) {
       restored: window.__h.restored,
       fallback: !!document.querySelector(".insane-fallback"),
       scene: !!document.querySelector(".insane-canvas"),
-      plainHero: getComputedStyle(document.querySelector(".static-hero")).visibility === "visible",
+      plainHero: !!document.querySelector(".static-hero"),
     }));
   for (const restore of [true, false]) {
     const tag = restore ? "restored" : "never-restored";
-    const { page } = await openPage(context, base + "/", { seed: [NO_POSTURE] });
+    const { page } = await openPage(context, base + "/defuse/", { seed: [NO_POSTURE] });
     await waitFrames(page, 10);
-    await toReveal(page);
     await sleep(4000);
     await page.screenshot({ path: join(OUT, `context-${tag}-0-before.png`) });
     const before = { ...(await state(page)), pixels: await brightness(page) };
@@ -814,7 +703,7 @@ async function capturePage(context, base, seed, size = { width: 1280, height: 72
   await cdp.send("Emulation.setDeviceMetricsOverride", { ...size, deviceScaleFactor: dpr, mobile: false });
   await enable(cdp);
   const audio = new AudioCount(cdp);
-  await page.goto(`${base}/?capture&seed=${seed}`);
+  await page.goto(`${base}/defuse/?capture&seed=${seed}`);
   await until(page, () => !!window.__cap, null, { timeout: 120000 });
   await page.evaluate(() => window.__cap.ready);
   return { page, cdp, audio };
@@ -898,7 +787,7 @@ async function runBudget(context, base) {
       const page = await context.newPage();
       const cdp = await context.newCDPSession(page);
       await cdp.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: dpr, mobile: false });
-      await page.goto(`${base}/?capture&seed=1`);
+      await page.goto(`${base}/defuse/?capture&seed=1`);
       await until(page, () => !!window.__cap, null, { timeout: 120000 });
       const r = await page.evaluate(async () => {
         const c = window.__cap;
@@ -1111,7 +1000,7 @@ console.log(`Results in ${OUT}`);
 
 async function runOne(name) {
   if (SCENARIOS[name]) {
-    const { rows, diff } = await runScenario(context, server.url + INSANE, browser.proc.pid, name);
+    const { rows, diff } = await runScenario(context, server.url + PLAY, browser.proc.pid, name);
     report.scenarios[name] = { rows, heapDiff: diff };
     const s = summarize(name, rows);
     summary += s.text + "\n";
@@ -1122,48 +1011,48 @@ async function runOne(name) {
     }
     console.log(s.text);
   } else if (name === "bfcache") {
-    const r = await runBfcache(server.url + INSANE);
+    const r = await runBfcache(server.url + PLAY);
     report.scenarios.bfcache = r;
-    summary += `\n## back/forward cache (raw CDP): links / → round → / …, then history.back()\n`;
+    summary += `\n## back/forward cache (raw CDP): Defuse → Score Rush → Defuse …, then history.back()\n`;
     summary += ["step", "at", "documents", "GPU process MB", "all processes MB", "page WebGL MB", "from the cache"].join("\t") + "\n";
     for (const x of r.rows)
       summary += [x.label, x.at, x.documents, MB(x.gpuRss ?? 0), MB(x.totalPss ?? 0), MB(x.gl), x.fromCache].join("\t") + "\n";
     summary += `frames drawn in 2 s after history.back(): ${r.framesAfterBack}; not restored from the cache: ${JSON.stringify(r.notRestored)}\n`;
     summary += `screenshot after history.back(): ${join(OUT, "bfcache-back.png")}\n`;
   } else if (name === "visibility") {
-    const r = await runHidden(server.url + INSANE);
+    const r = await runHidden(server.url + PLAY);
     report.scenarios.visibility = r;
     summary += `\n## hidden tab (raw CDP)\n`;
     for (const [k, v] of Object.entries(r.idle)) summary += `${k}: ${JSON.stringify(v)}\n`;
     if (r.cycles) {
-      SCENARIOS.visibility = { note: "reveal: tab hidden 3 s, shown 3 s" };
+      SCENARIOS.visibility = { note: "lobby: tab hidden 3 s, shown 3 s" };
       summary += summarize("visibility", r.cycles).text + "\n";
     }
   } else if (name === "idle") {
-    const r = await runIdle(context, server.url + INSANE, browser.proc.pid);
+    const r = await runIdle(context, server.url + PLAY, browser.proc.pid);
     report.scenarios.idle = r;
     summary += `\n## idle 60 s\n` + Object.entries(r).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join("\n") + "\n";
   } else if (name === "context") {
-    const r = await runContextLoss(context, server.url + INSANE);
+    const r = await runContextLoss(context, server.url + PLAY);
     report.scenarios.context = r;
     summary += `\n## context loss\n` + Object.entries(r).map(([k, v]) => `${k}: ${JSON.stringify(v)}`).join("\n") + "\n";
   } else if (name === "dispose") {
-    const r = await runDispose(context, server.url + INSANE, browser.proc.pid);
+    const r = await runDispose(context, server.url + PLAY, browser.proc.pid);
     report.scenarios.dispose = r;
     summary += `\n## dispose() in capture mode\n${JSON.stringify(r)}\n`;
   } else if (name === "budget") {
-    const r = await runBudget(context, server.url + INSANE);
+    const r = await runBudget(context, server.url + PLAY);
     report.scenarios.budget = r;
     summary += `\n## GPU memory the page asks for (bytes), reveal with shots, capture mode\n`;
     summary += ["window", "dpr", "pixel ratio", "textures", "render targets", "drawing buffer", "buffers", "total"].join("\t") + "\n";
     for (const x of r) summary += [x.window, x.dpr, x.pixelRatio, x.textures, x.renderTargets, x.drawingBufferBytes, x.buffers, x.total].join("\t") + "\n";
   } else if (name === "soak") {
-    const rows = await runSoak(context, server.url + INSANE, browser.proc.pid);
+    const rows = await runSoak(context, server.url + PLAY, browser.proc.pid);
     report.scenarios.soak = rows;
     SCENARIOS.soak = { note: `capture mode, ${opt["soak-steps"]} fixed 1/60 s steps, a frame drawn every 60` };
     summary += summarize("soak", rows).text + "\n";
   } else if (name === "frames") {
-    await runFrames(context, server.url + INSANE);
+    await runFrames(context, server.url + PLAY);
     summary += `\n## frames: saved in ${join(OUT, "frames")}\n`;
   } else throw new Error(`Unknown scenario ${name}; known: ${ALL.join(", ")}`);
 }

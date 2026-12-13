@@ -1,4 +1,4 @@
-/* The insane homepage's hero: intro, HUD, crosshair cursor and console (src/insane/Insane.tsx). */
+/* Game HUD, crosshair cursor and console. */
 
 :root {
   --ok: #a3e35b;
@@ -7,8 +7,8 @@
   --mono: "JetBrains Mono Variable", ui-monospace, Consolas, monospace;
 }
 
-html.insane-intro,
-html.insane-intro body {
+html.insane-live,
+html.insane-live body {
   overflow: hidden;
 }
 
@@ -20,10 +20,6 @@ html.insane-cursor * {
 html.insane-cursor .console,
 html.insane-cursor .console * {
   cursor: auto !important;
-}
-
-html.insane-live .static-hero {
-  visibility: hidden;
 }
 
 /* Layers */
@@ -92,30 +88,6 @@ html.insane-live .static-hero {
   100% { transform: translate(-2%, -4%); }
 }
 
-/* Letterbox */
-
-.insane-bars i {
-  position: fixed;
-  left: 0;
-  right: 0;
-  height: 9vh;
-  background: #000;
-  z-index: 45;
-  transition: transform 1.4s cubic-bezier(0.7, 0, 0.2, 1);
-  pointer-events: none;
-}
-
-.insane-bars i:first-child { top: 0; }
-.insane-bars i:last-child { bottom: 0; }
-.stage-reveal .insane-bars i {
-  visibility: hidden;
-  transition: transform 1.4s cubic-bezier(0.7, 0, 0.2, 1), visibility 0s 1.4s;
-}
-
-.stage-reveal .insane-bars i:first-child { transform: translateY(-100%); }
-.stage-reveal .insane-bars i:last-child { transform: translateY(100%); }
-
-/* Flashes */
 
 .insane-boom {
   position: fixed;
@@ -136,7 +108,7 @@ html.insane-live .static-hero {
   animation: whiteout 3.2s ease-out forwards;
 }
 
-/* The hero layer. No z-index on .insane-root: the cursor, console and grain stack over the sections too. */
+/* Keep the cursor and console above the game. */
 
 .insane-hero {
   position: absolute;
@@ -154,32 +126,17 @@ html:has(body.insane-body) {
   background: #07060d;
 }
 
-.insane-main {
-  position: relative;
-  z-index: 3;
-}
-
 .static-hero {
-  position: relative;
-  height: 100svh;
-  overflow: hidden;
-}
-
-/* Intro */
-
-.intro {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: flex-end;
-  padding: 0 20px 17vh;
+  display: grid;
+  place-content: center;
   text-align: center;
+  min-height: 100svh;
+  color: white;
+  background-blend-mode: multiply;
+  background-color: #363b45;
 }
 
-.intro-title,
-.hud-title {
+.intro-title {
   margin: 0;
   font: 700 clamp(34px, 5vw, 72px)/1 var(--cs-font);
   letter-spacing: 0.04em;
@@ -264,7 +221,6 @@ html:has(body.insane-body) {
 .hud {
   position: absolute;
   inset: 0;
-  opacity: var(--fade, 1);
   animation: hudIn 1.6s 0.4s both;
 }
 
@@ -272,7 +228,6 @@ html:has(body.insane-body) {
   from { opacity: 0; }
 }
 
-/* Keeps the headline readable over the glowing word at the tower's foot. */
 .hud::before {
   content: "";
   position: absolute;
@@ -280,40 +235,6 @@ html:has(body.insane-body) {
   height: 52%;
   background: linear-gradient(180deg, transparent, rgb(6 4 12 / 0.55) 45%, rgb(6 4 12 / 0.82));
   pointer-events: none;
-}
-
-.hud-brand {
-  position: absolute;
-  top: 20px;
-  left: 24px;
-  display: grid;
-  grid-template-columns: auto auto;
-  align-items: baseline;
-  gap: 4px 14px;
-  font-family: var(--cs-font);
-  text-shadow: 0 1px 4px #000;
-}
-
-.hud-brand b {
-  font-size: 18px;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  color: #fff;
-}
-
-.hud-money {
-  font-size: 22px;
-  font-weight: 700;
-  color: var(--cs-money);
-}
-
-.hud-free {
-  grid-column: 1 / -1;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--cs-dim);
 }
 
 /* Score bar: accurate shots for CT, shots on the move for T, the round clock between. */
@@ -441,39 +362,6 @@ html:has(body.insane-body) {
   from { opacity: 0; transform: translateX(24px); }
 }
 
-.hud-center {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 9vh;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 0 20px;
-  text-align: center;
-  pointer-events: none;
-}
-
-.hud-title {
-  max-width: 20em;
-  font-size: clamp(28px, 3.8vw, 56px);
-  line-height: 1.05;
-}
-
-.hud-sub {
-  margin: 12px 0 0;
-  max-width: 36em;
-  font: 600 clamp(14px, 1.3vw, 18px)/1.45 var(--cs-font);
-  letter-spacing: 0.04em;
-  color: rgb(232 232 232 / 0.85);
-  text-shadow: 0 1px 8px #000;
-}
-
-/* The centre lets shots through; its links still take a click. */
-.hud-sub a {
-  pointer-events: auto;
-}
-
 .hud-cta {
   margin: 26px 0 0;
   display: flex;
@@ -583,55 +471,6 @@ button.hint:focus-visible .cs-key {
 
 .hint .ammo.low b { color: var(--cs-bad, #eb4b4b); }
 
-/* Bullet holes */
-
-.hole {
-  position: fixed;
-  z-index: 30;
-  pointer-events: none;
-}
-
-.hole i {
-  position: absolute;
-  left: -9px;
-  top: -9px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle, #000 0 28%, #2b2520 34%, rgb(120 100 80 / 0.7) 46%, transparent 62%),
-    conic-gradient(from 20deg, transparent 0 8%, rgb(255 255 255 / 0.4) 9% 10%, transparent 11% 33%, rgb(255 255 255 / 0.35) 34% 35%, transparent 36% 61%, rgb(255 255 255 / 0.35) 62% 63%, transparent 64%);
-  animation: hole 4.5s ease-in forwards;
-}
-
-.hole span {
-  position: absolute;
-  left: 14px;
-  top: -26px;
-  white-space: nowrap;
-  font: 700 13px/1 var(--cs-font);
-  letter-spacing: 0.12em;
-  text-shadow: 0 1px 3px #000;
-  animation: popup 1.4s ease-out forwards;
-}
-
-.hole.hit span { color: var(--cs-ok); }
-.hole.miss span { color: var(--cs-warn); }
-
-@keyframes hole {
-  0% { transform: scale(1.8); filter: brightness(6); }
-  8% { transform: scale(1); filter: none; }
-  80% { opacity: 1; }
-  100% { opacity: 0; }
-}
-
-@keyframes popup {
-  0% { opacity: 0; transform: translateY(8px); }
-  15% { opacity: 1; transform: translateY(0); }
-  70% { opacity: 1; }
-  100% { opacity: 0; transform: translateY(-16px); }
-}
-
 /* Corners */
 
 .corner {
@@ -640,7 +479,6 @@ button.hint:focus-visible .cs-key {
   z-index: 46;
   display: flex;
   gap: 22px;
-  opacity: var(--fade, 1);
 }
 
 .corner-left {
@@ -682,14 +520,6 @@ button.hint:focus-visible .cs-key {
     animation: none;
   }
 }
-
-.skip {
-  position: fixed;
-  right: 24px;
-  bottom: 16px;
-  z-index: 46;
-}
-
 
 /* Crosshair cursor */
 
@@ -753,12 +583,6 @@ button.hint:focus-visible .cs-key {
   white-space: nowrap;
 }
 
-.xhair.hot {
-  --gap: 3px !important;
-  --len: 6px;
-}
-
-.xhair.hot i,
 .xhair.ui i {
   background: #fff;
 }
@@ -859,8 +683,7 @@ button.hint:focus-visible .cs-key {
   to { filter: hue-rotate(360deg) saturate(2); }
 }
 
-.chaos .intro-title,
-.chaos .hud-title {
+.chaos .intro-title {
   animation: chaosSpin 2.4s linear infinite;
 }
 
@@ -1220,11 +1043,6 @@ button.hint:focus-visible .cs-key {
     font-size: 22px;
   }
 
-  .hud-brand {
-    top: 16px;
-    left: 18px;
-  }
-
   .corner {
     gap: 14px;
   }
@@ -1234,7 +1052,7 @@ button.hint:focus-visible .cs-key {
   .insane-grain,
   .clock .bomb,
   .chaos .insane-canvas,
-  .chaos .hud-title,
+  .chaos .intro-title,
   .chaos-banner {
     animation: none;
   }
@@ -1300,34 +1118,6 @@ button.hint:focus-visible .cs-key {
   letter-spacing: -0.035em;
 }
 
-.round-modes {
-  display: flex;
-  gap: 3px;
-  margin-bottom: 20px;
-}
-
-.round-modes button {
-  flex: 1;
-  background: #222b38db;
-  border: none;
-  border-bottom: 3px solid transparent;
-  color: #ccd6e5;
-  font: 700 15px/1 var(--cs-font);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  padding: 14px 0;
-}
-
-.round-modes button:hover {
-  background: #384254;
-}
-
-.round-modes button[aria-pressed="true"] {
-  background: #f2b33d26;
-  border-color: var(--cs-warn);
-  color: #ffce75;
-}
-
 .round-guide {
   font: 500 16px/1.5 var(--cs-font);
   color: #c1ccda;
@@ -1352,8 +1142,16 @@ button.hint:focus-visible .cs-key {
 }
 
 .round-menu .cs-btn-ghost {
-  margin-left: 12px;
+  display: flex;
+  width: fit-content;
+  margin-top: 12px;
+  padding-inline: 0;
+  height: 32px;
+  border: none;
+  background: none;
+  font-size: 14px;
 }
+.round-menu .cs-btn-ghost:hover { text-decoration: underline; }
 
 .round-hud .round-sens {
   grid-template-columns: auto minmax(70px, 220px) 64px;
@@ -1414,8 +1212,6 @@ button.hint:focus-visible .cs-key {
 @media (max-height: 600px) {
   .round-hud .round-lobby { padding-block: 18px 54px; }
   .round-menu h1 { font-size: 42px; margin-bottom: 12px; }
-  .round-modes { margin-bottom: 10px; }
-  .round-modes button { padding: 10px 0; }
   .round-menu .round-rules, .round-guide { margin: 8px 0; font-size: 14px; line-height: 1.4; }
   .round-record { margin: 12px 0; padding-top: 10px; }
   .round-menu summary { margin-top: 12px; }

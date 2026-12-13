@@ -1,8 +1,6 @@
 ---
-// The bar on every plain page, as CS2's main menu has one: the name home, the pages as tabs, and the way into insane
-// mode where CS2 has its play button.
 import { NAME } from "../lib/credits";
-import { GITHUB, INSANE } from "./site";
+import { GITHUB, PLAY } from "./site";
 
 const here = Astro.url.pathname;
 const links = [
@@ -20,12 +18,11 @@ const links = [
       {links.map((l) => <a href={l.href} aria-current={l.href === here ? "page" : undefined}>{l.label}</a>)}
     </nav>
     <p class="pg-mode">
-      <span>What if I press this?</span>
-      <a href={INSANE} class="cs-btn-ghost">
+      <a href={PLAY} aria-current={here === PLAY ? "page" : undefined} class="cs-btn-ghost">
         <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M13 2 4 14h7l-1 8 10-13h-8z" fill="currentColor"/>
+          <path d="M6 3v18l15-9z" fill="currentColor"/>
         </svg>
-        Try Insane mode
+        Play online
       </a>
     </p>
   </div>

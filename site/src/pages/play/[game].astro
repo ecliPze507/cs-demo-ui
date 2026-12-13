@@ -1,0 +1,41 @@
+---
+import "../../styles/global.css";
+import "../../styles/insane.css";
+import "../../styles/cs2.css";
+import "../../styles/insane-hud.css";
+import "@fontsource/saira-stencil-one/latin.css";
+import Insane from "../../insane/Insane";
+import { NAME } from "../../lib/credits";
+import { GAMES, PLAY } from "../../panorama/site";
+
+export function getStaticPaths() {
+  return Object.values(GAMES).map(({ mode, slug, title }) => ({
+    params: { game: slug },
+    props: { mode, title },
+  }));
+}
+
+const { mode, title } = Astro.props;
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} · {NAME}</title>
+    <meta name="theme-color" content="#07060d" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content={title} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/SairaSemiCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin />
+  </head>
+  <body class="insane-body">
+    <Insane client:only="react" mode={mode}>
+      <p slot="fallback" class="static-hero">
+        Loading {title}… <a href={PLAY}>Back to games</a>
+        <noscript>Enable JavaScript to play.</noscript>
+      </p>
+    </Insane>
+  </body>
+</html>

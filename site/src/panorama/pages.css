@@ -101,7 +101,7 @@ body.pg-body {
   background: rgb(255 255 255 / 0.1);
   color: #fff;
 }
-/* The way into insane mode, where CS2's bar has its play button. */
+/* Play online */
 .pg .pg-mode {
   display: flex;
   align-items: center;
@@ -122,19 +122,11 @@ body.pg-body {
   background: #211b32a6;
 }
 .pg .pg-mode svg { width: 18px; color: #c0a3ff; }
-.pg .pg-mode a:is(:hover, :focus-visible) {
+.pg .pg-mode a:is(:hover, :focus-visible, [aria-current]) {
   background: #372559;
   border-color: #c0a3ff;
   box-shadow: 0 0 22px #995aff40;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .pg .pg-mode a:is(:hover, :focus-visible) svg { animation: pg-zap .45s ease-out; }
-  @keyframes pg-zap {
-    30% { transform: rotate(-18deg) scale(1.35); filter: drop-shadow(0 0 5px #ceaaff); }
-    65% { transform: rotate(12deg) scale(.95); }
-  }
-}
-
 /* Under 900px the tabs take a row of their own, and scroll sideways if they must. */
 @media (max-width: 899px) {
   .pg .pg-bar-in {
@@ -152,10 +144,6 @@ body.pg-body {
   .pg .pg-nav a {
     height: 44px;
   }
-}
-
-@media (max-width: 980px) {
-  .pg .pg-mode span { display: none; }
 }
 
 @media (max-width: 480px) {

@@ -1,43 +1,18 @@
 ---
-import "../styles/global.css";
-import "../styles/insane.css";
-import "../styles/cs2.css";
-import "../styles/insane-hud.css";
-import "@fontsource/saira-stencil-one/latin.css";
-import Insane from "../insane/Insane";
-import Sections from "../insane/Sections.astro";
-import Landing from "../insane/Landing";
-import { NAME, VIDEO_BY } from "../lib/credits";
-import { DOWNLOAD } from "../panorama/site";
-
-const title = `${NAME}: insane mode`;
-const description = `${NAME}, the tool from ${VIDEO_BY}'s video. A free panel for CS2 and CS:GO demos: was the player slow enough to shoot accurately?`;
+import { PLAY } from "../panorama/site";
 ---
-
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>{title}</title>
-    <meta name="description" content={description} />
-    <meta name="theme-color" content="#07060d" />
-    <meta property="og:type" content="website" />
-    <meta property="og:title" content={title} />
-    <meta property="og:description" content={description} />
-    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preload" href="/fonts/SairaSemiCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin />
+    <title>Play online · COPE</title>
+    <script>
+      // Preserve links from previously shared results.
+      import { GAMES, PLAY } from "../panorama/site";
+      const params = new URLSearchParams(location.search);
+      const game = params.get("challenge") === "rush" ? GAMES.rush : GAMES.defuse;
+      location.replace(params.get("mode") === "round" ? game.href : PLAY);
+    </script>
   </head>
-  <body class="insane-body">
-    <Insane client:only="react" />
-
-    <!-- Reserve exactly the live viewport, even while JavaScript and shaders load. -->
-    <div class="static-hero">
-      <Landing download={DOWNLOAD} />
-    </div>
-
-    <main id="main" class="insane-main">
-      <Sections />
-    </main>
-  </body>
+  <body><a href={PLAY}>Play online</a></body>
 </html>

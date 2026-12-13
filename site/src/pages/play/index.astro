@@ -1,0 +1,151 @@
+---
+import Page from "../../panorama/Page.astro";
+import { NAME } from "../../lib/credits";
+import { BOMB_SECONDS, MAX_MULTIPLIER, STREAK_TO_DEFUSE } from "../../insane/round/game";
+import { GAMES } from "../../panorama/site";
+
+const games = [
+  {
+    ...GAMES.defuse,
+    image: "/courtyard.webp",
+    goal: `Land ${STREAK_TO_DEFUSE} accurate first-shot kills to defuse the bomb before time runs out.`,
+  },
+  {
+    ...GAMES.rush,
+    image: "/score-rush.webp",
+    goal: `Chain accurate hits for up to ${MAX_MULTIPLIER}× points. Beat your best score before the clock runs out.`,
+  },
+];
+---
+
+<Page title={`Play online · ${NAME}`} description="Play Defuse or Score Rush in your browser with a keyboard and mouse." footer={false}>
+  <div class="ins-wrap games">
+    <header>
+      <h1 class="sh-title">Play online</h1>
+      <p>
+        <svg viewBox="0 0 42 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6">
+          <rect x="1" y="3" width="25" height="15" rx="2"/>
+          <path d="M5 7h17M5 10.5h17" stroke-dasharray="2 2"/>
+          <path d="M8 14h11M36 5v4"/>
+          <rect x="31" y="1" width="10" height="18" rx="5"/>
+        </svg>
+        Keyboard and mouse required
+      </p>
+    </header>
+    <div class="choices">
+      {games.map(({ href, title, image, goal }) => (
+        <a class="game" href={href} aria-label={`Play ${title}`}>
+          <div class="scene">
+            <img src={image} alt="" />
+            <span class="time">
+              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+                <circle cx="10" cy="11.5" r="7" />
+                <path d="M7 1.5h6M10 2v3M10 7v5l3 1M15 6l2-2" />
+              </svg>
+              {BOMB_SECONDS} s
+            </span>
+          </div>
+          <div class="details">
+            <h2>{title}</h2>
+            <p>{goal}</p>
+            <span class="play">
+              <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M2 1v14l12-7z"/></svg>
+              Play {title}
+            </span>
+          </div>
+        </a>
+      ))}
+    </div>
+    <noscript>Enable JavaScript to play these games.</noscript>
+  </div>
+</Page>
+
+<style>
+  .games { padding-block: clamp(32px, 7vh, 84px); }
+  header {
+    display: flex;
+    align-items: end;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: clamp(22px, 4vh, 40px);
+  }
+  h1 { font-size: clamp(42px, 5vw, 68px); }
+  header p, .time, .play {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 600 15px/1.3 var(--cs-font);
+  }
+  header p { color: #c1ccda; margin: 0 0 4px; }
+  header svg { width: 36px; }
+  .choices { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px; }
+  .game {
+    --accent: #a8d5ff;
+    display: flex;
+    flex-direction: column;
+    text-decoration: none;
+    color: #c3cbd6;
+    border: 1px solid var(--cs-line-strong);
+    background: linear-gradient(120deg, #19232f, #0d1118);
+  }
+  .game:last-child {
+    --accent: #ffbf60;
+    background: linear-gradient(120deg, #29211c, #131214);
+  }
+  .scene {
+    position: relative;
+    aspect-ratio: 2;
+    overflow: clip;
+    border-bottom: 3px solid var(--accent);
+  }
+  img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+  .time {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    padding: 6px 10px;
+    gap: 6px;
+    color: white;
+    background: #070b11de;
+  }
+  .time svg, .play svg { width: 16px; }
+  .details {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: clamp(20px, 2.4vw, 32px);
+  }
+  h2 {
+    margin: 0;
+    color: white;
+    font: 700 clamp(34px, 3.4vw, 48px)/1 var(--cs-font);
+    text-transform: uppercase;
+  }
+  .details p { margin: 12px 0 24px; line-height: 1.5; max-width: 42ch; }
+  .play {
+    align-self: flex-start;
+    margin-top: auto;
+    padding: 12px 20px;
+    background: var(--accent);
+    color: #0b1016;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    font-weight: 700;
+  }
+  .game:is(:hover, :focus-visible) { border-color: var(--accent); }
+  .game:is(:hover, :focus-visible) .play { background: white; }
+  @media (prefers-reduced-motion: no-preference) {
+    img { transition: transform .3s ease-out; }
+    .game:is(:hover, :focus-visible) img { transform: scale(1.04); }
+  }
+  @media (max-width: 700px) {
+    .games { padding-block: 22px; }
+    header { margin-bottom: 16px; gap: 8px; }
+    .choices { grid-template-columns: 1fr; gap: 18px; }
+    .scene { aspect-ratio: 2.8; }
+    .details { padding: 14px 18px; }
+    h2 { font-size: 30px; }
+    .details p { margin: 6px 0 12px; font-size: 15px; line-height: 1.4; }
+  }
+</style>
