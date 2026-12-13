@@ -33,7 +33,7 @@ The window's messages: [`core/status.h`](core/status.h), [`core/summary.h`](core
 
 - `hud-launcher --events --wait --player <who> <demo>`, with no console window. `--events` prints every line as `<kind>\t<text>`, the text being the console's line ([`core/events.h`](core/events.h)); [`core/window_model.h`](core/window_model.h) turns them into the window's rows. Stdin takes `stop` (before the game starts), `yes` and `no` (the question about a CS2 that holds the plugin). If the window goes away, questions get `no` and the session carries on.
 - `--wait` waits, polling each second, where the console refuses: Steam not running, the game already running, FACEIT or ESEA running.
-- `--restore`, `--settings` and `--version` back the window's ⋯ menu.
+- `--settings`, `--restore` and `--version` back the window's ⋯ menu, which also opens `%LOCALAPPDATA%\cs-demo-ui`.
 
 It starts only the `hud-launcher.exe` next to it whose SHA-256 it was built with, holding the file open against changes as the launcher does for `hud-history.exe`. Closing it while a session runs minimizes it. At logoff or shutdown it sends `stop`, so the launcher removes the `gameinfo.gi` line, and blocks the shutdown for up to 8 s while it does. A second start hands its demo to the first window. It keeps `recent.txt` (the last five demos) and `window.ini` (the camera choice) in `%LOCALAPPDATA%\cs-demo-ui`.
 
@@ -58,8 +58,7 @@ No history, playable copy, kill sheet, summary or `--player`: the panel shows th
 
 - `game\bin\win64\csdm.log` and `game\csgo\cfg\csdm_settings.json`. Neither loads anything.
 - `%LOCALAPPDATA%\cs-demo-ui\history`: the five newest history files (about 70 MB per hour of match); the next start removes older ones, and `.partial` files over an hour old.
-- `%LOCALAPPDATA%\cs-demo-ui
-ecent.txt` and `window.ini`: the window's recent demos and camera choice.
+- `%LOCALAPPDATA%\cs-demo-ui\recent.txt` and `window.ini`: the window's recent demos and camera choice.
 - `%LOCALAPPDATA%\cs-demo-ui\progress.csv`: a row per demo and player. A rerun replaces its row. New counts go on as the last column, blank in older rows. A file it can't read is left alone.
 - `<demo>.kills.xlsx` next to the demo (in `%LOCALAPPDATA%\cs-demo-ui\sheets` if that folder can't be written), only when the panel's menu or `--sheet` asks, never over an existing one. The launcher names the place in `HUD_KILL_SHEET`. [Columns](../docs/how-to-use.md#review-every-kill); code: [`hud_kill_sheet.h`](../plugin/cs2-server-plugin/hud_kill_sheet.h).
 - `startmovie` recordings, moved out of the plugin folder to `Videos\cs-demo-ui` or `recordings` in `hud-launcher.ini`.

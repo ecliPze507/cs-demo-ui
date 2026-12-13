@@ -66,7 +66,7 @@ interface Feed {
 const FEED: Omit<Feed, "id">[] = [
   { who: "KSCERATO", team: "ct", what: `ACCURATE · ${timingText(SHOT)}`, color: OK, own: true },
   { who: "YOU", team: "ct", what: "DROPPED A DEMO", color: "#f2f2f2" },
-  { who: "PANEL", team: "t", what: "MOVING · 152 u/s", color: WARN },
+  { who: "PANEL", team: "t", what: "MOVING · 196 u/s", color: WARN },
   { who: "PANEL", team: "t", what: "94 ms TOO EARLY", color: WARN },
   { who: "PANEL", team: "ct", what: "ACCURATE · stopped 31 ms before", color: OK },
   { who: "PANEL", team: "t", what: "IN AIR", color: BAD },

@@ -4,8 +4,9 @@ Reads many demos and counts how often players shoot over the accuracy line, how 
 duel. Each shot is judged by the game's own record of it, by the HUD panel's rules
 ([measurement-spec.md](measurement-spec.md), 11 and 12): a shot the report calls `moving` is MOVING on the panel.
 
-- [`tools/shotreport`](../tools/shotreport) (Go; demoinfocs-golang `v6.0.0-rc.1.0.20261112142142-3818448a5324` pinned in `go.sum`, as
-  `tools/reference`): reads one demo, writes its tables. Alone: `shotreport -out DIR [-jobs N] a.dem b.dem`.
+- [`tools/shotreport`](../tools/shotreport) (Go; demoinfocs-golang `v6.0.0-rc.1.0.20261112142142-3818448a5324` as
+  `tools/reference`, and v4.5.1 for CS:GO demos, pinned in `go.mod`): reads one demo, writes its tables. Alone:
+  `shotreport -out DIR [-jobs N] [-speed-only] a.dem b.dem`.
 - [`tools/shot_report.py`](../tools/shot_report.py) (Python, standard library only): runs it over every demo a manifest
   lists, then writes the combined tables, the summaries and `report.html`, a page of charts built from
   [`tools/shot_report_template.html`](../tools/shot_report_template.html).
@@ -42,7 +43,8 @@ python -I tools/shot_report.py ../reports/video1.json
 
 It builds the Go tool when needed (`out/shotreport/shotreport.exe` in the repo) and reads each demo once (about 7 s
 each, three at a time; `--jobs N` to change, `--rebuild` to read everything again). Per-demo tables stay in
-`<out>/tables/`, so adding a demo reads only that one. Open `<out>/report.html` in a browser.
+`<out>/tables/`, so adding a demo reads only that one; a rebuilt Go tool reads them all again. Open
+`<out>/report.html` in a browser.
 
 ## Watching the duels in game
 
@@ -94,7 +96,7 @@ The ticks are the server's, a few behind the demo's own count; the lead-in cover
   The report takes "the tick before" as the snapshot before, and timing comes in steps of two ticks (finding 64).
 - **Mode:** the limit is the record's mode's, else the tick before's (snipers drop the scope on the tick they fire,
   finding 17); the inaccuracy rows are the record's mode's (0 for the Dual Berettas, whose record mode is the hand).
-- **Timing:** accurate shot: `ms_stopped_before`, how long the player had been under the line. Moving shot:
+- **Timing:** accurate or recovering shot: `ms_stopped_before`, how long the player had been under the line. Moving shot:
   `ms_too_early`, how long until under it; `kept_moving` when not within 0.5 s; empty when they died first. No timing
   for `at_limit`, and an at-limit tick doesn't count as under the line. Every tick is judged against one line, the tick
   before the shot's; only the verdict takes the record's mode (finding 49). The HUD takes each tick's own line while
@@ -102,9 +104,9 @@ The ticks are the server's, a few behind the demo's own count; the lead-in cover
 - **Speed bands** for shots over the line: `to_walk` (up to 52% of max speed: shift-walking peaks there in every demo,
   as in CS:GO), `fast` (to 95%), `full` (95% and over, where movement inaccuracy peaks), `in_air`. Others:
   `under_line`, `at_limit`.
-- **Bursts:** the HUD's rule ([measurement-spec.md](measurement-spec.md), 13). Charts count each burst's first shot:
-  later shots miss from recoil whatever the speed. First-shot accuracy: `accurate` / (first shots - `at_limit` -
-  unknown).
+- **Bursts:** the HUD's rule ([measurement-spec.md](measurement-spec.md), 13). Charts count each burst's first shot
+  inside a duel: later shots miss from recoil whatever the speed. First-shot accuracy: `accurate` / (first shots -
+  `at_limit` - `borderline` - unknown).
 - **Hits:** each gun's `player_hurt` goes to the attacker's latest shot on its tick or up to 2 ticks before, else to one
   the tick after. One that took no health isn't a hit.
 - **Targets:** the enemy a shot hurt, else the living enemy nearest the crosshair: within 5°, or the angle 40 units take
@@ -119,7 +121,7 @@ The ticks are the server's, a few behind the demo's own count; the lead-in cover
 
 ## Tables
 
-Per demo, in `<out>/tables/<group>/`:
+Per demo, in `<out>/tables/<group>/` (the group's label in lower case, other characters as `-`):
 
 | File | Rows |
 | --- | --- |
@@ -158,8 +160,8 @@ Per demo, in `<out>/tables/<group>/`:
 
 `meta.json`:
 
-- The demo: `format_version`, `weapon_data`, `demo`, `map`, `server`, `tick_rate`, `last_tick`, `truncated`, `rounds`,
-  `players`, `shots`, `shot_source`, `duels`.
+- The demo: `format_version`, `weapon_data`, `game`, `demo`, `map`, `server`, `tick_rate`, `snapshot_ticks`,
+  `last_tick`, `truncated`, `rounds`, `players`, `shots`, `shot_source`, `duels`.
 - `diagnostics`, among them `hurt_minus_shot_ticks` (hurts by their tick less their shot's, −1 to 2; all 0 on the
   report's 15 demos), `hurts_without_shot`, `shots_without_sample`, `sniper_scope_flips`, `walk_speed_peak_percent`
   (most common speed while shift-walking, as a share of max speed) and `hits_on_spotted_enemy`.

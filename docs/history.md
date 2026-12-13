@@ -5,23 +5,25 @@ After any seek (replay buttons, CS2's timeline, a round skip, a switch of player
 ## Sources
 
 1. **What was watched:** the last 32 seconds (2,048 ticks at 64/s) of what the panel took, kept across seeks ([`hud_history_store.h`](../plugin/cs2-server-plugin/hud_history_store.h), `HudRetention`). A seek back into that window replays the graph's samples and the shot tracker's calls in order, so markers, the last burst and its timing come back exactly.
-2. **The history file:** `hud-launcher.exe` runs `hud-history.exe` (next to it) in the background while CS2 loads. It reads the demo once (about 15 s for 450 MB) and writes every player's state on every tick. Any seek or switch of player then has the 10 seconds before it.
+2. **The history file:** `hud-launcher.exe` runs `hud-history.exe` (next to it) in the background while CS2 loads. It reads the demo once (7 to 9 s for 400 to 460 MB on its own, about 20 s while CS2 loads) and writes every player's state on every tick. Any seek or switch of player then has the 10 seconds before it.
 
-Once lined up, the file wins; watched ticks fill only ticks it lacks, or everything without a file. Right after a seek CS2 drops a frame or two and shows the tick before's state; the file has the demo's own value.
+Once lined up, the file wins; watched ticks fill only ticks it lacks, or everything without a file. Right after a seek CS2 drops a frame or two and shows the tick before's state; the file has the demo's own value. The file also feeds the live panel: while it follows the player's clock ([measurement-spec.md](measurement-spec.md), Which tick), and for every live shot's facts from the shot table.
 
 The graph keeps each tick's first frame (`HudSpeedHistory::Store`), as the per-tick log does: at 135 fps and up a later frame can already hold the next tick's keys and weapon, never its speed (finding 35).
 
 The plugin turns the file's raw fields into speed, limit, colours and verdicts with its own code (`HudRecordFromFile`), so the HUD's rules stay in one place. A seek reads only the stretch it needs: 1,280 ticks of one player.
 
-Two things read the whole file with the HUD's shot rules ([`hud_shot_index.h`](../plugin/cs2-server-plugin/hud_shot_index.h)), leaving out what isn't in the match: the strip's ◁ ▷ with BAD SHOTS, which jump between the bad shots of the player on screen in duels (rifle and Deagle, 2 s before a kill or death; indexed on a background thread when the demo starts, 0.4 to 0.8 s for a 60 MB file), and the launcher's summary when CS2 closes. The index matches the shot report (findings 39, 42).
+These read the whole file with the HUD's shot rules ([`hud_shot_index.h`](../plugin/cs2-server-plugin/hud_shot_index.h)), leaving out what isn't in the match: the strip's ◁ ▷ with BAD SHOTS (bad shots of the player on screen in duels: rifle or Deagle, by the shot record's gun, 2 s before a kill or death by another player; findings 66, 72), the kill steps and the kill sheet, the launcher's summary when CS2 closes, and the site's report page (`rules.wasm`, finding 71). The plugin indexes the file on a background thread when the demo starts (0.4 to 0.8 s for a 60 MB file). The index matches the shot report (findings 39, 42).
 
-The launcher keeps the files in `%LOCALAPPDATA%\cs-demo-ui\history`, named after the demo, its size and date, and the reader's SHA-256: the same demo reuses its file, a new release's reader writes its own. The newest five are kept.
+The launcher keeps the files in `%LOCALAPPDATA%\cs-demo-ui\history` as `<demo name>-<hash>.hudhist`, the hash over the demo's path, size and date and the reader's SHA-256: the same demo reuses its file, a moved demo or a new release's reader writes a new one. The newest five are kept; `.partial` files over an hour old go.
 
 ## Making the file
 
 [`tools/history`](../tools/history/main.go) reads the demo with the validation's parser (demoinfocs-golang, pinned) and stores what the plugin reads from the game (the tables below). The velocity is the demo's `m_vecVelocity`, which CS2 decodes into the `m_vecServerVelocity` the HUD reads. Shots are the game's FireBullets records ([measurement-spec.md](measurement-spec.md), 10); a demo without any keeps the `weapon_fire` events minus empty-magazine clicks, as `tools/reference` does.
 
 A FireBullets record arrives in the shot tick's packet ahead of that tick's entity update: read on arrival, the state is the tick before's ("before" fields below); read at the frame's end, the shot tick's.
+
+The reader has two other uses: `-repair-to` writes a copy CS2 can play of a demo it crashes on, and exits 3 when the demo plays as it is (finding 57); `main_js.go` builds it for the browser as the report page's `history.wasm` (finding 71).
 
 ## Format
 

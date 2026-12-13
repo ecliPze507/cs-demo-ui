@@ -22,7 +22,7 @@ per-shot values. What each number means and what checks it: [measurement-spec.md
 ## Method
 
 1. **Reference.** [`tools/reference`](../tools/reference/main.go) reads the demo with
-   [demoinfocs-golang](https://github.com/markus-wa/demoinfocs-golang) `v6.0.0-rc.1` (pinned in `go.sum`). One row per
+   [demoinfocs-golang](https://github.com/markus-wa/demoinfocs-golang) at commit `3818448a5324` (pinned in `go.sum`, [62](#62-demos-from-cs2-14197-had-no-history-file)). One row per
    server tick and player: position, velocity (networked `m_vecVelocity`; position deltas before protocol 14089), weapon,
    mode, scope, accuracy penalty, the keys of the user command the server ran that tick, ground state
    (`m_hGroundEntity`).
