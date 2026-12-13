@@ -140,6 +140,7 @@ struct HudPanelGeometry {
     HudRect menuRows[kHudMenuRows];
     HudRect menuStepKills;
     HudRect menuStepBadShots;
+    HudRect menuCredit;
 };
 
 struct HudButtonsPanelOptions {

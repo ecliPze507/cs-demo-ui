@@ -53,6 +53,7 @@ constexpr float kMenuWidth = 196.f;
 constexpr float kMenuTopGap = 2.f;
 constexpr float kMenuPadding = 4.f;
 constexpr float kMenuRowHeight = 19.f;
+constexpr float kMenuCreditHeight = 34.f;
 constexpr float kMenuStepKillsWidth = 44.f;
 constexpr float kMenuStepBadShotsWidth = 70.f;
 constexpr float kViewWidth = 42.f;
@@ -193,7 +194,8 @@ HudPanelGeometry HudPanelGeometryFor(const HudPanelOptions& options) {
     g.headerRight = g.menuToggle.x0 - kMenuToggleGap;
 
     if (options.isMenuOpen) {
-        float height = 2.f * kMenuPadding + kHudMenuRows * kMenuRowHeight;
+        float rowsHeight = kHudMenuRows * kMenuRowHeight;
+        float height = 2.f * kMenuPadding + rowsHeight + kMenuCreditHeight;
         float top = options.hasMenuTop ? options.menuTop : g.menuToggle.y1 + kMenuTopGap;
         top = std::max(std::min(top, options.menuBottomLimit - height), options.menuTopLimit);
         g.menu = {g.right - kMenuWidth, top, g.right, top + height};
@@ -201,6 +203,8 @@ HudPanelGeometry HudPanelGeometryFor(const HudPanelOptions& options) {
             float rowTop = top + kMenuPadding + i * kMenuRowHeight;
             g.menuRows[i] = {g.menu.x0, rowTop, g.menu.x1, rowTop + kMenuRowHeight};
         }
+        float creditTop = top + kMenuPadding + rowsHeight;
+        g.menuCredit = {g.menu.x0, creditTop, g.menu.x1, creditTop + kMenuCreditHeight};
         const HudRect& first = g.menuRows[0];
         float right = first.x1 - kMenuPadding;
         g.menuStepBadShots = {right - kMenuStepBadShotsWidth, first.y0, right, first.y1};

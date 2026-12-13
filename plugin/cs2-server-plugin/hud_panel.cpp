@@ -8,6 +8,7 @@
 #include <mutex>
 
 #include "hud_contract.h"
+#include "hud_credit.h"
 #include "hud_draw.h"
 #include "hud_fonts.h"
 #include "hud_input_bits.h"
@@ -44,6 +45,7 @@ constexpr float kBodySize = 14.f;
 constexpr float kWordSize = 17.f;
 constexpr float kTimingSize = 19.f;
 constexpr float kNumberSize = 60.f;
+constexpr float kCreditLogoSize = 24.f;
 
 constexpr float kMuted = 0.66f;
 constexpr float kFaint = 0.40f;
@@ -1088,6 +1090,16 @@ static void DrawMenu(ImDrawList* drawList, const HudPanelFrame& frame, const Geo
                       status, Align::Right, s);
         }
     }
+
+    const HudRect& credit = p.menuCredit;
+    float left = g.X(credit.x0) + 8.f * s;
+    float middleY = g.Y((credit.y0 + credit.y1) * 0.5f);
+    HudFillRect(drawList, ImVec2(left, g.Y(credit.y0)), ImVec2(g.X(credit.x1) - 8.f * s, g.Y(credit.y0) + 1.f * s),
+                Col(kInk, kGhost));
+    float logo = kCreditLogoSize * s;
+    HudDrawCreditLogo(drawList, ImVec2(left, middleY - logo * 0.5f), logo);
+    DrawLabel(drawList, caps, left + logo + 8.f * s, CapCenteredBaseline(caps, middleY), Col(kInk, kMuted),
+              "HOUNGOUNGAGNE", Align::Left, s);
 }
 
 static void DrawKillLine(ImDrawList* drawList, const HudPanelFrame& frame, const HudButtonsPanelStyle& style,

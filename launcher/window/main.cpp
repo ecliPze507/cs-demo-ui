@@ -630,6 +630,12 @@ static void Do(const UiResult& result) {
         case UiAction::CopyLog:
             CopyLog();
             break;
+        case UiAction::OpenYouTube:
+            OpenPath(L"https://www.youtube.com/@HOUNGOUNGAGNE69");
+            break;
+        case UiAction::OpenX:
+            OpenPath(L"https://x.com/kauffinger");
+            break;
         case UiAction::None:
             break;
     }
