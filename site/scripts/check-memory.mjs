@@ -215,29 +215,17 @@ async function settlePixelRatio(page) {
 
 const SCENARIOS = {
   intro: {
-    note: "dark, A then D strafe, stop, fire, reveal, console kill back to dark",
+    note: "dark, reveal, console kill back to dark",
     path: "/",
     startsDark: true,
     seed: [NO_POSTURE],
     async setup() {},
     async cycle(page) {
-      const button = page.getByRole("button", { name: "Counter-strafe" });
-      await button.waitFor();
-      const moving = () => page.locator(".insane-root.stage-strafe, .insane-root.stage-stop").count();
-      // A then D within 600 ms; a busy machine can stretch that, so the button is the fallback.
-      for (let tries = 0; tries < 3 && !(await moving()); tries++) {
-        await sleep(300);
-        await page.keyboard.press("a");
-        await page.keyboard.press("d");
-        await sleep(300);
-      }
-      if (!(await moving())) await button.click();
-      await page.getByRole("button", { name: "Fire" }).waitFor({ timeout: 60000 });
-      await page.keyboard.press("Space");
+      await page.keyboard.press("Escape");
       await waitFor(page, ".insane-root.stage-reveal", { timeout: 15000 });
       await sleep(3000);
       await consoleRun(page, "kill");
-      await page.getByRole("button", { name: "Counter-strafe" }).waitFor();
+      await page.locator(".intro .landing").waitFor();
     },
     settle: 6000,
     snapshots: true,
@@ -518,7 +506,7 @@ async function runScenario(context, base, root, name) {
     await settlePixelRatio(page);
     if (s.startsDark) {
       await consoleRun(page, "kill");
-      await page.getByRole("button", { name: "Counter-strafe" }).waitFor();
+      await page.locator(".intro .landing").waitFor();
     }
   } else await settlePixelRatio(page);
   await s.setup(page, ctx);
@@ -861,17 +849,14 @@ async function runSoak(context, base, root) {
   const steps = Number(opt["soak-steps"]);
   const minutes = Math.ceil(steps / 3600);
   const { page, cdp, audio } = await capturePage(context, base, 7);
-  // A three-minute script, repeated: dark, the strafe, stop, fire, the reveal with shots, sparkles and DATA IS SEXY.
+  // A three-minute script, repeated: dark menu, reveal with shots, sparkles and DATA IS SEXY.
   await page.evaluate(() => {
     const c = window.__cap;
     let t = 0;
     window.__soakSecond = (limit) => {
       const s = t % 180;
       if (s === 0) c.stage("dark");
-      if (s === 5) c.stage("strafe");
-      if (s === 10) c.fire();
-      if (s === 10) c.stage("fire");
-      if (s === 13) c.stage("reveal");
+      if (s === 5) c.stage("reveal");
       if (s > 20 && s % 5 === 0) {
         const p = c.monitorNdc(Math.sin(t) * 0.5, 0.1);
         if (p) c.shoot(p.x, p.y);
@@ -950,21 +935,6 @@ async function runBudget(context, base) {
 
 const FRAMES = {
   "dark-2s": (c) => c.step(2),
-  "strafe-1s": (c) => {
-    c.stage("strafe");
-    c.step(1);
-  },
-  stop: (c) => {
-    c.stage("strafe");
-    c.step(c.strafeSeconds + 1.5);
-  },
-  fire: (c) => {
-    c.stage("strafe");
-    c.step(c.strafeSeconds + 1);
-    c.fire();
-    c.stage("fire");
-    c.step(0.3);
-  },
   "reveal-6s": (c) => {
     c.stage("reveal");
     c.step(6);

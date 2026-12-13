@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { DragEvent } from "react";
 import type { Demo, FromWorker, PlayerReport, Shot, ToWorker } from "../lib/report/types";
 
+import { compareShots, timingGroup, noStop, noTiming, groupName, movement, weaponName, windows, type Dimension } from "../lib/report/stats";
+
 // The panel's colours (hud_panel_model.h).
 const INK = "#f2f2f2";
 const WARN = "#f2b33d";
@@ -25,10 +27,9 @@ const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
 // As the panel's kill list writes it: "R7 1:23", "R7 bomb". Nothing when the kills don't prove the round.
 const roundOf = (shot: Shot) => (shot.round > 0 ? `R${shot.round}${shot.round_clock ? ` ${shot.round_clock}` : ""} · ` : "");
 
-const weaponName = (weapon: string) => weapon.replace(/^weapon_/, "").replace(/_/g, " ");
 
 // Graph layout in CSS pixels: drawn at its real width, so its text keeps its size on a phone.
-const MAX_W = 640;
+const MAX_W = 780;
 // The ticks around a shot that report.cpp sends (kReportGraphTicksBefore and After). The axis always spans them, so
 // the shot sits at the same place in every graph, also where the demo starts or ends inside them.
 const BEFORE = 64;
@@ -146,93 +147,177 @@ function ShotGraph({ shot, demo, width: W }: { shot: Shot; demo: Demo; width: nu
   );
 }
 
-function Player({ report, demo }: { report: PlayerReport; demo: Demo }) {
-  const [duelsOnly, setDuelsOnly] = useState(false);
+type Filter = { by: Dimension | "Timing"; name: string };
+
+function Breakdown({ report, interval, review }: { report: PlayerReport; interval: number; review: (filter: Filter) => void }) {
+  const [by, setBy] = useState<Dimension>("Movement");
+  const groups = compareShots(report.shots, by);
+  const { too_early, kept_moving, moving_other } = report.summary;
+  const timings = report.shots.map((shot) => timingGroup(shot, interval));
+  const counts = windows.map((name) => timings.filter((bucket) => bucket === name).length);
+  return (
+    <div className="rep-panels">
+      <section className="rep-panel">
+        <h2>First shots by {by.toLowerCase()}</h2>
+        <div className="rep-tabs" role="group" aria-label="Compare first shots by">
+          {(["Movement", "Weapon", "Round"] as const).map((dimension) =>
+            <button key={dimension} aria-pressed={by === dimension} onClick={() => setBy(dimension)}>{dimension}</button>
+          )}
+        </div>
+        <div className="rep-key">
+          <span>Ready</span><span>Moving</span><span>Air / recovery</span>
+        </div>
+        <div className="rep-groups" key={by}>
+          {groups.map(({ name, total, ready, moving }) => {
+            const percent = Math.round(100 * ready / total);
+            return (
+              <button key={name} disabled={ready === total} className="rep-group"
+                aria-label={`${name}, ${ready} of ${total} ready, ${moving} moving, ${total - ready - moving} in air or recovering${ready === total ? "" : ". Review shots"}`}
+                onClick={() => review({ by, name })}>
+                <span>{name}</span>
+                <span className="rep-stack">
+                  <i style={{ flexGrow: ready }} /><i style={{ flexGrow: moving }} /><i style={{ flexGrow: total - ready - moving }} />
+                </span>
+                <span>{ready}/{total}</span><b>{percent}%</b><span>{ready < total && "›"}</span>
+              </button>
+            );
+          })}
+        </div>
+        <p className="rep-muted">{by === "Movement" ? "Opposite key taps suggest a counter-strafe. " : ""}Select a row to review shots that weren’t ready.</p>
+      </section>
+      <section className="rep-panel">
+        <h2>How early?</h2>
+        <p className="rep-muted">{too_early ? "Time from the first shot until speed dropped below the accuracy limit." : "No moving shots with a measurable stop."}</p>
+        {too_early > 0 && (
+          <div className="rep-hist">
+            {windows.map((name, i) => (
+              <button key={name} disabled={!counts[i]} onClick={() => review({ by: "Timing", name })} aria-label={`Review ${counts[i]} shots, ${name} early`}>
+                <b>{counts[i]}</b>
+                <span style={{ height: `${100 * counts[i] / Math.max(...counts)}px` }} />
+                <small>{name}</small>
+              </button>
+            ))}
+          </div>
+        )}
+        <div className="rep-extra">
+          <button disabled={!kept_moving} onClick={() => review({ by: "Timing", name: noStop })}>
+            <b>{kept_moving}</b> still moving after 0.5 s {kept_moving > 0 && "›"}
+          </button>
+          <button disabled={!moving_other} onClick={() => review({ by: "Timing", name: noTiming })}>
+            <b>{moving_other}</b> missing timing {moving_other > 0 && "›"}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function ShotDetail({ shot, demo }: { shot: Shot; demo: Demo }) {
   const [width, setWidth] = useState(MAX_W);
-  const list = useRef<HTMLOListElement>(null);
+  const chart = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const element = list.current;
-    if (!element) return;
-    // The graphs' column: the same width in every row. The list's own size changes with the filter and the page.
-    const measure = () => {
-      const column = element.querySelector(".rep-graph") ?? element;
-      setWidth(Math.min(MAX_W, Math.max(280, Math.floor(column.getBoundingClientRect().width))));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.min(MAX_W, Math.floor(entry.contentRect.width))));
+    if (chart.current) observer.observe(chart.current);
     return () => observer.disconnect();
   }, []);
+  return (
+    <div className="rep-graph" ref={chart}>
+      <div className="rep-row">
+        <h3>{roundOf(shot)}{weaponName(shot.weapon)}</h3>
+        <span className="rep-k">Tick {shot.tick}{shot.in_duel === 1 && " · Duel"}</span>
+      </div>
+      <p>{movement[shot.keys]} · {shot.timing}</p>
+      {shot.graph && <ShotGraph shot={shot} demo={demo} width={width} />}
+      <div className="rep-scale">
+        <span>Speed at shot <b>{Math.round(shot.speed)} u/s</b></span>
+        <span>Limit <b>{Math.round(shot.line)} u/s</b></span>
+        <span>Burst <b>{shot.shots} {shot.shots === 1 ? "shot" : "shots"}</b></span>
+      </div>
+    </div>
+  );
+}
+
+function Player({ report, demo }: { report: PlayerReport; demo: Demo }) {
+  const [duelsOnly, setDuelsOnly] = useState(false);
+  const [filter, setFilter] = useState<Filter | null>(null);
+  const [tick, setTick] = useState<number | null>(null);
+  const review = useRef<HTMLElement>(null);
+  const list = useRef<HTMLOListElement>(null);
+  function resetView() {
+    setTick(null);
+    list.current?.scrollTo(0, 0);
+  }
+  function inspect(selection: Filter) {
+    setFilter(selection);
+    setDuelsOnly(false);
+    resetView();
+    review.current?.focus();
+    review.current?.scrollIntoView({ block: "start" });
+  }
   if (report.summary.first_shots === 0) {
-    return <p className="rep-none rep-gap">No first shots of this player in the demo's match.</p>;
+    return <p className="rep-none">No first shots for this player in the match. Choose another player.</p>;
   }
   if (report.percent === null) {
-    return <p className="rep-none rep-gap" data-report="unjudged">Score unavailable. None of this player's first shots could be judged.</p>;
+    return <p className="rep-none" data-report="unjudged">Score unavailable. None of this player's first shots could be judged.</p>;
   }
   const bad = report.shots.filter((shot) => shot.bad === 1 && shot.in_match === 1);
-  const inDuels = bad.filter((shot) => shot.in_duel === 1).length;
-  const shown = duelsOnly ? bad.filter((shot) => shot.in_duel === 1) : bad;
-  const { accurate, judged, tagged } = report.summary;
+  const shown = bad.filter((shot) => {
+    if (duelsOnly && !shot.in_duel) return false;
+    if (!filter) return true;
+    return (filter.by === "Timing" ? timingGroup(shot, demo.tick_interval) : groupName(shot, filter.by)) === filter.name;
+  });
+  const selected = shown.find((shot) => shot.tick === tick) ?? shown[0];
+  const { accurate, judged, tagged, first_shots, too_early, median_too_early_ms } = report.summary;
+  const counter = compareShots(report.shots, "Movement").find((g) => g.name === movement.counter_strafing);
+  const duels = bad.filter((shot) => shot.in_duel).length;
   return (
     <>
-      <div className="rep-score">
-        <p className="rep-pct" data-report="percent">
-          {report.percent}%
-        </p>
-        <div className="rep-sum">
-          <p className="rep-of" data-report="score">
-            {accurate} of {judged} first shots accurate{tagged > 0 ? `, ${tagged} of them tagged` : ""}
-          </p>
-          <p className="rep-split" data-report="breakdown">
-            {report.breakdown}.
-          </p>
+      <div className="rep-metrics">
+        <div><h2>Ready at first shot</h2><strong data-report="percent">{report.percent}%</strong><p>{accurate} of {judged} judged bursts</p></div>
+        <div><h2>Counter-strafe</h2><strong>{counter ? Math.round(100 * counter.ready / counter.total) + "%" : "—"}</strong>
+          <p>{counter ? `${counter.ready} of ${counter.total} ready` : "None detected"}</p></div>
+        <div><h2>Fired early</h2><strong>{too_early ? <>{median_too_early_ms} <small>ms</small></> : "—"}</strong>
+          <p>{too_early ? `Median of ${too_early} timed ${too_early === 1 ? "shot" : "shots"}` : "No timed early shots"}</p></div>
+        <div><h2>Shots to review</h2><strong>{bad.length}</strong><p>{duels} in duels</p></div>
+      </div>
+      <div className="rep-context">
+        <p>Ready means movement and recovery allowed an accurate shot. Whether the shot hit doesn’t count. {first_shots > judged && `${first_shots - judged} unjudged.`}</p>
+        <details>
+          <summary>How it’s scored</summary>
+          <p>Only the first shot of each burst counts. Check the sample size before comparing percentages. Warmup, borderline speeds and unknown verdicts are excluded. {tagged > 0 && "Tagged means a hit slowed the player down."} <a href="/validation/">See the rules</a></p>
+          <p data-report="score">{accurate} of {judged} first shots accurate{tagged > 0 ? `, ${tagged} of them tagged` : ""}</p>
+          <p data-report="breakdown">{report.breakdown}.</p>
+        </details>
+      </div>
+      {report.practise && <p className="rep-practise" data-report="practise">{report.practise}</p>}
+      <Breakdown report={report} interval={demo.tick_interval} review={inspect} />
+      <section ref={review} tabIndex={-1} className="rep-review" aria-label="Shot review">
+        <div className="rep-row rep-filter">
+          <h2>Shot review <small>{shown.length} / {bad.length}</small></h2>
+          {filter && <button aria-label={`Clear ${filter.name} filter`} className="rep-clear" onClick={() => { setFilter(null); resetView(); }}>{filter.name}{filter.by === "Timing" && windows.includes(filter.name) && " early"} ×</button>}
+          <label><input type="checkbox" checked={duelsOnly} onChange={(e) => { setDuelsOnly(e.target.checked); resetView(); }} /> Duels only</label>
         </div>
-      </div>
-      {report.practise && (
-        <p className="rep-practise" data-report="practise">
-          {report.practise}
-        </p>
-      )}
-
-      <header className="sh rep-head" data-n="01">
-        <h2 id="bad" className="sh-title">
-          Bad first shots
-        </h2>
-      </header>
-      <div className="rep-filter">
-        <p>
-          {bad.length} in the match. {inDuels} in duels: with a rifle or the Deagle, in the 2 s before a kill or a death.
-        </p>
-        <label className="rep-check">
-          <input type="checkbox" checked={duelsOnly} onChange={(e) => setDuelsOnly(e.target.checked)} />
-          Duels only
-        </label>
-      </div>
-      <ol ref={list} className="rep-shots">
-        {shown.map((shot) => {
-          const [word, tone] = VERDICT[shot.verdict] ?? [shot.verdict, ""];
-          return (
-            <li key={shot.tick} data-report="shot" data-tick={shot.tick}>
-              <div>
-                <p className={`rep-verdict ${tone}`} data-report="verdict">
-                  {word}
-                </p>
-                <p className="rep-timing" data-report="timing">
-                  {shot.timing}
-                </p>
-                <p className="rep-where">
-                  {roundOf(shot)}
-                  {weaponName(shot.weapon)} · {Math.round(shot.speed)} u/s, limit {Math.round(shot.line)}
-                  {shot.in_duel === 1 ? " · duel" : ""}
-                </p>
-              </div>
-              <div className="rep-graph">
-                <ShotGraph shot={shot} demo={demo} width={width} />
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+        <p className="rep-muted">Duels include rifle or Deagle shots within 2 seconds before a kill or death.</p>
+        {!selected && <p className="rep-none">{duelsOnly ? "No shots match. Turn off Duels only to see more." : "Every judged first shot was ready."}</p>}
+        <div className="rep-inspector">
+          <ol ref={list} className="rep-shots">
+            {shown.map((shot) => {
+              const [word, tone] = VERDICT[shot.verdict] ?? [shot.verdict, ""];
+              return (
+                <li key={shot.tick} data-report="shot" data-tick={shot.tick}>
+                  <button aria-pressed={shot === selected} onClick={() => setTick(shot.tick)}>
+                    <span>{roundOf(shot)}{weaponName(shot.weapon)}</span>
+                    <span className={tone} data-report="verdict">{word}</span>
+                    <small>{movement[shot.keys]}</small>
+                    <small data-report="timing">{shot.timing}</small>
+                  </button>
+                </li>
+              );
+            })}
+          </ol>
+          {selected && <ShotDetail shot={selected} demo={demo} />}
+        </div>
+      </section>
     </>
   );
 }
@@ -244,11 +329,14 @@ export default function Report() {
   const [steamId, setSteamId] = useState("");
   const [isOver, setIsOver] = useState(false);
   const worker = useRef<Worker | null>(null);
+  const [readerId, setReaderId] = useState(0);
+  const requested = useRef(-1);
   const name = useRef("");
   const input = useRef<HTMLInputElement>(null);
 
   const send = (message: ToWorker) => worker.current?.postMessage(message);
   const choose = (index: number) => {
+    requested.current = index;
     setPlayer(index);
     setReport(null);
     if (index >= 0) send({ type: "player", index });
@@ -265,19 +353,29 @@ export default function Report() {
         setState({ step: "error", message: message.message, detail: message.detail });
       } else if (message.type === "demo") {
         setState({ step: "ready", name: name.current, demo: message.demo, isCutShort: message.isCutShort, seconds: message.seconds });
-        setPlayer(message.demo.most_first_shots);
+        requested.current = message.demo.most_first_shots;
+        setPlayer(requested.current);
         setReport(null);
         if (message.demo.most_first_shots >= 0) made.postMessage({ type: "player", index: message.demo.most_first_shots } satisfies ToWorker);
-      } else if (message.type === "player") {
+      } else if (message.type === "player" && message.index === requested.current) {
         setReport(message.report);
       }
     };
     made.onerror = () => setState({ step: "error", message: "The reader stopped. Reload the page and try again.", detail: "" });
     return () => made.terminate();
-  }, []);
+  }, [readerId]);
+
+  function cancel() {
+    // Parsing is synchronous inside the worker. Stop it and start fresh for the next file.
+    worker.current?.terminate();
+    setReaderId((id) => id + 1);
+    setState({ step: "idle" });
+  }
 
   const read = (file: File | undefined) => {
-    if (!file) return;
+    if (!file || state.step === "reading") return;
+    requested.current = -1;
+    setReport(null);
     name.current = file.name;
     setSteamId("");
     setState({ step: "reading", name: file.name, done: 0, total: file.size });
@@ -295,109 +393,93 @@ export default function Report() {
   const bySteamId = demo && steamId.trim() ? demo.players.findIndex((p) => p.steamid === steamId.trim()) : -1;
 
   return (
-    <div>
-      <div
-        onDragOver={(event) => {
-          event.preventDefault();
-          setIsOver(true);
-        }}
-        onDragLeave={() => setIsOver(false)}
-        onDrop={onDrop}
-        className={`pnl rep-drop${isOver ? " is-over" : ""}`}
-      >
-        <div className="pnl-bar" aria-hidden="true">
-          <span className="pnl-title">Demo</span>
-          <span>.dem</span>
-        </div>
-        <div className="rep-drop-body">
-          <p className="rep-drop-lead">Drop a CS2 demo here</p>
-          <button type="button" disabled={isReading} onClick={() => input.current?.click()} className="cs-btn rep-drop-pick">
-            Choose a file
-          </button>
-          <p className="rep-drop-note">The demo is read in this browser tab. Nothing is uploaded.</p>
-          <input
-            ref={input}
-            type="file"
-            accept=".dem"
-            hidden
-            data-report="file"
-            onChange={(event) => {
-              read(event.target.files?.[0]);
-              event.target.value = "";
-            }}
-          />
-          <div aria-live="polite">
-            {state.step === "reading" && (
-              <div className="rep-drop-state" data-report="reading">
-                <p className="rep-read rep-now">
-                  Reading {state.name}: {megabytes(state.done)} of {megabytes(state.total)}
-                </p>
-                <div className="rep-bar">
-                  <span style={{ transform: `scaleX(${state.total > 0 ? state.done / state.total : 0})` }} />
+    <div onDragOver={(event) => { event.preventDefault(); if (!isReading) setIsOver(true); }}
+      onDragLeave={() => setIsOver(false)} onDrop={onDrop} className={isOver ? "rep-over" : ""}>
+      <input ref={input} type="file" accept=".dem" hidden data-report="file"
+        onChange={(event) => { read(event.target.files?.[0]); event.target.value = ""; }} />
+      {state.step !== "ready" && (
+        <div className="rep-start">
+          <p className="rep-k">CS2 &nbsp; / &nbsp; Demo checker &nbsp; · &nbsp; Preview</p>
+          <h1 id="title">How clean are your <em>strafes?</em></h1>
+          <p>Check whether you slowed down in time for the first shot of each burst.</p>
+          <div className="rep-drop">
+            <div className="rep-target">
+              {state.step === "reading" ? (
+                <div data-report="reading" role="status">
+                  <h2>{state.done >= state.total ? "Scoring first shots…" : "Reading your demo…"}</h2>
+                  <progress value={state.done} max={state.total || 1} />
+                  <p>{state.name} · {megabytes(state.done)} of {megabytes(state.total)}</p>
+                  <button type="button" className="cs-btn-ghost" onClick={cancel}>Cancel</button>
                 </div>
-              </div>
-            )}
-
-            {state.step === "error" && (
-              <div className="rep-drop-state" data-report="error">
-                <p className="rep-none">{state.message}</p>
-                {state.detail && <p className="rep-detail">{state.detail}</p>}
-              </div>
-            )}
+              ) : (
+                <>
+                  <svg width="48" height="48" viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                    <path d="M5 29v12h38V29M24 33V6m-12 12L24 6l12 12"/>
+                  </svg>
+                  <h2>Drop a CS2 .dem file here</h2>
+                  <button type="button" onClick={() => input.current?.click()} className="cs-btn">Choose demo</button>
+                  {state.step === "error" && (
+                    <div role="alert" data-report="error">
+                      <p>{state.message}</p>
+                      {state.detail && <p>{state.detail}</p>}
+                    </div>
+                  )}
+                </>
+              )}
+              <p className="rep-muted">Your demo stays in this tab. Nothing is uploaded.</p>
+            </div>
+            <ol>
+              <li><b>Find your name</b><p>Choose your player or paste your SteamID64.</p></li>
+              <li><b>Compare your stops</b><p>See how often you were ready by movement, weapon and round.</p></li>
+              <li><b>Review early shots</b><p>Line up your keys and speed with the exact tick you fired.</p></li>
+            </ol>
           </div>
+          <details>
+            <summary>Where do I find my demo?</summary>
+            <p>Download a recent match from CS2’s Watch menu. In Steam, browse CS2’s local files and open <code>game/csgo/replays</code>. If you have a compressed file, extract the .dem first.</p>
+          </details>
         </div>
-      </div>
-
+      )}
       {state.step === "ready" && demo && (
-        <div className="rep-gap" data-report="ready">
-          <p className="rep-read" data-report="read">
-            {state.name} · {demo.map} · read in {state.seconds.toFixed(1)} s
-          </p>
-          {state.isCutShort && <p className="rep-aside">The demo ends abruptly. This covers what's in it.</p>}
+        <div data-report="ready">
+          <div className="rep-row rep-title">
+            <div>
+              <h1 id="title">{demo.map.replace(/^de_/, "") || "CS2"} <em> / </em> Strafe report</h1>
+              <p className="rep-muted" data-report="read">{state.name} · {demo.map} · read in {state.seconds.toFixed(1)} s</p>
+            </div>
+            <button type="button" onClick={() => input.current?.click()} className="cs-btn-ghost">Change demo</button>
+          </div>
+          {state.isCutShort && <p className="rep-none">The recording ends abruptly. Only the available portion is scored.</p>}
           {demo.speeds_unavailable ? (
-            <p className="rep-none rep-gap" data-report="speeds-unavailable">
+            <p className="rep-none" data-report="speeds-unavailable">
               This demo lacks reliable movement data, so we can't show a score or shot timings. This can happen with older recordings.
             </p>
           ) : demo.most_first_shots < 0 ? (
-            <p className="rep-none rep-gap" data-report="empty">
-              No first shots found in this demo's match.
-            </p>
+            <p className="rep-none" data-report="empty">No first shots found in this demo's match.</p>
           ) : (
             <>
-              {!demo.shot_records && <p className="rep-aside">This demo holds no shot records, so each shot is judged by the player's speed.</p>}
+              {!demo.shot_records && <p className="rep-none">No shot records in this demo. Scores are based on player speed.</p>}
               <div className="rep-pick">
                 <label className="rep-field">
                   <span className="rep-k">Player</span>
-                  <select
-                    value={player}
-                    onChange={(event) => {
-                      setSteamId("");
-                      choose(Number(event.target.value));
-                    }}
-                    data-report="player"
-                  >
+                  <select value={player} data-report="player" onChange={(event) => { setSteamId(""); choose(Number(event.target.value)); }}>
                     {demo.players.map((p, index) => (
-                      <option key={index} value={index}>
-                        {p.name || p.steamid} ({Math.max(0, p.first_shots)})
-                      </option>
+                      <option key={index} value={index}>{p.name || p.steamid} ({Math.max(0, p.first_shots)} first shots)</option>
                     ))}
                   </select>
                 </label>
                 <label className="rep-field">
                   <span className="rep-k">or SteamID64</span>
-                  <input
-                    value={steamId}
-                    inputMode="numeric"
-                    placeholder="7656…"
+                  <input value={steamId} inputMode="numeric" placeholder="7656…"
                     onChange={(event) => {
                       const value = event.target.value;
                       setSteamId(value);
                       const found = demo.players.findIndex((p) => p.steamid === value.trim());
                       if (found >= 0 && found !== player) choose(found);
-                    }}
-                  />
+                    }} />
                 </label>
-                {steamId.trim() && bySteamId < 0 && <span className="rep-k">Not in this demo.</span>}
+                <p className="rep-muted" role="status">{steamId.trim() && bySteamId < 0 ? "No match. Showing the selected player." :
+                  player === demo.most_first_shots && !steamId && "Starts with the player who took the most first shots."}</p>
               </div>
               {report && <Player key={player} report={report} demo={demo} />}
             </>

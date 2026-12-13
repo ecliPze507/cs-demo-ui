@@ -2,11 +2,8 @@
 // and read the renderer's figures.
 import * as THREE from "three";
 import type { SceneHandle, Stage } from "../contract";
-import { FIRST, TICK_MS, judge, speedAt } from "../../lib/trace";
 import { reseed } from "./capture";
 
-const PLAYBACK = 1.6; // as Insane.tsx plays the strafe
-const STOP_TICK = judge(0).from;
 
 export interface CaptureCtx {
   handle: SceneHandle;
@@ -50,8 +47,6 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
   renderer.info.autoReset = false;
   let events = 0;
   let steps = 0;
-  let strafeT = -1;
-  let current: Stage = "dark";
   const ray = new THREE.Raycaster();
   const v = new THREE.Vector3();
   const w2 = new THREE.Vector2();
@@ -71,8 +66,6 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
 
   const stage = (s: Stage) => {
     event();
-    current = s;
-    strafeT = s === "strafe" ? 0 : -1;
     ctx.handle.setStage(s);
   };
 
@@ -111,32 +104,19 @@ export function installCapture(ctx: CaptureCtx): SceneHandle {
     stage,
     setRound: ctx.handle.setRound,
     setView: ctx.handle.setView,
-    /** Steps `seconds` of time at `dt`, playing the strafe's speeds as Insane.tsx does and stopping at its end. */
+    /** Steps `seconds` of time at `dt`. */
     step(seconds: number, dt = 1 / 60) {
       const n = Math.max(0, Math.round(seconds / dt));
       for (let i = 0; i < n; i++) {
         reseed(++steps);
-        if (current === "strafe" && strafeT >= 0) {
-          const tick = Math.min(STOP_TICK, FIRST + Math.max(0, Math.floor((strafeT * 1000) / (TICK_MS * PLAYBACK))));
-          ctx.handle.setSpeed(speedAt(tick));
-          if (tick >= STOP_TICK) stage("stop");
-        }
         ctx.step(dt);
-        if (strafeT >= 0) strafeT += dt;
       }
     },
-    /** The strafe's length in seconds before it stops on its own. */
-    strafeSeconds: ((STOP_TICK - FIRST) * TICK_MS * PLAYBACK) / 1000,
     speed(s: number) {
       ctx.handle.setSpeed(s);
     },
     pointer(x: number, y: number) {
       ctx.pointer(x, y);
-    },
-    fire() {
-      event();
-      ctx.handle.setSpeed(speedAt(0));
-      ctx.handle.fire();
     },
     shoot(x: number, y: number) {
       event();

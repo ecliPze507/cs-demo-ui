@@ -3,12 +3,11 @@ import { CARDS } from "./contract";
 import "../styles/landing.css";
 
 interface Props {
-  onDemo?: () => void;
   play?: string;
   download: string;
 }
 
-export default function Landing({ onDemo, play, download }: Props) {
+export default function Landing({ play, download }: Props) {
   return (
     <div className="landing">
       <header className="landing-header">
@@ -33,11 +32,6 @@ export default function Landing({ onDemo, play, download }: Props) {
         <div className="hud-cta landing-actions">
           <a className="cs-btn" href={download}>Download for Windows</a>
           <a className="cs-btn-ghost" href={play ?? "#download"}>{play ? "Play a round" : "Explore COPE"}</a>
-          {onDemo && (
-            <button className="cs-btn-ghost" onClick={onDemo} title="Watch the counter-strafe demo (A then D)">
-              Counter-strafe
-            </button>
-          )}
         </div>
       </div>
     </div>

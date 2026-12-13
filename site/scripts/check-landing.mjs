@@ -96,7 +96,7 @@ try {
       const ammo = page.locator(".menu-ammo");
       await page.mouse.click(...card);
       assert.equal(await ammo.count(), 0, "Card press fired");
-      await landing.locator(".landing-actions button").dispatchEvent("pointerdown", { button: 0 });
+      await landing.locator(".landing-actions a.cs-btn-ghost").dispatchEvent("pointerdown", { button: 0 });
       assert.equal(await ammo.count(), 0, "Button press fired");
       await page.mouse.click(...tower);
       assert.equal(await ammo.locator("b").textContent(), "29");
@@ -109,7 +109,7 @@ try {
       assert.ok(await landing.isVisible());
       console.log("Menu shooting, hold, reload and card protection passed");
 
-      // Free flight shares A, D and Escape with the optional counter-strafe demo.
+      // Free flight uses A, D and Escape; they remain inert after returning to the menu.
       await page.keyboard.press("Backquote");
       await page.getByLabel("Command").fill("noclip 1");
       await page.keyboard.press("Enter");
@@ -125,8 +125,8 @@ try {
       await landing.locator(".landing-actions a.cs-btn").focus();
       await page.keyboard.press("a");
       await page.keyboard.press("d");
-      await page.locator(".stage-stop").waitFor();
-      await page.keyboard.press("Space");
+      assert.ok(await landing.isVisible(), "A and D must not change the menu");
+      await page.keyboard.press("Escape");
       await page.locator(".stage-reveal").waitFor();
       await page.locator('.reveal-hud a[href="#download"]').click();
       await page.waitForFunction(() => window.scrollY > 100);

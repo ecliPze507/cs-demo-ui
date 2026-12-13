@@ -21,7 +21,12 @@ import { MAP, MAP_NAME } from "../lib/credits";
     <path fill="none" stroke="#ffc467" stroke-width="2" d="M60 26h12M15 44h3m1 0h3"/>
     <path stroke="#fff" stroke-width="1.5" d="M48 25v5m0 4v5m-7-7h5m4 0h5"/>
   </svg>
-  <span><b>{MAP_NAME}</b>Workshop map</span>
+  <div>
+    <span class="hm-label">Steam Workshop</span>
+    <h2>{MAP_NAME}</h2>
+    <p>Practise counter-strafing on Jeff’s map. No demo needed.</p>
+    <p>Subscribe on Steam, then go to <b>Play → Workshop Maps</b> in CS2.</p>
+  </div>
   <strong>View on Steam <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
     <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="2"/>
   </svg></strong>
@@ -29,32 +34,43 @@ import { MAP, MAP_NAME } from "../lib/credits";
 
 <style>
   .arena {
-    display: flex;
+    display: grid;
+    grid-template-columns: clamp(135px, 16vw, 198px) 1fr auto;
     align-items: center;
-    width: 100%;
-    gap: 14px;
-    padding: 8px;
-    background: #0c1118;
-    border: 1px solid var(--cs-line-strong);
-    color: var(--cs-text);
+    gap: 12px clamp(18px, 2.4vw, 32px);
+    padding: clamp(16px, 2vw, 24px);
+    background: #12161d;
+    border: 1px solid var(--cs-line);
+    border-radius: 6px;
+    color: inherit;
     text-decoration: none;
   }
-  .arena:is(:hover, :focus-visible) { background: #1b2532; border-color: var(--cs-ct-name); }
-  .map { width: 78px; flex: none; }
-  span { font-size: 13px; color: #b6c8dd; }
-  b { display: block; font: 700 20px/1.2 var(--cs-font); color: white; }
+  .arena:is(:hover, :focus-visible) { background: #171f2a; border-color: var(--cs-ct-name); }
+  .map { width: 100%; }
+  h2 { margin: 4px 0 6px; font: 700 32px/1.1 var(--cs-font); }
+  p { margin: 0; font-size: 16px; line-height: 1.55; }
   strong {
-    margin: 0 8px 0 auto;
-    display: flex;
+    display: inline-flex;
     align-items: center;
-    gap: 8px;
+    justify-content: center;
+    gap: 12px;
+    padding: 14px 20px;
+    border: 1px solid var(--cs-line-strong);
     font: 600 15px/1.1 var(--cs-font);
-    letter-spacing: .06em;
+    letter-spacing: .08em;
     text-transform: uppercase;
   }
-  @media (max-width: 425px), (min-width: 760px) and (max-width: 955px) {
-    .arena { gap: 10px; }
-    .map { width: 62px; }
-    strong { font-size: 0; gap: 0; }
+  @media (max-width: 899px) {
+    .arena { grid-template-columns: 24% minmax(0, 1fr); }
+    .map { grid-row: span 2; }
+    strong { justify-self: start; padding: 12px 16px; }
+  }
+  @media (max-width: 640px) {
+    .arena { grid-template-columns: 80px 1fr; gap: 12px 16px; }
+    div { display: contents; }
+    h2 { font-size: 26px; align-self: start; margin: -8px 0 0; }
+    .hm-label { align-self: end; font-size: 12px; }
+    p, strong { grid-column: 1 / -1; justify-self: stretch; }
+    p + p { margin-top: -8px; }
   }
 </style>

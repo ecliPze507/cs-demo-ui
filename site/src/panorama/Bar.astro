@@ -6,9 +6,9 @@ import { GITHUB, INSANE } from "./site";
 
 const here = Astro.url.pathname;
 const links = [
-  { href: "/report/", label: "Demo report" },
   { href: "/guide/", label: "Guide" },
   { href: "/faq/", label: "FAQ" },
+  ...(here === "/" ? [] : [{ href: "/report/", label: "Demo report" }]),
   { href: GITHUB, label: "GitHub" },
 ];
 ---

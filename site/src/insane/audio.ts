@@ -5,22 +5,18 @@
 import { DEFAULT_VOLUME } from "./contract";
 import type { AudioEngine, Stage } from "./contract";
 
-type LayerName = "wind" | "drone" | "tension" | "ring" | "groove";
-const LAYERS: LayerName[] = ["wind", "drone", "tension", "ring", "groove"];
+type LayerName = "wind" | "drone" | "groove";
+const LAYERS: LayerName[] = ["wind", "drone", "groove"];
 
 /** Bed levels per stage (0..1, scaled by LEVEL). */
 const MIX: Record<Stage, Partial<Record<LayerName, number>>> = {
   dark: { wind: 1, drone: 1 },
-  strafe: { wind: 0.8, drone: 1, tension: 1 },
-  stop: { wind: 0.05, ring: 1 },
-  fire: { wind: 0.25 },
   reveal: { wind: 0.45, groove: 1 },
 };
-const LEVEL: Record<LayerName, number> = { wind: 1, drone: 1, tension: 1, ring: 1, groove: 0.8 };
+const LEVEL: Record<LayerName, number> = { wind: 1, drone: 1, groove: 0.8 };
 
 const MASTER = 0.7;
 const CROSSFADE = 1.5;
-const CUT = 0.25; // "stop" cuts rather than fades: the silence before the shot
 const BPM = 128;
 const STEP = 60 / BPM / 4; // sixteenth note
 
@@ -451,10 +447,6 @@ class Voices {
         return this.wind();
       case "drone":
         return this.drone();
-      case "tension":
-        return this.tension(t);
-      case "ring":
-        return this.ring();
       case "groove":
         return this.groove(t);
     }
@@ -512,55 +504,6 @@ class Voices {
       const o = this.osc("sine", f);
       const g = this.gain(v);
       this.chain(o, g, lp);
-      src.push(o);
-    }
-    return this.bed(src, out);
-  }
-
-  private tension(t: number): Layer {
-    const out = this.gain(0);
-    const src: AudioScheduledSourceNode[] = [];
-    const lp = this.filter("lowpass", 180, 3);
-    lp.frequency.setValueAtTime(180, t);
-    lp.frequency.exponentialRampToValueAtTime(2600, t + 24);
-    const swell = this.gain(0.4);
-    swell.gain.setValueAtTime(0.4, t);
-    swell.gain.linearRampToValueAtTime(1, t + 16);
-    this.chain(lp, swell, out);
-    for (const f of [110, 164.81, 220, 261.63]) {
-      for (const d of [-9, 9]) {
-        const o = this.osc("sawtooth", f, d);
-        o.detune.setValueAtTime(d, t);
-        o.detune.linearRampToValueAtTime(d + 100, t + 24); // creeps up a semitone
-        const g = this.gain(0.022);
-        this.chain(o, g, lp);
-        src.push(o);
-      }
-    }
-    // Heartbeat: lub-dub, a little faster as the tension builds.
-    const hb = this.filter("lowpass", 220);
-    hb.connect(out);
-    const start = t + 0.4;
-    let next = start;
-    const layer = this.bed(src, out, (until, from) => {
-      while (next < until && !layer.stopping) {
-        if (next >= from) {
-          this.thump(next, hb, 68, 42, 0.08, 0.3, 0.16);
-          this.thump(next + 0.17, hb, 62, 40, 0.08, 0.19, 0.18);
-        }
-        next += Math.max(0.62, 0.85 - (next - start) * 0.012);
-      }
-    });
-    return layer;
-  }
-
-  private ring(): Layer {
-    const out = this.gain(0);
-    const src: AudioScheduledSourceNode[] = [];
-    for (const f of [5300, 5337]) {
-      const o = this.osc("sine", f);
-      const g = this.gain(0.006);
-      this.chain(o, g, out);
       src.push(o);
     }
     return this.bed(src, out);
@@ -849,7 +792,7 @@ class Engine implements AudioEngine {
     if (stage === this.stage) return;
     this.stage = stage;
     const now = v.ctx.currentTime;
-    const fade = stage === "stop" ? CUT : CROSSFADE;
+    const fade = CROSSFADE;
     const mix = MIX[stage];
     for (const name of LAYERS) {
       const target = (mix[name] ?? 0) * LEVEL[name];
@@ -865,7 +808,6 @@ class Engine implements AudioEngine {
         this.layers.delete(name);
       }
     }
-    if (stage === "fire") v.tinnitus(now + 0.12);
     this.tick();
   }
 

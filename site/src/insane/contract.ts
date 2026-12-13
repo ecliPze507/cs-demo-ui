@@ -2,7 +2,7 @@
 // the synthesized sound (audio.ts) and the sections below the fold (Sections.tsx).
 
 /** The cinematic intro's steps, then the reveal. */
-export type Stage = "dark" | "strafe" | "stop" | "fire" | "reveal";
+export type Stage = "dark" | "reveal";
 
 /** A floating card in the reveal. Clicking it scrolls to the section with this id. */
 export interface CardDef {
@@ -69,10 +69,10 @@ export interface SceneHandle {
   cardAt(clientX: number, clientY: number): CardDef["id"] | null;
   /** Pointer in normalized device coordinates, -1..1, y up. */
   setPointer(x: number, y: number): void;
-  /** Speed (u/s) shown during "stop": the camera and trace react to it. */
-  setSpeed(speed: number): void;
   /** Muzzle flash, camera kick and tracer. */
   fire(): void;
+  /** Speed (u/s) shown by the live round and trace. */
+  setSpeed(speed: number): void;
   /** One round of a spray at a screen point (normalized device coordinates): a small flash and kick, a tracer,
    *  and a monitor that breaks. Null for a miss. */
   shoot(x: number, y: number): Shot | null;

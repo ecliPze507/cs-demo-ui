@@ -3,31 +3,29 @@ import { Image } from "astro:assets";
 import ZipCheck from "../components/ZipCheck.astro";
 import Page from "../panorama/Page.astro";
 import ArenaTile from "../components/ArenaTile.astro";
-import { NAME, VIDEO, VIDEO_BY } from "../lib/credits";
+import { MAP_NAME, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
 import { GITHUB, RELEASE_API, ZIP } from "../panorama/site";
 import demoWithPanel from "../../../docs/images/how-to-use/demo-with-panel.jpg";
 
 Astro.csp?.insertDirective(`connect-src 'self' ${RELEASE_API}`);
-const repo = GITHUB.replace("https://github.com/", "");
 const howBuilt = `${GITHUB}/blob/main/docs/code-signing.md`;
 const prompt = `Before I run it, check the open-source program COPE (cs-demo-ui): ${GITHUB}
 Review the release commit and build workflow. Cite the files you inspected and say what you couldn't verify.
 What files does it change, what network connections does it make, and how does it start CS2?
 Explain the risks and how to verify the downloaded zip. Don't assume the program is safe.`;
 const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -ExpandProperty Hash`;
-const verify = `gh attestation verify ${ZIP} -R ${repo}`;
 ---
 
 <Page
-  title={`${NAME}: check whether your shots were accurate`}
-  description={`${NAME}, the tool from ${VIDEO_BY}'s video: did you stop moving before you fired? Check your first shots in the browser or practise on his map. Download COPE only for in-game replay.`}
+  title={`${NAME} for Windows · CS2 demo replay panel`}
+  description={`Replay CS2 demos with ${NAME} for Windows, the panel from ${VIDEO_BY}’s video. See your speed, keys and shot timing, then practise on ${MAP_NAME}.`}
 >
   <div class="ins-wrap hm-home">
     <header class="hm-intro" id="start">
       <div>
-        <p class="hm-label">CS2 &nbsp; / &nbsp; Counter-strafing</p>
+        <p class="hm-label">{NAME} &nbsp; / &nbsp; CS2 replay panel</p>
         <h1 class="sh-title">Did you stop <em>in time?</em></h1>
-        <p class="sh-sub">Replay a CS2 demo with the panel from <a href={VIDEO}>Jeff’s video</a>. See your keys, speed and shot timing together.</p>
+        <p class="sh-sub">Replay your CS2 matches with {NAME}, the panel from <a href={VIDEO}>Jeff’s video</a>. See your keys, speed and shot timing together.</p>
         <div class="hm-launch">
           <a class="cs-btn" href="#cope" aria-controls="cope">
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -70,7 +68,6 @@ const verify = `gh attestation verify ${ZIP} -R ${repo}`;
         <h2 id="cope-title">Before you download</h2>
         <a href="#start" aria-label="Close download instructions">Close ×</a>
       </div>
-      <p class="hm-alternative">Just checking your first shots? <a href="/report/">Use the browser report</a> without installing anything.</p>
       <div class="split pg-split">
         <ul class="hm-risks">
           <li>
@@ -79,7 +76,7 @@ const verify = `gh attestation verify ${ZIP} -R ${repo}`;
           </li>
           <li>
             <b>Windows may block the app</b>
-            {NAME} is unsigned. If Smart App Control blocks it, leave protection on and <a href="/report/">use the browser report</a>.
+            {NAME} is unsigned. If Smart App Control blocks it, leave protection on and skip the installation.
           </li>
           <li>
             <b>VAC is off during playback</b>
@@ -137,15 +134,6 @@ const verify = `gh attestation verify ${ZIP} -R ${repo}`;
                 <button type="button" class="cs-btn-ghost" data-copy="ai-prompt" hidden>Copy</button>
               </div>
             </details>
-            <details>
-              <summary>Optional · Verify the build with GitHub CLI</summary>
-              If the release notes list an attestation, run this with the <a href="https://cli.github.com">GitHub CLI</a>
-              in the same folder, using your actual ZIP filename, to check which repository built the ZIP. Stop if verification fails.
-              <div class="hm-code">
-                <pre id="verify">{verify}</pre>
-                <button type="button" class="cs-btn-ghost" data-copy="verify" hidden>Copy</button>
-              </div>
-            </details>
           </div>
         </li>
         <li>
@@ -159,27 +147,14 @@ const verify = `gh attestation verify ${ZIP} -R ${repo}`;
       </ol>
     </section>
 
-    <h2 class="hm-more">Without the Windows app</h2>
-    <ul class="hm-ways" aria-label="Ways to start without the Windows app">
-      <li>
-        <div class="hm-label">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M2 9H22M6 16l4-4 3 3 4-3"/></svg>
-          Browser report
-        </div>
-        <h3>Check your first shots</h3>
-        <p>Open your <code>.dem</code> file and select your name to see if you fired too early. Your demo stays on your device.</p>
-        <a href="/report/" class="cs-btn-ghost">Check a demo <span aria-hidden="true">→</span></a>
-      </li>
-      <li>
-        <div class="hm-label">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 0v7m0 10v7M0 12h7m10 0h7"/><circle cx="12" cy="12" r="1"/></svg>
-          Steam Workshop
-        </div>
-        <h3>Practise without a demo</h3>
-        <p>Subscribe on Steam, then open Jeff’s map in CS2 under <b>Play → Workshop Maps</b>.</p>
-        <ArenaTile />
-      </li>
-    </ul>
+    <div class="hm-ways">
+      <ArenaTile />
+      <div class="hm-checker">
+        <span class="hm-label">Preview</span>
+        <a href="/report/">Try the demo checker <span aria-hidden="true">→</span></a>
+        <span>Check first-shot timing in your browser. Your <code>.dem</code> stays on your device.</span>
+      </div>
+    </div>
   </div>
 </Page>
 

@@ -4,9 +4,9 @@ import { AUTHOR, AUTHOR_GITHUB, AUTHOR_X, CSDM, VIDEO, VIDEO_BY } from "../lib/c
 import { GITHUB } from "./site";
 
 const links = [
-  { href: "/report/", label: "Demo report" },
   { href: "/guide/", label: "Guide" },
   { href: "/faq/", label: "FAQ" },
+  ...(Astro.url.pathname === "/" ? [] : [{ href: "/report/", label: "Demo report" }]),
   { href: "/validation/", label: "How it's checked" },
   { href: GITHUB, label: "GitHub" },
 ];
