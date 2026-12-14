@@ -4,10 +4,10 @@ import ZipCheck from "../components/ZipCheck.astro";
 import Page from "../panorama/Page.astro";
 import ArenaTile from "../components/ArenaTile.astro";
 import { MAP_NAME, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
-import { GITHUB, RELEASE_API, RELEASES, ZIP } from "../panorama/site";
+import { GITHUB, RELEASES, ZIP } from "../panorama/site";
 import demoWithPanel from "../../../docs/images/how-to-use/demo-with-panel.jpg";
 
-Astro.csp?.insertDirective(`connect-src 'self' ${RELEASE_API}`);
+Astro.csp?.insertDirective("connect-src 'self'");
 const howBuilt = `${GITHUB}/blob/main/docs/code-signing.md`;
 const prompt = `Before I run it, check the open-source program COPE (cs-demo-ui): ${GITHUB}
 Review the release commit and build workflow. Cite the files you inspected and say what you couldn't verify.
@@ -110,7 +110,7 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
         <span class="sr-only" role="status" id="download-status"></span>
       </div>
 
-      <p id="private-release" hidden>GitHub isn’t showing a public release. You may need repository access to download these files.</p>
+      <p id="private-release">While the repository is private, sign in to GitHub with an account that has access.</p>
       <h2 id="safe">After you download</h2>
       <ol class="hm-checks">
         <li>
@@ -119,7 +119,7 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
             Right-click the ZIP and choose <b>Extract All</b>. Keep the files together.
             <details>
               <summary>Optional · Check the ZIP before extracting it</summary>
-              To check that your ZIP matches the release, save <a id="download-sums" download>SHA256SUMS.txt</a> from the same release. <b>If the files don’t match, don’t run the app.</b>
+              To check that your ZIP matches the release, save <a id="download-sums" href={RELEASES + "/download/SHA256SUMS.txt"} download>SHA256SUMS.txt</a> from the same release. <b>If the files don’t match, don’t run the app.</b>
               <ZipCheck />
               <details>
                 <summary>Check manually with PowerShell</summary>

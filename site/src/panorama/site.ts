@@ -5,7 +5,6 @@ export const GITHUB = "https://github.com/kauffinger/cs-demo-ui";
 export const ZIP = "cs-demo-ui-windows-x64.zip";
 // Shared by the guide and FAQ. Show the explanation before offering the ZIP.
 export const DOWNLOAD = "/#cope";
-export const RELEASE_API = "https://api.github.com/repos/kauffinger/cs-demo-ui/releases/latest";
 
 export const PLAY = "/play/";
 function game<T extends string>(mode: T, title: string, slug: string, description: string) {
