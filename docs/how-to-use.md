@@ -122,7 +122,7 @@ The button strip popped out, with more in it, always shown and free to move: dra
 - **SPEED:** 0.1x, 0.5x, 1x, 2x or 4x.
 - **◁ DUEL ▷, ◁ KILL ▷, ◁ DEATH ▷, ◁ BAD SHOT ▷** at the bottom right: the player on screen's [duels](#review-your-duels), [kills](#review-your-kills), [deaths](#review-your-deaths) and bad shots, each with its own count. A bad shot is a burst whose first shot was moving, in the air or recovering, with a rifle or the Deagle, in the 2 s before the player killed or died; a jump plays the 1.5 s before it and pauses 0.5 s after.
 - **X-RAY:** players through walls, on while checked.
-- **KILLER POV:** once the player on screen is dead, plays their death from 5 s before through the killer's eyes, pauses 1 s after it, then goes back to 5 s before the death in the dead player's eyes, paused. Until then the button reads **BACK TO** and their name, to go back sooner. **KILLER / VICTIM** above switch eyes. If the camera has moved off the dead player, it takes the player watched before, if they died this round. Greyed: no death this round, a death by falling, the bomb or their own hand, or the demo isn't read yet.
+- **KILLER POV:** once the player on screen is dead, plays their death from 5 s before through the killer's eyes, pauses 1 s after it, then goes back to 5 s before the death in the dead player's eyes, paused. Until then the button reads **BACK TO** and their name, to go back sooner. If the camera has moved off the dead player, it takes the player watched before, if they died this round. Greyed: no death this round, a death by falling, the bomb or their own hand, or the demo isn't read yet.
 
 While a demo plays, the HUD sets `spec_freeze_time 60`: when the player on screen dies, the camera stays on them for a minute instead of moving to someone else, so the next round starts on them again. It also sets `cl_obs_interp_enable 0` (the camera cuts to another player instead of gliding) and `sv_cheats 1`, and puts all three back when the demo stops or CS2's window closes.
 
@@ -174,7 +174,8 @@ Not in the menu:
 The button strip reads **◁ DUEL 3/12 ▷**: the 3rd of the 12 kills and deaths of the player on screen in the match (warmup, deaths by falling or the bomb, and suicides left out).
 
 - **▷** jumps to 5 s before the next one, in that player's eyes, plays at 1x and pauses 1 s after it. **◁** goes back one.
-- **The kill line** and **KILLER / VICTIM** show as for [kills](#review-your-kills). In the other player's eyes the camera comes back at the end, to the start of the duel in the player's own eyes, paused. **BACK TO** in the [control panel](#the-control-panel) goes back sooner.
+- **The kill line** shows as for [kills](#review-your-kills); on a death, the line above it as for [deaths](#review-your-deaths).
+- **KILLER POV** in the [control panel](#the-control-panel) replays a death in the killer's eyes, then comes back to the start of the duel in the player's own eyes, paused. **BACK TO** goes back sooner.
 - The steps stay on that player while the camera is in the other player's eyes.
 
 ## Review your kills
@@ -183,13 +184,15 @@ The button strip reads **◁ DUEL 3/12 ▷**: the 3rd of the 12 kills and deaths
 
 - **▷** plays the next kill's fight at 1x in the player's eyes, from 2 s before their first shot (3 s before the kill for a grenade, knife or fire kill), and pauses 1 s after the kill. **◁** goes back one.
 - **The kill line** above the buttons: round and CS2's clock at the kill ("R14 1:37", or "bomb" once it's planted), killer ▸ victim, weapon, and what sets it apart (HS, wallbang, through smoke, no scope, blind, team kill).
-- **KILLER / VICTIM** at its right replays the fight through the other player's eyes. The steps stay on the killer meanwhile.
-- **In VICTIM,** a line above reads e.g. "fired at 36 u/s · on screen 155 u/s, 79 ms behind": the killer's speed when they fired, and as the victim's screen showed it, which ran the victim's latency (79 ms) behind. Red is over the gun's limit. Not for grenade or knife kills, or demos without latency.
 - **Another player's kills:** move the camera to them, then ▷.
 
 ## Review your deaths
 
-**◁ DEATH ▷** in the [control panel](#the-control-panel): **▷** jumps to 5 s before the next death of the player on screen (warmup, deaths by falling or the bomb, and suicides left out), in their eyes, plays at 1x and pauses 1 s after it. The kill line, KILLER / VICTIM and BACK TO work as for [duels](#review-your-duels).
+**◁ DEATH ▷** in the [control panel](#the-control-panel): **▷** jumps to 5 s before the next death of the player on screen (warmup, deaths by falling or the bomb, and suicides left out), in their eyes, plays at 1x and pauses 1 s after it.
+
+- **The kill line** shows as for [kills](#review-your-kills).
+- **Above it** a line reads e.g. "fired at 36 u/s · on screen 155 u/s, 79 ms behind": the killer's speed when they fired, and as the player's screen showed it, which ran the player's latency (79 ms) behind. Red is over the gun's limit. Not for grenade or knife kills, or demos without latency.
+- **KILLER POV** and **BACK TO** work as for [duels](#review-your-duels).
 
 ## Record a clip
 

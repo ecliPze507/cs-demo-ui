@@ -288,7 +288,7 @@ TEST_CASE("buttons panel: the steps in a row of their own above, at the left; th
     CHECK(HudButtonsPanelGeometryFor(options).width == doctest::Approx(360.f));
 }
 
-TEST_CASE("kill line: above the steps, its two views at the right; the buttons stay put") {
+TEST_CASE("kill line: above the steps, across the panel with nothing to click; the buttons stay put") {
     HudButtonsPanelOptions options;
     options.showsSteps = true;
     HudButtonsPanelGeometry without = HudButtonsPanelGeometryFor(options);
@@ -302,20 +302,16 @@ TEST_CASE("kill line: above the steps, its two views at the right; the buttons s
     CHECK(g.killLine.y0 == -g.AboveHeight());
     CHECK(g.killLine.x1 == g.width);
     CHECK(g.width >= 360.f);
-    CHECK(g.victimView.x1 < g.width);
-    CHECK(g.killerView.x1 < g.victimView.x0);
-    CHECK(g.victimView.y0 >= g.killLine.y0);
-    CHECK(g.victimView.y1 <= g.killLine.y1);
-    float y = (g.victimView.y0 + g.victimView.y1) * 0.5f;
-    CHECK(HudButtonsPanelControlAt(g, (g.victimView.x0 + g.victimView.x1) * 0.5f, y) == HudControl::VictimView);
-    CHECK(HudButtonsPanelControlAt(g, (g.killerView.x0 + g.killerView.x1) * 0.5f, y) == HudControl::KillerView);
+    float y = (g.killLine.y0 + g.killLine.y1) * 0.5f;
+    for (float x = g.killLine.x0 + 1.f; x < g.killLine.x1; x += 10.f) {
+        CHECK(HudButtonsPanelControlAt(g, x, y) == HudControl::None);
+    }
     CHECK(g.rowHeight == without.rowHeight);
     CHECK(g.nextTick.y0 == without.nextTick.y0);
     CHECK(FromRight(g, g.nextTick.x0) == doctest::Approx(FromRight(without, without.nextTick.x0)));
     CHECK(FromRight(g, g.previousTick.x0) == doctest::Approx(FromRight(without, without.previousTick.x0)));
     options.showsTickSteps = false;
     CHECK(HudButtonsPanelGeometryFor(options).killLine.IsEmpty());
-    CHECK(std::string(HudControlName(HudControl::VictimView)) == "victim_view");
     CHECK(std::string(HudControlName(HudControl::MenuToggle)) == "menu");
 }
 
@@ -434,7 +430,7 @@ TEST_CASE("victim's view: its line sits above the kill line, and only with one")
     CHECK(g.AboveHeight() == kill.AboveHeight() + kHudSeenLineHeight);
     CHECK(g.seenLine.x1 == g.width);
     CHECK(g.killLine.y0 == kill.killLine.y0);
-    CHECK(g.victimView.y0 == kill.victimView.y0);
+    CHECK(g.killLine.x1 == kill.killLine.x1);
 
     options.hasKillLine = false;
     CHECK(HudButtonsPanelGeometryFor(options).seenLine.IsEmpty());

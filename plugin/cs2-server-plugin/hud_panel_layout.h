@@ -40,8 +40,6 @@ enum class HudControl : uint8_t {
     PreviousBadShot,
     NextBadShot,
     ShotMarker,
-    KillerView,
-    VictimView,
     PlayPause,
     SpeedPreset0,
     SpeedPreset1,
@@ -177,8 +175,6 @@ struct HudButtonsPanelGeometry {
     HudRect tickLabel;
     HudRect nextTick;
     HudRect killLine;
-    HudRect killerView;
-    HudRect victimView;
     HudRect seenLine;
 
     float AboveHeight() const { return stepsRowHeight + killLineHeight + seenLineHeight; }

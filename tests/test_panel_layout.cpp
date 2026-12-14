@@ -594,8 +594,8 @@ TEST_CASE("Control panel: replay around play, speed below, KILLER POV and X-RAY 
     CHECK(full.strip.killLine.y1 == doctest::Approx(0.f));
     CHECK(full.strip.seenLine.y1 == doctest::Approx(full.strip.killLine.y0));
     CHECK(full.AboveHeight() == doctest::Approx(full.strip.killLineHeight + full.strip.seenLineHeight));
-    CHECK(HudControlPanelControlAt(full, Middle(full.strip.killerView, true), Middle(full.strip.killerView, false)) ==
-          HudControl::KillerView);
+    CHECK(HudControlPanelControlAt(full, Middle(full.strip.killLine, true), Middle(full.strip.killLine, false)) ==
+          HudControl::None);
 }
 
 TEST_CASE("Speed presets: the same speed within 1%, written as 1x or 0.1x") {

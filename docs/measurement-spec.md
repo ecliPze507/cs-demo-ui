@@ -45,7 +45,7 @@ What each panel value means, its source, check and tolerance. How the checks run
 | 17 | A shot that did damage (its mark green) | Independent code, same game events |
 | 18 | A hit's aim punch time ("+42 ms" over its mark) | Independent reading; the model shared (finding 41) |
 | 19 | Latency ("latency 80 ms · 5.1 ticks", top left of the screen) | Independent reading, same demo field |
-| 20 | The killer's speeds in the VICTIM view ("fired at … · on screen …") | Two other parsers (finding 69) |
+| 20 | The killer's speeds on the victim's screen ("fired at … · on screen …") | Two other parsers (finding 69) |
 | 21 | Bad shots (◁ BAD SHOT ▷) | A second implementation in Python (finding 66) |
 
 ## Each value
@@ -216,7 +216,7 @@ What each panel value means, its source, check and tolerance. How the checks run
 
 ### 20. The killer on the victim's screen
 
-- **Means:** in the kill steps' VICTIM view, two speeds of the killer. "fired at": on the tick of the shot that killed. "on screen": on the tick the victim's screen was drawing when the victim made the command the server ran on that shot's tick, with how far behind that was in ms. It is the picture the victim's last counted move was made on, not the frame that showed their death, which came later.
+- **Means:** on a death or duel step that lands in the victim's eyes, two speeds of the killer. "fired at": on the tick of the shot that killed. "on screen": on the tick the victim's screen was drawing when the victim made the command the server ran on that shot's tick, with how far behind that was in ms. It is the picture the victim's last counted move was made on, not the frame that showed their death, which came later.
 - **Source:** the shot is the killer's last by the kill's tick, at most a tick before it (`HudKillShotOf`). The screen's tick is the shot's tick minus the victim's latency (19) on it (`HudSeenTick`): a player's screen draws the others their latency behind the player's own time (finding 69). Both speeds are the history file's, the second between two ticks (`HudFileSpeedAt`). Red is over the killer's limit at the shot.
 - **Not shown:** kills without a shot (grenade, knife), and demos without latency.
 - **Checked:** the log's line against the demo read by two other parsers (finding 69).

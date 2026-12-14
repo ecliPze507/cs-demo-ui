@@ -340,11 +340,6 @@ static void Press(HudControl control) {
                 HudIsOn(HudToggle::KeyLanes) ? "hiding" : "showing");
             QueueEngineCommand(HudFlipCommand(HudToggle::KeyLanes));
             break;
-        case HudControl::KillerView:
-        case HudControl::VictimView:
-            Log("HUD: %s pressed", HudControlName(control));
-            HudRequestKillView(control == HudControl::VictimView);
-            break;
         case HudControl::PlayPause: {
             Log("HUD: %s pressed, %s", HudControlName(control), isPlaybackPaused ? "playing" : "pausing");
             PlaybackAction action = {};

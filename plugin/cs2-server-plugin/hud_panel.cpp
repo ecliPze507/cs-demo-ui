@@ -1089,28 +1089,13 @@ static void DrawMenu(ImDrawList* drawList, const Geometry& g, HudControl hovered
     }
 }
 
-static void DrawKillLine(ImDrawList* drawList, const HudPanelFrame& frame, const HudButtonsPanelStyle& style,
-                         const ButtonsGeometry& g, HudControl hovered) {
+static void DrawKillLine(ImDrawList* drawList, const HudPanelFrame& frame, const ButtonsGeometry& g) {
     const HudButtonsPanelGeometry& p = g.p;
     if (p.killLine.IsEmpty()) {
         return;
     }
     float s = g.s;
     float middleY = g.Y((p.killLine.y0 + p.killLine.y1) * 0.5f);
-    for (int i = 0; i < 2; i++) {
-        bool isVictim = i == 1;
-        HudControl control = isVictim ? HudControl::VictimView : HudControl::KillerView;
-        const HudRect& r = isVictim ? p.victimView : p.killerView;
-        ImVec2 a = ImVec2(g.X(r.x0), g.Y(r.y0)), b = ImVec2(g.X(r.x1), g.Y(r.y1));
-        bool isCurrent = isVictim == frame.isVictimView;
-        bool isHovered = hovered == control;
-        DrawControlBox(drawList, a, b, isHovered, isCurrent || (isHovered && style.activeControl == control), s);
-        TextStyle caps = {HudBoldFont(), kCapsSize * s, 0.7f * s, false};
-        ImU32 ink = isCurrent ? Col(kKeyText) : Col(kInk, isHovered ? 1.f : kMuted);
-        DrawLabel(drawList, caps, (a.x + b.x) * 0.5f, CapCenteredBaseline(caps, (a.y + b.y) * 0.5f), ink,
-                  isVictim ? "VICTIM" : "KILLER", Align::Center, s);
-    }
-
     TextStyle text = {HudSemiBoldFont(), kSmallSize * s, 0.3f * s, true};
     TextStyle names = {HudBoldFont(), kSmallSize * s, 0.3f * s, true};
     const char* separator = " \xC2\xB7 ";
@@ -1123,7 +1108,7 @@ static void DrawKillLine(ImDrawList* drawList, const HudPanelFrame& frame, const
     float full =
         leftWidth + sepWidth + killerWidth + arrow + victimWidth + (rightWidth > 0.f ? sepWidth + rightWidth : 0.f);
     float x = g.X(p.killLine.x0 + 6.f);
-    float room = g.X(p.killerView.x0 - 8.f) - x;
+    float room = g.X(p.killLine.x1 - 6.f) - x;
     float fit = HudFitHeader(full, 0.f, room, 0.6f).scale;
     text.size *= fit;
     text.tracking *= fit;
@@ -1516,7 +1501,7 @@ HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, con
     DrawReplayButtons(drawList, style, g, hovered);
     DrawSteps(drawList, frame, style, g, hovered);
     DrawTickSteps(drawList, style, g, hovered);
-    DrawKillLine(drawList, frame, style, g, hovered);
+    DrawKillLine(drawList, frame, g);
     DrawSeenLine(drawList, frame, g);
 
     costTotalMicroseconds +=
@@ -1739,7 +1724,7 @@ HudControlPanelLayout DrawHudControlPanel(const HudControlPanelStyle& style, ImV
     DrawXray(drawList, style, g, parts, hovered);
     DrawModeSteps(drawList, frame, style, g, parts, hovered);
 
-    DrawKillLine(drawList, frame, stripStyle, g, hovered);
+    DrawKillLine(drawList, frame, g);
     DrawSeenLine(drawList, frame, g);
 
     costTotalMicroseconds +=

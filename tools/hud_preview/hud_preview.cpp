@@ -7,7 +7,7 @@
 //               [--active replay_back|replay_forward_10|...|lanes_toggle|info_toggle|graph_resize|next_tick]
 //               [--keys-pos X,Y] [--keys-hover] [--bad-shots POS/COUNT|waiting] [--punch DEG,SHOT,CLEAN,GONE]
 //               [--step-counts DUEL,KILL,DEATH,BAD]
-//               [--kill-line "LEFT|KILLER|VICTIM|RIGHT"] [--victim-view] [--menu]
+//               [--kill-line "LEFT|KILLER|VICTIM|RIGHT"] [--menu]
 //               [--replay-buttons on|off] [--hit-marks on|off] [--weapon-line on|off] [--speed-readout on|off]
 //               [--limit-distance on|off] [--tagged on|off] [--time-axis on|off] [--shot-info on|off]
 //               [--buttons-pos X,Y] [--buttons-hover] [--connected TICK,TICK...]
@@ -207,7 +207,6 @@ struct Publisher {
     int hitPunchMs = -1;
     bool hasKillLine = false;
     std::string killLine[4];
-    bool isVictimView = false;
     bool isKillerPovReady = true;
     std::string homeName;
     HudPanelFrame frame;
@@ -240,7 +239,6 @@ struct Publisher {
             frame.steps[mode] = steps[mode];
         }
         frame.hasKillLine = hasKillLine;
-        frame.isVictimView = isVictimView;
         frame.isKillerPovReady = isKillerPovReady || !homeName.empty();
         frame.isKillerPovBack = !homeName.empty();
         snprintf(frame.homeName, sizeof(frame.homeName), "%s", homeName.c_str());
@@ -604,7 +602,6 @@ int main(int argc, char** argv) {
     HudShotGame punchGame;
     bool hasKillLine = false;
     std::string killLine[4];
-    bool isVictimView = false;
     bool isButtonsPlaced = false;
     bool isButtonsHovered = false;
     float buttonsFractionX = 0.98f, buttonsFractionY = 0.3f;
@@ -710,9 +707,7 @@ int main(int argc, char** argv) {
                 }
             }
             hasKillLine = true;
-        } else if (arg == "--victim-view")
-            isVictimView = true;
-        else if (arg == "--menu") {
+        } else if (arg == "--menu") {
             showsControls = true;
             isMenuOpen = true;
         } else if (arg == "--bad-shots") {
@@ -901,7 +896,6 @@ int main(int argc, char** argv) {
     publisher.connected = connectedTicks;
     publisher.hitPunchMs = hitPunchMs;
     publisher.hasKillLine = hasKillLine;
-    publisher.isVictimView = isVictimView;
     publisher.isKillerPovReady = isKillerPovReady;
     publisher.homeName = homeName;
     for (int part = 0; part < 4; part++) {

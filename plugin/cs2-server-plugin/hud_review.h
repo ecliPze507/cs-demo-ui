@@ -27,5 +27,4 @@ bool HudResumeAtMostRealTime(float timeScale);
 void HudRequestStep(HudStepMode mode, int direction);
 void HudRequestTickStep(int direction);
 void HudRequestShotReplay(int demoTick);
-void HudRequestKillView(bool isVictim);
 void HudRequestKillerPov();

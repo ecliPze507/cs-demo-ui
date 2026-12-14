@@ -51,9 +51,6 @@ constexpr float kMenuWidth = 196.f;
 constexpr float kMenuTopGap = 2.f;
 constexpr float kMenuPadding = 4.f;
 constexpr float kMenuRowHeight = 19.f;
-constexpr float kViewWidth = 42.f;
-constexpr float kViewHeight = 16.f;
-constexpr float kViewGap = 4.f;
 constexpr float kCreditLeft = 6.f;
 constexpr float kCreditWidth = 132.f;
 constexpr float kCreditTop = 2.f;
@@ -230,14 +227,10 @@ static float PlaceReplaySide(float x, float top, bool isBack, HudRect* rects) {
     return x - kReplayGap + kStepGroupGap;
 }
 
-static void PlaceKillLine(HudButtonsPanelGeometry* g, float width, float bottom, float right, bool hasSeenLine) {
+static void PlaceKillLine(HudButtonsPanelGeometry* g, float width, float bottom, bool hasSeenLine) {
     g->killLineHeight = kHudKillLineHeight;
     float lineTop = bottom - kHudKillLineHeight;
     g->killLine = {0.f, lineTop, width, bottom};
-    float viewTop = lineTop + (kHudKillLineHeight - kViewHeight) * 0.5f;
-    g->victimView = {right - kViewWidth, viewTop, right, viewTop + kViewHeight};
-    g->killerView = {g->victimView.x0 - kViewGap - kViewWidth, viewTop, g->victimView.x0 - kViewGap,
-                     viewTop + kViewHeight};
     if (hasSeenLine) {
         g->seenLineHeight = kHudSeenLineHeight;
         g->seenLine = {0.f, lineTop - kHudSeenLineHeight, width, lineTop};
@@ -290,18 +283,12 @@ HudButtonsPanelGeometry HudButtonsPanelGeometryFor(const HudButtonsPanelOptions&
     }
 
     if (hasKillLine) {
-        PlaceKillLine(&g, g.width, -g.stepsRowHeight, g.width - kButtonsMargin, options.hasSeenLine);
+        PlaceKillLine(&g, g.width, -g.stepsRowHeight, options.hasSeenLine);
     }
     return g;
 }
 
 HudControl HudButtonsPanelControlAt(const HudButtonsPanelGeometry& geometry, float x, float y) {
-    if (geometry.killerView.Contains(x, y)) {
-        return HudControl::KillerView;
-    }
-    if (geometry.victimView.Contains(x, y)) {
-        return HudControl::VictimView;
-    }
     for (int row = 0; row < kHudReplayRows; row++) {
         if (geometry.replayBack[row].Contains(x, y)) {
             return HudReplayControl(row, true);
@@ -386,7 +373,7 @@ HudControlPanelGeometry HudControlPanelGeometryFor(const HudControlPanelOptions&
     g.height = bottom + kControlMargin;
 
     if (options.hasKillLine) {
-        PlaceKillLine(&g.strip, g.width, 0.f, right, options.hasSeenLine);
+        PlaceKillLine(&g.strip, g.width, 0.f, options.hasSeenLine);
     }
     return g;
 }
@@ -561,10 +548,6 @@ const char* HudControlName(HudControl control) {
             return "next_bad_shot";
         case HudControl::ShotMarker:
             return "shot_marker";
-        case HudControl::KillerView:
-            return "killer_view";
-        case HudControl::VictimView:
-            return "victim_view";
         case HudControl::PlayPause:
             return "play_pause";
         case HudControl::SpeedPreset0:

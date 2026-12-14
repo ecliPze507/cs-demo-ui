@@ -178,7 +178,6 @@ static std::chrono::steady_clock::time_point landingStart;
 static int landedKill = -1;
 static HudLanding landedKillLanding;
 static bool isVictimView = false;
-static std::atomic<int> requestedKillView{-1};
 static std::atomic<bool> requestedKillerPov{false};
 // The player a duel step or KILLER POV started from: the other player's eyes always lead back to them.
 static int homeRow = -1;
@@ -573,7 +572,6 @@ static void UpdateKillerPov(const HudReviewFrame& frame, HudPanelFrame& panel, i
 }
 
 static void UpdateLandedKill(const HudReviewFrame& frame, HudPanelFrame& panel, int tick, bool isReady, int offset) {
-    const HudFrameReading& snapshot = frame.snapshot;
     const ReviewJob* job = reviewJob.get();
     bool hasKills = isReady && job != nullptr && job->hasKills;
     // A seek back home first lands on a keyframe tick before the replay.
@@ -582,15 +580,6 @@ static void UpdateLandedKill(const HudReviewFrame& frame, HudPanelFrame& panel, 
                             !HudKeepsLandedKill(landedKillLanding, tick, isMoving))) {
         ForgetLandedKill(job);
     }
-    int view = requestedKillView.exchange(-1);
-    if (view >= 0) {
-        if (hasKills && landedKill >= 0) {
-            LandOnKill(snapshot, landedKill, view == 1, tick, offset, landedKillLanding);
-        } else {
-            Log("HUD: %s view pressed with no kill landed on", view == 1 ? "victim" : "killer");
-        }
-    }
-
     if (hasKills && landedKill >= 0) {
         const HudKillStop& stop = job->killStops[(size_t)landedKill];
         const HudFileKill& kill = stop.kill;
@@ -599,7 +588,6 @@ static void UpdateLandedKill(const HudReviewFrame& frame, HudPanelFrame& panel, 
         snprintf(panel.killerName, sizeof(panel.killerName), "%s", job->PlayerName(stop.killer));
         snprintf(panel.victimName, sizeof(panel.victimName), "%s", job->PlayerName(stop.victim));
         panel.hasKillLine = true;
-        panel.isVictimView = isVictimView;
         if (isVictimView && stop.shot.fileTick >= 0) {
             UpdateSeenShot(frame, *job, landedKill, tick, offset);
             panel.hasSeenLine = true;
@@ -617,7 +605,6 @@ void HudUpdateReview(const HudReviewFrame& frame, HudPanelFrame& panel) {
     const HudFrameReading& snapshot = frame.snapshot;
     int tick = snapshot.tick;
     panel.hasKillLine = false;
-    panel.isVictimView = false;
     panel.hasSeenLine = false;
     panel.isSeenKnown = false;
     HudSteps unready;
@@ -691,8 +678,6 @@ void HudRequestStep(HudStepMode mode, int direction) { requestedStep = ((int)mod
 void HudRequestTickStep(int direction) { requestedTickStep = direction > 0 ? 1 : -1; }
 
 void HudRequestShotReplay(int demoTick) { requestedReplayTick = demoTick; }
-
-void HudRequestKillView(bool isVictim) { requestedKillView = isVictim ? 1 : 0; }
 
 void HudRequestKillerPov() { requestedKillerPov = true; }
 

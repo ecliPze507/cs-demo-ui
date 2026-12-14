@@ -46,7 +46,6 @@ struct HudPanelFrame {
     char killerName[48] = {};
     char victimName[48] = {};
     char killLineRight[64] = {};
-    bool isVictimView = false;
     // The victim's view of a gun kill: the killer's speed at the shot, and on the tick the victim's screen drew when
     // the victim made the command the server ran on the shot's tick (finding 69).
     bool hasSeenLine = false;
