@@ -35,10 +35,10 @@ enum class HudControl : uint8_t {
     NextDuel,
     PreviousKill,
     NextKill,
-    PreviousBadShot,
-    NextBadShot,
     PreviousDeath,
     NextDeath,
+    PreviousBadShot,
+    NextBadShot,
     ShotMarker,
     KillerView,
     VictimView,
@@ -54,10 +54,6 @@ enum class HudControl : uint8_t {
     Credit,
     MenuToggle,
     MenuArea,
-    MenuStepDuels,
-    MenuStepKills,
-    MenuStepBadShots,
-    MenuStepDeaths,
     MenuFirstToggle,
 };
 constexpr int kHudControlCount = (int)HudControl::MenuFirstToggle + kHudToggleCount;
@@ -66,12 +62,6 @@ constexpr HudControl HudToggleControl(HudToggle toggle) {
     return (HudControl)((int)HudControl::MenuFirstToggle + (int)toggle);
 }
 bool HudToggleOf(HudControl control, HudToggle* toggle);
-
-// The menu's STEP THROUGH tabs, one per HudStepMode.
-constexpr HudControl HudStepTabControl(HudStepMode mode) {
-    return (HudControl)((int)HudControl::MenuStepDuels + (int)mode);
-}
-bool HudStepModeOf(HudControl control, HudStepMode* mode);
 
 // The control panel's ◁ ▷ of one HudStepMode.
 constexpr HudControl HudModeStepControl(HudStepMode mode, bool isPrevious) {
@@ -110,22 +100,14 @@ struct HudPanelOptions {
 };
 
 inline constexpr HudControl kHudMenu[] = {
-    HudControl::MenuStepDuels,
-    HudToggleControl(HudToggle::ReplayButtons),
-    HudToggleControl(HudToggle::WeaponLine),
-    HudToggleControl(HudToggle::SpeedReadout),
-    HudToggleControl(HudToggle::LimitDistance),
-    HudToggleControl(HudToggle::Tagged),
-    HudToggleControl(HudToggle::HitMarks),
-    HudToggleControl(HudToggle::KeyLanes),
-    HudToggleControl(HudToggle::TickNumbers),
-    HudToggleControl(HudToggle::AllTicks),
-    HudToggleControl(HudToggle::KeysPanel),
+    HudToggleControl(HudToggle::ReplayButtons), HudToggleControl(HudToggle::WeaponLine),
+    HudToggleControl(HudToggle::SpeedReadout),  HudToggleControl(HudToggle::LimitDistance),
+    HudToggleControl(HudToggle::Tagged),        HudToggleControl(HudToggle::HitMarks),
+    HudToggleControl(HudToggle::KeyLanes),      HudToggleControl(HudToggle::TickNumbers),
+    HudToggleControl(HudToggle::AllTicks),      HudToggleControl(HudToggle::KeysPanel),
     HudToggleControl(HudToggle::Latency),
 };
 constexpr int kHudMenuRows = (int)(sizeof(kHudMenu) / sizeof(kHudMenu[0]));
-constexpr int kHudMenuFirstPart = 1;
-static_assert(kHudMenu[0] == HudControl::MenuStepDuels);
 
 struct HudPanelGeometry {
     float width = 0.f;
@@ -167,7 +149,6 @@ struct HudPanelGeometry {
     HudRect menuToggle;
     HudRect menu;
     HudRect menuRows[kHudMenuRows];
-    HudRect menuStepTabs[kHudStepModeCount];
 };
 
 struct HudButtonsPanelOptions {

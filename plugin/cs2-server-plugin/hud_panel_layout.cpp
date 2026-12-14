@@ -47,12 +47,10 @@ constexpr float kStepsRowGap = 4.f;
 constexpr float kKillLinePanelWidth = kBaseWidth;
 constexpr float kMenuToggleWidth = 22.f;
 constexpr float kMenuToggleGap = 6.f;
-constexpr float kMenuWidth = 296.f;
+constexpr float kMenuWidth = 196.f;
 constexpr float kMenuTopGap = 2.f;
 constexpr float kMenuPadding = 4.f;
 constexpr float kMenuRowHeight = 19.f;
-// The STEP THROUGH tabs, in HudStepMode order: DUELS, KILLS, BAD SHOTS, DEATHS.
-constexpr float kMenuStepTabWidths[kHudStepModeCount] = {46.f, 44.f, 70.f, 54.f};
 constexpr float kViewWidth = 42.f;
 constexpr float kViewHeight = 16.f;
 constexpr float kViewGap = 4.f;
@@ -205,13 +203,6 @@ HudPanelGeometry HudPanelGeometryFor(const HudPanelOptions& options) {
         for (int i = 0; i < kHudMenuRows; i++) {
             float rowTop = top + kMenuPadding + i * kMenuRowHeight;
             g.menuRows[i] = {g.menu.x0, rowTop, g.menu.x1, rowTop + kMenuRowHeight};
-        }
-        const HudRect& first = g.menuRows[0];
-        float right = first.x1 - kMenuPadding;
-        for (int i = kHudStepModeCount - 1; i >= 0; i--) {
-            int mode = (int)kHudStepModeOrder[i];
-            g.menuStepTabs[mode] = {right - kMenuStepTabWidths[mode], first.y0, right, first.y1};
-            right = g.menuStepTabs[mode].x0;
         }
     }
 
@@ -382,9 +373,8 @@ HudControlPanelGeometry HudControlPanelGeometryFor(const HudControlPanelOptions&
     top = g.reviewDivider + kReviewTopGap;
     float columnWidth = (right - left - kColumnGap) * 0.5f;
     float stepsLeft = right - columnWidth;
-    for (int i = 0; i < kHudStepModeCount; i++) {
-        int mode = (int)kHudStepModeOrder[i];
-        float rowTop = top + i * (kStepRowHeight + kStepRowGap);
+    for (int mode = 0; mode < kHudStepModeCount; mode++) {
+        float rowTop = top + mode * (kStepRowHeight + kStepRowGap);
         float rowBottom = rowTop + kStepRowHeight;
         g.previousSteps[mode] = {stepsLeft, rowTop, stepsLeft + kStepButtonWidth, rowBottom};
         g.nextSteps[mode] = {right - kStepButtonWidth, rowTop, right, rowBottom};
@@ -457,12 +447,7 @@ void HudFormatTimeScale(float speed, char* out, size_t size) {
 
 HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y) {
     if (geometry.menu.Contains(x, y)) {
-        for (int i = 0; i < kHudStepModeCount; i++) {
-            if (geometry.menuStepTabs[i].Contains(x, y)) {
-                return HudStepTabControl((HudStepMode)i);
-            }
-        }
-        for (int i = 1; i < kHudMenuRows; i++) {
+        for (int i = 0; i < kHudMenuRows; i++) {
             if (geometry.menuRows[i].Contains(x, y)) {
                 return kHudMenu[i];
             }
@@ -496,15 +481,6 @@ bool HudToggleOf(HudControl control, HudToggle* toggle) {
         return false;
     }
     *toggle = (HudToggle)index;
-    return true;
-}
-
-bool HudStepModeOf(HudControl control, HudStepMode* mode) {
-    int index = (int)control - (int)HudControl::MenuStepDuels;
-    if (index < 0 || index >= kHudStepModeCount) {
-        return false;
-    }
-    *mode = (HudStepMode)index;
     return true;
 }
 
@@ -575,14 +551,14 @@ const char* HudControlName(HudControl control) {
             return "previous_kill";
         case HudControl::NextKill:
             return "next_kill";
-        case HudControl::PreviousBadShot:
-            return "previous_bad_shot";
-        case HudControl::NextBadShot:
-            return "next_bad_shot";
         case HudControl::PreviousDeath:
             return "previous_death";
         case HudControl::NextDeath:
             return "next_death";
+        case HudControl::PreviousBadShot:
+            return "previous_bad_shot";
+        case HudControl::NextBadShot:
+            return "next_bad_shot";
         case HudControl::ShotMarker:
             return "shot_marker";
         case HudControl::KillerView:
@@ -613,14 +589,6 @@ const char* HudControlName(HudControl control) {
             return "menu";
         case HudControl::MenuArea:
             return "menu_area";
-        case HudControl::MenuStepDuels:
-            return "menu_step_duels";
-        case HudControl::MenuStepKills:
-            return "menu_step_kills";
-        case HudControl::MenuStepBadShots:
-            return "menu_step_bad_shots";
-        case HudControl::MenuStepDeaths:
-            return "menu_step_deaths";
         default:
             return "none";
     }

@@ -215,22 +215,10 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
     CHECK(HudPanelGeometryFor(limited).menu.y0 == doctest::Approx(47.f));
     limited.menuTop = -800.f;
     CHECK(HudPanelGeometryFor(limited).menu.y0 == doctest::Approx(-500.f));
-    for (int i = 1; i < kHudMenuRows; i++) {
+    for (int i = 0; i < kHudMenuRows; i++) {
         const HudRect& row = open.menuRows[i];
         CHECK(HudControlAt(open, (row.x0 + row.x1) * 0.5f, (row.y0 + row.y1) * 0.5f) == kHudMenu[i]);
     }
-    const HudRect& first = open.menuRows[0];
-    float firstY = (first.y0 + first.y1) * 0.5f;
-    for (int i = 0; i < kHudStepModeCount; i++) {
-        const HudRect& tab = open.menuStepTabs[i];
-        CHECK(tab.x0 > first.x0);
-        CHECK(tab.x1 <= first.x1);
-        CHECK(HudControlAt(open, (tab.x0 + tab.x1) * 0.5f, firstY) == HudStepTabControl((HudStepMode)i));
-    }
-    for (int i = 1; i < kHudStepModeCount; i++) {
-        CHECK(open.menuStepTabs[(int)kHudStepModeOrder[i - 1]].x1 == open.menuStepTabs[(int)kHudStepModeOrder[i]].x0);
-    }
-    CHECK(HudControlAt(open, first.x0 + 2.f, firstY) == HudControl::MenuArea);
     CHECK(HudControlAt(open, open.menu.x0 + 2.f, open.menu.y1 - 2.f) == HudControl::MenuArea);
 }
 
@@ -329,7 +317,6 @@ TEST_CASE("kill line: above the steps, its two views at the right; the buttons s
     CHECK(HudButtonsPanelGeometryFor(options).killLine.IsEmpty());
     CHECK(std::string(HudControlName(HudControl::VictimView)) == "victim_view");
     CHECK(std::string(HudControlName(HudControl::MenuToggle)) == "menu");
-    CHECK(std::string(HudControlName(HudControl::MenuStepDuels)) == "menu_step_duels");
 }
 
 TEST_CASE("buttons panel: docked on top of the main panel, right edges lined up, and back there when dropped near") {
@@ -528,7 +515,7 @@ TEST_CASE("steps: the player's kills and deaths, kills or deaths; none without a
     CHECK(HudStepStops(stops, HudStepMode::Deaths, 1) == std::vector<int>{1});
     CHECK(HudStepStops(stops, HudStepMode::Deaths, 4) == std::vector<int>{2});
     CHECK(HudStepStops(stops, HudStepMode::BadShots, 1).empty());
-    for (HudStepMode mode : kHudStepModeOrder) {
-        CHECK(HudStepStops(stops, mode, -1).empty());
+    for (int mode = 0; mode < kHudStepModeCount; mode++) {
+        CHECK(HudStepStops(stops, (HudStepMode)mode, -1).empty());
     }
 }

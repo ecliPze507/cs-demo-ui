@@ -499,7 +499,7 @@ static HudSteps StepsOf(HudStepMode mode, const ReviewStepList& list, int tick) 
     return steps;
 }
 
-static constexpr const char* kStepNames[kHudStepModeCount] = {"duel", "kill", "bad shot", "death"};
+static constexpr const char* kStepNames[kHudStepModeCount] = {"duel", "kill", "death", "bad shot"};
 
 static void Step(const HudReviewFrame& frame, HudStepMode mode, int direction, int tick, bool isReady, int offset) {
     const HudFrameReading& snapshot = frame.snapshot;
@@ -616,7 +616,6 @@ static void UpdateLandedKill(const HudReviewFrame& frame, HudPanelFrame& panel, 
 void HudUpdateReview(const HudReviewFrame& frame, HudPanelFrame& panel) {
     const HudFrameReading& snapshot = frame.snapshot;
     int tick = snapshot.tick;
-    panel.isKillSteps = HudGetStepMode() != HudStepMode::BadShots;
     panel.hasKillLine = false;
     panel.isVictimView = false;
     panel.hasSeenLine = false;

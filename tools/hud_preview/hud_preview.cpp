@@ -6,7 +6,7 @@
 //               [--keyboard on|off] [--lanes on|off] [--graph-seconds 2..10] [--zoom Z] [--controls] [--cursor X,Y]
 //               [--active replay_back|replay_forward_10|...|lanes_toggle|info_toggle|graph_resize|next_tick]
 //               [--keys-pos X,Y] [--keys-hover] [--bad-shots POS/COUNT|waiting] [--punch DEG,SHOT,CLEAN,GONE]
-//               [--steps duels|kills|deaths|bad-shots] [--step-counts DUEL,KILL,DEATH,BAD]
+//               [--step-counts DUEL,KILL,DEATH,BAD]
 //               [--kill-line "LEFT|KILLER|VICTIM|RIGHT"] [--victim-view] [--menu]
 //               [--replay-buttons on|off] [--hit-marks on|off] [--weapon-line on|off] [--speed-readout on|off]
 //               [--limit-distance on|off] [--tagged on|off] [--time-axis on|off] [--shot-info on|off]
@@ -16,8 +16,7 @@
 //
 // --zoom: the graph zoomed Z times, as by the mouse wheel. --connected: these ticks' shots hurt an enemy, and
 // --hit-punch: every hit's aim punch time, for logs without shot_hits_enemy or hit_punch_ms.
-// --steps: what the strip's steps go through (hud_kills.h, default duels), --bad-shots giving every mode's POS/COUNT
-// and --step-counts each mode's, as the control panel lists them. --kill-line: a
+// --bad-shots: every step mode's POS/COUNT, --step-counts each mode's, as the control panel lists them. --kill-line: a
 // kill landed on, with --controls; " . " stands for the separator dot. --menu: the menu (≡) open; the on|off flags
 // are its toggles. --killer-pov-back: in the other player's eyes, KILLER POV reads BACK TO NAME.
 // --controls: the panel with the cursor out; --cursor: the cursor at that display pixel; --active: that control
@@ -206,7 +205,6 @@ struct Publisher {
     HudShotGame punch;
     std::vector<int> connected;
     int hitPunchMs = -1;
-    bool isKillSteps = true;
     bool hasKillLine = false;
     std::string killLine[4];
     bool isVictimView = false;
@@ -241,7 +239,6 @@ struct Publisher {
         for (int mode = 0; mode < kHudStepModeCount; mode++) {
             frame.steps[mode] = steps[mode];
         }
-        frame.isKillSteps = isKillSteps;
         frame.hasKillLine = hasKillLine;
         frame.isVictimView = isVictimView;
         frame.isKillerPovReady = isKillerPovReady || !homeName.empty();
@@ -605,7 +602,6 @@ int main(int argc, char** argv) {
     HudSteps steps[kHudStepModeCount];
     bool hasPunchGame = false;
     HudShotGame punchGame;
-    bool isKillSteps = true;
     bool hasKillLine = false;
     std::string killLine[4];
     bool isVictimView = false;
@@ -702,14 +698,6 @@ int main(int argc, char** argv) {
             for (int control = 1; control < kHudControlCount; control++) {
                 if (name == HudControlName((HudControl)control)) activeControl = (HudControl)control;
             }
-        } else if (arg == "--steps") {
-            std::string value = next();
-            HudStepMode mode = value == "kills"       ? HudStepMode::Kills
-                               : value == "deaths"    ? HudStepMode::Deaths
-                               : value == "bad-shots" ? HudStepMode::BadShots
-                                                      : HudStepMode::Duels;
-            isKillSteps = mode != HudStepMode::BadShots;
-            HudSetStepMode(mode);
         } else if (arg == "--kill-line") {
             std::string value = next();
             for (int part = 0; part < 4; part++) {
@@ -740,10 +728,10 @@ int main(int argc, char** argv) {
         } else if (arg == "--step-counts") {
             std::stringstream list(next());
             std::string item;
-            for (int shown = 0; shown < kHudStepModeCount && std::getline(list, item, ','); shown++) {
+            for (int mode = 0; mode < kHudStepModeCount && std::getline(list, item, ','); mode++) {
                 int position = 0, count = 0;
                 if (sscanf_s(item.c_str(), "%d/%d", &position, &count) == 2) {
-                    steps[(int)kHudStepModeOrder[shown]] = PreviewSteps(position, count);
+                    steps[mode] = PreviewSteps(position, count);
                 }
             }
         } else if (arg == "--punch") {
@@ -912,7 +900,6 @@ int main(int argc, char** argv) {
     publisher.punch = punchGame;
     publisher.connected = connectedTicks;
     publisher.hitPunchMs = hitPunchMs;
-    publisher.isKillSteps = isKillSteps;
     publisher.hasKillLine = hasKillLine;
     publisher.isVictimView = isVictimView;
     publisher.isKillerPovReady = isKillerPovReady;

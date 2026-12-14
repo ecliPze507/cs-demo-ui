@@ -62,7 +62,7 @@ inline constexpr HudToggleSetting kHudToggles[] = {
      "Latency", "menu_latency", "--latency"},
     {"hud_control_panel", false,
      "Pops the button strip out of the HUD panel into a control panel of its own (playback, speed, X-ray, killer "
-     "POV), 0 to put it back.",
+     "POV, the player's duels, kills, deaths and bad shots), 0 to put it back.",
      nullptr, "control_panel_toggle", "--control-panel"},
 };
 static_assert(sizeof(kHudToggles) / sizeof(kHudToggles[0]) == kHudToggleCount, "one entry per HudToggle");
@@ -72,7 +72,6 @@ void HudSetOn(HudToggle toggle, bool isOn);
 std::string HudFlipCommand(HudToggle toggle);
 
 inline constexpr char kHudGraphSecondsSetting[] = "hud_graph_seconds";
-inline constexpr char kHudStepsSetting[] = "hud_steps";
 inline constexpr char kHudKeysPositionSetting[] = "hud_keys_pos";
 inline constexpr char kHudButtonsPositionSetting[] = "hud_buttons_pos";
 inline constexpr char kHudControlPanelPositionSetting[] = "hud_control_pos";
@@ -91,15 +90,9 @@ float HudClampGraphSeconds(float seconds);
 float HudGraphSeconds();
 void HudSetGraphSeconds(float seconds);
 
-// hud_steps' values; 0 was BAD SHOTS before DUELS came, so a saved 0 now gives DUELS.
-enum class HudStepMode : int { Duels = 0, Kills = 1, BadShots = 2, Deaths = 3 };
+// What a step goes through, in the control panel's order. The button strip steps through duels.
+enum class HudStepMode : int { Duels, Kills, Deaths, BadShots };
 constexpr int kHudStepModeCount = 4;
-// The order the menu's tabs and the control panel's steps show them in.
-inline constexpr HudStepMode kHudStepModeOrder[kHudStepModeCount] = {HudStepMode::Duels, HudStepMode::Kills,
-                                                                     HudStepMode::Deaths, HudStepMode::BadShots};
-HudStepMode HudGetStepMode();
-void HudSetStepMode(HudStepMode mode);
-std::string HudStepsCommand(HudStepMode mode);
 
 void HudSetKeysPanelRightMiddle(float fractionX, float fractionY);
 bool HudGetKeysPanelRightMiddle(float* fractionX, float* fractionY);

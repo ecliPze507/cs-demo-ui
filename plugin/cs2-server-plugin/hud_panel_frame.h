@@ -40,7 +40,6 @@ struct HudPanelFrame {
     bool isLimitUnknown = false;
     bool areShotsOff = false;
     bool arePlayersUnreadable = false;
-    bool isKillSteps = false;
     HudSteps steps[kHudStepModeCount];
     bool hasKillLine = false;
     char killLineLeft[24] = {};

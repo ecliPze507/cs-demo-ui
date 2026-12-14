@@ -27,7 +27,7 @@ TEST_CASE("launcher status: the plugin's log lines, in any chunks, said once eac
     REQUIRE(said.size() == 2);
     CHECK(said[0].text ==
           "\xE2\x97\x81 DUEL \xE2\x96\xB7 above the panel now goes to each kill and death of the player on screen. "
-          "STEP THROUGH in the panel's menu (\xE2\x89\xA1) picks only their kills, deaths or bad shots instead.");
+          "The control panel (the button left of \xE2\x89\xA1) steps through their kills, deaths and bad shots too.");
     CHECK(said[0].kind == kEventStep);
     CHECK(said[1].text.find("The followed player is in this demo: the camera stays on them") == 0);
     CHECK(said[1].kind == kEventStep);

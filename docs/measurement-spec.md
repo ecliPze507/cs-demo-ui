@@ -223,7 +223,7 @@ What each panel value means, its source, check and tolerance. How the checks run
 
 ### 21. Bad shots
 
-- **Means:** with STEP THROUGH: BAD SHOTS, the strip's ◁ ▷ visits the player on screen's burst first shots that were MOVING, IN AIR or RECOVERING, fired in the match with a rifle or the Deagle, at most 2 s before a kill or death of that player by another player. Each jump plays the 1.5 s before the shot and pauses 0.5 s after it.
+- **Means:** the control panel's ◁ BAD SHOT ▷ visits the player on screen's burst first shots that were MOVING, IN AIR or RECOVERING, fired in the match with a rifle or the Deagle, at most 2 s before a kill or death of that player by another player. Each jump plays the 1.5 s before the shot and pauses 0.5 s after it.
 - **Source:** the whole history file through the HUD's rules ([`hud_shot_index.h`](../plugin/cs2-server-plugin/hud_shot_index.h), [`hud_kills.h`](../plugin/cs2-server-plugin/hud_kills.h)); the gun is the shot record's, not the item in hand (finding 72).
 - **Checked:** the rule written again in Python on every CS2 corpus demo, agreeing on all 4,967 bad shots, and in game (finding 66).
 

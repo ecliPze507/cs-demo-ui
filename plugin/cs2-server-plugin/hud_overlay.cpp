@@ -328,7 +328,7 @@ static void Press(HudControl control) {
         case HudControl::PreviousStep:
         case HudControl::NextStep:
             Log("HUD: %s pressed", HudControlName(control));
-            HudRequestStep(HudGetStepMode(), control == HudControl::NextStep ? 1 : -1);
+            HudRequestStep(HudStepMode::Duels, control == HudControl::NextStep ? 1 : -1);
             break;
         case HudControl::PreviousTick:
         case HudControl::NextTick:
@@ -395,10 +395,8 @@ static void Press(HudControl control) {
                 HudRequestStep(mode, isPrevious ? -1 : 1);
                 break;
             }
-            std::string command = HudStepModeOf(control, &mode)   ? HudStepsCommand(mode)
-                                  : HudToggleOf(control, &toggle) ? HudFlipCommand(toggle)
-                                                                  : "";
-            if (!command.empty()) {
+            if (HudToggleOf(control, &toggle)) {
+                std::string command = HudFlipCommand(toggle);
                 Log("HUD: %s pressed: %s", HudControlName(control), command.c_str());
                 QueueEngineCommand(command);
             }

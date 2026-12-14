@@ -949,7 +949,7 @@ static void DrawStepButton(ImDrawList* drawList, const ButtonsGeometry& g, const
     DrawStepArrow(drawList, a, b, isPrevious, ink, s);
 }
 
-static constexpr const char* kStepWords[kHudStepModeCount] = {"DUEL", "KILL", "BAD SHOT", "DEATH"};
+static constexpr const char* kStepWords[kHudStepModeCount] = {"DUEL", "KILL", "DEATH", "BAD SHOT"};
 
 static void FormatStepCounter(const HudSteps& steps, char* out, size_t size) {
     if (steps.state == HudStepsState::Ready) {
@@ -966,14 +966,13 @@ static void DrawSteps(ImDrawList* drawList, const HudPanelFrame& frame, const Hu
         return;
     }
     float s = g.s;
-    HudStepMode mode = HudGetStepMode();
-    const HudSteps& steps = frame.steps[(int)mode];
+    const HudSteps& steps = frame.steps[(int)HudStepMode::Duels];
     bool isReady = steps.state == HudStepsState::Ready;
     DrawStepButton(drawList, g, p.previousStep, true, isReady && steps.hasPrevious, HudControl::PreviousStep, hovered,
                    style.activeControl);
     DrawStepButton(drawList, g, p.nextStep, false, isReady && steps.hasNext, HudControl::NextStep, hovered,
                    style.activeControl);
-    const char* word = kStepWords[(int)mode];
+    const char* word = kStepWords[(int)HudStepMode::Duels];
     char counter[32];
     FormatStepCounter(steps, counter, sizeof(counter));
     TextStyle caps = {HudBoldFont(), kCapsSize * s, 0.6f * s, true};
@@ -1066,48 +1065,17 @@ static void DrawMenu(ImDrawList* drawList, const Geometry& g, HudControl hovered
     HudStrokeRect(drawList, ImVec2(a.x + 0.5f * s, a.y + 0.5f * s), ImVec2(b.x - 0.5f * s, b.y - 0.5f * s),
                   Col(kInk, 0.28f), 0.f, 1.f * s);
 
-    HudStepMode stepMode = HudGetStepMode();
     TextStyle text = {HudSemiBoldFont(), kSmallSize * s, 0.3f * s, true};
-    TextStyle caps = {HudBoldFont(), kCapsSize * s, 0.8f * s, true};
     for (int i = 0; i < kHudMenuRows; i++) {
         const HudRect& row = p.menuRows[i];
         float middleY = g.Y((row.y0 + row.y1) * 0.5f);
         float left = g.X(row.x0) + 8.f * s;
-        if (i == 0) {
-            DrawLabel(drawList, caps, left, CapCenteredBaseline(caps, middleY), Col(kInk, kMuted), "STEP THROUGH",
-                      Align::Left, s);
-            static constexpr const char* kTabs[kHudStepModeCount] = {"DUELS", "KILLS", "BAD SHOTS", "DEATHS"};
-            for (int tab = 0; tab < kHudStepModeCount; tab++) {
-                const HudRect& r = p.menuStepTabs[tab];
-                HudControl control = HudStepTabControl((HudStepMode)tab);
-                bool isChosen = (int)stepMode == tab;
-                bool isHovered = hovered == control;
-                if (isHovered) {
-                    HudFillRect(drawList, corner(r.x0, r.y0), corner(r.x1, r.y1), Col(kInk, 0.16f));
-                }
-                const char* word = kTabs[tab];
-                float centerX = g.X((r.x0 + r.x1) * 0.5f);
-                ImU32 ink = Col(kInk, isChosen || isHovered ? 1.f : kFaint);
-                DrawLabel(drawList, caps, centerX, CapCenteredBaseline(caps, middleY), ink, word, Align::Center, s);
-                if (isChosen) {
-                    float width = TextWidth(caps.font, caps.size, word, caps.tracking);
-                    float y = g.Y(r.y1) - 3.f * s;
-                    HudFillRect(drawList, ImVec2(centerX - width * 0.5f, y),
-                                ImVec2(centerX + width * 0.5f, y + 1.5f * s), ink);
-                }
-            }
-            continue;
-        }
         HudControl control = kHudMenu[i];
         HudToggle toggle = HudToggle::KeysPanel;
         bool isOn = HudToggleOf(control, &toggle) && HudIsOn(toggle);
         bool isHovered = hovered == control;
         if (isHovered) {
             HudFillRect(drawList, corner(row.x0 + 2.f, row.y0), corner(row.x1 - 2.f, row.y1), Col(kInk, 0.16f));
-        }
-        if (i == kHudMenuFirstPart) {
-            HudFillRect(drawList, ImVec2(left, g.Y(row.y0)), ImVec2(g.X(row.x1) - 8.f * s, g.Y(row.y0) + 1.f * s),
-                        Col(kInk, kGhost));
         }
         float alpha = isHovered || isOn ? 1.f : kMuted;
         if (isOn) {
@@ -1500,7 +1468,7 @@ HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, con
     float s = ScaleFor(style.scale, displaySize);
     HudButtonsPanelOptions options;
     options.showsReplayButtons = HudIsOn(HudToggle::ReplayButtons);
-    options.showsSteps = frame.steps[(int)HudGetStepMode()].state != HudStepsState::NoFile;
+    options.showsSteps = frame.steps[(int)HudStepMode::Duels].state != HudStepsState::NoFile;
     options.hasKillLine = frame.hasKillLine;
     options.hasSeenLine = frame.hasSeenLine;
     HudButtonsPanelGeometry parts = HudButtonsPanelGeometryFor(options);
@@ -1511,7 +1479,7 @@ HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, con
     float width = parts.width * s;
     float rowHeight = parts.rowHeight * s;
     float aboveHeight = parts.AboveHeight() * s;
-    float lineRoom = (parts.stepsRowHeight + (frame.isKillSteps ? kHudKillLineHeight + kHudSeenLineHeight : 0.f)) * s;
+    float lineRoom = (parts.stepsRowHeight + kHudKillLineHeight + kHudSeenLineHeight) * s;
     HudRect docked = HudDockedButtonsRow(RectOf(mainPanel), width, rowHeight, lineRoom, kButtonsDockGap * s,
                                          displaySize.x, displaySize.y);
     ImVec2 row;

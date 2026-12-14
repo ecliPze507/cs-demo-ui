@@ -527,10 +527,9 @@ TEST_CASE("Control panel: replay around play, speed below, KILLER POV and X-RAY 
     CHECK(g.xray.x0 == g.killerPov.x0);
     CHECK(g.killerPov.x1 < g.previousSteps[0].x0);
     CHECK(g.xray.y1 < g.height);
-    CHECK(g.previousSteps[(int)kHudStepModeOrder[0]].y0 == doctest::Approx(g.killerPov.y0));
+    CHECK(g.previousSteps[(int)HudStepMode::Duels].y0 == doctest::Approx(g.killerPov.y0));
     float rowBottom = g.killerPov.y0;
-    for (HudStepMode mode : kHudStepModeOrder) {
-        int i = (int)mode;
+    for (int i = 0; i < kHudStepModeCount; i++) {
         CAPTURE(i);
         CHECK(g.previousSteps[i].y0 >= rowBottom);
         CHECK(g.previousSteps[i].x1 <= g.stepLabels[i].x0);

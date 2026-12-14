@@ -96,7 +96,7 @@ The controls show only while the mouse cursor is on or near a panel, so they sta
 ![The panel under the mouse, with its outline, and its controls marked A, B and C](images/how-to-use/panel-controls.png)
 
 - **A: the button strip.** Drag it by an empty part to put it elsewhere, e.g. near CS2's demo controls; drop it back on the panel to dock it again.
-  - **◁ DUEL 3/12 ▷:** the previous or next [duel](#review-your-duels) of the player on screen. ◁ KILL ▷, ◁ DEATH ▷ or ◁ BAD SHOT ▷ instead when picked under STEP THROUGH in [the menu](#the-menu). Greyed: the demo isn't read yet, or there's none that way.
+  - **◁ DUEL 3/12 ▷:** the previous or next [duel](#review-your-duels) of the player on screen. Their kills, deaths and bad shots: in [the control panel](#the-control-panel). Greyed: the demo isn't read yet, or there's none that way.
   - **Replay or skip 2, 5 or 10 s:** back on the left, forward on the right. A paused demo stays paused; a playing one plays on, at 1x if it was faster.
   - **◁ TICK ▷:** one tick back or forward, paused on it. A step back takes a moment while CS2 replays up to the tick.
 - **B: KEYS** folds the key lanes away and back. **INFO** below it shows or folds the shot row. Both saved.
@@ -120,7 +120,7 @@ The button strip popped out, with more in it, always shown and free to move: dra
 
 - **Top row:** replay or skip 2, 5 or 10 s, ◁ ▷ one tick, and play/pause between them. The kill line shows above as on the strip.
 - **SPEED:** 0.1x, 0.5x, 1x, 2x or 4x.
-- **◁ DUEL ▷, ◁ KILL ▷, ◁ DEATH ▷, ◁ BAD SHOT ▷** at the bottom right: the player on screen's [duels](#review-your-duels), [kills](#review-every-kill), [deaths](#review-your-deaths) and bad shots (as in [the menu](#the-menu)), each with its own count.
+- **◁ DUEL ▷, ◁ KILL ▷, ◁ DEATH ▷, ◁ BAD SHOT ▷** at the bottom right: the player on screen's [duels](#review-your-duels), [kills](#review-your-kills), [deaths](#review-your-deaths) and bad shots, each with its own count. A bad shot is a burst whose first shot was moving, in the air or recovering, with a rifle or the Deagle, in the 2 s before the player killed or died; a jump plays the 1.5 s before it and pauses 0.5 s after.
 - **X-RAY:** players through walls, on while checked.
 - **KILLER POV:** once the player on screen is dead, plays their death from 5 s before through the killer's eyes, pauses 1 s after it, then goes back to 5 s before the death in the dead player's eyes, paused. Until then the button reads **BACK TO** and their name, to go back sooner. **KILLER / VICTIM** above switch eyes. If the camera has moved off the dead player, it takes the player watched before, if they died this round. Greyed: no death this round, a death by falling, the bomb or their own hand, or the demo isn't read yet.
 
@@ -128,13 +128,12 @@ While a demo plays, the HUD sets `spec_freeze_time 60`: when the player on scree
 
 ### The menu
 
-![The panel's menu: what the strip steps through, then a check by each part that's on](images/how-to-use/panel-menu.png)
+![The panel's menu: a check by each part that's on](images/how-to-use/panel-menu.png)
 
 Click a row to switch it; a check means on. Choices are saved, and the panel closes up round a part turned off.
 
 | Row | Does | Setting |
 |---|---|---|
-| STEP THROUGH: DUELS / KILLS / DEATHS / BAD SHOTS | what the strip's ◁ ▷ step through, all of the player on screen. DUELS: [Review your duels](#review-your-duels). KILLS: [Review every kill](#review-every-kill). DEATHS: [Review your deaths](#review-your-deaths). BAD SHOTS: bursts whose first shot was moving, in the air or recovering, with a rifle or the Deagle, in the 2 s before they killed or died. Each jump plays the 1.5 s before the shot and pauses 0.5 s after it | `hud_steps` 0 (default) / 1 / 3 / 2 |
 | Replay buttons | | `hud_replay_buttons` |
 | Weapon and limit | the top line | `hud_weapon_line` |
 | State and speed | ACCURATE… and the speed | `hud_speed_readout` |
@@ -155,7 +154,7 @@ Settings live in `csdm_settings.json` in `game\csgo\cfg` in your CS2 folder, e.g
 C:\Program Files (x86)\Steam\steamapps\common\Counter-Strike Global Offensive\game\csgo\cfg\csdm_settings.json
 ```
 
-With CS2 closed, **Panel settings** in the window's ⋯ menu opens it in Notepad. A switch reads `"hud_tagged": false,` in the file (`true`: on) and `hud_tagged 0` in the console (`1`: on); `hud_steps` takes 0 to 3 in both. Console commands work while you watch if CS2's developer console is enabled.
+With CS2 closed, **Panel settings** in the window's ⋯ menu opens it in Notepad. A switch reads `"hud_tagged": false,` in the file (`true`: on) and `hud_tagged 0` in the console (`1`: on). Console commands work while you watch if CS2's developer console is enabled.
 
 Not in the menu:
 
@@ -175,12 +174,12 @@ Not in the menu:
 The button strip reads **◁ DUEL 3/12 ▷**: the 3rd of the 12 kills and deaths of the player on screen in the match (warmup, deaths by falling or the bomb, and suicides left out).
 
 - **▷** jumps to 5 s before the next one, in that player's eyes, plays at 1x and pauses 1 s after it. **◁** goes back one.
-- **The kill line** and **KILLER / VICTIM** show as for [every kill](#review-every-kill). In the other player's eyes the camera comes back at the end, to the start of the duel in the player's own eyes, paused. **BACK TO** in the [control panel](#the-control-panel) goes back sooner.
+- **The kill line** and **KILLER / VICTIM** show as for [kills](#review-your-kills). In the other player's eyes the camera comes back at the end, to the start of the duel in the player's own eyes, paused. **BACK TO** in the [control panel](#the-control-panel) goes back sooner.
 - The steps stay on that player while the camera is in the other player's eyes.
 
-## Review every kill
+## Review your kills
 
-Pick **STEP THROUGH: KILLS** in the menu (≡). The button strip then reads **◁ KILL 4/17 ▷**: the 4th of the 17 kills of the player on screen (warmup left out).
+**◁ KILL 4/17 ▷** in the [control panel](#the-control-panel): the 4th of the 17 kills of the player on screen (warmup left out).
 
 - **▷** plays the next kill's fight at 1x in the player's eyes, from 2 s before their first shot (3 s before the kill for a grenade, knife or fire kill), and pauses 1 s after the kill. **◁** goes back one.
 - **The kill line** above the buttons: round and CS2's clock at the kill ("R14 1:37", or "bomb" once it's planted), killer ▸ victim, weapon, and what sets it apart (HS, wallbang, through smoke, no scope, blind, team kill).
@@ -190,7 +189,7 @@ Pick **STEP THROUGH: KILLS** in the menu (≡). The button strip then reads **�
 
 ## Review your deaths
 
-Pick **STEP THROUGH: DEATHS** in the menu (≡), or use ◁ DEATH ▷ in the [control panel](#the-control-panel). **▷** jumps to 5 s before the next death of the player on screen (warmup, deaths by falling or the bomb, and suicides left out), in their eyes, plays at 1x and pauses 1 s after it. The kill line, KILLER / VICTIM and BACK TO work as for [duels](#review-your-duels).
+**◁ DEATH ▷** in the [control panel](#the-control-panel): **▷** jumps to 5 s before the next death of the player on screen (warmup, deaths by falling or the bomb, and suicides left out), in their eyes, plays at 1x and pauses 1 s after it. The kill line, KILLER / VICTIM and BACK TO work as for [duels](#review-your-duels).
 
 ## Record a clip
 

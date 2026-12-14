@@ -20,7 +20,7 @@ TEST_CASE("settings: each toggle with a menu label has one row in the menu, and 
         CHECK(toggle == (HudToggle)i);
     }
     HudToggle toggle = HudToggle::KeysPanel;
-    CHECK_FALSE(HudToggleOf(HudControl::MenuStepBadShots, &toggle));
+    CHECK_FALSE(HudToggleOf(HudControl::MenuArea, &toggle));
     CHECK(std::string(HudControlName(HudToggleControl(HudToggle::KeysPanel))) == "menu_keys_panel");
     CHECK(std::string(HudControlName(HudToggleControl(HudToggle::ShotInfo))) == "info_toggle");
 }
@@ -52,29 +52,4 @@ TEST_CASE("settings: the commands the panel's controls queue") {
     CHECK(HudFlipCommand(HudToggle::Latency) == "hud_latency 1");
     CHECK_FALSE(kHudToggles[(int)HudToggle::ShotInfo].isOnByDefault);
     CHECK(HudFlipCommand(HudToggle::ShotInfo) == "hud_shot_info 1");
-    CHECK(HudGetStepMode() == HudStepMode::Duels);
-    CHECK(HudStepsCommand(HudStepMode::Duels) == "hud_steps 0");
-    CHECK(HudStepsCommand(HudStepMode::Kills) == "hud_steps 1");
-    CHECK(HudStepsCommand(HudStepMode::BadShots) == "hud_steps 2");
-    CHECK(HudStepsCommand(HudStepMode::Deaths) == "hud_steps 3");
-    for (int i = 0; i < kHudStepModeCount; i++) {
-        HudStepMode mode = HudStepMode::Kills;
-        CHECK(HudStepModeOf(HudStepTabControl((HudStepMode)i), &mode));
-        CHECK(mode == (HudStepMode)i);
-    }
-    HudStepMode mode = HudStepMode::Duels;
-    CHECK_FALSE(HudStepModeOf(HudControl::MenuFirstToggle, &mode));
-    CHECK_FALSE(HudStepModeOf(HudControl::MenuArea, &mode));
-}
-
-TEST_CASE("settings: the step modes in the menu's and the control panel's order, each once") {
-    bool isListed[kHudStepModeCount] = {};
-    for (HudStepMode mode : kHudStepModeOrder) {
-        CHECK_FALSE(isListed[(int)mode]);
-        isListed[(int)mode] = true;
-    }
-    CHECK(kHudStepModeOrder[0] == HudStepMode::Duels);
-    CHECK(kHudStepModeOrder[1] == HudStepMode::Kills);
-    CHECK(kHudStepModeOrder[2] == HudStepMode::Deaths);
-    CHECK(kHudStepModeOrder[3] == HudStepMode::BadShots);
 }
