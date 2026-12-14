@@ -4,6 +4,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "cope",
   "main": "worker.ts",
+  "durable_objects": {
+    "bindings": [{ "name": "RELEASE_CACHE", "class_name": "ReleaseCache" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ReleaseCache"] }],
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
