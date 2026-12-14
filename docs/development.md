@@ -23,7 +23,11 @@ It fetches missing submodules, builds the plugin, the CS:GO plugin, the history 
 
 Build settings: [`hud.props`](../plugin/cs2-server-plugin/hud.props). Our C++ (plugin `hud_*` files, launcher and its window, tests, `hud_preview`) builds at `/W4` with warnings as errors; upstream's files keep their own settings. The unit tests run under AddressSanitizer.
 
-Windows CI caches individual C++ compilations with [sccache](../.github/actions/msvc-cache/action.yml). MSBuild compiles one file per process in parallel and keeps debug information in each object (`/Z7`). Linking, hash checks and tests still run. If sccache fails to install or start, CI warns and continues with MSVC. Check the job summary for timings and cache statistics.
+Windows CI reuses linked plugins, the test executable with its AddressSanitizer runtime and the panel preview. Each [target key](../tools/ci_targets.py) covers the runner image, architecture, build configuration and Git entries for its source trees, including submodule pins. A launcher edit can reuse both plugin DLLs. A shared header edit rebuilds every HUD target. When adding a dependency outside those trees, update the key and [invalidation tests](../tools/test_ci_targets.py).
+
+Only exact hits with all required files skip MSBuild. The HUD job always runs the tests, rebuilds the launcher and window, and checks their embedded hashes. The job summary marks reused targets with `CACHED`.
+
+On a miss, [sccache](../.github/actions/msvc-cache/action.yml) reuses individual C++ compilations. MSBuild compiles one file per process in parallel and keeps debug information in each object (`/Z7`). If sccache fails to install or start, CI warns and builds with MSVC alone.
 
 Both Windows jobs share [plugin dependencies](../.github/actions/plugin-deps/action.yml) keyed by the Git tree of submodule pins. The HUD job also caches the CS:GO SDK and doctest by commit, clang-format by its requirements file, and Go modules and compiled packages separately. Local and release builds skip these CI caches.
 
