@@ -74,3 +74,5 @@ git push origin v1.0.0
 Or a draft from `main`, tagged on publishing: `gh workflow run release.yml -f version=1.0.0-rc.1`.
 
 The workflow builds everything twice and requires identical binaries, runs the tests, packages zip, symbols, SBOM and `SHA256SUMS.txt`, attests them (public repo only), and saves a **draft**. Review, then publish on GitHub. The zip's `README.txt` is [release-readme.txt](release-readme.txt). Verifying a download: [code-signing.md](code-signing.md).
+
+The download buttons follow GitHub’s latest published release. While the repository is private, set the `RELEASE_TOKEN` secret on the production `cope` Worker in Cloudflare. Use a fine-grained GitHub token limited to this repository with read-only Contents access. The Worker exposes only the version at `/api/release` and caches it for one minute. Visitors still need GitHub access for private downloads. If the lookup fails, both files use GitHub’s latest-release links without a version label.

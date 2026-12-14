@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { chromium } from "playwright";
 
 const home = process.argv[2] ?? "http://localhost:4321/";
-const api = "https://api.github.com/repos/kauffinger/cs-demo-ui/releases/latest";
+const api = new URL("/api/release", home).href;
 const releases = "https://github.com/kauffinger/cs-demo-ui/releases";
 const zipName = "cs-demo-ui-windows-x64.zip";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
@@ -15,12 +15,11 @@ try {
       await page.clock.install();
       await page.clock.pauseAt(new Date(Date.now() + 3000));
     }
-    await page.route(api, route => route.fulfill({ json: {
-      tag_name: "v2.0.0", assets: [{ name: zipName }, { name: "SHA256SUMS.txt" }],
-    }}));
+    await page.route(api, route => route.fulfill({ body: "v2.0.0" }));
     await page.goto(home);
     await page.evaluate(() => document.fonts.ready);
     const start = page.locator(".hm-launch a");
+    if (javaScriptEnabled) await start.getByText("v2.0.0").waitFor();
     const panel = page.locator("#cope");
     const download = page.locator("#download-zip");
     const sums = page.locator("#download-sums");
@@ -72,7 +71,7 @@ try {
       const base = releases + "/download/v2.0.0/";
       assert.equal(await download.getAttribute("href"), base + zipName);
       assert.equal(await sums.getAttribute("href"), base + "SHA256SUMS.txt");
-      assert.equal(await download.innerText(), "I understand, download anyway");
+      assert.equal(await download.innerText(), "I understand, download v2.0.0 anyway");
       await page.route(base + zipName, route => route.fulfill({
         headers: { "Content-Disposition": "attachment; filename=" + zipName },
         contentType: "application/zip", body: Buffer.from("504b0506" + "00".repeat(18), "hex"),
@@ -99,13 +98,17 @@ try {
       await page.locator('#download-zip:not([href])').waitFor({ state: "attached" });
       await page.route(api, route => route.fulfill({ status: 404, json: {} }));
     }
+    await page.goto("about:blank");
     await page.goto(home + "#safe");
     await panel.waitFor({ state: "visible" });
     if (javaScriptEnabled) {
       await page.locator('#private-release').waitFor();
       assert.equal(await download.getAttribute("href"), null);
       await page.clock.runFor(10000);
-      assert.equal(await download.getAttribute("href"), releases + "/download/v1.14.1/cs-demo-ui-1.14.1-windows-x64.zip");
+      assert.equal(await download.getAttribute("href"), releases + "/latest/download/" + zipName);
+      assert.equal(await sums.getAttribute("href"), releases + "/latest/download/SHA256SUMS.txt");
+      assert.equal(await download.innerText(), "I understand, download anyway");
+      assert.equal(await start.locator("#download-version").textContent(), "");
     }
     console.log("Homepage passed, JavaScript enabled:", javaScriptEnabled);
     await page.close();

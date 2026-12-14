@@ -1,4 +1,4 @@
-import { GITHUB, RELEASE_API, RELEASES, ZIP } from "../panorama/site";
+import { GITHUB, RELEASES, ZIP } from "../panorama/site";
 
 const start = document.querySelector<HTMLAnchorElement>(".hm-launch a")!;
 const download = document.querySelector<HTMLAnchorElement>("#download-zip")!;
@@ -6,30 +6,24 @@ const sums = document.querySelector<HTMLAnchorElement>("#download-sums")!;
 const accessNote = document.querySelector<HTMLElement>("#private-release")!;
 const status = document.querySelector<HTMLElement>("#download-status")!;
 
-// Resolve while the explanation is open. Pin the ZIP and its checksum to one
-// release, even if a newer build ships between clicks. Never follow URLs from JSON.
-async function releaseFiles(signal: AbortSignal) {
-  const latest = { base: RELEASES + "/download", name: ZIP };
+const version = document.querySelector<HTMLElement>("#download-version")!;
+
+// Resolve once per page so the headline, confirmation and checksum agree.
+async function latestTag() {
   try {
-    const response = await fetch(RELEASE_API, { signal, credentials: "omit", referrerPolicy: "no-referrer" });
-    // The last release before the stable filename is private. GitHub returns
-    // 404 to anonymous API requests, even for signed-in website visitors.
-    if (response.status === 404) {
-      return { base: GITHUB + "/releases/download/v1.14.1", name: "cs-demo-ui-1.14.1-windows-x64.zip", restricted: true };
-    }
-    if (!response.ok) return latest;
-    const { tag_name: tag, assets } = await response.json();
-    if (typeof tag !== "string" || !/^v\d+\.\d+\.\d+$/.test(tag)) return latest;
-    const names = new Set(assets.map((asset: { name: string }) => asset.name));
-    const name = names.has(ZIP) ? ZIP : `cs-demo-ui-${tag.slice(1)}-windows-x64.zip`;
-    if (names.has(name) && names.has("SHA256SUMS.txt")) {
-      return { base: GITHUB + "/releases/download/" + tag, name };
+    const response = await fetch("/api/release", { signal: AbortSignal.timeout(6000) });
+    if (response.ok) {
+      const tag = await response.text();
+      if (/^v\d+\.\d+\.\d+$/.test(tag)) return tag;
     }
   } catch {
-    // Offline, blocked or rate-limited metadata must not delay the button.
+    // Metadata is optional. GitHub's latest URLs work without it.
   }
-  return latest;
+  return "";
 }
+
+const release = latestTag();
+release.then(tag => { version.textContent = tag ? " " + tag : ""; });
 
 let cancel: AbortController | undefined;
 function updateDownload() {
@@ -47,16 +41,20 @@ function updateDownload() {
   cancel = new AbortController();
   const { signal } = cancel;
   const deadline = performance.now() + 10_000;
-  let url = RELEASES + "/download/" + ZIP;
+  let base = RELEASES + "/download";
+  let label = "";
   download.hidden = false;
   status.textContent = "The Windows download will unlock in 10 seconds.";
   sums.removeAttribute("href");
   accessNote.hidden = true;
-  releaseFiles(signal).then(files => {
+  release.then(tag => {
     if (signal.aborted || download.hasAttribute("href")) return;
-    accessNote.hidden = !("restricted" in files);
-    url = files.base + "/" + files.name;
-    sums.href = files.base + "/SHA256SUMS.txt";
+    if (tag) {
+      base = GITHUB + "/releases/download/" + tag;
+      label = " " + tag;
+    }
+    accessNote.hidden = !!tag;
+    sums.href = base + "/SHA256SUMS.txt";
   });
 
   function tick() {
@@ -69,9 +67,9 @@ function updateDownload() {
       return;
     }
     if (!sums.hasAttribute("href")) sums.href = RELEASES + "/download/SHA256SUMS.txt";
-    download.href = url;
+    download.href = base + "/" + ZIP;
     download.removeAttribute("aria-disabled");
-    download.textContent = "I understand, download anyway";
+    download.textContent = `I understand, download${label} anyway`;
     status.textContent = "The Windows download is ready.";
   }
   tick();

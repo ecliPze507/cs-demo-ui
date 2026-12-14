@@ -4,10 +4,10 @@ import ZipCheck from "../components/ZipCheck.astro";
 import Page from "../panorama/Page.astro";
 import ArenaTile from "../components/ArenaTile.astro";
 import { MAP_NAME, NAME, VIDEO, VIDEO_BY } from "../lib/credits";
-import { GITHUB, RELEASE_API, RELEASES, ZIP } from "../panorama/site";
+import { GITHUB, RELEASES, ZIP } from "../panorama/site";
 import demoWithPanel from "../../../docs/images/how-to-use/demo-with-panel.jpg";
 
-Astro.csp?.insertDirective(`connect-src 'self' ${RELEASE_API}`);
+Astro.csp?.insertDirective("connect-src 'self'");
 const howBuilt = `${GITHUB}/blob/main/docs/code-signing.md`;
 const prompt = `Before I run it, check the open-source program COPE (cs-demo-ui): ${GITHUB}
 Review the release commit and build workflow. Cite the files you inspected and say what you couldn't verify.
@@ -31,7 +31,7 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M10 1v12m-5-5 5 5 5-5M2 13v5h16v-5"/>
             </svg>
-            Download {NAME}
+            <span>Download {NAME}<span id="download-version"></span></span>
           </a>
           <span>Free · Windows 64-bit</span>
         </div>
@@ -110,7 +110,7 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
         <span class="sr-only" role="status" id="download-status"></span>
       </div>
 
-      <p id="private-release" hidden>GitHub isn’t showing a public release. You may need repository access to download these files.</p>
+      <p id="private-release" hidden>Couldn’t confirm the version. These links use GitHub’s latest release. You may need repository access.</p>
       <h2 id="safe">After you download</h2>
       <ol class="hm-checks">
         <li>
