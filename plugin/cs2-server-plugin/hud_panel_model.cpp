@@ -217,6 +217,22 @@ const char* HudWeaponDisplayName(const char* className) {
     return strncmp(className, "weapon_", 7) == 0 ? className + 7 : className;
 }
 
+HudGraphLimit HudGraphLimitOf(const HudPanelFrame& frame, int shownTicks) {
+    if (frame.showsThreshold) {
+        return {frame.maxSpeed, frame.threshold, frame.hasPlayer};
+    }
+    if (!frame.hasPlayer || frame.isAlive) {
+        return {};
+    }
+    for (int age = 0; age < shownTicks; age++) {
+        const HudHistorySample* sample = frame.history.At(frame.history.NewestTick() - age);
+        if (sample != nullptr && sample->isDrawn && sample->showsThreshold) {
+            return {sample->maxSpeed, GetHudAccuracyThreshold(sample->maxSpeed), true};
+        }
+    }
+    return {};
+}
+
 void HudShowReading(const HudPanelReading& reading, int* shownTick, HudPanelFrame* frame) {
     if (reading.tick != *shownTick) {
         bool isNextTick = *shownTick >= 0 && reading.tick == *shownTick + 1;
@@ -233,8 +249,7 @@ void HudShowReading(const HudPanelReading& reading, int* shownTick, HudPanelFram
     frame->buttons = reading.buttons;
     frame->isOnGround = reading.isOnGround;
     frame->velocityModifier = reading.velocityModifier;
-    frame->history.Push(reading.tick, reading.speed, HudBarFraction(reading.speed, reading.maxSpeed),
-                        reading.showsThreshold, reading.buttons, reading.hasButtons, reading.isOnGround,
-                        HudSpeedAccuracyFor(reading.speed, reading.threshold), reading.isHit, reading.hitPunchMs,
-                        reading.hitImpactBack);
+    frame->history.Push(reading.tick, reading.speed, reading.maxSpeed, reading.showsThreshold, reading.buttons,
+                        reading.hasButtons, reading.isOnGround, HudSpeedAccuracyFor(reading.speed, reading.threshold),
+                        reading.isHit, reading.hitPunchMs, reading.hitImpactBack);
 }

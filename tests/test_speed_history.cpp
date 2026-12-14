@@ -104,7 +104,7 @@ TEST_CASE("History: ticks the game drew no frame on keep their keys (measurement
     CHECK_FALSE(history.At(11)->isDrawn);
     CHECK(history.At(11)->buttons == 0x208);
     CHECK(history.At(11)->hasButtons);
-    CHECK_FALSE(history.At(11)->hasZone);
+    CHECK_FALSE(history.At(11)->showsThreshold);
     REQUIRE(history.At(12) != nullptr);
     CHECK_FALSE(history.At(12)->hasButtons);
     CHECK(history.At(13)->isDrawn);

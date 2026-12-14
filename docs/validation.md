@@ -250,6 +250,7 @@ Test runs that aren't a finding's proof.
 | [71](#71-the-report-page-reads-a-demo-in-the-browser) | The report page reads a demo in the browser and shows what the native tools do | Added | `tools/webreport` |
 | [72](#72-demo-report-scores-missing-speeds-and-the-duel-gun) | Demo report: scores, missing speeds and the duel gun | Fixed | `hud_shot_index.cpp`, `summary.cpp` |
 | [73](#73-after-a-switch-the-stop-is-timed-by-the-gun) | After a switch, the stop is timed by the gun | Fixed | `hud_shots.cpp` |
+| [74](#74-after-a-death-the-graph-lost-its-limit-line-and-a-step-back-lost-the-graph) | After a death the graph lost its limit line, and a step back lost the graph | Fixed | `hud_panel_model.cpp`, `hud_history_store.cpp` |
 
 ### 1. Keys ran 4 ticks ahead of the speed
 
@@ -1278,3 +1279,20 @@ the report, the launcher's summary and the kill sheet all share the tracker.
 - **In game:** six segments of five matchmaking and FACEIT demos, each the round of a changed shot, spectating its
   shooter (`m4\codex-review\game`). The panel showed the new timing on all six. Every check passed: 24 of 24 shot
   timings and their texts exactly as the reference's, 104 shot verdicts, 23,249 ticks of speed.
+
+### 74. After a death the graph lost its limit line, and a step back lost the graph
+
+Fixed, 14 Dec 2026, on Jeff's video of that day: paused after a player's death to check their last shots, the graph
+had no dashed limit line to check them against, since a dead player holds no gun.
+
+- **Limit line:** each graph tick now keeps its item's top speed, and while the player is dead the graph keeps the
+  limit and scale of the newest gun tick on it (`HudGraphLimitOf`). A knife or grenade in hand still shows none.
+- **Step back:** a rebuild walking back from the seek stopped at the first dead tick in the history file, to keep to
+  one life. After a death that is the first tick it reads, so ◁ TICK or any seek there left the graph empty. Dead
+  ticks up to the seek now stay, as watching keeps them (speed 0, no limit); a death before the life still ends it.
+  The file follower (the player's clock, alive only) still starts only on a live tick.
+- **In game,** FURIA vs NaVi, Ancient, run data `m4\limit-line`: yuurih fires six AK shots, dies at 172067, and the run
+  pauses at 172132. The line stays at 73 across the six shots; before, the panel paused after a death had none
+  (`m4\panel-steps\game`, shot e1). Then ◁ TICK twice with the history file: before, "graph starts at tick 172129:
+  nothing known before it" and an empty graph; now 1,280 ticks from the file, 14 shot markers, the shots and the line
+  back. With watched ticks only, the graph came back before too.

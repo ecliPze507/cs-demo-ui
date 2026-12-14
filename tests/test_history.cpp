@@ -42,7 +42,8 @@ void CheckSameSample(const HudHistorySample& a, const HudHistorySample& b) {
     CHECK(a.tick == b.tick);
     CHECK(a.speed == b.speed);
     CHECK(a.fraction == b.fraction);
-    CHECK(a.hasZone == b.hasZone);
+    CHECK(a.maxSpeed == b.maxSpeed);
+    CHECK(a.showsThreshold == b.showsThreshold);
     CHECK(a.hasButtons == b.hasButtons);
     CHECK(a.isOnGround == b.isOnGround);
     CHECK(a.buttons == b.buttons);
@@ -546,7 +547,8 @@ TEST_CASE("history record: the HUD's own speed, limit and colours") {
     REQUIRE(record.hasSample);
     CHECK(record.sample.speed == 100.f);
     CHECK(record.sample.fraction == HudBarFraction(100.f, 215.f));
-    CHECK(record.sample.hasZone);
+    CHECK(record.sample.maxSpeed == 215.f);
+    CHECK(record.sample.showsThreshold);
     CHECK(record.sample.accuracy == HudSpeedAccuracy::Moving);
     CHECK(record.sample.buttons == 0x8);
     CHECK(record.sample.isOnGround == 1);
@@ -562,6 +564,7 @@ TEST_CASE("history record: the HUD's own speed, limit and colours") {
     awp.isScoped = 1;
     record = HudRecordFromFile(awp, 1, 42, nullptr);
     CHECK(record.limit.threshold == GetHudAccuracyThreshold(100.f));
+    CHECK(record.sample.maxSpeed == 100.f);
     CHECK(record.sample.speed == std::sqrt(3.3f * 3.3f + 4.4f * 4.4f));
     CHECK(record.sample.accuracy == HudSpeedAccuracy::Accurate);
     CHECK(record.calls[0].shotLimit.threshold == record.limit.threshold);
@@ -570,7 +573,7 @@ TEST_CASE("history record: the HUD's own speed, limit and colours") {
     knife.isAlive = false;
     knife.hasButtons = false;
     record = HudRecordFromFile(knife, 1, 42, nullptr);
-    CHECK_FALSE(record.sample.hasZone);
+    CHECK_FALSE(record.sample.showsThreshold);
     CHECK(record.sample.speed == 0.f);
     CHECK(record.sample.buttons == 0);
     CHECK_FALSE(record.sample.hasButtons);
@@ -632,7 +635,7 @@ struct LiveRun {
     void Frame(int tick, float speed, float threshold, int ground, int shots, HudShotLimit limit, bool gap,
                uint64_t buttons, std::vector<HudTrackerCall> added = {}) {
         HudSpeedAccuracy accuracy = HudSpeedAccuracyFor(speed, threshold);
-        history.Push(tick, speed, HudBarFraction(speed, 215.f), threshold > 0.f, buttons, true, ground, accuracy);
+        history.Push(tick, speed, 215.f, threshold > 0.f, buttons, true, ground, accuracy);
         HudTickRecord& record = retention.Live(tick, player, pawn, pass);
         record.hasSample = true;
         record.sample = *history.At(tick);
@@ -814,7 +817,7 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
         previous = record.limit;
         previousRecovery = record.recovery;
         const HudTrackerCall& u = record.calls[0];
-        expected.Push(demoTick, record.sample.speed, record.sample.fraction, record.sample.hasZone,
+        expected.Push(demoTick, record.sample.speed, record.sample.maxSpeed, record.sample.showsThreshold,
                       record.sample.buttons, record.sample.hasButtons, record.sample.isOnGround,
                       record.sample.accuracy);
         expectedTracker.Update(u.tick, u.speed, u.threshold, u.hasThreshold, u.isOnGround, u.shots, u.shotLimit,
@@ -842,6 +845,46 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
     request.player = 5;
     request.tick = 1801;
     CHECK(HudRestoreGraph(request, &history, &tracker).fileTicks == 0);
+    file.Close();
+    std::remove(path.c_str());
+}
+
+TEST_CASE(
+    "restore and follow: on a dead tick the graph keeps the dead ticks and the life before them, as watching does; the "
+    "follower doesn't start") {
+    constexpr uint64_t steamId = 76561198000000003ULL;
+    std::vector<TestPlayer> players = {{steamId, 3, "a", {}}};
+    for (int t = 0; t < 400; t++) {
+        HudFileRecord r = Moving(60.f, 0.f);
+        r.isAlive = (t < 100 || t >= 150) && t < 300;
+        r.itemDef = r.isAlive ? r.itemDef : 0;
+        players[0].records.push_back(r);
+    }
+    std::string path = WriteTestFile("hud_test_restore_dead.hudhist", TestFileBytes(1000, 400, players));
+    HudHistoryFile file;
+    std::string error;
+    REQUIRE(file.Open(path.c_str(), &error));
+
+    HudRestoreRequest request;
+    request.tick = 1321;
+    request.player = steamId;
+    request.pawnIndex = 104;
+    request.file = &file;
+    HudSpeedHistory history;
+    HudShotTracker tracker;
+    HudRestoreResult result = HudRestoreGraph(request, &history, &tracker);
+    CHECK(result.firstTick == 1150);
+    CHECK(result.fileTicks == 171);
+    REQUIRE(result.hasLast);
+    CHECK(result.last.sample.speed == 0.f);
+    CHECK_FALSE(result.last.sample.showsThreshold);
+    REQUIRE(history.At(1299) != nullptr);
+    CHECK(history.At(1299)->showsThreshold);
+    CHECK(history.At(1299)->maxSpeed == 215.f);
+    CHECK(history.At(1149) == nullptr);
+
+    HudFileFollower follower;
+    CHECK_FALSE(follower.Follow(file, 0, steamId, 1320));
     file.Close();
     std::remove(path.c_str());
 }

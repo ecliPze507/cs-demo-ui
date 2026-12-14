@@ -18,7 +18,8 @@ struct HudHistorySample {
     int tick;
     float speed;
     float fraction;
-    bool hasZone;
+    float maxSpeed;
+    bool showsThreshold;
     bool hasButtons;
     int8_t isOnGround;
     uint64_t buttons;
@@ -31,7 +32,7 @@ struct HudHistorySample {
 
 class HudSpeedHistory {
    public:
-    void Push(int tick, float speed, float fraction, bool hasZone, uint64_t buttons = 0, bool hasButtons = false,
+    void Push(int tick, float speed, float maxSpeed, bool showsThreshold, uint64_t buttons = 0, bool hasButtons = false,
               int isOnGround = 1, HudSpeedAccuracy accuracy = HudSpeedAccuracy::Moving, bool isHit = false,
               int hitPunchMs = -1, int hitImpactBack = 1);
     void PushUndrawn(int tick, uint64_t buttons, bool hasButtons);

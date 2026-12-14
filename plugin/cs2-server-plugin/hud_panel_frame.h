@@ -20,6 +20,7 @@ struct HudSteps {
 
 struct HudPanelFrame {
     bool hasPlayer = false;
+    bool isAlive = true;
     float speed = 0.f;
     bool showsThreshold = false;
     float maxSpeed = 0.f;
@@ -80,5 +81,13 @@ struct HudPanelReading {
 };
 
 void HudShowReading(const HudPanelReading& reading, int* shownTick, HudPanelFrame* frame);
+
+struct HudGraphLimit {
+    float maxSpeed = 0.f;
+    float threshold = 0.f;
+    bool showsThreshold = false;
+};
+
+HudGraphLimit HudGraphLimitOf(const HudPanelFrame& frame, int shownTicks);
 
 void HudPublishPanelFrame(const HudPanelFrame& frame);

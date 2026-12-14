@@ -301,7 +301,7 @@ static void GraphEmpty(HudCsvLine& line, std::initializer_list<const char*> name
 HudCsvLine HudCsvGraphSampleLine(const HudCsvGraphDump& dump, const HudHistorySample& sample) {
     HudCsvLine line = GraphLine(dump, "sample", sample.tick, sample.speed);
     line.Number("fraction", "%.9g", sample.fraction);
-    line.Int("has_zone", sample.hasZone);
+    line.Int("has_zone", sample.showsThreshold);
     line.Int("has_buttons", sample.hasButtons);
     line.Int("on_ground", sample.isOnGround);
     line.Unsigned("buttons", sample.buttons);

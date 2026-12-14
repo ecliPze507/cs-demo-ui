@@ -71,7 +71,7 @@ struct Row {
     double time = 0.0;
     float timescale = 1.f;
     bool isPaused = false;
-    bool hasPlayer = false;
+    bool isAlive = true;
     unsigned long long steamId = 0;
     int pawn = 0;
     float speed = 0.f;
@@ -150,7 +150,7 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
         row.time = time;
         row.timescale = timescale;
         row.isPaused = isPaused;
-        row.hasPlayer = get("alive") == "1" && !get("steamid").empty();
+        row.isAlive = get("alive") == "1";
         row.steamId = strtoull(get("steamid").c_str(), nullptr, 10);
         row.pawn = atoi(get("pawn").c_str());
         row.speed = (float)atof(get("speed").c_str());
@@ -234,7 +234,8 @@ struct Publisher {
             tracker.Clear();
         }
 
-        frame.hasPlayer = row.hasPlayer;
+        frame.hasPlayer = true;
+        frame.isAlive = row.isAlive;
         for (int mode = 0; mode < kHudStepModeCount; mode++) {
             frame.steps[mode] = steps[mode];
         }
@@ -246,14 +247,6 @@ struct Publisher {
         snprintf(frame.killerName, sizeof(frame.killerName), "%s", killLine[1].c_str());
         snprintf(frame.victimName, sizeof(frame.victimName), "%s", killLine[2].c_str());
         snprintf(frame.killLineRight, sizeof(frame.killLineRight), "%s", killLine[3].c_str());
-        if (!row.hasPlayer) {
-            frame.history.Clear();
-            tracker.Clear();
-            frame.shots.Clear();
-            steamId = 0;
-            HudPublishPanelFrame(frame);
-            return;
-        }
         if (row.steamId != steamId || row.pawn != pawn) {
             frame.history.Clear();
             tracker.Clear();
