@@ -1,12 +1,19 @@
 name: build
 
-# Changes only to the website are checked by site.yml.
+# Website and documentation edits don't affect the Windows binaries or tests.
 on:
   push:
     branches: [main]
-    paths-ignore: ["site/**", ".github/workflows/site.yml"]
+    paths-ignore: &skip
+      - "site/**"
+      - "docs/**"
+      - "README.md"
+      - "CLAUDE.md"
+      - "UPSTREAM.md"
+      - ".github/workflows/site.yml"
+      - ".github/workflows/report.yml"
   pull_request:
-    paths-ignore: ["site/**", ".github/workflows/site.yml"]
+    paths-ignore: *skip
   workflow_dispatch:
 
 permissions:
@@ -76,12 +83,21 @@ jobs:
           key: gobuild-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-${{ hashFiles('tools/**/*.go', 'tools/**/go.mod', 'tools/**/go.sum', 'tools/history/build.ps1') }}
           restore-keys: gobuild-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-
 
+      - name: clang-format
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/clang-format
+          key: clang-format-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/requirements-format.txt') }}
+
       - uses: ./.github/actions/msvc-cache
 
       - name: Build and check
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Ci
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Ci -Parallel
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Check compiler cache
+        run: ./.github/actions/msvc-cache/check.ps1
 
       - name: Upload plugin and symbols
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

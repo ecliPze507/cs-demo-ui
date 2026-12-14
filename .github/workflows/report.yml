@@ -1,0 +1,78 @@
+name: report
+
+# Compare the browser reader and WebAssembly with the same Go and C++ built natively.
+on:
+  push:
+    branches: [main]
+    paths: &report
+      - ".github/workflows/report.yml"
+      - "site/.node-version"
+      - "site/package.json"
+      - "site/src/lib/report/**"
+      - "tools/webreport/**"
+      - "tools/history/**"
+      - "tools/pins.txt"
+      - "plugin/cs2-server-plugin/hud_*"
+      - "launcher/core/**"
+      - "shared/**"
+      - "tests/index_dump.*"
+  pull_request:
+    paths: *report
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  report:
+    name: Report page = native tools
+    runs-on: ubuntu-latest
+    env:
+      CXX: clang++
+      # saul/demofile-net's test demos (MIT), by commit: three short clips recorded on CS2 builds 14090 to 14197.
+      DEMOS_COMMIT: 11452744f0aa870e355796f218a13a321648e8c0
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: site/.node-version
+
+      - name: Go toolchain, modules and build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: report-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/pins.txt', 'tools/history/go.mod', 'tools/history/go.sum') }}-${{ hashFiles('tools/history/**/*.go', 'tools/webreport/build.mjs') }}
+          restore-keys: report-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/pins.txt', 'tools/history/go.mod', 'tools/history/go.sum') }}-
+
+      - name: WASI SDK download
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/tools/wasi-sdk-*.tar.gz
+          key: wasi-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/pins.txt') }}
+
+      - name: Build the WebAssembly
+        env:
+          KEEP_WASI_ARCHIVE: "1"
+        run: node tools/webreport/build.mjs
+
+      - name: Fetch the demos
+        run: |
+          git init -q out/demos
+          cd out/demos
+          git fetch -q --depth 1 --filter=blob:none https://github.com/saul/demofile-net "$DEMOS_COMMIT"
+          for demo in 14090 14150_ag2 14197; do git cat-file blob "FETCH_HEAD:demos/$demo.dem" > "$demo.dem"; done
+          sha256sum -c ../../tools/webreport/ci_demos.sha256
+
+      - name: Same history file, report and index rows
+        run: node tools/webreport/check.mjs out/demos/14090.dem out/demos/14150_ag2.dem out/demos/14197.dem

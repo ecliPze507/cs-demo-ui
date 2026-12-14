@@ -2,10 +2,10 @@
 .SYNOPSIS
   Builds the plugin, CS:GO plugin, history reader, launcher, its window and unit tests, and runs the tests.
 
-    powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 [-Ci] [-Clean] [-NoTests] [-Version <x.y.z>]
+    powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 [-Ci [-Parallel]] [-Clean] [-NoTests] [-Version <x.y.z>]
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Upstream [-Clean]
 
-  -Ci adds every CI check.
+  -Ci adds every CI check. -Parallel overlaps the plugin build with independent work on CI.
   -Clean rebuilds from nothing: use this to compare clean builds.
   -NoTests skips the unit tests.
   -Version: the launcher's version, x.y.z or x.y.z-suffix. Default "dev".
@@ -14,6 +14,7 @@
 #>
 param(
     [switch]$Ci,
+    [switch]$Parallel,
     [switch]$Clean,
     [switch]$NoTests,
     [string]$Version = '',
@@ -24,6 +25,7 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'common.psm1') -Force
 $root = $Repo
 Set-Location $root
+if ($Parallel -and (-not $Ci -or $Version)) { throw '-Parallel requires -Ci without -Version' }
 if ($Upstream -and ($Ci -or $Version)) { throw '-Upstream builds only the plugin: no -Ci or -Version with it' }
 if ($Version -and $Version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$') { throw "Version '$Version' isn't x.y.z or x.y.z-suffix" }
 $env:GOTOOLCHAIN = Get-Pin go_toolchain
@@ -45,7 +47,12 @@ function Summary {
         if (Test-Path $binary) { '{0}  {1}' -f (Get-FileHash $binary).Hash.Substring(0, 8), $binary }
     }
     if (-not $Upstream -and (Test-Path $buildInfo)) { (Get-Content $buildInfo -Raw | ConvertFrom-Json) | Format-List | Out-String }
-    'total {0:N0} s' -f ((Get-Date) - $started).TotalSeconds
+    $total = 'total {0:N0} s' -f ((Get-Date) - $started).TotalSeconds
+    $total
+    if ($env:GITHUB_STEP_SUMMARY -and $env:SCCACHE_GHA_ENABLED) {
+        $lines = @('## Build timings', '', '```text') + @($results | Where-Object { $_ -like 'PASS *' }) + @($total, '```', '')
+        [IO.File]::AppendAllLines($env:GITHUB_STEP_SUMMARY, [string[]]$lines)
+    }
 }
 
 function Step([string]$Name, [scriptblock]$Body) {
@@ -99,19 +106,76 @@ if ($Ci) {
     }
 }
 
-Step 'plugin' { Build 'plugin\cs2-server-plugin.sln' }
-Step 'CS:GO plugin' {
-    & $msbuild csgo-plugin\csgo-plugin.vcxproj "-t:$target" -p:Configuration=Release -p:Platform=Win32 -m -v:minimal -nologo
-}
-
-if ($Ci) {
-    Step 'history: go vet, go test' {
-        Push-Location tools\history
-        try { go vet .; if (-not $LASTEXITCODE) { go test . } } finally { Pop-Location }
+function BuildCsgo {
+    Step 'CS:GO plugin' {
+        & $msbuild csgo-plugin\csgo-plugin.vcxproj "-t:$target" -p:Configuration=Release -p:Platform=Win32 -m -v:minimal -nologo
     }
 }
-Step 'history reader' { & powershell -NoProfile -ExecutionPolicy Bypass -File tools\history\build.ps1 }
-if ($Ci) { Step 'history: Go modules = notices' { python -I tools\third_party.py go-check out\history\hud-history.exe } }
+
+function BuildHistory {
+    if ($Ci) {
+        Step 'history: go vet, go test' {
+            Push-Location tools\history
+            try { go vet .; if (-not $LASTEXITCODE) { go test . } } finally { Pop-Location }
+        }
+    }
+    Step 'history reader' { & powershell -NoProfile -ExecutionPolicy Bypass -File tools\history\build.ps1 }
+    if ($Ci) { Step 'history: Go modules = notices' { python -I tools\third_party.py go-check out\history\hud-history.exe } }
+}
+
+function RunChecks {
+    if (-not $NoTests) {
+        Step 'unit tests: build' { Build 'tests\tests.vcxproj' }
+        Step 'unit tests: run' { & out\tests-Release\hud_tests.exe }
+    }
+
+    if ($Ci) {
+        Step 'panel preview' { Build 'tools\hud_preview\hud_preview.vcxproj' }
+        Step 'Python tests' { python -I -m unittest discover -s tools -p 'test_*.py' }
+        Step 'reference parser' {
+            Push-Location tools\reference
+            try { go vet .; if (-not $LASTEXITCODE) { go build -o ..\..\out\reference\reference.exe . } } finally { Pop-Location }
+        }
+        Step 'shot report' {
+            Push-Location tools\shotreport
+            try {
+                go vet .
+                if (-not $LASTEXITCODE) { go test . }
+                if (-not $LASTEXITCODE) { go build -o ..\..\out\shotreport\shotreport.exe . }
+            } finally { Pop-Location }
+        }
+    }
+}
+
+$solution = 'plugin\cs2-server-plugin.sln'
+if ($Parallel) {
+    # These projects have separate output folders. Only the launcher needs the finished DLLs and history reader.
+    '===== plugin (parallel)'
+    $start = New-Object System.Diagnostics.ProcessStartInfo
+    $start.FileName = $msbuild
+    $start.Arguments = "$solution -t:$target $configuration -m -v:minimal -nologo"
+    $start.WorkingDirectory = $root
+    $start.UseShellExecute = $false
+    $pluginStarted = Get-Date
+    $plugin = [Diagnostics.Process]::Start($start)
+    try {
+        BuildHistory
+        RunChecks
+        BuildCsgo
+    } finally {
+        $plugin.WaitForExit()
+    }
+    if ($plugin.ExitCode -ne 0) {
+        $results.Add("FAIL  plugin : exit code $($plugin.ExitCode)")
+        Summary
+        exit 1
+    }
+    $results.Add(('PASS  plugin  ({0:N0} s)' -f ($plugin.ExitTime - $pluginStarted).TotalSeconds))
+} else {
+    Step 'plugin' { Build $solution }
+    BuildCsgo
+    BuildHistory
+}
 
 Step 'launcher' {
     Build 'launcher\launcher.vcxproj' @(if ($Version) { "-p:HudVersion=$Version" })
@@ -154,26 +218,5 @@ if ($Ci) {
     Step 'THIRD-PARTY-NOTICES.md' { python -I tools\third_party.py notices --check }
 }
 
-if (-not $NoTests) {
-    Step 'unit tests: build' { Build 'tests\tests.vcxproj' }
-    Step 'unit tests: run' { & out\tests-Release\hud_tests.exe }
-}
-
-if ($Ci) {
-    Step 'panel preview' { Build 'tools\hud_preview\hud_preview.vcxproj' }
-    Step 'Python tests' { python -I -m unittest discover -s tools -p 'test_*.py' }
-    Step 'reference parser' {
-        Push-Location tools\reference
-        try { go vet .; if (-not $LASTEXITCODE) { go build -o ..\..\out\reference\reference.exe . } } finally { Pop-Location }
-    }
-    Step 'shot report' {
-        Push-Location tools\shotreport
-        try {
-            go vet .
-            if (-not $LASTEXITCODE) { go test . }
-            if (-not $LASTEXITCODE) { go build -o ..\..\out\shotreport\shotreport.exe . }
-        } finally { Pop-Location }
-    }
-}
-
+if (-not $Parallel) { RunChecks }
 Summary

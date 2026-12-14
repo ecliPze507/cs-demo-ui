@@ -122,8 +122,10 @@ function wasiSdk() {
   const archive = path.join(tools, `${name}.tar.gz`);
   const url = `https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${version.split(".")[0]}/${name}.tar.gz`;
   fs.mkdirSync(tools, { recursive: true });
-  console.log(`fetching ${url}`);
-  run("curl", ["-fsSL", "--retry", "3", "-o", archive, url]);
+  if (!fs.existsSync(archive)) {
+    console.log(`fetching ${url}`);
+    run("curl", ["-fsSL", "--retry", "3", "-o", archive, url]);
+  }
   if (sha256(archive) !== expected) {
     const got = sha256(archive);
     fs.rmSync(archive);
@@ -132,7 +134,7 @@ function wasiSdk() {
   // Windows' own tar: Git Bash's GNU tar, if first on the PATH, takes the "C:" of a path for a remote host.
   const tar = os.platform() === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
   run(tar, ["-xzf", archive, "-C", tools]);
-  fs.rmSync(archive);
+  if (!process.env.KEEP_WASI_ARCHIVE) fs.rmSync(archive);
   if (!fs.existsSync(clang)) throw new Error(`${clang} isn't in the archive`);
   return clang;
 }

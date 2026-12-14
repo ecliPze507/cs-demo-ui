@@ -23,7 +23,11 @@ It fetches missing submodules, builds the plugin, the CS:GO plugin, the history 
 
 Build settings: [`hud.props`](../plugin/cs2-server-plugin/hud.props). Our C++ (plugin `hud_*` files, launcher and its window, tests, `hud_preview`) builds at `/W4` with warnings as errors; upstream's files keep their own settings. The unit tests run under AddressSanitizer.
 
-Windows CI caches individual C++ compilations with [sccache](../.github/actions/msvc-cache/action.yml). Check the job summary for hits and misses. MSBuild compiles one file per process in parallel and keeps debug information in each object (`/Z7`). Linking, hash checks and tests still run. The HUD job also caches the CS:GO SDK by submodule commit and keeps Go modules and compiled packages in separate caches. Local and release builds do not load these CI caches.
+Windows CI caches individual C++ compilations with [sccache](../.github/actions/msvc-cache/action.yml). Check the job summary for step timings, hits and misses. A warning flags builds with no cacheable requests or cache errors. MSBuild compiles one file per process in parallel and keeps debug information in each object (`/Z7`). Linking, hash checks and tests still run. The HUD job also caches clang-format and the CS:GO SDK by submodule commit and keeps Go modules and compiled packages in separate caches. Local and release builds do not load these CI caches.
+
+The HUD job uses `-Ci -Parallel` to build the CS2 plugin while it runs the checks and builds the history reader and CS:GO plugin. The launcher waits for all three binaries. Release builds keep the default order.
+
+Documentation in `docs/` still triggers [site.yml](../.github/workflows/site.yml). Run [report.yml](../.github/workflows/report.yml) to compare WebAssembly and native results manually. It also runs when the report sources or dependencies change and verifies the cached WASI SDK archive against the pinned SHA-256.
 
 **Formatting** (CI checks it): our files only, with the clang-format pinned in `tools/requirements-format.txt`. `--install` fetches it into `out/clang-format` the first time:
 
