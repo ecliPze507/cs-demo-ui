@@ -11,7 +11,6 @@ export const BOMB_SECONDS = 40;
 export const STREAK_TO_DEFUSE = 3;
 export const HIT_DAMAGE = 27; // an AK-47 body shot into armour
 export const MAX_HP = 100;
-export const RECENT = 96; // 1.5 s
 const HULL = 16; // half the player's 32 u width
 /** CS's m_yaw and m_pitch: degrees per mouse count, times the sensitivity. */
 const DEG_PER_COUNT = 0.022;
@@ -77,9 +76,18 @@ export class RoundGame {
   /** Speed per tick since the round began, |v| in u/s. */
   speeds: number[] = [];
   shots: FirstShot[] = [];
-  /** The last RECENT ticks' speeds, in and out of a round, for the HUD's graph. */
-  readonly recent: number[] = [];
-  readonly keys = { w: false, a: false, s: false, d: false };
+  /** WASD, walk and duck bitmask at the same tick indices as speeds. */
+  inputs: number[] = [];
+  markers: { tick: number; hit: boolean }[] = [];
+  burstSize = 0;
+  readonly keys = { w: false, a: false, s: false, d: false, walk: false, duck: false };
+  /** 0 standing, 1 fully crouched. */
+  duckAmount = 0;
+
+  releaseKeys() {
+    this.keys.w = this.keys.a = this.keys.s = this.keys.d = this.keys.walk = this.keys.duck = false;
+  }
+
   /** Radians: yaw 0 faces the throne, positive turns left; pitch positive looks up. */
   yaw = 0;
   pitch = 0;
@@ -154,7 +162,11 @@ export class RoundGame {
     this.status = "live";
     this.ending = null;
     this.score = this.longest = this.acc = 0;
-    this.recent.length = 0;
+    this.releaseKeys();
+    this.duckAmount = 0;
+    this.inputs = [0];
+    this.markers = [];
+    this.burstSize = 0;
     this.radar.visible = false;
     this.hp = MAX_HP;
     this.streak = 0;
@@ -223,7 +235,11 @@ export class RoundGame {
     this.wish.z = wz;
     this.prev.x = this.pos.x;
     this.prev.z = this.pos.z;
-    moveTick2(this.v, this.wish, AK_SPEED);
+    // Approximate the stance transition over 0.2 s. Friction bleeds off excess speed.
+    this.duckAmount = Math.max(0, Math.min(1, this.duckAmount + (on && k.duck ? 5 : -5) * TICK));
+    const pace = Math.min(on && k.walk ? 0.52 : 1, 1 - this.duckAmount * (2 / 3));
+    // Keep acceleration independent of the cap so crouched movement beats stop friction.
+    moveTick2(this.v, this.wish, AK_SPEED * pace, AK_SPEED);
     // One axis at a time, so a wall stops the move into it and the player slides along it.
     const nx = this.pos.x + this.v.x * TICK;
     if (this.blocked(nx, this.pos.z)) this.v.x = 0;
@@ -231,10 +247,11 @@ export class RoundGame {
     const nz = this.pos.z + this.v.z * TICK;
     if (this.blocked(this.pos.x, nz)) this.v.z = 0;
     else this.pos.z = nz;
-    this.recent.push(this.speed);
-    if (this.recent.length > RECENT) this.recent.shift();
+
     if (this.status !== "live") return;
     this.speeds.push(this.speed);
+    const directions = +k.w | (+k.a << 1) | (+k.s << 2) | (+k.d << 3);
+    this.inputs.push(on ? directions | (+k.walk << 4) | (+k.duck << 5) : 0);
     for (const s of this.shots) if (!s.judgement) this.judge(s);
   }
 
@@ -249,11 +266,19 @@ export class RoundGame {
     if (s.judgement) this.on.judged(s);
   }
 
+  recordFollowUp(hit: boolean) {
+    if (this.status !== "live" || !this.shots.length) return;
+    this.markers.push({ tick: this.speeds.length - 1, hit });
+    this.burstSize++;
+  }
+
   /** The first round of a burst. Returns the shot; its judgement may still be null. */
   firstShot(kill: boolean, head: boolean): FirstShot | null {
     if (this.status !== "live") return null;
     const shot: FirstShot = { tick: this.speeds.length - 1, speed: this.speed, kill, head, judgement: null };
     this.shots.push(shot);
+    this.markers.push({ tick: shot.tick, hit: kill });
+    this.burstSize = 1;
     if (kill) this.addKill(head);
     // Whether it was accurate is known at once; only the timing of a moving shot waits for the stop.
     if (!accurateSpeed(shot.speed) || (this.mode === "rush" && !kill)) this.streak = 0;

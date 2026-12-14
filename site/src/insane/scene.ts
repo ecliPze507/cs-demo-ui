@@ -114,7 +114,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
   for (const [x, z, radius] of FIRES) props.shade(x, z, 2 * radius);
   env.group.add(props.contactShadows());
   // Round mode's first-person view, from the game once a round has begun: u and radians.
-  const view = { on: false, x: 0, z: 0, yaw: 0, pitch: 0 };
+  const view = { on: false, x: 0, z: 0, yaw: 0, pitch: 0, duckAmount: 0 };
 
   // Muzzle flash, carried by the camera at the bottom right where a gun would be.
   const flashMat = new THREE.SpriteMaterial({
@@ -349,7 +349,7 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
     if (fps) {
       // The player's eye. Footsteps bob it a little; a shot's kick pitches it up and back, like CS's view punch.
       const bob = reduced ? 0 : Math.abs(Math.cos(realTime * 7.2)) * 0.04 * (e.speed / MAX_SPEED);
-      camera.position.set(view.x * UNIT, EYE.y + bob, view.z * UNIT);
+      camera.position.set(view.x * UNIT, EYE.y - 18 * UNIT * view.duckAmount + bob, view.z * UNIT);
       camera.rotation.set(view.pitch + kick * 0.05, view.yaw, 0, "YXZ");
       camPos.copy(camera.position);
       camLook.copy(camera.getWorldDirection(tmp)).multiplyScalar(20).add(camPos);
@@ -656,12 +656,13 @@ export function createScene(canvas: HTMLCanvasElement, opts: SceneOptions): Scen
         nc.pitch = eul.x;
       }
     },
-    setView(x: number, z: number, yaw: number, pitch: number) {
+    setView(x: number, z: number, yaw: number, pitch: number, duckAmount = 0) {
       view.on = true;
       view.x = x;
       view.z = z;
       view.yaw = yaw;
       view.pitch = pitch;
+      view.duckAmount = duckAmount;
     },
     roundTarget() {
       return round?.target() ?? null;

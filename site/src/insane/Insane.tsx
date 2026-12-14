@@ -364,6 +364,7 @@ function Live({ mode, onLost }: { mode: Mode; onLost: () => void }) {
     const g = game.current;
     if (!g) return;
     g.aiming = on;
+    if (!on) g.releaseKeys();
     setAiming(on);
     const hold = !on && g.status === "live";
     g.paused = hold;
@@ -486,21 +487,26 @@ function Live({ mode, onLost }: { mode: Mode; onLost: () => void }) {
       if (g.status === "live") g.track(scene.current?.roundTarget() ?? null);
       pointerSpeed.current = g.speed;
       // The lobby and results use the wide courtyard camera.
-      if (g.status === "live") scene.current?.setView(at.x, at.z, g.yaw, g.pitch);
+      if (g.status === "live") scene.current?.setView(at.x, at.z, g.yaw, g.pitch, g.duckAmount);
       scene.current?.setSpeed(g.speed);
-      audio.current?.steps(g.speed);
+      audio.current?.steps(g.paused || g.keys.walk || g.keys.duck ? 0 : g.speed);
     };
     raf = requestAnimationFrame(loop);
     const typing = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement | null;
       return consoleOpenRef.current || (t !== null && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName));
     };
-    // WASD by position on the keyboard, as CS binds them.
-    const KEYS_BY_CODE: Record<string, keyof RoundGame["keys"]> = { KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d" };
+    // Use C for crouch so moving forward never requires the browser shortcut Ctrl+W.
+    const KEYS_BY_CODE: Record<string, keyof RoundGame["keys"]> = {
+      KeyW: "w", KeyA: "a", KeyS: "s", KeyD: "d", KeyC: "duck",
+    };
     const onDown = (e: KeyboardEvent) => {
       if (typing(e) || flying.current) return;
       const k = KEYS_BY_CODE[e.code];
-      if (k) g.keys[k] = true;
+      if (g.aiming) {
+        if (k) g.keys[k] = true;
+        g.keys.walk = e.shiftKey;
+      }
       // Space and the arrows would scroll the page under the round.
       if (g.aiming && /^(Space|Arrow|Page)/.test(e.code)) e.preventDefault();
       const target = e.target as HTMLElement | null;
@@ -513,10 +519,9 @@ function Live({ mode, onLost }: { mode: Mode; onLost: () => void }) {
     const onUp = (e: KeyboardEvent) => {
       const k = KEYS_BY_CODE[e.code];
       if (k) g.keys[k] = false;
+      if (g.aiming) g.keys.walk = e.shiftKey;
     };
-    const release = () => {
-      g.keys.w = g.keys.a = g.keys.s = g.keys.d = false;
-    };
+    const release = () => g.releaseKeys();
     let lastMove = 0;
     const onLook = (e: MouseEvent) => {
       if (!g.aiming || g.paused || g.status !== "live") return;
@@ -529,7 +534,7 @@ function Live({ mode, onLost }: { mode: Mode; onLost: () => void }) {
       g.look(e.movementX, e.movementY);
       // Straight to the camera, so the next frame drawn shows it whichever loop runs first.
       const at = g.frame(0);
-      scene.current?.setView(at.x, at.z, g.yaw, g.pitch);
+      scene.current?.setView(at.x, at.z, g.yaw, g.pitch, g.duckAmount);
     };
     const onWheel = (e: WheelEvent) => {
       if (g.aiming) e.preventDefault();
@@ -608,7 +613,10 @@ function Live({ mode, onLost }: { mode: Mode; onLost: () => void }) {
         : g.mode === "rush" ? `+${g.score - before} · ${g.streak} IN A ROW`
         : "ACCURATE";
       setVerdict({ id: ++ids.current, text: chain && !g.streak ? text + " · RESET" : text, ok: accurate && hit });
-    } else if (result?.kind === "enemy") g.sprayKill(result.head === true);
+    } else {
+      g.recordFollowUp(result?.kind === "enemy");
+      if (result?.kind === "enemy") g.sprayKill(result.head === true);
+    }
     if (result?.screen === "sheet") pushFeed(SHEET_FEED);
     if (result?.kind === "baguette" && performance.now() - baguetteAt.current > 1500) {
       baguetteAt.current = performance.now();

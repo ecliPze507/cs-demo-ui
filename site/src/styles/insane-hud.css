@@ -751,51 +751,19 @@ button.hint:focus-visible .cs-key {
 .round-panel {
   position: absolute;
   left: 50%;
-  bottom: 20px;
+  bottom: 14px;
   transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding-top: 8px;
-  border-top: 1px solid var(--cs-line-strong);
+  width: min(390px, 46vw, calc(75vh - 130px));
+  height: auto;
+  background: linear-gradient(90deg, transparent, rgb(8 9 10 / 76%) 10%, rgb(8 9 10 / 80%));
+  pointer-events: none;
 }
 
-.round-panel canvas {
-  width: 240px;
-  height: 56px;
-}
-
-.round-panel p {
-  margin: 0;
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-  font-family: var(--cs-font);
-  text-shadow: 0 1px 4px #000;
-}
-
-.round-panel b {
-  min-width: 2.2em;
-  font-size: 24px;
-  font-weight: 700;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  color: #fff;
-}
-
-.round-panel small {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--cs-dim);
-}
-
-.round-panel em {
-  margin-left: 8px;
-  font-style: normal;
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.16em;
+@media (max-width: 1150px) {
+  .round-panel {
+    bottom: 52px;
+    width: min(360px, 60vw, calc(73vh - 166px));
+  }
 }
 
 .round-hp {
