@@ -39,20 +39,6 @@ static CConVar<float> hud_graph_seconds(kHudGraphSecondsSetting, FCVAR_RELEASE,
                                         kHudGraphMinSeconds, true, kHudGraphMinSeconds, true, kHudGraphMaxSeconds,
                                         OnHudGraphSecondsChanged);
 
-static void OnHudStepsChanged(CConVar<int32>* convar, CSplitScreenSlot slot, const int32* newValue,
-                              const int32* oldValue) {
-    HudSetStepMode((HudStepMode)*newValue);
-    Log("HUD steps: %s", *newValue == (int)HudStepMode::Kills      ? "kills"
-                         : *newValue == (int)HudStepMode::BadShots ? "bad shots"
-                                                                   : "duels");
-}
-
-static CConVar<int32> hud_steps(kHudStepsSetting, FCVAR_RELEASE,
-                                "What the HUD panel's step buttons go through: 0 the kills and deaths of the player "
-                                "on screen, 1 every kill in the demo, 2 the bad shots of the player on screen in duels "
-                                "(rifle and Deagle, 2 s before a kill or death).",
-                                (int)HudStepMode::Duels, true, 0, true, kHudStepModeCount - 1, OnHudStepsChanged);
-
 static void OnHudKillerPovSecondsChanged(CConVar<float>* convar, CSplitScreenSlot slot, const float* newValue,
                                          const float* oldValue) {
     HudSetKillerPovSeconds(*newValue);
@@ -159,7 +145,6 @@ void HudWriteSettings(nlohmann::json* settings) {
         s[kHudToggles[i].name] = HudIsOn((HudToggle)i);
     }
     s[kHudGraphSecondsSetting] = HudGraphSeconds();
-    s[kHudStepsSetting] = (int)HudGetStepMode();
     s[kHudKillerPovSecondsSetting] = HudKillerPovSeconds();
     for (const PanelPlace& place : places) {
         float x = 0.f;
@@ -195,11 +180,6 @@ void HudReadSettings(const nlohmann::json& settings) {
     if (seconds != settings.end() && seconds->is_number()) {
         CachedConVar convar = {kHudGraphSecondsSetting};
         WriteConVarFloat(convar, seconds->get<float>());
-    }
-    auto steps = settings.find(kHudStepsSetting);
-    if (steps != settings.end() && steps->is_number_integer()) {
-        CachedConVar convar = {kHudStepsSetting};
-        WriteConVarInt(convar, steps->get<int32_t>());
     }
     auto povSeconds = settings.find(kHudKillerPovSecondsSetting);
     if (povSeconds != settings.end() && povSeconds->is_number()) {

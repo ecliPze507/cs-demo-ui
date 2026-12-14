@@ -85,12 +85,10 @@ std::vector<EventLine> HudLogWatch::SentencesFor(const std::string& line) {
         said.push_back({kEventWarning, "The panel can't show " + features + ": this CS2 needs a newer cs-demo-ui."});
     } else if (Has(line, kHudLogKillsIndexed) && !hasSaidKills_) {
         hasSaidKills_ = true;
-        long kills = strtol(After(line, kHudLogKillsIndexed).c_str(), nullptr, 10);
         said.push_back({kEventStep,
                         "\xE2\x97\x81 DUEL \xE2\x96\xB7 above the panel now goes to each kill and "
-                        "death of the player on screen. STEP THROUGH in the panel's menu "
-                        "(\xE2\x89\xA1) picks all " +
-                            std::to_string(kills) + " kills of the match, or the bad shots, instead."});
+                        "death of the player on screen. The control panel (the button left of "
+                        "\xE2\x89\xA1) steps through their kills, deaths and bad shots too."});
     } else if (Has(line, kHudLogFollowPlayer)) {
         FollowLine(line, &said);
     }

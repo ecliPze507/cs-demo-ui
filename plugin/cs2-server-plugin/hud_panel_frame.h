@@ -3,11 +3,20 @@
 #include <cstdint>
 
 #include "hud_panel_model.h"
+#include "hud_settings.h"
 #include "hud_shots.h"
 #include "hud_speed_history.h"
 #include "hud_ticks.h"
 
 enum class HudStepsState : uint8_t { NoFile, NotReady, Ready };
+
+struct HudSteps {
+    HudStepsState state = HudStepsState::NoFile;
+    int count = 0;
+    int position = 0;
+    bool hasPrevious = false;
+    bool hasNext = false;
+};
 
 struct HudPanelFrame {
     bool hasPlayer = false;
@@ -31,18 +40,12 @@ struct HudPanelFrame {
     bool isLimitUnknown = false;
     bool areShotsOff = false;
     bool arePlayersUnreadable = false;
-    bool isKillSteps = false;
-    HudStepsState stepsState = HudStepsState::NoFile;
-    int stepCount = 0;
-    int stepPosition = 0;
-    bool hasPreviousStep = false;
-    bool hasNextStep = false;
+    HudSteps steps[kHudStepModeCount];
     bool hasKillLine = false;
     char killLineLeft[24] = {};
     char killerName[48] = {};
     char victimName[48] = {};
     char killLineRight[64] = {};
-    bool isVictimView = false;
     // The victim's view of a gun kill: the killer's speed at the shot, and on the tick the victim's screen drew when
     // the victim made the command the server ran on the shot's tick (finding 69).
     bool hasSeenLine = false;

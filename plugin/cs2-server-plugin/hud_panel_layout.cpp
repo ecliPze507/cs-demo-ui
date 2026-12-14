@@ -47,15 +47,10 @@ constexpr float kStepsRowGap = 4.f;
 constexpr float kKillLinePanelWidth = kBaseWidth;
 constexpr float kMenuToggleWidth = 22.f;
 constexpr float kMenuToggleGap = 6.f;
-constexpr float kMenuWidth = 230.f;
+constexpr float kMenuWidth = 196.f;
 constexpr float kMenuTopGap = 2.f;
 constexpr float kMenuPadding = 4.f;
 constexpr float kMenuRowHeight = 19.f;
-// The STEP THROUGH tabs, in HudStepMode order: DUELS, KILLS, BAD SHOTS.
-constexpr float kMenuStepTabWidths[kHudStepModeCount] = {46.f, 44.f, 70.f};
-constexpr float kViewWidth = 42.f;
-constexpr float kViewHeight = 16.f;
-constexpr float kViewGap = 4.f;
 constexpr float kCreditLeft = 6.f;
 constexpr float kCreditWidth = 132.f;
 constexpr float kCreditTop = 2.f;
@@ -65,13 +60,16 @@ constexpr float kControlWidth = kBaseWidth;
 constexpr float kControlMargin = 8.f;
 constexpr float kControlLabelRow = 22.f;
 constexpr float kControlLabelBaseline = 14.f;
-constexpr float kControlRowGap = 4.f;
 constexpr float kControlSectionGap = 8.f;
-constexpr float kPlayPauseWidth = 34.f;
-constexpr float kSliderHeight = 20.f;
-constexpr float kSliderInset = 6.f;
-constexpr float kViewRowHeight = 26.f;
-constexpr float kXrayWidth = 110.f;
+constexpr float kControlGripWidth = 14.f;
+constexpr float kPlayRowHeight = 24.f;
+constexpr float kPlayPauseWidth = 40.f;
+constexpr float kSpeedPresetHeight = 22.f;
+constexpr float kReviewTopGap = 10.f;
+constexpr float kColumnGap = 12.f;
+constexpr float kStepRowHeight = 20.f;
+constexpr float kStepRowGap = 4.f;
+constexpr float kXrayHeight = 26.f;
 
 constexpr float kKeyHeight = 26.f;
 constexpr float kKeyGap = 4.f;
@@ -203,12 +201,6 @@ HudPanelGeometry HudPanelGeometryFor(const HudPanelOptions& options) {
             float rowTop = top + kMenuPadding + i * kMenuRowHeight;
             g.menuRows[i] = {g.menu.x0, rowTop, g.menu.x1, rowTop + kMenuRowHeight};
         }
-        const HudRect& first = g.menuRows[0];
-        float right = first.x1 - kMenuPadding;
-        for (int i = kHudStepModeCount - 1; i >= 0; i--) {
-            g.menuStepTabs[i] = {right - kMenuStepTabWidths[i], first.y0, right, first.y1};
-            right = g.menuStepTabs[i].x0;
-        }
     }
 
     g.lanesToggle = {g.plotLeft - 40.f, g.graphBottom - 13.f, g.plotLeft - 4.f, g.graphBottom + 1.f};
@@ -235,14 +227,10 @@ static float PlaceReplaySide(float x, float top, bool isBack, HudRect* rects) {
     return x - kReplayGap + kStepGroupGap;
 }
 
-static void PlaceKillLine(HudButtonsPanelGeometry* g, float width, float bottom, float right, bool hasSeenLine) {
+static void PlaceKillLine(HudButtonsPanelGeometry* g, float width, float bottom, bool hasSeenLine) {
     g->killLineHeight = kHudKillLineHeight;
     float lineTop = bottom - kHudKillLineHeight;
     g->killLine = {0.f, lineTop, width, bottom};
-    float viewTop = lineTop + (kHudKillLineHeight - kViewHeight) * 0.5f;
-    g->victimView = {right - kViewWidth, viewTop, right, viewTop + kViewHeight};
-    g->killerView = {g->victimView.x0 - kViewGap - kViewWidth, viewTop, g->victimView.x0 - kViewGap,
-                     viewTop + kViewHeight};
     if (hasSeenLine) {
         g->seenLineHeight = kHudSeenLineHeight;
         g->seenLine = {0.f, lineTop - kHudSeenLineHeight, width, lineTop};
@@ -295,18 +283,12 @@ HudButtonsPanelGeometry HudButtonsPanelGeometryFor(const HudButtonsPanelOptions&
     }
 
     if (hasKillLine) {
-        PlaceKillLine(&g, g.width, -g.stepsRowHeight, g.width - kButtonsMargin, options.hasSeenLine);
+        PlaceKillLine(&g, g.width, -g.stepsRowHeight, options.hasSeenLine);
     }
     return g;
 }
 
 HudControl HudButtonsPanelControlAt(const HudButtonsPanelGeometry& geometry, float x, float y) {
-    if (geometry.killerView.Contains(x, y)) {
-        return HudControl::KillerView;
-    }
-    if (geometry.victimView.Contains(x, y)) {
-        return HudControl::VictimView;
-    }
     for (int row = 0; row < kHudReplayRows; row++) {
         if (geometry.replayBack[row].Contains(x, y)) {
             return HudReplayControl(row, true);
@@ -345,50 +327,53 @@ bool HudIsNearDock(float rowRight, float rowTop, float dockedRight, float docked
 HudControlPanelGeometry HudControlPanelGeometryFor(const HudControlPanelOptions& options) {
     HudControlPanelGeometry g;
     g.width = kControlWidth;
+    float left = kControlMargin;
     float right = g.width - kControlMargin;
-    g.playbackLabelBaseline = kControlLabelBaseline;
-    float closeTop = (kControlLabelRow - kButtonHeight) * 0.5f;
-    g.close = {right - kMenuToggleWidth, closeTop, right, closeTop + kButtonHeight};
+    float headerTop = (kControlLabelRow - kButtonHeight) * 0.5f;
+    g.grip = {left, headerTop, left + kControlGripWidth, headerTop + kButtonHeight};
+    g.close = {right - kMenuToggleWidth, headerTop, right, headerTop + kButtonHeight};
 
     float top = kControlLabelRow;
-    float bottom = top + kButtonHeight;
+    float bottom = top + kPlayRowHeight;
     float sideWidth = kHudReplayRows * kReplayWidth + (kHudReplayRows - 1) * kReplayGap;
-    PlaceReplaySide(kControlMargin, top, true, g.strip.replayBack);
+    PlaceReplaySide(left, top, true, g.strip.replayBack);
     PlaceReplaySide(right - sideWidth, top, false, g.strip.replayForward);
+    for (int row = 0; row < kHudReplayRows; row++) {
+        g.strip.replayBack[row].y1 = bottom;
+        g.strip.replayForward[row].y1 = bottom;
+    }
     float middle = (g.strip.replayBack[0].x1 + g.strip.replayForward[0].x0) * 0.5f;
     g.playPause = {middle - kPlayPauseWidth * 0.5f, top, middle + kPlayPauseWidth * 0.5f, bottom};
     g.strip.previousTick = {g.playPause.x0 - kReplayGap - kStepButtonWidth, top, g.playPause.x0 - kReplayGap, bottom};
     g.strip.nextTick = {g.playPause.x1 + kReplayGap, top, g.playPause.x1 + kReplayGap + kStepButtonWidth, bottom};
-    float y = bottom;
 
-    if (options.showsSteps) {
-        float stepsTop = y + kControlRowGap;
-        float stepsLeft = (g.width - (2.f * kStepButtonWidth + kStepLabelWidth)) * 0.5f;
-        PlaceStepper(stepsLeft, stepsTop, kStepLabelWidth, &g.strip.previousStep, &g.strip.stepLabel,
-                     &g.strip.nextStep);
-        y = stepsTop + kButtonHeight;
-    }
-
-    g.speedDivider = y + kControlSectionGap;
+    g.speedDivider = bottom + kControlSectionGap;
     g.speedLabelBaseline = g.speedDivider + kControlLabelBaseline;
     top = g.speedDivider + kControlLabelRow;
-    g.speedSlider = {kControlMargin, top, right, top + kSliderHeight};
-    top = g.speedSlider.y1 + kControlRowGap;
-    float presetWidth = (right - kControlMargin - (kHudSpeedPresetCount - 1) * kReplayGap) / kHudSpeedPresetCount;
+    float presetWidth = (right - left - (kHudSpeedPresetCount - 1) * kReplayGap) / kHudSpeedPresetCount;
     for (int i = 0; i < kHudSpeedPresetCount; i++) {
-        float left = kControlMargin + i * (presetWidth + kReplayGap);
-        g.speedPresets[i] = {left, top, left + presetWidth, top + kButtonHeight};
+        float x = left + i * (presetWidth + kReplayGap);
+        g.speedPresets[i] = {x, top, x + presetWidth, top + kSpeedPresetHeight};
     }
 
-    g.viewDivider = top + kButtonHeight + kControlSectionGap;
-    g.viewLabelBaseline = g.viewDivider + kControlLabelBaseline;
-    top = g.viewDivider + kControlLabelRow;
-    g.xray = {kControlMargin, top, kControlMargin + kXrayWidth, top + kViewRowHeight};
-    g.killerPov = {g.xray.x1 + kControlSectionGap, top, right, top + kViewRowHeight};
-    g.height = g.killerPov.y1 + kControlMargin;
+    g.reviewDivider = top + kSpeedPresetHeight + kControlSectionGap;
+    top = g.reviewDivider + kReviewTopGap;
+    float columnWidth = (right - left - kColumnGap) * 0.5f;
+    float stepsLeft = right - columnWidth;
+    for (int mode = 0; mode < kHudStepModeCount; mode++) {
+        float rowTop = top + mode * (kStepRowHeight + kStepRowGap);
+        float rowBottom = rowTop + kStepRowHeight;
+        g.previousSteps[mode] = {stepsLeft, rowTop, stepsLeft + kStepButtonWidth, rowBottom};
+        g.nextSteps[mode] = {right - kStepButtonWidth, rowTop, right, rowBottom};
+        g.stepLabels[mode] = {g.previousSteps[mode].x1, rowTop, g.nextSteps[mode].x0, rowBottom};
+    }
+    bottom = top + kHudStepModeCount * kStepRowHeight + (kHudStepModeCount - 1) * kStepRowGap;
+    g.xray = {left, bottom - kXrayHeight, left + columnWidth, bottom};
+    g.killerPov = {left, top, left + columnWidth, g.xray.y0 - kStepRowGap};
+    g.height = bottom + kControlMargin;
 
     if (options.hasKillLine) {
-        PlaceKillLine(&g.strip, g.width, 0.f, right, options.hasSeenLine);
+        PlaceKillLine(&g.strip, g.width, 0.f, options.hasSeenLine);
     }
     return g;
 }
@@ -404,27 +389,26 @@ HudControl HudControlPanelControlAt(const HudControlPanelGeometry& geometry, flo
     if (geometry.playPause.Contains(x, y)) {
         return HudControl::PlayPause;
     }
-    if (geometry.speedSlider.Contains(x, y)) {
-        return HudControl::SpeedSlider;
-    }
     for (int i = 0; i < kHudSpeedPresetCount; i++) {
         if (geometry.speedPresets[i].Contains(x, y)) {
             return HudSpeedPresetControl(i);
         }
     }
-    if (geometry.xray.Contains(x, y)) {
-        return HudControl::Xray;
-    }
     if (geometry.killerPov.Contains(x, y)) {
         return HudControl::KillerPov;
     }
+    if (geometry.xray.Contains(x, y)) {
+        return HudControl::Xray;
+    }
+    for (int mode = 0; mode < kHudStepModeCount; mode++) {
+        if (geometry.previousSteps[mode].Contains(x, y)) {
+            return HudModeStepControl((HudStepMode)mode, true);
+        }
+        if (geometry.nextSteps[mode].Contains(x, y)) {
+            return HudModeStepControl((HudStepMode)mode, false);
+        }
+    }
     return HudControl::None;
-}
-
-float HudSpeedSliderFractionAt(const HudControlPanelGeometry& geometry, float x) {
-    float left = geometry.speedSlider.x0 + kSliderInset;
-    float right = geometry.speedSlider.x1 - kSliderInset;
-    return Clamp((x - left) / (right - left), 0.f, 1.f);
 }
 
 HudRect HudControlPanelHome(float width, float height, float displayWidth, float displayHeight) {
@@ -442,28 +426,6 @@ bool HudSpeedPresetOf(HudControl control, int* index) {
     return true;
 }
 
-static const float kSpeedSpan = std::log(kHudSpeedPresets[kHudSpeedPresetCount - 1] / kHudSpeedPresets[0]);
-
-float HudSpeedSliderFractionFor(float speed) {
-    if (!(speed > kHudSpeedPresets[0])) {
-        return 0.f;
-    }
-    return Clamp(std::log(speed / kHudSpeedPresets[0]) / kSpeedSpan, 0.f, 1.f);
-}
-
-float HudSpeedSliderPresetAt(float fraction) {
-    float nearest = kHudSpeedPresets[0];
-    float nearestDistance = 2.f;
-    for (float preset : kHudSpeedPresets) {
-        float distance = std::fabs(fraction - HudSpeedSliderFractionFor(preset));
-        if (distance < nearestDistance) {
-            nearest = preset;
-            nearestDistance = distance;
-        }
-    }
-    return nearest;
-}
-
 bool HudIsSameTimeScale(float timeScale, float preset) { return std::fabs(timeScale - preset) <= preset * 0.01f; }
 
 void HudFormatTimeScale(float speed, char* out, size_t size) {
@@ -472,12 +434,7 @@ void HudFormatTimeScale(float speed, char* out, size_t size) {
 
 HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y) {
     if (geometry.menu.Contains(x, y)) {
-        for (int i = 0; i < kHudStepModeCount; i++) {
-            if (geometry.menuStepTabs[i].Contains(x, y)) {
-                return HudStepTabControl((HudStepMode)i);
-            }
-        }
-        for (int i = 1; i < kHudMenuRows; i++) {
+        for (int i = 0; i < kHudMenuRows; i++) {
             if (geometry.menuRows[i].Contains(x, y)) {
                 return kHudMenu[i];
             }
@@ -514,12 +471,13 @@ bool HudToggleOf(HudControl control, HudToggle* toggle) {
     return true;
 }
 
-bool HudStepModeOf(HudControl control, HudStepMode* mode) {
-    int index = (int)control - (int)HudControl::MenuStepDuels;
-    if (index < 0 || index >= kHudStepModeCount) {
+bool HudModeStepOf(HudControl control, HudStepMode* mode, bool* isPrevious) {
+    int index = (int)control - (int)HudControl::PreviousDuel;
+    if (index < 0 || index >= 2 * kHudStepModeCount) {
         return false;
     }
-    *mode = (HudStepMode)index;
+    *mode = (HudStepMode)(index / 2);
+    *isPrevious = index % 2 == 0;
     return true;
 }
 
@@ -572,16 +530,26 @@ const char* HudControlName(HudControl control) {
             return "previous_tick";
         case HudControl::NextTick:
             return "next_tick";
+        case HudControl::PreviousDuel:
+            return "previous_duel";
+        case HudControl::NextDuel:
+            return "next_duel";
+        case HudControl::PreviousKill:
+            return "previous_kill";
+        case HudControl::NextKill:
+            return "next_kill";
+        case HudControl::PreviousDeath:
+            return "previous_death";
+        case HudControl::NextDeath:
+            return "next_death";
+        case HudControl::PreviousBadShot:
+            return "previous_bad_shot";
+        case HudControl::NextBadShot:
+            return "next_bad_shot";
         case HudControl::ShotMarker:
             return "shot_marker";
-        case HudControl::KillerView:
-            return "killer_view";
-        case HudControl::VictimView:
-            return "victim_view";
         case HudControl::PlayPause:
             return "play_pause";
-        case HudControl::SpeedSlider:
-            return "speed_slider";
         case HudControl::SpeedPreset0:
             return "speed_0.1";
         case HudControl::SpeedPreset1:
@@ -604,12 +572,6 @@ const char* HudControlName(HudControl control) {
             return "menu";
         case HudControl::MenuArea:
             return "menu_area";
-        case HudControl::MenuStepDuels:
-            return "menu_step_duels";
-        case HudControl::MenuStepKills:
-            return "menu_step_kills";
-        case HudControl::MenuStepBadShots:
-            return "menu_step_bad_shots";
         default:
             return "none";
     }

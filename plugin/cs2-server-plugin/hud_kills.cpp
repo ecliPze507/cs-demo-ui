@@ -188,11 +188,16 @@ std::vector<HudKillStop> HudKillStops(const HudHistoryFile& file, const std::vec
     return stops;
 }
 
-std::vector<int> HudStepStops(const std::vector<HudKillStop>& stops, bool isDuels, int row) {
+std::vector<int> HudStepStops(const std::vector<HudKillStop>& stops, HudStepMode mode, int row) {
     std::vector<int> visited;
-    for (size_t i = 0; i < stops.size(); i++) {
-        bool isFought = stops[i].killer == row || stops[i].victim == row;
-        if (isDuels ? row >= 0 && isFought : row < 0 || stops[i].killer == row) {
+    for (size_t i = 0; i < stops.size() && row >= 0; i++) {
+        bool isKill = stops[i].killer == row;
+        bool isDeath = stops[i].victim == row;
+        bool isVisited = mode == HudStepMode::Duels    ? isKill || isDeath
+                         : mode == HudStepMode::Kills  ? isKill
+                         : mode == HudStepMode::Deaths ? isDeath
+                                                       : false;
+        if (isVisited) {
             visited.push_back((int)i);
         }
     }

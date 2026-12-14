@@ -215,20 +215,10 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
     CHECK(HudPanelGeometryFor(limited).menu.y0 == doctest::Approx(47.f));
     limited.menuTop = -800.f;
     CHECK(HudPanelGeometryFor(limited).menu.y0 == doctest::Approx(-500.f));
-    for (int i = 1; i < kHudMenuRows; i++) {
+    for (int i = 0; i < kHudMenuRows; i++) {
         const HudRect& row = open.menuRows[i];
         CHECK(HudControlAt(open, (row.x0 + row.x1) * 0.5f, (row.y0 + row.y1) * 0.5f) == kHudMenu[i]);
     }
-    const HudRect& first = open.menuRows[0];
-    float firstY = (first.y0 + first.y1) * 0.5f;
-    for (int i = 0; i < kHudStepModeCount; i++) {
-        const HudRect& tab = open.menuStepTabs[i];
-        CHECK(tab.x0 > first.x0);
-        CHECK(tab.x1 <= first.x1);
-        CHECK(HudControlAt(open, (tab.x0 + tab.x1) * 0.5f, firstY) == HudStepTabControl((HudStepMode)i));
-    }
-    CHECK(open.menuStepTabs[0].x1 == open.menuStepTabs[1].x0);
-    CHECK(HudControlAt(open, first.x0 + 2.f, firstY) == HudControl::MenuArea);
     CHECK(HudControlAt(open, open.menu.x0 + 2.f, open.menu.y1 - 2.f) == HudControl::MenuArea);
 }
 
@@ -298,7 +288,7 @@ TEST_CASE("buttons panel: the steps in a row of their own above, at the left; th
     CHECK(HudButtonsPanelGeometryFor(options).width == doctest::Approx(360.f));
 }
 
-TEST_CASE("kill line: above the steps, its two views at the right; the buttons stay put") {
+TEST_CASE("kill line: above the steps, across the panel with nothing to click; the buttons stay put") {
     HudButtonsPanelOptions options;
     options.showsSteps = true;
     HudButtonsPanelGeometry without = HudButtonsPanelGeometryFor(options);
@@ -312,22 +302,17 @@ TEST_CASE("kill line: above the steps, its two views at the right; the buttons s
     CHECK(g.killLine.y0 == -g.AboveHeight());
     CHECK(g.killLine.x1 == g.width);
     CHECK(g.width >= 360.f);
-    CHECK(g.victimView.x1 < g.width);
-    CHECK(g.killerView.x1 < g.victimView.x0);
-    CHECK(g.victimView.y0 >= g.killLine.y0);
-    CHECK(g.victimView.y1 <= g.killLine.y1);
-    float y = (g.victimView.y0 + g.victimView.y1) * 0.5f;
-    CHECK(HudButtonsPanelControlAt(g, (g.victimView.x0 + g.victimView.x1) * 0.5f, y) == HudControl::VictimView);
-    CHECK(HudButtonsPanelControlAt(g, (g.killerView.x0 + g.killerView.x1) * 0.5f, y) == HudControl::KillerView);
+    float y = (g.killLine.y0 + g.killLine.y1) * 0.5f;
+    for (float x = g.killLine.x0 + 1.f; x < g.killLine.x1; x += 10.f) {
+        CHECK(HudButtonsPanelControlAt(g, x, y) == HudControl::None);
+    }
     CHECK(g.rowHeight == without.rowHeight);
     CHECK(g.nextTick.y0 == without.nextTick.y0);
     CHECK(FromRight(g, g.nextTick.x0) == doctest::Approx(FromRight(without, without.nextTick.x0)));
     CHECK(FromRight(g, g.previousTick.x0) == doctest::Approx(FromRight(without, without.previousTick.x0)));
     options.showsTickSteps = false;
     CHECK(HudButtonsPanelGeometryFor(options).killLine.IsEmpty());
-    CHECK(std::string(HudControlName(HudControl::VictimView)) == "victim_view");
     CHECK(std::string(HudControlName(HudControl::MenuToggle)) == "menu");
-    CHECK(std::string(HudControlName(HudControl::MenuStepDuels)) == "menu_step_duels");
 }
 
 TEST_CASE("buttons panel: docked on top of the main panel, right edges lined up, and back there when dropped near") {
@@ -445,7 +430,7 @@ TEST_CASE("victim's view: its line sits above the kill line, and only with one")
     CHECK(g.AboveHeight() == kill.AboveHeight() + kHudSeenLineHeight);
     CHECK(g.seenLine.x1 == g.width);
     CHECK(g.killLine.y0 == kill.killLine.y0);
-    CHECK(g.victimView.y0 == kill.victimView.y0);
+    CHECK(g.killLine.x1 == kill.killLine.x1);
 
     options.hasKillLine = false;
     CHECK(HudButtonsPanelGeometryFor(options).seenLine.IsEmpty());
@@ -513,15 +498,20 @@ TEST_CASE("killer POV: none for a death by the world or their own hand, nor an e
     }
 }
 
-TEST_CASE("duel steps: the player's kills and deaths; kill steps: everyone's, or the player's kills") {
+TEST_CASE("steps: the player's kills and deaths, kills or deaths; none without a player") {
     std::vector<HudFileKill> kills = {RoundKill(100, 1, 2, 1), RoundKill(200, 3, 1, 1), RoundKill(900, 2, 4, 2),
                                       RoundKill(950, 1, 3, 2), RoundKill(990, -1, 1, 2)};
     std::vector<HudKillStop> stops = KillStopsOf(kills);
     REQUIRE(stops.size() == 4);
-    CHECK(HudStepStops(stops, true, 1) == std::vector<int>{0, 1, 3});
-    CHECK(HudStepStops(stops, true, 4) == std::vector<int>{2});
-    CHECK(HudStepStops(stops, true, 7).empty());
-    CHECK(HudStepStops(stops, true, -1).empty());
-    CHECK(HudStepStops(stops, false, -1) == std::vector<int>{0, 1, 2, 3});
-    CHECK(HudStepStops(stops, false, 1) == std::vector<int>{0, 3});
+    CHECK(HudStepStops(stops, HudStepMode::Duels, 1) == std::vector<int>{0, 1, 3});
+    CHECK(HudStepStops(stops, HudStepMode::Duels, 4) == std::vector<int>{2});
+    CHECK(HudStepStops(stops, HudStepMode::Duels, 7).empty());
+    CHECK(HudStepStops(stops, HudStepMode::Kills, 1) == std::vector<int>{0, 3});
+    CHECK(HudStepStops(stops, HudStepMode::Kills, 4).empty());
+    CHECK(HudStepStops(stops, HudStepMode::Deaths, 1) == std::vector<int>{1});
+    CHECK(HudStepStops(stops, HudStepMode::Deaths, 4) == std::vector<int>{2});
+    CHECK(HudStepStops(stops, HudStepMode::BadShots, 1).empty());
+    for (int mode = 0; mode < kHudStepModeCount; mode++) {
+        CHECK(HudStepStops(stops, (HudStepMode)mode, -1).empty());
+    }
 }

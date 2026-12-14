@@ -31,11 +31,16 @@ enum class HudControl : uint8_t {
     NextStep,
     PreviousTick,
     NextTick,
+    PreviousDuel,
+    NextDuel,
+    PreviousKill,
+    NextKill,
+    PreviousDeath,
+    NextDeath,
+    PreviousBadShot,
+    NextBadShot,
     ShotMarker,
-    KillerView,
-    VictimView,
     PlayPause,
-    SpeedSlider,
     SpeedPreset0,
     SpeedPreset1,
     SpeedPreset2,
@@ -47,9 +52,6 @@ enum class HudControl : uint8_t {
     Credit,
     MenuToggle,
     MenuArea,
-    MenuStepDuels,
-    MenuStepKills,
-    MenuStepBadShots,
     MenuFirstToggle,
 };
 constexpr int kHudControlCount = (int)HudControl::MenuFirstToggle + kHudToggleCount;
@@ -59,11 +61,11 @@ constexpr HudControl HudToggleControl(HudToggle toggle) {
 }
 bool HudToggleOf(HudControl control, HudToggle* toggle);
 
-// The menu's STEP THROUGH tabs, one per HudStepMode.
-constexpr HudControl HudStepTabControl(HudStepMode mode) {
-    return (HudControl)((int)HudControl::MenuStepDuels + (int)mode);
+// The control panel's ◁ ▷ of one HudStepMode.
+constexpr HudControl HudModeStepControl(HudStepMode mode, bool isPrevious) {
+    return (HudControl)((int)HudControl::PreviousDuel + 2 * (int)mode + (isPrevious ? 0 : 1));
 }
-bool HudStepModeOf(HudControl control, HudStepMode* mode);
+bool HudModeStepOf(HudControl control, HudStepMode* mode, bool* isPrevious);
 
 bool HudReplayOf(HudControl control, int* row, bool* isBack);
 constexpr HudControl HudReplayControl(int row, bool isBack) {
@@ -75,8 +77,6 @@ inline constexpr float kHudSpeedPresets[] = {0.1f, 0.5f, 1.f, 2.f, 4.f};
 constexpr int kHudSpeedPresetCount = (int)(sizeof(kHudSpeedPresets) / sizeof(kHudSpeedPresets[0]));
 constexpr HudControl HudSpeedPresetControl(int index) { return (HudControl)((int)HudControl::SpeedPreset0 + index); }
 bool HudSpeedPresetOf(HudControl control, int* index);
-float HudSpeedSliderFractionFor(float timeScale);
-float HudSpeedSliderPresetAt(float fraction);
 bool HudIsSameTimeScale(float timeScale, float preset);
 void HudFormatTimeScale(float timeScale, char* out, size_t size);
 
@@ -98,24 +98,14 @@ struct HudPanelOptions {
 };
 
 inline constexpr HudControl kHudMenu[] = {
-    HudControl::MenuStepDuels,
-    HudToggleControl(HudToggle::KillsOfPlayer),
-    HudToggleControl(HudToggle::ReplayButtons),
-    HudToggleControl(HudToggle::WeaponLine),
-    HudToggleControl(HudToggle::SpeedReadout),
-    HudToggleControl(HudToggle::LimitDistance),
-    HudToggleControl(HudToggle::Tagged),
-    HudToggleControl(HudToggle::HitMarks),
-    HudToggleControl(HudToggle::KeyLanes),
-    HudToggleControl(HudToggle::TickNumbers),
-    HudToggleControl(HudToggle::AllTicks),
-    HudToggleControl(HudToggle::KeysPanel),
+    HudToggleControl(HudToggle::ReplayButtons), HudToggleControl(HudToggle::WeaponLine),
+    HudToggleControl(HudToggle::SpeedReadout),  HudToggleControl(HudToggle::LimitDistance),
+    HudToggleControl(HudToggle::Tagged),        HudToggleControl(HudToggle::HitMarks),
+    HudToggleControl(HudToggle::KeyLanes),      HudToggleControl(HudToggle::TickNumbers),
+    HudToggleControl(HudToggle::AllTicks),      HudToggleControl(HudToggle::KeysPanel),
     HudToggleControl(HudToggle::Latency),
 };
 constexpr int kHudMenuRows = (int)(sizeof(kHudMenu) / sizeof(kHudMenu[0]));
-constexpr int kHudMenuFirstPart = 2;
-static_assert(kHudMenu[0] == HudControl::MenuStepDuels);
-static_assert(kHudMenu[kHudMenuFirstPart - 1] == HudToggleControl(HudToggle::KillsOfPlayer));
 
 struct HudPanelGeometry {
     float width = 0.f;
@@ -157,7 +147,6 @@ struct HudPanelGeometry {
     HudRect menuToggle;
     HudRect menu;
     HudRect menuRows[kHudMenuRows];
-    HudRect menuStepTabs[kHudStepModeCount];
 };
 
 struct HudButtonsPanelOptions {
@@ -186,8 +175,6 @@ struct HudButtonsPanelGeometry {
     HudRect tickLabel;
     HudRect nextTick;
     HudRect killLine;
-    HudRect killerView;
-    HudRect victimView;
     HudRect seenLine;
 
     float AboveHeight() const { return stepsRowHeight + killLineHeight + seenLineHeight; }
@@ -196,7 +183,6 @@ struct HudButtonsPanelGeometry {
 HudButtonsPanelGeometry HudButtonsPanelGeometryFor(const HudButtonsPanelOptions& options);
 
 struct HudControlPanelOptions {
-    bool showsSteps = false;
     bool hasKillLine = false;
     bool hasSeenLine = false;
 };
@@ -204,25 +190,27 @@ struct HudControlPanelOptions {
 struct HudControlPanelGeometry {
     float width = 0.f;
     float height = 0.f;
+    // Its replay and tick buttons, and the kill line above.
     HudButtonsPanelGeometry strip;
+    HudRect grip;
     HudRect close;
     HudRect playPause;
-    float playbackLabelBaseline = 0.f;
     float speedDivider = 0.f;
     float speedLabelBaseline = 0.f;
-    HudRect speedSlider;
     HudRect speedPresets[kHudSpeedPresetCount];
-    float viewDivider = 0.f;
-    float viewLabelBaseline = 0.f;
-    HudRect xray;
+    float reviewDivider = 0.f;
     HudRect killerPov;
+    HudRect xray;
+    // By HudStepMode.
+    HudRect previousSteps[kHudStepModeCount];
+    HudRect stepLabels[kHudStepModeCount];
+    HudRect nextSteps[kHudStepModeCount];
 
     float AboveHeight() const { return strip.killLineHeight + strip.seenLineHeight; }
 };
 
 HudControlPanelGeometry HudControlPanelGeometryFor(const HudControlPanelOptions& options);
 HudControl HudControlPanelControlAt(const HudControlPanelGeometry& geometry, float x, float y);
-float HudSpeedSliderFractionAt(const HudControlPanelGeometry& geometry, float x);
 // Where the control panel sits until it is moved: at the bottom middle, clear of CS2's demo toolbar.
 constexpr float kHudControlPanelHomeMiddle = 0.5f;
 constexpr float kHudControlPanelHomeBottom = 0.82f;
