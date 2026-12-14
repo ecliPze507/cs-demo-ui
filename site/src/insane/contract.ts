@@ -60,7 +60,7 @@ export interface SceneHandle {
   /** Console command: manual free camera. Pass null to restore the normal view. */
   setNoclip(input: FlightInput | null): void;
   /** Round mode: the player's eye, in u on the ground plane, yaw and pitch in radians (yaw 0 faces the throne). */
-  setView(x: number, z: number, yaw: number, pitch: number): void;
+  setView(x: number, z: number, yaw: number, pitch: number, duckAmount?: number): void;
   /** The active cutout in courtyard coordinates, or null between appearances. */
   roundTarget(): { x: number; z: number } | null;
   /** Round mode: cutouts pop up, freeze, or all go down. */

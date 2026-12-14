@@ -15,7 +15,7 @@ export interface Vec2 {
 
 /** One tick on the plane. `v` is the velocity in u/s and changes in place; `wish` is the keys' direction, a unit
  *  vector or zero (no keys, or opposite keys together). A diagonal is no faster than a straight line. */
-export function moveTick2(v: Vec2, wish: Vec2, maxSpeed = AK_SPEED): Vec2 {
+export function moveTick2(v: Vec2, wish: Vec2, maxSpeed = AK_SPEED, accelerationSpeed = maxSpeed): Vec2 {
   const speed = Math.hypot(v.x, v.z);
   if (speed >= 0.1) {
     const drop = Math.max(speed, STOP_SPEED) * FRICTION * TICK;
@@ -26,7 +26,7 @@ export function moveTick2(v: Vec2, wish: Vec2, maxSpeed = AK_SPEED): Vec2 {
   if (wish.x !== 0 || wish.z !== 0) {
     const add = maxSpeed - (v.x * wish.x + v.z * wish.z);
     if (add > 0) {
-      const a = Math.min(ACCELERATE * TICK * maxSpeed, add);
+      const a = Math.min(ACCELERATE * TICK * accelerationSpeed, add);
       v.x += a * wish.x;
       v.z += a * wish.z;
     }

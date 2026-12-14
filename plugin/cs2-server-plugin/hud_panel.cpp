@@ -104,7 +104,10 @@ static float DrawLabel(ImDrawList* drawList, const TextStyle& style, float x, fl
         for (const char* c = text; *c != '\0';) {
             unsigned int codePoint = 0;
             int bytes = NextCharacter(c, &codePoint);
-            drawList->AddText(style.font, style.size, ImVec2(cursor, top + dy), ink, c, c + bytes);
+            // Tracking already decoded this character. Keep ImGui's glyph lookup and pixel snapping.
+            if (codePoint != '\n' && codePoint != '\r') {
+                style.font->RenderChar(drawList, style.size, ImVec2(cursor, top + dy), ink, (ImWchar)codePoint);
+            }
             cursor += baked->GetCharAdvance((ImWchar)codePoint) + style.tracking;
             c += bytes;
         }
@@ -130,19 +133,26 @@ static void HorizontalGradient(ImDrawList* drawList, ImVec2 start, ImVec2 end, I
     drawList->AddRectFilledMultiColor(start, end, from, to, to, from);
 }
 
-static void AreaQuad(ImDrawList* drawList, ImVec2 left, ImVec2 right, float bottom, ImU32 color) {
+// Neighbouring trapezoids share their vertical edge. Keep the same triangles and winding.
+static void DrawArea(ImDrawList* drawList, const ImVec2* points, int count, float bottom, ImU32 color) {
+    if (count < 2) {
+        return;
+    }
+    drawList->PrimReserve((count - 1) * 6, count * 2);
     ImVec2 uv = drawList->_Data->TexUvWhitePixel;
-    ImDrawIdx index = (ImDrawIdx)drawList->_VtxCurrentIdx;
-    drawList->PrimWriteIdx(index);
-    drawList->PrimWriteIdx((ImDrawIdx)(index + 1));
-    drawList->PrimWriteIdx((ImDrawIdx)(index + 2));
-    drawList->PrimWriteIdx(index);
-    drawList->PrimWriteIdx((ImDrawIdx)(index + 2));
-    drawList->PrimWriteIdx((ImDrawIdx)(index + 3));
-    drawList->PrimWriteVtx(left, uv, color);
-    drawList->PrimWriteVtx(right, uv, color);
-    drawList->PrimWriteVtx(ImVec2(right.x, bottom), uv, color);
-    drawList->PrimWriteVtx(ImVec2(left.x, bottom), uv, color);
+    for (int i = 0; i < count; i++) {
+        if (i > 0) {
+            unsigned int right = drawList->_VtxCurrentIdx;
+            drawList->PrimWriteIdx((ImDrawIdx)(right - 2));
+            drawList->PrimWriteIdx((ImDrawIdx)right);
+            drawList->PrimWriteIdx((ImDrawIdx)(right + 1));
+            drawList->PrimWriteIdx((ImDrawIdx)(right - 2));
+            drawList->PrimWriteIdx((ImDrawIdx)(right + 1));
+            drawList->PrimWriteIdx((ImDrawIdx)(right - 1));
+        }
+        drawList->PrimWriteVtx(points[i], uv, color);
+        drawList->PrimWriteVtx(ImVec2(points[i].x, bottom), uv, color);
+    }
 }
 
 static void DrawIcon(ImDrawList* drawList, HudIcon icon, ImVec2 c, float r, ImU32 color, float thickness) {
@@ -415,6 +425,9 @@ static int CollectMarkers(const HudPanelFrame& frame, const Geometry& g, HudMark
     return count;
 }
 
+// Snapping the two edges of a fractional stroke independently can erase it as the graph moves.
+static float RuleWidth(float s) { return std::max(1.f, std::round(s)); }
+
 static void DrawTickAxis(ImDrawList* drawList, const Geometry& g, const PlotScale& plot, float interval) {
     if (plot.newest < 0) {
         return;
@@ -434,18 +447,20 @@ static void DrawTickAxis(ImDrawList* drawList, const Geometry& g, const PlotScal
         labelsRight -=
             DrawLabel(drawList, axis, plot.x1, tickNumbersBaseline, Col(kInk), newest, Align::Right, s) + 8.f * s;
     }
-    for (int age = 0; age <= p.shownTicks; age++) {
+    float half = RuleWidth(s) * 0.5f;
+    int stride = showsAllTicks ? 1 : grid;
+    for (int age = plot.newest % stride; age <= p.shownTicks; age += stride) {
         int tick = plot.newest - age;
         float x = plot.X(tick);
         if (tick < 0 || x < plot.x0 - 0.5f * s) {
             break;
         }
         bool isNumbered = tick % grid == 0;
-        if (x > plot.x1 + 0.5f * s || (!isNumbered && !showsAllTicks)) {
+        if (x > plot.x1 + 0.5f * s) {
             continue;
         }
         float alpha = !isNumbered ? 0.07f : showsAllTicks ? 0.22f : 0.10f;
-        HudFillRect(drawList, ImVec2(x - 0.5f * s, top), ImVec2(x + 0.5f * s, plotBottom), Col(kInk, alpha));
+        HudFillRect(drawList, ImVec2(x - half, top), ImVec2(x + half, plotBottom), Col(kInk, alpha));
         if (!isNumbered || !p.hasTickNumbers) {
             continue;
         }
@@ -471,6 +486,8 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Ge
     float step = plot.step;
     auto yFor = [&](float speed) { return plot.Y(speed); };
     float interval = HudTickIntervalOrDefault(frame.tickInterval);
+    float rule = RuleWidth(s);
+    float half = rule * 0.5f;
 
     if (frame.hasPlayer) {
         DrawTickAxis(drawList, g, plot, interval);
@@ -479,7 +496,7 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Ge
     if (frame.showsThreshold && frame.hasPlayer) {
         float y = yFor(frame.threshold);
         for (float x = x0; x < x1; x += 6.f * s) {
-            HudFillRect(drawList, ImVec2(x, y), ImVec2(x + 3.f * s < x1 ? x + 3.f * s : x1, y + 1.f * s),
+            HudFillRect(drawList, ImVec2(x, y), ImVec2(x + 3.f * s < x1 ? x + 3.f * s : x1, y + rule),
                         Col(kInk, 0.38f));
         }
     }
@@ -488,8 +505,8 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Ge
     bool hasKeys = frame.hasPlayer && frame.hasButtons;
     for (int i = 0; p.hasLanes && i < kHudLaneKeys; i++) {
         float y = lanesTop + i * laneHeight;
-        HudFillRect(drawList, ImVec2(x0, y + laneHeight * 0.5f - 0.5f * s),
-                    ImVec2(x1, y + laneHeight * 0.5f + 0.5f * s), Col(kInk, kGhost));
+        float middle = y + laneHeight * 0.5f;
+        HudFillRect(drawList, ImVec2(x0, middle - half), ImVec2(x1, middle + half), Col(kInk, kGhost));
         const HudKey& key = kHudKeys[i];
         bool isHeld = hasKeys && (frame.buttons & key.bit) != 0;
         TextStyle style = {HudBoldFont(), kCapsSize * s, 0.6f * s, !isHeld};
@@ -517,11 +534,13 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Ge
                                ImVec2(isClipped ? x1 : x1 + kNewestMarkRoom * s, plotBottom + 1.f * s), true);
     }
 
+    const HudHistorySample* visible[kHudHistoryTicks];
     for (int age = 0; age < shown; age++) {
         const HudHistorySample* sample = frame.history.At(newest - age);
+        visible[age] = sample;
         if (sample != nullptr && !sample->isDrawn) {
             float x = x1 + shift - age * step;
-            HudFillRect(drawList, ImVec2(x - 0.5f * s, bottom + 1.f * s), ImVec2(x + 0.5f * s, bottom + 3.5f * s),
+            HudFillRect(drawList, ImVec2(x - half, bottom + 1.f * s), ImVec2(x + half, bottom + 3.5f * s),
                         Col(kInk, kFaint));
         }
     }
@@ -534,7 +553,7 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Ge
             bool wasHeld = false;
             int missing = 0;
             for (int age = shown - 1; age >= -1; age--) {
-                const HudHistorySample* sample = age >= 0 ? frame.history.At(newest - age) : nullptr;
+                const HudHistorySample* sample = age >= 0 ? visible[age] : nullptr;
                 if (sample != nullptr && !sample->isDrawn && !sample->hasButtons) {
                     sample = nullptr;
                 }
@@ -566,36 +585,23 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Ge
                   (lanesTop + lanesBottom) * 0.5f + 4.f * s, Col(kInk, kMuted), "no key presses yet", Align::Center, s);
     }
 
-    auto drawnAt = [&](int tick) {
-        const HudHistorySample* sample = frame.history.At(tick);
+    auto drawnAt = [&](int age) {
+        // A hit can refer to the tick just before the visible window.
+        const HudHistorySample* sample = age >= 0 && age < shown ? visible[age] : frame.history.At(newest - age);
         return sample != nullptr && sample->isDrawn ? sample : nullptr;
     };
-    int samples = 0;
+    ImVec2 points[kHudHistoryTicks];
+    int pointCount = 0;
     for (int age = shown - 1; age >= 0; age--) {
-        samples += drawnAt(newest - age) != nullptr ? 1 : 0;
-    }
-    if (samples > 1) {
-        drawList->PrimReserve((samples - 1) * 6, (samples - 1) * 4);
-        const HudHistorySample* previous = nullptr;
-        float previousX = 0.f;
-        for (int age = shown - 1; age >= 0; age--) {
-            const HudHistorySample* sample = drawnAt(newest - age);
-            if (sample == nullptr) {
-                continue;
-            }
-            float x = x1 + shift - age * step;
-            if (previous != nullptr) {
-                AreaQuad(drawList, ImVec2(previousX, yFor(previous->speed)), ImVec2(x, yFor(sample->speed)), bottom,
-                         Col(kInk, 0.10f));
-            }
-            previous = sample;
-            previousX = x;
+        if (const HudHistorySample* sample = drawnAt(age)) {
+            points[pointCount++] = ImVec2(x1 + shift - age * step, yFor(sample->speed));
         }
     }
+    DrawArea(drawList, points, pointCount, bottom, Col(kInk, 0.10f));
     bool showsHits = HudIsOn(HudToggle::HitMarks);
     auto impactOf = [&](int age, const HudHistorySample& hit, ImVec2* at) {
         int impactAge = age + hit.hitImpactBack;
-        const HudHistorySample* sample = drawnAt(newest - impactAge);
+        const HudHistorySample* sample = drawnAt(impactAge);
         if (sample == nullptr) {
             impactAge = age;
             sample = &hit;
@@ -603,11 +609,11 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Ge
         *at = ImVec2(x1 + shift - impactAge * step, yFor(sample->speed));
         return impactAge < shown;
     };
-    ImVec2 points[kHudHistoryTicks];
-    int pointCount = 0;
+    int runStart = 0;
+    int point = 0;
     ImU32 runColor = 0;
     for (int age = shown - 1; age >= 0; age--) {
-        const HudHistorySample* sample = drawnAt(newest - age);
+        const HudHistorySample* sample = drawnAt(age);
         if (sample == nullptr) {
             continue;
         }
@@ -619,23 +625,21 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Ge
         } else if (state != HudLiveState::Accurate) {
             color = Col(HudLiveColor(state, sample->fraction));
         }
-        ImVec2 point = ImVec2(x1 + shift - age * step, yFor(sample->speed));
-        if (pointCount > 0 && color != runColor) {
-            if (pointCount > 1) {
-                drawList->AddPolyline(points, pointCount, runColor, 1.8f * s, 0);
+        if (point > 0 && color != runColor) {
+            if (point - runStart > 1) {
+                drawList->AddPolyline(points + runStart, point - runStart, runColor, 1.8f * s, 0);
             }
-            points[0] = points[pointCount - 1];
-            pointCount = 1;
+            runStart = point - 1;
         }
         runColor = color;
-        points[pointCount++] = point;
+        point++;
     }
-    if (pointCount > 1) {
-        drawList->AddPolyline(points, pointCount, runColor, 1.8f * s, 0);
+    if (pointCount - runStart > 1) {
+        drawList->AddPolyline(points + runStart, pointCount - runStart, runColor, 1.8f * s, 0);
     }
 
     for (int age = shown - 1; age >= 0 && showsHits; age--) {
-        const HudHistorySample* sample = drawnAt(newest - age);
+        const HudHistorySample* sample = drawnAt(age);
         if (sample == nullptr || !sample->isHit) {
             continue;
         }
@@ -652,7 +656,7 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Ge
         bool hasLimit = LimitLabelSpan(frame, g, &limitLeft, &limitRight);
         float nextLeft = x1 + 100.f * s;
         for (int age = 0; age < shown; age++) {
-            const HudHistorySample* sample = drawnAt(newest - age);
+            const HudHistorySample* sample = drawnAt(age);
             if (sample == nullptr || !sample->isHit || sample->hitPunchMs < 0) {
                 continue;
             }
@@ -683,7 +687,7 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Ge
             }
             ImVec2 center = ImVec2(x1 + shift - age * step, yFor(marker.speed));
             if (pass == 0) {
-                HudFillRect(drawList, ImVec2(center.x - 0.5f * s, center.y), ImVec2(center.x + 0.5f * s, plotBottom),
+                HudFillRect(drawList, ImVec2(center.x - half, center.y), ImVec2(center.x + half, plotBottom),
                             Col(kInk, 0.16f));
             } else {
                 DrawShotMark(drawList, marker.verdict, marker.hitsEnemy == 1, center, s);
@@ -1019,8 +1023,8 @@ static void DrawCredit(ImDrawList* drawList, const Geometry& g, HudControl hover
     float width = DrawLabel(drawList, caps, textLeft, baseline, Col(kInk, isHovered ? 1.f : kMuted), "HOUNGOUNGAGNE",
                             Align::Left, s);
     if (isHovered) {
-        HudFillRect(drawList, ImVec2(textLeft, baseline + 2.f * s), ImVec2(textLeft + width, baseline + 3.f * s),
-                    Col(kInk));
+        HudFillRect(drawList, ImVec2(textLeft, baseline + 2.f * s),
+                    ImVec2(textLeft + width, baseline + 2.f * s + RuleWidth(s)), Col(kInk));
     }
 }
 
@@ -1089,6 +1093,32 @@ static void DrawMenu(ImDrawList* drawList, const Geometry& g, HudControl hovered
     }
 }
 
+// Fit one part of the kill line without splitting a UTF-8 character.
+template <size_t N>
+static const char* FitLabel(const TextStyle& style, const char (&text)[N], float room, char (&shortened)[N + 3]) {
+    if (TextWidth(style.font, style.size, text, style.tracking) <= room) {
+        return text;
+    }
+    float width = TextWidth(style.font, style.size, "...", style.tracking);
+    if (width > room) {
+        return "";
+    }
+    ImFontBaked* baked = style.font->GetFontBaked(style.size);
+    const char* end = text;
+    while (*end != '\0') {
+        unsigned int codePoint = 0;
+        int bytes = NextCharacter(end, &codePoint);
+        width += baked->GetCharAdvance((ImWchar)codePoint) + style.tracking;
+        if (width > room) {
+            break;
+        }
+        end += bytes;
+    }
+    memcpy(shortened, text, end - text);
+    memcpy(shortened + (end - text), "...", 4);
+    return shortened;
+}
+
 static void DrawKillLine(ImDrawList* drawList, const HudPanelFrame& frame, const ButtonsGeometry& g) {
     const HudButtonsPanelGeometry& p = g.p;
     if (p.killLine.IsEmpty()) {
@@ -1109,27 +1139,41 @@ static void DrawKillLine(ImDrawList* drawList, const HudPanelFrame& frame, const
         leftWidth + sepWidth + killerWidth + arrow + victimWidth + (rightWidth > 0.f ? sepWidth + rightWidth : 0.f);
     float x = g.X(p.killLine.x0 + 6.f);
     float room = g.X(p.killLine.x1 - 6.f) - x;
-    float fit = HudFitHeader(full, 0.f, room, 0.6f).scale;
+    float fit = HudFitHeader(full, 0.f, room, 0.8f).scale;
     text.size *= fit;
     text.tracking *= fit;
     names.size *= fit;
     names.tracking *= fit;
     arrow *= fit;
+    // At small scales ImGui rounds the baked font size. Measure the actual advances again after fitting.
+    const char* killer = frame.killerName;
+    const char* victim = frame.victimName;
+    const char* notes = frame.killLineRight;
+    char shortKiller[sizeof(frame.killerName) + 3], shortVictim[sizeof(frame.victimName) + 3];
+    char shortNotes[sizeof(frame.killLineRight) + 3];
+    if (fit < 1.f) {
+        float available = room - arrow - TextWidth(text.font, text.size, frame.killLineLeft, text.tracking) -
+                          (rightWidth > 0.f ? 2.f : 1.f) * TextWidth(text.font, text.size, separator, text.tracking);
+        float first = TextWidth(names.font, names.size, killer, names.tracking);
+        float second = TextWidth(names.font, names.size, victim, names.tracking);
+        notes = FitLabel(text, frame.killLineRight, std::max(available * 0.5f, available - first - second), shortNotes);
+        float nameRoom = available - TextWidth(text.font, text.size, notes, text.tracking);
+        killer = FitLabel(names, frame.killerName, std::max(nameRoom * 0.5f, nameRoom - second), shortKiller);
+        victim = FitLabel(names, frame.victimName, std::max(nameRoom * 0.5f, nameRoom - first), shortVictim);
+    }
     ImU32 muted = Col(kInk, kMuted);
     x += DrawLabel(drawList, text, x, CapCenteredBaseline(text, middleY), muted, frame.killLineLeft, Align::Left, s);
     x += DrawLabel(drawList, text, x, CapCenteredBaseline(text, middleY), muted, separator, Align::Left, s);
-    x +=
-        DrawLabel(drawList, names, x, CapCenteredBaseline(names, middleY), Col(kInk), frame.killerName, Align::Left, s);
+    x += DrawLabel(drawList, names, x, CapCenteredBaseline(names, middleY), Col(kInk), killer, Align::Left, s);
     float cx = x + arrow * 0.5f;
     float h = 3.5f * s * fit;
     drawList->AddTriangleFilled(ImVec2(cx + h * 0.85f, middleY), ImVec2(cx - h * 0.85f, middleY - h),
                                 ImVec2(cx - h * 0.85f, middleY + h), Col(kInk, kMuted));
     x += arrow;
-    x +=
-        DrawLabel(drawList, names, x, CapCenteredBaseline(names, middleY), Col(kInk), frame.victimName, Align::Left, s);
-    if (rightWidth > 0.f) {
+    x += DrawLabel(drawList, names, x, CapCenteredBaseline(names, middleY), Col(kInk), victim, Align::Left, s);
+    if (notes[0] != '\0') {
         x += DrawLabel(drawList, text, x, CapCenteredBaseline(text, middleY), muted, separator, Align::Left, s);
-        DrawLabel(drawList, text, x, CapCenteredBaseline(text, middleY), muted, frame.killLineRight, Align::Left, s);
+        DrawLabel(drawList, text, x, CapCenteredBaseline(text, middleY), muted, notes, Align::Left, s);
     }
 }
 
@@ -1250,7 +1294,8 @@ static void DrawControls(ImDrawList* drawList, const HudPanelStyle& style, const
         float middleY = (top + bottom) * 0.5f;
         if (isHovered) {
             float edge = g.X(r.x0);
-            HudFillRect(drawList, ImVec2(edge, top), ImVec2(edge + 1.f * s, bottom), Col(kInk, isActive ? 0.9f : 0.5f));
+            HudFillRect(drawList, ImVec2(edge, top), ImVec2(edge + RuleWidth(s), bottom),
+                        Col(kInk, isActive ? 0.9f : 0.5f));
         }
         HudFillRect(drawList, ImVec2(middleX - 1.25f * s, middleY - 12.f * s),
                     ImVec2(middleX + 1.25f * s, middleY + 12.f * s), Col(kInk, isHovered ? 1.f : kMuted), 1.25f * s);
@@ -1528,7 +1573,7 @@ static void DrawSectionLabel(ImDrawList* drawList, float x, float baseline, cons
 }
 
 static void DrawDivider(ImDrawList* drawList, float x0, float x1, float y, float s) {
-    HudFillRect(drawList, ImVec2(x0, y), ImVec2(x1, y + 1.f * s), Col(kInk, kGhost));
+    HudFillRect(drawList, ImVec2(x0, y), ImVec2(x1, y + RuleWidth(s)), Col(kInk, kGhost));
 }
 
 static void DrawGrip(ImDrawList* drawList, const ButtonsGeometry& g, const HudRect& r, ImU32 ink) {

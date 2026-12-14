@@ -797,14 +797,7 @@ int main(int argc, char** argv) {
     HudKeysPanelLayout keysLayout = {};
     HudButtonsPanelLayout buttonsLayout = {};
     HudControlPanelLayout controlLayout = {};
-    auto renderFrame = [&](float dt) {
-        io.DeltaTime = dt > 0.f ? dt : 1.f / 60.f;
-        ImGui_ImplDX11_NewFrame();
-        ImGui::NewFrame();
-        if (renderer.backdrop != nullptr) {
-            ImGui::GetBackgroundDrawList()->AddImage((ImTextureID)(intptr_t)renderer.backdrop, ImVec2(0, 0),
-                                                     io.DisplaySize);
-        }
+    auto drawPanels = [&]() {
         HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
         style.showsControls = showsControls;
         style.isMenuOpen = isMenuOpen;
@@ -840,6 +833,16 @@ int main(int argc, char** argv) {
         HudKeysPanelStyle keysStyle = {keysFractionX, keysFractionY, !isKeysPlaced, isKeysHovered, scale};
         keysLayout = DrawHudKeysPanel(keysStyle, layout, io.DisplaySize);
         DrawHudPanelMenu(style, layout);
+    };
+    auto renderFrame = [&](float dt) {
+        io.DeltaTime = dt > 0.f ? dt : 1.f / 60.f;
+        ImGui_ImplDX11_NewFrame();
+        ImGui::NewFrame();
+        if (renderer.backdrop != nullptr) {
+            ImGui::GetBackgroundDrawList()->AddImage((ImTextureID)(intptr_t)renderer.backdrop, ImVec2(0, 0),
+                                                     io.DisplaySize);
+        }
+        drawPanels();
         ImGui::Render();
         const float clear[4] = {0.09f, 0.10f, 0.12f, 1.f};
         renderer.context->OMSetRenderTargets(1, &renderer.targetView, nullptr);
@@ -852,6 +855,11 @@ int main(int argc, char** argv) {
         int margin = 28;
         float x0 = layout.position.x, y0 = layout.position.y;
         float x1 = layout.position.x + layout.size.x, y1 = layout.position.y + layout.size.y;
+        const HudRect& menu = layout.geometry.menu;
+        if (layout.isDrawn && !menu.IsEmpty()) {
+            y0 = std::min(y0, layout.position.y + menu.y0 * layout.scale);
+            y1 = std::max(y1, layout.position.y + menu.y1 * layout.scale);
+        }
         ImVec2 buttonsSize = buttonsLayout.isDrawn ? buttonsLayout.size : ImVec2();
         ImVec2 controlSize = controlLayout.isDrawn ? controlLayout.size : ImVec2();
         ImVec2 others[3][2] = {{keysLayout.position, keysLayout.size},
@@ -956,30 +964,29 @@ int main(int argc, char** argv) {
     }
 
     if (bench > 0) {
-        HudPanelStyle style = {fractionX, fractionY, isHovered, 0.63f, scale};
-        style.showsControls = showsControls;
-        style.isMenuOpen = isMenuOpen;
-        style.hasCursor = cursorX >= 0.f;
-        style.cursorX = cursorX;
-        style.cursorY = cursorY;
-        style.activeControl = activeControl;
+        // Time CPU preparation of every visible panel, excluding playback and DX11 submission.
         double total = 0.0, worst = 0.0;
         for (int i = 0; i < bench; i++) {
             io.DeltaTime = 1.f / 144.f;
             ImGui_ImplDX11_NewFrame();
             ImGui::NewFrame();
             auto start = std::chrono::steady_clock::now();
-            DrawHudPanel(style, io.DisplaySize);
+            drawPanels();
             double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - start).count();
             ImGui::EndFrame();
             total += us;
             worst = us > worst ? us : worst;
         }
         ImGui::NewFrame();
-        DrawHudPanel(style, io.DisplaySize);
+        drawPanels();
         ImGui::Render();
-        printf("bench: %d frames, %.1f us average, %.1f us max, %d vertices, %d indices\n", bench, total / bench, worst,
-               ImGui::GetDrawData()->TotalVtxCount, ImGui::GetDrawData()->TotalIdxCount);
+        const ImDrawData* data = ImGui::GetDrawData();
+        int commands = 0;
+        for (const ImDrawList* list : data->CmdLists) {
+            commands += list->CmdBuffer.Size;
+        }
+        printf("bench: %d frames, %.1f us average, %.1f us max, %d vertices, %d indices, %d commands\n", bench,
+               total / bench, worst, data->TotalVtxCount, data->TotalIdxCount, commands);
     }
 
     ImGui_ImplDX11_Shutdown();
