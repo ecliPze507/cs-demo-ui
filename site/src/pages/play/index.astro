@@ -33,6 +33,7 @@ const description = "Play Defuse or Score Rush in the COPE courtyard with a keyb
         ))}
       </nav>
       <p class="status" role="status">Loading courtyard…</p>
+      <a class="retry cs-btn-ghost" href="/play/" hidden>Try again</a>
       <noscript>Enable JavaScript to play.</noscript>
       <p class="hint">Keyboard and mouse required</p>
     </main>
@@ -47,14 +48,18 @@ const description = "Play Defuse or Score Rush in the COPE courtyard with a keyb
   const status = document.querySelector(".status")!;
   const links = Array.from(document.querySelectorAll<HTMLAnchorElement>("nav a"));
 
-  function showScene(ready: boolean) {
+  const retry = document.querySelector<HTMLAnchorElement>(".retry")!;
+  function showScene(ready: boolean, message = "WebGL is unavailable. Check hardware acceleration and try again.") {
     main.classList.remove("pending");
     main.classList.toggle("live", ready);
-    status.textContent = ready ? "" : "WebGL is unavailable. Enable hardware acceleration to play.";
+    status.textContent = ready ? "" : message;
+    retry.hidden = ready;
   }
 
   async function openCourtyard() {
-    const { createScene } = await import("../../insane/scene");
+    const module = await import("../../insane/scene").catch(() => null);
+    if (!module) return showScene(false, "Couldn’t load the courtyard. Check your connection and try again.");
+    const { createScene } = module;
     const scene = createScene(canvas, {
       reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
       onContext: showScene,
@@ -125,6 +130,29 @@ const description = "Play Defuse or Score Rush in the COPE courtyard with a keyb
     padding: 14px;
   }
   .status, :global(noscript) { bottom: 55%; max-width: min(94%, 480px); }
+  .retry[hidden] { display: none; }
+  .retry {
+    position: absolute;
+    top: calc(46% + 146px);
+    left: 50%;
+    transform: translateX(-50%);
+    height: 40px;
+  }
+  @media (max-height: 510px) {
+    .retry { top: 12px; left: auto; right: 12px; transform: none; height: 32px; font-size: 13px; padding: 0 10px; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .pending .status { overflow: hidden; }
+    .pending .status::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      height: 2px;
+      background: var(--cs-ok);
+      animation: loading 1.2s ease-in-out infinite;
+    }
+  }
+  @keyframes loading { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
   .status:empty, main:not(.live) canvas { visibility: hidden; }
   nav { top: 46%; display: grid; gap: 12px; }
   .live nav { top: auto; bottom: 3%; padding: 0; }
@@ -140,5 +168,13 @@ const description = "Play Defuse or Score Rush in the COPE courtyard with a keyb
     h1 { font-size: 22px; top: 18px; }
     .hint { font-size: 14px; }
   }
-  @media (max-width: 420px) { h1 { top: 9%; } }
+  @media (max-width: 420px) { h1 { top: max(54px, 9%); } }
+  @media (max-height: 390px) {
+    main:not(.live) nav { padding: 8px; gap: 6px; }
+    main:not(.live) nav a { height: 40px; }
+    .status, :global(noscript) { padding: 8px; font-size: 14px; }
+  }
+  .cs-btn-ghost:focus-visible { outline: 2px solid white; outline-offset: 3px; }
+  .cs-btn-ghost:active { background: #273344; }
+  @media (prefers-reduced-motion: reduce) { .cs-btn-ghost { transition: none; } }
 </style>

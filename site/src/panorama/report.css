@@ -50,17 +50,8 @@
 .rep-target .cs-btn:hover { background: #bbf57c; }
 .rep-target [role="alert"] { color: var(--cs-warn); }
 .rep-target progress { width: 100%; margin: 18px 0; accent-color: var(--cs-ok); }
-.rep-drop ol { counter-reset: step; }
-.rep-drop li { position: relative; padding: 18px 0 18px 50px; color: #bdc5cc; }
+.rep-drop li { padding: 18px 0; color: #bdc5cc; }
 .rep-drop li + li { border-top: 1px solid var(--cs-line); }
-.rep-drop li::before {
-  counter-increment: step;
-  content: counter(step, decimal-leading-zero);
-  position: absolute;
-  left: 0;
-  font: 700 21px/1.3 var(--cs-font);
-  color: var(--cs-ok);
-}
 .rep-drop li b { display: block; font: 700 22px/1.25 var(--cs-font); color: white; margin-bottom: 4px; }
 
 /* Match and player */
@@ -170,7 +161,7 @@
   .rep-drop, .rep-panels, .rep-inspector, .rep-score { grid-template-columns: minmax(0, 1fr); }
   .rep-drop { margin: 22px 0 10px; gap: 8px; }
   .rep-target { min-height: 260px; padding: 24px 12px; }
-  .rep-drop li { padding: 13px 0 13px 40px; }
+  .rep-drop li { padding: 13px 0; }
   .rep-title .cs-btn-ghost { height: 38px; }
   .rep-pick { margin: 18px 0; }
   .rep-field { width: 100%; justify-content: space-between; }

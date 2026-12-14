@@ -2,15 +2,13 @@
 interface Props {
   title: string;
   id?: string;
-  /** The section's number, from 1. */
-  n?: number;
   as?: "h1" | "h2";
 }
 
-const { title, id, n, as: Tag = "h2" } = Astro.props;
+const { title, id, as: Tag = "h2" } = Astro.props;
 ---
 
-<header class="sh" data-n={n?.toString().padStart(2, "0")} data-reveal={n ? "" : undefined}>
+<header class="sh" data-reveal={Tag === "h2" ? "" : undefined}>
   <Tag id={id} class="sh-title">{title}</Tag>
   <slot />
 </header>

@@ -30,12 +30,12 @@ try {
     ]);
     assert.equal(await page.locator('a[href^="/report"]').count(), 0);
     assert.equal((await page.request.get(new URL("/report/", home).href)).status(), 404);
-    assert.equal(await page.locator(".arena p").textContent(), "Practice LIVE with the COPE workshop map.");
+    assert.equal(await page.locator(".arena p").textContent(), "Practice live with the COPE workshop map.");
     const play = page.getByRole("link", { name: "Play online", exact: true });
     assert.equal(await play.getAttribute("href"), "/play/");
-    for (const width of [320, 390, 768, 1366]) {
+    for (const width of [320, 390, 759, 760, 768, 1366]) {
       await page.setViewportSize({ width, height: 800 });
-      assert(await play.isVisible(), `Play online at ${width}px`);
+      assert.equal(await play.isVisible(), width >= 760, `Play online at ${width}px`);
       const positions = await actions.evaluateAll(links => links.map(a => a.getBoundingClientRect()));
       const [app, map] = positions;
       assert(app.bottom <= map.top, `Action order at ${width}px`);
@@ -96,11 +96,13 @@ try {
     await panel.waitFor({state:"hidden"});
     if (javaScriptEnabled) {
       await page.locator('#download-zip:not([href])').waitFor({ state: "attached" });
+      assert(await start.evaluate(el => el === document.activeElement));
     }
     await page.goto(home + "#safe");
     await panel.waitFor({ state: "visible" });
     if (javaScriptEnabled) {
       assert.equal(await download.getAttribute("href"), null);
+      assert(await sums.isVisible(), "The ZIP check opens when linked directly");
       await page.clock.runFor(10000);
       assert.equal(await download.getAttribute("href"), releases + "/latest/download/" + zipName);
       assert.equal(await sums.getAttribute("href"), releases + "/latest/download/SHA256SUMS.txt");
@@ -110,6 +112,17 @@ try {
     console.log("Homepage passed, JavaScript enabled:", javaScriptEnabled);
     await page.close();
   }
+  const touch = await browser.newPage({ hasTouch: true, viewport: { width: 844, height: 390 } });
+  await touch.goto(new URL("/404.html", home).href);
+  assert(await touch.locator(".pg-play").isHidden(), "No game link on a landscape phone");
+  assert(await touch.locator(".pg-source span").isVisible());
+  for (const [width, height] of [[390, 844], [1366, 1000]]) {
+    await touch.setViewportSize({ width, height });
+    await touch.evaluate(() => document.fonts.ready);
+    const gap = await touch.locator(".ft-legal").evaluate(el => innerHeight - el.getBoundingClientRect().bottom);
+    assert(gap >= 0 && gap <= 40, `Footer credits end ${gap}px from the bottom at ${width}px`);
+  }
+  await touch.close();
 } finally {
   await browser.close();
 }

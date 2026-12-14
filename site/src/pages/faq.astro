@@ -13,26 +13,32 @@ const run = status(validation.body);
 // Answers are trusted HTML.
 const faq = [
   {
+    id: "release",
     q: "Is COPE out?",
     a: `Yes. It's free, under the MIT licence, for Windows: <a href="${DOWNLOAD}">download it</a>. The download and the program are called cs-demo-ui.`,
   },
   {
+    id: "video",
     q: `Is this the tool from ${VIDEO_BY}'s video?`,
     a: `Yes, it's the panel he replays demos with in <a href="${VIDEO}">“Everyone said CS:GO was better, so I checked”</a>. The study's numbers are in the video.`,
   },
   {
+    id: "demos",
     q: "Can I check my own demos?",
     a: "Yes. Any CS2 demo works: from your match history, FACEIT or HLTV. Drop it on <code>cs-demo-ui.exe</code>. If you're in the demo, the camera follows you. CS:GO demos work too, with the legacy CS:GO from your Steam library.",
   },
   {
+    id: "vac",
     q: "Will I get VAC banned?",
     a: "CS2 only loads add-ons like this panel with VAC off (its <code>-insecure</code> mode), so that's how COPE starts it. In that mode you can't join matchmaking or any other VAC-secured server. To play again, close CS2 and start it from Steam.",
   },
   {
+    id: "live",
     q: "Does it work in a live match? Can it be used to cheat?",
     a: "No. It only plays demos, after the match, in a CS2 with VAC off. None of its files makes network connections.",
   },
   {
+    id: "screen",
     q: "Does it show what was on my screen?",
     a: "Partly. A demo is the server's record of the match, and COPE shows a player's speed, keys and shots as the server had them. Your screen showed other players a little later, by your latency. So “he was running on my screen” and “he stopped in time” can both be true. The demo records how late: step through a player's deaths, and COPE shows the killer's speed when they fired next to their speed on that player's screen. It can't show the model's animation, which no demo records.",
   },
@@ -42,31 +48,42 @@ const faq = [
     a: "When the player is on the ground, under 34% of their weapon's top speed (73 u/s with an AK-47), and the gun has recovered from a landing, a draw or a scope. Each shot is judged by the game's own record of it, stored in the demo.",
   },
   {
+    id: "tagged",
     q: "What does TAGGED mean?",
     a: "A hit slows the player who takes it. That can bring them under the limit without a counter-strafe of their own. The panel shows TAGGED in pink while it lasts, and how far they're slowed: “slowed to 31%” of their top speed. It wears off within 2 s.",
   },
   {
+    id: "validation",
     q: "Can I trust the numbers?",
     a: `The panel's speed, limit, state, keys and shot verdicts are compared, tick by tick, with a separate demo reader: ${run.demos} demos, ${run.ticks} ticks, all passing on ${run.date}. Each mistake found along the way is a numbered finding, with its proof: <a href="/validation/">how it's checked</a>.`,
   },
   {
+    id: "source",
     q: "Can I see the code?",
     a: `Yes, on <a href="${GITHUB}">GitHub</a>, under the MIT licence. Each release lists the SHA-256 of every download. The window's ⋯ menu, <b>About</b>, prints the hashes of the files it runs.`,
   },
   {
+    id: "safety",
     q: "Is it safe?",
     a: `Only download COPE from <a href="${DOWNLOAD}">our download page</a> or <a href="${RELEASES}">COPE’s official GitHub releases</a>. Never download it anywhere else. COPE isn’t code-signed. The <a href="/#safe">optional ZIP check</a> can tell you whether your download matches the release, but it can’t guarantee the app is safe. If you’re unsure but still want to try COPE, use a separate PC you own and a different Steam account.`,
   },
-  { q: "Mac or Linux?", a: "No, Windows only." },
   {
+    id: "platforms",
+    q: "Mac or Linux?",
+    a: "No, Windows only.",
+  },
+  {
+    id: "windows",
     q: "Windows blocks it. What now?",
     a: "COPE isn't code-signed, so Windows may say it “protected your PC”: click <b>More info</b>, then <b>Run anyway</b>. Smart App Control blocks it outright: COPE can't run on a PC with it on.",
   },
   {
+    id: "report",
     q: "The panel got a shot wrong. What now?",
     a: `<a href="${WRONG_VERDICT}">Report it</a> with the demo and the tick. A confirmed one becomes a numbered finding.`,
   },
   {
+    id: "credits",
     q: "Who made COPE?",
     a: `${AUTHOR}, on <a href="${AUTHOR_GITHUB}">GitHub</a> and <a href="${AUTHOR_X}">X</a>. It's built on the CS2 plugin of <a href="${CSDM}">CS Demo Manager</a> by AkiVer. Valve didn't make it and doesn't endorse it.`,
   },
@@ -76,15 +93,50 @@ const faq = [
 <Page title="FAQ · COPE" description="Is COPE out, is it safe, and what it can and can't tell you.">
   <section class="ins-wrap pg-top pg-end" aria-labelledby="title">
     <Head as="h1" id="title" title="FAQ" />
-    <dl class="pg-faq">
-      {
-        faq.map((f) => (
-          <div id={f.id}>
-            <dt>{f.q}</dt>
-            <dd set:html={f.a} />
+    <div class="pg-faq">
+      {faq.map(({ id, q, a }) => (
+        <details id={id}>
+          <summary>{q}</summary>
+          <div class="faq-answer">
+            <p set:html={a} />
+            <a class="faq-link" href={`#${id}`}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+                <path d="M6 5 9 2a3.5 3.5 0 0 1 5 5l-3 3m-1 1-3 3a3.5 3.5 0 0 1-5-5l3-3m.5 4.5 5-5"/>
+              </svg>
+              <span role="status">Link to answer</span>
+            </a>
           </div>
-        ))
-      }
-    </dl>
+        </details>
+      ))}
+    </div>
   </section>
 </Page>
+
+<script>
+  function revealAnswer() {
+    const answer = document.getElementById(location.hash.slice(1));
+    if (answer instanceof HTMLDetailsElement) answer.open = true;
+  }
+  revealAnswer();
+  window.addEventListener("hashchange", revealAnswer);
+
+  for (const link of document.querySelectorAll<HTMLAnchorElement>(".faq-link")) {
+    if (!navigator.clipboard) break;
+    const label = link.querySelector("span")!;
+    label.textContent = "Copy link";
+    let reset = 0;
+    link.addEventListener("click", async event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      try {
+        await navigator.clipboard.writeText(link.href);
+        label.textContent = "Link copied";
+      } catch {
+        location.hash = link.hash;
+        label.textContent = "Copy the URL above";
+      }
+      clearTimeout(reset);
+      reset = window.setTimeout(() => label.textContent = "Copy link", 2400);
+    });
+  }
+</script>

@@ -59,18 +59,16 @@ const controls = [
   </Head>
 </div>
 
-<!-- 01 WATCH -->
 <section class="ins-sec" aria-labelledby="watch">
   <div class="ins-wrap">
-    <Head n={1} id="watch" title="Watch a demo" />
+    <Head id="watch" title="Watch a demo" />
     <div class="split pg-split">
       <div class="pnl">
         <div class="pnl-bar" aria-hidden="true"><span class="pnl-title">Start</span><span>3 steps</span></div>
         <ol class="start-steps pg-steps">
           {
-            steps.map((s, i) => (
+            steps.map((s) => (
               <li class="step">
-                <span class="cs-key step-n">{i + 1}</span>
                 <span class="step-t" set:html={s} />
               </li>
             ))
@@ -89,10 +87,9 @@ const controls = [
 
 <div class="sep" aria-hidden="true"></div>
 
-<!-- 02 READ -->
 <section class="ins-sec" aria-labelledby="read">
   <div class="ins-wrap">
-    <Head n={2} id="read" title="Read the panel" />
+    <Head id="read" title="Read the panel" />
     <div class="split">
       <div class="pnl shot">
         <div class="pnl-bar" aria-hidden="true"><span class="pnl-title">Panel</span><span>5 parts</span></div>
@@ -114,10 +111,9 @@ const controls = [
 
 <div class="sep" aria-hidden="true"></div>
 
-<!-- 03 THE LIMIT: the rule, then the panel's words for it. -->
 <section class="ins-sec" aria-labelledby="limit">
   <div class="ins-wrap">
-    <Head n={3} id="limit" title="Speed limit">
+    <Head id="limit" title="Speed limit">
       <p class="sh-sub">
         The AK-47 tops out at {MAX_SPEED} u/s and shoots straight under {limit}, {limitPct}% of it.
       </p>
@@ -163,17 +159,15 @@ const controls = [
 
 <div class="sep" aria-hidden="true"></div>
 
-<!-- 04 TRY IT: the homepage's game, on his real strafe. -->
 <section id="try" class="ins-sec" aria-labelledby="try-title">
   <div class="ins-wrap">
-    <Head n={4} id="try-title" title="Try it">
+    <Head id="try-title" title="Try it">
       <p class="sh-sub">KSCERATO's counter-strafe from a pro match. Drag to fire earlier or later.</p>
     </Head>
     <div class="pnl crt">
       <div class="pnl-bar" aria-hidden="true">
         <span class="crt-rec"><i></i>REC</span>
         <span>DEMO PLAYBACK</span>
-        <span class="crt-ch">CH 04</span>
       </div>
       <div class="crt-screen">
         <div class="crt-content">
@@ -190,10 +184,9 @@ const controls = [
 
 <div class="sep" aria-hidden="true"></div>
 
-<!-- 05 CONTROLS, then the full guide -->
 <section class="ins-sec" aria-labelledby="controls">
   <div class="ins-wrap">
-    <Head n={5} id="controls" title="Controls">
+    <Head id="controls" title="Controls">
       <p class="sh-sub">Open CS2's demo controls and point at the panel. Drag it to move it.</p>
     </Head>
     <div class="split">

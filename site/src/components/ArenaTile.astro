@@ -9,14 +9,14 @@ import { MAP, MAP_NAME } from "../lib/credits";
     class="map"
     src={arena}
     widths={[400, 700, 1000, 1400]}
-    sizes="(max-width: 760px) 92vw, (min-width: 1200px) 670px, 55vw"
+    sizes="(max-width: 759px) 92vw, (min-width: 1200px) 670px, 55vw"
     quality={85}
     alt=""
   />
   <div>
     <span class="hm-label">Steam Workshop</span>
     <h2>{MAP_NAME}</h2>
-    <p>Practice LIVE with the COPE workshop map.</p>
+    <p>Practice live with the COPE workshop map.</p>
     <strong class="cs-btn-ghost">Try on Steam <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
       <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="2"/>
     </svg></strong>
@@ -29,9 +29,10 @@ import { MAP, MAP_NAME } from "../lib/credits";
     grid-template-columns: 40% 60%;
     align-items: center;
     overflow: hidden;
-    background: #10161f;
-    border: 1px solid var(--cs-line);
-    border-radius: 6px;
+    background: var(--pg-surface);
+    border: 1px solid var(--pg-line);
+    border-radius: 2px;
+    transition: border-color .15s;
     color: inherit;
     text-decoration: none;
   }
@@ -48,12 +49,12 @@ import { MAP, MAP_NAME } from "../lib/credits";
     mask-image: linear-gradient(to right, transparent, black 24%);
   }
   div { padding: var(--hm-inset) 0 var(--hm-inset) var(--hm-inset); }
-  h2 { margin: 4px 0 6px; color: white; font: 700 clamp(32px, 3.5vw, 44px)/1.1 var(--cs-font); }
-  p { margin: 0; font-size: 16px; line-height: 1.55; text-wrap: balance; }
-  strong { margin-top: 20px; height: 46px; }
-  @media (max-width: 760px) {
+  h2 { margin: 8px 0 6px; text-transform: uppercase; letter-spacing: .02em; color: white; font: 700 clamp(32px, 3.5vw, 44px)/1.1 var(--cs-font); }
+  p { margin: 0; font-size: 16px; line-height: 1.55; text-wrap: pretty; }
+  strong { margin-top: 20px; height: 48px; }
+  @media (max-width: 759px) {
     .arena { grid-template-columns: 1fr; }
-    .map { grid-area: auto; height: auto; mask-image: none; }
+    .map { grid-area: auto; height: auto; mask-image: linear-gradient(black 88%, transparent); }
     div { padding: var(--hm-inset); }
     strong { width: 100%; }
   }

@@ -3,12 +3,15 @@ import { RELEASES, ZIP } from "../panorama/site";
 const start = document.querySelector<HTMLAnchorElement>(".hm-launch a")!;
 const download = document.querySelector<HTMLAnchorElement>("#download-zip")!;
 const status = document.querySelector<HTMLElement>("#download-status")!;
+const verify = document.querySelector<HTMLDetailsElement>("#verify-zip")!;
 
+const waitSeconds = 10;
 let cancel: AbortController | undefined;
 function updateDownload() {
   const open = location.hash === "#cope" || location.hash === "#safe";
   start.setAttribute("aria-expanded", String(open));
   if (!open) {
+    if (cancel && location.hash === "#start") start.focus({ preventScroll: true });
     cancel?.abort();
     cancel = undefined;
     download.removeAttribute("href");
@@ -16,12 +19,14 @@ function updateDownload() {
     status.textContent = "";
     return;
   }
+  if (location.hash === "#safe") verify.open = true;
   if (cancel) return;
   cancel = new AbortController();
   const { signal } = cancel;
-  const deadline = performance.now() + 10_000;
+  const deadline = performance.now() + waitSeconds * 1000;
+  download.style.setProperty("--wait", `${waitSeconds}s`);
   download.hidden = false;
-  status.textContent = "The Windows download will unlock in 10 seconds.";
+  status.textContent = `The Windows download will unlock in ${waitSeconds} seconds.`;
 
   function tick() {
     if (signal.aborted) return;

@@ -65,7 +65,6 @@ function paintCard(c: HTMLCanvasElement, mode: Mode) {
   ctx.fillStyle = accent;
   ctx.fillRect(0, 508, 400, 12);
   ctx.font = `500 23px ${FONT_MONO}`;
-  ctx.fillText(defuse ? "01" : "02", 20, 40);
   ctx.textAlign = "right";
   ctx.fillText(`${BOMB_SECONDS} s`, 380, 40);
   ctx.textAlign = "left";

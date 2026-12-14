@@ -23,7 +23,7 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
   <div class="ins-wrap hm-home">
     <header class="hm-intro" id="start">
       <div>
-        <p class="hm-label">{NAME} &nbsp; / &nbsp; CS2 replay panel</p>
+        <p class="hm-label">CS2 replay panel</p>
         <h1 class="sh-title">Did you stop <em>in time?</em></h1>
         <p class="sh-sub">Replay your CS2 matches with {NAME}, the panel from <a href={VIDEO}>{VIDEO_BY}’s video</a>. See your keys, speed and shot timing together.</p>
         <div class="hm-launch">
@@ -38,27 +38,32 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
       </div>
       <figure class="hm-example">
         <figcaption><span class="hm-label">Example shot</span><strong>94 ms too early</strong></figcaption>
-        <svg viewBox="0 0 400 112" aria-hidden="true">
+        <svg viewBox="0 0 400 100" aria-hidden="true">
           <defs>
             <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
-              <path d="M20 0H0V20" fill="none" stroke="#b5d4fb" stroke-opacity=".16"/>
+              <path d="M20 0H0V20" fill="none" stroke="#b5d4fb" stroke-opacity=".19"/>
             </pattern>
             <linearGradient id="speed" x2="0" y2="1">
               <stop stop-color="#98b9db" stop-opacity=".24"/><stop offset="1" stop-color="#98b9db" stop-opacity="0"/>
             </linearGradient>
           </defs>
           <rect y="0" width="400" height="100" fill="url(#grid)"/>
-          <path d="M0 26 L36 22 68 23 90 19 124 22 151 30 180 43 240 72 269 87 285 92 316 92 358 83 400 63 V100 H0Z" fill="url(#speed)"/>
-          <path d="M0 26 L36 22 68 23 90 19 124 22 151 30 180 43 240 72 269 87 285 92 316 92 358 83 400 63" fill="none" stroke="#bdcee2" stroke-width="2.5"/>
-          <path d="M0 72H400" stroke="#a3e35b" stroke-dasharray="4 5" opacity=".65"/>
-          <path d="M151 30V96" stroke="#ffc367"/><path d="M240 72V96" stroke="#a3e35b"/>
-          <circle cx="151" cy="30" r="6" fill="#ffc367" stroke="#191d23" stroke-width="2"/>
-          <circle cx="240" cy="72" r="6" fill="#a3e35b" stroke="#191d23" stroke-width="2"/>
-          <g font-size="12" font-weight="600" text-anchor="middle">
-            <text x="151" y="109" fill="#ffc367">Fired</text>
-            <text x="240" y="109" fill="#a3e35b">Slow enough</text>
+          <rect x="151" width="89" height="100" fill="var(--cs-warn)" opacity=".09"/>
+          <g class="hm-trace">
+            <path d="M0 26 L36 22 68 23 90 19 124 22 151 30 180 43 240 72 269 87 285 92 316 92 358 83 400 63 V100 H0Z" fill="url(#speed)"/>
+            <path d="M0 26 L36 22 68 23 90 19 124 22 151 30 180 43 240 72 269 87 285 92 316 92 358 83 400 63" fill="none" stroke="#bdcee2" stroke-width="2.5"/>
+          </g>
+          <path d="M0 72H400" stroke="var(--cs-ok)" stroke-dasharray="4 5" opacity=".65"/>
+          <g class="hm-fired">
+            <path d="M151 30V100" stroke="var(--cs-warn)"/>
+            <circle cx="151" cy="30" r="6" fill="var(--cs-warn)" stroke="#191d23" stroke-width="2"/>
+          </g>
+          <g class="hm-ready">
+            <path d="M240 72V100" stroke="var(--cs-ok)"/>
+            <circle cx="240" cy="72" r="6" fill="var(--cs-ok)" stroke="#191d23" stroke-width="2"/>
           </g>
         </svg>
+        <div class="hm-events" aria-hidden="true"><span>Fired</span><span>Slow enough</span></div>
         <p>You fired 94 ms before you were slow enough.</p>
       </figure>
     </header>
@@ -117,7 +122,7 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
           <h3>Extract the ZIP</h3>
           <div>
             Right-click the ZIP and choose <b>Extract All</b>. Keep the files together.
-            <details>
+            <details id="verify-zip">
               <summary>Optional · Check the ZIP before extracting it</summary>
               To check that your ZIP matches the release, save <a id="download-sums" href={RELEASES + "/download/SHA256SUMS.txt"} download>SHA256SUMS.txt</a> from the same release. <b>If the files don’t match, don’t run the app.</b>
               <ZipCheck />
