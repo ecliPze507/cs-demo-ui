@@ -2,19 +2,15 @@
 // before the round and the round-end screen after it.
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { LIMIT, MAX_SPEED, RED_FRACTION, accurateSpeed, judge, speedAt, timingText } from "../../lib/trace";
+import { LIMIT, judge, speedAt, timingText } from "../../lib/trace";
 import { local } from "../../lib/storage";
 import { NAME } from "../../lib/credits";
 import { GAMES, PLAY } from "../../panorama/site";
-import { BAD, OK, WARN } from "../contract";
-import { MAX_MULTIPLIER, BOMB_SECONDS, MAX_SENSITIVITY, MIN_SENSITIVITY, RECENT, STREAK_TO_DEFUSE } from "./game";
+import { drawPanel, PANEL_W, PANEL_H } from "./panel";
+import { MAX_MULTIPLIER, BOMB_SECONDS, MAX_SENSITIVITY, MIN_SENSITIVITY, STREAK_TO_DEFUSE } from "./game";
 import type { RoundGame, Summary } from "./game";
 
 const PRO = judge(0); // KSCERATO's shot, as in the intro
-const GRAPH_W = 240;
-const GRAPH_H = 56;
-const GRAPH_TOP = 240; // u/s at the top of the graph
-
 interface Props {
   game: RoundGame;
   waiting: string | null;
@@ -36,8 +32,6 @@ interface Props {
   rawWanted: boolean;
   onRaw: (on: boolean) => void;
 }
-
-const tone = (speed: number) => (accurateSpeed(speed) ? OK : speed >= MAX_SPEED * RED_FRACTION ? BAD : WARN);
 
 /** CS2's mouse settings: sensitivity, on CS2's scale, and raw input. */
 interface MouseProps {
@@ -114,8 +108,6 @@ export default function RoundHud({
   const [newBest, setNewBest] = useState(false);
   const dot = useRef<SVGCircleElement>(null);
   const graph = useRef<HTMLCanvasElement>(null);
-  const speedText = useRef<HTMLElement>(null);
-  const word = useRef<HTMLElement>(null);
   const [copied, setCopied] = useState(false);
 
   // The graph and the speed follow every frame, outside React.
@@ -124,9 +116,11 @@ export default function RoundHud({
     const ctx = c?.getContext("2d");
     if (!c || !ctx) return;
     const pr = Math.min(2, window.devicePixelRatio || 1);
-    c.width = GRAPH_W * pr;
-    c.height = GRAPH_H * pr;
-    const y = (v: number) => GRAPH_H - (Math.min(v, GRAPH_TOP) / GRAPH_TOP) * (GRAPH_H - 2) - 1;
+    c.width = PANEL_W * pr;
+    c.height = PANEL_H * pr;
+    ctx.scale(c.width / PANEL_W, c.height / PANEL_H);
+    let samples = -1;
+    let markers = -1;
     let raf = 0;
     const draw = () => {
       raf = requestAnimationFrame(draw);
@@ -137,33 +131,10 @@ export default function RoundHud({
         dot.current.setAttribute("cx", String(x * scale));
         dot.current.setAttribute("cy", String(y * scale));
       }
-      const s = game.recent;
-      ctx.setTransform(pr, 0, 0, pr, 0, 0);
-      ctx.clearRect(0, 0, GRAPH_W, GRAPH_H);
-      ctx.strokeStyle = "rgb(163 227 91 / 0.55)";
-      ctx.setLineDash([4, 4]);
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(0, Math.round(y(LIMIT)) + 0.5);
-      ctx.lineTo(GRAPH_W, Math.round(y(LIMIT)) + 0.5);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.lineWidth = 1.5;
-      const step = GRAPH_W / (RECENT - 1);
-      const x0 = GRAPH_W - (s.length - 1) * step;
-      for (let i = 1; i < s.length; i++) {
-        ctx.strokeStyle = tone(s[i]);
-        ctx.beginPath();
-        ctx.moveTo(x0 + (i - 1) * step, y(s[i - 1]));
-        ctx.lineTo(x0 + i * step, y(s[i]));
-        ctx.stroke();
-      }
-      const v = game.speed;
-      if (speedText.current) speedText.current.textContent = String(Math.round(v));
-      if (word.current) {
-        word.current.textContent = accurateSpeed(v) ? "ACCURATE" : "MOVING";
-        word.current.style.setProperty("color", tone(v));
-      }
+      if (game.status !== "live" || (samples === game.speeds.length && markers === game.markers.length)) return;
+      drawPanel(ctx, game);
+      samples = game.speeds.length;
+      markers = game.markers.length;
     };
     raf = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(raf);
@@ -228,14 +199,7 @@ export default function RoundHud({
 
       {feed}
 
-      <div className="round-panel" data-no-shoot aria-hidden="true">
-        <canvas ref={graph} />
-        <p>
-          <b ref={speedText}>0</b>
-          <small>u/s</small>
-          <em ref={word}>ACCURATE</em>
-        </p>
-      </div>
+      <canvas className="round-panel" ref={graph} hidden={!live} aria-hidden="true" />
 
       {!rush && <div className="round-hp" data-no-shoot>
         <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -292,7 +256,7 @@ export default function RoundHud({
                 ? "Accurate first-shot hits earn 100 points, or 150 for a headshot. Chain hits for up to 5×. Miss, fire on the move or take a hit and the combo resets."
                 : `Land ${STREAK_TO_DEFUSE} accurate first-shot kills to defuse the bomb. A first shot on the move resets your progress. Use the crates for cover.`}
             </p>
-            <p className="round-guide">Use <span className="cs-key">WASD</span> to peek. Stop, then click. Take cover when the arrow turns red. <span className="cs-key">Esc</span> pauses.</p>
+            <p className="round-guide">Use <span className="cs-key">WASD</span> to peek. Hold <span className="cs-key">Shift</span> to walk or <span className="cs-key">C</span> to crouch. Stop, then click. Take cover when the arrow turns red. <span className="cs-key">Esc</span> pauses.</p>
             <p className="round-record">Personal best　<b>{record ? record + (rush ? " pts" : " s") : "—"}</b></p>
             <button className="cs-btn" onClick={onStart} disabled={!!waiting} autoFocus>
               {waiting ?? <>Start round <span className="cs-key">Enter</span></>}
