@@ -50,7 +50,7 @@ function Summary {
     $total = 'total {0:N0} s' -f ((Get-Date) - $started).TotalSeconds
     $total
     if ($env:GITHUB_STEP_SUMMARY -and ($Parallel -or $Upstream)) {
-        $lines = @('## Build timings', '', '```text') + @($results | Where-Object { $_ -like 'PASS *' }) + @($total, '```', '')
+        $lines = @('## Build timings', '', '```text') + @($results | Where-Object { $_ -match '^(PASS|CACHED) ' }) + @($total, '```', '')
         [IO.File]::AppendAllLines($env:GITHUB_STEP_SUMMARY, [string[]]$lines)
     }
 }
@@ -68,6 +68,16 @@ function Step([string]$Name, [scriptblock]$Body) {
         exit 1
     }
     $results.Add(('PASS  {0}  ({1:N0} s)' -f $Name, ((Get-Date) - $start).TotalSeconds))
+}
+
+# A partial restore is a miss. Local, clean and versioned builds always use MSBuild.
+function Restored([string]$Name, [string]$Hit, [string[]]$Files) {
+    if ($Clean -or -not ($Parallel -or $Upstream) -or $Hit -ne 'true') { return $false }
+    foreach ($file in $Files) {
+        if (-not (Test-Path -Path $file -PathType Leaf)) { return $false }
+    }
+    $results.Add("CACHED  $Name")
+    return $true
 }
 
 # Without -products *, vswhere skips the Build Tools.
@@ -93,7 +103,10 @@ if ($required | Where-Object { -not (Test-Path $_) }) {
 }
 
 if ($Upstream) {
-    Step 'plugin (upstream)' { Build 'plugin\cs2-server-plugin.sln' '-p:HudMinimal=false' }
+    if (-not (Restored 'plugin (upstream)' $env:CACHED_UPSTREAM @(
+        'out/plugin-upstream-Release/server.dll', 'out/plugin-upstream-Release/server.pdb'))) {
+        Step 'plugin (upstream)' { Build 'plugin\cs2-server-plugin.sln' '-p:HudMinimal=false' }
+    }
     Summary
     exit 0
 }
@@ -107,6 +120,7 @@ if ($Ci) {
 }
 
 function BuildCsgo {
+    if (Restored 'CS:GO plugin' $env:CACHED_CSGO 'out/csgo-plugin-Release/hud-csgo.dll') { return }
     Step 'CS:GO plugin' {
         & $msbuild csgo-plugin\csgo-plugin.vcxproj "-t:$target" -p:Configuration=Release -p:Platform=Win32 -m -v:minimal -nologo
     }
@@ -140,18 +154,32 @@ function CheckGoTools {
 
 function RunChecks {
     if (-not $NoTests) {
-        Step 'unit tests: build' { Build 'tests\tests.vcxproj' }
+        if (-not (Restored 'unit tests: build' $env:CACHED_TESTS @(
+            'out/tests-Release/hud_tests.exe', 'out/tests-Release/clang_rt.asan*_dynamic-x86_64.dll'))) {
+            Step 'unit tests: build' { Build 'tests\tests.vcxproj' }
+        }
         Step 'unit tests: run' { & out\tests-Release\hud_tests.exe }
     }
 
     if ($Ci) {
-        Step 'panel preview' { Build 'tools\hud_preview\hud_preview.vcxproj' }
+        if (-not (Restored 'panel preview' $env:CACHED_PREVIEW 'out/hud_preview-Release/hud_preview.exe')) {
+            Step 'panel preview' { Build 'tools\hud_preview\hud_preview.vcxproj' }
+        }
         Step 'Python tests' { python -I -m unittest discover -s tools -p 'test_*.py' }
     }
 }
 
 $solution = 'plugin\cs2-server-plugin.sln'
-if ($Parallel) {
+$pluginCached = Restored 'plugin' $env:CACHED_HUD @('out/plugin-hud-Release/server.dll', 'out/plugin-hud-Release/server.pdb')
+function IndependentBuilds {
+    BuildHistory
+    # Finish Go checks before the plugin linker takes the CPUs.
+    CheckGoTools
+    RunChecks
+    BuildCsgo
+}
+
+if ($Parallel -and -not $pluginCached) {
     # These projects have separate output folders. Only the launcher needs the finished DLLs and history reader.
     '===== plugin (parallel)'
     $start = New-Object System.Diagnostics.ProcessStartInfo
@@ -162,11 +190,7 @@ if ($Parallel) {
     $pluginStarted = Get-Date
     $plugin = [Diagnostics.Process]::Start($start)
     try {
-        BuildHistory
-        # Finish Go checks before the plugin linker takes the CPUs.
-        CheckGoTools
-        RunChecks
-        BuildCsgo
+        IndependentBuilds
     } finally {
         $plugin.WaitForExit()
     }
@@ -176,6 +200,8 @@ if ($Parallel) {
         exit 1
     }
     $results.Add(('PASS  plugin  ({0:N0} s)' -f ($plugin.ExitTime - $pluginStarted).TotalSeconds))
+} elseif ($pluginCached) {
+    IndependentBuilds
 } else {
     Step 'plugin' { Build $solution }
     BuildCsgo

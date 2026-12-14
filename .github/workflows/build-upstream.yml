@@ -11,6 +11,7 @@ on:
       - '.github/actions/plugin-deps/**'
       - 'tools/build.ps1'
       - 'tools/common.psm1'
+      - 'tools/ci_targets.py'
   pull_request:
     paths:
       - 'plugin/**'
@@ -20,6 +21,7 @@ on:
       - '.github/actions/plugin-deps/**'
       - 'tools/build.ps1'
       - 'tools/common.psm1'
+      - 'tools/ci_targets.py'
   workflow_dispatch:
 
 permissions:
@@ -47,12 +49,29 @@ jobs:
 
       - uses: ./.github/actions/msvc-cache
 
+      - name: Windows target keys
+        id: keys
+        run: python -I tools/ci_targets.py
+
+      - name: Upstream plugin
+        id: upstream
+        if: env.SCCACHE_GHA_ENABLED == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.keys.outputs.upstream }}
+          path: |
+            out/plugin-upstream-Release/server.dll
+            out/plugin-upstream-Release/server.pdb
+
       - name: Build plugin
+        env:
+          CACHED_UPSTREAM: ${{ steps.upstream.outputs.cache-hit }}
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Upstream
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
 
       - name: Check compiler cache
+        if: steps.upstream.outputs.cache-hit != 'true'
         run: ./.github/actions/msvc-cache/check.ps1
 
       - name: Upload plugin and symbols

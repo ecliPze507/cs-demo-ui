@@ -94,7 +94,54 @@ jobs:
 
       - uses: ./.github/actions/msvc-cache
 
+      - name: Windows target keys
+        id: keys
+        run: python -I tools/ci_targets.py
+
+      - name: HUD plugin
+        id: hud
+        if: env.SCCACHE_GHA_ENABLED == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.keys.outputs.hud }}
+          path: |
+            out/plugin-hud-Release/server.dll
+            out/plugin-hud-Release/server.pdb
+
+      - name: CS:GO plugin
+        id: csgo
+        if: env.SCCACHE_GHA_ENABLED == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.keys.outputs.csgo }}
+          path: |
+            out/csgo-plugin-Release/hud-csgo.dll
+
+      - name: Unit tests and ASan runtime
+        id: tests
+        if: env.SCCACHE_GHA_ENABLED == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.keys.outputs.tests }}
+          path: |
+            out/tests-Release/hud_tests.exe
+            out/tests-Release/clang_rt.asan*_dynamic-x86_64.dll
+
+      - name: Panel preview
+        id: preview
+        if: env.SCCACHE_GHA_ENABLED == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.keys.outputs.preview }}
+          path: |
+            out/hud_preview-Release/hud_preview.exe
+
       - name: Build and check
+        env:
+          CACHED_HUD: ${{ steps.hud.outputs.cache-hit }}
+          CACHED_CSGO: ${{ steps.csgo.outputs.cache-hit }}
+          CACHED_TESTS: ${{ steps.tests.outputs.cache-hit }}
+          CACHED_PREVIEW: ${{ steps.preview.outputs.cache-hit }}
         run: |
           powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Ci -Parallel
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
