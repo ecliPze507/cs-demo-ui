@@ -22,6 +22,7 @@ concurrency:
 jobs:
   site:
     name: Site
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     defaults:
       run:

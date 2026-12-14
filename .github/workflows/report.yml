@@ -12,6 +12,7 @@ on:
       - "tools/webreport/**"
       - "tools/history/**"
       - "tools/pins.txt"
+      - "tools/common.psm1"
       - "plugin/cs2-server-plugin/hud_*"
       - "launcher/core/**"
       - "shared/**"
@@ -30,6 +31,7 @@ concurrency:
 jobs:
   report:
     name: Report page = native tools
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     env:
       CXX: clang++
@@ -46,20 +48,28 @@ jobs:
         with:
           node-version-file: site/.node-version
 
+      - name: Cache inputs
+        id: pins
+        shell: pwsh
+        run: |
+          Import-Module ./tools/common.psm1
+          "go=$(Get-Pin go_toolchain)" >> $env:GITHUB_OUTPUT
+          "wasi=$(Get-Pin wasi_sdk)-$(Get-Pin wasi_sdk_sha256_x86_64_linux)" >> $env:GITHUB_OUTPUT
+
       - name: Go toolchain, modules and build cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: report-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/pins.txt', 'tools/history/go.mod', 'tools/history/go.sum') }}-${{ hashFiles('tools/history/**/*.go', 'tools/webreport/build.mjs') }}
-          restore-keys: report-go-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/pins.txt', 'tools/history/go.mod', 'tools/history/go.sum') }}-
+          key: report-go-${{ runner.os }}-${{ runner.arch }}-${{ steps.pins.outputs.go }}-${{ hashFiles('tools/history/go.mod', 'tools/history/go.sum') }}-${{ hashFiles('tools/history/**/*.go', 'tools/webreport/build.mjs') }}
+          restore-keys: report-go-${{ runner.os }}-${{ runner.arch }}-${{ steps.pins.outputs.go }}-${{ hashFiles('tools/history/go.mod', 'tools/history/go.sum') }}-
 
       - name: WASI SDK download
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: out/tools/wasi-sdk-*.tar.gz
-          key: wasi-sdk-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/pins.txt') }}
+          key: wasi-sdk-${{ runner.os }}-${{ runner.arch }}-${{ steps.pins.outputs.wasi }}
 
       - name: Build the WebAssembly
         env:

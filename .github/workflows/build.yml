@@ -12,6 +12,7 @@ on:
       - "UPSTREAM.md"
       - ".github/workflows/site.yml"
       - ".github/workflows/report.yml"
+      - ".github/workflows/workflows.yml"
   pull_request:
     paths-ignore: *skip
   workflow_dispatch:
@@ -26,6 +27,7 @@ concurrency:
 jobs:
   windows:
     name: Windows (hud)
+    timeout-minutes: 35
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -43,12 +45,14 @@ jobs:
           Import-Module .\tools\common.psm1
           "sdk=$(git rev-parse HEAD:csgo-plugin/deps/hl2sdk)" >> $env:GITHUB_OUTPUT
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "doctest=$(git rev-parse HEAD:tests/deps/doctest)" >> $env:GITHUB_OUTPUT
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
           "go=$(Get-Pin go_toolchain)" >> $env:GITHUB_OUTPUT
           "GOMODCACHE=$env:RUNNER_TEMP\gomod" >> $env:GITHUB_ENV
           "GOCACHE=$env:RUNNER_TEMP\gobuild" >> $env:GITHUB_ENV
 
-      # Only the SDK inputs used by csgo-plugin.vcxproj. Never restore Git metadata.
-      - name: CS:GO SDK
+      # Only the SDK and test inputs. Never restore Git metadata.
+      - name: CS:GO SDK and doctest
         id: sdk
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -59,28 +63,27 @@ jobs:
             csgo-plugin/deps/hl2sdk/lib/public/mathlib.lib
             csgo-plugin/deps/hl2sdk/lib/public/tier0.lib
             csgo-plugin/deps/hl2sdk/lib/public/tier1.lib
-          key: hl2sdk-${{ runner.os }}-${{ steps.inputs.outputs.sdk }}
+            tests/deps/doctest/doctest
+          key: hl2sdk-${{ runner.os }}-${{ steps.inputs.outputs.sdk }}-${{ steps.inputs.outputs.doctest }}
 
-      - name: Fetch remaining submodules
-        env:
-          SDK_HIT: ${{ steps.sdk.outputs.cache-hit }}
-        run: |
-          $paths = @('plugin', 'tests')
-          if ($env:SDK_HIT -ne 'true') { $paths += 'csgo-plugin' }
-          git submodule update --init --depth 1 --jobs 6 -- @paths
+      - name: Fetch SDK and test headers
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: git submodule update --init --depth 1 --jobs 2 -- csgo-plugin tests
+
+      - uses: ./.github/actions/plugin-deps
 
       - name: Go toolchain and modules
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}\gomod
-          key: gomod-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-${{ hashFiles('tools/**/go.mod', 'tools/**/go.sum') }}
+          key: gomod-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-${{ hashFiles('tools/*/go.mod', 'tools/*/go.sum') }}
           restore-keys: gomod-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-
 
       - name: Go build cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}\gobuild
-          key: gobuild-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-${{ hashFiles('tools/**/*.go', 'tools/**/go.mod', 'tools/**/go.sum', 'tools/history/build.ps1') }}
+          key: gobuild-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-${{ hashFiles('tools/*/*.go', 'tools/*/go.mod', 'tools/*/go.sum', 'tools/history/build.ps1') }}
           restore-keys: gobuild-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-
 
       - name: clang-format

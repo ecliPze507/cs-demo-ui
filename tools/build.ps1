@@ -49,7 +49,7 @@ function Summary {
     if (-not $Upstream -and (Test-Path $buildInfo)) { (Get-Content $buildInfo -Raw | ConvertFrom-Json) | Format-List | Out-String }
     $total = 'total {0:N0} s' -f ((Get-Date) - $started).TotalSeconds
     $total
-    if ($env:GITHUB_STEP_SUMMARY -and $env:SCCACHE_GHA_ENABLED) {
+    if ($env:GITHUB_STEP_SUMMARY -and ($Parallel -or $Upstream)) {
         $lines = @('## Build timings', '', '```text') + @($results | Where-Object { $_ -like 'PASS *' }) + @($total, '```', '')
         [IO.File]::AppendAllLines($env:GITHUB_STEP_SUMMARY, [string[]]$lines)
     }
@@ -123,6 +123,21 @@ function BuildHistory {
     if ($Ci) { Step 'history: Go modules = notices' { python -I tools\third_party.py go-check out\history\hud-history.exe } }
 }
 
+function CheckGoTools {
+    Step 'reference parser' {
+        Push-Location tools\reference
+        try { go vet .; if (-not $LASTEXITCODE) { go build -o ..\..\out\reference\reference.exe . } } finally { Pop-Location }
+    }
+    Step 'shot report' {
+        Push-Location tools\shotreport
+        try {
+            go vet .
+            if (-not $LASTEXITCODE) { go test . }
+            if (-not $LASTEXITCODE) { go build -o ..\..\out\shotreport\shotreport.exe . }
+        } finally { Pop-Location }
+    }
+}
+
 function RunChecks {
     if (-not $NoTests) {
         Step 'unit tests: build' { Build 'tests\tests.vcxproj' }
@@ -132,18 +147,6 @@ function RunChecks {
     if ($Ci) {
         Step 'panel preview' { Build 'tools\hud_preview\hud_preview.vcxproj' }
         Step 'Python tests' { python -I -m unittest discover -s tools -p 'test_*.py' }
-        Step 'reference parser' {
-            Push-Location tools\reference
-            try { go vet .; if (-not $LASTEXITCODE) { go build -o ..\..\out\reference\reference.exe . } } finally { Pop-Location }
-        }
-        Step 'shot report' {
-            Push-Location tools\shotreport
-            try {
-                go vet .
-                if (-not $LASTEXITCODE) { go test . }
-                if (-not $LASTEXITCODE) { go build -o ..\..\out\shotreport\shotreport.exe . }
-            } finally { Pop-Location }
-        }
     }
 }
 
@@ -160,6 +163,8 @@ if ($Parallel) {
     $plugin = [Diagnostics.Process]::Start($start)
     try {
         BuildHistory
+        # Finish Go checks before the plugin linker takes the CPUs.
+        CheckGoTools
         RunChecks
         BuildCsgo
     } finally {
@@ -218,5 +223,8 @@ if ($Ci) {
     Step 'THIRD-PARTY-NOTICES.md' { python -I tools\third_party.py notices --check }
 }
 
-if (-not $Parallel) { RunChecks }
+if (-not $Parallel) {
+    RunChecks
+    if ($Ci) { CheckGoTools }
+}
 Summary

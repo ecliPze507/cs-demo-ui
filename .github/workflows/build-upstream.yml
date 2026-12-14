@@ -8,6 +8,7 @@ on:
       - '!plugin/cs2-server-plugin/hud_*.cpp'
       - '.github/workflows/build-upstream.yml'
       - '.github/actions/msvc-cache/**'
+      - '.github/actions/plugin-deps/**'
       - 'tools/build.ps1'
       - 'tools/common.psm1'
   pull_request:
@@ -16,6 +17,7 @@ on:
       - '!plugin/cs2-server-plugin/hud_*.cpp'
       - '.github/workflows/build-upstream.yml'
       - '.github/actions/msvc-cache/**'
+      - '.github/actions/plugin-deps/**'
       - 'tools/build.ps1'
       - 'tools/common.psm1'
   workflow_dispatch:
@@ -30,6 +32,7 @@ concurrency:
 jobs:
   windows:
     name: Windows (upstream)
+    timeout-minutes: 20
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -40,8 +43,7 @@ jobs:
       - name: Runner image
         run: Write-Output "$env:ImageOS $env:ImageVersion"
 
-      - name: Fetch plugin submodules
-        run: git submodule update --init --depth 1 --jobs 4 -- plugin
+      - uses: ./.github/actions/plugin-deps
 
       - uses: ./.github/actions/msvc-cache
 
