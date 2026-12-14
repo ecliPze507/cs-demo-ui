@@ -83,9 +83,9 @@ struct HudPanelReading {
 void HudShowReading(const HudPanelReading& reading, int* shownTick, HudPanelFrame* frame);
 
 struct HudGraphLimit {
-    bool isShown = false;
-    float threshold = 0.f;
     float maxSpeed = 0.f;
+    float threshold = 0.f;
+    bool showsThreshold = false;
 };
 
 HudGraphLimit HudGraphLimitOf(const HudPanelFrame& frame, int shownTicks);

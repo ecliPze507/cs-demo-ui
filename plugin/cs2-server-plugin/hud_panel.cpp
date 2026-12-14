@@ -389,8 +389,7 @@ static void DrawBar(ImDrawList* drawList, const HudPanelFrame& frame, const Geom
 struct PlotScale {
     float x0 = 0.f, x1 = 0.f, top = 0.f, bottom = 0.f, step = 0.f, shift = 0.f, graphMax = 1.f;
     int newest = -1;
-    bool hasLimit = false;
-    float limit = 0.f;
+    HudGraphLimit limit;
     float X(int tick) const { return x1 + shift - (float)(newest - tick) * step; }
     float Y(float speed) const { return bottom - ClampToRange(speed / graphMax, 0.f, 1.f) * (bottom - top); }
 };
@@ -403,10 +402,8 @@ static PlotScale PlotScaleOf(const HudPanelFrame& frame, const Geometry& g) {
     plot.top = g.Y(p.graphTop);
     plot.bottom = g.Y(p.graphBottom);
     plot.step = (plot.x1 - plot.x0) / p.shownSteps;
-    HudGraphLimit limit = HudGraphLimitOf(frame, p.shownTicks);
-    plot.hasLimit = limit.isShown;
-    plot.limit = limit.threshold;
-    plot.graphMax = (limit.maxSpeed > 0.f ? limit.maxSpeed : kNoLimitMaxSpeed) * 1.05f;
+    plot.limit = HudGraphLimitOf(frame, p.shownTicks);
+    plot.graphMax = (plot.limit.maxSpeed > 0.f ? plot.limit.maxSpeed : kNoLimitMaxSpeed) * 1.05f;
     plot.newest = frame.history.IsEmpty() ? -1 : frame.history.NewestTick();
     plot.shift = (1.f - ClampToRange(frame.tickFraction, 0.f, 1.f)) * plot.step;
     return plot;
@@ -498,8 +495,8 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Ge
         DrawTickAxis(drawList, g, plot, interval);
     }
 
-    if (plot.hasLimit) {
-        float y = yFor(plot.limit);
+    if (plot.limit.showsThreshold) {
+        float y = yFor(plot.limit.threshold);
         for (float x = x0; x < x1; x += 6.f * s) {
             HudFillRect(drawList, ImVec2(x, y), ImVec2(x + 3.f * s < x1 ? x + 3.f * s : x1, y + rule),
                         Col(kInk, 0.38f));
@@ -623,7 +620,7 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Ge
             continue;
         }
         HudLiveState state =
-            sample->hasZone ? HudGroundStateFor(sample->isOnGround, sample->accuracy) : HudLiveState::NoLimit;
+            sample->showsThreshold ? HudGroundStateFor(sample->isOnGround, sample->accuracy) : HudLiveState::NoLimit;
         ImU32 color = Col(kInk);
         if (sample->isHit && showsHits) {
             color = Col(kHudHitColor);
@@ -658,7 +655,7 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Ge
         TextStyle label = {HudBoldFont(), kCapsSize * s, 0.3f * s, true};
         float baseline = top - 4.f * s;
         float limitLeft = 0.f, limitRight = 0.f;
-        bool hasLimit = LimitLabelSpan(frame, g, &limitLeft, &limitRight);
+        bool hasLimitLabel = LimitLabelSpan(frame, g, &limitLeft, &limitRight);
         float nextLeft = x1 + 100.f * s;
         for (int age = 0; age < shown; age++) {
             const HudHistorySample* sample = drawnAt(age);
@@ -674,8 +671,8 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Ge
             float width = TextWidth(label.font, label.size, text, label.tracking);
             float left = ClampToRange(impact.x - width * 0.5f, x0, x1 - width);
             float right = left + width;
-            bool isOverLimit = hasLimit && right > limitLeft - 3.f * s && left < limitRight + 3.f * s;
-            if (right > nextLeft - 4.f * s || isOverLimit) {
+            bool coversLimitLabel = hasLimitLabel && right > limitLeft - 3.f * s && left < limitRight + 3.f * s;
+            if (right > nextLeft - 4.f * s || coversLimitLabel) {
                 continue;
             }
             DrawLabel(drawList, label, left, baseline, Col(kHudHitColor), text, Align::Left, s);

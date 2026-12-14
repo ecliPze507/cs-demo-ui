@@ -134,7 +134,7 @@ TEST_CASE("csv: the graph's rows fill their own columns") {
     sample.tick = 990;
     sample.speed = 0.1f;
     sample.fraction = 0.5f;
-    sample.hasZone = true;
+    sample.showsThreshold = true;
     sample.isOnGround = -1;
     sample.buttons = 512;
     sample.accuracy = HudSpeedAccuracy::Moving;

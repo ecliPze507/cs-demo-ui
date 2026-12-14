@@ -43,7 +43,7 @@ void CheckSameSample(const HudHistorySample& a, const HudHistorySample& b) {
     CHECK(a.speed == b.speed);
     CHECK(a.fraction == b.fraction);
     CHECK(a.maxSpeed == b.maxSpeed);
-    CHECK(a.hasZone == b.hasZone);
+    CHECK(a.showsThreshold == b.showsThreshold);
     CHECK(a.hasButtons == b.hasButtons);
     CHECK(a.isOnGround == b.isOnGround);
     CHECK(a.buttons == b.buttons);
@@ -548,7 +548,7 @@ TEST_CASE("history record: the HUD's own speed, limit and colours") {
     CHECK(record.sample.speed == 100.f);
     CHECK(record.sample.fraction == HudBarFraction(100.f, 215.f));
     CHECK(record.sample.maxSpeed == 215.f);
-    CHECK(record.sample.hasZone);
+    CHECK(record.sample.showsThreshold);
     CHECK(record.sample.accuracy == HudSpeedAccuracy::Moving);
     CHECK(record.sample.buttons == 0x8);
     CHECK(record.sample.isOnGround == 1);
@@ -573,7 +573,7 @@ TEST_CASE("history record: the HUD's own speed, limit and colours") {
     knife.isAlive = false;
     knife.hasButtons = false;
     record = HudRecordFromFile(knife, 1, 42, nullptr);
-    CHECK_FALSE(record.sample.hasZone);
+    CHECK_FALSE(record.sample.showsThreshold);
     CHECK(record.sample.speed == 0.f);
     CHECK(record.sample.buttons == 0);
     CHECK_FALSE(record.sample.hasButtons);
@@ -817,7 +817,7 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
         previous = record.limit;
         previousRecovery = record.recovery;
         const HudTrackerCall& u = record.calls[0];
-        expected.Push(demoTick, record.sample.speed, record.sample.maxSpeed, record.sample.hasZone,
+        expected.Push(demoTick, record.sample.speed, record.sample.maxSpeed, record.sample.showsThreshold,
                       record.sample.buttons, record.sample.hasButtons, record.sample.isOnGround,
                       record.sample.accuracy);
         expectedTracker.Update(u.tick, u.speed, u.threshold, u.hasThreshold, u.isOnGround, u.shots, u.shotLimit,
@@ -849,7 +849,9 @@ TEST_CASE("restore: a seek forward fills the graph from the file, replayed like 
     std::remove(path.c_str());
 }
 
-TEST_CASE("restore: on a dead tick, the dead ticks and the life before them, as watching keeps them") {
+TEST_CASE(
+    "restore and follow: on a dead tick the graph keeps the dead ticks and the life before them, as watching does; the "
+    "follower doesn't start") {
     constexpr uint64_t steamId = 76561198000000003ULL;
     std::vector<TestPlayer> players = {{steamId, 3, "a", {}}};
     for (int t = 0; t < 400; t++) {
@@ -875,9 +877,9 @@ TEST_CASE("restore: on a dead tick, the dead ticks and the life before them, as 
     CHECK(result.fileTicks == 171);
     REQUIRE(result.hasLast);
     CHECK(result.last.sample.speed == 0.f);
-    CHECK_FALSE(result.last.sample.hasZone);
+    CHECK_FALSE(result.last.sample.showsThreshold);
     REQUIRE(history.At(1299) != nullptr);
-    CHECK(history.At(1299)->hasZone);
+    CHECK(history.At(1299)->showsThreshold);
     CHECK(history.At(1299)->maxSpeed == 215.f);
     CHECK(history.At(1149) == nullptr);
 

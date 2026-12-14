@@ -186,7 +186,7 @@ TEST_CASE("Graph limit: after a death, the gun's while its ticks are on the grap
         HudShowReading(Holding(tick, 60.f, 7), &shownTick, frame.get());
     }
     HudGraphLimit ak = HudGraphLimitOf(*frame, 640);
-    CHECK(ak.isShown);
+    CHECK(ak.showsThreshold);
     CHECK(ak.maxSpeed == 215.f);
     CHECK(ak.threshold == GetHudAccuracyThreshold(215.f));
 
@@ -195,14 +195,14 @@ TEST_CASE("Graph limit: after a death, the gun's while its ticks are on the grap
         HudShowReading(Holding(tick, 0.f, 0), &shownTick, frame.get());
     }
     HudGraphLimit dead = HudGraphLimitOf(*frame, 640);
-    CHECK(dead.isShown);
+    CHECK(dead.showsThreshold);
     CHECK(dead.maxSpeed == ak.maxSpeed);
     CHECK(dead.threshold == ak.threshold);
-    CHECK(HudGraphLimitOf(*frame, 11).isShown);
-    CHECK_FALSE(HudGraphLimitOf(*frame, 10).isShown);
+    CHECK(HudGraphLimitOf(*frame, 11).showsThreshold);
+    CHECK_FALSE(HudGraphLimitOf(*frame, 10).showsThreshold);
 
     frame->hasPlayer = false;
-    CHECK_FALSE(HudGraphLimitOf(*frame, 640).isShown);
+    CHECK_FALSE(HudGraphLimitOf(*frame, 640).showsThreshold);
 }
 
 TEST_CASE("Graph limit: a scoped AWP's own, and none for a knife while alive") {
@@ -217,6 +217,6 @@ TEST_CASE("Graph limit: a scoped AWP's own, and none for a knife while alive") {
     frame->isAlive = true;
     HudShowReading(Holding(102, 0.f, 42), &shownTick, frame.get());
     HudGraphLimit knife = HudGraphLimitOf(*frame, 640);
-    CHECK_FALSE(knife.isShown);
+    CHECK_FALSE(knife.showsThreshold);
     CHECK(knife.maxSpeed == 0.f);
 }

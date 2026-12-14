@@ -219,15 +219,15 @@ const char* HudWeaponDisplayName(const char* className) {
 
 HudGraphLimit HudGraphLimitOf(const HudPanelFrame& frame, int shownTicks) {
     if (frame.showsThreshold) {
-        return {frame.hasPlayer, frame.threshold, frame.maxSpeed};
+        return {frame.maxSpeed, frame.threshold, frame.hasPlayer};
     }
     if (!frame.hasPlayer || frame.isAlive) {
         return {};
     }
     for (int age = 0; age < shownTicks; age++) {
         const HudHistorySample* sample = frame.history.At(frame.history.NewestTick() - age);
-        if (sample != nullptr && sample->isDrawn && sample->hasZone) {
-            return {true, GetHudAccuracyThreshold(sample->maxSpeed), sample->maxSpeed};
+        if (sample != nullptr && sample->isDrawn && sample->showsThreshold) {
+            return {sample->maxSpeed, GetHudAccuracyThreshold(sample->maxSpeed), true};
         }
     }
     return {};
