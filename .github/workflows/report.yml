@@ -12,7 +12,7 @@ on:
       - "tools/webreport/**"
       - "tools/history/**"
       - "tools/pins.txt"
-      - "tools/common.psm1"
+      - "tools/pins.py"
       - "plugin/cs2-server-plugin/hud_*"
       - "launcher/core/**"
       - "shared/**"
@@ -50,11 +50,13 @@ jobs:
 
       - name: Cache inputs
         id: pins
-        shell: pwsh
+        working-directory: tools
         run: |
-          Import-Module ./tools/common.psm1
-          "go=$(Get-Pin go_toolchain)" >> $env:GITHUB_OUTPUT
-          "wasi=$(Get-Pin wasi_sdk)-$(Get-Pin wasi_sdk_sha256_x86_64_linux)" >> $env:GITHUB_OUTPUT
+          python - >> "$GITHUB_OUTPUT" <<'PY'
+          from pins import pin
+          print(f"go={pin('go_toolchain')}")
+          print(f"wasi={pin('wasi_sdk')}-{pin('wasi_sdk_sha256_x86_64_linux')}")
+          PY
 
       - name: Go toolchain, modules and build cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -23,9 +23,13 @@ It fetches missing submodules, builds the plugin, the CS:GO plugin, the history 
 
 Build settings: [`hud.props`](../plugin/cs2-server-plugin/hud.props). Our C++ (plugin `hud_*` files, launcher and its window, tests, `hud_preview`) builds at `/W4` with warnings as errors; upstream's files keep their own settings. The unit tests run under AddressSanitizer.
 
-Windows CI caches individual C++ compilations with [sccache](../.github/actions/msvc-cache/action.yml). Check the job summary for step timings, hits and misses. A warning flags builds with no cacheable requests or cache errors. MSBuild compiles one file per process in parallel and keeps debug information in each object (`/Z7`). Linking, hash checks and tests still run. The HUD job also caches clang-format and the CS:GO SDK by submodule commit and keeps Go modules and compiled packages in separate caches. Local and release builds do not load these CI caches.
+Windows CI caches individual C++ compilations with [sccache](../.github/actions/msvc-cache/action.yml). MSBuild compiles one file per process in parallel and keeps debug information in each object (`/Z7`). Linking, hash checks and tests still run. If sccache fails to install or start, CI warns and continues with MSVC. Check the job summary for timings and cache statistics.
 
-The HUD job uses `-Ci -Parallel` to build the CS2 plugin while it runs the checks and builds the history reader and CS:GO plugin. The launcher waits for all three binaries. Release builds keep the default order.
+Both Windows jobs share [plugin dependencies](../.github/actions/plugin-deps/action.yml) keyed by the Git tree of submodule pins. The HUD job also caches the CS:GO SDK and doctest by commit, clang-format by its requirements file, and Go modules and compiled packages separately. Local and release builds skip these CI caches.
+
+The HUD job uses `-Ci -Parallel` to build the CS2 plugin alongside the history reader, checks and CS:GO plugin. Go checks run early to reduce contention with the linker. The launcher waits for all three binaries. Release builds keep the default order.
+
+[Actionlint](../.github/workflows/workflows.yml) checks the workflows when a workflow or local action changes.
 
 Documentation in `docs/` still triggers [site.yml](../.github/workflows/site.yml). Run [report.yml](../.github/workflows/report.yml) to compare WebAssembly and native results manually. It also runs when the report sources or dependencies change and verifies the cached WASI SDK archive against the pinned SHA-256.
 
@@ -79,4 +83,4 @@ git push origin v1.0.0
 
 Or a draft from `main`, tagged on publishing: `gh workflow run release.yml -f version=1.0.0-rc.1`.
 
-The workflow builds everything twice and requires identical binaries, runs the tests, packages zip, symbols, SBOM and `SHA256SUMS.txt`, attests them (public repo only), and saves a **draft**. Review, then publish on GitHub. The zip's `README.txt` is [release-readme.txt](release-readme.txt). Verifying a download: [code-signing.md](code-signing.md).
+Before building, the workflow copies the clean source tree to a deeper folder on the runner. It builds in both folders and requires identical binaries. It runs the tests, packages zip, symbols, SBOM and `SHA256SUMS.txt`, attests them (public repo only), and saves a **draft**. Review, then publish on GitHub. The zip's `README.txt` is [release-readme.txt](release-readme.txt). Verifying a download: [code-signing.md](code-signing.md).
