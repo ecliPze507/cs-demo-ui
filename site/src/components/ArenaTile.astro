@@ -1,77 +1,60 @@
 ---
+import { Image } from "astro:assets";
+import arena from "../assets/cope-arena.png";
 import { MAP, MAP_NAME } from "../lib/credits";
 ---
 
 <a href={MAP} class="arena">
-  <svg class="map" viewBox="0 0 200 112" aria-hidden="true">
-    <defs>
-      <linearGradient id="arena-wall" x2="0" y2="1">
-        <stop stop-color="#444761"/><stop offset="1" stop-color="#1b1d30"/>
-      </linearGradient>
-      <radialGradient id="arena-light">
-        <stop stop-color="#9cf9ff" stop-opacity=".5"/><stop offset="1" stop-color="#5986dc" stop-opacity="0"/>
-      </radialGradient>
-    </defs>
-    <path fill="#131425" d="M0 0h200v112H0z"/>
-    <ellipse cx="100" cy="12" rx="68" ry="15" fill="url(#arena-light)"/>
-    <path fill="url(#arena-wall)" d="M0 6 36 22H164L200 6V98L164 79H36L0 98Z"/>
-    <path fill="none" stroke="#181a2b" stroke-width="2" d="M36 22V79M164 22V79M0 52H200"/>
-    <path fill="#292c40" d="M0 98 36 79H164L200 98V112H0Z"/>
-    <path fill="none" stroke="#545875" d="M0 100H200M20 88H180M100 79V112M62 79 14 112M138 79 186 112"/>
-    <path fill="none" stroke="#76faf3" stroke-width="2" d="M0 6 36 22H164L200 6M0 95 36 76H164L200 95"/>
-    <rect x="51" y="29" width="98" height="41" rx="3" fill="#0b1821" stroke="#71c7ff"/>
-    <path stroke="#30455b" d="M58 50H142M79 34V65M100 34V65M121 34V65"/>
-    <path fill="none" stroke="#85ef98" stroke-width="2.5" d="M58 58 76 41 85 60 105 38 115 56 142 37"/>
-    <circle cx="105" cy="38" r="3" fill="#ffb553"/>
-  </svg>
+  <Image
+    class="map"
+    src={arena}
+    widths={[400, 700, 1000, 1400]}
+    sizes="(max-width: 760px) 92vw, (min-width: 1200px) 670px, 55vw"
+    quality={85}
+    alt=""
+  />
   <div>
     <span class="hm-label">Steam Workshop</span>
     <h2>{MAP_NAME}</h2>
     <p>Practice LIVE with the COPE workshop map.</p>
+    <strong class="cs-btn-ghost">Try on Steam <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="2"/>
+    </svg></strong>
   </div>
-  <strong>Try on Steam <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-    <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="2"/>
-  </svg></strong>
 </a>
 
 <style>
   .arena {
     display: grid;
-    grid-template-columns: clamp(135px, 16vw, 198px) 1fr auto;
+    grid-template-columns: 40% 60%;
     align-items: center;
-    gap: 12px clamp(18px, 2.4vw, 32px);
-    padding: clamp(16px, 2vw, 24px);
-    background: #12161d;
+    overflow: hidden;
+    background: #10161f;
     border: 1px solid var(--cs-line);
     border-radius: 6px;
     color: inherit;
     text-decoration: none;
   }
-  .arena:is(:hover, :focus-visible) { background: #171f2a; border-color: var(--cs-ct-name); }
-  .map { width: 100%; border-radius: 4px; }
-  h2 { margin: 4px 0 6px; font: 700 32px/1.1 var(--cs-font); }
-  p { margin: 0; font-size: 16px; line-height: 1.55; }
-  strong {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 12px;
-    padding: 14px 20px;
-    border: 1px solid var(--cs-line-strong);
-    font: 600 15px/1.1 var(--cs-font);
-    letter-spacing: .08em;
-    text-transform: uppercase;
+  .arena:is(:hover, :focus-visible) { border-color: var(--cs-ct-name); }
+  .arena:is(:hover, :focus-visible) strong {
+    background: var(--cs-glass-hover);
+    border-color: var(--cs-ct-name);
   }
-  @media (max-width: 899px) {
-    .arena { grid-template-columns: 24% minmax(0, 1fr); }
-    .map { grid-row: span 2; }
-    strong { justify-self: start; padding: 12px 16px; }
+  .map {
+    grid-area: 1 / 2;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    mask-image: linear-gradient(to right, transparent, black 24%);
   }
-  @media (max-width: 640px) {
-    .arena { grid-template-columns: 80px 1fr; gap: 12px 16px; }
-    div { display: contents; }
-    h2 { font-size: 26px; align-self: start; margin: -8px 0 0; }
-    .hm-label { align-self: end; font-size: 12px; }
-    p, strong { grid-column: 1 / -1; justify-self: stretch; }
+  div { padding: var(--hm-inset) 0 var(--hm-inset) var(--hm-inset); }
+  h2 { margin: 4px 0 6px; color: white; font: 700 clamp(32px, 3.5vw, 44px)/1.1 var(--cs-font); }
+  p { margin: 0; font-size: 16px; line-height: 1.55; text-wrap: balance; }
+  strong { margin-top: 20px; height: 46px; }
+  @media (max-width: 760px) {
+    .arena { grid-template-columns: 1fr; }
+    .map { grid-area: auto; height: auto; mask-image: none; }
+    div { padding: var(--hm-inset); }
+    strong { width: 100%; }
   }
 </style>
