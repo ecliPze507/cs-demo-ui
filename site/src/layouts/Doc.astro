@@ -14,7 +14,8 @@ interface Props {
 const { id, band, description } = Astro.props;
 const entry = await getEntry("docs", id);
 if (!entry) throw new Error(`docs/${id}.md is missing`);
-const { Content } = await render(entry);
+const { Content, headings } = await render(entry);
+const sections = headings.filter(h => h.depth === 2 || (id === "validation" && h.depth === 3));
 const source = `https://github.com/kauffinger/cs-demo-ui/blob/main/docs/${id}.md`;
 ---
 
@@ -23,9 +24,126 @@ const source = `https://github.com/kauffinger/cs-demo-ui/blob/main/docs/${id}.md
     <Head as="h1" id="title" title={band}>
       <slot />
     </Head>
+    <nav class="doc-nav" aria-label="On this page">
+      <details>
+        <summary><span>{band}</span> Jump to section</summary>
+        <div class="doc-links">
+          {sections.map(({ slug, text, depth }) => (
+            <a href={`#${slug}`} class:list={{ "doc-sub": depth === 3 }}>
+              {text.replace(/^\d+\.\s+/, "")}
+            </a>
+          ))}
+        </div>
+      </details>
+    </nav>
     <div class="pg-md">
       <Content />
       <p class="pg-md-src">Source: <a href={source}>docs/{id}.md</a></p>
     </div>
   </article>
 </Page>
+
+<script>
+  const menu = document.querySelector<HTMLDetailsElement>(".doc-nav details")!;
+  menu.addEventListener("keydown", event => {
+    if (event.key === "Escape" && menu.open) {
+      menu.open = false;
+      menu.querySelector("summary")!.focus();
+    }
+  });
+  document.addEventListener("click", event => {
+    if (!menu.open || !(event.target instanceof Element)) return;
+    if (!menu.contains(event.target) || event.target.closest("a")) menu.open = false;
+  });
+  menu.addEventListener("focusout", event => {
+    if (event.relatedTarget instanceof Node && !menu.contains(event.relatedTarget)) menu.open = false;
+  });
+
+  // Label only the regions that actually need horizontal scrolling.
+  const observer = new ResizeObserver(entries => {
+    for (const { target } of entries) {
+      const hint = target.previousElementSibling!;
+      const wide = target.scrollWidth > target.clientWidth + 1;
+      hint.toggleAttribute("hidden", !wide);
+      if (wide) target.setAttribute("tabindex", "0");
+      else target.removeAttribute("tabindex");
+    }
+  });
+  for (const region of document.querySelectorAll(".pg-md table, .pg-md pre")) {
+    const hint = document.createElement("div");
+    hint.className = "doc-scroll";
+    hint.textContent = "↔ Scroll sideways";
+    hint.hidden = true;
+    region.before(hint);
+    observer.observe(region);
+  }
+</script>
+
+<style>
+  .doc-nav {
+    position: sticky;
+    top: var(--bar-height);
+    z-index: 3;
+    background: #0c141f;
+    border-block: 1px solid var(--pg-line);
+    color: var(--pg-label);
+    font: 600 14px/1.3 var(--cs-font);
+  }
+  summary {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding-inline: 14px;
+    gap: 12px;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    list-style: none;
+    color: #fff;
+  }
+  summary span { margin-right: auto; color: var(--pg-label); }
+  summary::-webkit-details-marker { display: none; }
+  summary::after {
+    content: "";
+    width: 9px;
+    height: 9px;
+    border: solid var(--cs-ok);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-2px) rotate(45deg);
+  }
+  details[open] summary::after { transform: translateY(2px) rotate(225deg); }
+  .doc-links {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    width: min(100%, 480px);
+    max-height: min(54dvh, 500px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--pg-surface);
+    border: 1px solid var(--pg-line);
+  }
+  .doc-links a {
+    display: flex;
+    align-items: center;
+    padding: 8px 14px;
+    min-height: 44px;
+    font-size: 17px;
+    text-decoration: none;
+  }
+  .doc-links a.doc-sub { padding-left: 26px; font-size: 15px; color: var(--pg-label); }
+  .doc-links a:is(:hover, :focus-visible), summary:is(:hover, :focus-visible) {
+    background: #172333;
+    color: var(--cs-ok);
+    outline-offset: -3px;
+  }
+  .pg-md :global([id]) { scroll-margin-top: 60px; }
+  .pg-md :global(.doc-scroll) {
+    margin: 16px 0 -10px;
+    color: var(--pg-label);
+    font: 600 14px/1.4 var(--cs-font);
+    letter-spacing: .04em;
+  }
+  @media (max-height: 540px) { .doc-nav { top: 0; } }
+  @media (max-width: 359px) { summary { padding-inline: 8px; font-size: 13px; gap: 8px; } }
+</style>

@@ -1,12 +1,13 @@
 ---
 // The end of every page: the site's pages, the credits.
-import { AUTHOR, AUTHOR_GITHUB, AUTHOR_X, CSDM, VIDEO, VIDEO_BY } from "../lib/credits";
+import Mark from "./Mark.astro";
+import { NAME, AUTHOR, AUTHOR_GITHUB, AUTHOR_X, CSDM, VIDEO, VIDEO_BY } from "../lib/credits";
 import { GITHUB } from "./site";
 
 const links = [
   { href: "/guide/", label: "Guide" },
   { href: "/faq/", label: "FAQ" },
-  { href: "/validation/", label: "How it's checked" },
+  { href: "/validation/", label: "Validation" },
   { href: GITHUB, label: "GitHub" },
 ];
 ---
@@ -14,9 +15,18 @@ const links = [
 <footer class="ft">
   <div class="sep" aria-hidden="true"></div>
   <div class="ins-wrap">
-    <nav class="ft-nav" aria-label="More">
-      {links.map((l) => <a href={l.href} class="cs-btn-ghost" data-sfx="hover">{l.label}</a>)}
-    </nav>
+    <div class="ft-row">
+      <a class="ft-brand" href="/"><Mark />{NAME}</a>
+      <nav class="ft-nav" aria-label="More">
+        {links.map((l) => <a href={l.href}>{l.label}</a>)}
+      </nav>
+      <a class="ft-top" href="#top">
+        Back to top
+        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path d="M8 15V2m-6 6 6-6 6 6" />
+        </svg>
+      </a>
+    </div>
     <p class="ft-legal">
       Made by {AUTHOR} (<a href={AUTHOR_GITHUB}>GitHub</a>, <a href={AUTHOR_X}>X</a>). Seen
       in <a href={VIDEO}>{VIDEO_BY}'s video</a>. Built on the CS2 plugin of <a href={CSDM}>CS Demo Manager</a> by

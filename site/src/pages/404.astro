@@ -1,12 +1,55 @@
 ---
 import Page from "../panorama/Page.astro";
-import Head from "../panorama/Head.astro";
 ---
 
 <Page title="Page not found · COPE">
-  <div class="ins-wrap pg-top pg-end">
-    <Head as="h1" id="title" title="Page not found">
-      <p class="pg-acts"><a href="/" class="cs-btn-ghost">Go to the start page</a></p>
-    </Head>
+  <div class="ins-wrap missing">
+    <div>
+      <p class="hm-label">Error 404</p>
+      <h1 class="sh-title">Page not found</h1>
+      <p class="sh-sub">This link may be out of date. Head home or open the guide to get back on track.</p>
+      <div class="pg-acts">
+        <a href="/" class="cs-btn">Back home</a>
+        <a href="/guide/" class="cs-btn-ghost">Open guide</a>
+      </div>
+    </div>
+    <svg viewBox="0 0 416 174" fill="none" stroke-width="2" aria-hidden="true">
+      <defs>
+        <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse">
+          <path d="M32 0H0V32" stroke="#a8c8ef" stroke-opacity=".14"/>
+        </pattern>
+      </defs>
+      <rect width="416" height="174" fill="url(#grid)" />
+      <path d="M0 128H416" stroke="var(--cs-ok)" stroke-dasharray="4 6" opacity=".6" />
+      <path d="m0 65 40-12 40 4 25-6 55 18m96 40 32 22 32 6 50-18 46-33" stroke="#b6c8dd" stroke-width="3"/>
+      <g stroke="var(--cs-warn)">
+        <circle cx="160" cy="69" r="6" fill="#12171d"/>
+        <circle cx="256" cy="109" r="6" fill="#12171d"/>
+        <path d="m197 78 22 22m0-22-22 22" stroke-width="4"/>
+      </g>
+    </svg>
   </div>
 </Page>
+
+<style>
+  :global(main):has(> .missing) { display: grid; align-items: center; }
+  .missing {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1.4fr 1fr;
+    align-items: center;
+    gap: 6%;
+    padding-block: var(--pg-space);
+  }
+  .missing .hm-label { color: var(--cs-warn); }
+  h1.sh-title { margin: 14px 0 0; font-size: clamp(38px, 5vw, 72px); }
+  .sh-sub { max-width: 36ch; }
+  svg { width: 100%; }
+  @media (max-width: 759px) {
+    .missing { grid-template-columns: 1fr; gap: 24px; padding-block: 28px; }
+    svg { max-width: 400px; }
+  }
+  @media (max-width: 399px) {
+    .pg-acts a { width: 100%; }
+  }
+</style>

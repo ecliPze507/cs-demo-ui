@@ -10,12 +10,11 @@ if (!entry?.body) throw new Error("docs/validation.md is missing");
 const rows = findings(entry.body);
 const run = status(entry.body);
 const open = rows.filter((f) => f.open).length;
-const pad = (n: number) => String(n).padStart(2, "0");
 ---
 
-<Page title="How it's checked · COPE" description="How the panel's speed, limit, state, keys and shot verdicts are checked against a separate demo reader.">
+<Page title="Validation · COPE" description="How the panel's speed, limit, state, keys and shot verdicts are checked against a separate demo reader.">
   <div class="ins-wrap pg-top">
-    <Head as="h1" id="title" title="How it's checked">
+    <Head as="h1" id="title" title="Validation">
       <p class="sh-sub">The panel's speed, limit, state, keys and shot verdicts are compared, tick by tick, with a separate demo reader.</p>
     </Head>
     <dl class="pg-facts">
@@ -41,7 +40,7 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
   <section class="ins-sec" aria-labelledby="findings">
     <div class="ins-wrap">
-      <Head n={1} id="findings" title="Findings">
+      <Head id="findings" title="Findings">
         <p class="sh-sub">
           What we got wrong and fixed, what we learned about CS2, and what we added. Click one for its proof.
         </p>
@@ -53,7 +52,6 @@ const pad = (n: number) => String(n).padStart(2, "0");
             rows.map((f) => (
               <li>
                 <a href={`/validation/full/#${f.anchor}`}>
-                  <span class="pg-find-n">{pad(f.number)}</span>
                   <span class="pg-find-t">{f.parts.map((part, i) => (i % 2 ? <code>{part}</code> : part))}</span>
                   <span class:list={["pg-find-s", { "is-open": f.open }]}>{f.open && f.state !== "Open" ? `${f.state} · open` : f.state}</span>
                 </a>
