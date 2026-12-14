@@ -31,14 +31,16 @@ try {
     assert.equal(await page.locator('a[href^="/report"]').count(), 0);
     assert.equal((await page.request.get(new URL("/report/", home).href)).status(), 404);
     assert.equal(await page.locator(".arena p").textContent(), "Practice LIVE with the COPE workshop map.");
+    const play = page.getByRole("link", { name: "Play online", exact: true });
+    assert.equal(await play.getAttribute("href"), "/play/");
     for (const width of [320, 390, 768, 1366]) {
       await page.setViewportSize({ width, height: 800 });
+      assert(await play.isVisible(), `Play online at ${width}px`);
       const positions = await actions.evaluateAll(links => links.map(a => a.getBoundingClientRect()));
       const [app, map] = positions;
       assert(app.bottom <= map.top, `Action order at ${width}px`);
       assert(positions.every(r => r.width > 0 && r.left >= 0 && r.right <= width));
     }
-    assert.equal(await page.locator('a[href="/play/"]').count(), 0);
     assert.equal(await panel.isVisible(), false);
     await start.press("Enter");
     await panel.waitFor({ state: "visible" });
