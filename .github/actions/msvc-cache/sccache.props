@@ -3,13 +3,17 @@
     <CLToolPath>$(RUNNER_TEMP)\msvc-cache</CLToolPath>
     <!-- Schedule files in parallel, one input per compiler invocation. -->
     <UseMultiToolTask>true</UseMultiToolTask>
+    <EnableClServerMode>false</EnableClServerMode>
+    <TrackFileAccess>false</TrackFileAccess>
     <EnforceProcessCountAcrossBuilds>true</EnforceProcessCountAcrossBuilds>
   </PropertyGroup>
-  <ItemDefinitionGroup>
-    <ClCompile>
+  <ItemGroup>
+    <ClCompile Update="@(ClCompile)">
+      <!-- A distinct /Fo per file prevents MSBuild from combining inputs into one cl.exe call. -->
+      <ObjectFileName>$(IntDir)%(Filename).obj</ObjectFileName>
       <MultiProcessorCompilation>false</MultiProcessorCompilation>
       <!-- /Z7 keeps debug info in each object. The linker still produces the final PDB. -->
       <DebugInformationFormat>OldStyle</DebugInformationFormat>
     </ClCompile>
-  </ItemDefinitionGroup>
+  </ItemGroup>
 </Project>
