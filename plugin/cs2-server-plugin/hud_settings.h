@@ -6,7 +6,6 @@
 enum class HudToggle : uint8_t {
     KeysPanel,
     KeyLanes,
-    KillsOfPlayer,
     ReplayButtons,
     HitMarks,
     WeaponLine,
@@ -34,9 +33,6 @@ inline constexpr HudToggleSetting kHudToggles[] = {
      "menu_keys_panel", "--keyboard"},
     {"hud_key_lanes", true, "Draws the key lanes under the HUD panel's speed graph, 0 to hide them, 1 to show them.",
      "Key lanes", "menu_key_lanes", "--lanes"},
-    {"hud_kills_of_player", false,
-     "With hud_steps 1: 1 steps through the kills of the player on screen only, 0 through everyone's.",
-     "Only this player's kills", "menu_kills_of_player", "--kills-of-player"},
     {"hud_replay_buttons", true, "Draws the HUD panel's replay buttons (back or forward 2, 5 or 10 s), 0 to hide them.",
      "Replay buttons", "menu_replay_buttons", "--replay-buttons"},
     {"hud_hit_marks", true,
@@ -96,8 +92,11 @@ float HudGraphSeconds();
 void HudSetGraphSeconds(float seconds);
 
 // hud_steps' values; 0 was BAD SHOTS before DUELS came, so a saved 0 now gives DUELS.
-enum class HudStepMode : int { Duels = 0, Kills = 1, BadShots = 2 };
-constexpr int kHudStepModeCount = 3;
+enum class HudStepMode : int { Duels = 0, Kills = 1, BadShots = 2, Deaths = 3 };
+constexpr int kHudStepModeCount = 4;
+// The order the menu's tabs and the control panel's steps show them in.
+inline constexpr HudStepMode kHudStepModeOrder[kHudStepModeCount] = {HudStepMode::Duels, HudStepMode::Kills,
+                                                                     HudStepMode::Deaths, HudStepMode::BadShots};
 HudStepMode HudGetStepMode();
 void HudSetStepMode(HudStepMode mode);
 std::string HudStepsCommand(HudStepMode mode);

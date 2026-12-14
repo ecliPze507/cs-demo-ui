@@ -1,6 +1,5 @@
 #include <doctest/doctest.h>
 
-#include <cmath>
 #include <limits>
 #include <set>
 #include <string>
@@ -503,25 +502,43 @@ TEST_CASE("Header: the credit at the left, the control panel button left of the 
     CHECK(std::string(HudControlName(HudToggleControl(HudToggle::ControlPanel))) == "control_panel_toggle");
 }
 
-TEST_CASE("Control panel: replay around play, tick arrows beside it, speed and view below, each control hit") {
+TEST_CASE("Control panel: replay around play, speed below, KILLER POV and X-RAY beside the steps, each hit") {
     HudControlPanelGeometry g = HudControlPanelGeometryFor(HudControlPanelOptions());
     REQUIRE(g.width > 0.f);
     CHECK(g.AboveHeight() == 0.f);
+    CHECK(g.grip.x1 < g.close.x0);
+    CHECK(g.close.y1 <= g.playPause.y0);
     CHECK(g.strip.replayBack[2].x1 < g.strip.replayBack[1].x0);
     CHECK(g.strip.replayBack[0].x1 < g.strip.previousTick.x0);
     CHECK(g.strip.previousTick.x1 < g.playPause.x0);
     CHECK(g.playPause.x1 < g.strip.nextTick.x0);
     CHECK(g.strip.nextTick.x1 < g.strip.replayForward[0].x0);
     CHECK(g.strip.replayForward[1].x1 < g.strip.replayForward[2].x0);
+    CHECK(g.strip.replayBack[0].y1 == g.playPause.y1);
     CHECK(Middle(g.playPause, true) == doctest::Approx(g.width * 0.5f));
     CHECK(g.strip.tickLabel.IsEmpty());
-    CHECK(g.strip.stepLabel.IsEmpty());
-    CHECK(g.playPause.y1 < g.speedSlider.y0);
-    CHECK(g.speedSlider.y1 < g.speedPresets[0].y0);
-    CHECK(g.speedPresets[0].y1 < g.xray.y0);
-    CHECK(g.xray.x1 < g.killerPov.x0);
-    CHECK(g.killerPov.x1 - g.killerPov.x0 > 2.f * (g.xray.x1 - g.xray.x0));
-    CHECK(g.killerPov.y1 < g.height);
+    CHECK(g.strip.previousStep.IsEmpty());
+    CHECK(g.playPause.y1 < g.speedDivider);
+    CHECK(g.speedDivider < g.speedLabelBaseline);
+    CHECK(g.speedLabelBaseline < g.speedPresets[0].y0);
+    CHECK(g.speedPresets[0].y1 < g.reviewDivider);
+    CHECK(g.reviewDivider < g.killerPov.y0);
+    CHECK(g.killerPov.y1 < g.xray.y0);
+    CHECK(g.xray.x0 == g.killerPov.x0);
+    CHECK(g.killerPov.x1 < g.previousSteps[0].x0);
+    CHECK(g.xray.y1 < g.height);
+    CHECK(g.previousSteps[(int)kHudStepModeOrder[0]].y0 == doctest::Approx(g.killerPov.y0));
+    float rowBottom = g.killerPov.y0;
+    for (HudStepMode mode : kHudStepModeOrder) {
+        int i = (int)mode;
+        CAPTURE(i);
+        CHECK(g.previousSteps[i].y0 >= rowBottom);
+        CHECK(g.previousSteps[i].x1 <= g.stepLabels[i].x0);
+        CHECK(g.stepLabels[i].x1 <= g.nextSteps[i].x0);
+        CHECK(g.nextSteps[i].x1 == doctest::Approx(g.close.x1));
+        rowBottom = g.previousSteps[i].y1;
+    }
+    CHECK(rowBottom == doctest::Approx(g.xray.y1));
 
     struct Expected {
         const HudRect* rect;
@@ -533,7 +550,6 @@ TEST_CASE("Control panel: replay around play, tick arrows beside it, speed and v
         {&g.strip.nextTick, HudControl::NextTick},
         {&g.strip.replayBack[2], HudControl::ReplayBack10},
         {&g.strip.replayForward[1], HudControl::ReplayForward5},
-        {&g.speedSlider, HudControl::SpeedSlider},
         {&g.xray, HudControl::Xray},
         {&g.killerPov, HudControl::KillerPov},
     };
@@ -548,43 +564,42 @@ TEST_CASE("Control panel: replay around play, tick arrows beside it, speed and v
         CHECK(HudSpeedPresetOf(HudSpeedPresetControl(i), &index));
         CHECK(index == i);
     }
+    for (int mode = 0; mode < kHudStepModeCount; mode++) {
+        for (bool isPrevious : {true, false}) {
+            const HudRect& r = isPrevious ? g.previousSteps[mode] : g.nextSteps[mode];
+            HudControl control = HudModeStepControl((HudStepMode)mode, isPrevious);
+            CHECK(HudControlPanelControlAt(g, Middle(r, true), Middle(r, false)) == control);
+            HudStepMode foundMode = HudStepMode::Duels;
+            bool isFoundPrevious = !isPrevious;
+            CHECK(HudModeStepOf(control, &foundMode, &isFoundPrevious));
+            CHECK(foundMode == (HudStepMode)mode);
+            CHECK(isFoundPrevious == isPrevious);
+        }
+        CHECK(HudControlPanelControlAt(g, Middle(g.stepLabels[mode], true), Middle(g.stepLabels[mode], false)) ==
+              HudControl::None);
+    }
+    HudStepMode mode = HudStepMode::Duels;
+    bool isPrevious = false;
+    CHECK_FALSE(HudModeStepOf(HudControl::NextStep, &mode, &isPrevious));
+    CHECK_FALSE(HudModeStepOf(HudControl::ShotMarker, &mode, &isPrevious));
+    CHECK(std::string(HudControlName(HudModeStepControl(HudStepMode::Deaths, false))) == "next_death");
+    CHECK(std::string(HudControlName(HudModeStepControl(HudStepMode::BadShots, true))) == "previous_bad_shot");
+    CHECK(HudControlPanelControlAt(g, Middle(g.grip, true), Middle(g.grip, false)) == HudControl::None);
     CHECK(HudControlPanelControlAt(g, 2.f, g.height - 2.f) == HudControl::None);
 
     HudControlPanelOptions options;
-    options.showsSteps = true;
     options.hasKillLine = true;
     options.hasSeenLine = true;
     HudControlPanelGeometry full = HudControlPanelGeometryFor(options);
-    CHECK(full.height > g.height);
-    CHECK(full.playPause.y1 <= full.strip.previousStep.y0);
+    CHECK(full.height == g.height);
     CHECK(full.strip.killLine.y1 == doctest::Approx(0.f));
     CHECK(full.strip.seenLine.y1 == doctest::Approx(full.strip.killLine.y0));
     CHECK(full.AboveHeight() == doctest::Approx(full.strip.killLineHeight + full.strip.seenLineHeight));
     CHECK(HudControlPanelControlAt(full, Middle(full.strip.killerView, true), Middle(full.strip.killerView, false)) ==
           HudControl::KillerView);
-    CHECK(HudControlPanelControlAt(full, Middle(full.strip.nextStep, true), Middle(full.strip.nextStep, false)) ==
-          HudControl::NextStep);
 }
 
-TEST_CASE("Speed slider: 0.1x to 4x on a log scale, the presets only") {
-    CHECK(HudSpeedSliderFractionFor(0.1f) == doctest::Approx(0.f));
-    CHECK(HudSpeedSliderFractionFor(4.f) == doctest::Approx(1.f));
-    CHECK(HudSpeedSliderFractionFor(0.05f) == 0.f);
-    CHECK(HudSpeedSliderFractionFor(8.f) == 1.f);
-    CHECK(HudSpeedSliderFractionFor(1.f) == doctest::Approx(std::log(10.f) / std::log(40.f)));
-    for (int i = 0; i < kHudSpeedPresetCount; i++) {
-        float preset = kHudSpeedPresets[i];
-        CAPTURE(preset);
-        float at = HudSpeedSliderFractionFor(preset);
-        CHECK(HudSpeedSliderPresetAt(at) == preset);
-        if (i + 1 < kHudSpeedPresetCount) {
-            float next = HudSpeedSliderFractionFor(kHudSpeedPresets[i + 1]);
-            CHECK(HudSpeedSliderPresetAt(at + (next - at) * 0.49f) == preset);
-            CHECK(HudSpeedSliderPresetAt(at + (next - at) * 0.51f) == kHudSpeedPresets[i + 1]);
-        }
-    }
-    CHECK(HudSpeedSliderPresetAt(-1.f) == 0.1f);
-    CHECK(HudSpeedSliderPresetAt(2.f) == 4.f);
+TEST_CASE("Speed presets: the same speed within 1%, written as 1x or 0.1x") {
     CHECK(HudIsSameTimeScale(0.999f, 1.f));
     CHECK_FALSE(HudIsSameTimeScale(1.1f, 1.f));
     char text[16];
@@ -594,11 +609,6 @@ TEST_CASE("Speed slider: 0.1x to 4x on a log scale, the presets only") {
     CHECK(std::string(text) == "0.1x");
     HudFormatTimeScale(1.4000001f, text, sizeof(text));
     CHECK(std::string(text) == "1.4x");
-
-    HudControlPanelGeometry g = HudControlPanelGeometryFor(HudControlPanelOptions());
-    CHECK(HudSpeedSliderFractionAt(g, g.speedSlider.x0) == 0.f);
-    CHECK(HudSpeedSliderFractionAt(g, g.speedSlider.x1) == 1.f);
-    CHECK(HudSpeedSliderFractionAt(g, Middle(g.speedSlider, true)) == doctest::Approx(0.5f));
 }
 
 TEST_CASE("Control panel home: bottom middle of the screen, clear of the demo toolbar") {

@@ -16,8 +16,8 @@ cs-demo-ui starts the game that way. Start the game from Steam as usual before
 playing on VAC servers again.
 
 The panel's buttons show while the mouse cursor does. Its menu (three lines,
-top right) turns parts of the panel off, steps through every kill and saves
-a kill spreadsheet. Panel settings: the window's menu (...), with CS2 closed.
+top right) turns parts of the panel off, steps through the player's kills or
+deaths and saves a kill spreadsheet. Panel settings: the window's menu (...), with CS2 closed.
 
 If CS2 crashes, the HUD is removed at the next start, or with "Remove the
 HUD from CS2" in the window's menu.

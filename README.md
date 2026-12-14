@@ -53,7 +53,7 @@ The [guide](docs/how-to-use.md#read-the-panel) explains every part.
 Move the mouse cursor over the panel (e.g. with CS2's demo controls open) to see its buttons.
 
 - **Replay a moment:** jump back or forward 2, 5 or 10 seconds, or step one tick at a time.
-- **Step through duels:** each kill and death of the player you're watching, from 5 seconds before it. The menu (≡, top right) switches to every kill of the match, or the player's bad shots.
+- **Step through duels:** each kill and death of the player you're watching, from 5 seconds before it. The menu (≡, top right) switches to only their kills, deaths or bad shots.
 - **Get a summary:** when CS2 closes, the window sums up the player's first shots and, if it sees a pattern, names one habit to practise.
 - **Arrange it:** drag the panel anywhere, stretch the graph up to 10 seconds, turn off any part you don't need.
 

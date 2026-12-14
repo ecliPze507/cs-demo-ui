@@ -5,6 +5,7 @@
 
 #include "hud_history_file.h"
 #include "hud_panel_frame.h"
+#include "hud_settings.h"
 #include "hud_state.h"
 
 struct HudReviewFrame {
@@ -23,7 +24,7 @@ void HudReviewOnDemoStop();
 
 bool HudResumeAtMostRealTime(float timeScale);
 
-void HudRequestStep(int direction);
+void HudRequestStep(HudStepMode mode, int direction);
 void HudRequestTickStep(int direction);
 void HudRequestShotReplay(int demoTick);
 void HudRequestKillView(bool isVictim);

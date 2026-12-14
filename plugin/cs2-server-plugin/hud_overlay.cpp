@@ -5,7 +5,6 @@
 #include <shellapi.h>
 
 #include <atomic>
-#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <mutex>
@@ -118,9 +117,6 @@ static float resizeRight = 0.f;
 static float markerPressX = 0.f;
 static float markerPressY = 0.f;
 static std::atomic<float> graphZoom{1.f};
-static std::atomic<float> draggedTimeScale{1.f};
-static std::chrono::steady_clock::time_point lastSliderPress;
-static constexpr double kDoubleClickSeconds = 0.4;
 // The panels' places as last laid out, drawn or not. Used by the drawing thread only.
 static HudRect mainPlace;
 static HudRect buttonsPlace;
@@ -197,28 +193,11 @@ static HudControl ControlPanelControlAt(float x, float y) {
     return HudControlPanelControlAt(controlLayout.geometry, (x - controlLayout.position.x) / s, (y - bodyY) / s);
 }
 
-static float SpeedSliderPresetAt(float x) {
-    std::lock_guard<std::mutex> lock(layoutMutex);
-    float s = controlLayout.scale;
-    if (!controlLayout.isDrawn || s <= 0.f) {
-        return 1.f;
-    }
-    float fraction = HudSpeedSliderFractionAt(controlLayout.geometry, (x - controlLayout.position.x) / s);
-    return HudSpeedSliderPresetAt(fraction);
-}
-
 static void SetTimeScale(float timeScale) {
     PlaybackAction action = {};
     action.type = PLAYBACK_ACTION_SET_SPEED;
     action.speed = timeScale;
     ApplyPlaybackAction(action);
-}
-
-static void DragSpeedSliderTo(float x) {
-    float timeScale = SpeedSliderPresetAt(x);
-    if (draggedTimeScale.exchange(timeScale) != timeScale) {
-        SetTimeScale(timeScale);
-    }
 }
 
 static void OpenCreditLink() {
@@ -349,7 +328,7 @@ static void Press(HudControl control) {
         case HudControl::PreviousStep:
         case HudControl::NextStep:
             Log("HUD: %s pressed", HudControlName(control));
-            HudRequestStep(control == HudControl::NextStep ? 1 : -1);
+            HudRequestStep(HudGetStepMode(), control == HudControl::NextStep ? 1 : -1);
             break;
         case HudControl::PreviousTick:
         case HudControl::NextTick:
@@ -410,6 +389,12 @@ static void Press(HudControl control) {
         default: {
             HudToggle toggle = HudToggle::KeysPanel;
             HudStepMode mode = HudStepMode::Duels;
+            bool isPrevious = false;
+            if (HudModeStepOf(control, &mode, &isPrevious)) {
+                Log("HUD: %s pressed", HudControlName(control));
+                HudRequestStep(mode, isPrevious ? -1 : 1);
+                break;
+            }
             std::string command = HudStepModeOf(control, &mode)   ? HudStepsCommand(mode)
                                   : HudToggleOf(control, &toggle) ? HudFlipCommand(toggle)
                                                                   : "";
@@ -452,20 +437,6 @@ bool HudOverlayMouseDown(float x, float y) {
     }
     if (under == PanelUnder::Control) {
         HudControl control = ControlPanelControlAt(x, y);
-        if (control == HudControl::SpeedSlider) {
-            auto now = std::chrono::steady_clock::now();
-            bool isDouble = std::chrono::duration<double>(now - lastSliderPress).count() < kDoubleClickSeconds;
-            lastSliderPress = isDouble ? std::chrono::steady_clock::time_point() : now;
-            if (isDouble) {
-                Log("HUD: speed_slider double-clicked, back to 1x");
-                SetTimeScale(1.f);
-                return true;
-            }
-            draggedTimeScale = (float)playbackSpeed;
-            activeControl = control;
-            DragSpeedSliderTo(x);
-            return true;
-        }
         if (control != HudControl::None) {
             activeControl = control;
         } else {
@@ -551,8 +522,6 @@ bool HudOverlayMouseMove(float x, float y, bool isLeftButtonHeld) {
         }
         if (active == HudControl::GraphResize) {
             ResizeGraph(x);
-        } else if (active == HudControl::SpeedSlider) {
-            DragSpeedSliderTo(x);
         }
         return true;
     }
@@ -599,11 +568,6 @@ bool HudOverlayMouseUp(float x, float y) {
     if (active == HudControl::GraphResize) {
         ResizeGraph(x);
         FinishResize();
-        return true;
-    }
-    if (active == HudControl::SpeedSlider) {
-        DragSpeedSliderTo(x);
-        Log("HUD: speed_slider released at %gx", (float)draggedTimeScale);
         return true;
     }
     if (active == HudControl::ShotMarker) {
@@ -767,8 +731,7 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
         controlStyle.cursorY = cursorY;
         controlStyle.activeControl = activeControl;
         controlStyle.isPaused = isPlaybackPaused;
-        controlStyle.timeScale =
-            controlStyle.activeControl == HudControl::SpeedSlider ? (float)draggedTimeScale : (float)playbackSpeed;
+        controlStyle.timeScale = playbackSpeed;
         controlStyle.isXrayOn = isXrayEnabled;
         control = DrawHudControlPanel(controlStyle, displaySize);
     }

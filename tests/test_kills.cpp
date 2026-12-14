@@ -227,7 +227,9 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
         CHECK(tab.x1 <= first.x1);
         CHECK(HudControlAt(open, (tab.x0 + tab.x1) * 0.5f, firstY) == HudStepTabControl((HudStepMode)i));
     }
-    CHECK(open.menuStepTabs[0].x1 == open.menuStepTabs[1].x0);
+    for (int i = 1; i < kHudStepModeCount; i++) {
+        CHECK(open.menuStepTabs[(int)kHudStepModeOrder[i - 1]].x1 == open.menuStepTabs[(int)kHudStepModeOrder[i]].x0);
+    }
     CHECK(HudControlAt(open, first.x0 + 2.f, firstY) == HudControl::MenuArea);
     CHECK(HudControlAt(open, open.menu.x0 + 2.f, open.menu.y1 - 2.f) == HudControl::MenuArea);
 }
@@ -513,15 +515,20 @@ TEST_CASE("killer POV: none for a death by the world or their own hand, nor an e
     }
 }
 
-TEST_CASE("duel steps: the player's kills and deaths; kill steps: everyone's, or the player's kills") {
+TEST_CASE("steps: the player's kills and deaths, kills or deaths; none without a player") {
     std::vector<HudFileKill> kills = {RoundKill(100, 1, 2, 1), RoundKill(200, 3, 1, 1), RoundKill(900, 2, 4, 2),
                                       RoundKill(950, 1, 3, 2), RoundKill(990, -1, 1, 2)};
     std::vector<HudKillStop> stops = KillStopsOf(kills);
     REQUIRE(stops.size() == 4);
-    CHECK(HudStepStops(stops, true, 1) == std::vector<int>{0, 1, 3});
-    CHECK(HudStepStops(stops, true, 4) == std::vector<int>{2});
-    CHECK(HudStepStops(stops, true, 7).empty());
-    CHECK(HudStepStops(stops, true, -1).empty());
-    CHECK(HudStepStops(stops, false, -1) == std::vector<int>{0, 1, 2, 3});
-    CHECK(HudStepStops(stops, false, 1) == std::vector<int>{0, 3});
+    CHECK(HudStepStops(stops, HudStepMode::Duels, 1) == std::vector<int>{0, 1, 3});
+    CHECK(HudStepStops(stops, HudStepMode::Duels, 4) == std::vector<int>{2});
+    CHECK(HudStepStops(stops, HudStepMode::Duels, 7).empty());
+    CHECK(HudStepStops(stops, HudStepMode::Kills, 1) == std::vector<int>{0, 3});
+    CHECK(HudStepStops(stops, HudStepMode::Kills, 4).empty());
+    CHECK(HudStepStops(stops, HudStepMode::Deaths, 1) == std::vector<int>{1});
+    CHECK(HudStepStops(stops, HudStepMode::Deaths, 4) == std::vector<int>{2});
+    CHECK(HudStepStops(stops, HudStepMode::BadShots, 1).empty());
+    for (HudStepMode mode : kHudStepModeOrder) {
+        CHECK(HudStepStops(stops, mode, -1).empty());
+    }
 }

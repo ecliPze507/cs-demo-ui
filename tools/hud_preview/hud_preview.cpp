@@ -6,16 +6,18 @@
 //               [--keyboard on|off] [--lanes on|off] [--graph-seconds 2..10] [--zoom Z] [--controls] [--cursor X,Y]
 //               [--active replay_back|replay_forward_10|...|lanes_toggle|info_toggle|graph_resize|next_tick]
 //               [--keys-pos X,Y] [--keys-hover] [--bad-shots POS/COUNT|waiting] [--punch DEG,SHOT,CLEAN,GONE]
-//               [--steps duels|kills|bad-shots] [--kill-line "LEFT|KILLER|VICTIM|RIGHT"] [--victim-view] [--menu]
+//               [--steps duels|kills|deaths|bad-shots] [--step-counts DUEL,KILL,DEATH,BAD]
+//               [--kill-line "LEFT|KILLER|VICTIM|RIGHT"] [--victim-view] [--menu]
 //               [--replay-buttons on|off] [--hit-marks on|off] [--weapon-line on|off] [--speed-readout on|off]
 //               [--limit-distance on|off] [--tagged on|off] [--time-axis on|off] [--shot-info on|off]
-//               [--kills-of-player on|off] [--buttons-pos X,Y] [--buttons-hover] [--connected TICK,TICK...]
+//               [--buttons-pos X,Y] [--buttons-hover] [--connected TICK,TICK...]
 //               [--hit-punch MS] [--all-ticks on|off] [--latency on|off] [--killer-pov on|off]
 //               [--killer-pov-back NAME]
 //
 // --zoom: the graph zoomed Z times, as by the mouse wheel. --connected: these ticks' shots hurt an enemy, and
 // --hit-punch: every hit's aim punch time, for logs without shot_hits_enemy or hit_punch_ms.
-// --steps: what the steps go through (hud_kills.h, default duels), --bad-shots giving their POS/COUNT. --kill-line: a
+// --steps: what the strip's steps go through (hud_kills.h, default duels), --bad-shots giving every mode's POS/COUNT
+// and --step-counts each mode's, as the control panel lists them. --kill-line: a
 // kill landed on, with --controls; " . " stands for the separator dot. --menu: the menu (≡) open; the on|off flags
 // are its toggles. --killer-pov-back: in the other player's eyes, KILLER POV reads BACK TO NAME.
 // --controls: the panel with the cursor out; --cursor: the cursor at that display pixel; --active: that control
@@ -186,12 +188,20 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
     return !rows->empty();
 }
 
+static HudSteps PreviewSteps(int position, int count) {
+    HudSteps steps;
+    steps.state = HudStepsState::Ready;
+    steps.position = position;
+    steps.count = count;
+    steps.hasPrevious = position >= 1 && count > 0;
+    steps.hasNext = position < count;
+    return steps;
+}
+
 // Mirrors hud_state.cpp's HandleSeek and PublishPanel.
 struct Publisher {
     bool isInputHidden = false;
-    HudStepsState stepsState = HudStepsState::NoFile;
-    int stepPosition = 0;
-    int stepCount = 0;
+    HudSteps steps[kHudStepModeCount];
     bool hasPunch = false;
     HudShotGame punch;
     std::vector<int> connected;
@@ -228,11 +238,9 @@ struct Publisher {
         }
 
         frame.hasPlayer = row.hasPlayer;
-        frame.stepsState = stepsState;
-        frame.stepPosition = stepPosition;
-        frame.stepCount = stepCount;
-        frame.hasPreviousStep = stepPosition > 1 || (stepPosition == 1 && stepCount > 0);
-        frame.hasNextStep = stepPosition < stepCount;
+        for (int mode = 0; mode < kHudStepModeCount; mode++) {
+            frame.steps[mode] = steps[mode];
+        }
         frame.isKillSteps = isKillSteps;
         frame.hasKillLine = hasKillLine;
         frame.isVictimView = isVictimView;
@@ -594,8 +602,7 @@ int main(int argc, char** argv) {
     bool isKeysPlaced = false;
     bool isKeysHovered = false;
     float keysFractionX = 0.98f, keysFractionY = 0.7f;
-    HudStepsState stepsState = HudStepsState::NoFile;
-    int stepPosition = 0, stepCount = 0;
+    HudSteps steps[kHudStepModeCount];
     bool hasPunchGame = false;
     HudShotGame punchGame;
     bool isKillSteps = true;
@@ -698,6 +705,7 @@ int main(int argc, char** argv) {
         } else if (arg == "--steps") {
             std::string value = next();
             HudStepMode mode = value == "kills"       ? HudStepMode::Kills
+                               : value == "deaths"    ? HudStepMode::Deaths
                                : value == "bad-shots" ? HudStepMode::BadShots
                                                       : HudStepMode::Duels;
             isKillSteps = mode != HudStepMode::BadShots;
@@ -721,10 +729,22 @@ int main(int argc, char** argv) {
             isMenuOpen = true;
         } else if (arg == "--bad-shots") {
             std::string value = next();
-            if (value == "waiting") {
-                stepsState = HudStepsState::NotReady;
-            } else if (sscanf_s(value.c_str(), "%d/%d", &stepPosition, &stepCount) == 2) {
-                stepsState = HudStepsState::Ready;
+            int position = 0, count = 0;
+            for (HudSteps& mode : steps) {
+                if (value == "waiting") {
+                    mode.state = HudStepsState::NotReady;
+                } else if (sscanf_s(value.c_str(), "%d/%d", &position, &count) == 2) {
+                    mode = PreviewSteps(position, count);
+                }
+            }
+        } else if (arg == "--step-counts") {
+            std::stringstream list(next());
+            std::string item;
+            for (int shown = 0; shown < kHudStepModeCount && std::getline(list, item, ','); shown++) {
+                int position = 0, count = 0;
+                if (sscanf_s(item.c_str(), "%d/%d", &position, &count) == 2) {
+                    steps[(int)kHudStepModeOrder[shown]] = PreviewSteps(position, count);
+                }
             }
         } else if (arg == "--punch") {
             float degrees = 0.f, shotMs = 0.f, cleanMs = 0.f, goneMs = 0.f;
@@ -885,9 +905,9 @@ int main(int argc, char** argv) {
 
     Publisher publisher;
     publisher.isInputHidden = isInputHidden;
-    publisher.stepsState = stepsState;
-    publisher.stepPosition = stepPosition;
-    publisher.stepCount = stepCount;
+    for (int mode = 0; mode < kHudStepModeCount; mode++) {
+        publisher.steps[mode] = steps[mode];
+    }
     publisher.hasPunch = hasPunchGame;
     publisher.punch = punchGame;
     publisher.connected = connectedTicks;

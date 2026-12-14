@@ -938,6 +938,27 @@ static void DrawTickSteps(ImDrawList* drawList, const HudButtonsPanelStyle& styl
               Col(kInk, kMuted), "TICK", Align::Center, s);
 }
 
+static void DrawStepButton(ImDrawList* drawList, const ButtonsGeometry& g, const HudRect& r, bool isPrevious,
+                           bool isEnabled, HudControl control, HudControl hovered, HudControl active) {
+    float s = g.s;
+    ImVec2 a = ImVec2(g.X(r.x0), g.Y(r.y0)), b = ImVec2(g.X(r.x1), g.Y(r.y1));
+    bool isHovered = isEnabled && hovered == control;
+    bool isPressed = isHovered && active == control;
+    DrawControlBox(drawList, a, b, isHovered, isPressed, s);
+    ImU32 ink = isPressed ? Col(kKeyText) : Col(kInk, !isEnabled ? kFaint : isHovered ? 1.f : kMuted);
+    DrawStepArrow(drawList, a, b, isPrevious, ink, s);
+}
+
+static constexpr const char* kStepWords[kHudStepModeCount] = {"DUEL", "KILL", "BAD SHOT", "DEATH"};
+
+static void FormatStepCounter(const HudSteps& steps, char* out, size_t size) {
+    if (steps.state == HudStepsState::Ready) {
+        snprintf(out, size, "%d/%d", steps.position, steps.count);
+    } else {
+        snprintf(out, size, "\xE2\x80\x93/\xE2\x80\x93");
+    }
+}
+
 static void DrawSteps(ImDrawList* drawList, const HudPanelFrame& frame, const HudButtonsPanelStyle& style,
                       const ButtonsGeometry& g, HudControl hovered) {
     const HudButtonsPanelGeometry& p = g.p;
@@ -945,27 +966,16 @@ static void DrawSteps(ImDrawList* drawList, const HudPanelFrame& frame, const Hu
         return;
     }
     float s = g.s;
-    bool isReady = frame.stepsState == HudStepsState::Ready;
-    for (int i = 0; i < 2; i++) {
-        bool isPrevious = i == 0;
-        HudControl control = isPrevious ? HudControl::PreviousStep : HudControl::NextStep;
-        const HudRect& r = isPrevious ? p.previousStep : p.nextStep;
-        bool isEnabled = isReady && (isPrevious ? frame.hasPreviousStep : frame.hasNextStep);
-        ImVec2 a = ImVec2(g.X(r.x0), g.Y(r.y0)), b = ImVec2(g.X(r.x1), g.Y(r.y1));
-        bool isHovered = isEnabled && hovered == control;
-        bool isPressed = isHovered && style.activeControl == control;
-        DrawControlBox(drawList, a, b, isHovered, isPressed, s);
-        ImU32 ink = isPressed ? Col(kKeyText) : Col(kInk, !isEnabled ? kFaint : isHovered ? 1.f : kMuted);
-        DrawStepArrow(drawList, a, b, isPrevious, ink, s);
-    }
-    static constexpr const char* kWords[kHudStepModeCount] = {"DUEL", "KILL", "BAD SHOT"};
-    const char* word = kWords[(int)HudGetStepMode()];
+    HudStepMode mode = HudGetStepMode();
+    const HudSteps& steps = frame.steps[(int)mode];
+    bool isReady = steps.state == HudStepsState::Ready;
+    DrawStepButton(drawList, g, p.previousStep, true, isReady && steps.hasPrevious, HudControl::PreviousStep, hovered,
+                   style.activeControl);
+    DrawStepButton(drawList, g, p.nextStep, false, isReady && steps.hasNext, HudControl::NextStep, hovered,
+                   style.activeControl);
+    const char* word = kStepWords[(int)mode];
     char counter[32];
-    if (isReady) {
-        snprintf(counter, sizeof(counter), "%d/%d", frame.stepPosition, frame.stepCount);
-    } else {
-        snprintf(counter, sizeof(counter), "\xE2\x80\x93/\xE2\x80\x93");
-    }
+    FormatStepCounter(steps, counter, sizeof(counter));
     TextStyle caps = {HudBoldFont(), kCapsSize * s, 0.6f * s, true};
     TextStyle text = {HudSemiBoldFont(), kSmallSize * s, 0.3f * s, true};
     float gap = 5.f * s;
@@ -1066,7 +1076,7 @@ static void DrawMenu(ImDrawList* drawList, const Geometry& g, HudControl hovered
         if (i == 0) {
             DrawLabel(drawList, caps, left, CapCenteredBaseline(caps, middleY), Col(kInk, kMuted), "STEP THROUGH",
                       Align::Left, s);
-            static constexpr const char* kTabs[kHudStepModeCount] = {"DUELS", "KILLS", "BAD SHOTS"};
+            static constexpr const char* kTabs[kHudStepModeCount] = {"DUELS", "KILLS", "BAD SHOTS", "DEATHS"};
             for (int tab = 0; tab < kHudStepModeCount; tab++) {
                 const HudRect& r = p.menuStepTabs[tab];
                 HudControl control = HudStepTabControl((HudStepMode)tab);
@@ -1091,7 +1101,6 @@ static void DrawMenu(ImDrawList* drawList, const Geometry& g, HudControl hovered
         HudControl control = kHudMenu[i];
         HudToggle toggle = HudToggle::KeysPanel;
         bool isOn = HudToggleOf(control, &toggle) && HudIsOn(toggle);
-        bool isUsable = control != HudToggleControl(HudToggle::KillsOfPlayer) || stepMode == HudStepMode::Kills;
         bool isHovered = hovered == control;
         if (isHovered) {
             HudFillRect(drawList, corner(row.x0 + 2.f, row.y0), corner(row.x1 - 2.f, row.y1), Col(kInk, 0.16f));
@@ -1100,7 +1109,7 @@ static void DrawMenu(ImDrawList* drawList, const Geometry& g, HudControl hovered
             HudFillRect(drawList, ImVec2(left, g.Y(row.y0)), ImVec2(g.X(row.x1) - 8.f * s, g.Y(row.y0) + 1.f * s),
                         Col(kInk, kGhost));
         }
-        float alpha = !isUsable ? kFaint : isHovered || isOn ? 1.f : kMuted;
+        float alpha = isHovered || isOn ? 1.f : kMuted;
         if (isOn) {
             ImVec2 center = ImVec2(left + 4.f * s, middleY);
             DrawIcon(drawList, HudIcon::Check, ImVec2(center.x, center.y + 1.f * s), 4.f * s, Col(kBlack, 0.8f),
@@ -1491,7 +1500,7 @@ HudButtonsPanelLayout DrawHudButtonsPanel(const HudButtonsPanelStyle& style, con
     float s = ScaleFor(style.scale, displaySize);
     HudButtonsPanelOptions options;
     options.showsReplayButtons = HudIsOn(HudToggle::ReplayButtons);
-    options.showsSteps = frame.stepsState != HudStepsState::NoFile;
+    options.showsSteps = frame.steps[(int)HudGetStepMode()].state != HudStepsState::NoFile;
     options.hasKillLine = frame.hasKillLine;
     options.hasSeenLine = frame.hasSeenLine;
     HudButtonsPanelGeometry parts = HudButtonsPanelGeometryFor(options);
@@ -1569,61 +1578,45 @@ static void DrawDivider(ImDrawList* drawList, float x0, float x1, float y, float
     HudFillRect(drawList, ImVec2(x0, y), ImVec2(x1, y + 1.f * s), Col(kInk, kGhost));
 }
 
+static void DrawGrip(ImDrawList* drawList, const ButtonsGeometry& g, const HudRect& r, ImU32 ink) {
+    float s = g.s;
+    float cx = g.X((r.x0 + r.x1) * 0.5f), cy = g.Y((r.y0 + r.y1) * 0.5f);
+    float dot = 1.f * s;
+    for (int column = -1; column <= 1; column += 2) {
+        for (int row = -1; row <= 1; row++) {
+            float x = cx + column * 2.5f * s, y = cy + row * 4.f * s;
+            HudFillRect(drawList, ImVec2(x - dot, y - dot), ImVec2(x + dot, y + dot), ink);
+        }
+    }
+}
+
 static void DrawSpeedSection(ImDrawList* drawList, const HudControlPanelStyle& style, const ButtonsGeometry& g,
                              const HudControlPanelGeometry& p, HudControl hovered) {
     float s = g.s;
     char value[16];
     HudFormatTimeScale(style.timeScale, value, sizeof(value));
     TextStyle text = {HudSemiBoldFont(), kSmallSize * s, 0.3f * s, true};
-    DrawLabel(drawList, text, g.X(p.speedSlider.x1), g.Y(p.speedLabelBaseline), Col(kInk), value, Align::Right, s);
-
-    const HudRect& r = p.speedSlider;
-    float middleY = g.Y((r.y0 + r.y1) * 0.5f);
-    float left = g.X(r.x0) + 6.f * s, right = g.X(r.x1) - 6.f * s;
-    auto xAt = [&](float speed) { return left + (right - left) * HudSpeedSliderFractionFor(speed); };
-    bool isHovered = hovered == HudControl::SpeedSlider || style.activeControl == HudControl::SpeedSlider;
-    HudFillRect(drawList, ImVec2(left, middleY - 0.75f * s), ImVec2(right, middleY + 0.75f * s),
-                Col(kInk, isHovered ? kMuted : kFaint));
-    float knob = xAt(style.timeScale);
-    HudFillRect(drawList, ImVec2(left, middleY - 0.75f * s), ImVec2(knob, middleY + 0.75f * s), Col(kInk));
-    for (float preset : kHudSpeedPresets) {
-        float x = xAt(preset);
-        HudFillRect(drawList, ImVec2(x - 0.5f * s, middleY - 4.f * s), ImVec2(x + 0.5f * s, middleY + 4.f * s),
-                    Col(kInk, x <= knob ? 1.f : kMuted));
-    }
-    drawList->AddCircleFilled(ImVec2(knob, middleY), (isHovered ? 6.f : 5.f) * s, Col(kBlack, 0.8f));
-    drawList->AddCircleFilled(ImVec2(knob, middleY), (isHovered ? 5.f : 4.f) * s, Col(kInk));
-
+    DrawLabel(drawList, text, g.X(p.speedPresets[kHudSpeedPresetCount - 1].x1), g.Y(p.speedLabelBaseline), Col(kInk),
+              value, Align::Right, s);
     for (int i = 0; i < kHudSpeedPresetCount; i++) {
         HudControl control = HudSpeedPresetControl(i);
         const HudRect& preset = p.speedPresets[i];
         ImVec2 a = ImVec2(g.X(preset.x0), g.Y(preset.y0)), b = ImVec2(g.X(preset.x1), g.Y(preset.y1));
         bool isCurrent = HudIsSameTimeScale(style.timeScale, kHudSpeedPresets[i]);
-        bool isPresetHovered = hovered == control;
-        DrawControlBox(drawList, a, b, isPresetHovered,
-                       isCurrent || (isPresetHovered && style.activeControl == control), s);
+        bool isHovered = hovered == control;
+        DrawControlBox(drawList, a, b, isHovered, isCurrent || (isHovered && style.activeControl == control), s);
         char label[16];
         HudFormatTimeScale(kHudSpeedPresets[i], label, sizeof(label));
-        ImU32 ink = isCurrent ? Col(kKeyText) : Col(kInk, isPresetHovered ? 1.f : kMuted);
+        ImU32 ink = isCurrent ? Col(kKeyText) : Col(kInk, isHovered ? 1.f : kMuted);
         TextStyle presetText = {HudSemiBoldFont(), kSmallSize * s, 0.3f * s, false};
         DrawLabel(drawList, presetText, (a.x + b.x) * 0.5f, CapCenteredBaseline(presetText, (a.y + b.y) * 0.5f), ink,
                   label, Align::Center, s);
     }
 }
 
-static void DrawViewSection(ImDrawList* drawList, const HudPanelFrame& frame, const HudControlPanelStyle& style,
-                            const ButtonsGeometry& g, const HudControlPanelGeometry& p, HudControl hovered) {
+static void DrawKillerPov(ImDrawList* drawList, const HudPanelFrame& frame, const HudControlPanelStyle& style,
+                          const ButtonsGeometry& g, const HudControlPanelGeometry& p, HudControl hovered) {
     float s = g.s;
-    {
-        ImVec2 a = ImVec2(g.X(p.xray.x0), g.Y(p.xray.y0)), b = ImVec2(g.X(p.xray.x1), g.Y(p.xray.y1));
-        bool isHovered = hovered == HudControl::Xray;
-        DrawControlBox(drawList, a, b, isHovered, style.isXrayOn, s);
-        TextStyle caps = {HudBoldFont(), kCapsSize * s, 0.8f * s, false};
-        ImU32 ink = style.isXrayOn ? Col(kKeyText) : Col(kInk, isHovered ? 1.f : kMuted);
-        DrawLabel(drawList, caps, (a.x + b.x) * 0.5f, CapCenteredBaseline(caps, (a.y + b.y) * 0.5f), ink, "X-RAY",
-                  Align::Center, s);
-    }
-
     ImVec2 a = ImVec2(g.X(p.killerPov.x0), g.Y(p.killerPov.y0)), b = ImVec2(g.X(p.killerPov.x1), g.Y(p.killerPov.y1));
     bool isReady = frame.isKillerPovReady;
     bool isHovered = isReady && hovered == HudControl::KillerPov;
@@ -1654,6 +1647,57 @@ static void DrawViewSection(ImDrawList* drawList, const HudPanelFrame& frame, co
     DrawLabel(drawList, caps, left + 2.f * arrow + gap, CapCenteredBaseline(caps, middleY), ink, word, Align::Left, s);
 }
 
+// X-RAY with its state in a square at the right: filled with a check while on.
+static void DrawXray(ImDrawList* drawList, const HudControlPanelStyle& style, const ButtonsGeometry& g,
+                     const HudControlPanelGeometry& p, HudControl hovered) {
+    float s = g.s;
+    ImVec2 a = ImVec2(g.X(p.xray.x0), g.Y(p.xray.y0)), b = ImVec2(g.X(p.xray.x1), g.Y(p.xray.y1));
+    bool isHovered = hovered == HudControl::Xray;
+    bool isPressed = isHovered && style.activeControl == HudControl::Xray;
+    DrawControlBox(drawList, a, b, isHovered, isPressed, s);
+    ImU32 ink = isPressed ? Col(kKeyText) : Col(kInk, isHovered || style.isXrayOn ? 1.f : kMuted);
+    float middleY = (a.y + b.y) * 0.5f;
+    TextStyle caps = {HudBoldFont(), kCapsSize * s, 0.8f * s, false};
+    DrawLabel(drawList, caps, a.x + 10.f * s, CapCenteredBaseline(caps, middleY), ink, "X-RAY", Align::Left, s);
+    float half = 5.f * s;
+    ImVec2 boxMin = ImVec2(b.x - 10.f * s - 2.f * half, middleY - half),
+           boxMax = ImVec2(b.x - 10.f * s, middleY + half);
+    if (style.isXrayOn) {
+        HudFillRect(drawList, boxMin, boxMax, ink);
+        DrawIcon(drawList, HudIcon::Check, ImVec2((boxMin.x + boxMax.x) * 0.5f, middleY), 3.f * s,
+                 isPressed ? Col(kInk) : Col(kKeyText), 1.75f * s);
+    } else {
+        HudStrokeRect(drawList, ImVec2(boxMin.x + 0.5f * s, boxMin.y + 0.5f * s),
+                      ImVec2(boxMax.x - 0.5f * s, boxMax.y - 0.5f * s), ink, 0.f, 1.f * s);
+    }
+}
+
+// One row per step mode: ◁ WORD   3/12 ▷.
+static void DrawModeSteps(ImDrawList* drawList, const HudPanelFrame& frame, const HudControlPanelStyle& style,
+                          const ButtonsGeometry& g, const HudControlPanelGeometry& p, HudControl hovered) {
+    float s = g.s;
+    TextStyle caps = {HudBoldFont(), kCapsSize * s, 0.6f * s, true};
+    TextStyle text = {HudSemiBoldFont(), kSmallSize * s, 0.3f * s, true};
+    for (int mode = 0; mode < kHudStepModeCount; mode++) {
+        const HudSteps& steps = frame.steps[mode];
+        bool isReady = steps.state == HudStepsState::Ready;
+        for (int i = 0; i < 2; i++) {
+            bool isPrevious = i == 0;
+            const HudRect& r = isPrevious ? p.previousSteps[mode] : p.nextSteps[mode];
+            DrawStepButton(drawList, g, r, isPrevious, isReady && (isPrevious ? steps.hasPrevious : steps.hasNext),
+                           HudModeStepControl((HudStepMode)mode, isPrevious), hovered, style.activeControl);
+        }
+        const HudRect& label = p.stepLabels[mode];
+        float middleY = g.Y((label.y0 + label.y1) * 0.5f);
+        DrawLabel(drawList, caps, g.X(label.x0 + 8.f), CapCenteredBaseline(caps, middleY), Col(kInk, kMuted),
+                  kStepWords[mode], Align::Left, s);
+        char counter[32];
+        FormatStepCounter(steps, counter, sizeof(counter));
+        DrawLabel(drawList, text, g.X(label.x1 - 8.f), CapCenteredBaseline(text, middleY),
+                  Col(kInk, isReady ? 1.f : kFaint), counter, Align::Right, s);
+    }
+}
+
 HudControlPanelLayout DrawHudControlPanel(const HudControlPanelStyle& style, ImVec2 displaySize) {
     HudControlPanelLayout layout = {};
     if (displaySize.x <= 0.f || displaySize.y <= 0.f) {
@@ -1664,7 +1708,6 @@ HudControlPanelLayout DrawHudControlPanel(const HudControlPanelStyle& style, ImV
     const HudPanelFrame& frame = drawnFrame;
     float s = ScaleFor(style.scale, displaySize);
     HudControlPanelOptions options;
-    options.showsSteps = frame.stepsState != HudStepsState::NoFile;
     options.hasKillLine = frame.hasKillLine;
     options.hasSeenLine = frame.hasSeenLine;
     HudControlPanelGeometry parts = HudControlPanelGeometryFor(options);
@@ -1697,8 +1740,8 @@ HudControlPanelLayout DrawHudControlPanel(const HudControlPanelStyle& style, ImV
     DrawFade(drawList, style.backgroundOpacity, position, end, s);
     DrawHighlight(drawList, style.isHighlighted, position, end, s);
 
-    float left = g.X(8.f), right = g.X(parts.width - 8.f);
-    DrawSectionLabel(drawList, left, g.Y(parts.playbackLabelBaseline), "PLAYBACK", s);
+    float left = g.X(parts.grip.x0), right = g.X(parts.close.x1);
+    DrawGrip(drawList, g, parts.grip, Col(kInk, style.isHighlighted ? 1.f : kFaint));
     {
         const HudRect& r = parts.close;
         ImVec2 a = ImVec2(g.X(r.x0), g.Y(r.y0)), b = ImVec2(g.X(r.x1), g.Y(r.y1));
@@ -1718,15 +1761,15 @@ HudControlPanelLayout DrawHudControlPanel(const HudControlPanelStyle& style, ImV
         DrawPlayPauseIcon(drawList, a, b, style.isPaused, isPressed ? Col(kKeyText) : Col(kInk, isHovered ? 1.f : 0.9f),
                           s);
     }
-    DrawSteps(drawList, frame, stripStyle, g, hovered);
 
     DrawDivider(drawList, left, right, g.Y(parts.speedDivider), s);
     DrawSectionLabel(drawList, left, g.Y(parts.speedLabelBaseline), "SPEED", s);
     DrawSpeedSection(drawList, style, g, parts, hovered);
 
-    DrawDivider(drawList, left, right, g.Y(parts.viewDivider), s);
-    DrawSectionLabel(drawList, left, g.Y(parts.viewLabelBaseline), "VIEW", s);
-    DrawViewSection(drawList, frame, style, g, parts, hovered);
+    DrawDivider(drawList, left, right, g.Y(parts.reviewDivider), s);
+    DrawKillerPov(drawList, frame, style, g, parts, hovered);
+    DrawXray(drawList, style, g, parts, hovered);
+    DrawModeSteps(drawList, frame, style, g, parts, hovered);
 
     DrawKillLine(drawList, frame, stripStyle, g, hovered);
     DrawSeenLine(drawList, frame, g);

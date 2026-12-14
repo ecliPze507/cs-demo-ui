@@ -40,7 +40,7 @@ TEST_CASE("window: the HUD's log sentences get their kind") {
     said = watch.Feed(std::string(kHudLogKillsIndexed) + "20\n");
     REQUIRE(said.size() == 1);
     CHECK(said[0].kind == kEventStep);
-    CHECK(said[0].text.find("all 20 kills of the match") != std::string::npos);
+    CHECK(said[0].text.find("their kills, deaths or bad shots") != std::string::npos);
 }
 
 TEST_CASE("window: a session's rows follow its events") {

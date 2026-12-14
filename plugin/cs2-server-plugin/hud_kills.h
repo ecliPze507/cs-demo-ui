@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "hud_history_file.h"
+#include "hud_settings.h"
 #include "hud_shot_index.h"
 
 constexpr float kHudFightGapSeconds = 2.f;
@@ -54,16 +55,15 @@ struct HudKillStop {
 
 std::vector<HudKillStop> HudKillStops(const HudHistoryFile& file, const std::vector<std::vector<int>>& shotTicks);
 
-// The stops ◁ ▷ visit. Duels: the player's kills and deaths, none without a player. Kills: everyone's, or the
-// player's own with a row.
-std::vector<int> HudStepStops(const std::vector<HudKillStop>& stops, bool isDuels, int row);
+// The stops a kill mode's ◁ ▷ visit: the player's kills and deaths, kills or deaths. None without a player.
+std::vector<int> HudStepStops(const std::vector<HudKillStop>& stops, HudStepMode mode, int row);
 
 int HudNextKill(const std::vector<int>& killTicks, int tick, int landed);
 int HudPreviousKill(const std::vector<int>& killTicks, int tick, int landed);
 int HudKillPosition(const std::vector<int>& killTicks, int tick, int landed);
 bool HudKeepsLandedKill(const HudLanding& landing, int tick, bool isLanding);
 
-// Plays from leadSeconds before the kill to 1 s after it: KILLER POV and the duel steps.
+// Plays from leadSeconds before the kill to 1 s after it: KILLER POV, the duel and the death steps.
 HudLanding HudLandingBefore(int killTick, float leadSeconds, float tickInterval);
 constexpr float kHudDuelLeadSeconds = 5.f;
 int HudKillerPovDeath(const std::vector<HudFileKill>& kills, const std::vector<HudKillStop>& stops, int watched,
