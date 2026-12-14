@@ -173,6 +173,7 @@ static HudPanelReading Holding(int tick, float speed, uint16_t itemDef, int isSc
     reading.showsThreshold = limit.showsThreshold;
     reading.maxSpeed = limit.maxSpeed;
     reading.threshold = limit.threshold;
+    reading.isScoped = isScoped != 0;
     reading.isOnGround = 1;
     return reading;
 }

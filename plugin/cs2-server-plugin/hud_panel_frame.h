@@ -88,7 +88,6 @@ struct HudGraphLimit {
     float maxSpeed = 0.f;
 };
 
-// The weapon's limit, or after a death the gun's while its ticks are on the graph.
 HudGraphLimit HudGraphLimitOf(const HudPanelFrame& frame, int shownTicks);
 
 void HudPublishPanelFrame(const HudPanelFrame& frame);

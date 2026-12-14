@@ -367,7 +367,6 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
         if (!fileRecords.empty()) {
             const HudFileRecord& fileRecord = fileRecords[(size_t)(tick - oldest)];
             if (fileRecord.isPresent && fileRecord.hasVelocity) {
-                // Dead ticks up to the seek stay, as watching keeps them; a death before the life ends it.
                 if (filePawn != -1 && (!fileRecord.isAlive || fileRecord.pawnIndex != filePawn)) {
                     break;
                 }
