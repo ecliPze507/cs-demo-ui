@@ -1,0 +1,18 @@
+name: Cache MSVC compilations
+description: Run cl.exe through sccache for the Windows CI builds.
+runs:
+  using: composite
+  steps:
+    - name: Install sccache
+      uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      with:
+        version: v0.21.0
+
+    - name: Configure MSBuild
+      shell: pwsh
+      run: |
+        # Invoked as cl.exe, sccache finds the real compiler on MSBuild's per-platform PATH.
+        $wrapper = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\msvc-cache"
+        Copy-Item (Get-Command sccache.exe).Source "$wrapper\cl.exe"
+        "SCCACHE_GHA_ENABLED=true" >> $env:GITHUB_ENV
+        "ForceImportBeforeCppTargets=$env:GITHUB_ACTION_PATH\sccache.props" >> $env:GITHUB_ENV

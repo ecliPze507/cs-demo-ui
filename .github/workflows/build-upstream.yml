@@ -7,6 +7,7 @@ on:
       - 'plugin/**'
       - '!plugin/cs2-server-plugin/hud_*.cpp'
       - '.github/workflows/build-upstream.yml'
+      - '.github/actions/msvc-cache/**'
       - 'tools/build.ps1'
       - 'tools/common.psm1'
   pull_request:
@@ -14,6 +15,7 @@ on:
       - 'plugin/**'
       - '!plugin/cs2-server-plugin/hud_*.cpp'
       - '.github/workflows/build-upstream.yml'
+      - '.github/actions/msvc-cache/**'
       - 'tools/build.ps1'
       - 'tools/common.psm1'
   workflow_dispatch:
@@ -33,11 +35,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: recursive
           persist-credentials: false
 
       - name: Runner image
         run: Write-Output "$env:ImageOS $env:ImageVersion"
+
+      - name: Fetch plugin submodules
+        run: git submodule update --init --depth 1 --jobs 4 -- plugin
+
+      - uses: ./.github/actions/msvc-cache
 
       - name: Build plugin
         run: |

@@ -6,7 +6,7 @@
     powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Upstream [-Clean]
 
   -Ci adds every CI check.
-  -Clean rebuilds from nothing: only a clean build gives CI's DLL hashes.
+  -Clean rebuilds from nothing: use this to compare clean builds.
   -NoTests skips the unit tests.
   -Version: the launcher's version, x.y.z or x.y.z-suffix. Default "dev".
   -Upstream builds only the plugin as upstream CS Demo Manager does (HudMinimal=false), into
@@ -75,12 +75,14 @@ function Build([string]$Project, [string[]]$Properties = @()) {
     & $msbuild $Project "-t:$target" @configuration @Properties -m -v:minimal -nologo
 }
 
-$missing = @('tests\deps\doctest\doctest\doctest.h', 'plugin\cs2-server-plugin\deps\s2sdk\public',
-              'csgo-plugin\deps\hl2sdk\public') |
-    Where-Object { -not (Test-Path $_) }
-if ($missing) {
+$required = @('plugin\cs2-server-plugin\deps\s2sdk\public')
+if (-not $Upstream) { $required += 'tests\deps\doctest\doctest\doctest.h', 'csgo-plugin\deps\hl2sdk\public' }
+if ($required | Where-Object { -not (Test-Path $_) }) {
     # Not --recursive: nested checkouts hit Windows' path length limit, and the build needs none.
-    Step 'submodules' { git submodule update --init }
+    Step 'submodules' {
+        if ($Upstream) { git submodule update --init -- plugin }
+        else { git submodule update --init }
+    }
 }
 
 if ($Upstream) {

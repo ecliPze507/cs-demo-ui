@@ -24,29 +24,59 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: recursive
           persist-credentials: false
 
       # Runner images can't be pinned.
       - name: Runner image
         run: Write-Output "$env:ImageOS $env:ImageVersion"
 
-      - name: Go cache folders
-        id: go
+      - name: Cache inputs
+        id: inputs
         run: |
           Import-Module .\tools\common.psm1
-          "toolchain=$(Get-Pin go_toolchain)" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
-          "GOMODCACHE=$env:RUNNER_TEMP\gomod" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          "GOCACHE=$env:RUNNER_TEMP\gobuild" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "sdk=$(git rev-parse HEAD:csgo-plugin/deps/hl2sdk)" >> $env:GITHUB_OUTPUT
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "go=$(Get-Pin go_toolchain)" >> $env:GITHUB_OUTPUT
+          "GOMODCACHE=$env:RUNNER_TEMP\gomod" >> $env:GITHUB_ENV
+          "GOCACHE=$env:RUNNER_TEMP\gobuild" >> $env:GITHUB_ENV
 
-      - name: Go cache
+      # Only the SDK inputs used by csgo-plugin.vcxproj. Never restore Git metadata.
+      - name: CS:GO SDK
+        id: sdk
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ${{ runner.temp }}\gomod
-            ${{ runner.temp }}\gobuild
-          key: go-${{ runner.os }}-${{ steps.go.outputs.toolchain }}-${{ hashFiles('tools/**/go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.toolchain }}-
+            csgo-plugin/deps/hl2sdk/public
+            csgo-plugin/deps/hl2sdk/common
+            csgo-plugin/deps/hl2sdk/interfaces
+            csgo-plugin/deps/hl2sdk/lib/public/mathlib.lib
+            csgo-plugin/deps/hl2sdk/lib/public/tier0.lib
+            csgo-plugin/deps/hl2sdk/lib/public/tier1.lib
+          key: hl2sdk-${{ runner.os }}-${{ steps.inputs.outputs.sdk }}
+
+      - name: Fetch remaining submodules
+        env:
+          SDK_HIT: ${{ steps.sdk.outputs.cache-hit }}
+        run: |
+          $paths = @('plugin', 'tests')
+          if ($env:SDK_HIT -ne 'true') { $paths += 'csgo-plugin' }
+          git submodule update --init --depth 1 --jobs 6 -- @paths
+
+      - name: Go toolchain and modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\gomod
+          key: gomod-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-${{ hashFiles('tools/**/go.mod', 'tools/**/go.sum') }}
+          restore-keys: gomod-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-
+
+      - name: Go build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\gobuild
+          key: gobuild-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-${{ hashFiles('tools/**/*.go', 'tools/**/go.mod', 'tools/**/go.sum', 'tools/history/build.ps1') }}
+          restore-keys: gobuild-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-
+
+      - uses: ./.github/actions/msvc-cache
 
       - name: Build and check
         run: |
