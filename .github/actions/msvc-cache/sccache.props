@@ -3,6 +3,8 @@
     <CLToolPath>$(RUNNER_TEMP)\msvc-cache</CLToolPath>
     <!-- Schedule files in parallel, one input per compiler invocation. -->
     <UseMultiToolTask>true</UseMultiToolTask>
+    <MultiProcCL>true</MultiProcCL>
+    <MultiProcMaxCount>$(NUMBER_OF_PROCESSORS)</MultiProcMaxCount>
     <EnableClServerMode>false</EnableClServerMode>
     <TrackFileAccess>false</TrackFileAccess>
     <EnforceProcessCountAcrossBuilds>true</EnforceProcessCountAcrossBuilds>
