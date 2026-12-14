@@ -1,0 +1,24 @@
+name: Plugin dependencies
+description: Share the plugin submodules between Windows jobs at the exact pinned revisions.
+runs:
+  using: composite
+  steps:
+    - name: Plugin dependency tree
+      id: deps
+      shell: pwsh
+      run: |
+        "tree=$(git rev-parse HEAD:plugin/cs2-server-plugin/deps)" >> $env:GITHUB_OUTPUT
+
+    - name: Plugin sources and SDK
+      id: cache
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          plugin/cs2-server-plugin/deps/*/*
+          !plugin/cs2-server-plugin/deps/*/.git
+        key: plugin-deps-${{ runner.os }}-${{ steps.deps.outputs.tree }}
+
+    - name: Fetch plugin submodules
+      if: steps.cache.outputs.cache-hit != 'true'
+      shell: pwsh
+      run: git submodule update --init --depth 1 --jobs 4 -- plugin

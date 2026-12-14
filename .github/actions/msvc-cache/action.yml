@@ -1,0 +1,34 @@
+name: Cache MSVC compilations
+description: Run cl.exe through sccache for the Windows CI builds.
+runs:
+  using: composite
+  steps:
+    - name: Install sccache
+      id: install
+      continue-on-error: true
+      uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      with:
+        version: v0.21.0
+        # The post action would try to run sccache even if installation failed.
+        disable_annotations: 'true'
+
+    - name: Configure MSBuild
+      shell: pwsh
+      env:
+        INSTALLED: ${{ steps.install.outcome }}
+        SCCACHE_GHA_ENABLED: 'true'
+      run: |
+        try {
+          if ($env:INSTALLED -ne 'success') { throw 'sccache installation failed' }
+          sccache --start-server
+          if ($LASTEXITCODE) { throw 'sccache server failed to start' }
+          # Invoked as cl.exe, sccache finds the real compiler on MSBuild's per-platform PATH.
+          $wrapper = New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\msvc-cache"
+          Copy-Item (Get-Command sccache.exe).Source "$wrapper\cl.exe"
+        } catch {
+          Write-Output "::warning::$_. Building without the compiler cache."
+          exit 0
+        }
+        "SCCACHE_GHA_ENABLED=true" >> $env:GITHUB_ENV
+        "SCCACHE_IGNORE_SERVER_IO_ERROR=1" >> $env:GITHUB_ENV
+        "ForceImportBeforeCppTargets=$env:GITHUB_ACTION_PATH\sccache.props" >> $env:GITHUB_ENV

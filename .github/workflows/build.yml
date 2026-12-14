@@ -1,12 +1,20 @@
 name: build
 
-# Changes only to the website are checked by site.yml.
+# Website and documentation edits don't affect the Windows binaries or tests.
 on:
   push:
     branches: [main]
-    paths-ignore: ["site/**", ".github/workflows/site.yml"]
+    paths-ignore: &skip
+      - "site/**"
+      - "docs/**"
+      - "README.md"
+      - "CLAUDE.md"
+      - "UPSTREAM.md"
+      - ".github/workflows/site.yml"
+      - ".github/workflows/report.yml"
+      - ".github/workflows/workflows.yml"
   pull_request:
-    paths-ignore: ["site/**", ".github/workflows/site.yml"]
+    paths-ignore: *skip
   workflow_dispatch:
 
 permissions:
@@ -19,39 +27,127 @@ concurrency:
 jobs:
   windows:
     name: Windows (hud)
+    timeout-minutes: 35
     runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          submodules: recursive
           persist-credentials: false
 
       # Runner images can't be pinned.
       - name: Runner image
         run: Write-Output "$env:ImageOS $env:ImageVersion"
 
-      - name: Go cache folders
-        id: go
+      - name: Cache inputs
+        id: inputs
         run: |
           Import-Module .\tools\common.psm1
-          "toolchain=$(Get-Pin go_toolchain)" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
-          "GOMODCACHE=$env:RUNNER_TEMP\gomod" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
-          "GOCACHE=$env:RUNNER_TEMP\gobuild" | Out-File -Append -Encoding utf8 $env:GITHUB_ENV
+          "sdk=$(git rev-parse HEAD:csgo-plugin/deps/hl2sdk)" >> $env:GITHUB_OUTPUT
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "doctest=$(git rev-parse HEAD:tests/deps/doctest)" >> $env:GITHUB_OUTPUT
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          "go=$(Get-Pin go_toolchain)" >> $env:GITHUB_OUTPUT
+          "GOMODCACHE=$env:RUNNER_TEMP\gomod" >> $env:GITHUB_ENV
+          "GOCACHE=$env:RUNNER_TEMP\gobuild" >> $env:GITHUB_ENV
 
-      - name: Go cache
+      # Only the SDK and test inputs. Never restore Git metadata.
+      - name: CS:GO SDK and doctest
+        id: sdk
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
-            ${{ runner.temp }}\gomod
-            ${{ runner.temp }}\gobuild
-          key: go-${{ runner.os }}-${{ steps.go.outputs.toolchain }}-${{ hashFiles('tools/**/go.sum') }}
-          restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.toolchain }}-
+            csgo-plugin/deps/hl2sdk/public
+            csgo-plugin/deps/hl2sdk/common
+            csgo-plugin/deps/hl2sdk/interfaces
+            csgo-plugin/deps/hl2sdk/lib/public/mathlib.lib
+            csgo-plugin/deps/hl2sdk/lib/public/tier0.lib
+            csgo-plugin/deps/hl2sdk/lib/public/tier1.lib
+            tests/deps/doctest/doctest
+          key: hl2sdk-${{ runner.os }}-${{ steps.inputs.outputs.sdk }}-${{ steps.inputs.outputs.doctest }}
+
+      - name: Fetch SDK and test headers
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: git submodule update --init --depth 1 --jobs 2 -- csgo-plugin tests
+
+      - uses: ./.github/actions/plugin-deps
+
+      - name: Go toolchain and modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\gomod
+          key: gomod-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-${{ hashFiles('tools/*/go.mod', 'tools/*/go.sum') }}
+          restore-keys: gomod-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-
+
+      - name: Go build cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ runner.temp }}\gobuild
+          key: gobuild-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-${{ hashFiles('tools/*/*.go', 'tools/*/go.mod', 'tools/*/go.sum', 'tools/history/build.ps1') }}
+          restore-keys: gobuild-${{ runner.os }}-${{ runner.arch }}-${{ steps.inputs.outputs.go }}-
+
+      - name: clang-format
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: out/clang-format
+          key: clang-format-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/requirements-format.txt') }}
+
+      - uses: ./.github/actions/msvc-cache
+
+      - name: Windows target keys
+        id: keys
+        run: python -I tools/ci_targets.py
+
+      - name: HUD plugin
+        id: hud
+        if: env.SCCACHE_GHA_ENABLED == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.keys.outputs.hud }}
+          path: |
+            out/plugin-hud-Release/server.dll
+            out/plugin-hud-Release/server.pdb
+
+      - name: CS:GO plugin
+        id: csgo
+        if: env.SCCACHE_GHA_ENABLED == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.keys.outputs.csgo }}
+          path: |
+            out/csgo-plugin-Release/hud-csgo.dll
+
+      - name: Unit tests and ASan runtime
+        id: tests
+        if: env.SCCACHE_GHA_ENABLED == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.keys.outputs.tests }}
+          path: |
+            out/tests-Release/hud_tests.exe
+            out/tests-Release/clang_rt.asan*_dynamic-x86_64.dll
+
+      - name: Panel preview
+        id: preview
+        if: env.SCCACHE_GHA_ENABLED == 'true'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: ${{ steps.keys.outputs.preview }}
+          path: |
+            out/hud_preview-Release/hud_preview.exe
 
       - name: Build and check
+        env:
+          CACHED_HUD: ${{ steps.hud.outputs.cache-hit }}
+          CACHED_CSGO: ${{ steps.csgo.outputs.cache-hit }}
+          CACHED_TESTS: ${{ steps.tests.outputs.cache-hit }}
+          CACHED_PREVIEW: ${{ steps.preview.outputs.cache-hit }}
         run: |
-          powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Ci
+          powershell -NoProfile -ExecutionPolicy Bypass -File tools\build.ps1 -Ci -Parallel
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+
+      - name: Check compiler cache
+        run: ./.github/actions/msvc-cache/check.ps1
 
       - name: Upload plugin and symbols
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

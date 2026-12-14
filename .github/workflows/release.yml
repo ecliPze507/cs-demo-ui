@@ -19,6 +19,7 @@ concurrency:
 jobs:
   release:
     name: Build and draft the release
+    timeout-minutes: 60
     runs-on: windows-latest
     permissions:
       contents: write      # the draft release
@@ -44,12 +45,12 @@ jobs:
           submodules: recursive
           persist-credentials: false
 
-      - name: Second checkout, at another depth, for the build-folder check
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          path: second/build/copy
-          submodules: recursive
-          persist-credentials: false
+      # Copy before either build so the deeper tree has no generated files or build outputs.
+      - name: Prepare second source tree for the build-folder check
+        run: |
+          robocopy a second\build\copy /E /MT:8 /R:2 /W:1 /NFL /NDL /NP /XD .git /XF .git
+          if ($LASTEXITCODE -ne 1) { throw "Expected a fresh source copy, robocopy returned $LASTEXITCODE" }
+          exit 0
 
       - name: Runner image
         run: Write-Output "$env:ImageOS $env:ImageVersion"
