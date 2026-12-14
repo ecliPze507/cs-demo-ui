@@ -27,7 +27,7 @@ bool HistoryKeeps(const std::vector<Frame>& frames, int kept, bool isSteady) {
     HudPauseTick pauseTick;
     for (const Frame& frame : frames) {
         int tick = isSteady ? pauseTick.Update(frame.tick, frame.isPaused, frame.isSkipping) : frame.tick;
-        history.Push(tick, 100.f, 0.4f, true);
+        history.Push(tick, 100.f, 250.f, true);
     }
     return history.At(kept) != nullptr;
 }

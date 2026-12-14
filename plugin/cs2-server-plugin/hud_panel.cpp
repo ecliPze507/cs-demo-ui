@@ -389,6 +389,8 @@ static void DrawBar(ImDrawList* drawList, const HudPanelFrame& frame, const Geom
 struct PlotScale {
     float x0 = 0.f, x1 = 0.f, top = 0.f, bottom = 0.f, step = 0.f, shift = 0.f, graphMax = 1.f;
     int newest = -1;
+    bool hasLimit = false;
+    float limit = 0.f;
     float X(int tick) const { return x1 + shift - (float)(newest - tick) * step; }
     float Y(float speed) const { return bottom - ClampToRange(speed / graphMax, 0.f, 1.f) * (bottom - top); }
 };
@@ -401,7 +403,10 @@ static PlotScale PlotScaleOf(const HudPanelFrame& frame, const Geometry& g) {
     plot.top = g.Y(p.graphTop);
     plot.bottom = g.Y(p.graphBottom);
     plot.step = (plot.x1 - plot.x0) / p.shownSteps;
-    plot.graphMax = (frame.showsThreshold && frame.maxSpeed > 0.f ? frame.maxSpeed : kNoLimitMaxSpeed) * 1.05f;
+    HudGraphLimit limit = HudGraphLimitOf(frame, p.shownTicks);
+    plot.hasLimit = limit.isShown;
+    plot.limit = limit.threshold;
+    plot.graphMax = (limit.maxSpeed > 0.f ? limit.maxSpeed : kNoLimitMaxSpeed) * 1.05f;
     plot.newest = frame.history.IsEmpty() ? -1 : frame.history.NewestTick();
     plot.shift = (1.f - ClampToRange(frame.tickFraction, 0.f, 1.f)) * plot.step;
     return plot;
@@ -493,8 +498,8 @@ static void DrawGraph(ImDrawList* drawList, const HudPanelFrame& frame, const Ge
         DrawTickAxis(drawList, g, plot, interval);
     }
 
-    if (frame.showsThreshold && frame.hasPlayer) {
-        float y = yFor(frame.threshold);
+    if (plot.hasLimit) {
+        float y = yFor(plot.limit);
         for (float x = x0; x < x1; x += 6.f * s) {
             HudFillRect(drawList, ImVec2(x, y), ImVec2(x + 3.f * s < x1 ? x + 3.f * s : x1, y + rule),
                         Col(kInk, 0.38f));

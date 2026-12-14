@@ -766,6 +766,7 @@ static void NoteRowShot(uint64_t player, const HudJudgedShot& judged, bool hasRe
 
 static void PublishPanel(int tick) {
     panelFrame.hasPlayer = snapshot.isValid;
+    panelFrame.isAlive = snapshot.isAlive;
     panelFrame.arePlayersUnreadable = !snapshot.isValid && hasLoggedUnreadablePlayers;
     wasGraphRestoredThisFrame = false;
     if (!snapshot.isValid) {

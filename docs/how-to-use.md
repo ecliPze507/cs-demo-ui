@@ -69,6 +69,7 @@ The line below: speed at the shot, "1st of 4" or "single shot", and how long ago
 ### The graph
 
 - **Shots:** a dot when accurate, a cross when moving or recovering, "=" at the limit, a chevron in the air. White, or green when the shot did damage to an enemy.
+- **After a death** the dashed line stays at the gun's limit while the gun's ticks are on the graph, so you can check the last shots against it.
 - **Hits:** a pink impact mark on the tick after the damage, and a pink drop a tick later where the server cuts the player's speed. "+42 ms" above the mark: how long the hit's aim punch threw off their bullets; "+0 ms" for none (arms, legs, a helmeted head).
 - **Tick numbers** under the graph: the tick at the right edge, and a numbered line every 50 ticks. They are the demo's ticks, as on CS2's own bar; with TrueView the panel is on the player's own tick, a few ahead.
 - **Key lanes:** W, A, S, D, walk and duck. A faint mark under the graph is a tick CS2 drew no frame for; its keys still show.

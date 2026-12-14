@@ -173,8 +173,9 @@ HudTickRecord HudRecordFromFile(const HudFileRecord& fileRecord, int demoTick, u
     uint64_t buttons = fileRecord.hasButtons ? fileRecord.buttons : 0;
     int8_t isOnGround = (int8_t)(fileRecord.isOnGround < 0 ? -1 : fileRecord.isOnGround > 0);
     record.hasSample = true;
-    record.sample = {demoTick,   speed,   HudBarFraction(speed, maxSpeed),       showsThreshold, fileRecord.hasButtons,
-                     isOnGround, buttons, HudSpeedAccuracyFor(speed, threshold), true,           fileRecord.isHit};
+    record.sample = {
+        demoTick,   speed,   HudBarFraction(speed, maxSpeed),       maxSpeed, showsThreshold,  fileRecord.hasButtons,
+        isOnGround, buttons, HudSpeedAccuracyFor(speed, threshold), true,     fileRecord.isHit};
     record.sample.hitPunchMs = (int16_t)(fileRecord.isHit ? hitPunchMs : -1);
     record.sample.hitImpactBack = (int8_t)(hitImpactBack == 0 ? 0 : 1);
 
@@ -366,10 +367,13 @@ HudRestoreResult HudRestoreGraph(const HudRestoreRequest& request, HudSpeedHisto
         if (!fileRecords.empty()) {
             const HudFileRecord& fileRecord = fileRecords[(size_t)(tick - oldest)];
             if (fileRecord.isPresent && fileRecord.hasVelocity) {
-                if (!fileRecord.isAlive || (filePawn != -1 && fileRecord.pawnIndex != filePawn)) {
+                // Dead ticks up to the seek stay, as watching keeps them; a death before the life ends it.
+                if (filePawn != -1 && (!fileRecord.isAlive || fileRecord.pawnIndex != filePawn)) {
                     break;
                 }
-                filePawn = fileRecord.pawnIndex;
+                if (fileRecord.isAlive) {
+                    filePawn = fileRecord.pawnIndex;
+                }
                 const HudFileShot* shot =
                     fileRecord.shots > 0 ? request.file->ShotAt(fileRow, tick + request.fileOffset) : nullptr;
                 Picked fromFile;
@@ -456,7 +460,8 @@ bool HudFileFollower::Follow(const HudHistoryFile& file, int fileOffset, uint64_
         request.file = &file;
         request.fileOffset = fileOffset;
         HudRestoreResult result = HudRestoreGraph(request, &history_, &tracker_);
-        if (!result.hasLast || !file.Read(row, tick + fileOffset, tick + fileOffset, &read_) || read_.empty()) {
+        if (!result.hasLast || !file.Read(row, tick + fileOffset, tick + fileOffset, &read_) || read_.empty() ||
+            !read_[0].isAlive) {
             Clear();
             return false;
         }

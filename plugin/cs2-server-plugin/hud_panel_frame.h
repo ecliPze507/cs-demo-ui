@@ -20,6 +20,7 @@ struct HudSteps {
 
 struct HudPanelFrame {
     bool hasPlayer = false;
+    bool isAlive = true;
     float speed = 0.f;
     bool showsThreshold = false;
     float maxSpeed = 0.f;
@@ -80,5 +81,14 @@ struct HudPanelReading {
 };
 
 void HudShowReading(const HudPanelReading& reading, int* shownTick, HudPanelFrame* frame);
+
+struct HudGraphLimit {
+    bool isShown = false;
+    float threshold = 0.f;
+    float maxSpeed = 0.f;
+};
+
+// The weapon's limit, or after a death the gun's while its ticks are on the graph.
+HudGraphLimit HudGraphLimitOf(const HudPanelFrame& frame, int shownTicks);
 
 void HudPublishPanelFrame(const HudPanelFrame& frame);

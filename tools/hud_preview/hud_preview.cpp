@@ -72,6 +72,7 @@ struct Row {
     float timescale = 1.f;
     bool isPaused = false;
     bool hasPlayer = false;
+    bool isAlive = true;
     unsigned long long steamId = 0;
     int pawn = 0;
     float speed = 0.f;
@@ -150,7 +151,8 @@ bool ReadCsv(const char* path, std::vector<Row>* rows) {
         row.time = time;
         row.timescale = timescale;
         row.isPaused = isPaused;
-        row.hasPlayer = get("alive") == "1" && !get("steamid").empty();
+        row.hasPlayer = !get("steamid").empty();
+        row.isAlive = get("alive") == "1";
         row.steamId = strtoull(get("steamid").c_str(), nullptr, 10);
         row.pawn = atoi(get("pawn").c_str());
         row.speed = (float)atof(get("speed").c_str());
@@ -235,6 +237,7 @@ struct Publisher {
         }
 
         frame.hasPlayer = row.hasPlayer;
+        frame.isAlive = row.isAlive;
         for (int mode = 0; mode < kHudStepModeCount; mode++) {
             frame.steps[mode] = steps[mode];
         }

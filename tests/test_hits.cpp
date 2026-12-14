@@ -263,9 +263,9 @@ TEST_CASE("Tracker: a hit stop's text at every length") {
 
 TEST_CASE("Graph: a hit tick keeps its mark; a later frame of the tick doesn't change it") {
     HudSpeedHistory history;
-    history.Push(100, 200.f, 0.9f, true);
-    history.Push(101, 60.f, 0.3f, true, 0, false, 1, HudSpeedAccuracy::Accurate, true);
-    history.Push(101, 61.f, 0.3f, true, 0, false, 1, HudSpeedAccuracy::Accurate, false);
+    history.Push(100, 200.f, 215.f, true);
+    history.Push(101, 60.f, 215.f, true, 0, false, 1, HudSpeedAccuracy::Accurate, true);
+    history.Push(101, 61.f, 215.f, true, 0, false, 1, HudSpeedAccuracy::Accurate, false);
     history.PushUndrawn(102, 0, false);
     REQUIRE(history.At(101) != nullptr);
     CHECK(history.At(101)->isHit);
