@@ -31,7 +31,7 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path d="M10 1v12m-5-5 5 5 5-5M2 13v5h16v-5"/>
             </svg>
-            <span>Download {NAME}<span id="download-version"></span></span>
+            Download {NAME}
           </a>
           <span>Free · Windows 64-bit</span>
         </div>
@@ -110,7 +110,7 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
         <span class="sr-only" role="status" id="download-status"></span>
       </div>
 
-      <p id="private-release" hidden>Couldn’t confirm the version. These links use GitHub’s latest release. You may need repository access.</p>
+      <p id="private-release">While the repository is private, sign in to GitHub with an account that has access.</p>
       <h2 id="safe">After you download</h2>
       <ol class="hm-checks">
         <li>
@@ -119,7 +119,7 @@ const checksum = `Get-FileHash -Algorithm SHA256 .\\${ZIP} | Select-Object -Expa
             Right-click the ZIP and choose <b>Extract All</b>. Keep the files together.
             <details>
               <summary>Optional · Check the ZIP before extracting it</summary>
-              To check that your ZIP matches the release, save <a id="download-sums" download>SHA256SUMS.txt</a> from the same release. <b>If the files don’t match, don’t run the app.</b>
+              To check that your ZIP matches the release, save <a id="download-sums" href={RELEASES + "/download/SHA256SUMS.txt"} download>SHA256SUMS.txt</a> from the same release. <b>If the files don’t match, don’t run the app.</b>
               <ZipCheck />
               <details>
                 <summary>Check manually with PowerShell</summary>

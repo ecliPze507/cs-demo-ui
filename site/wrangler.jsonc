@@ -1,18 +1,11 @@
-// Serve static assets first. The Worker resolves the latest release for the download buttons.
+// Cloudflare Workers: serve the built site (dist/) as static files.
 // "name" must match the Worker's name in the Cloudflare dashboard.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "cope",
-  "main": "worker.ts",
-  "durable_objects": {
-    "bindings": [{ "name": "RELEASE_CACHE", "class_name": "ReleaseCache" }]
-  },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ReleaseCache"] }],
   "compatibility_date": "2026-12-01",
   "assets": {
     "directory": "./dist",
-    "binding": "ASSETS",
-    "run_worker_first": ["/api/release"],
     "not_found_handling": "404-page"
   },
   // Lets `wrangler preview` build a preview for each branch. Empty: it uses the settings above.
