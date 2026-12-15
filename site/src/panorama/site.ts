@@ -7,6 +7,7 @@ export const ZIP = "cs-demo-ui-windows-x64.zip";
 export const DOWNLOAD = "/#cope";
 
 export const PLAY = "/play/";
+export const PLAY_DESCRIPTION = "Play Defuse or Score Rush in the COPE courtyard with a keyboard and mouse.";
 function game<T extends string>(mode: T, title: string, slug: string, description: string) {
   return { mode, title, slug, description, href: PLAY + slug + "/" };
 }

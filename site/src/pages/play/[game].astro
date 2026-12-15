@@ -30,11 +30,12 @@ const { mode, title, description } = Astro.props;
     <Social title={`${title} · ${NAME}`} description={description} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/fonts/SairaSemiCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="/fonts/SairaSemiCondensed-SemiBold.ttf" as="font" type="font/ttf" crossorigin />
   </head>
   <body class="insane-body">
     <Insane client:only="react" mode={mode}>
       <p slot="fallback" class="static-hero">
-        Loading {title}… <a href={PLAY}>Back to games</a>
+        <span class="loading">Loading {title}…</span> <a href={PLAY}>Back to games</a>
         <noscript>Enable JavaScript to play.</noscript>
       </p>
     </Insane>

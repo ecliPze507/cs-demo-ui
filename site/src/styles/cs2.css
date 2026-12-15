@@ -2,7 +2,7 @@
    (the panel's font) in upper case. Shared by the hero HUD (insane-hud.css) and the sections (insane.css). */
 
 :root {
-  --cs-font: "Saira Semi Condensed", "Arial Narrow", sans-serif;
+  --cs-font: "Saira Semi Condensed", "Arial Narrow", "Saira fallback", sans-serif;
 
   /* Surfaces */
   --cs-glass: rgb(16 18 22 / 0.78);

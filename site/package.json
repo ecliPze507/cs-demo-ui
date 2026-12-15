@@ -9,7 +9,7 @@
     "check": "astro check",
     "check:spawns": "node scripts/check-spawns.mjs",
     "check:movement": "node scripts/check-movement.mjs",
-    "check:round": "node --experimental-transform-types scripts/check-round.mjs",
+    "check:round": "node scripts/check-round.mjs",
     "check:models": "node scripts/check-models.mjs",
     "check:landing": "node scripts/check-landing.mjs",
     "check:report": "node scripts/check-report.mjs",

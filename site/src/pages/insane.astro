@@ -1,11 +1,19 @@
 ---
-import { PLAY } from "../panorama/site";
+import { NAME } from "../lib/credits";
+import { PLAY, PLAY_DESCRIPTION as description } from "../panorama/site";
+import Social from "../panorama/Social.astro";
+
+const title = `Play online · ${NAME}`;
 ---
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Play online · COPE</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <Social title={title} description={description} path={PLAY} />
+    <noscript><meta http-equiv="refresh" content={`0; url=${PLAY}`} /></noscript>
     <script>
       // Preserve links from previously shared results.
       import { GAMES, PLAY } from "../panorama/site";

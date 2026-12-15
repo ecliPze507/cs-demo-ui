@@ -1,10 +1,19 @@
-// Run with npm run check:round. Resolve the same extensionless TS imports as Astro.
+// Run with npm run check:round. Resolve the same extensionless TS imports as Astro, and compile TypeScript with esbuild:
+// Node's type stripping rejects the game's parameter properties.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
+import { fileURLToPath } from "node:url";
+import { transformSync } from "esbuild";
 
 registerHooks({
   resolve(name, context, next) {
     return next(name.startsWith(".") && context.parentURL?.endsWith(".ts") ? name + ".ts" : name, context);
+  },
+  load(url, context, next) {
+    if (!url.endsWith(".ts")) return next(url, context);
+    const { code } = transformSync(readFileSync(fileURLToPath(url), "utf8"), { loader: "ts", format: "esm" });
+    return { format: "module", source: code, shortCircuit: true };
   },
 });
 const { RoundGame, BOMB_SECONDS } = await import("../src/insane/round/game.ts");
