@@ -8,7 +8,7 @@ cs-demo-ui adds a panel to CS2 demo playback, and to CS:GO's ([CS:GO demos](#csg
 
 ## Install
 
-You need Windows, CS2 installed through Steam, Steam running and signed in, and a CS2 demo (`.dem`) from anywhere: match history, FACEIT, HLTV.
+You need Windows, CS2 installed through Steam, Steam running and signed in, and a CS2 demo (`.dem`) from anywhere: match history, FACEIT, HLTV. Current CS2 doesn't play demos recorded before 28 July 2025.
 
 1. Download [`cs-demo-ui-windows-x64.zip`](https://github.com/kauffinger/cs-demo-ui/releases/latest/download/cs-demo-ui-windows-x64.zip), the latest release. Older ones: [releases page](https://github.com/kauffinger/cs-demo-ui/releases).
 2. Unzip it anywhere, e.g. `C:\Tools\cs-demo-ui`, and keep its files together.
@@ -41,7 +41,7 @@ In CS2, the demo controls at the bottom of the screen pause, change speed and pi
 
 ![The panel with its five parts numbered](images/how-to-use/panel-parts.png)
 
-| | Part | Shows |
+| # | Part | Shows |
 |---|---|---|
 | 1 | State and speed | **ACCURATE** (green), **MOVING** (amber, red near full speed) or **IN AIR** (red), and the speed in units per second. Pink **TAGGED** on the left while a hit slows the player: "slowed to 31%" is the share of their top speed they can reach. |
 | 2 | Distance to the limit | "9 under limit" or "48 over limit", and a bar of speed against the weapon's top speed with the limit marked. Top corner: weapon and limit ("M4A4 · limit 77"), 34% of the weapon's current top speed. |

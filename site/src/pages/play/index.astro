@@ -4,10 +4,8 @@ import "../../styles/insane.css";
 import "../../styles/cs2.css";
 import "@fontsource/saira-stencil-one/latin.css";
 import { NAME } from "../../lib/credits";
-import { GAMES } from "../../panorama/site";
+import { GAMES, PLAY_DESCRIPTION as description } from "../../panorama/site";
 import Social from "../../panorama/Social.astro";
-
-const description = "Play Defuse or Score Rush in the COPE courtyard with a keyboard and mouse.";
 ---
 
 <!doctype html>
@@ -21,6 +19,7 @@ const description = "Play Defuse or Score Rush in the COPE courtyard with a keyb
     <Social title={`Play online · ${NAME}`} description={description} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/fonts/SairaSemiCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="/fonts/SairaSemiCondensed-SemiBold.ttf" as="font" type="font/ttf" crossorigin />
   </head>
   <body>
     <main class="pending">

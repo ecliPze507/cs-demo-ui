@@ -5,8 +5,9 @@ import { chromium } from "playwright";
 const origin = process.argv[2] ?? "http://localhost:4321";
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM });
 try {
-  // A 960 px layout at 1.25x, so the text is large enough in a small preview.
-  const page = await browser.newPage({ viewport: { width: 960, height: 504 }, deviceScaleFactor: 1.25, bypassCSP: true });
+  // A 960 px layout at 1.25x, so the text is large enough in a small preview. Reduced motion: the example shot's trace
+  // is drawn whole, not caught mid-animation.
+  const page = await browser.newPage({ viewport: { width: 960, height: 504 }, deviceScaleFactor: 1.25, bypassCSP: true, reducedMotion: "reduce" });
   await page.goto(origin + "/");
   await page.evaluate(() => document.fonts.ready);
   await page.addStyleTag({

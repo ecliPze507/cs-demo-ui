@@ -12,6 +12,14 @@
   font-weight: 700;
   font-display: swap;
 }
+/* Until Saira loads: Arial Bold at Saira's width (82% in capitals, 85% in lower case on this site), so lines break
+   where they will. Arial Narrow, where installed (Windows), comes first: it is close to that width. */
+@font-face {
+  font-family: "Saira fallback";
+  src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"), local("Arimo Bold"), local("Helvetica Bold");
+  font-weight: 600 700;
+  size-adjust: 84%;
+}
 
 /* Only the panel's look: no default palette, rounding or shadows. Green, amber and red mean what they mean on the
    panel (hud_panel_model.h), so they are for verdicts only. */
@@ -35,7 +43,7 @@
   --color-marker: #ffc21a; /* the numbered circles in the guide's pictures */
   --color-transparent: transparent;
 
-  --font-head: "Saira Semi Condensed", "Arial Narrow", sans-serif;
+  --font-head: "Saira Semi Condensed", "Arial Narrow", "Saira fallback", sans-serif;
   --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, Consolas, monospace;
 }

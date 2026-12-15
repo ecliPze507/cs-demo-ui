@@ -11,9 +11,11 @@ interface Props {
   title: string;
   description?: string;
   footer?: boolean;
+  /** See Social.astro. */
+  path?: string | null;
 }
 
-const { title, description, footer = true } = Astro.props;
+const { title, description, footer = true, path } = Astro.props;
 ---
 
 <!doctype html>
@@ -24,9 +26,10 @@ const { title, description, footer = true } = Astro.props;
     <title>{title}</title>
     {description && <meta name="description" content={description} />}
     <meta name="theme-color" content="#090a0c" />
-    <Social title={title} description={description} />
+    <Social title={title} description={description} path={path} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preload" href="/fonts/SairaSemiCondensed-Bold.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="/fonts/SairaSemiCondensed-SemiBold.ttf" as="font" type="font/ttf" crossorigin />
   </head>
   <body class="pg-body" id="top">
     <a href="#main" class="pg-skip">Skip to content</a>

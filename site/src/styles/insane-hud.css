@@ -136,6 +136,13 @@ html:has(body.insane-body) {
   background-color: #363b45;
 }
 
+/* Without JavaScript the game never loads. */
+@media (scripting: none) {
+  .static-hero .loading {
+    display: none;
+  }
+}
+
 .intro-title {
   margin: 0;
   font: 700 clamp(34px, 5vw, 72px)/1 var(--cs-font);
@@ -1183,6 +1190,23 @@ button.hint:focus-visible .cs-key {
   .round-menu .round-rules, .round-guide { margin: 8px 0; font-size: 14px; line-height: 1.4; }
   .round-record { margin: 12px 0; padding-top: 10px; }
   .round-menu summary { margin-top: 12px; }
+}
+/* On a short phone the hints stay bottom left, under the menu: their strip is a border, outside the menu's scroll area. */
+@media (max-width: 760px) and (max-height: 600px) {
+  .round-hud .round-lobby {
+    padding-bottom: 18px;
+    border-bottom: 54px solid #080e19db;
+    background-clip: padding-box;
+  }
+}
+/* The same for the pause and round-over menus wherever they have to scroll. */
+@media (max-height: 500px) {
+  .round-hud .round-brief:not(.round-lobby),
+  .round-hud .round-over {
+    padding-bottom: 18px;
+    border-bottom: 54px solid #080e19db;
+    background-clip: padding-box;
+  }
 }
 
 .console-matches {
