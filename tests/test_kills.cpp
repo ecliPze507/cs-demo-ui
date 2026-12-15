@@ -197,29 +197,106 @@ TEST_CASE("panel menu: ≡ at the top right, its rows under it, the top line end
     CHECK(open.menu.x1 == open.right);
     CHECK(open.menu.y0 > open.menuToggle.y1);
     HudPanelOptions limited = options;
-    limited.menuTopLimit = -500.f;
-    limited.menuBottomLimit = open.menu.y1 - 40.f;
+    limited.menuBounds.y0 = -500.f;
+    limited.menuBounds.y1 = open.menu.y1 - 40.f;
     HudPanelGeometry raised = HudPanelGeometryFor(limited);
-    CHECK(raised.menu.y1 == doctest::Approx(limited.menuBottomLimit));
+    CHECK(raised.menu.y1 == doctest::Approx(limited.menuBounds.y1));
     CHECK(raised.menu.y1 - raised.menu.y0 == doctest::Approx(open.menu.y1 - open.menu.y0));
-    CHECK(raised.menuRows[kHudMenuRows - 1].y1 <= raised.menu.y1);
-    limited.menuTopLimit = 10.f;
-    limited.menuBottomLimit = 100.f;
+    CHECK(raised.menuToggleRows[kHudMenuToggleRows - 1].y1 <= raised.menu.y1);
+    limited.menuBounds.y0 = 10.f;
+    limited.menuBounds.y1 = 100.f;
     CHECK(HudPanelGeometryFor(limited).menu.y0 == doctest::Approx(10.f));
-    limited.menuTopLimit = -500.f;
-    limited.menuBottomLimit = 2000.f;
+    limited.menuBounds.y0 = -500.f;
+    limited.menuBounds.y1 = 2000.f;
     CHECK(HudPanelGeometryFor(limited).menu.y0 == open.menu.y0);
-    limited.hasMenuTop = true;
+    limited.hasMenuPlace = true;
     limited.menuTop = 47.f;
+    limited.menuRight = open.right;
     limited.showsSpeed = false;
     CHECK(HudPanelGeometryFor(limited).menu.y0 == doctest::Approx(47.f));
     limited.menuTop = -800.f;
     CHECK(HudPanelGeometryFor(limited).menu.y0 == doctest::Approx(-500.f));
-    for (int i = 0; i < kHudMenuRows; i++) {
-        const HudRect& row = open.menuRows[i];
-        CHECK(HudControlAt(open, (row.x0 + row.x1) * 0.5f, (row.y0 + row.y1) * 0.5f) == kHudMenu[i]);
+    for (int i = 0; i < kHudMenuToggleRows; i++) {
+        const HudRect& row = open.menuToggleRows[i];
+        CHECK(HudControlAt(open, (row.x0 + row.x1) * 0.5f, (row.y0 + row.y1) * 0.5f) == kHudMenuToggles[i]);
     }
     CHECK(HudControlAt(open, open.menu.x0 + 2.f, open.menu.y1 - 2.f) == HudControl::MenuArea);
+    CHECK(open.panelSizeRow.y0 > open.menuToggleRows[kHudMenuToggleRows - 1].y1);
+    CHECK(open.panelSizeRow.y1 <= open.menu.y1);
+    CHECK(open.panelSmaller.x1 < open.panelBigger.x0);
+    CHECK(open.panelBigger.x1 <= open.menu.x1);
+    float middleY = (open.panelSizeRow.y0 + open.panelSizeRow.y1) * 0.5f;
+    CHECK(HudControlAt(open, (open.panelSmaller.x0 + open.panelSmaller.x1) * 0.5f, middleY) ==
+          HudControl::PanelSmaller);
+    CHECK(HudControlAt(open, (open.panelBigger.x0 + open.panelBigger.x1) * 0.5f, middleY) == HudControl::PanelBigger);
+    CHECK(HudControlAt(open, open.panelSizeRow.x0 + 20.f, middleY) == HudControl::MenuArea);
+    CHECK(HudControlAt(closed, open.panelBigger.x0 + 1.f, middleY) != HudControl::PanelBigger);
+    HudPanelOptions pinned = options;
+    pinned.hasMenuPlace = true;
+    pinned.menuTop = open.menu.y0;
+    pinned.menuRight = open.right - 30.f;
+    HudPanelGeometry moved = HudPanelGeometryFor(pinned);
+    CHECK(moved.menu.x1 == doctest::Approx(open.right - 30.f));
+    CHECK(moved.panelBigger.x1 == doctest::Approx(open.panelBigger.x1 - 30.f));
+    pinned.menuBounds.x1 = open.right - 50.f;
+    CHECK(HudPanelGeometryFor(pinned).menu.x1 == doctest::Approx(open.right - 50.f));
+    pinned.menuBounds.x0 = open.right - 100.f;
+    CHECK(HudPanelGeometryFor(pinned).menu.x0 == doctest::Approx(open.right - 100.f));
+}
+
+TEST_CASE("panel menu: stepping the size keeps the cursor on the − or + it pressed") {
+    HudPanelOptions options;
+    options.isMenuOpen = true;
+    const HudPanelGeometry atStart = HudPanelGeometryFor(options);
+    const float panelRight = 1800.f;
+    const float panelMiddle = 540.f;
+    struct Run {
+        HudControl control;
+        float startScale;
+        int steps;
+    };
+    for (Run run : {Run{HudControl::PanelBigger, 0.5f, 1}, Run{HudControl::PanelSmaller, 2.f, -1}}) {
+        CAPTURE(HudControlName(run.control));
+        float scale = run.startScale;
+        float left = panelRight - atStart.width * scale;
+        float top = panelMiddle - atStart.height * scale * 0.5f;
+        const HudRect& button = run.control == HudControl::PanelBigger ? atStart.panelBigger : atStart.panelSmaller;
+        float cursorX = left + (button.x0 + button.x1) * 0.5f * scale;
+        float cursorY = top + (button.y0 + button.y1) * 0.5f * scale;
+        float menuTop = top + atStart.menu.y0 * scale;
+        float menuRight = left + atStart.menu.x1 * scale;
+        for (int i = 0; i < 15; i++) {
+            float next = HudStepOverlayScale(scale, run.steps);
+            menuTop = HudScaleAround(menuTop, cursorY, next / scale);
+            menuRight = HudScaleAround(menuRight, cursorX, next / scale);
+            scale = next;
+            left = panelRight - atStart.width * scale;
+            top = panelMiddle - atStart.height * scale * 0.5f;
+            options.hasMenuPlace = true;
+            options.menuTop = (menuTop - top) / scale;
+            options.menuRight = (menuRight - left) / scale;
+            HudPanelGeometry g = HudPanelGeometryFor(options);
+            CHECK(HudControlAt(g, (cursorX - left) / scale, (cursorY - top) / scale) == run.control);
+            menuTop = top + g.menu.y0 * scale;
+            menuRight = left + g.menu.x1 * scale;
+        }
+    }
+}
+
+TEST_CASE("panel menu: panel size steps by 10% from 50% to 200%") {
+    CHECK(HudStepOverlayScale(1.f, 1) == doctest::Approx(1.1f));
+    CHECK(HudStepOverlayScale(1.f, -1) == doctest::Approx(0.9f));
+    CHECK(HudStepOverlayScale(1.2f, 1) == doctest::Approx(1.3f));
+    CHECK(HudStepOverlayScale(1.25f, 1) == doctest::Approx(1.3f));
+    CHECK(HudStepOverlayScale(1.25f, -1) == doctest::Approx(1.2f));
+    CHECK(HudStepOverlayScale(2.f, 1) == doctest::Approx(2.f));
+    CHECK(HudStepOverlayScale(0.5f, -1) == doctest::Approx(0.5f));
+    CHECK(HudStepOverlayScale(0.3f, 1) == doctest::Approx(0.5f));
+    float size = 0.5f;
+    for (int i = 0; i < 15; i++) {
+        size = HudStepOverlayScale(size, 1);
+    }
+    CHECK(size == doctest::Approx(2.f));
 }
 
 float FromRight(const HudButtonsPanelGeometry& g, float x) { return g.width - x; }
