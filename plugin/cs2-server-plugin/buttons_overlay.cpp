@@ -50,7 +50,7 @@ static bool IsInsidePanel(float x, float y) {
 static bool IsCursorOnPanel() {
     float x, y;
 
-    return OverlayGetCursorPositionInWindow(&x, &y) && IsInsidePanel(x, y);
+    return OverlayGetCursorPositionInFrame(&x, &y) && IsInsidePanel(x, y);
 }
 
 // Moves the panel's top left corner to (x, y) in display pixels.

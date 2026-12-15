@@ -50,6 +50,8 @@ enum class HudControl : uint8_t {
     KillerPov,
     ControlPanelClose,
     Credit,
+    PanelSmaller,
+    PanelBigger,
     MenuToggle,
     MenuArea,
     MenuFirstToggle,
@@ -91,13 +93,13 @@ struct HudPanelOptions {
     bool showsTagged = true;
     bool showsTickNumbers = true;
     bool showsShotInfo = true;
-    float menuTopLimit = -1e9f;
-    float menuBottomLimit = 1e9f;
-    bool hasMenuTop = false;
+    HudRect menuBounds = {-1e9f, -1e9f, 1e9f, 1e9f};
+    bool hasMenuPlace = false;
     float menuTop = 0.f;
+    float menuRight = 0.f;
 };
 
-inline constexpr HudControl kHudMenu[] = {
+inline constexpr HudControl kHudMenuToggles[] = {
     HudToggleControl(HudToggle::ReplayButtons), HudToggleControl(HudToggle::WeaponLine),
     HudToggleControl(HudToggle::SpeedReadout),  HudToggleControl(HudToggle::LimitDistance),
     HudToggleControl(HudToggle::Tagged),        HudToggleControl(HudToggle::HitMarks),
@@ -105,7 +107,10 @@ inline constexpr HudControl kHudMenu[] = {
     HudToggleControl(HudToggle::AllTicks),      HudToggleControl(HudToggle::KeysPanel),
     HudToggleControl(HudToggle::Latency),
 };
-constexpr int kHudMenuRows = (int)(sizeof(kHudMenu) / sizeof(kHudMenu[0]));
+constexpr int kHudMenuToggleRows = (int)(sizeof(kHudMenuToggles) / sizeof(kHudMenuToggles[0]));
+
+float HudStepOverlayScale(float scale, int steps);
+inline float HudScaleAround(float value, float origin, float factor) { return origin + (value - origin) * factor; }
 
 struct HudPanelGeometry {
     float width = 0.f;
@@ -146,7 +151,10 @@ struct HudPanelGeometry {
     HudRect controlPanelToggle;
     HudRect menuToggle;
     HudRect menu;
-    HudRect menuRows[kHudMenuRows];
+    HudRect menuToggleRows[kHudMenuToggleRows];
+    HudRect panelSizeRow;
+    HudRect panelSmaller;
+    HudRect panelBigger;
 };
 
 struct HudButtonsPanelOptions {

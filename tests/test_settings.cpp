@@ -10,7 +10,7 @@
 TEST_CASE("settings: each toggle with a menu label has one row in the menu, and starts at its default") {
     for (int i = 0; i < kHudToggleCount; i++) {
         int rows = 0;
-        for (HudControl row : kHudMenu) {
+        for (HudControl row : kHudMenuToggles) {
             rows += row == HudToggleControl((HudToggle)i) ? 1 : 0;
         }
         CHECK_MESSAGE(rows == (kHudToggles[i].menuLabel != nullptr ? 1 : 0), kHudToggles[i].name);

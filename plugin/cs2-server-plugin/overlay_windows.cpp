@@ -80,6 +80,12 @@ static MapFn originalMap = NULL;
 static std::atomic<DWORD> renderThreadId{0};
 static UINT backBufferWidth = 0;
 static UINT backBufferHeight = 0;
+// The window and the frame differ in fullscreen windowed below the monitor's resolution (4:3 stretched): the window
+// covers the monitor and the frame is stretched to it.
+static std::atomic<float> windowToFrameX{1.f};
+static std::atomic<float> windowToFrameY{1.f};
+static ImVec2 loggedWindowSize;
+static ImVec2 loggedFrameSize;
 // Whether the ImGui frame of the frame being rendered is built, by Present or by a frame capture before it.
 static bool isOverlayFrameBuilt = false;
 static std::atomic<bool> arePanelsDrawnInCaptures{true};
@@ -206,7 +212,12 @@ bool OverlayIsCursorVisible() {
     return GetCursorInfo(&cursorInfo) && (cursorInfo.flags & CURSOR_SHOWING) != 0;
 }
 
-bool OverlayGetCursorPositionInWindow(float* x, float* y) {
+static void WindowToFrame(float* x, float* y) {
+    *x *= windowToFrameX;
+    *y *= windowToFrameY;
+}
+
+bool OverlayGetCursorPositionInFrame(float* x, float* y) {
     if (!OverlayIsCursorVisible() || gameWindow == NULL || GetForegroundWindow() != gameWindow) {
         return false;
     }
@@ -218,6 +229,7 @@ bool OverlayGetCursorPositionInWindow(float* x, float* y) {
 
     *x = (float)point.x;
     *y = (float)point.y;
+    WindowToFrame(x, y);
 
     return true;
 }
@@ -294,6 +306,7 @@ static LRESULT CALLBACK NewWindowProcedure(HWND window, UINT message, WPARAM par
 
                 float x = (float)GET_X_LPARAM(longParameter);
                 float y = (float)GET_Y_LPARAM(longParameter);
+                WindowToFrame(&x, &y);
                 if (ButtonsOverlayHandleMouseDown(x, y)) {
                     return 0;
                 }
@@ -309,12 +322,13 @@ static LRESULT CALLBACK NewWindowProcedure(HWND window, UINT message, WPARAM par
             case WM_MOUSEMOVE: {
                 float x = (float)GET_X_LPARAM(longParameter);
                 float y = (float)GET_Y_LPARAM(longParameter);
+                WindowToFrame(&x, &y);
                 bool isLeftButtonHeld = (parameter & MK_LBUTTON) != 0;
                 if (ButtonsOverlayHandleMouseMove(x, y, isLeftButtonHeld)) {
                     return 0;
                 }
 
-                // The position itself is polled by the ImGui backend at every frame.
+                // The position itself is set at every frame, by ReplaceBackendMousePosition.
                 if (OverlayIsCursorVisible() && imguiWantsMouse) {
                     return 0;
                 }
@@ -324,6 +338,7 @@ static LRESULT CALLBACK NewWindowProcedure(HWND window, UINT message, WPARAM par
             case WM_LBUTTONUP: {
                 float x = (float)GET_X_LPARAM(longParameter);
                 float y = (float)GET_Y_LPARAM(longParameter);
+                WindowToFrame(&x, &y);
                 if (ButtonsOverlayHandleMouseUp(x, y)) {
                     return 0;
                 }
@@ -375,9 +390,9 @@ static LRESULT CALLBACK NewWindowProcedure(HWND window, UINT message, WPARAM par
 
             case WM_MOUSEWHEEL: {
                 // Over the HUD's graph it zooms the graph. The message has the screen's position: the cursor's is
-                // taken in the window.
+                // taken in the frame.
                 float x, y;
-                if (OverlayIsCursorVisible() && OverlayGetCursorPositionInWindow(&x, &y) &&
+                if (OverlayIsCursorVisible() && OverlayGetCursorPositionInFrame(&x, &y) &&
                     ButtonsOverlayHandleMouseWheel(x, y, (float)GET_WHEEL_DELTA_WPARAM(parameter) / WHEEL_DELTA)) {
                     return 0;
                 }
@@ -486,17 +501,43 @@ static bool IsGameFrameTarget(ID3D11RenderTargetView* target, ID3D11RenderTarget
     return isGameFrameTarget;
 }
 
+static void UseFrameAsDisplay(ImGuiIO& io) {
+    ImVec2 windowSize = io.DisplaySize;
+    if (windowSize.x <= 0.f || windowSize.y <= 0.f || backBufferWidth == 0 || backBufferHeight == 0) {
+        return;
+    }
+
+    ImVec2 frameSize = ImVec2((float)backBufferWidth, (float)backBufferHeight);
+    if (windowSize.x != loggedWindowSize.x || windowSize.y != loggedWindowSize.y || frameSize.x != loggedFrameSize.x ||
+        frameSize.y != loggedFrameSize.y) {
+        Log("Overlay: window %.0fx%.0f, frame %.0fx%.0f", windowSize.x, windowSize.y, frameSize.x, frameSize.y);
+        loggedWindowSize = windowSize;
+        loggedFrameSize = frameSize;
+    }
+    io.DisplaySize = frameSize;
+    windowToFrameX = frameSize.x / windowSize.x;
+    windowToFrameY = frameSize.y / windowSize.y;
+}
+
+static void ReplaceBackendMousePosition(ImGuiIO& io) {
+    float x = 0.f;
+    float y = 0.f;
+    if (OverlayGetCursorPositionInFrame(&x, &y)) {
+        io.AddMousePosEvent(x, y);
+    } else {
+        io.AddMousePosEvent(-FLT_MAX, -FLT_MAX);
+    }
+}
+
 // Runs on the render thread, once per frame: when the game captures the frame or when it presents it, whichever comes
 // first.
 static void BuildOverlayFrame() {
     DrainInputEvents();
     ImGui_ImplDX11_NewFrame();
     ImGui_ImplWin32_NewFrame();
-    // The backend reports the cursor position even while the cursor is hidden, which is when the mouse drives the
-    // camera, so ImGui is told the mouse left.
-    if (!OverlayIsCursorVisible() || GetForegroundWindow() != gameWindow) {
-        ImGui::GetIO().AddMousePosEvent(-FLT_MAX, -FLT_MAX);
-    }
+    ImGuiIO& io = ImGui::GetIO();
+    UseFrameAsDisplay(io);
+    ReplaceBackendMousePosition(io);
     ImGui::NewFrame();
     imguiWantsMouse = ImGui::GetIO().WantCaptureMouse;
     imguiWantsTextInput = ImGui::GetIO().WantTextInput;

@@ -1059,7 +1059,7 @@ static void DrawMenuToggle(ImDrawList* drawList, const HudPanelStyle& style, con
     }
 }
 
-static void DrawMenu(ImDrawList* drawList, const Geometry& g, HudControl hovered) {
+static void DrawMenu(ImDrawList* drawList, const Geometry& g, HudControl hovered, float overlayScale) {
     const HudPanelGeometry& p = g.p;
     if (p.menu.IsEmpty()) {
         return;
@@ -1072,11 +1072,11 @@ static void DrawMenu(ImDrawList* drawList, const Geometry& g, HudControl hovered
                   Col(kInk, 0.28f), 0.f, 1.f * s);
 
     TextStyle text = {HudSemiBoldFont(), kSmallSize * s, 0.3f * s, true};
-    for (int i = 0; i < kHudMenuRows; i++) {
-        const HudRect& row = p.menuRows[i];
+    for (int i = 0; i < kHudMenuToggleRows; i++) {
+        const HudRect& row = p.menuToggleRows[i];
         float middleY = g.Y((row.y0 + row.y1) * 0.5f);
         float left = g.X(row.x0) + 8.f * s;
-        HudControl control = kHudMenu[i];
+        HudControl control = kHudMenuToggles[i];
         HudToggle toggle = HudToggle::KeysPanel;
         bool isOn = HudToggleOf(control, &toggle) && HudIsOn(toggle);
         bool isHovered = hovered == control;
@@ -1092,6 +1092,34 @@ static void DrawMenu(ImDrawList* drawList, const Geometry& g, HudControl hovered
         }
         DrawLabel(drawList, text, left + 14.f * s, CapCenteredBaseline(text, middleY), Col(kInk, alpha),
                   kHudToggles[(int)toggle].menuLabel, Align::Left, s);
+    }
+
+    float lineY = g.Y((p.menuToggleRows[kHudMenuToggleRows - 1].y1 + p.panelSizeRow.y0) * 0.5f);
+    HudFillRect(drawList, ImVec2(g.X(p.menu.x0 + 8.f), lineY - 0.5f * s),
+                ImVec2(g.X(p.menu.x1 - 8.f), lineY + 0.5f * s), Col(kInk, 0.2f));
+    float middleY = g.Y((p.panelSizeRow.y0 + p.panelSizeRow.y1) * 0.5f);
+    float baseline = CapCenteredBaseline(text, middleY);
+    DrawLabel(drawList, text, g.X(p.panelSizeRow.x0) + 22.f * s, baseline, Col(kInk), "Panel size", Align::Left, s);
+    char percent[8];
+    snprintf(percent, sizeof(percent), "%d%%", (int)std::lround(overlayScale * 100.f));
+    DrawLabel(drawList, text, g.X((p.panelSmaller.x1 + p.panelBigger.x0) * 0.5f), baseline, Col(kInk), percent,
+              Align::Center, s);
+    for (HudControl control : {HudControl::PanelSmaller, HudControl::PanelBigger}) {
+        bool isBigger = control == HudControl::PanelBigger;
+        const HudRect& r = isBigger ? p.panelBigger : p.panelSmaller;
+        bool canStep = HudStepOverlayScale(overlayScale, isBigger ? 1 : -1) != overlayScale;
+        bool isHovered = hovered == control && canStep;
+        if (isHovered) {
+            HudFillRect(drawList, corner(r.x0, r.y0), corner(r.x1, r.y1), Col(kInk, 0.16f));
+        }
+        ImU32 ink = Col(kInk, canStep ? (isHovered ? 1.f : kMuted) : 0.25f);
+        float middleX = g.X((r.x0 + r.x1) * 0.5f);
+        HudFillRect(drawList, ImVec2(middleX - 4.f * s, middleY - 0.75f * s),
+                    ImVec2(middleX + 4.f * s, middleY + 0.75f * s), ink);
+        if (isBigger) {
+            HudFillRect(drawList, ImVec2(middleX - 0.75f * s, middleY - 4.f * s),
+                        ImVec2(middleX + 0.75f * s, middleY + 4.f * s), ink);
+        }
     }
 }
 
@@ -1370,6 +1398,8 @@ static float secondsWithoutPlayer = kHudNoPlayerHoldSeconds;
 static bool wasPanelDrawn = false;
 static bool wasMenuOpen = false;
 static float menuScreenTop = 0.f;
+static float menuScreenRight = 0.f;
+static float menuScale = 1.f;
 
 HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
     HudPanelLayout layout = {};
@@ -1408,12 +1438,19 @@ HudPanelLayout DrawHudPanel(const HudPanelStyle& style, ImVec2 displaySize) {
         HudPlacedRect(style.fractionX, style.fractionY, panelSize.x, panelSize.y, displaySize.x, displaySize.y);
     ImVec2 panelPosition = ImVec2(placed.x0, placed.y0);
     if (options.isMenuOpen) {
-        options.menuTopLimit = -panelPosition.y / s;
-        options.menuBottomLimit = (displaySize.y - panelPosition.y) / s;
-        options.hasMenuTop = wasMenuOpen;
+        options.menuBounds = {-panelPosition.x / s, -panelPosition.y / s, (displaySize.x - panelPosition.x) / s,
+                              (displaySize.y - panelPosition.y) / s};
+        if (wasMenuOpen && s != menuScale && style.hasCursor) {
+            menuScreenTop = HudScaleAround(menuScreenTop, style.cursorY, s / menuScale);
+            menuScreenRight = HudScaleAround(menuScreenRight, style.cursorX, s / menuScale);
+        }
+        options.hasMenuPlace = wasMenuOpen;
         options.menuTop = (menuScreenTop - panelPosition.y) / s;
+        options.menuRight = (menuScreenRight - panelPosition.x) / s;
         parts = HudPanelGeometryFor(options);
         menuScreenTop = panelPosition.y + parts.menu.y0 * s;
+        menuScreenRight = panelPosition.x + parts.menu.x1 * s;
+        menuScale = s;
     }
     wasMenuOpen = options.isMenuOpen;
     layout.position = panelPosition;
@@ -1483,7 +1520,7 @@ void DrawHudPanelMenu(const HudPanelStyle& style, const HudPanelLayout& panel) {
     float s = panel.scale;
     HudControl hovered =
         HudControlAt(panel.geometry, (style.cursorX - panel.position.x) / s, (style.cursorY - panel.position.y) / s);
-    DrawMenu(ImGui::GetForegroundDrawList(), g, hovered);
+    DrawMenu(ImGui::GetForegroundDrawList(), g, hovered, style.scale);
 }
 
 constexpr float kButtonsDockGap = 2.f;

@@ -6,6 +6,7 @@
 
 #include "hud_speed_history.h"
 #include "hud_ticks.h"
+#include "ui/playback_controls.h"
 
 constexpr float kBaseWidth = 360.f;
 constexpr float kLeftGutter = 56.f;
@@ -51,6 +52,9 @@ constexpr float kMenuWidth = 196.f;
 constexpr float kMenuTopGap = 2.f;
 constexpr float kMenuPadding = 4.f;
 constexpr float kMenuRowHeight = 19.f;
+constexpr float kPanelSizeGap = 7.f;
+constexpr float kPanelSizeButtonWidth = 20.f;
+constexpr float kPanelSizeValueWidth = 38.f;
 constexpr float kCreditLeft = 6.f;
 constexpr float kCreditWidth = 132.f;
 constexpr float kCreditTop = 2.f;
@@ -192,15 +196,25 @@ HudPanelGeometry HudPanelGeometryFor(const HudPanelOptions& options) {
     g.headerLeft = g.credit.x1 + kMenuToggleGap;
 
     if (options.isMenuOpen) {
-        float rowsHeight = kHudMenuRows * kMenuRowHeight;
+        float rowsHeight = (kHudMenuToggleRows + 1) * kMenuRowHeight + kPanelSizeGap;
         float height = 2.f * kMenuPadding + rowsHeight;
-        float top = options.hasMenuTop ? options.menuTop : g.menuToggle.y1 + kMenuTopGap;
-        top = std::max(std::min(top, options.menuBottomLimit - height), options.menuTopLimit);
-        g.menu = {g.right - kMenuWidth, top, g.right, top + height};
-        for (int i = 0; i < kHudMenuRows; i++) {
+        const HudRect& bounds = options.menuBounds;
+        float top = options.hasMenuPlace ? options.menuTop : g.menuToggle.y1 + kMenuTopGap;
+        top = std::max(std::min(top, bounds.y1 - height), bounds.y0);
+        float right = options.hasMenuPlace ? options.menuRight : g.right;
+        right = std::max(std::min(right, bounds.x1), bounds.x0 + kMenuWidth);
+        g.menu = {right - kMenuWidth, top, right, top + height};
+        for (int i = 0; i < kHudMenuToggleRows; i++) {
             float rowTop = top + kMenuPadding + i * kMenuRowHeight;
-            g.menuRows[i] = {g.menu.x0, rowTop, g.menu.x1, rowTop + kMenuRowHeight};
+            g.menuToggleRows[i] = {g.menu.x0, rowTop, g.menu.x1, rowTop + kMenuRowHeight};
         }
+        float sizeTop = top + kMenuPadding + kHudMenuToggleRows * kMenuRowHeight + kPanelSizeGap;
+        float sizeBottom = sizeTop + kMenuRowHeight;
+        g.panelSizeRow = {g.menu.x0, sizeTop, g.menu.x1, sizeBottom};
+        float biggerRight = g.menu.x1 - kMenuPadding;
+        g.panelBigger = {biggerRight - kPanelSizeButtonWidth, sizeTop, biggerRight, sizeBottom};
+        float smallerRight = g.panelBigger.x0 - kPanelSizeValueWidth;
+        g.panelSmaller = {smallerRight - kPanelSizeButtonWidth, sizeTop, smallerRight, sizeBottom};
     }
 
     g.lanesToggle = {g.plotLeft - 40.f, g.graphBottom - 13.f, g.plotLeft - 4.f, g.graphBottom + 1.f};
@@ -426,6 +440,12 @@ bool HudSpeedPresetOf(HudControl control, int* index) {
     return true;
 }
 
+float HudStepOverlayScale(float scale, int steps) {
+    float tenths = scale * 10.f;
+    float from = steps > 0 ? std::floor(tenths + 1e-3f) : std::ceil(tenths - 1e-3f);
+    return Clamp((from + (float)steps) / 10.f, overlayMinScale, overlayMaxScale);
+}
+
 bool HudIsSameTimeScale(float timeScale, float preset) { return std::fabs(timeScale - preset) <= preset * 0.01f; }
 
 void HudFormatTimeScale(float speed, char* out, size_t size) {
@@ -434,9 +454,15 @@ void HudFormatTimeScale(float speed, char* out, size_t size) {
 
 HudControl HudControlAt(const HudPanelGeometry& geometry, float x, float y) {
     if (geometry.menu.Contains(x, y)) {
-        for (int i = 0; i < kHudMenuRows; i++) {
-            if (geometry.menuRows[i].Contains(x, y)) {
-                return kHudMenu[i];
+        if (geometry.panelSmaller.Contains(x, y)) {
+            return HudControl::PanelSmaller;
+        }
+        if (geometry.panelBigger.Contains(x, y)) {
+            return HudControl::PanelBigger;
+        }
+        for (int i = 0; i < kHudMenuToggleRows; i++) {
+            if (geometry.menuToggleRows[i].Contains(x, y)) {
+                return kHudMenuToggles[i];
             }
         }
         return HudControl::MenuArea;
@@ -568,6 +594,10 @@ const char* HudControlName(HudControl control) {
             return "control_panel_close";
         case HudControl::Credit:
             return "credit";
+        case HudControl::PanelSmaller:
+            return "menu_panel_smaller";
+        case HudControl::PanelBigger:
+            return "menu_panel_bigger";
         case HudControl::MenuToggle:
             return "menu";
         case HudControl::MenuArea:

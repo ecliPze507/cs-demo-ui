@@ -146,6 +146,7 @@ Click a row to switch it; a check means on. Choices are saved, and the panel clo
 | Every tick on the graph | a faint line at every tick of the graph; zoom in to tell them apart | `hud_all_ticks` (off by default) |
 | Keys panel | | `hud_keyboard` |
 | Latency | top left of the screen, "latency 29 ms · 1.9 ticks": how far ahead of the server the player's view ran. The scoreboard's ping is lower | `hud_latency` (off by default) |
+| Panel size | − and + resize every panel in 10% steps, 50% to 200%, on top of following the screen's height | `csdm_overlay_scale` (1 by default) |
 
 ### Settings file and console
 

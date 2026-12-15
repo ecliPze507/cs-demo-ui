@@ -32,7 +32,5 @@ void SetOverlayDrawnInCaptures(bool isDrawn);
 // the mouse isn't driving the camera.
 bool OverlayIsCursorVisible();
 
-// Cursor position in the client area of the game window, the same space ImGui draws in. False when the cursor is
-// hidden or the game window isn't in the foreground.
-bool OverlayGetCursorPositionInWindow(float* x, float* y);
+bool OverlayGetCursorPositionInFrame(float* x, float* y);
 #endif

@@ -244,7 +244,7 @@ static PanelUnder PanelAt(float x, float y) {
 
 static PanelUnder PanelUnderCursor() {
     float x, y;
-    return OverlayGetCursorPositionInWindow(&x, &y) ? PanelAt(x, y) : PanelUnder::None;
+    return OverlayGetCursorPositionInFrame(&x, &y) ? PanelAt(x, y) : PanelUnder::None;
 }
 
 static HudControl AnyControlAt(float x, float y) {
@@ -377,6 +377,16 @@ static void Press(HudControl control) {
             Log("HUD: %s pressed, opening the YouTube channel", HudControlName(control));
             std::thread(OpenCreditLink).detach();
             break;
+        case HudControl::PanelSmaller:
+        case HudControl::PanelBigger: {
+            float scale = HudStepOverlayScale(GetOverlayScale(), control == HudControl::PanelBigger ? 1 : -1);
+            Log("HUD: %s pressed, panel size %d%%", HudControlName(control), (int)std::lround(scale * 100.f));
+            PlaybackAction action = {};
+            action.type = PLAYBACK_ACTION_SET_SCALE;
+            action.scale = scale;
+            ApplyPlaybackAction(action);
+            break;
+        }
         case HudControl::MenuToggle:
             isMenuOpen = !isMenuOpen;
             Log("HUD: menu %s", isMenuOpen ? "opened" : "closed");
@@ -659,7 +669,7 @@ void HudOverlayDrawFrame(float width, float height, bool isShown) {
 
     float cursorX = 0.f;
     float cursorY = 0.f;
-    bool isMouseUsable = OverlayGetCursorPositionInWindow(&cursorX, &cursorY);
+    bool isMouseUsable = OverlayGetCursorPositionInFrame(&cursorX, &cursorY);
     PanelUnder under = isMouseUsable ? PanelAt(cursorX, cursorY) : PanelUnder::None;
     HudControl hoveredControl = under == PanelUnder::Buttons   ? ButtonsControlAt(cursorX, cursorY)
                                 : under == PanelUnder::Control ? ControlPanelControlAt(cursorX, cursorY)

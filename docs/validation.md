@@ -251,6 +251,7 @@ Test runs that aren't a finding's proof.
 | [72](#72-demo-report-scores-missing-speeds-and-the-duel-gun) | Demo report: scores, missing speeds and the duel gun | Fixed | `hud_shot_index.cpp`, `summary.cpp` |
 | [73](#73-after-a-switch-the-stop-is-timed-by-the-gun) | After a switch, the stop is timed by the gun | Fixed | `hud_shots.cpp` |
 | [74](#74-after-a-death-the-graph-lost-its-limit-line-and-a-step-back-lost-the-graph) | After a death the graph lost its limit line, and a step back lost the graph | Fixed | `hud_panel_model.cpp`, `hud_history_store.cpp` |
+| [75](#75-fullscreen-windowed-below-the-monitors-resolution-hid-the-panel) | Fullscreen Windowed below the monitor's resolution hid the panel | Fixed | `overlay_windows.cpp` |
 
 ### 1. Keys ran 4 ticks ahead of the speed
 
@@ -1296,3 +1297,31 @@ had no dashed limit line to check them against, since a dead player holds no gun
   (`m4\panel-steps\game`, shot e1). Then ◁ TICK twice with the history file: before, "graph starts at tick 172129:
   nothing known before it" and an empty graph; now 1,280 ticks from the file, 14 shot markers, the shots and the line
   back. With watched ticks only, the graph came back before too.
+
+### 75. Fullscreen Windowed below the monitor's resolution hid the panel
+
+Fixed, 15 Dec 2026, on reports from several users after v1.17.1: the demo plays, no panel. One user's clip: 1280x960
+4:3 in Fullscreen Windowed on a 1440p monitor, the panel (dragged to the left) grows 2x wide and 1.5x tall.
+
+- **Cause:** in Fullscreen Windowed CS2's window covers the monitor and its frame (the back buffer) is stretched to it.
+  ImGui took the window's size, so the panels were laid out in 2560x1440 and drawn 1:1 into a 1280x960 frame:
+  whatever lay right of 1280 or below 960 was cut off. The panel's default place, its right edge at 98% of the width,
+  is all past it. Exclusive Fullscreen and Windowed are not affected: window and frame are the same size.
+- **Change:** the display size is the back buffer's, and mouse positions are scaled from the window to it. The panels
+  are stretched like CS2's own UI. The log says "Overlay: window WxH, frame WxH" at the first frame and on a change.
+- **In game,** FURIA vs NaVi, Ancient, run data `m4\offscreen-panel`, cs2-test, 1920x1080 monitor, Display Mode
+  switched in CS2's video settings. v1.17.1 (`server.dll` `A1C076E0`): Fullscreen Windowed at 1920x1080 shows the
+  panel; after applying 1280x960 4:3 the panel and keys panel are gone, and the cursor at window (1660, 540), where
+  nothing is drawn, logs "HUD: controls out". The fix: after the same change the log reads "window 1920x1080, frame
+  1280x960", the panel and keys panel show on the right, hovering the visible panel shows its controls, and a click
+  on the visible ≡ logs "HUD: menu opened". Exclusive Fullscreen at 1280x960: window client 1280x960, as the frame.
+- **Dragging,** a second user's clip: 1080p on a 1440p monitor, the panel runs ahead of the mouse by 1440/1080. With the
+  fix, same setup at 1280x960 on 1920x1080: a drag from window (1600, 480) to (900, 300) moves the ≡ button by (-700,
+  -179). Switching that dragged panel's frame from 1280x960 to 1920x1080 keeps it at the same place and size on
+  screen, since place and size are fractions of the frame.
+- **Panel size,** asked for by the same user, who played below native resolution to get a bigger panel: a row in the
+  ≡ menu sets `csdm_overlay_scale` in 10% steps. In game, + logs "panel size 110%", then "Overlay scale set to 1.1",
+  and the settings file is saved. With the menu open the panel grows round its middle, so the row moved by more than
+  its height and a second click hit Latency. The menu now grows round the cursor: at 1440x1080 4:3 stretched to
+  1920x1080, three clicks on + and then five on −, the mouse still between clicks, log 110, 120, 130, then 120 down to
+  80%, and no toggle is pressed.
