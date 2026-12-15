@@ -26,11 +26,15 @@ try {
     const sums = page.locator("#download-sums");
     const actions = page.locator(".hm-launch a, .hm-ways a");
     assert.deepEqual(await actions.evaluateAll(links => links.map(a => a.getAttribute("href"))), [
-      "#cope", "https://steamcommunity.com/sharedfiles/filedetails/?id=3854129104",
+      "#cope", "https://steamcommunity.com/sharedfiles/filedetails/?id=3856625984",
     ]);
     assert.equal(await page.locator('a[href^="/report"]').count(), 0);
     assert.equal((await page.request.get(new URL("/report/", home).href)).status(), 404);
-    assert.equal(await page.locator(".arena p").textContent(), "Practice live with the COPE workshop map.");
+    assert.equal(await page.locator(".arena h2").textContent(), "COPE Arena Workshop Map");
+    assert.equal(await page.locator(".arena p").textContent(), "Practice your movement and shot timing in CS2.");
+    assert.deepEqual(await page.locator(".arena li").allTextContents(), [
+      "Live movement graph", "Counter-strafe trainer", "25-bot challenges",
+    ]);
     const play = page.getByRole("link", { name: "Play online", exact: true });
     assert.equal(await play.getAttribute("href"), "/play/");
     for (const width of [320, 390, 759, 760, 768, 1366]) {

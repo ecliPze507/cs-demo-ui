@@ -14,9 +14,13 @@ import { MAP, MAP_NAME } from "../lib/credits";
     alt=""
   />
   <div>
-    <span class="hm-label">Steam Workshop</span>
-    <h2>{MAP_NAME}</h2>
-    <p>Practice live with the COPE workshop map.</p>
+    <h2>{MAP_NAME} Workshop Map</h2>
+    <p>Practice your movement and shot timing in CS2.</p>
+    <ul>
+      <li>Live movement graph</li>
+      <li>Counter-strafe trainer</li>
+      <li>25-bot challenges</li>
+    </ul>
     <strong class="cs-btn-ghost">Try on Steam <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
       <path d="M3 13 13 3M4 3h9v9" fill="none" stroke="currentColor" stroke-width="2"/>
     </svg></strong>
@@ -48,9 +52,15 @@ import { MAP, MAP_NAME } from "../lib/credits";
     object-fit: cover;
     mask-image: linear-gradient(to right, transparent, black 24%);
   }
-  div { padding: var(--hm-inset) 0 var(--hm-inset) var(--hm-inset); }
-  h2 { margin: 8px 0 6px; text-transform: uppercase; letter-spacing: .02em; color: white; font: 700 clamp(32px, 3.5vw, 44px)/1.1 var(--cs-font); }
-  p { margin: 0; font-size: 16px; line-height: 1.55; text-wrap: pretty; }
+  div { container-type: inline-size; padding: var(--hm-inset) 0 var(--hm-inset) var(--hm-inset); }
+  h2 { margin: 0 0 12px; text-wrap: balance; text-transform: uppercase; letter-spacing: .02em; color: white; font: 700 clamp(28px, 3.5vw, 44px)/1.1 var(--cs-font); }
+  p { margin: 0; font-size: 16px; line-height: 1.55; text-wrap: balance; }
+  ul { margin: 12px 0 0; padding: 0; list-style: none; color: var(--pg-label); font: 500 15px/1.5 var(--cs-font); }
+  li::before { content: "·"; margin-right: 6px; }
+  @container (min-width: 414px) {
+    ul { display: flex; gap: 6px; }
+    li:first-child::before { content: none; }
+  }
   strong { margin-top: 20px; height: 48px; }
   @media (max-width: 759px) {
     .arena { grid-template-columns: 1fr; }
