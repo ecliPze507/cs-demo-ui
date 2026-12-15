@@ -356,7 +356,6 @@ html:has(.pg-bar) {
 }
 .pg #cope:target, .pg #cope:has(#safe:target) { display: block; }
 .pg #cope:focus { outline: none; }
-.pg #private-release { color: var(--cs-warn); margin: 14px 0 0; }
 .pg .hm-heading, .pg .hm-confirm {
   display: flex;
   align-items: center;
