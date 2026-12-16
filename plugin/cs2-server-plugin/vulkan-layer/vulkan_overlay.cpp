@@ -258,7 +258,23 @@ static std::atomic<bool> arePanelsDrawnInCaptures{true};
 static std::chrono::steady_clock::time_point previousFrameTime;
 static bool hasPreviousFrameTime = false;
 
+#ifdef HUD_MINIMAL
+// cs-demo-ui: the plugin draws its HUD panels with its own copy of ImGui, built from the same sources, on this layer's
+// context. prepare runs before NewFrame, where fonts can be added; draw runs inside the frame. Both are only called
+// with overlayMutex held, so CsdmOverlaySetHudCallbacks returning means no call is still running.
+typedef void (*HudPrepareFn)(void* context);
+typedef void (*HudDrawFn)(void* context, float width, float height);
+static std::atomic<HudPrepareFn> hudPrepare{NULL};
+static std::atomic<HudDrawFn> hudDraw{NULL};
+// The HUD decides itself what to show, as from Present on Windows: the layer draws whenever it is registered.
+#endif
+
 bool IsOverlayVisible() {
+#ifdef HUD_MINIMAL
+    if (hudDraw != NULL) {
+        return true;
+    }
+#endif
     return (isOverlayVisible && isPlaybackInProgress) || isPlaybackPanelVisible || isVoiceIndicatorVisible;
 }
 
@@ -616,6 +632,11 @@ static void LoadFontOnce() {
 
 static void BuildFrame(const SwapchainInfo& info) {
     LoadFontOnce();
+#ifdef HUD_MINIMAL
+    if (HudPrepareFn prepare = hudPrepare.load()) {
+        prepare(ImGui::GetCurrentContext());
+    }
+#endif
 
     ImGuiIO& io = ImGui::GetIO();
     io.DisplaySize = ImVec2((float)info.extent.width, (float)info.extent.height);
@@ -718,6 +739,11 @@ static void BuildFrame(const SwapchainInfo& info) {
     ImVec2 playbackPanelPosition;
     ImVec2 playbackPanelSize;
     bool hasPlaybackPanel = GetPlaybackPanelRect(&playbackPanelPosition, &playbackPanelSize);
+#ifdef HUD_MINIMAL
+    if (HudDrawFn draw = hudDraw.load()) {
+        draw(ImGui::GetCurrentContext(), io.DisplaySize.x, io.DisplaySize.y);
+    }
+#endif
     DrawOverlayToasts(backgroundOpacity, overlayScale, hasPlaybackPanel, playbackPanelPosition, playbackPanelSize);
     ImGui::Render();
 }
@@ -1366,6 +1392,15 @@ CSDM_LAYER_EXPORT void CsdmOverlaySetVoiceIndicator(int isVisible, int playerCou
 }
 
 CSDM_LAYER_EXPORT void CsdmOverlayShowToast(const char* text) { QueueOverlayToast(text); }
+
+#ifdef HUD_MINIMAL
+// Pass NULLs before the plugin unloads.
+CSDM_LAYER_EXPORT void CsdmOverlaySetHudCallbacks(HudPrepareFn prepare, HudDrawFn draw) {
+    std::lock_guard<std::mutex> lock(overlayMutex);
+    hudPrepare = prepare;
+    hudDraw = draw;
+}
+#endif
 
 // Also called from the render thread, when a checkbox of the voice menu is clicked.
 CSDM_LAYER_EXPORT void CsdmOverlaySetPlaybackVoice(uint32_t maskLow, uint32_t maskHigh, int playerCount,

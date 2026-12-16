@@ -1,8 +1,13 @@
 #include "hud_overlay.h"
 
+#ifdef _WIN32
 #include <windows.h>
 // After windows.h, which it needs.
 #include <shellapi.h>
+#else
+#include <spawn.h>
+#include <sys/wait.h>
+#endif
 
 #include <atomic>
 #include <cmath>
@@ -200,6 +205,7 @@ static void SetTimeScale(float timeScale) {
     ApplyPlaybackAction(action);
 }
 
+#ifdef _WIN32
 static void OpenCreditLink() {
     HRESULT com = CoInitializeEx(NULL, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
     INT_PTR result =
@@ -211,6 +217,27 @@ static void OpenCreditLink() {
         CoUninitialize();
     }
 }
+#else
+extern char** environ;
+
+// Called on its own thread, so waiting for xdg-open doesn't hold the game.
+static void OpenCreditLink() {
+    char program[] = "xdg-open";
+    char url[] = "https://www.youtube.com/@HOUNGOUNGAGNE69";
+    char* arguments[] = {program, url, nullptr};
+    pid_t child = 0;
+    int error = posix_spawnp(&child, program, nullptr, nullptr, arguments, environ);
+    if (error != 0) {
+        Log("HUD: the credit link didn't open, posix_spawnp %d", error);
+        return;
+    }
+    int status = 0;
+    waitpid(child, &status, 0);
+    if (!WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        Log("HUD: the credit link didn't open, xdg-open status %d", status);
+    }
+}
+#endif
 
 static bool DockButtonsPanelIfNear() {
     std::lock_guard<std::mutex> lock(layoutMutex);

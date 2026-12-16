@@ -16,7 +16,12 @@
 
 // The plugin draws nothing on Linux: each panel module forwards its state to the Vulkan layer, the only place with a
 // handle on the device the game renders with, see vulkan-layer/.
+#ifdef HUD_MINIMAL
+// cs-demo-ui installs into its own session folder (gameinfo_session.h), not CSDM's.
+#define VULKAN_LAYER_LIB_PATH "/csgo/cs_demo_ui/vulkan/libcsdm_vulkan_layer.so"
+#else
 #define VULKAN_LAYER_LIB_PATH "/csgo/csdm/vulkan/libcsdm_vulkan_layer.so"
+#endif
 
 static void* layerLib = NULL;
 
@@ -219,6 +224,50 @@ static bool ForwardToGame(SdlEvent* event) {
     return originalSdlEventFilter == NULL || originalSdlEventFilter(originalSdlEventFilterUserData, event);
 }
 
+#ifdef HUD_MINIMAL
+// cs-demo-ui: the HUD asks for the cursor from the render thread (hud_overlay.cpp), Windows reads it from the system.
+// Here it is the last position the game's window reported.
+#define SDL_EVENT_WINDOW_MOUSE_LEAVE 0x20Du
+
+static std::atomic<bool> isCursorInWindow{false};
+static std::atomic<SdlWindowId> cursorWindowId{0};
+static std::atomic<float> cursorX{0.f};
+static std::atomic<float> cursorY{0.f};
+
+static void TrackCursor(const SdlEvent* event) {
+    switch (event->type) {
+        case SDL_EVENT_MOUSE_MOTION:
+            cursorX = event->motion.x;
+            cursorY = event->motion.y;
+            cursorWindowId = event->motion.windowId;
+            isCursorInWindow = true;
+            break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            cursorX = event->button.x;
+            cursorY = event->button.y;
+            cursorWindowId = event->button.windowId;
+            isCursorInWindow = true;
+            break;
+        case SDL_EVENT_WINDOW_MOUSE_LEAVE:
+        case SDL_EVENT_WINDOW_FOCUS_LOST:
+            isCursorInWindow = false;
+            break;
+    }
+}
+
+bool OverlayIsCursorVisible() { return isCursorInWindow && IsMouseUsable(cursorWindowId); }
+
+bool OverlayGetCursorPositionInWindow(float* x, float* y) {
+    if (!OverlayIsCursorVisible()) {
+        return false;
+    }
+    *x = cursorX;
+    *y = cursorY;
+    return true;
+}
+#endif
+
 static bool IsMouseOnAnyPanel(SdlWindowId windowId, float x, float y) {
     return ButtonsOverlayIsMouseBusy(x, y) || (IsMouseUsable(windowId) && LayerWantsMouse());
 }
@@ -319,6 +368,11 @@ static void FeedRightButton(const SdlEvent* event, int isDown) {
 static bool CsdmSdlEventFilter(void* userData, SdlEvent* event) {
     (void)userData;
 
+#ifdef HUD_MINIMAL
+    if (event != NULL) {
+        TrackCursor(event);
+    }
+#endif
     if (event == NULL || !IsAnyPanelVisible()) {
         if (isPressCaptured) {
             // The panels were hidden mid-press. The game gets the release, so the capture ends here.
@@ -401,6 +455,14 @@ static bool CsdmSdlEventFilter(void* userData, SdlEvent* event) {
             break;
 
         case SDL_EVENT_MOUSE_WHEEL:
+#ifdef HUD_MINIMAL
+            // Over the HUD's graph it zooms the graph. SDL counts notches like Windows, away from the user positive.
+            if (IsMouseUsable(event->wheel.windowId) &&
+                ButtonsOverlayHandleMouseWheel(event->wheel.mouseX, event->wheel.mouseY,
+                                               event->wheel.direction == 1 ? -event->wheel.y : event->wheel.y)) {
+                return false;
+            }
+#endif
             if (IsMouseOnAnyPanel(event->wheel.windowId, event->wheel.mouseX, event->wheel.mouseY)) {
                 return false;
             }

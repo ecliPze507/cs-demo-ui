@@ -181,6 +181,9 @@ CLANG_FORMAT ?= $(firstword $(shell command -v clang-format-$(CLANG_FORMAT_VERSI
 	rm -f $(VULKAN_LAYER_TARGET)
 	rm -f *.o
 
+# cs-demo-ui: the HUD's sources and flags, see hud.mk.
+include hud.mk
+
 build:
 	@"$(MAKE)" .clean
 	# The libraries go after the sources: static archives (libprotobuf.a) only provide symbols to objects listed before
@@ -211,6 +214,6 @@ SNIPER_SDK_IMAGE = registry.gitlab.steamos.cloud/steamrt/sniper/sdk:latest
 build-sniper:
 	docker run --rm \
 		--volume "$(abspath $(CURDIR)/../..):/workspace" \
-		--workdir /workspace/cs2-server-plugin/cs2-server-plugin \
+		--workdir /workspace/$(notdir $(abspath $(CURDIR)/..))/$(notdir $(CURDIR)) \
 		$(SNIPER_SDK_IMAGE) \
 		bash -c "apt-get update && apt-get install -y libvulkan-dev && make build DEV_COMMANDS=$(DEV_COMMANDS) && chown $(shell id -u):$(shell id -g) ../../static/cs2/$(TARGET) ../../static/cs2/$(VULKAN_LAYER_TARGET)"

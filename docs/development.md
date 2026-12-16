@@ -53,6 +53,25 @@ Go code: `gofmt -w`.
 | `shared/` | What the plugin and the launcher both use: the names and log lines they agree on (`hud_contract.h`), `gameinfo.gi` editing, Windows file and text helpers. |
 | `site/` | The website: Astro, Tailwind and one React island (the shot-timing graph). The guide and validation pages render `docs/how-to-use.md` and `docs/validation.md`. `npm ci`, then `npm run dev`; `npm run build` writes `site/dist`; Cloudflare Workers Builds deploys it from `main` with `npx wrangler deploy` (`site/wrangler.jsonc`). `.npmrc` installs only releases at least 3 days old. |
 
+## Build and play (Linux)
+
+Native CS2 on Linux, no launcher window: [`tools/linux/play.py`](../tools/linux/play.py) does what `hud-launcher.exe`
+does for one session. Needs `make`, `g++`, Docker (or `vulkan-headers` for a host build) and Go for the history
+reader.
+
+```sh
+cd plugin/cs2-server-plugin && make build-sniper && cd -     # static/cs2/libserver.so and libcsdm_vulkan_layer.so
+(cd tools/history && CGO_ENABLED=0 go build -trimpath -o ../../out/history/hud-history .)
+python3 -I tools/linux/play.py demo.dem [--player STEAMID64] [-- extra CS2 options]
+```
+
+- The HUD's sources and flags are in [`hud.mk`](../plugin/cs2-server-plugin/hud.mk), the Linux counterpart of
+  `hud.props`. The panels are drawn by the plugin's own ImGui on the Vulkan layer's context
+  (`CsdmOverlaySetHudCallbacks`), where Windows draws them from `Present`.
+- `make build` links the host's glibc: it loads only because the Steam runtime brings the newer host libraries in.
+  `make build-sniper` is what CI-like binaries need.
+- The plugin log is `game/bin/linuxsteamrt64/csdm.log`, the layer's `csdm-vulkan.log` next to it.
+
 ## Tools
 
 | Tool | Does |

@@ -1,6 +1,8 @@
 #include "hud_fonts.h"
 
+#ifdef _WIN32
 #include <windows.h>
+#endif
 
 #include <cstdio>
 #include <string>
@@ -8,10 +10,11 @@
 #include "hud_fonts_resources.h"
 #include "log.h"
 
-static constexpr WORD kRtRcData = 10;
-
 static ImFont* boldFont = nullptr;
 static ImFont* semiBoldFont = nullptr;
+
+#ifdef _WIN32
+static constexpr WORD kRtRcData = 10;
 
 static bool FindEmbeddedFont(int id, void** data, int* size) {
     HMODULE module = nullptr;
@@ -25,6 +28,33 @@ static bool FindEmbeddedFont(int id, void** data, int* size) {
     *size = resource != nullptr ? (int)SizeofResource(module, resource) : 0;
     return *data != nullptr && *size > 0;
 }
+#else
+// The fonts are assembled into the library; hud.mk puts their folder on the assembler's include path.
+asm(R"(
+    .pushsection .rodata
+    .globl hudFontBold, hudFontBoldEnd, hudFontSemiBold, hudFontSemiBoldEnd
+    .hidden hudFontBold, hudFontBoldEnd, hudFontSemiBold, hudFontSemiBoldEnd
+    .balign 16
+hudFontBold:
+    .incbin "SairaSemiCondensed-Bold.ttf"
+hudFontBoldEnd:
+    .balign 16
+hudFontSemiBold:
+    .incbin "SairaSemiCondensed-SemiBold.ttf"
+hudFontSemiBoldEnd:
+    .popsection
+)");
+extern "C" __attribute__((visibility("hidden"))) const unsigned char hudFontBold[], hudFontBoldEnd[], hudFontSemiBold[],
+    hudFontSemiBoldEnd[];
+
+static bool FindEmbeddedFont(int id, void** data, int* size) {
+    const unsigned char* start = id == IDR_HUD_FONT_BOLD ? hudFontBold : hudFontSemiBold;
+    const unsigned char* end = id == IDR_HUD_FONT_BOLD ? hudFontBoldEnd : hudFontSemiBoldEnd;
+    *data = (void*)start;
+    *size = (int)(end - start);
+    return *size > 0;
+}
+#endif
 
 static void MergeGameFallback(const std::string& gameDirectory) {
     std::string path = gameDirectory + "/csgo/panorama/fonts/notosans-bold.ttf";

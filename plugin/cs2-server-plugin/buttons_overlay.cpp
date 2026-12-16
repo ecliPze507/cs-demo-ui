@@ -8,7 +8,7 @@
 #include "plugin.h"
 #include "ui/playback_controls.h"
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HUD_MINIMAL)
 
 #include "imgui.h"
 #include "overlay.h"
@@ -203,6 +203,65 @@ void GetButtonsOverlayPosition(float* fractionX, float* fractionY) {
     *fractionX = panelFractionX;
     *fractionY = panelFractionY;
 }
+
+#ifndef _WIN32
+// cs-demo-ui on Linux: the Vulkan layer calls these on its render thread with its ImGui context, where Windows calls
+// ButtonsOverlayDrawFrame from Present. The layer's own buttons panel is never shown.
+#include <dlfcn.h>
+
+#include "hud_fonts.h"
+
+typedef void (*HudPrepareFn)(void* context);
+typedef void (*HudDrawFn)(void* context, float width, float height);
+typedef void (*OverlaySetHudCallbacksFn)(HudPrepareFn prepare, HudDrawFn draw);
+
+static OverlaySetHudCallbacksFn layerSetHudCallbacks = NULL;
+static bool areHudFontsLoaded = false;
+
+static void PrepareHudFrame(void* context) {
+    ImGui::SetCurrentContext((ImGuiContext*)context);
+    if (!areHudFontsLoaded) {
+        areHudFontsLoaded = true;
+        HudLoadFonts(gameDirectory.c_str());
+    }
+}
+
+static void DrawHudFrame(void* context, float width, float height) {
+    ImGui::SetCurrentContext((ImGuiContext*)context);
+    ButtonsOverlayDrawFrame(width, height);
+}
+
+bool ButtonsOverlayConnectLayer(void* layerLib) {
+    layerSetHudCallbacks = (OverlaySetHudCallbacksFn)dlsym(layerLib, "CsdmOverlaySetHudCallbacks");
+    if (layerSetHudCallbacks == NULL) {
+        Log("HUD: the Vulkan layer has no CsdmOverlaySetHudCallbacks, it isn't the one built with this plugin");
+        return false;
+    }
+    layerSetHudCallbacks(&PrepareHudFrame, &DrawHudFrame);
+    return true;
+}
+
+// Returns once the layer is done with the callbacks: it calls them and swaps them under one lock.
+void ButtonsOverlayDisconnectLayer() {
+    if (layerSetHudCallbacks != NULL) {
+        layerSetHudCallbacks(NULL, NULL);
+        layerSetHudCallbacks = NULL;
+    }
+}
+
+// The HUD reads the cursor itself when it draws.
+void ButtonsOverlayUpdateHighlight(bool isMouseUsable, float x, float y) {
+    (void)isMouseUsable;
+    (void)x;
+    (void)y;
+}
+
+bool ButtonsOverlayIsMouseBusy(float x, float y) {
+    (void)x;
+    (void)y;
+    return ButtonsOverlayIsMouseBusy();
+}
+#endif
 
 #else
 

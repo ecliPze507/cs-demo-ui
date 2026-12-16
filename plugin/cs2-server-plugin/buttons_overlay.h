@@ -26,11 +26,13 @@ bool ButtonsOverlayHandleMouseWheel(float x, float y, float notches);
 
 void ButtonsOverlayCancelDrag();
 
-#ifdef _WIN32
+#if defined(_WIN32) || defined(HUD_MINIMAL)
+// cs-demo-ui: on Linux too, the HUD's panels are drawn by the plugin, on the Vulkan layer's ImGui context.
 void ButtonsOverlayDrawFrame(float width, float height);
 
 bool ButtonsOverlayIsMouseBusy();
-#else
+#endif
+#ifndef _WIN32
 // Looks up the panel's exports in the Vulkan layer and replays the current state into it. Returns false when an
 // export is missing.
 bool ButtonsOverlayConnectLayer(void* layerLib);
